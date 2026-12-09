@@ -1,4 +1,4 @@
-run_id=48237326488 sha=ec5200e84ba69cfe3ec2bbe94b508f7570727742bdd3a0348b27e822e5be5e32
+run_id=48237581518 sha=3a50db5049ac93d2dae6de16ec561e6d4b45db2f8fa04ca07bffad37a042ed2e
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,56 +43,7 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:580:39 ]
-     │
- 580 │           EIdent(n) => return Ok(VStr(typeof(lookup_var(rt, env, n), rt)))
-     │                                       ───┬──  
-     │                                          ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
-─────╯
-Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:612:24 ]
-     │
- 612 │         return Ok(VStr(typeof(v, rt)))
-     │                        ───┬──  
-     │                           ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:359:25 ]
-     │
- 359 │ fn to_number(v : Value, rt : RT) -> Double {
-     │                         ─┬  
-     │                          ╰── Warning (unused_value): Unused variable 'rt'
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:387:26 ]
-     │
- 387 │ fn to_boolean(v : Value, rt : RT) -> Bool {
-     │                          ─┬  
-     │                           ╰── Warning (unused_value): Unused variable 'rt'
-─────╯
-Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:399:4 ]
-     │
- 399 │ fn typeof(v : Value, rt : RT) -> String {
-     │    ───┬──  
-     │       ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:399:22 ]
-     │
- 399 │ fn typeof(v : Value, rt : RT) -> String {
-     │                      ─┬  
-     │                       ╰── Warning (unused_value): Unused variable 'rt'
-─────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:490:4 ]
-     │
- 490 │ fn func_own_keys(rt : RT, fid : Int32) -> Array[String] {
-     │    ──────┬──────  
-     │          ╰──────── Warning (unused_value): Unused function 'func_own_keys'
-─────╯
-Finished. moon: ran 2 tasks, now up to date (7 warnings, 0 errors)
+Finished. moon: no work to do
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
