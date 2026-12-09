@@ -50,9 +50,8 @@ loop and switch V accumulation and labelled break/continue.
 These conflict with the hard constraints (zero dependencies, no FFI/extern in
 `src/`, wasm-gc target, zero third-party Actions): JIT and executable pages,
 N-API / `dlopen`, `node:` compatibility and CommonJS, `fetch` / `https` / TLS,
-Intl / Temporal, WinterTC Web APIs, V8/Octane benchmarking. The reference
-comparison is documented in `docs/` design notes; the engine's goal is
-semantic correctness of the ECMAScript language core, not runtime breadth.
+Intl / Temporal, WinterTC Web APIs, V8/Octane benchmarking. The engine's goal is semantic correctness of the ECMAScript language
+core, not runtime breadth.
 
 ## Build hygiene
 

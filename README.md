@@ -326,7 +326,10 @@ Implemented and unit-tested (see `src/core/*_wbtest.mbt`,
 
 This is a **core-language + built-ins reference implementation**, not a
 test262-conformant production engine. The following are intentional and
-deterministic; none of them are silently wrong.
+deterministic; none of them are silently wrong. The authoritative,
+clause-indexed list is [COMPAT.md](COMPAT.md); `conformance.json` is the
+machine-checked coverage snapshot (a suite that was not run is `null`,
+never "0 failures").
 
 ### Language core (clauses 1–18)
 
@@ -334,9 +337,14 @@ deterministic; none of them are silently wrong.
   records (9.1.1.5) and top-level await are not implemented.
 - **Generators / `yield`**: parsed, evaluate to `undefined`; there is no
   generator state machine or iterator protocol wire-up.
-- **Runtime semantics (13–17)**: Reference Records (6.2.5), Completion Record
-  `UpdateEmpty` (6.2.4.4), TDZ slots, `var` hoisting and GlobalDeclaration-
-  Instantiation are still simplified. This is the P2 work item.
+- **Runtime semantics (13–17)**: P2 implements Completion Records and
+  `UpdateEmpty` (6.2.4), Reference Records (6.2.5), Property Descriptors
+  (6.2.6), Environment Records with TDZ (9.1), GDI (16.1.5),
+  NamedEvaluation (8.4.5), destructuring assignment (8.6.2) and
+  Completion-aware statement evaluation for all of clauses 13–14. The
+  remaining gaps — the `Result`-shaped expression layer, `for let`
+  per-iteration bindings, the full iterator protocol and descriptor
+  invariants — are itemised in `COMPAT.md`.
 - **Meta-programming**: no user `Proxy`; `Reflect` covers get/set/has/
   deleteProperty/ownKeys; no `Symbol.toPrimitive` hooks; no private class
   fields or full Unicode ID_Start/ID_Continue property tables (these account
