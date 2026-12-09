@@ -169,7 +169,7 @@ fn call_array_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -
     let mut found = -1
     let mut i = 0
     while i < elems.length() {
-      if strict_eq(elems[i], target) { found = i }
+      if spec_same_value_zero(elems[i], target) { found = i }
       i = i + 1
     }
     if m == "includes" { return Ok(VBool(found >= 0)) }
@@ -177,7 +177,7 @@ fn call_array_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -
     let mut j = 0
     let mut first = -1
     while j < elems.length() {
-      if strict_eq(elems[j], target) { first = j; break }
+      if spec_same_value_zero(elems[j], target) { first = j; break }
       j = j + 1
     }
     return Ok(VNum(first.to_double()))
@@ -456,11 +456,15 @@ fn call_string_static(rt : RT, m : String, args : Array[Value]) -> Result[Value,
 fn call_object_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -> Result[Value, Flow] {
   if m == "keys" || m == "values" || m == "entries" || m == "getOwnPropertyNames" {
     let target = arg(args, 0)
-    let tid = obj_id_of(target)
-    let ks = if tid >= 0 { own_keys(rt, tid) } else { [] }
+    let ks = spec_own_property_keys(rt, target)
     let out : Array[Value] = []
     let mut i = 0
     while i < ks.length() {
+      // 10.4.2 / 10.4.3: "length" is non-enumerable on arrays and strings.
+      if ks[i] == "length" && m != "getOwnPropertyNames" {
+        i = i + 1
+        continue
+      }
       if m == "keys" || m == "getOwnPropertyNames" { out.push(VStr(ks[i])) }
       else if m == "values" { out.push(get_value_prop(rt, target, ks[i])) }
       else {
@@ -474,10 +478,21 @@ fn call_object_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
   if m == "hasOwn" || m == "hasOwnProperty" {
     let target = if m == "hasOwn" { arg(args, 0) } else { this_v }
     let key = to_string(if m == "hasOwn" { arg(args, 1) } else { arg(args, 0) }, rt)
-    let tid = obj_id_of(target)
-    if tid < 0 { return Ok(VBool(false)) }
-    let o = rt.objs[tid]
-    return Ok(VBool(o.props.contains(key)))
+    // 7.3.12 HasOwnProperty (own properties only, not the prototype chain).
+    return Ok(VBool(spec_has_own_prop(rt, target, key)))
+  }
+  if m == "is" {
+    // 7.2.9 SameValue.
+    return Ok(VBool(spec_same_value(arg(args, 0), arg(args, 1))))
+  }
+  if m == "isExtensible" {
+    // 10.1.3 OrdinaryIsExtensible.
+    return Ok(VBool(spec_is_extensible(rt, arg(args, 0))))
+  }
+  if m == "preventExtensions" {
+    // 10.1.4 OrdinaryPreventExtensions.
+    let _ = spec_prevent_extensions(rt, arg(args, 0))
+    return Ok(arg(args, 0))
   }
   if m == "assign" {
     let target = arg(args, 0)
@@ -502,16 +517,14 @@ fn call_object_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
     return Ok(VObj(nid))
   }
   if m == "getPrototypeOf" {
-    let tid = obj_id_of(arg(args, 0))
-    if tid < 0 { return Ok(VNull) }
-    let p = rt.objs[tid].proto[0]
-    if p < 0 { return Ok(VNull) }
-    return Ok(VObj(p))
+    // 10.1.1 OrdinaryGetPrototypeOf.
+    return Ok(spec_get_prototype_of(rt, arg(args, 0)))
   }
   if m == "setPrototypeOf" {
-    let tid = obj_id_of(arg(args, 0))
-    let pid = obj_id_of(arg(args, 1))
-    if tid >= 0 { rt.objs[tid].proto[0] = pid }
+    // 10.1.2 OrdinarySetPrototypeOf.
+    if spec_set_prototype_of(rt, arg(args, 0), arg(args, 1)) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "Cannot set prototype")))
+    }
     return Ok(arg(args, 0))
   }
   if m == "freeze" { return Ok(arg(args, 0)) }

@@ -1,0 +1,364 @@
+/// ECMA-262 17th edition (ES2026), clauses 5–10 alignment helpers.
+/// Each operation cites the clause it implements. All error propagation uses
+/// the explicit `match ... { Ok(v) => v; Err(e) => return Err(e) }` form
+/// verified against moonc v1.0.0-rc2 in `probe/`.
+
+// 5.2.4 Completion Records: `Ok(_)` models a normal completion and
+// `Err(Flow)` models an abrupt completion (throw / return / break / continue).
+fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+  match r {
+    Ok(_) => false
+    Err(_) => true
+  }
+}
+
+// 6.1 ECMAScript Language Types / 7.2.8 SameType.
+fn spec_type(v : Value) -> String {
+  match v {
+    VUndefined => "Undefined"
+    VNull => "Null"
+    VBool(_) => "Boolean"
+    VStr(_) => "String"
+    VSymbol(_) => "Symbol"
+    VNum(_) => "Number"
+    VBigInt(_) => "BigInt"
+    VObj(_) => "Object"
+    VFunc(_) => "Object"
+    VNative(_) => "Object"
+  }
+}
+
+fn spec_same_type(a : Value, b : Value) -> Bool {
+  spec_type(a) == spec_type(b)
+}
+
+// 6.1.6.1: +0 and -0 are distinct Number values; 1/x distinguishes them.
+fn spec_is_neg_zero(d : Double) -> Bool {
+  d == 0.0 && (1.0 / d) < 0.0
+}
+
+// 6.1.6.1.14 Number::sameValue / 7.2.9 SameValue.
+fn spec_same_value(a : Value, b : Value) -> Bool {
+  if spec_same_type(a, b) == false { return false }
+  match (a, b) {
+    (VNum(x), VNum(y)) => {
+      if is_nan(x) && is_nan(y) { return true }
+      if x == 0.0 && y == 0.0 { return spec_is_neg_zero(x) == spec_is_neg_zero(y) }
+      x == y
+    }
+    (VBigInt(x), VBigInt(y)) => x == y
+    (VStr(x), VStr(y)) => x == y
+    (VSymbol(x), VSymbol(y)) => x == y
+    (VBool(x), VBool(y)) => x == y
+    (VObj(x), VObj(y)) => x == y
+    (VFunc(x), VFunc(y)) => x == y
+    (VNative(x), VNative(y)) => x == y
+    (VUndefined, VUndefined) => true
+    (VNull, VNull) => true
+    _ => false
+  }
+}
+
+// 6.1.6.1.15 Number::sameValueZero / 7.2.10 SameValueZero.
+// "SameValueZero differs from SameValue only in its treatment of +0 and -0."
+fn spec_same_value_zero(a : Value, b : Value) -> Bool {
+  if spec_same_type(a, b) == false { return false }
+  match (a, b) {
+    (VNum(x), VNum(y)) => {
+      if is_nan(x) && is_nan(y) { return true }
+      x == y
+    }
+    _ => spec_same_value(a, b)
+  }
+}
+
+// 7.2.14 IsStrictlyEqual.
+fn spec_is_strictly_equal(a : Value, b : Value) -> Bool {
+  strict_eq(a, b)
+}
+
+// 7.2.13 IsLooselyEqual. Object operands are first reduced through
+// ToPrimitive (7.1.1) before the comparison is retried.
+fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
+  if spec_is_strictly_equal(a, b) { return true }
+  match (a, b) {
+    (VNull, VUndefined) => true
+    (VUndefined, VNull) => true
+    (VNum(x), VStr(y)) => x == spec_string_to_number(y)
+    (VStr(x), VNum(y)) => spec_string_to_number(x) == y
+    (VBool(x), y) => spec_is_loosely_equal(VNum(if x { 1.0 } else { 0.0 }), y, rt)
+    (x, VBool(y)) => spec_is_loosely_equal(x, VNum(if y { 1.0 } else { 0.0 }), rt)
+    (VBigInt(x), VStr(y)) => x == y
+    (VStr(x), VBigInt(y)) => x == y
+    (x, y) => {
+      let tx = spec_type(x)
+      let ty = spec_type(y)
+      if tx == "Object" && ty != "Object" {
+        spec_is_loosely_equal(to_primitive(x, rt), y, rt)
+      } else if ty == "Object" && tx != "Object" {
+        spec_is_loosely_equal(x, to_primitive(y, rt), rt)
+      } else {
+        false
+      }
+    }
+  }
+}
+
+fn spec_is_ws(c : Int) -> Bool {
+  c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12 || c == 160
+}
+
+fn spec_trim_ws(s : String) -> String {
+  let mut a = 0
+  let mut b = s.length()
+  while a < b && spec_is_ws(s[a].to_int()) { a = a + 1 }
+  while b > a && spec_is_ws(s[b - 1].to_int()) { b = b - 1 }
+  slice_str(s, a, b)
+}
+
+fn spec_hex_digit(c : Int) -> Int {
+  if c >= 48 && c <= 57 { c - 48 }
+  else if c >= 97 && c <= 102 { c - 87 }
+  else if c >= 65 && c <= 70 { c - 55 }
+  else { -1 }
+}
+
+/// 7.1.4.1 ToNumber Applied to the String Type / StringNumericLiteral.
+/// An empty or whitespace-only String becomes +0; hex, Infinity, decimal
+/// and exponent forms are accepted; everything else is NaN.
+fn spec_string_to_number(s : String) -> Double {
+  let t = spec_trim_ws(s)
+  let n = t.length()
+  if n == 0 { return 0.0 }
+  if t == "Infinity" || t == "+Infinity" { return inf() }
+  if t == "-Infinity" { return 0.0 - inf() }
+  let mut i = 0
+  let mut neg = false
+  let c0 = t[0].to_int()
+  if c0 == 43 || c0 == 45 {
+    neg = c0 == 45
+    i = 1
+  }
+  // HexIntegerLiteral : 0x HexDigits / 0X HexDigits
+  if i + 2 <= n && t[i].to_int() == 48 &&
+     (t[i + 1].to_int() == 120 || t[i + 1].to_int() == 88) {
+    let mut hv = 0.0
+    let mut k = i + 2
+    let mut digits = 0
+    while k < n {
+      let d = spec_hex_digit(t[k].to_int())
+      if d < 0 { return nan() }
+      hv = hv * 16.0 + d.to_double()
+      digits = digits + 1
+      k = k + 1
+    }
+    if digits == 0 { return nan() }
+    if neg { return hv * -1.0 }
+    return hv
+  }
+  // StrDecimalLiteral (sign already consumed).
+  let mut value = 0.0
+  let mut digits = 0
+  while i < n {
+    let c = t[i].to_int()
+    if c < 48 || c > 57 { break }
+    value = value * 10.0 + (c - 48).to_double()
+    digits = digits + 1
+    i = i + 1
+  }
+  if i < n && t[i].to_int() == 46 {
+    i = i + 1
+    let mut scale = 1.0
+    while i < n {
+      let c = t[i].to_int()
+      if c < 48 || c > 57 { break }
+      scale = scale * 10.0
+      value = value + (c - 48).to_double() / scale
+      digits = digits + 1
+      i = i + 1
+    }
+  }
+  if digits == 0 { return nan() }
+  if i < n && (t[i].to_int() == 101 || t[i].to_int() == 69) {
+    i = i + 1
+    let mut eneg = false
+    if i < n {
+      let c = t[i].to_int()
+      if c == 43 { i = i + 1 }
+      else if c == 45 { eneg = true; i = i + 1 }
+    }
+    let mut e = 0
+    let mut edigits = 0
+    while i < n {
+      let c = t[i].to_int()
+      if c < 48 || c > 57 { break }
+      e = e * 10 + (c - 48)
+      edigits = edigits + 1
+      i = i + 1
+    }
+    if edigits == 0 { return nan() }
+    if e > 400 { e = 400 }
+    let mut factor = 1.0
+    let mut k = 0
+    while k < e {
+      factor = factor * 10.0
+      k = k + 1
+    }
+    if eneg { value = value / factor } else { value = value * factor }
+  }
+  if i != n { return nan() }
+  if neg { return value * -1.0 }
+  value
+}
+
+/// 7.1.5 ToIntegerOrInfinity: NaN and zero become 0, infinities are kept,
+/// other finite values are truncated toward zero.
+fn spec_to_integer_or_infinity(v : Value, rt : RT) -> Double {
+  let n = to_number(v, rt)
+  if is_nan(n) || n == 0.0 { return 0.0 }
+  if n == inf() || n == 0.0 - inf() { return n }
+  if n < 0.0 { return 0.0 - floor_d(0.0 - n) }
+  floor_d(n)
+}
+
+// 7.3.12 HasOwnProperty: own properties only, never the prototype chain.
+fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
+  match v {
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() { return false }
+      let o = rt.objs[id]
+      if o.kind == "Array" {
+        if key == "length" { return true }
+        let idx = is_index_key(key)
+        if idx >= 0 { return idx < o.elems.length() }
+      }
+      o.props.contains(key)
+    }
+    VFunc(fid) => {
+      if fid < 0 || fid >= rt.funcs.length() { return false }
+      rt.funcs[fid].props.contains(key)
+    }
+    VStr(s) => {
+      if key == "length" { return true }
+      let idx = is_index_key(key)
+      idx >= 0 && idx < s.length()
+    }
+    _ => false
+  }
+}
+
+fn spec_proto_value(rt : RT, name : String) -> Value {
+  let p = proto_of(rt, name)
+  if p < 0 { VNull } else { VObj(p) }
+}
+
+// 10.1.1 OrdinaryGetPrototypeOf.
+fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
+  match v {
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() { return VNull }
+      let p = rt.objs[id].proto[0]
+      if p < 0 { VNull } else { VObj(p) }
+    }
+    VFunc(_) => spec_proto_value(rt, "Function")
+    VNative(_) => spec_proto_value(rt, "Function")
+    VStr(_) => spec_proto_value(rt, "String")
+    VNum(_) => spec_proto_value(rt, "Number")
+    VBool(_) => spec_proto_value(rt, "Boolean")
+    VBigInt(_) => spec_proto_value(rt, "BigInt")
+    VSymbol(_) => spec_proto_value(rt, "Symbol")
+    _ => VNull
+  }
+}
+
+// 10.1.2 OrdinarySetPrototypeOf: non-extensible objects and prototype cycles
+// are rejected; VNull sets the prototype to null.
+fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() { return false }
+  let o = rt.objs[id]
+  if o.extensible[0] == false { return false }
+  let p = match proto {
+    VObj(i) => i
+    VNull => -1
+    _ => -2
+  }
+  if p == -2 { return false }
+  let mut cur = p
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+    if cur == id { return false }
+    cur = rt.objs[cur].proto[0]
+    hops = hops + 1
+  }
+  rt.objs[id].proto[0] = p
+  true
+}
+
+// 10.1.3 OrdinaryIsExtensible / 10.1.4 OrdinaryPreventExtensions.
+fn spec_is_extensible(rt : RT, v : Value) -> Bool {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() { return false }
+  rt.objs[id].extensible[0]
+}
+
+fn spec_prevent_extensions(rt : RT, v : Value) -> Bool {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() { return false }
+  rt.objs[id].extensible[0] = false
+  true
+}
+
+/// 10.4.2 / 10.4.3 exotic [[OwnPropertyKeys]]: arrays and strings expose
+/// integer-indexed keys plus the non-enumerable "length" key.
+fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
+  match v {
+    VStr(s) => {
+      let out : Array[String] = []
+      let mut i = 0
+      while i < s.length() {
+        out.push(i.to_string())
+        i = i + 1
+      }
+      out.push("length")
+      out
+    }
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() { return [] }
+      own_keys(rt, id)
+    }
+    _ => []
+  }
+}
+
+/// 9.1.1.1.3 CreateImmutableBinding: mark every name bound by a `const`
+/// pattern so SetMutableBinding (9.1.1.1.5) can reject later assignment.
+fn spec_mark_const(rt : RT, env : Int, pat : Pat) -> Unit {
+  match pat {
+    PatIdent(n) => if n != "_hole" { rt.envs[env].consts[n] = true }
+    PatDefault(p, _) => spec_mark_const(rt, env, p)
+    PatArray(items, rest) => {
+      let mut i = 0
+      while i < items.length() {
+        spec_mark_const(rt, env, items[i])
+        i = i + 1
+      }
+      match rest {
+        Some(p) => spec_mark_const(rt, env, p)
+        None => ()
+      }
+    }
+    PatObject(fields, rest) => {
+      let mut i = 0
+      while i < fields.length() {
+        let (_, p) = fields[i]
+        spec_mark_const(rt, env, p)
+        i = i + 1
+      }
+      match rest {
+        Some(p) => spec_mark_const(rt, env, p)
+        None => ()
+      }
+    }
+  }
+}

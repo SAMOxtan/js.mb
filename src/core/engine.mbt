@@ -36,5 +36,5 @@ pub fn eval_with_output(src : String) -> Result[String, String] {
 }
 
 pub fn version() -> String {
-  "js.mb 0.1.0 — MoonBit ES2022 core"
+  "js.mb 0.2.0 — ECMA-262 17th edition (ES2026), clauses 1–10 alignment"
 }

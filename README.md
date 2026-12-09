@@ -4,8 +4,11 @@ A tree-walking JavaScript interpreter written in **MoonBit** (latest toolchain:
 `moon 0.1.20261207 / moonc v1.0.0-rc2`), with **zero third-party dependencies** —
 no mooncakes packages, no npm packages, no FFI, and no third-party GitHub Actions.
 
-It implements the **core language** of ECMAScript up to ES2022: lexer, parser,
-value model, prototype chain, closures, control flow, classes and intrinsics.
+It targets **ECMA-262 17th edition (ECMAScript 2026, June 2026)**. The lexer,
+parser, value model, prototype chain, closures, control flow, classes and
+intrinsics cover the core language; the repository has completed a **clauses
+1–10 alignment pass** against the normative HTML edition (see below). Clauses
+11–29 are not yet aligned clause-by-clause.
 
 ## Architecture (high cohesion, low coupling)
 
@@ -54,6 +57,41 @@ Verified against `moon 0.1.20261207` + `moonc v1.0.0-rc2` on CI:
 containing the verified official patterns and documentation of the removed
 `?` syntax. It is not part of the engine module.
 
+## ECMA-262 17th edition (ES2026): clauses 1–10
+
+Normative source: the official HTML edition at
+<https://262.ecma-international.org/17.0/>, with the ES2026 snapshot at
+<https://tc39.es/ecma262/2026/multipage/> used for per-clause reading. The
+official PDF table of contents confirms the 1–10 clause structure
+(Scope → Ordinary and Exotic Objects Behaviours).
+
+`src/core/spec_wbtest.mbt` holds the alignment tests. Each test quotes the
+official EXAMPLE/NOTE verbatim where one exists; otherwise it asserts the
+deterministic result of the cited algorithm. Official examples executed as
+tests include 5.1.1 Note 1 (`eval` parses the same String twice), and clause
+9's `function f() { eval("var x; x = (delete x, 0);"); }` is quoted as the
+DeleteBinding illustration. Algorithm-level assertions cover 5.2.4, 5.2.6,
+6.1.6.1, 6.1.6.1.20, 7.1.4.1, 7.2.9, 7.2.10, 7.2.13/14, 7.3.12, 8.2/8.3/8.6.4,
+9.1/9.3/9.4, 10.1 and 10.4.2/10.4.3.
+
+| Clause | What was aligned | Landing point |
+| --- | --- | --- |
+| 1–4 | Version and conformance target explicitly declare the 17th edition; the conformance boundary is documented below | `version()`, README |
+| 5 | Completion Records (`Ok`/`Err(Flow)`), `?` shorthand documented, `floor` semantics | `spec_ops.mbt`, `spec_wbtest.mbt` |
+| 6 | Eight language types via `spec_type`, `+0`/`-0`/`NaN`/`±Infinity`, `Number::toString`, SameValue | `value.mbt`, `spec_ops.mbt` |
+| 7 | `ToNumber(StringNumericLiteral)`, `ToIntegerOrInfinity`, SameValue/SameValueZero, IsLooselyEqual, HasOwnProperty | `spec_ops.mbt`, `native_dispatch.mbt` |
+| 8 | Post-parse Early Errors: duplicate lexical names, `const` without initializer, duplicate/undefined labels, invalid assignment targets | `spec_semantics.mbt`, `spec_check.mbt`, `parser.mbt` |
+| 9 | Global/declarative Environment Records, immutable bindings, `globalThis`, Realm/Execution Context naming | `value.mbt`, `builtins.mbt`, `interp.mbt` |
+| 10 | `[[GetPrototypeOf]]`, `[[SetPrototypeOf]]`, `[[IsExtensible]]`, `[[PreventExtensions]]`, `[[OwnPropertyKeys]]`; Array/String exotic keys | `value.mbt`, `spec_ops.mbt`, `native_dispatch.mbt` |
+
+Not aligned in this pass (explicitly out of scope): full Property Descriptor
+records (6.2.6), Reference Records (6.2.5), private environments (9.2),
+Jobs/Agents and agent clusters (9.5–9.8), module environment records
+(9.1.1.5), user-defined `Proxy` (28), and the complete invariant set of
+10.1.6 `[[DefineOwnProperty]]`. Clauses 11–29 (source text, lexical grammar,
+expressions, statements, functions/classes, modules, built-ins) are still the
+simplified core language described under "Coverage".
+
 ## Build & test
 
 ```sh
@@ -71,8 +109,8 @@ moon run src/cli
    checkout action, no third-party action).
 2. Installs the official MoonBit toolchain via `cli.moonbitlang.com`.
 3. `moon fmt` → `moon check` → `moon build` → `moon test` → `moon run src/cli`.
-4. On failure, publishes full command output to the `ci-status` branch
-   (`ci-diag.txt`) so failures remain inspectable through the API.
+4. On every run, publishes full command output to the `ci-status` branch
+   (`ci-diag.txt`) so check/test output stays inspectable through the API.
 
 ## Coverage
 
@@ -125,6 +163,13 @@ production engine. The following are parsed but simplified or not implemented:
   no precise IEEE-754 corner cases, no labelled `continue`, `super`, or
   private-field access checks. `var` uses block-ish scoping rather than
   function hoisting.
+
+- **ES2026 clauses 1–10 scope**: the alignment above is structural and
+  algorithmic, not conformance-level. Realm records (9.3), Jobs/Agents
+  (9.5/9.6), module environment records (9.1.1.5), Property Descriptors
+  (6.2.6), Reference Records (6.2.5), `Proxy` (28), and the full
+  `[[DefineOwnProperty]]` invariants (10.1.6) are not implemented. Clauses
+  11–29 are not yet aligned clause-by-clause.
 
 ## License
 

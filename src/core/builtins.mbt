@@ -365,7 +365,9 @@ fn init_runtime(rt : RT) -> Unit {
   let rp = new_obj(rt, "RegExp", op)
   set_proto(rt, "RegExp", rp)
 
-  let genv = new_env(rt, -1)
+  // 9.3 Realms / 9.4 Execution Contexts: the outer environment of a Script
+  // is a Global Environment Record, and `globalThis` denotes its global object.
+  let genv = new_env_kind(rt, -1, "global")
   let g = new_obj(rt, "global", op)
   rt.global[0] = g
   rt.envs[genv].vars["globalThis"] = VObj(g)
@@ -387,6 +389,10 @@ fn init_runtime(rt : RT) -> Unit {
   set_func_prop(rt, oid, "getPrototypeOf", VNative("Object.getPrototypeOf"))
   set_func_prop(rt, oid, "setPrototypeOf", VNative("Object.setPrototypeOf"))
   set_func_prop(rt, oid, "getOwnPropertyNames", VNative("Object.getOwnPropertyNames"))
+  // 7.2.9 SameValue and 10.1.3 / 10.1.4 ordinary object internal methods.
+  set_func_prop(rt, oid, "is", VNative("Object.is"))
+  set_func_prop(rt, oid, "isExtensible", VNative("Object.isExtensible"))
+  set_func_prop(rt, oid, "preventExtensions", VNative("Object.preventExtensions"))
   set_func_prop(rt, oid, "freeze", VNative("Object.freeze"))
   set_global(rt, "Object", object_ctor)
 

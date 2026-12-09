@@ -134,6 +134,9 @@ pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
     let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     stmts.push(st)
   }
+  // Clause 8 Syntax-Directed Operations: Early Errors are checked on the
+  // finished parse tree, not during recursive descent.
+  let _ = match spec_static_check(stmts) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   Ok(stmts)
 }
 

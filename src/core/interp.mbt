@@ -183,6 +183,10 @@ fn read_target(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Value, Fl
 fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Result[Unit, Flow] {
   match t {
     EIdent(n) => {
+      // 9.1.1.1.5 SetMutableBinding: an immutable binding rejects assignment.
+      if binding_is_const(rt, env, n) {
+        return Err(FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")))
+      }
       assign_var(rt, env, n, v)
       Ok(())
     }
@@ -723,7 +727,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       let _ = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(())
     }
-    SVar(_, decls) => {
+    SVar(k, decls) => {
       let mut i = 0
       while i < decls.length() {
         let (pat, init) = decls[i]
@@ -732,6 +736,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           None => VUndefined
         }
         let _ = match bind_pattern(rt, env, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        // 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
+        if k is KConst { spec_mark_const(rt, env, pat) }
         i = i + 1
       }
       Ok(())

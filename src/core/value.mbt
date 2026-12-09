@@ -19,6 +19,9 @@ pub(all) struct Obj {
   props : Map[String, Value]
   keys : Array[String]
   proto : Array[Int]
+  /// 10.1.3 [[IsExtensible]] / 10.1.4 [[PreventExtensions]] internal slot.
+  /// Held in a one-element Array so struct copies share the same cell.
+  extensible : Array[Bool]
   kind : String
   elems : Array[Value]
 }
@@ -37,9 +40,15 @@ pub(all) struct Func {
   keys : Array[String]
 }
 
+/// 9.1 Environment Records. `kind` is one of
+/// "declarative" / "global" / "function" / "module"; `consts` records
+/// CreateImmutableBinding (9.1.1.1.3) names so SetMutableBinding (9.1.1.1.5)
+/// can reject assignment to a constant binding.
 pub(all) struct Env {
   vars : Map[String, Value]
   parent : Array[Int]
+  kind : String
+  consts : Map[String, Bool]
 }
 
 pub(all) struct RT {
@@ -78,10 +87,13 @@ fn slice_str(s : String, start : Int, end : Int) -> String {
   out
 }
 
+/// 6.1.6.1.20 Number::toString: NaN, the two zeros and the two infinities
+/// have fixed String representations before the general radix algorithm.
 fn format_num(d : Double) -> String {
-  if d != d { return "NaN" }
-  if d > 1.0e308 { return "Infinity" }
-  if d < -1.0e308 { return "-Infinity" }
+  if is_nan(d) { return "NaN" }
+  if d == inf() { return "Infinity" }
+  if d == 0.0 - inf() { return "-Infinity" }
+  if d == 0.0 { return "0" }
   let s = d.to_string()
   if s.length() >= 2 && slice_str(s, s.length() - 2, s.length()) == ".0" {
     return slice_str(s, 0, s.length() - 2)
@@ -100,6 +112,7 @@ fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
     props,
     keys: [],
     proto: [proto],
+    extensible: [true],
     kind,
     elems: [],
   }
@@ -107,11 +120,29 @@ fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
   rt.objs.length() - 1
 }
 
-fn new_env(rt : RT, parent : Int) -> Int {
+fn new_env_kind(rt : RT, parent : Int, kind : String) -> Int {
   let vars : Map[String, Value] = Map::from_array([])
-  let e : Env = { vars, parent: [parent] }
+  let consts : Map[String, Bool] = Map::from_array([])
+  let e : Env = { vars, parent: [parent], kind, consts }
   rt.envs.push(e)
   rt.envs.length() - 1
+}
+
+fn new_env(rt : RT, parent : Int) -> Int {
+  new_env_kind(rt, parent, "declarative")
+}
+
+/// 9.1.1.1.5 SetMutableBinding: an immutable binding rejects assignment.
+fn binding_is_const(rt : RT, env : Int, name : String) -> Bool {
+  let mut cur = env
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    if e.consts.contains(name) { return true }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  false
 }
 
 fn new_func(rt : RT, f : Func) -> Int {
@@ -158,22 +189,32 @@ fn set_prop(rt : RT, id : Int, key : String, v : Value) -> Unit {
   let o = rt.objs[id]
   if o.kind == "Array" {
     if key == "length" {
-      let n = to_integer(v, rt)
-      if n < 0 { return }
-      while o.elems.length() > n {
+      // 10.4.2.2 ArraySetLength: ToUint32-like validation. Out-of-range,
+      // non-integral, NaN and infinite values are rejected (RangeError is
+      // reported by the assignment path in this simplified engine).
+      let n = spec_to_integer_or_infinity(v, rt)
+      if is_nan(n) || n < 0.0 || n != floor_d(n) || n >= 4294967296.0 { return }
+      let target = n.to_int()
+      while o.elems.length() > target {
         let _ = o.elems.pop()
       }
-      while o.elems.length() < n { o.elems.push(VUndefined) }
+      while o.elems.length() < target { o.elems.push(VUndefined) }
       return
     }
     let idx = is_index_key(key)
     if idx >= 0 {
+      // 10.1.4: a non-extensible object cannot gain new index properties.
+      if o.extensible[0] == false && idx >= o.elems.length() { return }
       while o.elems.length() <= idx { o.elems.push(VUndefined) }
       o.elems[idx] = v
       return
     }
   }
-  if o.props.contains(key) == false { o.keys.push(key) }
+  if o.props.contains(key) == false {
+    // 10.1.4.1 OrdinaryPreventExtensions invariant.
+    if o.extensible[0] == false { return }
+    o.keys.push(key)
+  }
   o.props[key] = v
 }
 
@@ -197,6 +238,10 @@ fn has_prop(rt : RT, id : Int, key : String) -> Bool {
 fn delete_prop(rt : RT, id : Int, key : String) -> Bool {
   if id < 0 || id >= rt.objs.length() { return true }
   let o = rt.objs[id]
+  if o.kind == "Array" && key == "length" {
+    // 10.4.2.1: the "length" property is non-configurable.
+    return false
+  }
   if o.kind == "Array" && is_index_key(key) >= 0 {
     let idx = is_index_key(key)
     if idx < o.elems.length() { o.elems[idx] = VUndefined }
@@ -216,6 +261,8 @@ fn own_keys(rt : RT, id : Int) -> Array[String] {
       out.push(i.to_string())
       i = i + 1
     }
+    // 10.4.2: array-exotic objects expose a non-enumerable "length" key.
+    out.push("length")
   }
   let mut j = 0
   while j < o.keys.length() {
@@ -252,7 +299,12 @@ fn to_string(v : Value, rt : RT) -> String {
         out
       } else if o.kind == "Error" {
         let m = get_prop(rt, id, "message")
-        if m is VStr(s) { "Error: " + s } else { "Error" }
+        let nm = get_prop(rt, id, "name")
+        let prefix = match nm {
+          VStr(s) => s
+          _ => "Error"
+        }
+        if m is VStr(s) { prefix + ": " + s } else { prefix }
       } else {
         "[object " + o.kind + "]"
       }
@@ -262,27 +314,15 @@ fn to_string(v : Value, rt : RT) -> String {
   }
 }
 
-fn str_to_num(s : String) -> Double {
-  match @lexer.tokenize(s) {
-    Ok(ts) => {
-      if ts.length() == 2 {
-        let t = ts[0]
-        if @lexer.token_kind(t) == "num" { return @lexer.token_number(t) }
-      }
-      nan()
-    }
-    Err(_) => nan()
-  }
-}
-
 fn to_number(v : Value, _rt : RT) -> Double {
   match v {
     VUndefined => nan()
     VNull => 0.0
     VBool(b) => if b { 1.0 } else { 0.0 }
     VNum(d) => d
-    VBigInt(s) => str_to_num(s)
-    VStr(s) => str_to_num(s)
+    // 7.1.4.1 ToNumber Applied to the String Type (StringNumericLiteral).
+    VBigInt(s) => spec_string_to_number(s)
+    VStr(s) => spec_string_to_number(s)
     _ => nan()
   }
 }
@@ -336,18 +376,10 @@ fn strict_eq(a : Value, b : Value) -> Bool {
   }
 }
 
+/// 7.2.13 IsLooselyEqual. Kept as a thin wrapper for any legacy callers;
+/// the evaluator uses `spec_is_loosely_equal` directly.
 fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
-  if strict_eq(a, b) { return true }
-  match (a, b) {
-    (VNull, VUndefined) | (VUndefined, VNull) => true
-    (VNum(x), VStr(y)) => x == str_to_num(y)
-    (VStr(x), VNum(y)) => str_to_num(x) == y
-    (VBool(x), y) => loose_eq(VNum(if x { 1.0 } else { 0.0 }), y, rt)
-    (x, VBool(y)) => loose_eq(x, VNum(if y { 1.0 } else { 0.0 }), rt)
-    (VBigInt(x), VStr(y)) => x == y
-    (VStr(x), VBigInt(y)) => x == y
-    _ => false
-  }
+  spec_is_loosely_equal(a, b, rt)
 }
 
 fn proto_of(rt : RT, name : String) -> Int {
