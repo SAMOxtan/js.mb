@@ -1,4 +1,4 @@
-run_id=48270500685 sha=0b1b154a23b8c8c076ccc0c679f6c7e7b94ed5504bc8d98b0ff195c2ca0477e1
+run_id=48271073019 sha=b7d8ff1aae88e549467141100e6fe7fdb878a4a958eb6f715e2c8da321d6e0e4
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -84,34 +84,7 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3079 ("t262: test/language/directive-prologue/10.1.1-28-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3080:3-3087:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3091 ("t262: test/language/directive-prologue/10.1.1-29-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3092:3-3099:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:runtime" != "OK"`
-diff:
--"THROW:SyntaxError:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3619 ("t262: test/language/directive-prologue/get-accsr-inside-func-expr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3620:3-3627:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3631 ("t262: test/language/directive-prologue/get-accsr-not-first-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3632:3-3639:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3643 ("t262: test/language/directive-prologue/get-accsr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3644:3-3651:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3655 ("t262: test/language/directive-prologue/set-accsr-inside-func-expr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3656:3-3663:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3667 ("t262: test/language/directive-prologue/set-accsr-not-first-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3668:3-3675:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3679 ("t262: test/language/directive-prologue/set-accsr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3680:3-3687:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
-diff:
--"THROW:Test262Error:runtime" +"OK"
-[SAMOxtan/jsmb] test core/ch20_fundamental_wbtest.mbt:317 ("ch20(Function.prototype.call): 20.2.4.1") failed: src/core/ch20_fundamental_wbtest.mbt:322:3-325:4@SAMOxtan/jsmb FAILED: `"false" != "true"`
-diff:
--"false" +"true"
-Total tests: 1674, passed: 1665, failed: 9.
+Total tests: 1674, passed: 1674, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -120,9 +93,9 @@ Total tests: 1674, passed: 1665, failed: 9.
 - Expanded executions (strict/noStrict double run): **1526**
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
-- Passed: **1428**  Failed: **8**  Pass rate: **99.4%**
-- `moon test` totals: 1674 tests, 1665 passed, 9 failed
-- Engine regression tests (non-t262) failed: **1**
+- Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
+- `moon test` totals: 1674 tests, 1674 passed, 0 failed
+- Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
 - `moon test` executed: **1674** (required >= emitted 1436): **OK**
@@ -133,7 +106,7 @@ Total tests: 1674, passed: 1665, failed: 9.
 | --- | ---: | ---: | ---: |
 | `test/language/asi` | 204 | 0 | 100.0% |
 | `test/language/comments` | 44 | 0 | 100.0% |
-| `test/language/directive-prologue` | 57 | 8 | 86.0% |
+| `test/language/directive-prologue` | 57 | 0 | 100.0% |
 | `test/language/future-reserved-words` | 85 | 0 | 100.0% |
 | `test/language/identifiers` | 453 | 0 | 100.0% |
 | `test/language/line-terminators` | 82 | 0 | 100.0% |
@@ -169,16 +142,7 @@ None — all generated equivalence classes agree.
 
 ## Failed cases
 
-| Case | Expected | Actual |
-| --- | --- | --- |
-| `t262: test/language/directive-prologue/10.1.1-28-s.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/10.1.1-29-s.js [default]` | `OK` | `THROW:SyntaxError:runtime` |
-| `t262: test/language/directive-prologue/get-accsr-inside-func-expr-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/get-accsr-not-first-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/get-accsr-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/set-accsr-inside-func-expr-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/set-accsr-not-first-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
-| `t262: test/language/directive-prologue/set-accsr-runtime.js [default]` | `OK` | `THROW:Test262Error:runtime` |
+None.
 
 ## Known limitations
 
