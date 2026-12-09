@@ -6,34 +6,43 @@ priv struct TokenStream {
   texts : Array[String]
   nums : Array[Double]
   bools : Array[Bool]
+  raws : Array[String]
   len : Int
 }
 
 priv struct Parser {
   mut pos : Int
+  strict : Bool
   s : TokenStream
 }
 
 fn make_stream(src : String) -> Result[TokenStream, String] {
-  match @lexer.tokenize(src) {
-    Ok(ts) => {
+  match @lexer.tokenize_with_raw(src) {
+    Ok(pairs) => {
       let kinds : Array[String] = []
       let texts : Array[String] = []
       let nums : Array[Double] = []
       let bools : Array[Bool] = []
+      let raws : Array[String] = []
       let mut i = 0
-      while i < ts.length() {
-        let t = ts[i]
+      while i < pairs.length() {
+        let (t, raw) = pairs[i]
         kinds.push(@lexer.token_kind(t))
         texts.push(@lexer.token_text(t))
         nums.push(@lexer.token_number(t))
         bools.push(@lexer.token_bool(t))
+        raws.push(raw)
         i = i + 1
       }
-      Ok({ kinds, texts, nums, bools, len: ts.length() })
+      Ok({ kinds, texts, nums, bools, raws, len: pairs.length() })
     }
     Err(e) => Err(e)
   }
+}
+
+fn raw_at(p : Parser, off : Int) -> String {
+  let i = p.pos + off
+  if i >= p.s.len || i < 0 { "" } else { p.s.raws[i] }
 }
 
 fn kind(p : Parser, off : Int) -> String {
@@ -125,10 +134,45 @@ fn bin_prec(op : String) -> Int {
   else { 0 }
 }
 
+/// 11.2.1 / 11.2.2: a leading Use Strict Directive makes the whole source
+/// strict. The test262 runner prepends `"use strict";` for its strict
+/// expansion, and `eval()` sources may carry their own directive.
+fn source_is_strict(s : TokenStream) -> Bool {
+  s.len >= 2 && s.kinds[0] == "str" && s.texts[0] == "use strict" &&
+  s.kinds[1] == "punct" && s.texts[1] == ";"
+}
+
+/// 12.9.3.1 / B.1.1: a numeric literal spelled `0` followed by an octal
+/// digit is a LegacyOctalIntegerLiteral, forbidden in strict mode code.
+fn is_legacy_octal_num(raw : String) -> Bool {
+  if raw.length() < 2 { return false }
+  raw[0].to_int() == 48 && raw[1].to_int() >= 48 && raw[1].to_int() <= 55
+}
+
+/// 12.9.4.1: LegacyOctalEscapeSequence (`\0`–`\7`) and
+/// NonOctalDecimalEscapeSequence (`\8`/`\9`) are forbidden in strict mode.
+fn has_strict_forbidden_escape(raw : String) -> Bool {
+  let n = raw.length() - 1
+  let mut i = 1
+  while i < n {
+    if raw[i].to_int() == 92 {
+      let d = raw[i + 1].to_int()
+      if d == 92 {
+        i = i + 2
+        continue
+      }
+      if d >= 48 && d <= 57 { return true }
+    }
+    i = i + 1
+  }
+  false
+}
+
 /// Parse a complete program.
 pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
   let s = match make_stream(src) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let p : Parser = { pos: 0, s }
+  let strict = source_is_strict(s)
+  let p : Parser = { pos: 0, strict, s }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
     let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -144,7 +188,7 @@ pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
 /// and the public eval facade).
 pub fn parse_expression_source(src : String) -> Result[Expr, String] {
   let s = match make_stream(src) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let p : Parser = { pos: 0, s }
+  let p : Parser = { pos: 0, strict: false, s }
   parse_expr(p)
 }
 
@@ -213,9 +257,15 @@ fn var_kind_of(t : String) -> VarKind {
 /// names where a simple identifier is expected. Strict-mode rejection is still
 /// an open gap (11.2.2 / P1).
 fn is_future_reserved_name(t : String) -> Bool {
-  t == "await" || t == "yield" || t == "implements" || t == "interface" ||
-  t == "package" || t == "private" || t == "protected" || t == "public" ||
-  t == "enum"
+  t == "await" || t == "yield" || t == "let" || t == "static" ||
+  t == "implements" || t == "interface" || t == "package" ||
+  t == "private" || t == "protected" || t == "public"
+}
+
+/// 12.7.2: `enum` is reserved in every mode; the rest are FutureReservedWords
+/// only in strict mode code.
+fn is_strict_reserved(t : String) -> Bool {
+  is_future_reserved_name(t) || t == "enum"
 }
 
 fn parse_var(p : Parser) -> Result[Stmt, String] {
@@ -299,6 +349,12 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
   if kind(p, 0) == "ident" ||
      (kind(p, 0) == "keyword" && is_future_reserved_name(text(p, 0))) {
     let name = text(p, 0)
+    if p.strict && is_strict_reserved(name) {
+      return Err("strict mode: '" + name + "' is a reserved identifier")
+    }
+    if p.strict && (name == "eval" || name == "arguments") {
+      return Err("strict mode: '" + name + "' may not be bound")
+    }
     next(p)
     return Ok(PatIdent(name))
   }
@@ -491,6 +547,7 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
 fn parse_params(p : Parser) -> Result[Array[Param], String] {
   let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   let out : Array[Param] = []
+  let seen : Array[String] = []
   while is_p(p, ")") == false && kind(p, 0) != "eof" {
     if eat_p(p, "...") {
       let n = text(p, 0)
@@ -499,6 +556,19 @@ fn parse_params(p : Parser) -> Result[Array[Param], String] {
       break
     }
     let n = text(p, 0)
+    if p.strict {
+      if is_strict_reserved(n) || n == "eval" || n == "arguments" {
+        return Err("strict mode: '" + n + "' may not be a parameter name")
+      }
+      let mut j = 0
+      while j < seen.length() {
+        if seen[j] == n {
+          return Err("strict mode: duplicate parameter name '" + n + "'")
+        }
+        j = j + 1
+      }
+      seen.push(n)
+    }
     next(p)
     if eat_p(p, "=") {
       let d = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -646,6 +716,12 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
   if k == "keyword" && (t == "typeof" || t == "void" || t == "delete") {
     next(p)
     let e = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    if p.strict && t == "delete" {
+      match e {
+        EIdent(_) => return Err("strict mode: delete of an identifier reference is a Syntax Error")
+        _ => ()
+      }
+    }
     return Ok(EUnary(t, e))
   }
   if k == "keyword" && t == "await" {
@@ -930,6 +1006,9 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   let t = text(p, 0)
   if k == "eof" { return Err("unexpected end of input") }
   if k == "num" {
+    if p.strict && is_legacy_octal_num(raw_at(p, 0)) {
+      return Err("strict mode: LegacyOctalIntegerLiteral is not allowed")
+    }
     let v = num_at(p, 0)
     next(p)
     return Ok(ELit(LNum(v)))
@@ -940,6 +1019,9 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return Ok(ELit(LBigInt(s)))
   }
   if k == "str" {
+    if p.strict && has_strict_forbidden_escape(raw_at(p, 0)) {
+      return Err("strict mode: legacy octal / non-octal decimal escape is not allowed")
+    }
     let s = t
     next(p)
     return Ok(ELit(LStr(s)))
@@ -994,6 +1076,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       return Ok(EIdent("super"))
     }
     if is_future_reserved_name(t) {
+      if p.strict { return Err("strict mode: '" + t + "' is a reserved identifier") }
       next(p)
       return Ok(EIdent(t))
     }

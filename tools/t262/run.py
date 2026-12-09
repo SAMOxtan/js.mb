@@ -311,13 +311,18 @@ def report_from_log(log_path, manifest, write_report):
     with open(log_path, encoding="utf-8", errors="replace") as f:
         log = f.read()
     failed_ids = set(re.findall(r'\("(t262: [^"]+)"\) failed', log))
-    # MoonBit prints a two-line diff after each failure:
-    #   -"actual"  +"expected"
+    # MoonBit prints `FAILED: `"actual" != "expected"` and then a one-line
+    # diff `-"actual" +"expected"`. Parse both forms.
     diffs = re.findall(
-        r'\("(t262: [^"]+)"\) failed[^\n]*\n(?:[^\n]*\n){0,3}?diff:\n-([^\n]+)\n\+([^\n]+)',
-        log,
+        r'\("(t262: [^"]+)"\) failed[^\n]*FAILED: `"([^"]*)" != "([^"]*)"', log
     )
-    diff_map = {name: (actual.strip('"'), expected.strip('"')) for name, actual, expected in diffs}
+    diff_map = {name: (actual, expected) for name, actual, expected in diffs}
+    if not diff_map:
+        diffs = re.findall(
+            r'\("(t262: [^"]+)"\) failed[^\n]*\n(?:[^\n]*\n){0,3}?diff:\n-"([^"]*)" \+"([^"]*)"',
+            log,
+        )
+        diff_map = {name: (actual, expected) for name, actual, expected in diffs}
     # MoonBit also prints `Total tests: N, passed: M, failed: K.`
     m = re.search(r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", log)
     total = int(m.group(1)) if m else -1

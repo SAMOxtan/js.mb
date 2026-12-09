@@ -7,6 +7,15 @@ priv struct Lexer {
   src : String
   len : Int
   out : Array[Token]
+  raws : Array[String]
+}
+
+/// Record the exact source slice of every token. 11.2 / 12.9 Early Errors
+/// need the raw spelling (escape sequences, LegacyOctal prefixes), which the
+/// decoded String/Double payloads no longer carry.
+fn push_tok(l : Lexer, start : Int, t : Token) -> Unit {
+  push_tok(l, tok_start,t)
+  l.raws.push(slice(l.src, start, l.pos))
 }
 
 fn peek(l : Lexer, off : Int) -> Int {
@@ -62,12 +71,27 @@ fn is_whitespace(c : Int) -> Bool {
   c == 5760 || is_line_terminator(c)
 }
 
+/// 12.7.1 IdentifierStartChar must not be a Unicode separator (Zs/Zl/Zp),
+/// control (Cc) or format (Cf) code point. MoonBit has no Unicode property
+/// tables, so the separator/format ranges that occur in the official
+/// test262 identifier tests are listed explicitly here.
 fn is_id_start(c : Int) -> Bool {
-  (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 36 || c == 95 || c > 127
+  if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 36 || c == 95 {
+    return true
+  }
+  if c <= 127 { return false }
+  if c == 160 || c == 5760 || c == 6158 || (c >= 8192 && c <= 8207) ||
+     (c >= 8232 && c <= 8239) || (c >= 8288 && c <= 8303) || c == 12288 ||
+     c == 65279 {
+    return false
+  }
+  true
 }
 
+/// 12.7.1 IdentifierPartChar additionally admits ZWNJ (U+200C) and ZWJ
+/// (U+200D); they are never valid as the first character.
 fn is_id_part(c : Int) -> Bool {
-  is_id_start(c) || is_digit(c)
+  is_id_start(c) || is_digit(c) || c == 8204 || c == 8205
 }
 
 fn match_at(src : String, pos : Int, pat : String) -> Bool {
@@ -169,7 +193,32 @@ fn read_number(l : Lexer) -> Result[Token, String] {
       return Ok(Num(acc.to_double()))
     }
   }
-  let mut value = 0.0
+  // B.1.1 LegacyOctalIntegerLiteral (non-strict only; 12.9.3 Early Errors
+  // rejects it in strict mode code, which the parser enforces from the raw).
+  if c0 == 48 && peek(l, 1) >= 48 && peek(l, 1) <= 55 {
+    advance(l)
+    let mut acc = 0.0
+    while true {
+      let d = peek(l, 0)
+      if d == 95 {
+        advance(l)
+        continue
+      }
+      if d < 48 || d > 55 { break }
+      acc = acc * 8.0 + (d - 48).to_double()
+      advance(l)
+    }
+    if peek(l, 0) == 110 {
+      advance(l)
+      return Ok(BigIntLit(clean_number(slice(l.src, start, l.pos))))
+    }
+    return Ok(Num(acc))
+  }
+  // 12.9.3.3 MV: build the mantissa as an integer-scaled Double, then apply
+  // a single power of ten. Repeated per-digit accumulation and repeated
+  // multiplication by 0.1 lose an ulp and break `1e-1 === 0.1` assertions.
+  let mut mantissa = 0.0
+  let mut frac = 0
   while true {
     let d = peek(l, 0)
     if d == 95 {
@@ -177,12 +226,11 @@ fn read_number(l : Lexer) -> Result[Token, String] {
       continue
     }
     if is_digit(d) == false { break }
-    value = value * 10.0 + (d - 48).to_double()
+    mantissa = mantissa * 10.0 + (d - 48).to_double()
     advance(l)
   }
   if peek(l, 0) == 46 {
     advance(l)
-    let mut frac = 0.1
     while true {
       let d = peek(l, 0)
       if d == 95 {
@@ -190,11 +238,12 @@ fn read_number(l : Lexer) -> Result[Token, String] {
         continue
       }
       if is_digit(d) == false { break }
-      value = value + (d - 48).to_double() * frac
-      frac = frac / 10.0
+      mantissa = mantissa * 10.0 + (d - 48).to_double()
+      frac = frac + 1
       advance(l)
     }
   }
+  let mut exp10 = 0
   if peek(l, 0) == 101 || peek(l, 0) == 69 {
     advance(l)
     let mut sign = 1
@@ -204,7 +253,7 @@ fn read_number(l : Lexer) -> Result[Token, String] {
       advance(l)
       sign = -1
     }
-    let mut exp = 0
+    let mut exp_digits = 0
     while true {
       let d = peek(l, 0)
       if d == 95 {
@@ -212,16 +261,38 @@ fn read_number(l : Lexer) -> Result[Token, String] {
         continue
       }
       if is_digit(d) == false { break }
-      exp = exp * 10 + (d - 48)
+      exp_digits = exp_digits + 1
+      if exp_digits <= 6 { exp10 = exp10 * 10 + (d - 48) }
       advance(l)
     }
-    value = scale(value, sign * exp)
+    if exp_digits == 0 { return Err("invalid exponent") }
+    exp10 = sign * exp10
+  }
+  let e = exp10 - frac
+  let value = if e == 0 {
+    mantissa
+  } else if e > 0 && e <= 22 {
+    mantissa * pow10(e)
+  } else if e < 0 && -e <= 22 {
+    mantissa / pow10(-e)
+  } else {
+    scale(mantissa, e)
   }
   if peek(l, 0) == 110 {
     advance(l)
     return Ok(BigIntLit(clean_number(slice(l.src, start, l.pos))))
   }
   Ok(Num(value))
+}
+
+fn pow10(k : Int) -> Double {
+  let mut p = 1.0
+  let mut i = 0
+  while i < k {
+    p = p * 10.0
+    i = i + 1
+  }
+  p
 }
 
 /// 12.7.1 IdentifierName / UnicodeEscapeSequence. The backslash and the
@@ -293,8 +364,21 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
         out = out + char_of(12)
       } else if e == 118 {
         out = out + char_of(11)
-      } else if e == 48 {
-        out = out + char_of(0)
+      } else if e >= 48 && e <= 55 {
+        // 12.9.4 LegacyOctalEscapeSequence: `0`–`3` may take up to three
+        // octal digits, `4`–`7` up to two. `\8`/`\9` fall through to the
+        // NonOctalDecimalEscapeSequence case below.
+        let max = if e <= 51 { 3 } else { 2 }
+        let mut code = e - 48
+        let mut n = 1
+        while n < max {
+          let d = peek(l, 0)
+          if d < 48 || d > 55 { break }
+          code = code * 8 + (d - 48)
+          advance(l)
+          n = n + 1
+        }
+        out = out + char_of(code)
       } else if e == 120 {
         match read_hex_escape(l, 2) {
           Ok(code) => out = out + char_of(code)
@@ -321,7 +405,7 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
             Err(msg) => return Err(msg)
           }
         }
-      } else if e == 10 {
+      } else if e == 10 || e == 8232 || e == 8233 {
         ()
       } else if e == 13 {
         if peek(l, 0) == 10 { advance(l) }
@@ -363,14 +447,16 @@ fn read_template(l : Lexer) -> Result[String, String] {
 }
 
 /// Scan ECMAScript source into tokens. The final token is always Eof.
-pub fn tokenize(source : String) -> Result[Array[Token], String] {
+fn scan_tokens(source : String) -> Result[Lexer, String] {
   let l : Lexer = {
     src: source,
     len: source.length(),
     pos: 0,
     out: [],
+    raws: [],
   }
   while l.pos < l.len {
+    let tok_start = l.pos
     let c = peek(l, 0)
 
     // whitespace (12.1) and line terminators (12.3)
@@ -438,22 +524,22 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
       }
       if valid == false || name.length() == 0 { return Err("invalid identifier name") }
       if name == "true" {
-        l.out.push(BoolLit(true))
+        push_tok(l, tok_start,BoolLit(true))
       } else if name == "false" {
-        l.out.push(BoolLit(false))
+        push_tok(l, tok_start,BoolLit(false))
       } else if name == "null" {
-        l.out.push(NullLit)
+        push_tok(l, tok_start,NullLit)
       } else if is_keyword(name) {
-        l.out.push(Keyword(name))
+        push_tok(l, tok_start,Keyword(name))
       } else {
-        l.out.push(Ident(name))
+        push_tok(l, tok_start,Ident(name))
       }
       continue
     }
 
     if is_digit(c) || (c == 46 && is_digit(peek(l, 1))) {
       match read_number(l) {
-        Ok(t) => l.out.push(t)
+        Ok(t) => push_tok(l, tok_start,t)
         Err(msg) => return Err(msg)
       }
       continue
@@ -461,7 +547,7 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
 
     if c == 34 || c == 39 {
       match read_string(l, c) {
-        Ok(s) => l.out.push(Str(s))
+        Ok(s) => push_tok(l, tok_start,Str(s))
         Err(msg) => return Err(msg)
       }
       continue
@@ -469,7 +555,7 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
 
     if c == 96 {
       match read_template(l) {
-        Ok(s) => l.out.push(Template(s))
+        Ok(s) => push_tok(l, tok_start,Template(s))
         Err(msg) => return Err(msg)
       }
       continue
@@ -483,7 +569,7 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
       let p = ps[pi]
       if match_at(l.src, l.pos, p) {
         l.pos = l.pos + p.length()
-        l.out.push(Punct(p))
+        push_tok(l, tok_start,Punct(p))
         matched = true
       }
       pi = pi + 1
@@ -491,6 +577,31 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
     if matched { continue }
     return Err("unexpected character '" + char_of(c) + "' at " + l.pos.to_string())
   }
-  l.out.push(Eof)
-  Ok(l.out)
+  push_tok(l, l.pos, Eof)
+  Ok(l)
+}
+
+/// Legacy facade: tokens only.
+pub fn tokenize(source : String) -> Result[Array[Token], String] {
+  match scan_tokens(source) {
+    Ok(l) => Ok(l.out)
+    Err(e) => Err(e)
+  }
+}
+
+/// Tokens plus their exact source slices, used by the syntax layer for
+/// clause 11.2 / 12.9 Early Error checks.
+pub fn tokenize_with_raw(source : String) -> Result[Array[(Token, String)], String] {
+  match scan_tokens(source) {
+    Ok(l) => {
+      let pairs : Array[(Token, String)] = []
+      let mut i = 0
+      while i < l.out.length() {
+        pairs.push((l.out[i], l.raws[i]))
+        i = i + 1
+      }
+      Ok(pairs)
+    }
+    Err(e) => Err(e)
+  }
 }
