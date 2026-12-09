@@ -1,4 +1,4 @@
-run_id=48258028606 sha=f27d05eb318cd5e874f0a04eb98531327c9f57e13ff9c979d6090307bb8f1a3d
+run_id=48261016972 sha=4de84de5fb9503b185b876df1003ab8192883efb19ca237b1c186dea05e333fe
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,72 +43,76 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Finished. moon: no work to do
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/builtins.mbt:519:4 ]
+     │
+ 519 │ fn ab_new(rt : RT, size : Int32) -> Int32 {
+     │    ───┬──  
+     │       ╰──── Warning (unused_value): Unused function 'ab_new'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/builtins.mbt:530:4 ]
+     │
+ 530 │ fn ab_size(rt : RT, id : Int32) -> Int32 {
+     │    ───┬───  
+     │       ╰───── Warning (unused_value): Unused function 'ab_size'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/builtins.mbt:539:4 ]
+     │
+ 539 │ fn ab_get_byte(rt : RT, id : Int32, off : Int32) -> Int32 {
+     │    ─────┬─────  
+     │         ╰─────── Warning (unused_value): Unused function 'ab_get_byte'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/builtins.mbt:554:4 ]
+     │
+ 554 │ fn ab_set_byte(rt : RT, id : Int32, off : Int32, b : Int32) -> Unit {
+     │    ─────┬─────  
+     │         ╰─────── Warning (unused_value): Unused function 'ab_set_byte'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:526:4 ]
+     │
+ 526 │ fn to_index(v : Value, rt : RT) -> Result[Int32, Flow] {
+     │    ────┬───  
+     │        ╰───── Warning (unused_value): Unused function 'to_index'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:572:4 ]
+     │
+ 572 │ fn to_int32(v : Value, rt : RT) -> Int32 {
+     │    ────┬───  
+     │        ╰───── Warning (unused_value): Unused function 'to_int32'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:586:4 ]
+     │
+ 586 │ fn to_int16(v : Value, rt : RT) -> Int32 {
+     │    ────┬───  
+     │        ╰───── Warning (unused_value): Unused function 'to_int16'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:603:4 ]
+     │
+ 603 │ fn to_int8(v : Value, rt : RT) -> Int32 {
+     │    ───┬───  
+     │       ╰───── Warning (unused_value): Unused function 'to_int8'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:614:4 ]
+     │
+ 614 │ fn to_uint8_clamp(v : Value, rt : RT) -> Int32 {
+     │    ───────┬──────  
+     │           ╰──────── Warning (unused_value): Unused function 'to_uint8_clamp'
+─────╯
+Finished. moon: ran 2 tasks, now up to date (9 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1476, passed: 1476, failed: 0.
-=== test262 conformance report ===
-# test262 conformance report
-
-- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
-- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
-- Expanded executions (strict/noStrict double run): **1526**
-- Skipped (unsupported goals/features): **90**
-- Executed in this build: **1436**
-- Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1476 tests, 1476 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
-
-## Per-directory results
-
-| Directory | Executed | Failed | Pass |
-| --- | ---: | ---: | ---: |
-| `test/language/asi` | 204 | 0 | 100.0% |
-| `test/language/comments` | 44 | 0 | 100.0% |
-| `test/language/directive-prologue` | 57 | 0 | 100.0% |
-| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
-| `test/language/identifiers` | 453 | 0 | 100.0% |
-| `test/language/line-terminators` | 82 | 0 | 100.0% |
-| `test/language/literals/numeric` | 175 | 0 | 100.0% |
-| `test/language/literals/string` | 128 | 0 | 100.0% |
-| `test/language/punctuators` | 22 | 0 | 100.0% |
-| `test/language/reserved-words` | 52 | 0 | 100.0% |
-| `test/language/white-space` | 134 | 0 | 100.0% |
-
-## Skip reasons
-
-- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
-- 5 — raw flag: test controls its own strict mode
-- 2 — declared includes file is not part of this snapshot
-- 1 — module goal (16.2) not implemented
-
-## Failed cases
-
-None.
-
-## Known limitations
-
-All 1436 emitted official cases pass; the remaining 90 expanded cases are
-explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
-cases (require exact Unicode property tables plus private class fields,
-12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside
-this snapshot, and 1 module-goal test (16.2). Full conformance also
-needs 13–17 runtime semantics: Reference Records, Completion Records
-with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and
-modules. A failing case is an unimplemented normative requirement, not
-a runner error.
-
-Reproduce:
-
-```sh
-python3 tools/t262/run.py --summary
-python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
-```
+Total tests: 169, passed: 169, failed: 0.
 === moon run src/cli ===
 doubled: 2,4,6,8
 sum: 10
