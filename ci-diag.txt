@@ -1,4 +1,4 @@
-run_id=48257341741 sha=dad732325ad4ea1093a36daa3ad00a996aef2cde07d015a9234f678b4f962020
+run_id=48258028606 sha=f27d05eb318cd5e874f0a04eb98531327c9f57e13ff9c979d6090307bb8f1a3d
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -80,7 +80,7 @@ Total tests: 1476, passed: 1476, failed: 0.
 
 ## Skip reasons
 
-- 82 — official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)
+- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
 - 5 — raw flag: test controls its own strict mode
 - 2 — declared includes file is not part of this snapshot
 - 1 — module goal (16.2) not implemented
@@ -91,11 +91,15 @@ None.
 
 ## Known limitations
 
-A failing case is an unimplemented normative requirement, not a runner
-error. The engine still lacks full ASI (12.10), directive prologue /
-strict mode (11.2), Unicode identifier tables (12.7.1), literal MV/SV/TV
-early errors (12.9), Completion Record propagation (14.2), TDZ and var
-hoisting (16.1.7), generators/jobs (15.6/9.5) and modules (16.2).
+All 1436 emitted official cases pass; the remaining 90 expanded cases are
+explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
+cases (require exact Unicode property tables plus private class fields,
+12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside
+this snapshot, and 1 module-goal test (16.2). Full conformance also
+needs 13–17 runtime semantics: Reference Records, Completion Records
+with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and
+modules. A failing case is an unimplemented normative requirement, not
+a runner error.
 
 Reproduce:
 
