@@ -472,10 +472,21 @@ process.stdin.on('end', () => {
       }
     }
   }
-  console.log('oracle: ' + total + ' observations, ' + bad + ' divergences');
+  console.log(JSON.stringify({total: total, bad: bad, divergences: bad}));
   process.exit(bad ? 1 : 0);
 });
 """
+
+
+def load_oracle_stamp():
+    """Read the previously recorded oracle result, if any."""
+    if not os.path.exists(DEFAULT_GROUPS):
+        return {}
+    try:
+        with open(DEFAULT_GROUPS, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 def verify_oracle(groups):
@@ -498,7 +509,19 @@ def verify_oracle(groups):
     print(proc.stdout.strip() or "(no oracle output)")
     if proc.stderr.strip():
         print(proc.stderr.strip()[:2000], file=sys.stderr)
-    return proc.returncode
+    if proc.returncode != 0:
+        return proc.returncode, {}
+    try:
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        print("oracle output was not JSON", file=sys.stderr)
+        return 1, {}
+    stamp = {
+        "oracle_verified": group_digest(groups),
+        "oracle_observations": result.get("total", 0),
+        "oracle_divergences": result.get("bad", 0),
+    }
+    return 0, stamp
 
 
 def selftest():
@@ -536,7 +559,18 @@ def main():
     if args.selftest:
         return selftest()
     if args.verify_oracle:
-        return verify_oracle(groups)
+        rc, stamp = verify_oracle(groups)
+        if rc == 0 and stamp:
+            existing = load_oracle_stamp()
+            existing.update(stamp)
+            with open(DEFAULT_GROUPS, "w", encoding="utf-8") as f:
+                json.dump({"corpus_digest": group_digest(groups),
+                           "groups": groups, **existing},
+                          f, ensure_ascii=False, indent=1)
+                f.write("\n")
+            print("oracle stamp written:", DEFAULT_GROUPS,
+                  "observations:", stamp["oracle_observations"])
+        return rc
     if args.list:
         for g in groups:
             print("== %s (%d variants)" % (g["name"], len(g["variants"])))
@@ -557,8 +591,21 @@ def main():
         return 0
 
     regressions = load_json(DEFAULT_REGRESSIONS, {"groups": []})
+    digest = group_digest(groups)
+    stamp = load_oracle_stamp()
+    if stamp.get("oracle_verified") != digest or stamp.get("oracle_divergences", 1) != 0:
+        print("REFUSING to emit: the corpus changed (or was never oracle-verified).",
+              file=sys.stderr)
+        print("Run `python3 tools/diff/metamorphic.py --verify-oracle` first; an",
+              file=sys.stderr)
+        print("unverified 'equivalence' transform would silently weaken the harness.",
+              file=sys.stderr)
+        return 1
     with open(DEFAULT_GROUPS, "w", encoding="utf-8") as f:
-        json.dump({"corpus_digest": group_digest(groups), "groups": groups},
+        json.dump({"corpus_digest": digest, "groups": groups,
+                   "oracle_verified": stamp["oracle_verified"],
+                   "oracle_observations": stamp["oracle_observations"],
+                   "oracle_divergences": 0},
                   f, ensure_ascii=False, indent=1)
         f.write("\n")
     n = emit(groups, regressions, args.emit or DEFAULT_GENERATED)

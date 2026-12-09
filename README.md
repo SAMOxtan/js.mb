@@ -194,7 +194,12 @@ does not replace it, since two equally wrong variants still agree.
 `--verify-oracle` independently replays all 122 variants in a reference
 implementation and requires zero divergences, so an incorrectly advertised
 "equivalence" transform fails before it can silently weaken the harness.
-Current result: `oracle: 122 observations, 0 divergences`.
+It writes an oracle stamp (corpus digest + observation count) into
+`groups.json`, and **`--emit` refuses to regenerate the MoonBit tests unless
+that stamp matches the current corpus**. Changing any seed or transform
+without re-running the oracle is therefore a hard failure, not a silent
+weakening. The stamp is also printed in every conformance report.
+Current result: `{"total":122,"bad":0,"divergences":0}`.
 
 ```sh
 python3 tools/diff/metamorphic.py --selftest          # source-level checks

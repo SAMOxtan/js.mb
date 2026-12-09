@@ -36,6 +36,7 @@ DEFAULT_SUITE = os.path.join(HERE, "suite.json")
 DEFAULT_MANIFEST = os.path.join(HERE, "manifest.json")
 DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "t262_generated_wbtest.mbt")
 DEFAULT_SKIP_BASELINE = os.path.join(HERE, "skip_baseline.json")
+DIFF_GROUPS = os.path.join(HERE, "..", "diff", "groups.json")
 
 # Only these flags affect execution. `generated` is an editorial marker used by
 # some official files; it is not an execution flag, so we treat it as no flag.
@@ -440,6 +441,22 @@ def report_from_log(log_path, manifest, write_report):
     failed_all = int(m.group(3)) if m else -1
 
     emitted = manifest["emitted"]
+    diff_stamp = {}
+    if os.path.exists(DIFF_GROUPS):
+        try:
+            with open(DIFF_GROUPS, encoding="utf-8") as f:
+                diff_stamp = json.load(f)
+        except (OSError, ValueError):
+            pass
+    diff_line = "- Metamorphic corpus: "
+    if diff_stamp.get("oracle_verified"):
+        diff_line += ("%d variants, oracle-verified (`%s`, %d observations, %d divergences)" %
+                      (sum(len(g["variants"]) for g in diff_stamp.get("groups", [])),
+                       diff_stamp["oracle_verified"],
+                       diff_stamp.get("oracle_observations", 0),
+                       diff_stamp.get("oracle_divergences", 0)))
+    else:
+        diff_line += "NOT oracle-verified"
     failed = [i for i in failed_ids]
     t262_pass = emitted - len(failed)
     # Any *failed test* whose name does not start with t262: belongs to the
@@ -497,6 +514,7 @@ def report_from_log(log_path, manifest, write_report):
         "- `moon test` totals: %d tests, %d passed, %d failed" % (total, passed_all, failed_all),
         "- Engine regression tests (non-t262) failed: **%d**" % len(core_failures),
         "- Metamorphic differential divergences: **%d**" % len(diff_divergences),
+        diff_line,
         "",
         "## Per-directory results",
         "",

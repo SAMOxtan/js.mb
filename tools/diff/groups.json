@@ -799,5 +799,8 @@
     }
    ]
   }
- ]
+ ],
+ "oracle_verified": "fdf89b422345b8dd",
+ "oracle_observations": 122,
+ "oracle_divergences": 0
 }
