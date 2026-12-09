@@ -1,4 +1,4 @@
-run_id=48237581518 sha=3a50db5049ac93d2dae6de16ec561e6d4b45db2f8fa04ca07bffad37a042ed2e
+run_id=48240730964 sha=3990141abd94b2ba89acaabe1153b80e76dfa3176d3931cb62257096257130a0
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,14 +43,754 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Finished. moon: no work to do
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:214:11 ]
+     │
+ 214 │   let mut i = 0
+     │           ┬  
+     │           ╰── Error Warning (unused_mut): The mutability of 'i' is never used, try remove `mut`.
+─────╯
+Error: [4108]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:215:3 ]
+     │
+ 215 │ ╭─▶   while i < stmts.length() {
+     ┆ ┆   
+ 343 │ ├─▶           let (test, body) = cases[c]
+     │ │                                           
+     │ ╰─────────────────────────────────────────── The while loop is expected to yield a value of type Result[Unit, String], please add a `nobreak` block.
+─────╯
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:341:17 ]
+     │
+ 341 │         let mut c = 0
+     │                 ┬  
+     │                 ╰── Error Warning (unused_mut): The mutability of 'c' is never used, try remove `mut`.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                │ 
+     │                ╰─ Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect `,`, `:` or `)`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:20 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:13 ]
+     │
+ 345 │             Some(x) => {
+     │             ───┬───  
+     │                ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:18 ]
+     │
+ 345 │             Some(x) => {
+     │                  ┬  
+     │                  ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:21 ]
+     │
+ 345 │             Some(x) => {
+     │                     ─┬  
+     │                      ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:45 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                             ┬  
+     │                                             ╰── The value identifier x is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:48 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                ─────┬────  
+     │                                                     ╰────── The value identifier loop_depth is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:60 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                            ───┬──  
+     │                                                               ╰──── The value identifier labels is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:68 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                    ──┬──  
+     │                                                                      ╰──── The value identifier iters is unbound.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ─┬─  
+     │                                                                                                                                ╰─── Warning (unresolved_type_variable): The type of this expression is (String) -> Result[_/0, String], which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ──────┬──────  
+     │                                                                                                                                     ╰──────── Constr Type Mismatch(constructor Err)
+        has type : Result[_/0, _/1]
+        wanted   : Unit
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:348:13 ]
+     │
+ 348 │             None => ()
+     │             ──┬─  
+     │               ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Warning: [0001]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:9:4 ]
+   │
+ 9 │ fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+   │    ────────────┬────────────  
+   │                ╰────────────── Warning (unused_value): Unused function 'spec_is_abrupt_completion'
+───╯
+Failed with 3 warnings, 23 errors.
+Error: failed when checking project
 === moon build ===
-Finished. moon: no work to do
-Artifacts:
-  SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:214:11 ]
+     │
+ 214 │   let mut i = 0
+     │           ┬  
+     │           ╰── Error Warning (unused_mut): The mutability of 'i' is never used, try remove `mut`.
+─────╯
+Error: [4108]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:215:3 ]
+     │
+ 215 │ ╭─▶   while i < stmts.length() {
+     ┆ ┆   
+ 343 │ ├─▶           let (test, body) = cases[c]
+     │ │                                           
+     │ ╰─────────────────────────────────────────── The while loop is expected to yield a value of type Result[Unit, String], please add a `nobreak` block.
+─────╯
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:341:17 ]
+     │
+ 341 │         let mut c = 0
+     │                 ┬  
+     │                 ╰── Error Warning (unused_mut): The mutability of 'c' is never used, try remove `mut`.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                │ 
+     │                ╰─ Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect `,`, `:` or `)`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:20 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:13 ]
+     │
+ 345 │             Some(x) => {
+     │             ───┬───  
+     │                ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:18 ]
+     │
+ 345 │             Some(x) => {
+     │                  ┬  
+     │                  ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:21 ]
+     │
+ 345 │             Some(x) => {
+     │                     ─┬  
+     │                      ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:45 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                             ┬  
+     │                                             ╰── The value identifier x is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:48 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                ─────┬────  
+     │                                                     ╰────── The value identifier loop_depth is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:60 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                            ───┬──  
+     │                                                               ╰──── The value identifier labels is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:68 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                    ──┬──  
+     │                                                                      ╰──── The value identifier iters is unbound.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ─┬─  
+     │                                                                                                                                ╰─── Warning (unresolved_type_variable): The type of this expression is (String) -> Result[_/0, String], which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ──────┬──────  
+     │                                                                                                                                     ╰──────── Constr Type Mismatch(constructor Err)
+        has type : Result[_/0, _/1]
+        wanted   : Unit
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:348:13 ]
+     │
+ 348 │             None => ()
+     │             ──┬─  
+     │               ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Warning: [0001]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:9:4 ]
+   │
+ 9 │ fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+   │    ────────────┬────────────  
+   │                ╰────────────── Warning (unused_value): Unused function 'spec_is_abrupt_completion'
+───╯
+Failed with 3 warnings, 23 errors.
+Error: failed when building project
 === moon test ===
-Total tests: 26, passed: 26, failed: 0.
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:214:11 ]
+     │
+ 214 │   let mut i = 0
+     │           ┬  
+     │           ╰── Error Warning (unused_mut): The mutability of 'i' is never used, try remove `mut`.
+─────╯
+Error: [4108]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:215:3 ]
+     │
+ 215 │ ╭─▶   while i < stmts.length() {
+     ┆ ┆   
+ 343 │ ├─▶           let (test, body) = cases[c]
+     │ │                                           
+     │ ╰─────────────────────────────────────────── The while loop is expected to yield a value of type Result[Unit, String], please add a `nobreak` block.
+─────╯
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:341:17 ]
+     │
+ 341 │         let mut c = 0
+     │                 ┬  
+     │                 ╰── Error Warning (unused_mut): The mutability of 'c' is never used, try remove `mut`.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                │ 
+     │                ╰─ Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect `,`, `:` or `)`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:20 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:13 ]
+     │
+ 345 │             Some(x) => {
+     │             ───┬───  
+     │                ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:18 ]
+     │
+ 345 │             Some(x) => {
+     │                  ┬  
+     │                  ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:21 ]
+     │
+ 345 │             Some(x) => {
+     │                     ─┬  
+     │                      ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:45 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                             ┬  
+     │                                             ╰── The value identifier x is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:48 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                ─────┬────  
+     │                                                     ╰────── The value identifier loop_depth is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:60 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                            ───┬──  
+     │                                                               ╰──── The value identifier labels is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:68 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                    ──┬──  
+     │                                                                      ╰──── The value identifier iters is unbound.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ─┬─  
+     │                                                                                                                                ╰─── Warning (unresolved_type_variable): The type of this expression is (String) -> Result[_/0, String], which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ──────┬──────  
+     │                                                                                                                                     ╰──────── Constr Type Mismatch(constructor Err)
+        has type : Result[_/0, _/1]
+        wanted   : Unit
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:348:13 ]
+     │
+ 348 │             None => ()
+     │             ──┬─  
+     │               ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Warning: [0001]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:9:4 ]
+   │
+ 9 │ fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+   │    ────────────┬────────────  
+   │                ╰────────────── Warning (unused_value): Unused function 'spec_is_abrupt_completion'
+───╯
 === moon run src/cli ===
-doubled: 2,4,6,8
-sum: 10
-10
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:214:11 ]
+     │
+ 214 │   let mut i = 0
+     │           ┬  
+     │           ╰── Error Warning (unused_mut): The mutability of 'i' is never used, try remove `mut`.
+─────╯
+Error: [4108]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:215:3 ]
+     │
+ 215 │ ╭─▶   while i < stmts.length() {
+     ┆ ┆   
+ 343 │ ├─▶           let (test, body) = cases[c]
+     │ │                                           
+     │ ╰─────────────────────────────────────────── The while loop is expected to yield a value of type Result[Unit, String], please add a `nobreak` block.
+─────╯
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:341:17 ]
+     │
+ 341 │         let mut c = 0
+     │                 ┬  
+     │                 ╰── Error Warning (unused_mut): The mutability of 'c' is never used, try remove `mut`.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                │ 
+     │                ╰─ Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect `,`, `:` or `)`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:16 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:343:20 ]
+     │
+ 343 │           let (test, body) = cases[c]
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:13 ]
+     │
+ 345 │             Some(x) => {
+     │             ───┬───  
+     │                ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:18 ]
+     │
+ 345 │             Some(x) => {
+     │                  ┬  
+     │                  ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:345:21 ]
+     │
+ 345 │             Some(x) => {
+     │                     ─┬  
+     │                      ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:45 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                             ┬  
+     │                                             ╰── The value identifier x is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:48 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                ─────┬────  
+     │                                                     ╰────── The value identifier loop_depth is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:60 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                            ───┬──  
+     │                                                               ╰──── The value identifier labels is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:68 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                    ──┬──  
+     │                                                                      ╰──── The value identifier iters is unbound.
+─────╯
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ─┬─  
+     │                                                                                                                                ╰─── Warning (unresolved_type_variable): The type of this expression is (String) -> Result[_/0, String], which contains unresolved type variables. The type variable is default to Unit.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:346:127 ]
+     │
+ 346 │               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │                                                                                                                               ──────┬──────  
+     │                                                                                                                                     ╰──────── Constr Type Mismatch(constructor Err)
+        has type : Result[_/0, _/1]
+        wanted   : Unit
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:348:13 ]
+     │
+ 348 │             None => ()
+     │             ──┬─  
+     │               ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:350:15 ]
+     │
+ 350 │           let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │               ┬  
+     │               ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:355:13 ]
+     │
+ 355 │         let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:362:13 ]
+     │
+ 362 │         let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:365:13 ]
+     │
+ 365 │         let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+     │             ┬  
+     │             ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Warning: [0001]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:9:4 ]
+   │
+ 9 │ fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+   │    ────────────┬────────────  
+   │                ╰────────────── Warning (unused_value): Unused function 'spec_is_abrupt_completion'
+───╯
