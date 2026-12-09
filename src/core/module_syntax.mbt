@@ -179,6 +179,186 @@ fn module_early_check(syn : ModuleSyntax) -> Result[Unit, String] {
 }
 
 ///|
+/// 12.7.2 / 16.2.1.1: `await` is a reserved word in Module code. It may
+/// appear as the AwaitExpression keyword (EAwait), but never as an
+/// IdentifierReference or a BindingIdentifier. Node's vm.SourceTextModule
+/// rejects `var await;` at parse time; so must ParseModule.
+fn ms_expr_has_await_ident(e : Expr) -> Bool {
+  match e {
+    EIdent(n) => n == "await"
+    _ => {
+      let kids = spec_expr_children(e)
+      let mut i = 0
+      while i < kids.length() {
+        if ms_expr_has_await_ident(kids[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+fn ms_pats_have_await(pats : Array[Pat]) -> Bool {
+  let mut i = 0
+  while i < pats.length() {
+    let names = spec_bound_names(pats[i])
+    let mut j = 0
+    while j < names.length() {
+      if names[j] == "await" {
+        return true
+      }
+      j = j + 1
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
+  match s {
+    SExpr(e) => ms_expr_has_await_ident(e)
+    SVar(_, decls) => {
+      let mut i = 0
+      while i < decls.length() {
+        let (pat, init) = decls[i]
+        let pats : Array[Pat] = [pat]
+        if ms_pats_have_await(pats) {
+          return true
+        }
+        match init {
+          Some(e) => if ms_expr_has_await_ident(e) { return true }
+          None => ()
+        }
+        i = i + 1
+      }
+      false
+    }
+    SBlock(xs) => ms_stmts_have_await_ident(xs)
+    STry(xs, catch_clause, fin) => {
+      if ms_stmts_have_await_ident(xs) {
+        return true
+      }
+      match catch_clause {
+        Some((pat, block)) => {
+          let pats : Array[Pat] = [pat]
+          if ms_pats_have_await(pats) || ms_stmts_have_await_ident(block) {
+            return true
+          }
+        }
+        None => ()
+      }
+      match fin {
+        Some(x) => ms_stmts_have_await_ident(x)
+        None => false
+      }
+    }
+    SIf(c, a, b) => {
+      if ms_expr_has_await_ident(c) || ms_stmt_has_await_ident(a) {
+        return true
+      }
+      match b {
+        Some(x) => ms_stmt_has_await_ident(x)
+        None => false
+      }
+    }
+    SWhile(c, body) =>
+      ms_expr_has_await_ident(c) || ms_stmt_has_await_ident(body)
+    SDoWhile(body, c) =>
+      ms_expr_has_await_ident(c) || ms_stmt_has_await_ident(body)
+    SFor(init, cond, update, body) => {
+      match init {
+        Some(x) => if ms_stmt_has_await_ident(x) { return true }
+        None => ()
+      }
+      match cond {
+        Some(x) => if ms_expr_has_await_ident(x) { return true }
+        None => ()
+      }
+      match update {
+        Some(x) => if ms_expr_has_await_ident(x) { return true }
+        None => ()
+      }
+      ms_stmt_has_await_ident(body)
+    }
+    SForIn(_, pat, rhs, body, _) => {
+      let pats : Array[Pat] = [pat]
+      ms_pats_have_await(pats) ||
+      ms_expr_has_await_ident(rhs) ||
+      ms_stmt_has_await_ident(body)
+    }
+    SReturn(x) =>
+      match x {
+        Some(e) => ms_expr_has_await_ident(e)
+        None => false
+      }
+    SThrow(e) => ms_expr_has_await_ident(e)
+    SSwitch(disc, cases) => {
+      if ms_expr_has_await_ident(disc) {
+        return true
+      }
+      let mut i = 0
+      while i < cases.length() {
+        let (case_test, body) = cases[i]
+        match case_test {
+          Some(e) => if ms_expr_has_await_ident(e) { return true }
+          None => ()
+        }
+        if ms_stmts_have_await_ident(body) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+    SLabel(_, body) => ms_stmt_has_await_ident(body)
+    // Function / class bodies are Function code, but `await` is still a
+    // reserved word in a non-async nested function. Nested expressions are
+    // checked; nested declaration names are covered by spec_static_check.
+    SFunc(_, _, body, _) => ms_stmts_have_await_ident(body)
+    SClass(_, _, _) => false
+    SEmpty | SDebugger | SBreak(_) | SContinue(_) => false
+  }
+}
+
+///|
+fn ms_stmts_have_await_ident(stmts : Array[Stmt]) -> Bool {
+  let mut i = 0
+  while i < stmts.length() {
+    if ms_stmt_has_await_ident(stmts[i]) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn ms_check_module_reserved(syn : ModuleSyntax) -> Result[Unit, String] {
+  let mut i = 0
+  while i < syn.import_entries.length() {
+    if syn.import_entries[i].local_name == "await" {
+      return Err("'await' is a reserved identifier in module code")
+    }
+    i = i + 1
+  }
+  i = 0
+  while i < syn.local_export_entries.length() {
+    if syn.local_export_entries[i].local_name == "await" {
+      return Err("'await' is a reserved identifier in module code")
+    }
+    i = i + 1
+  }
+  if ms_stmts_have_await_ident(syn.body) {
+    return Err("'await' is a reserved identifier in module code")
+  }
+  Ok(())
+}
+
+///|
 /// [[HasTopLevelAwait]] (16.2.1.6 step 5). Descend through expressions but
 /// NEVER into function / arrow / class bodies: `await` there belongs to an
 /// async context, not to the module's top level.

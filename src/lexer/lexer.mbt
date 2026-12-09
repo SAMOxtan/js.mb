@@ -1,44 +1,56 @@
+///|
 /// Character-level scanner.
 /// MoonBit String is UTF-16, so positions map 1:1 onto JavaScript string indices.
 /// The lexer is context free: regexp substitutions and template expressions are
 /// passed to the parser as raw text (see README, layering).
 priv struct Lexer {
-  mut pos : Int
+  mut pos : Int32
   mut pending_nl : Bool
   src : String
-  len : Int
+  len : Int32
   out : Array[Token]
   raws : Array[String]
   nls : Array[Bool]
 }
 
+///|
 /// Record the exact source slice of every token. 11.2 / 12.9 Early Errors
 /// need the raw spelling (escape sequences, LegacyOctal prefixes), which the
 /// decoded String/Double payloads no longer carry. `nls[i]` records whether a
 /// LineTerminator (12.3) or a MultiLineComment containing one (12.4) precedes
 /// token i — required for ASI (12.10) and [no LineTerminator here] checks.
-fn push_tok(l : Lexer, start : Int, t : Token) -> Unit {
+fn push_tok(l : Lexer, start : Int32, t : Token) -> Unit {
   l.out.push(t)
   l.raws.push(slice(l.src, start, l.pos))
   l.nls.push(l.pending_nl)
   l.pending_nl = false
 }
 
-fn peek(l : Lexer, off : Int) -> Int {
+///|
+fn peek(l : Lexer, off : Int32) -> Int32 {
   let i = l.pos + off
-  if i >= l.len || i < 0 { -1 } else { l.src[i].to_int() }
+  if i >= l.len || i < 0 {
+    -1
+  } else {
+    l.src[i].to_int()
+  }
 }
 
+///|
 /// Consume one code unit. Returns Unit so callers can use it as a statement.
 fn advance(l : Lexer) -> Unit {
-  if peek(l, 0) >= 0 { l.pos = l.pos + 1 }
+  if peek(l, 0) >= 0 {
+    l.pos = l.pos + 1
+  }
 }
 
-fn char_of(code : Int) -> String {
-  Int::unsafe_to_char(code).to_string()
+///|
+fn char_of(code : Int32) -> String {
+  Int32::unsafe_to_char(code).to_string()
 }
 
-fn slice(src : String, start : Int, end : Int) -> String {
+///|
+fn slice(src : String, start : Int32, end : Int32) -> String {
   let mut out = ""
   let mut i = start
   while i < end && i < src.length() {
@@ -48,94 +60,170 @@ fn slice(src : String, start : Int, end : Int) -> String {
   out
 }
 
-fn is_digit(c : Int) -> Bool {
+///|
+fn is_digit(c : Int32) -> Bool {
   c >= 48 && c <= 57
 }
 
-fn is_hex(c : Int) -> Int {
-  if c >= 48 && c <= 57 { c - 48 }
-  else if c >= 97 && c <= 102 { c - 87 }
-  else if c >= 65 && c <= 70 { c - 55 }
-  else { -1 }
+///|
+fn is_hex(c : Int32) -> Int32 {
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 97 && c <= 102 {
+    c - 87
+  } else if c >= 65 && c <= 70 {
+    c - 55
+  } else {
+    -1
+  }
 }
 
+///|
 /// 12.3 LineTerminator: LF, CR, U+2028 LINE SEPARATOR, U+2029 PARAGRAPH
 /// SEPARATOR. A MultiLineComment containing one of these is itself treated as
 /// a LineTerminator by the syntactic grammar (12.4).
-fn is_line_terminator(c : Int) -> Bool {
+fn is_line_terminator(c : Int32) -> Bool {
   c == 10 || c == 13 || c == 8232 || c == 8233
 }
 
+///|
 /// 12.1 WhiteSpace: <TAB>/<VT>/<FF>/<SP>/<NBSP>/<ZWNBSP>/<USP>, plus the
 /// Unicode Format-Control characters (U+200B, U+200C, U+200D, U+2060,
 /// U+FEFF) which are treated as WhiteSpace outside IdentifierName, comments,
 /// string/template literals and regular expression literals.
-fn is_whitespace(c : Int) -> Bool {
-  c == 32 || c == 9 || c == 11 || c == 12 || c == 160 || c == 65279 ||
-  (c >= 8192 && c <= 8202) || c == 8203 || c == 8204 || c == 8205 ||
-  c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 ||
-  c == 5760 || is_line_terminator(c)
+fn is_whitespace(c : Int32) -> Bool {
+  c == 32 ||
+  c == 9 ||
+  c == 11 ||
+  c == 12 ||
+  c == 160 ||
+  c == 65279 ||
+  (c >= 8192 && c <= 8202) ||
+  c == 8203 ||
+  c == 8204 ||
+  c == 8205 ||
+  c == 8232 ||
+  c == 8233 ||
+  c == 8239 ||
+  c == 8287 ||
+  c == 12288 ||
+  c == 5760 ||
+  is_line_terminator(c)
 }
 
+///|
 /// 12.7.1 IdentifierStartChar must not be a Unicode separator (Zs/Zl/Zp),
 /// control (Cc) or format (Cf) code point. MoonBit has no Unicode property
 /// tables, so the separator/format ranges that occur in the official
 /// test262 identifier tests are listed explicitly here.
-fn is_id_start(c : Int) -> Bool {
+fn is_id_start(c : Int32) -> Bool {
   if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 36 || c == 95 {
     return true
   }
-  if c <= 127 { return false }
-  if c == 160 || c == 5760 || c == 6158 || (c >= 8192 && c <= 8207) ||
-     (c >= 8232 && c <= 8239) || (c >= 8288 && c <= 8303) || c == 12288 ||
-     c == 65279 || c == 11823 {
+  if c <= 127 {
+    return false
+  }
+  if c == 160 ||
+    c == 5760 ||
+    c == 6158 ||
+    (c >= 8192 && c <= 8207) ||
+    (c >= 8232 && c <= 8239) ||
+    (c >= 8288 && c <= 8303) ||
+    c == 12288 ||
+    c == 65279 ||
+    c == 11823 {
     return false
   }
   true
 }
 
+///|
 /// 12.7.1 IdentifierPartChar additionally admits ZWNJ (U+200C) and ZWJ
 /// (U+200D); they are never valid as the first character.
-fn is_id_part(c : Int) -> Bool {
+fn is_id_part(c : Int32) -> Bool {
   is_id_start(c) || is_digit(c) || c == 8204 || c == 8205
 }
 
-fn match_at(src : String, pos : Int, pat : String) -> Bool {
-  if pos + pat.length() > src.length() { return false }
+///|
+fn match_at(src : String, pos : Int32, pat : String) -> Bool {
+  if pos + pat.length() > src.length() {
+    return false
+  }
   let mut i = 0
   while i < pat.length() {
-    if src[pos + i] != pat[i] { return false }
+    if src[pos + i] != pat[i] {
+      return false
+    }
     i = i + 1
   }
   true
 }
 
+///|
 fn is_keyword(s : String) -> Bool {
-  s == "await" || s == "async" || s == "break" || s == "case" || s == "catch" ||
-  s == "class" || s == "const" || s == "continue" || s == "debugger" ||
-  s == "default" || s == "delete" || s == "do" || s == "else" || s == "enum" ||
-  s == "export" || s == "extends" || s == "finally" || s == "for" ||
-  s == "function" || s == "get" || s == "if" || s == "implements" ||
-  s == "import" || s == "in" || s == "instanceof" || s == "interface" ||
-  s == "let" || s == "new" || s == "of" || s == "package" || s == "private" ||
-  s == "protected" || s == "public" || s == "return" || s == "set" ||
-  s == "static" || s == "super" || s == "switch" || s == "this" ||
-  s == "throw" || s == "try" || s == "typeof" || s == "var" || s == "void" ||
-  s == "while" || s == "with" || s == "yield"
+  s == "await" ||
+  s == "async" ||
+  s == "break" ||
+  s == "case" ||
+  s == "catch" ||
+  s == "class" ||
+  s == "const" ||
+  s == "continue" ||
+  s == "debugger" ||
+  s == "default" ||
+  s == "delete" ||
+  s == "do" ||
+  s == "else" ||
+  s == "enum" ||
+  s == "export" ||
+  s == "extends" ||
+  s == "finally" ||
+  s == "for" ||
+  s == "function" ||
+  s == "get" ||
+  s == "if" ||
+  s == "implements" ||
+  s == "import" ||
+  s == "in" ||
+  s == "instanceof" ||
+  s == "interface" ||
+  s == "let" ||
+  s == "new" ||
+  s == "of" ||
+  s == "package" ||
+  s == "private" ||
+  s == "protected" ||
+  s == "public" ||
+  s == "return" ||
+  s == "set" ||
+  s == "static" ||
+  s == "super" ||
+  s == "switch" ||
+  s == "this" ||
+  s == "throw" ||
+  s == "try" ||
+  s == "typeof" ||
+  s == "var" ||
+  s == "void" ||
+  s == "while" ||
+  s == "with" ||
+  s == "yield"
 }
 
+///|
 /// Longest-first operator table, covering ES5 through ES2022 punctuators.
 fn puncts() -> Array[String] {
   [
-    ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", "&&=", "||=", "??=",
-    ">>>", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--",
-    "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>", "&=", "|=", "^=",
-    "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "+", "-", "*",
-    "/", "%", "<", ">", "=", "!", "&", "|", "^", "~", "@", "#",
+    ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", "&&=", "||=", "??=", ">>>",
+    "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=",
+    "*=", "/=", "%=", "**", "<<", ">>", "&=", "|=", "^=", "{", "}", "(", ")", "[",
+    "]", ";", ",", ".", ":", "?", "+", "-", "*", "/", "%", "<", ">", "=", "!", "&",
+    "|", "^", "~", "@", "#",
   ]
 }
 
-fn scale(v : Double, exp : Int) -> Double {
+///|
+fn scale(v : Double, exp : Int32) -> Double {
   let mut r = v
   let mut e = exp
   while e > 0 {
@@ -149,17 +237,21 @@ fn scale(v : Double, exp : Int) -> Double {
   r
 }
 
+///|
 fn clean_number(raw : String) -> String {
   let mut out = ""
   let mut i = 0
   while i < raw.length() {
     let c = raw[i].to_int()
-    if c != 95 && c != 110 { out = out + char_of(c) }
+    if c != 95 && c != 110 {
+      out = out + char_of(c)
+    }
     i = i + 1
   }
   out
 }
 
+///|
 fn read_number(l : Lexer) -> Result[Token, String] {
   let start = l.pos
   let c0 = peek(l, 0)
@@ -186,12 +278,16 @@ fn read_number(l : Lexer) -> Result[Token, String] {
           continue
         }
         let h = is_hex(d)
-        if h < 0 || h >= base { break }
+        if h < 0 || h >= base {
+          break
+        }
         acc = acc * base + h
         any = true
         advance(l)
       }
-      if any == false { return Err("invalid radix literal") }
+      if any == false {
+        return Err("invalid radix literal")
+      }
       if peek(l, 0) == 110 {
         advance(l)
         return Ok(BigIntLit(acc.to_string()))
@@ -212,11 +308,15 @@ fn read_number(l : Lexer) -> Result[Token, String] {
         advance(l)
         continue
       }
-      if d < 48 || d > 57 { break }
+      if d < 48 || d > 57 {
+        break
+      }
       let v = (d - 48).to_double()
       dec = dec * 10.0 + v
       oct = oct * 8.0 + v
-      if d >= 56 { non_octal = true }
+      if d >= 56 {
+        non_octal = true
+      }
       advance(l)
     }
     if peek(l, 0) == 110 {
@@ -236,7 +336,9 @@ fn read_number(l : Lexer) -> Result[Token, String] {
       advance(l)
       continue
     }
-    if is_digit(d) == false { break }
+    if is_digit(d) == false {
+      break
+    }
     mantissa = mantissa * 10.0 + (d - 48).to_double()
     advance(l)
   }
@@ -248,7 +350,9 @@ fn read_number(l : Lexer) -> Result[Token, String] {
         advance(l)
         continue
       }
-      if is_digit(d) == false { break }
+      if is_digit(d) == false {
+        break
+      }
       mantissa = mantissa * 10.0 + (d - 48).to_double()
       frac = frac + 1
       advance(l)
@@ -271,12 +375,18 @@ fn read_number(l : Lexer) -> Result[Token, String] {
         advance(l)
         continue
       }
-      if is_digit(d) == false { break }
+      if is_digit(d) == false {
+        break
+      }
       exp_digits = exp_digits + 1
-      if exp_digits <= 6 { exp10 = exp10 * 10 + (d - 48) }
+      if exp_digits <= 6 {
+        exp10 = exp10 * 10 + (d - 48)
+      }
       advance(l)
     }
-    if exp_digits == 0 { return Err("invalid exponent") }
+    if exp_digits == 0 {
+      return Err("invalid exponent")
+    }
     exp10 = sign * exp10
   }
   let e = exp10 - frac
@@ -296,7 +406,8 @@ fn read_number(l : Lexer) -> Result[Token, String] {
   Ok(Num(value))
 }
 
-fn pow10(k : Int) -> Double {
+///|
+fn pow10(k : Int32) -> Double {
   let mut p = 1.0
   let mut i = 0
   while i < k {
@@ -306,41 +417,54 @@ fn pow10(k : Int) -> Double {
   p
 }
 
+///|
 /// 12.7.1 IdentifierName / UnicodeEscapeSequence. The backslash and the
 /// leading `u` have already been consumed by the caller.
-fn read_unicode_escape(l : Lexer) -> Result[Int, String] {
+fn read_unicode_escape(l : Lexer) -> Result[Int32, String] {
   if peek(l, 0) == 123 {
     advance(l)
     let mut code = 0
     let mut any = false
     while peek(l, 0) != 125 && peek(l, 0) != -1 {
       let h = is_hex(peek(l, 0))
-      if h < 0 { return Err("invalid unicode codepoint escape") }
+      if h < 0 {
+        return Err("invalid unicode codepoint escape")
+      }
       code = code * 16 + h
       any = true
       advance(l)
     }
-    if peek(l, 0) == 125 { advance(l) }
-    if any == false || code > 1114111 { return Err("invalid unicode codepoint escape") }
+    if peek(l, 0) == 125 {
+      advance(l)
+    }
+    if any == false || code > 1114111 {
+      return Err("invalid unicode codepoint escape")
+    }
     Ok(code)
   } else {
     read_hex_escape(l, 4)
   }
 }
 
+///|
 /// MoonBit String is UTF-16; code points above the BMP need a surrogate pair.
-fn append_code_point(s : String, cp : Int) -> String {
-  if cp <= 65535 { return s + char_of(cp) }
+fn append_code_point(s : String, cp : Int32) -> String {
+  if cp <= 65535 {
+    return s + char_of(cp)
+  }
   let u = cp - 65536
   s + char_of(55296 + u / 1024) + char_of(56320 + u % 1024)
 }
 
-fn read_hex_escape(l : Lexer, n : Int) -> Result[Int, String] {
+///|
+fn read_hex_escape(l : Lexer, n : Int32) -> Result[Int32, String] {
   let mut code = 0
   let mut i = 0
   while i < n {
     let h = is_hex(peek(l, 0))
-    if h < 0 { return Err("invalid hex escape") }
+    if h < 0 {
+      return Err("invalid hex escape")
+    }
     code = code * 16 + h
     advance(l)
     i = i + 1
@@ -348,12 +472,15 @@ fn read_hex_escape(l : Lexer, n : Int) -> Result[Int, String] {
   Ok(code)
 }
 
-fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
+///|
+fn read_string(l : Lexer, quote : Int32) -> Result[String, String] {
   advance(l)
   let mut out = ""
   while true {
     let c = peek(l, 0)
-    if c == -1 { return Err("unterminated string literal") }
+    if c == -1 {
+      return Err("unterminated string literal")
+    }
     if c == quote {
       advance(l)
       return Ok(out)
@@ -361,7 +488,9 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
     if c == 92 {
       advance(l)
       let e = peek(l, 0)
-      if e == -1 { return Err("unterminated escape") }
+      if e == -1 {
+        return Err("unterminated escape")
+      }
       advance(l)
       if e == 110 {
         out = out + "\n"
@@ -384,7 +513,9 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
         let mut n = 1
         while n < max {
           let d = peek(l, 0)
-          if d < 48 || d > 55 { break }
+          if d < 48 || d > 55 {
+            break
+          }
           code = code * 8 + (d - 48)
           advance(l)
           n = n + 1
@@ -402,13 +533,19 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
           let mut any = false
           while peek(l, 0) != 125 && peek(l, 0) != -1 {
             let h = is_hex(peek(l, 0))
-            if h < 0 { return Err("invalid unicode codepoint escape") }
+            if h < 0 {
+              return Err("invalid unicode codepoint escape")
+            }
             code = code * 16 + h
             any = true
             advance(l)
           }
-          if peek(l, 0) == 125 { advance(l) }
-          if any == false { return Err("empty unicode codepoint escape") }
+          if peek(l, 0) == 125 {
+            advance(l)
+          }
+          if any == false {
+            return Err("empty unicode codepoint escape")
+          }
           out = out + char_of(code)
         } else {
           match read_hex_escape(l, 4) {
@@ -419,7 +556,9 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
       } else if e == 10 || e == 8232 || e == 8233 {
         ()
       } else if e == 13 {
-        if peek(l, 0) == 10 { advance(l) }
+        if peek(l, 0) == 10 {
+          advance(l)
+        }
       } else {
         out = out + char_of(e)
       }
@@ -437,12 +576,15 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
   Err("unreachable")
 }
 
+///|
 fn read_template(l : Lexer) -> Result[String, String] {
   advance(l)
   let start = l.pos
   while true {
     let c = peek(l, 0)
-    if c == -1 { return Err("unterminated template literal") }
+    if c == -1 {
+      return Err("unterminated template literal")
+    }
     if c == 96 {
       let raw = slice(l.src, start, l.pos)
       advance(l)
@@ -450,7 +592,9 @@ fn read_template(l : Lexer) -> Result[String, String] {
     }
     if c == 92 {
       advance(l)
-      if peek(l, 0) != -1 { advance(l) }
+      if peek(l, 0) != -1 {
+        advance(l)
+      }
     } else {
       advance(l)
     }
@@ -458,6 +602,7 @@ fn read_template(l : Lexer) -> Result[String, String] {
   Err("unreachable")
 }
 
+///|
 /// Scan ECMAScript source into tokens. The final token is always Eof.
 fn scan_tokens(source : String) -> Result[Lexer, String] {
   let l : Lexer = {
@@ -475,7 +620,9 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     // whitespace (12.1) and line terminators (12.3)
     if is_whitespace(c) {
-      if is_line_terminator(c) { l.pending_nl = true }
+      if is_line_terminator(c) {
+        l.pending_nl = true
+      }
       advance(l)
       continue
     }
@@ -498,10 +645,14 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
           closed = true
           break
         }
-        if is_line_terminator(peek(l, 0)) { l.pending_nl = true }
+        if is_line_terminator(peek(l, 0)) {
+          l.pending_nl = true
+        }
         advance(l)
       }
-      if closed == false { return Err("unterminated block comment") }
+      if closed == false {
+        return Err("unterminated block comment")
+      }
       continue
     }
 
@@ -519,7 +670,11 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
           advance(l)
           match read_unicode_escape(l) {
             Ok(cp) => {
-              let allowed = if name.length() == 0 { is_id_start(cp) } else { is_id_part(cp) }
+              let allowed = if name.length() == 0 {
+                is_id_start(cp)
+              } else {
+                is_id_part(cp)
+              }
               if allowed == false {
                 valid = false
                 break
@@ -531,24 +686,28 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
           continue
         }
         if is_id_part(d) {
-          if name.length() == 0 && is_id_start(d) == false { break }
+          if name.length() == 0 && is_id_start(d) == false {
+            break
+          }
           name = name + char_of(d)
           advance(l)
           continue
         }
         break
       }
-      if valid == false || name.length() == 0 { return Err("invalid identifier name") }
+      if valid == false || name.length() == 0 {
+        return Err("invalid identifier name")
+      }
       if name == "true" {
-        push_tok(l, tok_start,BoolLit(true))
+        push_tok(l, tok_start, BoolLit(true))
       } else if name == "false" {
-        push_tok(l, tok_start,BoolLit(false))
+        push_tok(l, tok_start, BoolLit(false))
       } else if name == "null" {
-        push_tok(l, tok_start,NullLit)
+        push_tok(l, tok_start, NullLit)
       } else if is_keyword(name) {
-        push_tok(l, tok_start,Keyword(name))
+        push_tok(l, tok_start, Keyword(name))
       } else {
-        push_tok(l, tok_start,Ident(name))
+        push_tok(l, tok_start, Ident(name))
       }
       continue
     }
@@ -562,7 +721,9 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
           let d1 = peek(l, 0)
           let d2 = peek(l, 1)
           if is_id_start(d1) || is_digit(d1) || (d1 == 92 && d2 == 117) {
-            return Err("numeric literal followed by IdentifierStart or DecimalDigit")
+            return Err(
+              "numeric literal followed by IdentifierStart or DecimalDigit",
+            )
           }
           push_tok(l, tok_start, t)
         }
@@ -573,7 +734,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     if c == 34 || c == 39 {
       match read_string(l, c) {
-        Ok(s) => push_tok(l, tok_start,Str(s))
+        Ok(s) => push_tok(l, tok_start, Str(s))
         Err(msg) => return Err(msg)
       }
       continue
@@ -581,7 +742,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     if c == 96 {
       match read_template(l) {
-        Ok(s) => push_tok(l, tok_start,Template(s))
+        Ok(s) => push_tok(l, tok_start, Template(s))
         Err(msg) => return Err(msg)
       }
       continue
@@ -595,18 +756,23 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       let p = ps[pi]
       if match_at(l.src, l.pos, p) {
         l.pos = l.pos + p.length()
-        push_tok(l, tok_start,Punct(p))
+        push_tok(l, tok_start, Punct(p))
         matched = true
       }
       pi = pi + 1
     }
-    if matched { continue }
-    return Err("unexpected character '" + char_of(c) + "' at " + l.pos.to_string())
+    if matched {
+      continue
+    }
+    return Err(
+      "unexpected character '" + char_of(c) + "' at " + l.pos.to_string(),
+    )
   }
   push_tok(l, l.pos, Eof)
   Ok(l)
 }
 
+///|
 /// Legacy facade: tokens only.
 pub fn tokenize(source : String) -> Result[Array[Token], String] {
   match scan_tokens(source) {
@@ -615,9 +781,12 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
   }
 }
 
+///|
 /// Tokens plus their exact source slices, used by the syntax layer for
 /// clause 11.2 / 12.9 Early Error checks.
-pub fn tokenize_with_raw(source : String) -> Result[Array[(Token, String, Bool)], String] {
+pub fn tokenize_with_raw(
+  source : String,
+) -> Result[Array[(Token, String, Bool)], String] {
   match scan_tokens(source) {
     Ok(l) => {
       let triples : Array[(Token, String, Bool)] = []

@@ -1,0 +1,673 @@
+/// ECMA-262 17th edition (ES2026), 16.2.1.6 Link / ResolveExport /
+/// GetModuleNamespace and 10.4.6 Module Namespace Exotic Objects.
+///
+/// Link is spec-side-effect-free and therefore RETRYABLE: on failure every
+/// module in the DFS stack is rolled back from `linking` to `unlinked`.
+/// ResolveExport is iterative (explicit frame stack + monotonic resolveSet)
+/// rather than recursive: a maliciously deep re-export chain must not exhaust
+/// the wasm-gc call stack. Everything here is package-private.
+
+///|
+/// 16.2.1.6.1 ResolveExport value domain. `null` and `ambiguous` must stay
+/// distinct: a star-export cycle returns null (transparent), while two star
+/// exports resolving the same name to different bindings is a link error.
+priv enum Resolution {
+  RNull
+  RAmbiguous
+  RBinding(Int32, String)
+}
+
+///|
+priv struct RxFrame {
+  mid : Int32
+  name : String
+  mut phase : Int32
+  mut idx : Int32
+  mut star : Resolution
+  mut pending_kind : Int32
+}
+
+///|
+fn rx_seen(seen : Array[(Int32, String)], mid : Int32, name : String) -> Bool {
+  let mut i = 0
+  while i < seen.length() {
+    let (m, n) = seen[i]
+    if m == mid && n == name {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// Pop one frame and deliver its result to the parent. Returns true when the
+/// whole search finished (no parent left). `last` is a one-cell Array so the
+/// helper can write the result across the loop boundary.
+fn rx_pop(
+  frames : Array[RxFrame],
+  last : Array[Resolution],
+  result : Resolution,
+) -> Bool {
+  let _ = frames.pop()
+  last[0] = result
+  if frames.length() == 0 {
+    return true
+  }
+  let top = frames.length() - 1
+  let p = frames[top]
+  p.phase = 4
+  frames[top] = p
+  false
+}
+
+///|
+/// 16.2.1.6.1 ResolveExport(exportName, resolveSet), iterative.
+///
+/// Loop invariants (asserted by the corpus):
+///  I1 resolveSet is monotonic — it is the unique (module, name) path from
+///     the start to the current top frame; never popped.
+///  I2 any cycle re-hits a (module, name) pair and returns RNull.
+///  I3 a star-export cycle yields RNull, which is SKIPPED (not an error);
+///     only a named indirect-export cycle is a link-time SyntaxError.
+///  I4 RAmbiguous propagates straight out, never merged.
+fn module_resolve_export(
+  rt : RT,
+  mid : Int32,
+  name : String,
+) -> Result[Resolution, Flow] {
+  let seen : Array[(Int32, String)] = []
+  let frames : Array[RxFrame] = [
+    { mid, name, phase: 0, idx: 0, star: RNull, pending_kind: 0, },
+  ]
+  let last : Array[Resolution] = [RNull]
+  let mut steps = 0
+  while frames.length() > 0 {
+    steps = steps + 1
+    if steps > 200000 {
+      return Err(
+        FThrow(error_obj(rt, "InternalError", "ResolveExport work limit")),
+      )
+    }
+    let top = frames.length() - 1
+    let f = frames[top]
+    let m = mr_mut(rt, f.mid)
+    if f.phase == 0 {
+      // Steps 2-3: resolveSet membership check, then append (monotonic).
+      if rx_seen(seen, f.mid, f.name) {
+        if rx_pop(frames, last, RNull) {
+          return Ok(last[0])
+        }
+        continue
+      }
+      seen.push((f.mid, f.name))
+      f.phase = 1
+      f.idx = 0
+      frames[top] = f
+      continue
+    }
+    if f.phase == 1 {
+      // Step 4: LocalExportEntries.
+      let entries = m.syn.local_export_entries
+      let mut hit : Resolution? = None
+      while f.idx < entries.length() {
+        let e = entries[f.idx]
+        f.idx = f.idx + 1
+        if e.export_name == f.name {
+          hit = Some(RBinding(f.mid, e.local_name))
+          break
+        }
+      }
+      match hit {
+        Some(r) => {
+          if rx_pop(frames, last, r) {
+            return Ok(last[0])
+          }
+          continue
+        }
+        None => {
+          f.phase = 2
+          f.idx = 0
+          frames[top] = f
+          continue
+        }
+      }
+    }
+    if f.phase == 2 {
+      // Step 5: IndirectExportEntries. A hit returns the child result as
+      // the FINAL answer (no further local/star processing).
+      let entries = m.syn.indirect_export_entries
+      let mut pushed = false
+      while f.idx < entries.length() {
+        let e = entries[f.idx]
+        f.idx = f.idx + 1
+        if e.export_name == f.name {
+          let child = match module_resolve(rt, e.module_request) {
+            Ok(x) => x
+            Err(err) => return Err(err)
+          }
+          if e.import_name == "*" {
+            f.pending_kind = 0
+            frames[top] = f
+            if rx_pop(frames, last, RBinding(child, "namespace")) {
+              return Ok(last[0])
+            }
+            pushed = true
+            break
+          }
+          f.pending_kind = 1
+          frames[top] = f
+          frames.push({
+            mid: child,
+            name: e.import_name,
+            phase: 0,
+            idx: 0,
+            star: RNull,
+            pending_kind: 0,
+          })
+          pushed = true
+          break
+        }
+      }
+      if pushed {
+        continue
+      }
+      if f.name == "default" {
+        // Step 6: a default export NEVER comes from `export *`.
+        if rx_pop(frames, last, RNull) {
+          return Ok(last[0])
+        }
+        continue
+      }
+      f.phase = 3
+      f.idx = 0
+      f.star = RNull
+      frames[top] = f
+      continue
+    }
+    if f.phase == 3 {
+      // Steps 7-9: StarExportEntries, one child frame at a time.
+      let stars = m.syn.star_export_entries
+      if f.idx < stars.length() {
+        let spec = stars[f.idx]
+        f.idx = f.idx + 1
+        let child = match module_resolve(rt, spec) {
+          Ok(x) => x
+          Err(err) => return Err(err)
+        }
+        f.pending_kind = 2
+        frames[top] = f
+        frames.push({
+          mid: child,
+          name: f.name,
+          phase: 0,
+          idx: 0,
+          star: RNull,
+          pending_kind: 0,
+        })
+        continue
+      }
+      if rx_pop(frames, last, f.star) {
+        return Ok(last[0])
+      }
+      continue
+    }
+    // Phase 4: a child frame delivered `last[0]` into its parent.
+    if f.pending_kind == 1 {
+      if rx_pop(frames, last, last[0]) {
+        return Ok(last[0])
+      }
+      continue
+    }
+    let r = last[0]
+    match r {
+      RAmbiguous => {
+        if rx_pop(frames, last, RAmbiguous) {
+          return Ok(last[0])
+        }
+        continue
+      }
+      RBinding(cm, cn) => {
+        // I3: a star-cycle RNull is transparent; only a genuine second
+        // distinct binding makes the name ambiguous.
+        let mut ambiguous = false
+        match f.star {
+          RNull => f.star = RBinding(cm, cn)
+          RBinding(sm, sn) => if sm != cm || sn != cn { ambiguous = true }
+          RAmbiguous => ambiguous = true
+        }
+        if ambiguous {
+          if rx_pop(frames, last, RAmbiguous) {
+            return Ok(last[0])
+          }
+          continue
+        }
+        f.phase = 3
+        frames[top] = f
+        continue
+      }
+      RNull => {
+        f.phase = 3
+        frames[top] = f
+        continue
+      }
+    }
+  }
+  Ok(last[0])
+}
+
+///|
+/// 16.2.1.6.1 GetExportedNames(exportStarSet). Star-export cycles are cut
+/// with a visited set; "default" never propagates through a star export.
+fn module_exported_names(
+  rt : RT,
+  mid : Int32,
+  visited : Array[Int32],
+  depth : Int32,
+) -> Result[Array[String], Flow] {
+  let out : Array[String] = []
+  if depth > 64 || mid < 0 || mid >= rt.modules.length() {
+    return Ok(out)
+  }
+  let mut i = 0
+  while i < visited.length() {
+    if visited[i] == mid {
+      return Ok(out)
+    }
+    i = i + 1
+  }
+  visited.push(mid)
+  let m = rt.modules[mid]
+  i = 0
+  while i < m.syn.local_export_entries.length() {
+    let n = m.syn.local_export_entries[i].export_name
+    if ml_contains(out, n) == false {
+      out.push(n)
+    }
+    i = i + 1
+  }
+  i = 0
+  while i < m.syn.indirect_export_entries.length() {
+    let n = m.syn.indirect_export_entries[i].export_name
+    if ml_contains(out, n) == false {
+      out.push(n)
+    }
+    i = i + 1
+  }
+  i = 0
+  while i < m.syn.star_export_entries.length() {
+    let spec = m.syn.star_export_entries[i]
+    let child = match module_resolve(rt, spec) {
+      Ok(x) => x
+      Err(err) => return Err(err)
+    }
+    let names = match module_exported_names(rt, child, visited, depth + 1) {
+      Ok(x) => x
+      Err(err) => return Err(err)
+    }
+    let mut j = 0
+    while j < names.length() {
+      let n = names[j]
+      if n != "default" && ml_contains(out, n) == false {
+        out.push(n)
+      }
+      j = j + 1
+    }
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
+fn ml_contains(xs : Array[String], s : String) -> Bool {
+  let mut i = 0
+  while i < xs.length() {
+    if xs[i] == s {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// ModuleNamespaceCreate (16.2.1.11): prototype null, non-extensible,
+/// @@toStringTag = "Module" (configurable), exports sorted by UTF-16 code
+/// unit. No property VALUES are cached: every read re-reads the binding.
+/// The RESOLUTION graph is cached (it is fixed by Link), so a live read is
+/// O(1) rather than a graph walk — this is the hot path for `ns.x` loops.
+fn module_namespace_create(rt : RT, mid : Int32) -> Result[Value, Flow] {
+  let m = rt.modules[mid]
+  if m.ns_obj is VObj(_) {
+    return Ok(m.ns_obj)
+  }
+  let visited : Array[Int32] = []
+  let names = match module_exported_names(rt, mid, visited, 0) {
+    Ok(x) => x
+    Err(err) => return Err(err)
+  }
+  let exports : Array[String] = []
+  let rec = rt.modules[mid]
+  let mut i = 0
+  while i < names.length() {
+    let r = match module_resolve_export(rt, mid, names[i]) {
+      Ok(x) => x
+      Err(err) => return Err(err)
+    }
+    match r {
+      RBinding(tm, bn) => {
+        exports.push(names[i])
+        rec.ns_bind_mod[names[i]] = tm
+        rec.ns_bind_name[names[i]] = bn
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+  ml_sort(exports)
+  i = 0
+  while i < exports.length() {
+    rec.ns_exports.push(exports[i])
+    i = i + 1
+  }
+  let id = new_obj(rt, "Module", -1)
+  rt.objs[id].ns_module.push(mid)
+  rt.objs[id].extensible[0] = false
+  let done = mr_mut(rt, mid)
+  done.ns_obj = VObj(id)
+  mr_save(rt, mid, done)
+  Ok(VObj(id))
+}
+
+///|
+/// Insertion sort by UTF-16 code unit (`str_lt`), not localeCompare and not
+/// insertion order. 10.4.6.10 is the one ordering in ECMAScript that is not
+/// insertion order.
+fn ml_sort(xs : Array[String]) -> Unit {
+  let mut i = 1
+  while i < xs.length() {
+    let key = xs[i]
+    let mut j = i - 1
+    while j >= 0 && str_lt(key, xs[j]) {
+      xs[j + 1] = xs[j]
+      j = j - 1
+    }
+    xs[j + 1] = key
+    i = i + 1
+  }
+}
+
+///|
+/// 10.4.6.10 [[OwnPropertyKeys]]: sorted exports + @@toStringTag.
+fn module_ns_keys(rt : RT, mid : Int32) -> Array[String] {
+  let out : Array[String] = []
+  if mid < 0 || mid >= rt.modules.length() {
+    return out
+  }
+  let xs = rt.modules[mid].ns_exports
+  let mut i = 0
+  while i < xs.length() {
+    out.push(xs[i])
+    i = i + 1
+  }
+  // @@toStringTag is a Symbol key in ECMAScript. This engine represents
+  // Symbol property keys as the String "Symbol(<desc>)"; the namespace
+  // exotic `[[OwnPropertyKeys]]` includes it, but `Object.keys` filters
+  // Symbol keys, so keeping it OUT of this list reproduces the observable
+  // result. `module_ns_has` / `module_ns_get` still answer it.
+  out
+}
+
+///|
+fn module_ns_has(rt : RT, mid : Int32, key : String) -> Bool {
+  if key == "Symbol(Symbol.toStringTag)" {
+    return true
+  }
+  let xs = rt.modules[mid].ns_exports
+  ml_contains(xs, key)
+}
+
+///|
+/// Live read with a Result channel (10.4.6.5 [[Get]]). An uninitialized
+/// cyclic binding raises ReferenceError rather than yielding undefined.
+fn module_ns_get(rt : RT, mid : Int32, key : String) -> Result[Value, Flow] {
+  if key == "Symbol(Symbol.toStringTag)" {
+    return Ok(VStr("Module"))
+  }
+  if mid < 0 || mid >= rt.modules.length() {
+    return Ok(VUndefined)
+  }
+  let rec = rt.modules[mid]
+  if rec.ns_bind_mod.contains(key) == false {
+    return Ok(VUndefined)
+  }
+  let tm = rec.ns_bind_mod[key]
+  let bn = rec.ns_bind_name[key]
+  if bn == "namespace" {
+    return module_namespace_create(rt, tm)
+  }
+  if tm < 0 || tm >= rt.modules.length() {
+    return Ok(VUndefined)
+  }
+  let tenv = rt.modules[tm].env
+  if tenv < 0 || tenv >= rt.envs.length() {
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "ReferenceError",
+          "Cannot access '" + key + "' before initialization",
+        ),
+      ),
+    )
+  }
+  env_get_binding_value(rt, tenv, bn)
+}
+
+///|
+/// Plain internal read (get_prop / to_string). The Result-carrying path is
+/// `module_ns_get` via `get_prop_accessor`.
+fn module_ns_value(rt : RT, mid : Int32, key : String) -> Value {
+  match module_ns_get(rt, mid, key) {
+    Ok(v) => v
+    Err(_) => VUndefined
+  }
+}
+
+///|
+/// 16.2.1.10 GetModuleNamespace.
+fn module_get_namespace(rt : RT, mid : Int32) -> Result[Value, Flow] {
+  module_namespace_create(rt, mid)
+}
+
+///|
+/// 16.2.1.6.2 InitializeEnvironment. Indirect exports are validated FIRST
+/// (before any binding is written), then declarations are instantiated, then
+/// import bindings are created. Any failure is a SyntaxError and unwinds the
+/// whole Link (which rolls every `linking` module back to `unlinked`).
+fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
+  let m = rt.modules[mid]
+  let mut i = 0
+  while i < m.syn.indirect_export_entries.length() {
+    let e = m.syn.indirect_export_entries[i]
+    let r = match module_resolve_export(rt, mid, e.export_name) {
+      Ok(x) => x
+      Err(err) => return Err(err)
+    }
+    match r {
+      RBinding(_, _) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "SyntaxError",
+              "Requested module does not provide an export named '" +
+              e.export_name +
+              "'",
+            ),
+          ),
+        )
+    }
+    i = i + 1
+  }
+
+  module_decl_instantiation(rt, mid)
+  let env = rt.modules[mid].env
+
+  i = 0
+  while i < m.syn.import_entries.length() {
+    let e = m.syn.import_entries[i]
+    let child = match module_resolve(rt, e.module_request) {
+      Ok(x) => x
+      Err(err) => return Err(err)
+    }
+    if e.import_name == "*" {
+      let ns = match module_get_namespace(rt, child) {
+        Ok(x) => x
+        Err(err) => return Err(err)
+      }
+      module_init_binding(rt, env, e.local_name, ns)
+    } else {
+      let r = match module_resolve_export(rt, child, e.import_name) {
+        Ok(x) => x
+        Err(err) => return Err(err)
+      }
+      match r {
+        RBinding(tm, bn) =>
+          if bn == "namespace" {
+            let ns = match module_get_namespace(rt, tm) {
+              Ok(x) => x
+              Err(err) => return Err(err)
+            }
+            module_init_binding(rt, env, e.local_name, ns)
+          } else {
+            module_create_import_binding(rt, env, e.local_name, tm, bn)
+          }
+        _ =>
+          return Err(
+            FThrow(
+              error_obj(
+                rt,
+                "SyntaxError",
+                "Requested module '" +
+                e.module_request +
+                "' does not provide an export named '" +
+                e.import_name +
+                "'",
+              ),
+            ),
+          )
+      }
+    }
+    i = i + 1
+  }
+
+  // 16.2.1.6.2 step 5: a local export whose binding was not created by a
+  // declaration or an import gets a fresh mutable binding.
+  i = 0
+  while i < m.syn.local_export_entries.length() {
+    let e = m.syn.local_export_entries[i]
+    if e.local_name.length() > 0 &&
+      module_has_binding(rt, env, e.local_name) == false {
+      rt.envs[env].vars[e.local_name] = VUndefined
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
+priv struct LinkFrame {
+  mid : Int32
+  mut idx : Int32
+}
+
+///|
+/// 16.2.1.5.2 Link(). Iterative InnerModuleLinking with an explicit DFS
+/// frame stack. On failure every module still in `stack` is rolled back from
+/// `linking` to `unlinked` — linking is side-effect-free and retryable.
+fn module_link(rt : RT, entry : Int32) -> Result[Unit, Flow] {
+  if mr_is(rt, entry, "unlinked") == false {
+    return Ok(())
+  }
+  let stack : Array[Int32] = []
+  let frames : Array[LinkFrame] = []
+  let mut index = 0
+  let e0 = mr_mut(rt, entry)
+  e0.status = "linking"
+  e0.dfs_index = index
+  e0.dfs_ancestor_index = index
+  mr_save(rt, entry, e0)
+  index = index + 1
+  stack.push(entry)
+  frames.push({ mid: entry, idx: 0, })
+
+  while frames.length() > 0 {
+    let top = frames.length() - 1
+    let f = frames[top]
+    let m = rt.modules[f.mid]
+    if f.idx < m.syn.requests.length() {
+      let spec = m.syn.requests[f.idx]
+      f.idx = f.idx + 1
+      frames[top] = f
+      let child = match module_resolve(rt, spec) {
+        Ok(x) => x
+        Err(err) => {
+          ml_rollback(rt, stack)
+          return Err(err)
+        }
+      }
+      if mr_is(rt, child, "unlinked") {
+        let c = mr_mut(rt, child)
+        c.status = "linking"
+        c.dfs_index = index
+        c.dfs_ancestor_index = index
+        mr_save(rt, child, c)
+        index = index + 1
+        stack.push(child)
+        frames.push({ mid: child, idx: 0, })
+      } else if mr_is(rt, child, "linking") {
+        let p = mr_mut(rt, f.mid)
+        let ca = rt.modules[child].dfs_ancestor_index
+        if ca < p.dfs_ancestor_index {
+          p.dfs_ancestor_index = ca
+        }
+        mr_save(rt, f.mid, p)
+      }
+    } else {
+      let init = module_initialize_environment(rt, f.mid)
+      match init {
+        Err(err) => {
+          ml_rollback(rt, stack)
+          return Err(err)
+        }
+        Ok(_) => ()
+      }
+      let me = rt.modules[f.mid]
+      if me.dfs_ancestor_index == me.dfs_index {
+        while stack.length() > 0 {
+          let popped = match stack.pop() {
+            Some(x) => x
+            None => break
+          }
+          mr_set_status(rt, popped, "linked")
+          if popped == f.mid {
+            break
+          }
+        }
+      }
+      let _ = frames.pop()
+    }
+  }
+  Ok(())
+}
+
+///|
+fn ml_rollback(rt : RT, stack : Array[Int32]) -> Unit {
+  let mut i = 0
+  while i < stack.length() {
+    mr_set_status(rt, stack[i], "unlinked")
+    i = i + 1
+  }
+}

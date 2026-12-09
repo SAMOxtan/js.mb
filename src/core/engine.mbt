@@ -26,6 +26,10 @@ pub(all) struct EvalOutcome {
   /// a value dump: `var x` and `undeclared = 1` must be visible here even
   /// when the completion value is unchanged.
   global_keys : Array[String]
+  /// 16.2 module graph state (sorted `spec.name=value` inventory). Empty for
+  /// Script evaluations; the P3 four-tuple differential corpus uses it as
+  /// the fourth observable instead of the global key inventory.
+  module_state : String
 }
 
 ///|
@@ -59,6 +63,7 @@ fn outcome_normal(rt : RT, v : Value) -> EvalOutcome {
     message: "",
     output: rt.output,
     global_keys: sorted_global_keys(rt),
+    module_state: "",
   }
 }
 
@@ -77,6 +82,7 @@ fn outcome_throw(
     message,
     output: rt.output,
     global_keys: sorted_global_keys(rt),
+    module_state: "",
   }
 }
 
@@ -115,6 +121,7 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
         message: "Uncaught SyntaxError: " + msg,
         output: empty,
         global_keys: empty,
+        module_state: "",
       }
     }
     Ok((stmts, strict)) => {
@@ -233,6 +240,138 @@ pub fn parse_goal_report(src : String, goal : String) -> GoalReport {
   } else {
     goal_syntax_error(goal, "unknown parse goal '" + goal + "'")
   }
+}
+
+///|
+/// 16.2 module graph state: a sorted `spec.name=value` inventory over every
+/// loaded module. This is the fourth observable of the P3 differential
+/// corpus. Values are read THROUGH the live bindings (never cached), so a
+/// let-bound counter incremented after evaluation is observable here.
+fn module_state_string(rt : RT) -> String {
+  let specs : Array[String] = []
+  let mut i = 0
+  while i < rt.modules.length() {
+    let _ = match module_get_namespace(rt, i) {
+      Ok(_) => ()
+      Err(_) => ()
+    }
+    let m = rt.modules[i]
+    let mut j = 0
+    while j < m.ns_exports.length() {
+      let v = module_ns_value(rt, i, m.ns_exports[j])
+      specs.push(m.spec + "." + m.ns_exports[j] + "=" + to_string(v, rt))
+      j = j + 1
+    }
+    i = i + 1
+  }
+  ml_sort(specs)
+  let mut out = ""
+  i = 0
+  while i < specs.length() {
+    if i > 0 {
+      out = out + ";"
+    }
+    out = out + specs[i]
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn module_error_outcome(rt : RT, f : Flow, phase : String) -> EvalOutcome {
+  let v = match f {
+    FThrow(x) => x
+    FError(msg) => error_obj(rt, "InternalError", msg)
+    FReturn(x) => x
+    FBreak(_) => error_obj(rt, "SyntaxError", "Illegal break statement")
+    FContinue(_) => error_obj(rt, "SyntaxError", "Illegal continue statement")
+  }
+  let o = outcome_throw(
+    rt,
+    err_name(rt, v),
+    phase,
+    "Uncaught " + to_string(v, rt),
+  )
+  // A graph that aborted has no well-defined final state. The independent
+  // Node oracle leaves the fourth observable empty on error; keep the two
+  // projections identical rather than reporting a half-initialized graph.
+  { ..o, module_state: "", }
+}
+
+///|
+/// 16.2 Evaluate a complete module graph in one fresh Realm.
+///
+/// The host owns the specifier policy: it supplies an in-memory registry of
+/// (specifier, source text) pairs. The core owns loading
+/// (HostResolveImportedModule), the four-phase Link, evaluation, the async
+/// module state machine and the Promise capability. No filesystem / FFI /
+/// global mutable state is involved, so two calls are fully independent.
+///
+/// `checkpoint` is the host microtask policy (9.5): the same boolean as the
+/// Script facade. `module_state` carries the graph observable.
+pub fn evaluate_module_graph(
+  entry : String,
+  sources : Array[(String, String)],
+  checkpoint : Bool,
+) -> EvalOutcome {
+  let rt = new_rt()
+  init_runtime(rt)
+  // 16.2: all Module code is strict mode code.
+  rt.strict[0] = true
+  let mut i = 0
+  while i < sources.length() {
+    let (spec, src) = sources[i]
+    rt.module_sources[spec] = src
+    i = i + 1
+  }
+  // Single lex/early-error pass for the entry: a Module parse failure is a
+  // parse-phase SyntaxError, and the tree is cached so the loader does not
+  // lex the same source twice.
+  if rt.module_sources.contains(entry) == false {
+    return module_error_outcome(
+      rt,
+      FThrow(
+        error_obj(
+          rt,
+          "TypeError",
+          "Failed to resolve module specifier '" + entry + "'",
+        ),
+      ),
+      "runtime",
+    )
+  }
+  let syn = match parse_module(rt.module_sources[entry]) {
+    Ok(x) => x
+    Err(msg) =>
+      return module_error_outcome(
+        rt,
+        FThrow(error_obj(rt, "SyntaxError", msg)),
+        "parse",
+      )
+  }
+  rt.module_parsed[entry] = syn
+  let mid = match module_resolve(rt, entry) {
+    Ok(x) => x
+    Err(f) => return module_error_outcome(rt, f, "runtime")
+  }
+  let link = module_link(rt, mid)
+  match link {
+    // 16.2.1.5.2 Link failures are *resolution*-phase errors in test262's
+    // negative.phase vocabulary (parse / resolution / runtime).
+    Err(f) => return module_error_outcome(rt, f, "resolution")
+    Ok(_) => ()
+  }
+  let eval_result = module_evaluate(rt, mid)
+  match eval_result {
+    Err(f) => return module_error_outcome(rt, f, "runtime")
+    Ok(_) => ()
+  }
+  if checkpoint {
+    run_pending_jobs(rt)
+  }
+  let state = module_state_string(rt)
+  let o = outcome_normal(rt, VUndefined)
+  { ..o, value: "undefined", module_state: state, }
 }
 
 ///|

@@ -1,14 +1,17 @@
-fn count(src : String) -> Int {
+///|
+fn count(src : String) -> Int32 {
   match tokenize(src) {
     Ok(ts) => ts.length()
     Err(_) => -1
   }
 }
 
+///|
 test "lexer: declarations and arithmetic" {
   assert_eq(count("let x = 1 + 2;"), 8)
 }
 
+///|
 test "lexer: keywords are distinct from identifiers" {
   let ts = tokenize("class A extends B { get x() { return this.y } }").unwrap()
   assert_eq(ts.length(), 17)
@@ -22,6 +25,7 @@ test "lexer: keywords are distinct from identifiers" {
   }
 }
 
+///|
 test "lexer: string escapes" {
   let ts = tokenize("'a\\n\\u0041\\x42'").unwrap()
   match ts[0] {
@@ -30,6 +34,7 @@ test "lexer: string escapes" {
   }
 }
 
+///|
 test "lexer: numeric literal forms" {
   let ts = tokenize("0xff 1_000 1.5e2 42n").unwrap()
   assert_eq(ts.length(), 5)
@@ -43,6 +48,7 @@ test "lexer: numeric literal forms" {
   }
 }
 
+///|
 test "lexer: template literal keeps raw substitutions" {
   let ts = tokenize("`hi ${name}`").unwrap()
   match ts[0] {
@@ -51,10 +57,12 @@ test "lexer: template literal keeps raw substitutions" {
   }
 }
 
+///|
 test "lexer: comments are skipped" {
   assert_eq(count("/* block */ let x=1 // line"), 5)
 }
 
+///|
 test "lexer: ES2022 punctuators are longest-match" {
   let ts = tokenize("a ??= b?.c ?? d === e").unwrap()
   assert_eq(ts.length(), 10)
@@ -68,6 +76,7 @@ test "lexer: ES2022 punctuators are longest-match" {
   }
 }
 
+///|
 test "lexer: unterminated string is an error" {
   match tokenize("'oops") {
     Err(_) => ()
@@ -75,6 +84,7 @@ test "lexer: unterminated string is an error" {
   }
 }
 
+///|
 test "lexer: boolean and null literals" {
   let ts = tokenize("true false null").unwrap()
   assert_eq(ts.length(), 4)

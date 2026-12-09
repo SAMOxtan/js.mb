@@ -3,22 +3,20 @@
  "source": "https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd",
  "suite_digest": "85727b4fbd970879",
  "total_expanded": 1526,
- "runnable": 1436,
- "skipped": 90,
+ "runnable": 1437,
+ "skipped": 89,
  "skip_reasons": {
   "declared includes file is not part of this snapshot": 2,
   "raw flag: test controls its own strict mode": 5,
-  "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)": 82,
-  "module goal (16.2) not implemented": 1
+  "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)": 82
  },
  "skip_capabilities": {
   "missing-include": 2,
   "raw-goal": 5,
-  "unicode-property-tables+private-class-fields": 82,
-  "module-goal": 1
+  "unicode-property-tables+private-class-fields": 82
  },
  "limit": 0,
- "emitted": 1436,
+ "emitted": 1437,
  "cases": [
   {
    "id": "t262: test/language/asi/S7.9.2_A1_T1.js [default]",
@@ -11145,7 +11143,7 @@
    "path": "test/language/reserved-words/await-module.js",
    "mode": "module",
    "expected": "THROW:SyntaxError:parse",
-   "skip": "module goal (16.2) not implemented",
+   "skip": "",
    "features": []
   },
   {

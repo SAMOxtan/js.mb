@@ -113,6 +113,42 @@ fn join_keys(keys : Array[String]) -> String {
 }
 
 ///|
+/// 16.2 module-goal test262 protocol. Module cases are emitted by the
+/// official runner with an explicit Module ParseGoal; they must NOT be fed
+/// into `eval_t262` (Script goal). The core reports parse-phase SyntaxErrors
+/// from ParseModule, and link/evaluate errors from the graph algorithms.
+pub fn eval_t262_module(src : String) -> String {
+  let sources : Array[(String, String)] = [("t262:module", src)]
+  let o = @jsmb.evaluate_module_graph("t262:module", sources, false)
+  if o.kind == "normal" {
+    return "OK"
+  }
+  if o.kind == "throw" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  "THROW:InternalError:runtime"
+}
+
+///|
+/// Four-tuple observation for a MODULE GRAPH. Same shape as `observe`:
+///   completion | error | side-effect trace | final graph state
+/// `module_state` replaces `global_keys`: module bindings are not global
+/// properties, and reading them live is the whole point of 9.1.1.5.
+pub fn observe_module_graph(
+  entry : String,
+  sources : Array[(String, String)],
+) -> String {
+  let o = @jsmb.evaluate_module_graph(entry, sources, true)
+  let completion = if o.kind == "normal" { "OK:" + o.value } else { "ERR" }
+  // The Node four-tuple oracle observes thrown errors as a runtime
+  // outcome regardless of the spec's internal phase; normalise here so the
+  // two projections stay comparable. `eval_t262_module` keeps the exact
+  // parse/resolution/runtime phase for test262's negative.phase protocol.
+  let error = if o.kind == "normal" { "" } else { o.error_name + ":runtime" }
+  completion + "|" + error + "|" + join_lines(o.output) + "|" + o.module_state
+}
+
+///|
 pub fn observe(src : String) -> String {
   let o = @jsmb.evaluate(src, true)
   let completion = if o.kind == "normal" { "OK:" + o.value } else { "ERR" }

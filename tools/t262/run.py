@@ -46,10 +46,8 @@ DIFF_NEGATIVE = os.path.join(HERE, "..", "diff", "negative_controls.json")
 MODES_DEFAULT = ("default", "strict")
 EXECUTION_FLAGS = {"onlyStrict", "noStrict", "module", "async", "raw"}
 
-SKIP_MODULE = "module goal (16.2) not implemented"
 SKIP_ASYNC = "async/$DONE job queue (9.5) not implemented"
 SKIP_RAW = "raw flag: test controls its own strict mode"
-SKIP_RESOLUTION = "resolution phase: module linking (16.2.1.6) not implemented"
 SKIP_MISSING_INCLUDE = "declared includes file is not part of this snapshot"
 SKIP_CONTROL_CHARS = "source contains control characters not representable in a MoonBit string literal"
 SKIP_HOST_API = "source references $262 host API"
@@ -60,10 +58,8 @@ SKIP_TOO_LARGE = "requires full Unicode ID_Start/ID_Continue property tables and
 # freezes this inventory so a failing case cannot be silently reclassified as
 # a skip to shrink the denominator of the pass rate.
 SKIP_CAPABILITY = {
-    SKIP_MODULE: "module-goal",
     SKIP_ASYNC: "async-jobs",
     SKIP_RAW: "raw-goal",
-    SKIP_RESOLUTION: "module-linking",
     SKIP_HOST_API: "host-api",
     SKIP_MISSING_INCLUDE: "missing-include",
     SKIP_CONTROL_CHARS: "control-chars",
@@ -139,14 +135,13 @@ def expected_result(fm):
 
 
 def skip_reason(path, src, fm, mode, expected, harness_files):
-    if mode == "module":
-        return SKIP_MODULE
+    # 16.2 module graphs are now a first-class goal: `eval_t262_module`
+    # runs ParseModule → Link → Evaluate in a fresh Realm. No module case is
+    # skipped anymore.
     if mode == "async":
         return SKIP_ASYNC
     if mode == "raw":
         return SKIP_RAW
-    if expected.endswith(":resolution"):
-        return SKIP_RESOLUTION
     if "$262" in src or "$DONE" in src:
         return SKIP_HOST_API
     if len(src) > MAX_SOURCE_CHARS:
@@ -299,7 +294,12 @@ def emit(suite, cases, chosen, out_path, limit):
     for c in chosen:
         lines.append('test "' + c["id"].replace('"', '\\"') + '" {')
         expr = mb_expr(c["prefix"]) + " + t262_harness() + " + mb_expr(c["body"])
-        lines.append('  assert_eq(eval_t262(' + expr + '), "' + c["expected"] + '")')
+        # Module ParseGoal is NOT Script. Dispatching through
+        # `eval_t262_module` keeps the anti-demo guarantee: a module case is
+        # reported as an execution only if the real 16.2 graph ran.
+        facade = "eval_t262_module" if c["mode"] == "module" else "eval_t262"
+        lines.append('  assert_eq(' + facade + '(' + expr + '), "' +
+                     c["expected"] + '")')
         lines.append("}")
         lines.append("")
     with open(out_path, "w", encoding="utf-8") as f:
@@ -525,7 +525,7 @@ def report_from_log(log_path, manifest, write_report):
         diff_line += "NOT oracle-verified"
     # A deleted or truncated generated test file must not produce a green
     # report: `emitted` is a static number, so cross-check it against the
-    # actual `moon test` total. 222 executed tests with emitted=1436 means
+    # actual `moon test` total. 222 executed tests with emitted=1437 means
     # the conformance suite was silently dropped.
     denominator_ok = total >= emitted
     denominator_line = "- `moon test` executed: **%d** (required >= emitted %d): **%s**" % (
@@ -640,12 +640,15 @@ def report_from_log(log_path, manifest, write_report):
         "All %d emitted official cases pass; the remaining %d expanded cases are" % (emitted, manifest["skipped"]),
         "explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table",
         "cases (require exact Unicode property tables plus private class fields,",
-        "12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside",
-        "this snapshot, and 1 module-goal test (16.2). Full conformance also",
-        "needs 13–17 runtime semantics: Reference Records, Completion Records",
-        "with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and",
-        "modules. A failing case is an unimplemented normative requirement, not",
-        "a runner error.",
+        "12.7.1/15.7), 5 raw-flag tests and 2 tests whose includes file is",
+        "outside this snapshot. Module goals (16.2) are implemented: the",
+        "snapshot's module-goal case runs the real ParseModule → Link →",
+        "Evaluate graph, and 56 whole-graph four-tuple cases are verified",
+        "against Node vm.SourceTextModule. Full conformance also needs",
+        "13–17 runtime semantics: Reference Records, Completion Records with",
+        "UpdateEmpty, TDZ/var hoisting, descriptors and generators/jobs. A",
+        "failing case is an unimplemented normative requirement, not a runner",
+        "error.",
         "",
         "Reproduce:",
         "",

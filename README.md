@@ -8,10 +8,13 @@ It targets **ECMA-262 17th edition (ECMAScript 2026, June 2026)**. The layers
 cover, in order: a **clauses 1–10 alignment pass** against the normative HTML
 edition; a **clause 8 Syntax-Directed Operations pass** (Scope Analysis,
 Function Name Inference, AssignmentTargetType); a **clauses 11–17 language-grammar
-pass** verified against official tc39/test262 (1436 emitted cases, 100% passing);
-and **clauses 19–27 standard built-ins** in clause-isolated `chNN_*.mbt` modules.
-Module linking (16.2), Agents/Job scheduling beyond the Promise microtask queue,
-and host integration remain out of scope — see "Deliberate limitations".
+pass** verified against official tc39/test262 (1437 emitted cases, 100% passing);
+a **complete 16.2 module-graph pass** (ParseModule → Link → Evaluate, top-level
+await, Module Namespace Exotic Objects, dynamic `import()` and `import.meta`)
+verified against Node `vm.SourceTextModule` on 56 whole-module-graph four-tuple
+cases; and **clauses 19–27 standard built-ins** in clause-isolated `chNN_*.mbt`
+modules. Agents/Job scheduling beyond the Promise microtask queue and host
+integration remain out of scope — see "Deliberate limitations".
 
 ## Architecture (high cohesion, low coupling)
 
@@ -25,9 +28,15 @@ src/core/      ast.mbt      syntax tree (ES5..ES2022 nodes)
                native_dispatch.mbt  intrinsics (isolated from evaluator)
                interp.mbt   evaluator, calls, classes, control flow
                completion.mbt  6.2.4 Completion Record / UpdateEmpty
+               envrec.mbt     9.1 Environment Records (incl. 9.1.1.5 module bindings)
+               module_syntax.mbt   16.2.1.1 early errors / HasTopLevelAwait
+               module_record.mbt   records + registry + declaration instantiation
+               module_link.mbt     Link / ResolveExport / namespace exotic object
+               module_eval.mbt     Evaluate / TLA state machine / dynamic import
                engine.mbt   published facade: EvalOutcome / eval / evaluate
-src/host/      host.mbt     host policy: test262 protocol, microtask policy,
-                            HostResult; generated conformance suites live here
+src/host/      host.mbt     host policy: Script / Module test262 protocols,
+                            four-tuple observation, microtask policy;
+                            generated conformance suites live here
 src/cli/       main.mbt     executable smoke test
 ```
 
@@ -159,20 +168,18 @@ parse-phase errors decided **before** evaluation. Cases are compiled into
 `tools/t262/REPORT.md` with the per-directory pass rate and fails the build if
 any non-test262 engine regression test breaks.
 
-**Result (2026-12-09): 1436 / 1436 emitted official cases pass (100%)**, every
-one of the 11 directories at 100%, and all 1476 `moon test` cases (1436 test262
-+ 40 engine regression tests) green. This is a measured baseline over the
-emitted subset, not a claim of full conformance: 90 expanded cases remain
-explicit skips (Unicode property tables, private class fields, raw/module
-goals, missing includes). The remaining 11–17 gaps, in the order they must be
-fixed, are:
+`eval_t262(src)` returns `OK` or `THROW:<Constructor>:<phase>` for Script
+cases; module-goal cases are dispatched through `eval_t262_module(src)`, which
+runs the real 16.2 graph in a fresh Realm. Link failures are `resolution`
+phase, evaluation failures `runtime`, parse failures `parse`.
 
-| Phase | Scope | Blocking work |
-| --- | --- | --- |
-| DONE | 11.2 / 12.10 / 12.7 / 12.9 | ASI three rules with `nl_before`, directive prologue + strict mode, Unicode identifier ranges, literal MV/SV/TV/TRV early errors — all emitted official cases pass |
-| P2 | 13 / 14 / 16.1 | Reference Record + GetValue/PutValue, Completion Record with `UpdateEmpty`, TDZ slots, `var` hoisting, `GlobalDeclarationInstantiation`, iteration protocol |
-| P3 | 15 / 9.5 | property descriptors, private names/super, generator trampoline, microtask jobs |
-| P4 | 16.2 / 17 | module parse/link/evaluate three phases, Annex B switches |
+**Result (2026-12-09): 1437 / 1437 emitted official cases pass (100%)** — 1436
+Script cases plus the snapshot's single Module-goal case — and all 1947
+`moon test` cases are green (1437 official + 56 whole-graph four-tuple cases
++ engine regression tests). This is a measured baseline over the emitted
+subset, not a claim of full conformance: 89 expanded cases remain explicit
+skips (Unicode property tables / private class fields, raw goal, missing
+includes). Module goals are no longer skipped.
 
 Full `test262` compliance additionally requires `test/built-ins`, `$262` host
 hooks, a real RegExp engine, `Proxy`, typed arrays, `Date`/`Intl` and
@@ -253,7 +260,7 @@ CI step) and of the conformance report:
   green "100%" behind.
 - **Runtime denominator** — `moon test`'s `Total tests: N` must be at least
   `emitted`. A build that silently drops the generated cases fails with
-  `CONFORMANCE DENOMINATOR MISMATCH`, instead of reporting 1436/1436 from a
+  `CONFORMANCE DENOMINATOR MISMATCH`, instead of reporting 1437/1437 from a
   log that contains no official cases at all.
 
 These gates live in `tools/t262/run.py` and are wired into the two dedicated
@@ -262,42 +269,47 @@ and gate`). Keeping those two steps in `ci.yml` is what makes the denominator a
 controlled asset: reducing the workflow to a plain `moon test` would remove all
 four gates at once.
 
-## Modules: ParseGoal syntax layer (P3-S1)
+## Modules: complete 16.2 graph (P3)
 
-P3 is being built in eight steps. **This step delivers only ParseModule**, and
-it is deliberately honest about what that does not include.
+P3 delivers the whole Module pipeline, not a syntax-only demo. The host owns
+the specifier registry (an in-memory `(specifier, source)` table); the core
+owns everything normative:
 
-What exists:
+- **ParseModule** (`parser.mbt` / `module_syntax.mbt`): all import/export
+  forms, Module Early Errors, `[[HasTopLevelAwait]]`, and the reserved-word
+  rule that makes `var await` a parse-time SyntaxError in Module code.
+- **Records + registry** (`module_record.mbt`): `ImportEntry` / `ExportEntry`
+  / `ModuleRequest` records, idempotent `HostResolveImportedModule`, 9.1.1.5
+  Module Environment Records with live indirect bindings, and
+  `ModuleDeclarationInstantiation`.
+- **Link** (`module_link.mbt`): four-phase `Link` / `InnerModuleLinking` with
+  an explicit DFS frame stack, **iterative** `ResolveExport` (monotonic
+  `resolveSet`, `ambiguous` vs `null` kept distinct, star cycles transparent),
+  `GetExportedNames`, `GetModuleNamespace` and the 10.4.6 namespace exotic
+  object (UTF-16 code-unit sorted `[[Exports]]`, `@@toStringTag`, read-only,
+  live reads). Link failures roll the whole DFS stack back to `unlinked`, so
+  linking is retryable.
+- **Evaluate** (`module_eval.mbt`): `Evaluate` / `InnerModuleEvaluation` with
+  DFSIndex / DFSAncestorIndex SCC handling, `[[EvaluationError]]` caching
+  (evaluation is **not** retryable), the full top-level-await state machine
+  (`Async`, `AsyncEvaluation`, `PendingAsyncDependencies`,
+  `AsyncParentModules`, `CycleRoot`, `TopLevelCapability` + a `drain_lock`
+  ready queue), `ExecuteAsyncModule` fulfil/reject propagation, dynamic
+  `ImportCall` resolution and `import.meta` caching.
+- **Facades**: `parse_goal_report` (syntax report), `evaluate_module_graph`
+  (the single curated graph entry point), `eval_t262_module` (official
+  module-goal protocol) and `observe_module_graph` (four-tuple graph
+  observation). No module internals are published.
 
-- `Parser.goal` (`"script"` / `"module"`) and `parse_module(src)` with one
-  tokenization and one early-error pass; Module code is always strict.
-- All 16.2 import/export forms, `export default` declarations and expressions,
-  string-literal `ModuleExportName`, `export *`, `export * as`, re-export,
-  exported var/let/const/function/class (including destructuring).
-- `import(AssignmentExpression)` (13.3.10, both goals) and `import.meta`
-  (13.3.9, Module goal only). The options second argument of `import()` is
-  explicitly rejected as an import attribute (see `COMPAT.md` NON_GOALS).
-- Module Early Errors (16.2.1.1) and ParseModule step 8, plus a deterministic
-  `HasTopLevelAwait` computation that never descends into function bodies.
-- A curated facade `parse_goal_report(src, goal) -> GoalReport` and a host
-  bridge `goal_syntax(src, goal)` whose results are prefixed `SYNTAX:`.
-
-What deliberately does **not** exist yet: a goal-aware `evaluate`. Reporting a
-module-goal case as a passing *execution* before ModuleEvaluation (P3-S3)
-would be a false conformance result, so `eval_expr` raises explicit
-"capability absent" completions for `EImportCall` / `EImportMeta` and CI
-asserts `module_goal: null`, the `SYNTAX:` prefix, and the absence of
-`evaluate_goal`. The single `module-goal` skip stays frozen until P3-S8.
-
-```moonbit
-// Host-side usage (syntax only):
-// let r = goal_syntax("import a from 'm'; export const x = 1;", "module")
-// => "SYNTAX:OK:module:req=m|import=a<-default@m|export=x|star=|default=0|tla=0"
-```
-
-Verification: `tools/module/cases.json` is the single source for the Node
-syntax oracle (`tools/module/oracle.mjs`), the generated MoonBit tests
-(`tools/module/gen.py`) and the CI gate (`tools/module/verify.py`).
+Verification: `tools/module/cases.json` (41 syntax cases) and
+`tools/module/graph_cases.json` (56 whole graphs, including 4 negative
+graphs) are both single sources of truth. Expectations are derived by Node
+`vm.Script` / `vm.SourceTextModule` in `tools/module/oracle.mjs` and
+`tools/module/graph_oracle.mjs`, rendered by `tools/module/gen.py` /
+`gen_graph.py`, and re-verified on every CI build by `tools/module/verify.py`
+and `graph_verify.py`. `src/core/module_graph_wbtest.mbt` asserts the internal
+state machine (rollback, error caching, iterative resolution, live bindings)
+directly.
 
 ## Build & test
 
@@ -366,9 +378,10 @@ Implemented and unit-tested (see `src/core/*_wbtest.mbt`,
   skip inventory, a 345-variant four-tuple differential corpus with four
   independent negative controls, and machine-checked CI conformance gates
   (see the sections above and `tools/p2/verify.py`).
-- **Modules (16.2, P3-S1)**: ParseModule produces the 16.2.1.5 Source Text
-  Module Records directly; 41 syntax cases are verified against Node
-  `vm.Script` / `vm.SourceTextModule`; `module_goal` stays `null` until P3-S8.
+- **Modules (16.2, P3)**: the complete graph pipeline is implemented and
+  verified: 41 syntax cases, 56 whole-graph four-tuple cases (Node oracle),
+  one official module-goal test262 execution, and 0 module-goal skips.
+  `conformance.json::module_goal = 1`.
 
 ## Deliberate limitations
 
@@ -381,12 +394,13 @@ never "0 failures").
 
 ### Language core (clauses 1–18)
 
-- **ES modules (16.2)**: P3-S1 delivers the full **ParseModule syntax layer**
-  (import/export declarations, `import()` / `import.meta` expressions, Module
-  Early Errors, `HasTopLevelAwait`). **Module linking and evaluation are still
-  absent** (9.1.1.5 Module Environment Records, four-phase graph, TLA
-  execution, namespace objects) — those are P3-S2..S5. There is deliberately
-  no goal-aware `evaluate`: see "Modules: ParseGoal syntax layer" below.
+- **ES modules (16.2)**: the full pipeline is implemented (linking,
+  evaluation, TLA, namespace objects, dynamic import, import.meta). Still
+  deferred by design: `import defer` / source phase (needs
+  `ModuleRequest.[[Phase]]`), JSON/WASM modules and import attributes (need a
+  non-SourceTextModule record), and CommonJS / `node:` resolution (needs FFI
+  and filesystem facilities that the zero-dependency constraint forbids).
+  See `COMPAT.md` for the clause-indexed list.
 - **Generators / `yield`**: parsed, evaluate to `undefined`; there is no
   generator state machine or iterator protocol wire-up.
 - **Runtime semantics (13–17)**: P2 implements Completion Records and
@@ -400,7 +414,7 @@ never "0 failures").
 - **Meta-programming**: no user `Proxy`; `Reflect` covers get/set/has/
   deleteProperty/ownKeys; no `Symbol.toPrimitive` hooks; no private class
   fields or full Unicode ID_Start/ID_Continue property tables (these account
-  for 82 of the 90 explicit test262 skips).
+  for 82 of the 89 explicit test262 skips).
 - **Realm / Agent model**: Realm records (9.3), Agents / Agent Clusters
   (9.6–9.7) and general Jobs (9.5) are not modelled beyond the Promise
   microtask queue; the full `[[DefineOwnProperty]]` invariants (10.1.6) and
@@ -464,12 +478,13 @@ never "0 failures").
 
 ### Verification boundary
 
-The **1436/1436** result is over the *emitted* subset of the pinned test262
-snapshot, not the full suite: 90 expanded cases are explicit skips (82 for
-Unicode property tables / private class fields, 5 `raw` goal, 2 missing harness
-includes, 1 module goal). `test/built-ins`, `$262` host hooks, `Intl`,
-`Temporal` and `annexB` are not in scope. The skips are frozen by
-`skip_baseline.json` and any change to the denominator fails CI.
+The **1437/1437** result is over the *emitted* subset of the pinned test262
+snapshot, not the full suite: 89 expanded cases are explicit skips (82 for
+Unicode property tables / private class fields, 5 `raw` goal, 2 missing
+harness includes). Module goals are implemented and their one official case
+is executed. `test/built-ins`, `$262` host hooks, `Intl`, `Temporal` and
+`annexB` are not in scope. The skips are frozen by `skip_baseline.json` and
+any change to the denominator fails CI.
 
 ## License
 

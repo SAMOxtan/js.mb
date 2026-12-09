@@ -1,3 +1,4 @@
+///|
 /// ---------------------------------------------------------------------------
 /// 22.2 RegExp — constructor, prototype methods and the clause-22 contract
 /// (ECMA-262 17th ed.). Pattern parsing and matching live in
@@ -21,25 +22,28 @@
 // ---------------------------------------------------------------------------
 // Instance slots.
 
-fn ch22r_pattern_of(rt : RT, id : Int) -> String {
+fn ch22r_pattern_of(rt : RT, id : Int32) -> String {
   match get_prop(rt, id, "_pattern") {
     VStr(s) => s
     _ => "(?:)"
   }
 }
 
-fn ch22r_flags_of(rt : RT, id : Int) -> String {
+///|
+fn ch22r_flags_of(rt : RT, id : Int32) -> String {
   match get_prop(rt, id, "_flags") {
     VStr(s) => s
     _ => ""
   }
 }
 
+///|
 fn ch22r_is_re_obj(rt : RT, v : Value) -> Bool {
   let id = obj_id_of(v)
   id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "RegExp"
 }
 
+///|
 /// 22.2.6.2 escape of source: `/` and line terminators escaped so that
 /// re-parsing `source` reproduces the original pattern; the empty pattern
 /// is rendered as the equivalent `(?:)`.
@@ -69,9 +73,15 @@ fn ch22r_source_str(pattern : String) -> String {
   out
 }
 
+///|
 /// Write the instance slots and mirror the flag-related getters as data
 /// properties (see the note at the top of this file).
-fn ch22r_set_meta(rt : RT, id : Int, pattern : String, flags : String) -> Unit {
+fn ch22r_set_meta(
+  rt : RT,
+  id : Int32,
+  pattern : String,
+  flags : String,
+) -> Unit {
   set_prop(rt, id, "_pattern", VStr(pattern))
   set_prop(rt, id, "_flags", VStr(flags))
   set_prop(rt, id, "lastIndex", VNum(0.0))
@@ -86,9 +96,10 @@ fn ch22r_set_meta(rt : RT, id : Int, pattern : String, flags : String) -> Unit {
   set_prop(rt, id, "hasIndices", VBool(str_contains(flags, "d")))
 }
 
+///|
 /// Upgrade the RegExp literal instances that interp.mbt creates with only
 /// `_pattern` (their flags are dropped upstream). Harmless no-op otherwise.
-fn ch22r_sync(rt : RT, id : Int) -> Unit {
+fn ch22r_sync(rt : RT, id : Int32) -> Unit {
   match get_prop(rt, id, "_flags") {
     VStr(_) => ()
     _ => {
@@ -98,8 +109,13 @@ fn ch22r_sync(rt : RT, id : Int) -> Unit {
   }
 }
 
+///|
 /// 22.2.3 CreateRegExpObject: validate pattern/flags, then create the object.
-fn ch22r_make_re(rt : RT, pattern : String, flags : String) -> Result[Value, Flow] {
+fn ch22r_make_re(
+  rt : RT,
+  pattern : String,
+  flags : String,
+) -> Result[Value, Flow] {
   let norm = match ch22r_validate(rt, pattern, flags) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -109,6 +125,7 @@ fn ch22r_make_re(rt : RT, pattern : String, flags : String) -> Result[Value, Flo
   Ok(VObj(id))
 }
 
+///|
 /// 22.2.1.1 pattern/flags argument resolution shared by the constructor and
 /// `compile`: a RegExp pattern with undefined flags copies source+flags; a
 /// RegExp pattern with explicit flags reuses its source; anything else is
@@ -134,18 +151,29 @@ fn ch22r_arg_pattern_flags(rt : RT, args : Array[Value]) -> (String, String) {
   (pat, fl)
 }
 
+///|
 /// Validate + create: used by the 22.2.1.1 constructor path.
-fn ch22r_validate(rt : RT, pattern : String, flags : String) -> Result[String, Flow] {
+fn ch22r_validate(
+  rt : RT,
+  pattern : String,
+  flags : String,
+) -> Result[String, Flow] {
   let norm = match ch22r_norm_flags(flags) {
     Ok(v) => v
     Err(e) => return Err(FThrow(error_obj(rt, "SyntaxError", e)))
   }
   let _ = match ch22r_compile_prog(pattern, norm) {
     Ok(_) => ()
-    Err(e) => {
-      return Err(FThrow(error_obj(rt, "SyntaxError",
-        "Invalid regular expression: /" + pattern + "/: " + e)))
-    }
+    Err(e) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "SyntaxError",
+            "Invalid regular expression: /" + pattern + "/: " + e,
+          ),
+        ),
+      )
   }
   Ok(norm)
 }
@@ -153,10 +181,14 @@ fn ch22r_validate(rt : RT, pattern : String, flags : String) -> Result[String, F
 // ---------------------------------------------------------------------------
 // 22.2.3.3 RegExp.prototype.exec core (also the ch22_text contract body).
 
+///|
 fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   if ch22r_is_re_obj(rt, re) == false {
-    return Err(FThrow(error_obj(rt, "TypeError",
-      "RegExp.prototype.exec requires a RegExp")))
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "RegExp.prototype.exec requires a RegExp"),
+      ),
+    )
   }
   let id = obj_id_of(re)
   ch22r_sync(rt, id)
@@ -166,10 +198,16 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   let has_y = str_contains(flags, "y")
   let prog = match ch22r_compile_prog(pattern, flags) {
     Ok(v) => v
-    Err(e) => {
-      return Err(FThrow(error_obj(rt, "SyntaxError",
-        "Invalid regular expression: /" + pattern + "/: " + e)))
-    }
+    Err(e) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "SyntaxError",
+            "Invalid regular expression: /" + pattern + "/: " + e,
+          ),
+        ),
+      )
   }
   // 22.2.3.3 steps 5-7: lastIndex is consulted for `g`/`y`, else the search
   // starts at 0 and lastIndex is left untouched.
@@ -177,8 +215,8 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   if has_g || has_y {
     start = to_len_int(get_prop(rt, id, "lastIndex"), rt)
   }
-  let out : Array[Int] = []
-  let out_caps : Array[Int] = []
+  let out : Array[Int32] = []
+  let out_caps : Array[Int32] = []
   let ok = ch22r_exec_prog(prog, s, start, has_y, out, out_caps)
   if ok == false {
     if has_g || has_y {
@@ -217,14 +255,25 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
 // ---------------------------------------------------------------------------
 // 22.2.3 Properties of the RegExp Prototype Object.
 
-fn ch22r_need_re(rt : RT, m : String, this_v : Value) -> Result[Int, Flow] {
+///|
+fn ch22r_need_re(rt : RT, m : String, this_v : Value) -> Result[Int32, Flow] {
   if ch22r_is_re_obj(rt, this_v) {
     return Ok(obj_id_of(this_v))
   }
-  Err(FThrow(error_obj(rt, "TypeError", "RegExp.prototype." + m + " requires a RegExp")))
+  Err(
+    FThrow(
+      error_obj(rt, "TypeError", "RegExp.prototype." + m + " requires a RegExp"),
+    ),
+  )
 }
 
-fn call_regexp_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -> Result[Value, Flow] {
+///|
+fn call_regexp_method(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   // 22.2.3.3 RegExp.prototype.exec.
   if m == "exec" {
     let _ = match ch22r_need_re(rt, m, this_v) {
@@ -243,10 +292,14 @@ fn call_regexp_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    return Ok(VBool(match r {
-      VNull => false
-      _ => true
-    }))
+    return Ok(
+      VBool(
+        match r {
+          VNull => false
+          _ => true
+        },
+      ),
+    )
   }
   // 22.2.6.1 RegExp.prototype.toString.
   if m == "toString" {
@@ -255,7 +308,14 @@ fn call_regexp_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
       Err(e) => return Err(e)
     }
     ch22r_sync(rt, id)
-    return Ok(VStr("/" + ch22r_source_str(ch22r_pattern_of(rt, id)) + "/" + ch22r_flags_of(rt, id)))
+    return Ok(
+      VStr(
+        "/" +
+        ch22r_source_str(ch22r_pattern_of(rt, id)) +
+        "/" +
+        ch22r_flags_of(rt, id),
+      ),
+    )
   }
   // Annex B.2.5.1 RegExp.prototype.compile (normative optional).
   if m == "compile" {
@@ -273,9 +333,16 @@ fn call_regexp_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
   }
   // 22.2.3.4-22.2.3.17 accessor properties, exposed as eager data properties
   // (see the note at the top); kept callable for completeness.
-  if m == "source" || m == "flags" || m == "global" || m == "ignoreCase" ||
-     m == "multiline" || m == "dotAll" || m == "sticky" || m == "unicode" ||
-     m == "hasIndices" || m == "lastIndex" {
+  if m == "source" ||
+    m == "flags" ||
+    m == "global" ||
+    m == "ignoreCase" ||
+    m == "multiline" ||
+    m == "dotAll" ||
+    m == "sticky" ||
+    m == "unicode" ||
+    m == "hasIndices" ||
+    m == "lastIndex" {
     let id = match ch22r_need_re(rt, m, this_v) {
       Ok(v) => v
       Err(e) => return Err(e)
@@ -294,8 +361,13 @@ fn call_regexp_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
 // ---------------------------------------------------------------------------
 // 22.2.1 The RegExp Constructor.
 
+///|
 /// 22.2.1.1 RegExp(pattern, flags) with or without `new`.
-fn ch22r_ctor(rt : RT, args : Array[Value], is_new : Bool) -> Result[Value, Flow] {
+fn ch22r_ctor(
+  rt : RT,
+  args : Array[Value],
+  is_new : Bool,
+) -> Result[Value, Flow] {
   let p = arg(args, 0)
   let f = arg(args, 1)
   let has_flags = args.length() > 1 && (f is VUndefined) == false
@@ -311,6 +383,7 @@ fn ch22r_ctor(rt : RT, args : Array[Value], is_new : Bool) -> Result[Value, Flow
 // ---------------------------------------------------------------------------
 // Clause 22 entry points (RegExp) and the ch22_text <-> ch22_regexp contract.
 
+///|
 /// Contract for clause-22 text methods that accept a RegExp argument.
 /// Full `RegExp.prototype.exec` semantics: honors lastIndex for g/y, returns
 /// VNull when there is no match, otherwise the exec result array whose
@@ -320,28 +393,46 @@ pub fn ch22_regex_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   ch22r_exec(rt, re, s)
 }
 
+///|
 /// Contract: is `v` a RegExp instance?
 pub fn ch22_is_regexp(rt : RT, v : Value) -> Bool {
   ch22r_is_re_obj(rt, v)
 }
 
-fn call_ch22_regexp(rt : RT, this_v : Value, name : String, args : Array[Value]) -> Result[Value, Flow] {
+///|
+fn call_ch22_regexp(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   if name == "RegExp" {
     return ch22r_ctor(rt, args, false)
   }
   if slice_str(name, 0, 17) == "RegExp.prototype." {
-    return call_regexp_method(rt, this_v, slice_str(name, 17, name.length()), args)
+    return call_regexp_method(
+      rt,
+      this_v,
+      slice_str(name, 17, name.length()),
+      args,
+    )
   }
   not_impl(rt, name)
 }
 
-fn new_ch22_regexp(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
+///|
+fn new_ch22_regexp(
+  rt : RT,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   if name == "RegExp" {
     return ch22r_ctor(rt, args, true)
   }
   not_impl(rt, name)
 }
 
+///|
 /// 22.2 RegExp.
 fn init_ch22_regexp(rt : RT) -> Unit {
   let rp = proto_of(rt, "RegExp")

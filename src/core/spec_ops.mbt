@@ -1,3 +1,4 @@
+///|
 /// ECMA-262 17th edition (ES2026), clauses 5–10 alignment helpers.
 /// Each operation cites the clause it implements. All error propagation uses
 /// the explicit `match ... { Ok(v) => v; Err(e) => return Err(e) }` form
@@ -13,6 +14,8 @@ pub fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
 }
 
 // 6.1 ECMAScript Language Types / 7.2.8 SameType.
+
+///|
 fn spec_type(v : Value) -> String {
   match v {
     VUndefined => "Undefined"
@@ -28,22 +31,33 @@ fn spec_type(v : Value) -> String {
   }
 }
 
+///|
 fn spec_same_type(a : Value, b : Value) -> Bool {
   spec_type(a) == spec_type(b)
 }
 
 // 6.1.6.1: +0 and -0 are distinct Number values; 1/x distinguishes them.
+
+///|
 fn spec_is_neg_zero(d : Double) -> Bool {
-  d == 0.0 && (1.0 / d) < 0.0
+  d == 0.0 && 1.0 / d < 0.0
 }
 
 // 6.1.6.1.14 Number::sameValue / 7.2.9 SameValue.
+
+///|
 fn spec_same_value(a : Value, b : Value) -> Bool {
-  if spec_same_type(a, b) == false { return false }
+  if spec_same_type(a, b) == false {
+    return false
+  }
   match (a, b) {
     (VNum(x), VNum(y)) => {
-      if is_nan(x) && is_nan(y) { return true }
-      if x == 0.0 && y == 0.0 { return spec_is_neg_zero(x) == spec_is_neg_zero(y) }
+      if is_nan(x) && is_nan(y) {
+        return true
+      }
+      if x == 0.0 && y == 0.0 {
+        return spec_is_neg_zero(x) == spec_is_neg_zero(y)
+      }
       x == y
     }
     (VBigInt(x), VBigInt(y)) => x == y
@@ -61,11 +75,17 @@ fn spec_same_value(a : Value, b : Value) -> Bool {
 
 // 6.1.6.1.15 Number::sameValueZero / 7.2.10 SameValueZero.
 // "SameValueZero differs from SameValue only in its treatment of +0 and -0."
+
+///|
 fn spec_same_value_zero(a : Value, b : Value) -> Bool {
-  if spec_same_type(a, b) == false { return false }
+  if spec_same_type(a, b) == false {
+    return false
+  }
   match (a, b) {
     (VNum(x), VNum(y)) => {
-      if is_nan(x) && is_nan(y) { return true }
+      if is_nan(x) && is_nan(y) {
+        return true
+      }
       x == y
     }
     _ => spec_same_value(a, b)
@@ -73,21 +93,29 @@ fn spec_same_value_zero(a : Value, b : Value) -> Bool {
 }
 
 // 7.2.14 IsStrictlyEqual.
+
+///|
 fn spec_is_strictly_equal(a : Value, b : Value) -> Bool {
   strict_eq(a, b)
 }
 
 // 7.2.13 IsLooselyEqual. Object operands are first reduced through
 // ToPrimitive (7.1.1) before the comparison is retried.
+
+///|
 fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
-  if spec_is_strictly_equal(a, b) { return true }
+  if spec_is_strictly_equal(a, b) {
+    return true
+  }
   match (a, b) {
     (VNull, VUndefined) => true
     (VUndefined, VNull) => true
     (VNum(x), VStr(y)) => x == spec_string_to_number(y)
     (VStr(x), VNum(y)) => spec_string_to_number(x) == y
-    (VBool(x), y) => spec_is_loosely_equal(VNum(if x { 1.0 } else { 0.0 }), y, rt)
-    (x, VBool(y)) => spec_is_loosely_equal(x, VNum(if y { 1.0 } else { 0.0 }), rt)
+    (VBool(x), y) =>
+      spec_is_loosely_equal(VNum(if x { 1.0 } else { 0.0 }), y, rt)
+    (x, VBool(y)) =>
+      spec_is_loosely_equal(x, VNum(if y { 1.0 } else { 0.0 }), rt)
     (VBigInt(x), VStr(y)) => x == y
     (VStr(x), VBigInt(y)) => x == y
     (x, y) => {
@@ -104,34 +132,53 @@ fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
   }
 }
 
-fn spec_is_ws(c : Int) -> Bool {
+///|
+fn spec_is_ws(c : Int32) -> Bool {
   c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12 || c == 160
 }
 
+///|
 fn spec_trim_ws(s : String) -> String {
   let mut a = 0
   let mut b = s.length()
-  while a < b && spec_is_ws(s[a].to_int()) { a = a + 1 }
-  while b > a && spec_is_ws(s[b - 1].to_int()) { b = b - 1 }
+  while a < b && spec_is_ws(s[a].to_int()) {
+    a = a + 1
+  }
+  while b > a && spec_is_ws(s[b - 1].to_int()) {
+    b = b - 1
+  }
   slice_str(s, a, b)
 }
 
-fn spec_hex_digit(c : Int) -> Int {
-  if c >= 48 && c <= 57 { c - 48 }
-  else if c >= 97 && c <= 102 { c - 87 }
-  else if c >= 65 && c <= 70 { c - 55 }
-  else { -1 }
+///|
+fn spec_hex_digit(c : Int32) -> Int32 {
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 97 && c <= 102 {
+    c - 87
+  } else if c >= 65 && c <= 70 {
+    c - 55
+  } else {
+    -1
+  }
 }
 
+///|
 /// 7.1.4.1 ToNumber Applied to the String Type / StringNumericLiteral.
 /// An empty or whitespace-only String becomes +0; hex, Infinity, decimal
 /// and exponent forms are accepted; everything else is NaN.
 fn spec_string_to_number(s : String) -> Double {
   let t = spec_trim_ws(s)
   let n = t.length()
-  if n == 0 { return 0.0 }
-  if t == "Infinity" || t == "+Infinity" { return inf() }
-  if t == "-Infinity" { return 0.0 - inf() }
+  if n == 0 {
+    return 0.0
+  }
+  if t == "Infinity" || t == "+Infinity" {
+    return inf()
+  }
+  if t == "-Infinity" {
+    return 0.0 - inf()
+  }
   let mut i = 0
   let mut neg = false
   let c0 = t[0].to_int()
@@ -140,20 +187,27 @@ fn spec_string_to_number(s : String) -> Double {
     i = 1
   }
   // HexIntegerLiteral : 0x HexDigits / 0X HexDigits
-  if i + 2 <= n && t[i].to_int() == 48 &&
-     (t[i + 1].to_int() == 120 || t[i + 1].to_int() == 88) {
+  if i + 2 <= n &&
+    t[i].to_int() == 48 &&
+    (t[i + 1].to_int() == 120 || t[i + 1].to_int() == 88) {
     let mut hv = 0.0
     let mut k = i + 2
     let mut digits = 0
     while k < n {
       let d = spec_hex_digit(t[k].to_int())
-      if d < 0 { return nan() }
+      if d < 0 {
+        return nan()
+      }
       hv = hv * 16.0 + d.to_double()
       digits = digits + 1
       k = k + 1
     }
-    if digits == 0 { return nan() }
-    if neg { return hv * -1.0 }
+    if digits == 0 {
+      return nan()
+    }
+    if neg {
+      return hv * -1.0
+    }
     return hv
   }
   // StrDecimalLiteral (sign already consumed).
@@ -161,7 +215,9 @@ fn spec_string_to_number(s : String) -> Double {
   let mut digits = 0
   while i < n {
     let c = t[i].to_int()
-    if c < 48 || c > 57 { break }
+    if c < 48 || c > 57 {
+      break
+    }
     value = value * 10.0 + (c - 48).to_double()
     digits = digits + 1
     i = i + 1
@@ -171,75 +227,116 @@ fn spec_string_to_number(s : String) -> Double {
     let mut scale = 1.0
     while i < n {
       let c = t[i].to_int()
-      if c < 48 || c > 57 { break }
+      if c < 48 || c > 57 {
+        break
+      }
       scale = scale * 10.0
       value = value + (c - 48).to_double() / scale
       digits = digits + 1
       i = i + 1
     }
   }
-  if digits == 0 { return nan() }
+  if digits == 0 {
+    return nan()
+  }
   if i < n && (t[i].to_int() == 101 || t[i].to_int() == 69) {
     i = i + 1
     let mut eneg = false
     if i < n {
       let c = t[i].to_int()
-      if c == 43 { i = i + 1 }
-      else if c == 45 { eneg = true; i = i + 1 }
+      if c == 43 {
+        i = i + 1
+      } else if c == 45 {
+        eneg = true
+        i = i + 1
+      }
     }
     let mut e = 0
     let mut edigits = 0
     while i < n {
       let c = t[i].to_int()
-      if c < 48 || c > 57 { break }
+      if c < 48 || c > 57 {
+        break
+      }
       e = e * 10 + (c - 48)
       edigits = edigits + 1
       i = i + 1
     }
-    if edigits == 0 { return nan() }
-    if e > 400 { e = 400 }
+    if edigits == 0 {
+      return nan()
+    }
+    if e > 400 {
+      e = 400
+    }
     let mut factor = 1.0
     let mut k = 0
     while k < e {
       factor = factor * 10.0
       k = k + 1
     }
-    if eneg { value = value / factor } else { value = value * factor }
+    if eneg {
+      value = value / factor
+    } else {
+      value = value * factor
+    }
   }
-  if i != n { return nan() }
-  if neg { return value * -1.0 }
+  if i != n {
+    return nan()
+  }
+  if neg {
+    return value * -1.0
+  }
   value
 }
 
+///|
 /// 7.1.5 ToIntegerOrInfinity: NaN and zero become 0, infinities are kept,
 /// other finite values are truncated toward zero.
 fn spec_to_integer_or_infinity(v : Value, rt : RT) -> Double {
   let n = to_number(v, rt)
-  if is_nan(n) || n == 0.0 { return 0.0 }
-  if n == inf() || n == 0.0 - inf() { return n }
-  if n < 0.0 { return 0.0 - floor_d(0.0 - n) }
+  if is_nan(n) || n == 0.0 {
+    return 0.0
+  }
+  if n == inf() || n == 0.0 - inf() {
+    return n
+  }
+  if n < 0.0 {
+    return 0.0 - floor_d(0.0 - n)
+  }
   floor_d(n)
 }
 
 // 7.3.12 HasOwnProperty: own properties only, never the prototype chain.
+
+///|
 fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
   match v {
     VObj(id) => {
-      if id < 0 || id >= rt.objs.length() { return false }
+      if id < 0 || id >= rt.objs.length() {
+        return false
+      }
       let o = rt.objs[id]
       if o.kind == "Array" {
-        if key == "length" { return true }
+        if key == "length" {
+          return true
+        }
         let idx = is_index_key(key)
-        if idx >= 0 { return idx < o.elems.length() }
+        if idx >= 0 {
+          return idx < o.elems.length()
+        }
       }
       o.props.contains(key)
     }
     VFunc(fid) => {
-      if fid < 0 || fid >= rt.funcs.length() { return false }
+      if fid < 0 || fid >= rt.funcs.length() {
+        return false
+      }
       rt.funcs[fid].props.contains(key)
     }
     VStr(s) => {
-      if key == "length" { return true }
+      if key == "length" {
+        return true
+      }
       let idx = is_index_key(key)
       idx >= 0 && idx < s.length()
     }
@@ -247,18 +344,31 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
   }
 }
 
+///|
 fn spec_proto_value(rt : RT, name : String) -> Value {
   let p = proto_of(rt, name)
-  if p < 0 { VNull } else { VObj(p) }
+  if p < 0 {
+    VNull
+  } else {
+    VObj(p)
+  }
 }
 
 // 10.1.1 OrdinaryGetPrototypeOf.
+
+///|
 fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
   match v {
     VObj(id) => {
-      if id < 0 || id >= rt.objs.length() { return VNull }
+      if id < 0 || id >= rt.objs.length() {
+        return VNull
+      }
       let p = rt.objs[id].proto[0]
-      if p < 0 { VNull } else { VObj(p) }
+      if p < 0 {
+        VNull
+      } else {
+        VObj(p)
+      }
     }
     VFunc(_) => spec_proto_value(rt, "Function")
     VNative(_) => spec_proto_value(rt, "Function")
@@ -273,21 +383,31 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
 
 // 10.1.2 OrdinarySetPrototypeOf: non-extensible objects and prototype cycles
 // are rejected; VNull sets the prototype to null.
+
+///|
 fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
   let id = obj_id_of(v)
-  if id < 0 || id >= rt.objs.length() { return false }
+  if id < 0 || id >= rt.objs.length() {
+    return false
+  }
   let o = rt.objs[id]
-  if o.extensible[0] == false { return false }
+  if o.extensible[0] == false {
+    return false
+  }
   let p = match proto {
     VObj(i) => i
     VNull => -1
     _ => -2
   }
-  if p == -2 { return false }
+  if p == -2 {
+    return false
+  }
   let mut cur = p
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
-    if cur == id { return false }
+    if cur == id {
+      return false
+    }
     cur = rt.objs[cur].proto[0]
     hops = hops + 1
   }
@@ -296,19 +416,27 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
 }
 
 // 10.1.3 OrdinaryIsExtensible / 10.1.4 OrdinaryPreventExtensions.
+
+///|
 fn spec_is_extensible(rt : RT, v : Value) -> Bool {
   let id = obj_id_of(v)
-  if id < 0 || id >= rt.objs.length() { return false }
+  if id < 0 || id >= rt.objs.length() {
+    return false
+  }
   rt.objs[id].extensible[0]
 }
 
+///|
 fn spec_prevent_extensions(rt : RT, v : Value) -> Bool {
   let id = obj_id_of(v)
-  if id < 0 || id >= rt.objs.length() { return false }
+  if id < 0 || id >= rt.objs.length() {
+    return false
+  }
   rt.objs[id].extensible[0] = false
   true
 }
 
+///|
 /// 10.4.2 / 10.4.3 exotic [[OwnPropertyKeys]]: arrays and strings expose
 /// integer-indexed keys plus the non-enumerable "length" key.
 fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
@@ -324,18 +452,21 @@ fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
       out
     }
     VObj(id) => {
-      if id < 0 || id >= rt.objs.length() { return [] }
+      if id < 0 || id >= rt.objs.length() {
+        return []
+      }
       own_keys(rt, id)
     }
     _ => []
   }
 }
 
+///|
 /// 9.1.1.1.3 CreateImmutableBinding: mark every name bound by a `const`
 /// pattern so SetMutableBinding (9.1.1.1.5) can reject later assignment.
 /// 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
 /// Reuses 8.2.1 BoundNames rather than duplicating the pattern walk.
-fn spec_mark_const(rt : RT, env : Int, pat : Pat) -> Unit {
+fn spec_mark_const(rt : RT, env : Int32, pat : Pat) -> Unit {
   let names = spec_bound_names(pat)
   let mut i = 0
   while i < names.length() {
@@ -347,20 +478,31 @@ fn spec_mark_const(rt : RT, env : Int, pat : Pat) -> Unit {
 // ---------------------------------------------------------------------------
 // 7.1 Type conversion operations shared by the built-in layers.
 
+///|
 /// 7.1.20 ToLength: clamp ToIntegerOrInfinity to [0, 2^53-1].
 fn to_length(v : Value, rt : RT) -> Double {
   let n = spec_to_integer_or_infinity(v, rt)
-  if n <= 0.0 { return 0.0 }
-  if n > 9007199254740991.0 { return 9007199254740991.0 }
+  if n <= 0.0 {
+    return 0.0
+  }
+  if n > 9007199254740991.0 {
+    return 9007199254740991.0
+  }
   n
 }
 
+///|
 /// ToLength clamped to the engine's Int range (Array/String lengths).
-fn to_len_int(v : Value, rt : RT) -> Int {
+fn to_len_int(v : Value, rt : RT) -> Int32 {
   let d = to_length(v, rt)
-  if d > 2147483647.0 { 2147483647 } else { d.to_int() }
+  if d > 2147483647.0 {
+    2147483647
+  } else {
+    d.to_int()
+  }
 }
 
+///|
 /// 7.1.19 ToPropertyKey: strings and canonical number strings are used as-is.
 /// Symbols cannot be property keys in this engine (keys are Strings), so a
 /// symbol key becomes its descriptive String form.
@@ -373,58 +515,88 @@ fn to_property_key(v : Value, rt : RT) -> String {
   }
 }
 
+///|
 /// Unsigned remainder helper for the integer conversions below.
 fn mod_u(x : Double, m : Double) -> Double {
   x - m * floor_d(x / m)
 }
 
+///|
 /// 7.1.7 ToUint32 (the mathematical value, kept as a Double).
 fn to_uint32(v : Value, rt : RT) -> Double {
   let d = to_number(v, rt)
-  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 { return 0.0 }
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 {
+    return 0.0
+  }
   let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
   mod_u(t, 4294967296.0)
 }
 
+///|
 /// 7.1.6 ToInt32.
-fn to_int32(v : Value, rt : RT) -> Int {
+fn to_int32(v : Value, rt : RT) -> Int32 {
   let u = to_uint32(v, rt)
   let s = if u >= 2147483648.0 { u - 4294967296.0 } else { u }
   s.to_int()
 }
 
+///|
 /// 7.1.9 ToUint16.
-fn to_uint16(v : Value, rt : RT) -> Int {
+fn to_uint16(v : Value, rt : RT) -> Int32 {
   mod_u(to_uint32(v, rt), 65536.0).to_int()
 }
 
+///|
 /// 7.1.8 ToInt16.
-fn to_int16(v : Value, rt : RT) -> Int {
+fn to_int16(v : Value, rt : RT) -> Int32 {
   let u = to_uint16(v, rt)
-  if u >= 32768 { u - 65536 } else { u }
+  if u >= 32768 {
+    u - 65536
+  } else {
+    u
+  }
 }
 
+///|
 /// 7.1.11 ToUint8.
-fn to_uint8(v : Value, rt : RT) -> Int {
+fn to_uint8(v : Value, rt : RT) -> Int32 {
   mod_u(to_uint32(v, rt), 256.0).to_int()
 }
 
+///|
 /// 7.1.10 ToInt8.
-fn to_int8(v : Value, rt : RT) -> Int {
+fn to_int8(v : Value, rt : RT) -> Int32 {
   let u = to_uint8(v, rt)
-  if u >= 128 { u - 256 } else { u }
+  if u >= 128 {
+    u - 256
+  } else {
+    u
+  }
 }
 
+///|
 /// 7.1.12 ToUint8Clamp: NaN -> 0, out-of-range saturates, ties round to even.
-fn to_uint8_clamp(v : Value, rt : RT) -> Int {
+fn to_uint8_clamp(v : Value, rt : RT) -> Int32 {
   let d = to_number(v, rt)
-  if is_nan(d) || d <= 0.0 { return 0 }
-  if d >= 255.0 { return 255 }
+  if is_nan(d) || d <= 0.0 {
+    return 0
+  }
+  if d >= 255.0 {
+    return 255
+  }
   let f = floor_d(d)
   let diff = d - f
-  if diff > 0.5 { return f.to_int() + 1 }
-  if diff < 0.5 { return f.to_int() }
+  if diff > 0.5 {
+    return f.to_int() + 1
+  }
+  if diff < 0.5 {
+    return f.to_int()
+  }
   // Exact tie: round half to even.
   let fi = f.to_int()
-  if mod_u(f, 2.0) == 0.0 { fi } else { fi + 1 }
+  if mod_u(f, 2.0) == 0.0 {
+    fi
+  } else {
+    fi + 1
+  }
 }

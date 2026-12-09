@@ -1,3 +1,4 @@
+///|
 /// Narrow public view of Token for the syntax layer.
 /// Upper layers never pattern-match lexer constructors; they only ask for the
 /// kind and payload through these accessors. This keeps the package boundary
@@ -18,6 +19,7 @@ pub fn token_kind(t : Token) -> String {
   }
 }
 
+///|
 pub fn token_text(t : Token) -> String {
   match t {
     Ident(s) => s
@@ -34,6 +36,7 @@ pub fn token_text(t : Token) -> String {
   }
 }
 
+///|
 pub fn token_number(t : Token) -> Double {
   match t {
     Num(v) => v
@@ -41,6 +44,7 @@ pub fn token_number(t : Token) -> Double {
   }
 }
 
+///|
 pub fn token_bool(t : Token) -> Bool {
   match t {
     BoolLit(b) => b
@@ -48,6 +52,7 @@ pub fn token_bool(t : Token) -> Bool {
   }
 }
 
+///|
 pub fn token_pattern(t : Token) -> String {
   match t {
     Regex(p, _) => p
@@ -55,6 +60,7 @@ pub fn token_pattern(t : Token) -> String {
   }
 }
 
+///|
 pub fn token_flags(t : Token) -> String {
   match t {
     Regex(_, f) => f

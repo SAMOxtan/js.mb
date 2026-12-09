@@ -1,12 +1,12 @@
+///|
 /// Built-in intrinsics: prototypes, global constructors and native dispatch.
 /// No third-party packages are used; all collection/string helpers are local.
-
 fn make_func(
   rt : RT,
   name : String,
   params : Array[Param],
   body : Array[Stmt],
-  env : Int,
+  env : Int32,
   is_arrow : Bool,
   is_async : Bool,
   bound_this : Value,
@@ -14,18 +14,18 @@ fn make_func(
 ) -> Value {
   let props : Map[String, Value] = Map::from_array([])
   let f : Func = {
-    name: name,
-    params: params,
-    body: body,
-    env: env,
-    is_arrow: is_arrow,
-    is_async: is_async,
+    name,
+    params,
+    body,
+    env,
+    is_arrow,
+    is_async,
     is_generator: false,
     bound_this: [bound_this],
-    native: native,
+    native,
     // 10.2.1: strictness inherited from the code where the function was created.
     strict: rt.strict.length() > 0 && rt.strict[0],
-    props: props,
+    props,
     keys: [],
   }
   let id = new_func(rt, f)
@@ -39,37 +39,56 @@ fn make_func(
   VFunc(id)
 }
 
-fn func_id_of(v : Value) -> Int {
+///|
+fn func_id_of(v : Value) -> Int32 {
   match v {
     VFunc(i) => i
     _ => -1
   }
 }
 
-fn make_native_func(rt : RT, name : String, native : String, proto_name : String) -> Value {
+///|
+fn make_native_func(
+  rt : RT,
+  name : String,
+  native : String,
+  proto_name : String,
+) -> Value {
   let v = make_func(rt, name, [], [], 0, false, false, VUndefined, native)
   let fid = func_id_of(v)
   set_func_prop(rt, fid, "name", VStr(name))
   set_func_prop(rt, fid, "length", VNum(0.0))
   let pid = proto_of(rt, proto_name)
-  if pid >= 0 { set_func_prop(rt, fid, "prototype", VObj(pid)) }
+  if pid >= 0 {
+    set_func_prop(rt, fid, "prototype", VObj(pid))
+  }
   v
 }
 
-fn def(rt : RT, id : Int, key : String, native : String) -> Unit {
+///|
+fn def(rt : RT, id : Int32, key : String, native : String) -> Unit {
   set_prop(rt, id, key, VNative(native))
 }
 
+///|
 fn set_global(rt : RT, key : String, v : Value) -> Unit {
   rt.envs[0].vars[key] = v
   let g = rt.global[0]
-  if g >= 0 { set_prop(rt, g, key, v) }
+  if g >= 0 {
+    set_prop(rt, g, key, v)
+  }
 }
 
-fn arg(args : Array[Value], i : Int) -> Value {
-  if i >= 0 && i < args.length() { args[i] } else { VUndefined }
+///|
+fn arg(args : Array[Value], i : Int32) -> Value {
+  if i >= 0 && i < args.length() {
+    args[i]
+  } else {
+    VUndefined
+  }
 }
 
+///|
 fn make_array(rt : RT, elems : Array[Value]) -> Value {
   let id = new_obj(rt, "Array", proto_of(rt, "Array"))
   let mut i = 0
@@ -80,6 +99,7 @@ fn make_array(rt : RT, elems : Array[Value]) -> Value {
   VObj(id)
 }
 
+///|
 fn array_elems(rt : RT, v : Value) -> Array[Value] {
   match v {
     VObj(id) => {
@@ -92,12 +112,15 @@ fn array_elems(rt : RT, v : Value) -> Array[Value] {
   }
 }
 
+///|
 fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   // 20.5.1.1 Error: the instance takes the prototype of its error type when
   // one is registered, so `new TypeError() instanceof TypeError` holds.
   let mut p = proto_of(rt, "Error")
   let kp = proto_of(rt, kind)
-  if kp >= 0 { p = kp }
+  if kp >= 0 {
+    p = kp
+  }
   let id = new_obj(rt, "Error", p)
   set_prop(rt, id, "message", VStr(msg))
   set_prop(rt, id, "name", VStr(kind))
@@ -110,6 +133,7 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   VObj(id)
 }
 
+///|
 fn make_promise(rt : RT, v : Value) -> Value {
   let id = new_obj(rt, "Promise", proto_of(rt, "Promise"))
   set_prop(rt, id, "_state", VStr("fulfilled"))
@@ -117,6 +141,7 @@ fn make_promise(rt : RT, v : Value) -> Value {
   VObj(id)
 }
 
+///|
 fn promise_value(rt : RT, v : Value) -> Value {
   match v {
     VObj(id) => {
@@ -129,8 +154,11 @@ fn promise_value(rt : RT, v : Value) -> Value {
   }
 }
 
+///|
 fn str_contains(hay : String, needle : String) -> Bool {
-  if needle.length() == 0 { return true }
+  if needle.length() == 0 {
+    return true
+  }
   let mut i = 0
   while i + needle.length() <= hay.length() {
     let mut j = 0
@@ -142,13 +170,16 @@ fn str_contains(hay : String, needle : String) -> Bool {
       }
       j = j + 1
     }
-    if ok { return true }
+    if ok {
+      return true
+    }
     i = i + 1
   }
   false
 }
 
-fn str_index_of(hay : String, needle : String, from : Int) -> Int {
+///|
+fn str_index_of(hay : String, needle : String, from : Int32) -> Int32 {
   let mut i = if from < 0 { 0 } else { from }
   while i + needle.length() <= hay.length() {
     let mut j = 0
@@ -160,48 +191,70 @@ fn str_index_of(hay : String, needle : String, from : Int) -> Int {
       }
       j = j + 1
     }
-    if ok { return i }
+    if ok {
+      return i
+    }
     i = i + 1
   }
   -1
 }
 
+///|
 fn to_upper(s : String) -> String {
   let mut out = ""
   let mut i = 0
   while i < s.length() {
     let c = s[i].to_int()
-    if c >= 97 && c <= 122 { out = out + char_of(c - 32) } else { out = out + char_of(c) }
+    if c >= 97 && c <= 122 {
+      out = out + char_of(c - 32)
+    } else {
+      out = out + char_of(c)
+    }
     i = i + 1
   }
   out
 }
 
+///|
 fn to_lower(s : String) -> String {
   let mut out = ""
   let mut i = 0
   while i < s.length() {
     let c = s[i].to_int()
-    if c >= 65 && c <= 90 { out = out + char_of(c + 32) } else { out = out + char_of(c) }
+    if c >= 65 && c <= 90 {
+      out = out + char_of(c + 32)
+    } else {
+      out = out + char_of(c)
+    }
     i = i + 1
   }
   out
 }
 
+///|
 fn trim_str(s : String) -> String {
   let mut a = 0
   let mut b = s.length()
   while a < b {
     let c = s[a].to_int()
-    if c == 32 || c == 9 || c == 10 || c == 13 { a = a + 1 } else { break }
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+      a = a + 1
+    } else {
+      break
+    }
   }
   while b > a {
     let c = s[b - 1].to_int()
-    if c == 32 || c == 9 || c == 10 || c == 13 { b = b - 1 } else { break }
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+      b = b - 1
+    } else {
+      break
+    }
   }
   slice_str(s, a, b)
 }
 
+///|
 fn split_str(s : String, sep : String) -> Array[String] {
   let out : Array[String] = []
   if sep.length() == 0 {
@@ -236,7 +289,8 @@ fn split_str(s : String, sep : String) -> Array[String] {
   out
 }
 
-fn repeat_str(s : String, n : Int) -> String {
+///|
+fn repeat_str(s : String, n : Int32) -> String {
   let mut out = ""
   let mut i = 0
   while i < n {
@@ -246,9 +300,14 @@ fn repeat_str(s : String, n : Int) -> String {
   out
 }
 
+///|
 fn sqrt_d(d : Double) -> Double {
-  if d < 0.0 { return nan() }
-  if d == 0.0 { return 0.0 }
+  if d < 0.0 {
+    return nan()
+  }
+  if d == 0.0 {
+    return 0.0
+  }
   let mut x = d
   let mut i = 0
   while i < 60 {
@@ -258,10 +317,17 @@ fn sqrt_d(d : Double) -> Double {
   x
 }
 
+///|
 fn pow_d(a : Double, b : Double) -> Double {
-  if is_nan(a) || is_nan(b) { return nan() }
-  if b == 0.0 { return 1.0 }
-  if b < 0.0 { return 1.0 / pow_d(a, -b) }
+  if is_nan(a) || is_nan(b) {
+    return nan()
+  }
+  if b == 0.0 {
+    return 1.0
+  }
+  if b < 0.0 {
+    return 1.0 / pow_d(a, -b)
+  }
   let mut r = 1.0
   let mut e = b
   while e >= 1.0 {
@@ -271,22 +337,38 @@ fn pow_d(a : Double, b : Double) -> Double {
   r
 }
 
+///|
 fn abs_d(d : Double) -> Double {
-  if d < 0.0 { -d } else { d }
+  if d < 0.0 {
+    -d
+  } else {
+    d
+  }
 }
 
+///|
 fn floor_d(d : Double) -> Double {
   let i = d.to_int64()
   let f = i.to_double()
-  if d < f { f - 1.0 } else { f }
+  if d < f {
+    f - 1.0
+  } else {
+    f
+  }
 }
 
+///|
 fn ceil_d(d : Double) -> Double {
   let i = d.to_int64()
   let f = i.to_double()
-  if d > f { f + 1.0 } else { f }
+  if d > f {
+    f + 1.0
+  } else {
+    f
+  }
 }
 
+///|
 /// Create every intrinsic prototype object (the 6.1.7.4 well-known intrinsic
 /// table) and register it under its name. Per-clause registrations live in the
 /// init_chNN functions of the clause files (ECMA-262 17th ed. clauses 19-27).
@@ -298,8 +380,8 @@ fn bootstrap_protos(rt : RT) -> Unit {
   let ep = new_obj(rt, "Error", op)
   set_proto(rt, "Error", ep)
   let ek : Array[String] = [
-    "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError",
-    "URIError", "AggregateError",
+    "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError",
+    "AggregateError",
   ]
   let mut ei = 0
   while ei < ek.length() {
@@ -310,11 +392,10 @@ fn bootstrap_protos(rt : RT) -> Unit {
 
   // Ordinary prototypes chained to Object.prototype.
   let simple : Array[String] = [
-    "Array", "String", "Number", "Boolean", "Function", "BigInt", "Symbol",
-    "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
-    "FinalizationRegistry", "Promise", "ArrayBuffer", "SharedArrayBuffer",
-    "DataView", "Iterator", "GeneratorFunction", "AsyncFunction",
-    "AsyncGeneratorFunction",
+    "Array", "String", "Number", "Boolean", "Function", "BigInt", "Symbol", "Date",
+    "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry",
+    "Promise", "ArrayBuffer", "SharedArrayBuffer", "DataView", "Iterator", "GeneratorFunction",
+    "AsyncFunction", "AsyncGeneratorFunction",
   ]
   let mut si = 0
   while si < simple.length() {
@@ -325,7 +406,9 @@ fn bootstrap_protos(rt : RT) -> Unit {
 
   // %Iterator% specializations chain to Iterator.prototype.
   let ip = proto_of(rt, "Iterator")
-  let its : Array[String] = ["ArrayIterator", "StringIterator", "MapIterator", "SetIterator"]
+  let its : Array[String] = [
+    "ArrayIterator", "StringIterator", "MapIterator", "SetIterator",
+  ]
   let mut ii = 0
   while ii < its.length() {
     let p = new_obj(rt, its[ii], ip)
@@ -338,8 +421,8 @@ fn bootstrap_protos(rt : RT) -> Unit {
   set_proto(rt, "TypedArray", tp)
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
-    "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
-    "BigInt64Array", "BigUint64Array",
+    "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",
+    "BigUint64Array",
   ]
   let mut ti = 0
   while ti < tas.length() {
@@ -349,9 +432,10 @@ fn bootstrap_protos(rt : RT) -> Unit {
   }
 }
 
+///|
 /// 6.2.9 Data Blocks. A byte Data Block is stored in the arena object’s
 /// `elems` field as one VNum per byte. Shared by clauses 23 and 25.
-fn ab_new(rt : RT, size : Int) -> Int {
+fn ab_new(rt : RT, size : Int32) -> Int32 {
   let id = new_obj(rt, "ArrayBuffer", proto_of(rt, "ArrayBuffer"))
   let mut i = 0
   while i < size {
@@ -361,27 +445,43 @@ fn ab_new(rt : RT, size : Int) -> Int {
   id
 }
 
-fn ab_size(rt : RT, id : Int) -> Int {
-  if id >= 0 && id < rt.objs.length() { rt.objs[id].elems.length() } else { 0 }
+///|
+fn ab_size(rt : RT, id : Int32) -> Int32 {
+  if id >= 0 && id < rt.objs.length() {
+    rt.objs[id].elems.length()
+  } else {
+    0
+  }
 }
 
-fn ab_get_byte(rt : RT, id : Int, off : Int) -> Int {
-  if id < 0 || id >= rt.objs.length() { return 0 }
+///|
+fn ab_get_byte(rt : RT, id : Int32, off : Int32) -> Int32 {
+  if id < 0 || id >= rt.objs.length() {
+    return 0
+  }
   let e = rt.objs[id].elems
-  if off < 0 || off >= e.length() { return 0 }
+  if off < 0 || off >= e.length() {
+    return 0
+  }
   match e[off] {
     VNum(d) => d.to_int()
     _ => 0
   }
 }
 
-fn ab_set_byte(rt : RT, id : Int, off : Int, b : Int) -> Unit {
-  if id < 0 || id >= rt.objs.length() { return }
+///|
+fn ab_set_byte(rt : RT, id : Int32, off : Int32, b : Int32) -> Unit {
+  if id < 0 || id >= rt.objs.length() {
+    return
+  }
   let e = rt.objs[id].elems
-  if off < 0 || off >= e.length() { return }
+  if off < 0 || off >= e.length() {
+    return
+  }
   e[off] = VNum(b.to_double())
 }
 
+///|
 /// Register prototypes and the global object. Called once per evaluation.
 fn init_runtime(rt : RT) -> Unit {
   bootstrap_protos(rt)
@@ -423,6 +523,7 @@ fn init_runtime(rt : RT) -> Unit {
   set_global(rt, "globalThis", VObj(g))
 }
 
+///|
 fn is_array(rt : RT, v : Value) -> Bool {
   match v {
     VObj(id) => id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"

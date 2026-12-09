@@ -52,6 +52,12 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 /// propagated as a Flow instead of being swallowed into a plain Value.
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   let oid = obj_id_of(ov)
+  // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with
+  // a real Result channel so an uninitialized cyclic binding raises
+  // ReferenceError instead of silently yielding undefined.
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
+    return module_ns_get(rt, rt.objs[oid].ns_module[0], key)
+  }
   if oid >= 0 && oid < rt.objs.length() {
     let o = rt.objs[oid]
     if o.getters.contains(key) {
@@ -72,6 +78,21 @@ fn set_prop_accessor(
   v : Value,
 ) -> Result[Unit, Flow] {
   let oid = obj_id_of(ov)
+  // 10.4.6.6 [[Set]]: namespace exports are read-only; strict module code
+  // must see a TypeError.
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "TypeError",
+          "Cannot assign to read only property '" +
+          key +
+          "' of module namespace",
+        ),
+      ),
+    )
+  }
   if oid >= 0 && oid < rt.objs.length() {
     let o = rt.objs[oid]
     if o.setters.contains(key) {
@@ -946,21 +967,58 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
       comp_of_result(construct(rt, callee, argv))
     }
-    // P3-S4 / P3-S6 capabilities. Until the module graph and host resolver
-    // exist, these are EXPLICIT "capability absent" completions, never a
-    // silent `undefined`: an unimplemented language feature must not look
-    // like a successful evaluation. The facade reports them as InternalError.
-    EImportCall(_) =>
-      internal_c("dynamic import requires the module capability (P3-S4)")
-    EImportMeta =>
-      internal_c("import.meta requires the module capability (P3-S6)")
+    // 13.3.10 ImportCall: evaluate the specifier, ToString, then hand off
+    // to the module loader. ImportCall never throws synchronously (all
+    // failures become a rejected Promise), so this arm always produces a
+    // normal Completion containing a Promise.
+    EImportCall(spec_expr) => {
+      let c = eval_expr(rt, env, this_v, spec_expr)
+      if is_abrupt(c) {
+        return comp_of_flow(
+          FThrow(
+            error_obj(rt, "TypeError", "ImportCall specifier evaluation failed"),
+          ),
+        )
+      }
+      let spec = to_string(comp_value(c), rt)
+      normal_c(module_dynamic_import(rt, spec))
+    }
+    // 12.3.1 / 16.2.1.9: import.meta is cached per module. Script-goal
+    // sources are rejected at parse time, so active is always valid here.
+    EImportMeta => {
+      let active = rt.module_active[0]
+      if active < 0 || active >= rt.modules.length() {
+        internal_c("import.meta requires an active Module Record")
+      } else {
+        normal_c(module_import_meta(rt, active))
+      }
+    }
     EYield(_) => normal_c(VUndefined)
     EAwait(x) => {
       let __c = eval_expr(rt, env, this_v, x)
       if is_abrupt(__c) {
         return __c
       }
-      normal_c(promise_value(rt, comp_value(__c)))
+      let v = comp_value(__c)
+      // AwaitExpression (13.7.8.1 / 6.2.3.1): a rejected awaited Promise
+      // propagates its reason as a throw completion; a pending one is
+      // drained at the microtask checkpoint before re-reading. This is
+      // what makes `await import("missing")` observable as a rejection
+      // instead of silently yielding undefined.
+      if ch27_is_promise(rt, v) {
+        let pid = obj_id_of(v)
+        if ch27_promise_state(rt, pid) == "pending" {
+          run_pending_jobs(rt)
+        }
+        let st = ch27_promise_state(rt, pid)
+        if st == "rejected" {
+          return throw_c(get_prop(rt, pid, "_reason"))
+        }
+        if st == "fulfilled" {
+          return normal_c(get_prop(rt, pid, "_value"))
+        }
+      }
+      normal_c(promise_value(rt, v))
     }
     ESeq(items) => {
       let mut last = VUndefined

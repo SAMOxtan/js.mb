@@ -17,34 +17,37 @@
 /// in quantifier preference order wins, which reproduces the ECMAScript
 /// `RegExpMatcher` observable ordering (greedy before lazy, `|` left to right).
 
+///|
 /// 22.2 pattern node.
 priv enum Ch22rNode {
   Ch22rNEps // empty alternative
-  Ch22rNChar(Int) // single code point literal
+  Ch22rNChar(Int32) // single code point literal
   Ch22rNAny // `.` (22.2.1.3 CharacterSetMatcher)
-  Ch22rNClass(Array[(Int, Int)], Bool) // inclusive code point ranges + negated
-  Ch22rNBound(Int) // zero-width: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`
-  Ch22rNBack(Int) // backreference to capture group number
+  Ch22rNClass(Array[(Int32, Int32)], Bool) // inclusive code point ranges + negated
+  Ch22rNBound(Int32) // zero-width: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`
+  Ch22rNBack(Int32) // backreference to capture group number
   Ch22rNConcat(Array[Ch22rNode])
   Ch22rNAlt(Array[Ch22rNode])
-  Ch22rNGroup(Int, Ch22rNode) // capture index, -1 = non-capturing `(?:…)`
-  Ch22rNRepeat(Ch22rNode, Int, Int, Bool) // body, min, max (-1 = unbounded), greedy
-  Ch22rNLook(Ch22rNode, Int) // body; 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`
+  Ch22rNGroup(Int32, Ch22rNode) // capture index, -1 = non-capturing `(?:…)`
+  Ch22rNRepeat(Ch22rNode, Int32, Int32, Bool) // body, min, max (-1 = unbounded), greedy
+  Ch22rNLook(Ch22rNode, Int32) // body; 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`
 }
 
+///|
 /// Match-time context: flag snapshot plus a shared step budget so that
 /// pathological patterns (catastrophic backtracking) terminate.
 priv struct Ch22rCtx {
   fold : Bool // `i`
   dotall : Bool // `s`
   multiline : Bool // `m`
-  fuel : Array[Int]
+  fuel : Array[Int32]
 }
 
+///|
 /// A compiled program: the pattern tree plus the flag-derived match modes.
 priv struct Ch22rProg {
   node : Ch22rNode
-  ngroup : Int
+  ngroup : Int32
   fold : Bool
   dotall : Bool
   multiline : Bool
@@ -53,74 +56,130 @@ priv struct Ch22rProg {
 // ---------------------------------------------------------------------------
 // Character-class helpers.
 
-fn ch22r_lower(c : Int) -> Int {
-  if c >= 65 && c <= 90 { c + 32 } else { c }
+///|
+fn ch22r_lower(c : Int32) -> Int32 {
+  if c >= 65 && c <= 90 {
+    c + 32
+  } else {
+    c
+  }
 }
 
-fn ch22r_upper(c : Int) -> Int {
-  if c >= 97 && c <= 122 { c - 32 } else { c }
+///|
+fn ch22r_upper(c : Int32) -> Int32 {
+  if c >= 97 && c <= 122 {
+    c - 32
+  } else {
+    c
+  }
 }
 
-fn ch22r_is_digit(c : Int) -> Bool {
+///|
+fn ch22r_is_digit(c : Int32) -> Bool {
   c >= 48 && c <= 57
 }
 
-fn ch22r_is_word(c : Int) -> Bool {
-  (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+///|
+fn ch22r_is_word(c : Int32) -> Bool {
+  (c >= 48 && c <= 57) ||
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  c == 95
 }
 
-fn ch22r_is_hex(c : Int) -> Bool {
+///|
+fn ch22r_is_hex(c : Int32) -> Bool {
   (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
 }
 
-fn ch22r_hex_val(c : Int) -> Int {
-  if c >= 48 && c <= 57 { c - 48 }
-  else if c >= 65 && c <= 70 { c - 55 }
-  else { c - 87 }
+///|
+fn ch22r_hex_val(c : Int32) -> Int32 {
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 65 && c <= 70 {
+    c - 55
+  } else {
+    c - 87
+  }
 }
 
+///|
 /// Case-aware equality of two code points (flag `i`, ASCII folding).
-fn ch22r_char_eq(a : Int, b : Int, fold : Bool) -> Bool {
+fn ch22r_char_eq(a : Int32, b : Int32, fold : Bool) -> Bool {
   a == b || (fold && ch22r_lower(a) == ch22r_lower(b))
 }
 
-fn ch22r_in_ranges(rs : Array[(Int, Int)], c : Int) -> Bool {
+///|
+fn ch22r_in_ranges(rs : Array[(Int32, Int32)], c : Int32) -> Bool {
   let mut i = 0
   while i < rs.length() {
-    if c >= rs[i].0 && c <= rs[i].1 { return true }
+    if c >= rs[i].0 && c <= rs[i].1 {
+      return true
+    }
     i = i + 1
   }
   false
 }
 
-fn ch22r_range_has(rs : Array[(Int, Int)], c : Int, fold : Bool) -> Bool {
-  if ch22r_in_ranges(rs, c) { return true }
-  if fold == false { return false }
-  if ch22r_in_ranges(rs, ch22r_lower(c)) { return true }
+///|
+fn ch22r_range_has(rs : Array[(Int32, Int32)], c : Int32, fold : Bool) -> Bool {
+  if ch22r_in_ranges(rs, c) {
+    return true
+  }
+  if fold == false {
+    return false
+  }
+  if ch22r_in_ranges(rs, ch22r_lower(c)) {
+    return true
+  }
   ch22r_in_ranges(rs, ch22r_upper(c))
 }
 
-fn ch22r_class_has(rs : Array[(Int, Int)], negated : Bool, c : Int, fold : Bool) -> Bool {
+///|
+fn ch22r_class_has(
+  rs : Array[(Int32, Int32)],
+  negated : Bool,
+  c : Int32,
+  fold : Bool,
+) -> Bool {
   let hit = ch22r_range_has(rs, c, fold)
-  if negated { hit == false } else { hit }
+  if negated {
+    hit == false
+  } else {
+    hit
+  }
 }
 
-fn ch22r_digit_ranges() -> Array[(Int, Int)] {
+///|
+fn ch22r_digit_ranges() -> Array[(Int32, Int32)] {
   [(48, 57)]
 }
 
-fn ch22r_word_ranges() -> Array[(Int, Int)] {
+///|
+fn ch22r_word_ranges() -> Array[(Int32, Int32)] {
   [(48, 57), (65, 90), (95, 95), (97, 122)]
 }
 
+///|
 /// \s WhiteSpace + LineTerminator (7.2.3).
-fn ch22r_space_ranges() -> Array[(Int, Int)] {
-  [(9, 13), (32, 32), (160, 160), (5760, 5760), (8192, 8202), (8232, 8233),
-   (8239, 8239), (8287, 8287), (12288, 12288), (65279, 65279)]
+fn ch22r_space_ranges() -> Array[(Int32, Int32)] {
+  [
+    (9, 13),
+    (32, 32),
+    (160, 160),
+    (5760, 5760),
+    (8192, 8202),
+    (8232, 8233),
+    (8239, 8239),
+    (8287, 8287),
+    (12288, 12288),
+    (65279, 65279),
+  ]
 }
 
-fn ch22r_copy_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
-  let out : Array[(Int, Int)] = []
+///|
+fn ch22r_copy_ranges(rs : Array[(Int32, Int32)]) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
   let mut i = 0
   while i < rs.length() {
     out.push(rs[i])
@@ -129,8 +188,9 @@ fn ch22r_copy_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
   out
 }
 
+///|
 /// Complement of a range set over 0..0x10FFFF (for `\D \W \S` inside a class).
-fn ch22r_neg_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
+fn ch22r_neg_ranges(rs : Array[(Int32, Int32)]) -> Array[(Int32, Int32)] {
   let sorted = ch22r_copy_ranges(rs)
   let mut i = 1
   while i < sorted.length() {
@@ -143,22 +203,29 @@ fn ch22r_neg_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
     }
     i = i + 1
   }
-  let out : Array[(Int, Int)] = []
+  let out : Array[(Int32, Int32)] = []
   let mut cur = 0
   let mut k = 0
   while k < sorted.length() {
     let a = sorted[k].0
     let b = sorted[k].1
-    if a > cur { out.push((cur, a - 1)) }
-    if b >= cur { cur = b + 1 }
+    if a > cur {
+      out.push((cur, a - 1))
+    }
+    if b >= cur {
+      cur = b + 1
+    }
     k = k + 1
   }
-  if cur <= 1114111 { out.push((cur, 1114111)) }
+  if cur <= 1114111 {
+    out.push((cur, 1114111))
+  }
   out
 }
 
-fn ch22r_copy_caps(caps : Array[Int]) -> Array[Int] {
-  let out : Array[Int] = []
+///|
+fn ch22r_copy_caps(caps : Array[Int32]) -> Array[Int32] {
+  let out : Array[Int32] = []
   let mut i = 0
   while i < caps.length() {
     out.push(caps[i])
@@ -167,9 +234,10 @@ fn ch22r_copy_caps(caps : Array[Int]) -> Array[Int] {
   out
 }
 
+///|
 /// Capture slot array: two Ints per group (start, end), -1 = unmatched.
-fn ch22r_new_caps(ngroup : Int) -> Array[Int] {
-  let out : Array[Int] = []
+fn ch22r_new_caps(ngroup : Int32) -> Array[Int32] {
+  let out : Array[Int32] = []
   let mut i = 0
   while i < ngroup * 2 {
     out.push(-1)
@@ -181,27 +249,40 @@ fn ch22r_new_caps(ngroup : Int) -> Array[Int] {
 // ---------------------------------------------------------------------------
 // 22.2.1 Pattern grammar: recursive-descent parser producing Ch22rNode.
 
+///|
 priv struct Ch22rParser {
-  mut pos : Int
-  mut ngroup : Int
+  mut pos : Int32
+  mut ngroup : Int32
   src : String
 }
 
-fn ch22r_peek(p : Ch22rParser) -> Int {
-  if p.pos >= 0 && p.pos < p.src.length() { p.src[p.pos].to_int() } else { -1 }
+///|
+fn ch22r_peek(p : Ch22rParser) -> Int32 {
+  if p.pos >= 0 && p.pos < p.src.length() {
+    p.src[p.pos].to_int()
+  } else {
+    -1
+  }
 }
 
-fn ch22r_peek_at(p : Ch22rParser, off : Int) -> Int {
+///|
+fn ch22r_peek_at(p : Ch22rParser, off : Int32) -> Int32 {
   let i = p.pos + off
-  if i >= 0 && i < p.src.length() { p.src[i].to_int() } else { -1 }
+  if i >= 0 && i < p.src.length() {
+    p.src[i].to_int()
+  } else {
+    -1
+  }
 }
 
-fn ch22r_adv(p : Ch22rParser) -> Int {
+///|
+fn ch22r_adv(p : Ch22rParser) -> Int32 {
   let c = ch22r_peek(p)
   p.pos = p.pos + 1
   c
 }
 
+///|
 /// Disjunction :: Alternative ('|' Alternative)*
 fn ch22r_parse_alt(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let branches : Array[Ch22rNode] = []
@@ -224,6 +305,7 @@ fn ch22r_parse_alt(p : Ch22rParser) -> Result[Ch22rNode, String] {
   Ok(Ch22rNAlt(branches))
 }
 
+///|
 /// Alternative :: Term*
 fn ch22r_parse_seq(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let items : Array[Ch22rNode] = []
@@ -245,8 +327,9 @@ fn ch22r_parse_seq(p : Ch22rParser) -> Result[Ch22rNode, String] {
   Ok(Ch22rNConcat(items))
 }
 
+///|
 /// Quantifier :: * + ? {n} {n,} {n,m} (Annex B: a malformed `{…}` is literal).
-fn ch22r_read_quant(p : Ch22rParser) -> Result[Option[(Int, Int)], String] {
+fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
   let c = ch22r_peek(p)
   if c == 42 {
     p.pos = p.pos + 1
@@ -298,6 +381,7 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[Option[(Int, Int)], String] {
   Ok(Some((n1, max)))
 }
 
+///|
 /// Term :: Atom Quantifier?
 fn ch22r_parse_piece(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let atom = match ch22r_parse_atom(p) {
@@ -326,6 +410,7 @@ fn ch22r_parse_piece(p : Ch22rParser) -> Result[Ch22rNode, String] {
   }
 }
 
+///|
 /// Atom: group / class / `.` / anchors / escapes / literal.
 fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let c = ch22r_peek(p)
@@ -417,8 +502,12 @@ fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
   Ok(Ch22rNChar(c))
 }
 
+///|
 /// ClassAtom escape handling shared by class ranges and Atom.
-fn ch22r_parse_escape(p : Ch22rParser, in_class : Bool) -> Result[Ch22rNode, String] {
+fn ch22r_parse_escape(
+  p : Ch22rParser,
+  in_class : Bool,
+) -> Result[Ch22rNode, String] {
   p.pos = p.pos + 1 // '\'
   let c = ch22r_adv(p)
   if c < 0 {
@@ -548,6 +637,7 @@ fn ch22r_parse_escape(p : Ch22rParser, in_class : Bool) -> Result[Ch22rNode, Str
   Ok(Ch22rNChar(c))
 }
 
+///|
 /// ClassRanges: `[` `^`? (item (`-` item)?)* `]` (strict `]` closing; use
 /// `\]` for a literal right bracket).
 fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
@@ -557,7 +647,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
     negated = true
     p.pos = p.pos + 1
   }
-  let ranges : Array[(Int, Int)] = []
+  let ranges : Array[(Int32, Int32)] = []
   let mut done = false
   while done == false {
     let c = ch22r_peek(p)
@@ -573,8 +663,10 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
         Err(e) => return Err(e)
       }
       match item {
-        Ch22rNChar(c1) => {
-          if ch22r_peek(p) == 45 && ch22r_peek_at(p, 1) != 93 && ch22r_peek_at(p, 1) >= 0 {
+        Ch22rNChar(c1) =>
+          if ch22r_peek(p) == 45 &&
+            ch22r_peek_at(p, 1) != 93 &&
+            ch22r_peek_at(p, 1) >= 0 {
             p.pos = p.pos + 1
             let item2 = match ch22r_parse_class_item(p) {
               Ok(v) => v
@@ -592,7 +684,6 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
           } else {
             ranges.push((c1, c1))
           }
-        }
         Ch22rNClass(rs2, neg2) => {
           let add = if neg2 { ch22r_neg_ranges(rs2) } else { rs2 }
           let mut i = 0
@@ -608,6 +699,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
   Ok(Ch22rNClass(ranges, negated))
 }
 
+///|
 fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let c = ch22r_peek(p)
   if c == 92 {
@@ -620,9 +712,10 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
   Ok(Ch22rNChar(c))
 }
 
+///|
 /// 22.2.1 ParsePattern: parse a pattern; Err carries the SyntaxError reason.
-fn ch22r_parse(pattern : String) -> Result[(Ch22rNode, Int), String] {
-  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern }
+fn ch22r_parse(pattern : String) -> Result[(Ch22rNode, Int32), String] {
+  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -636,17 +729,33 @@ fn ch22r_parse(pattern : String) -> Result[(Ch22rNode, Int), String] {
 // ---------------------------------------------------------------------------
 // 22.2.1.2/22.2.1.3 flags validation.
 
-fn ch22r_flag_index(c : Int) -> Int {
-  if c == 100 { return 0 }
-  if c == 103 { return 1 }
-  if c == 105 { return 2 }
-  if c == 109 { return 3 }
-  if c == 115 { return 4 }
-  if c == 117 { return 5 }
-  if c == 121 { return 6 }
+///|
+fn ch22r_flag_index(c : Int32) -> Int32 {
+  if c == 100 {
+    return 0
+  }
+  if c == 103 {
+    return 1
+  }
+  if c == 105 {
+    return 2
+  }
+  if c == 109 {
+    return 3
+  }
+  if c == 115 {
+    return 4
+  }
+  if c == 117 {
+    return 5
+  }
+  if c == 121 {
+    return 6
+  }
   -1
 }
 
+///|
 /// Validate a flags string and return it in canonical `dgimsuy` order.
 /// Duplicates and unknown letters are SyntaxError conditions.
 fn ch22r_norm_flags(flags : String) -> Result[String, String] {
@@ -675,8 +784,12 @@ fn ch22r_norm_flags(flags : String) -> Result[String, String] {
   Ok(out)
 }
 
+///|
 /// Compile pattern + flags into a program (flags must already be normalized).
-fn ch22r_compile_prog(pattern : String, flags : String) -> Result[Ch22rProg, String] {
+fn ch22r_compile_prog(
+  pattern : String,
+  flags : String,
+) -> Result[Ch22rProg, String] {
   let norm = match ch22r_norm_flags(flags) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -701,8 +814,14 @@ fn ch22r_compile_prog(pattern : String, flags : String) -> Result[Ch22rProg, Str
 // match succeeds. Alternatives are explored in preference order and the first
 // continuation success wins, which is exactly the RegExpMatcher ordering.
 
+///|
 /// Zero-width assertions: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`.
-fn ch22r_bound_ok(kind : Int, s : String, pos : Int, multiline : Bool) -> Bool {
+fn ch22r_bound_ok(
+  kind : Int32,
+  s : String,
+  pos : Int32,
+  multiline : Bool,
+) -> Bool {
   let len = s.length()
   if kind == 0 {
     return pos == 0 || (multiline && pos > 0 && s[pos - 1].to_int() == 10)
@@ -718,13 +837,14 @@ fn ch22r_bound_ok(kind : Int, s : String, pos : Int, multiline : Bool) -> Bool {
   before == after
 }
 
+///|
 fn ch22r_match_node(
   n : Ch22rNode,
   s : String,
-  pos : Int,
-  caps : Array[Int],
+  pos : Int32,
+  caps : Array[Int32],
   ctx : Ch22rCtx,
-  k : (Int, Array[Int]) -> Bool,
+  k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
   if ctx.fuel[0] <= 0 {
     return false
@@ -733,37 +853,36 @@ fn ch22r_match_node(
   let len = s.length()
   match n {
     Ch22rNEps => k(pos, caps)
-    Ch22rNChar(c) => {
+    Ch22rNChar(c) =>
       if pos < len && ch22r_char_eq(s[pos].to_int(), c, ctx.fold) {
         k(pos + 1, caps)
       } else {
         false
       }
-    }
-    Ch22rNAny => {
+    Ch22rNAny =>
       if pos < len && (ctx.dotall || s[pos].to_int() != 10) {
         k(pos + 1, caps)
       } else {
         false
       }
-    }
-    Ch22rNClass(rs, negated) => {
+    Ch22rNClass(rs, negated) =>
       if pos < len && ch22r_class_has(rs, negated, s[pos].to_int(), ctx.fold) {
         k(pos + 1, caps)
       } else {
         false
       }
-    }
-    Ch22rNBound(kind) => {
+    Ch22rNBound(kind) =>
       if ch22r_bound_ok(kind, s, pos, ctx.multiline) {
         k(pos, caps)
       } else {
         false
       }
-    }
     Ch22rNBack(g) => {
       let s0 = 2 * (g - 1)
-      let has = g >= 1 && s0 + 1 < caps.length() && caps[s0] >= 0 && caps[s0 + 1] >= 0
+      let has = g >= 1 &&
+        s0 + 1 < caps.length() &&
+        caps[s0] >= 0 &&
+        caps[s0 + 1] >= 0
       if has == false {
         // An unset group's backreference matches the empty string.
         return k(pos, caps)
@@ -777,7 +896,8 @@ fn ch22r_match_node(
       let mut i = 0
       let mut ok = true
       while i < n2 {
-        if ch22r_char_eq(s[st + i].to_int(), s[pos + i].to_int(), ctx.fold) == false {
+        if ch22r_char_eq(s[st + i].to_int(), s[pos + i].to_int(), ctx.fold) ==
+          false {
           ok = false
         }
         i = i + 1
@@ -812,21 +932,22 @@ fn ch22r_match_node(
         k(e, c3)
       })
     }
-    Ch22rNRepeat(body, min, max, greedy) => {
+    Ch22rNRepeat(body, min, max, greedy) =>
       ch22r_match_rep(body, min, max, greedy, 0, s, pos, caps, ctx, k)
-    }
-    Ch22rNLook(inner, kind) => ch22r_match_look(inner, kind, s, pos, caps, ctx, k)
+    Ch22rNLook(inner, kind) =>
+      ch22r_match_look(inner, kind, s, pos, caps, ctx, k)
   }
 }
 
+///|
 fn ch22r_match_seq(
   ns : Array[Ch22rNode],
-  i : Int,
+  i : Int32,
   s : String,
-  pos : Int,
-  caps : Array[Int],
+  pos : Int32,
+  caps : Array[Int32],
   ctx : Ch22rCtx,
-  k : (Int, Array[Int]) -> Bool,
+  k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
   if i >= ns.length() {
     return k(pos, caps)
@@ -836,20 +957,21 @@ fn ch22r_match_seq(
   })
 }
 
+///|
 /// 22.2.2.1 quantifier evaluation with a zero-width loop guard: an iteration
 /// that consumes nothing can never progress, so repetition stops there (it
 /// still counts toward `min`, which is what `/(a?){3}/.exec("")` observes).
 fn ch22r_match_rep(
   body : Ch22rNode,
-  min : Int,
-  max : Int,
+  min : Int32,
+  max : Int32,
   greedy : Bool,
-  count : Int,
+  count : Int32,
   s : String,
-  pos : Int,
-  caps : Array[Int],
+  pos : Int32,
+  caps : Array[Int32],
   ctx : Ch22rCtx,
-  k : (Int, Array[Int]) -> Bool,
+  k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
   if max >= 0 && count >= max {
     return k(pos, caps)
@@ -880,19 +1002,20 @@ fn ch22r_match_rep(
   false
 }
 
+///|
 /// Lookaround assertion: 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`. Zero-width;
 /// group writes inside the assertion stay visible after a positive match.
 fn ch22r_match_look(
   inner : Ch22rNode,
-  kind : Int,
+  kind : Int32,
   s : String,
-  pos : Int,
-  caps : Array[Int],
+  pos : Int32,
+  caps : Array[Int32],
   ctx : Ch22rCtx,
-  k : (Int, Array[Int]) -> Bool,
+  k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
   let positive = kind == 0 || kind == 2
-  let holder : Array[Array[Int]] = []
+  let holder : Array[Array[Int32]] = []
   let mut ok = false
   if kind == 0 || kind == 1 {
     ok = ch22r_match_node(inner, s, pos, caps, ctx, fn(_e, c2) {
@@ -933,16 +1056,17 @@ fn ch22r_match_look(
 // ---------------------------------------------------------------------------
 // Search driver.
 
+///|
 /// 22.2.3.3 RegExpBuiltinExec (engine half): search `s` from `from`. `sticky`
 /// anchors the match at exactly `from`. On success `out` receives [start, end]
 /// and `out_caps` receives the capture pairs (start/end, -1 = unmatched).
 fn ch22r_exec_prog(
   prog : Ch22rProg,
   s : String,
-  from : Int,
+  from : Int32,
   sticky : Bool,
-  out : Array[Int],
-  out_caps : Array[Int],
+  out : Array[Int32],
+  out_caps : Array[Int32],
 ) -> Bool {
   let ctx : Ch22rCtx = {
     fold: prog.fold,
@@ -954,8 +1078,8 @@ fn ch22r_exec_prog(
   let mut p = if from < 0 { 0 } else { from }
   while p <= n {
     let caps = ch22r_new_caps(prog.ngroup)
-    let res_end : Array[Int] = []
-    let res_caps : Array[Array[Int]] = []
+    let res_end : Array[Int32] = []
+    let res_caps : Array[Array[Int32]] = []
     let ok = ch22r_match_node(prog.node, s, p, caps, ctx, fn(e, c2) {
       res_end.push(e)
       res_caps.push(c2)

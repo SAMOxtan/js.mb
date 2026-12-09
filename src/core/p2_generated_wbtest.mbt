@@ -3,6 +3,7 @@
 // case requires regenerating spec_cases.json, not this file.
 // digest: b776d155e7d1bad6  cases: 75
 
+///|
 /// Normalise an eval outcome to the same shape as the Node oracle:
 /// a normal completion is its String value, an abrupt one is only
 /// the error constructor name (messages are not compared).
@@ -10,386 +11,486 @@ fn p2_obs(src : String) -> String {
   match eval(src) {
     Ok(s) => s
     Err(e) => {
-      if str_contains(e, "TypeError") { return "ERR:TypeError" }
-      if str_contains(e, "ReferenceError") { return "ERR:ReferenceError" }
-      if str_contains(e, "SyntaxError") { return "ERR:SyntaxError" }
-      if str_contains(e, "RangeError") { return "ERR:RangeError" }
-      if str_contains(e, "Error") { return "ERR:Error" }
+      if str_contains(e, "TypeError") {
+        return "ERR:TypeError"
+      }
+      if str_contains(e, "ReferenceError") {
+        return "ERR:ReferenceError"
+      }
+      if str_contains(e, "SyntaxError") {
+        return "ERR:SyntaxError"
+      }
+      if str_contains(e, "RangeError") {
+        return "ERR:RangeError"
+      }
+      if str_contains(e, "Error") {
+        return "ERR:Error"
+      }
       "ERR:InternalError"
     }
   }
 }
 
+///|
 test "p2:stmt_001" {
   // 13.2.13
   assert_eq(p2_obs("{ 1; }"), "1")
 }
 
+///|
 test "p2:stmt_002" {
   // 13.2.13
   assert_eq(p2_obs("{ }"), "undefined")
 }
 
+///|
 test "p2:stmt_003" {
   // 13.2.13
   assert_eq(p2_obs("{ { 7; } }"), "7")
 }
 
+///|
 test "p2:stmt_004" {
   // 14.3.3
   assert_eq(p2_obs("if (true) { 2; }"), "2")
 }
 
+///|
 test "p2:stmt_005" {
   // 14.3.3
   assert_eq(p2_obs("if (false) 1;"), "undefined")
 }
 
+///|
 test "p2:stmt_006" {
   // 14.3.3
   assert_eq(p2_obs("if (false) 1; else 4;"), "4")
 }
 
+///|
 test "p2:stmt_007" {
   // 13.1.7
   assert_eq(p2_obs("1; ; 2;"), "2")
 }
 
+///|
 test "p2:stmt_008" {
   // 13.1.7
   assert_eq(p2_obs("1; var q = 9;"), "1")
 }
 
+///|
 test "p2:stmt_009" {
   // 14.3.3
   assert_eq(p2_obs("var x = 0; if (true) { x = 3; }"), "3")
 }
 
+///|
 test "p2:stmt_010" {
   // 13.15.2
   assert_eq(p2_obs("try { 5 } catch (e) {}"), "5")
 }
 
+///|
 test "p2:stmt_011" {
   // 13.15.2
   assert_eq(p2_obs("try { 5 } finally { }"), "5")
 }
 
+///|
 test "p2:stmt_012" {
   // 13.15.2
   assert_eq(p2_obs("try { 5 } finally { 9; }"), "5")
 }
 
+///|
 test "p2:stmt_013" {
   // 14.13.13
   assert_eq(p2_obs("L: { 4; }"), "4")
 }
 
+///|
 test "p2:stmt_014" {
   // 14.7.4.2
   assert_eq(p2_obs("for (var i = 0; i < 2; i++) { i }"), "1")
 }
 
+///|
 test "p2:stmt_015" {
   // 14.7.3.2
   assert_eq(p2_obs("var i=0; while (i < 2) { i; i++ }"), "1")
 }
 
+///|
 test "p2:stmt_016" {
   // 14.7.2.2
   assert_eq(p2_obs("do { 3; } while (false)"), "3")
 }
 
+///|
 test "p2:stmt_017" {
   // 14.7.5.2
   assert_eq(p2_obs("for (var k in {a:1,b:2}) { k }"), "b")
 }
 
+///|
 test "p2:stmt_018" {
   // 14.12.2
   assert_eq(p2_obs("switch (1) { case 1: 8; }"), "8")
 }
 
+///|
 test "p2:stmt_019" {
   // 14.12.2
   assert_eq(p2_obs("switch (1) { case 1: 8; break; case 2: 9; }"), "8")
 }
 
+///|
 test "p2:stmt_020" {
   // 13.7.1.7
   assert_eq(p2_obs("1; while (false) { }"), "undefined")
 }
 
+///|
 test "p2:stmt_021" {
   // 14.7.4.2
   assert_eq(p2_obs("1; for (var i=0;i<0;i++) { }"), "undefined")
 }
 
+///|
 test "p2:stmt_022" {
   // 14.12.3
   assert_eq(p2_obs("1; switch (2) { default: }"), "undefined")
 }
 
+///|
 test "p2:stmt_023" {
   // 14.3.3
   assert_eq(p2_obs("1; if (false) 2;"), "undefined")
 }
 
+///|
 test "p2:stmt_024" {
   // 13.1.7
   assert_eq(p2_obs("1; { }"), "1")
 }
 
+///|
 test "p2:stmt_025" {
   // 14.13.13
   assert_eq(p2_obs("L: for (var i=0;i<2;i++) { i; break L; }"), "0")
 }
 
+///|
 test "p2:stmt_026" {
   // 14.13.13
-  assert_eq(p2_obs("L: for (var i=0;i<3;i++) { if (i==1) continue L; i; }"), "2")
+  assert_eq(
+    p2_obs("L: for (var i=0;i<3;i++) { if (i==1) continue L; i; }"),
+    "2",
+  )
 }
 
+///|
 test "p2:stmt_027" {
   // 14.13.13
-  assert_eq(p2_obs("var n=0; L: while (n<3) { n++; if (n==2) continue L; n }"), "3")
+  assert_eq(
+    p2_obs("var n=0; L: while (n<3) { n++; if (n==2) continue L; n }"),
+    "3",
+  )
 }
 
+///|
 test "p2:stmt_028" {
   // 13.7.1.7
   assert_eq(p2_obs("for (var i=0;i<2;i++) { break; }"), "undefined")
 }
 
+///|
 test "p2:stmt_029" {
   // 18.2.1.1
   assert_eq(p2_obs("var r = eval('1; 2;'); r"), "2")
 }
 
+///|
 test "p2:stmt_030" {
   // 18.2.1.1
   assert_eq(p2_obs("var k = 5; var r = eval('k + 1'); r"), "6")
 }
 
+///|
 test "p2:ref_001" {
   // 6.2.5.5
   assert_eq(p2_obs("null.x"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_002" {
   // 6.2.5.5
   assert_eq(p2_obs("undefined.x"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_003" {
   // 6.2.5.5
   assert_eq(p2_obs("null['x']"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_004" {
   // 6.2.5.5
   assert_eq(p2_obs("var u; u.y"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_005" {
   // 6.2.5.6
   assert_eq(p2_obs("null.x = 1"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_006" {
   // 6.2.5.6
   assert_eq(p2_obs("undefined.y = 2"), "ERR:TypeError")
 }
 
+///|
 test "p2:ref_007" {
   // 14.6
   assert_eq(p2_obs("var a = null; a?.x"), "undefined")
 }
 
+///|
 test "p2:ref_008" {
   // 14.6
   assert_eq(p2_obs("var o = {p: null}; o.p?.z"), "undefined")
 }
 
+///|
 test "p2:ref_009" {
   // 10.1.8
   assert_eq(p2_obs("var o = {}; o.x"), "undefined")
 }
 
+///|
 test "p2:ref_010" {
   // 6.2.5.6
   assert_eq(p2_obs("var o = {}; o.x = 3; o.x"), "3")
 }
 
+///|
 test "p2:ref_011" {
   // 10.1.8
   assert_eq(p2_obs("var o = {a:1}; o['a']"), "1")
 }
 
+///|
 test "p2:ref_012" {
   // 6.2.5.6
   assert_eq(p2_obs("\"use strict\"; undeclared_x = 1"), "ERR:ReferenceError")
 }
 
+///|
 test "p2:ref_013" {
   // 6.2.5.6
   assert_eq(p2_obs("undeclared_y = 5; undeclared_y"), "5")
 }
 
+///|
 test "p2:ref_014" {
   // 9.1.1.1.5
   assert_eq(p2_obs("const c = 1; c = 2"), "ERR:TypeError")
 }
 
+///|
 test "p2:env_001" {
   // 9.1.1.1.6
   assert_eq(p2_obs("{ console.log(x); let x = 1; }"), "ERR:ReferenceError")
 }
 
+///|
 test "p2:env_002" {
   // 9.1.1.1.6
-  assert_eq(p2_obs("var x = 1; { console.log(x); let x = 2; }"), "ERR:ReferenceError")
+  assert_eq(
+    p2_obs("var x = 1; { console.log(x); let x = 2; }"),
+    "ERR:ReferenceError",
+  )
 }
 
+///|
 test "p2:env_003" {
   // 13.5.3
   assert_eq(p2_obs("{ typeof x; let x = 1; }"), "ERR:ReferenceError")
 }
 
+///|
 test "p2:env_004" {
   // 9.1.1.1.5
   assert_eq(p2_obs("{ y = 2; let y = 1; }"), "ERR:ReferenceError")
 }
 
+///|
 test "p2:env_005" {
   // 9.1.1.1.6
   assert_eq(p2_obs("{ c; const c = 1; }"), "ERR:ReferenceError")
 }
 
+///|
 test "p2:env_006" {
   // 9.1.1.1.4
   assert_eq(p2_obs("{ let b = 4; b }"), "4")
 }
 
+///|
 test "p2:env_007" {
   // 13.2.13
   assert_eq(p2_obs("var a = 0; { let a = 1; } a"), "0")
 }
 
+///|
 test "p2:env_008" {
   // 15.7
   assert_eq(p2_obs("{ class K {} K.name }"), "K")
 }
 
+///|
 test "p2:env_009" {
   // 8.2.6
   assert_eq(p2_obs("{ var v = 7; } v"), "7")
 }
 
+///|
 test "p2:env_010" {
   // 8.2.6
   assert_eq(p2_obs("if (true) { var w = 3; } w"), "3")
 }
 
+///|
 test "p2:env_011" {
   // 8.2.6
   assert_eq(p2_obs("function f(){ { var q = 9; } return q } f()"), "9")
 }
 
+///|
 test "p2:env_012" {
   // 16.1.5
   assert_eq(p2_obs("typeof v2; var v2 = 1;"), "undefined")
 }
 
+///|
 test "p2:env_013" {
   // 9.1.1.3
   assert_eq(p2_obs("function f(){ var z = 1 } f(); typeof z"), "undefined")
 }
 
+///|
 test "p2:env_014" {
   // 14.2.1
   assert_eq(p2_obs("function h(){ return 6 } h()"), "6")
 }
 
+///|
 test "p2:env_015" {
   // 14.2.1
   assert_eq(p2_obs("h(); function h(){ return 6 }"), "6")
 }
 
+///|
 test "p2:des_001" {
   // 13.15.1
-  assert_eq(p2_obs("const o = {a:1,b:2}; var a,b; ({a,b} = o); a + ',' + b"), "1,2")
+  assert_eq(
+    p2_obs("const o = {a:1,b:2}; var a,b; ({a,b} = o); a + ',' + b"),
+    "1,2",
+  )
 }
 
+///|
 test "p2:des_002" {
   // 13.15.1
   assert_eq(p2_obs("var x,y; [x,y] = [3,4]; x + \",\" + y"), "3,4")
 }
 
+///|
 test "p2:des_003" {
   // 8.6.3
   assert_eq(p2_obs("var x,y; [x,,y] = [1,2,3]; x + \",\" + y"), "1,3")
 }
 
+///|
 test "p2:des_004" {
   // 8.6.3
   assert_eq(p2_obs("var a,b; [a,...b] = [1,2,3]; a + \",\" + b.length"), "1,2")
 }
 
+///|
 test "p2:des_005" {
   // 13.15.1
   assert_eq(p2_obs("var o={}; ({a: o.x} = {a:5}); o.x"), "5")
 }
 
+///|
 test "p2:des_006" {
   // 13.15.1
   assert_eq(p2_obs("var a,b; [[a],{b}] = [[7],{b:8}]; a + \",\" + b"), "7,8")
 }
 
+///|
 test "p2:des_007" {
   // 6.2.5.6
   assert_eq(p2_obs("const a = 1; ({a} = {a:2})"), "ERR:TypeError")
 }
 
+///|
 test "p2:des_008" {
   // 6.2.5.5
   assert_eq(p2_obs("var a; ({a} = null)"), "ERR:TypeError")
 }
 
+///|
 test "p2:des_009" {
   // 8.4.5
   assert_eq(p2_obs("var t = function(){}; t.name"), "t")
 }
 
+///|
 test "p2:des_010" {
   // 8.4.5
   assert_eq(p2_obs("let g = function(){}; g.name"), "g")
 }
 
+///|
 test "p2:des_011" {
   // 8.4.5
   assert_eq(p2_obs("var f = function named(){}; f.name"), "named")
 }
 
+///|
 test "p2:des_012" {
   // 8.4.5
   assert_eq(p2_obs("var o = {}; o.m = function(){}; o.m.name"), "")
 }
 
+///|
 test "p2:desc_001" {
   // 6.2.6.5
   assert_eq(p2_obs("Object.defineProperty({}, 'x', {get: 1})"), "ERR:TypeError")
 }
 
+///|
 test "p2:desc_002" {
   // 6.2.6.5
   assert_eq(p2_obs("Object.defineProperty({}, 'x', {set: 2})"), "ERR:TypeError")
 }
 
+///|
 test "p2:desc_003" {
   // 6.2.6.5
-  assert_eq(p2_obs("Object.defineProperty({}, 'x', {value: 1, get: function(){}})"), "ERR:TypeError")
+  assert_eq(
+    p2_obs("Object.defineProperty({}, 'x', {value: 1, get: function(){}})"),
+    "ERR:TypeError",
+  )
 }
 
+///|
 test "p2:desc_004" {
   // 6.2.6.5
   assert_eq(p2_obs("Object.defineProperty({}, 'x', 1)"), "ERR:TypeError")

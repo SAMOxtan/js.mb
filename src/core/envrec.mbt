@@ -4,10 +4,11 @@
 /// BoundNames, LexicallyDeclaredNames and TopLevelVarDeclaredNames, so the
 /// declaration-instantiation pass and the early-error pass cannot diverge.
 
+///|
 /// 13.2.13 / 14.2.1 BlockDeclarationInstantiation (lexical subset):
 /// create `let` / `const` / class bindings as *uninitialized* TDZ slots in
 /// the Environment Record before evaluating the StatementList.
-fn create_lexical_bindings(rt : RT, env : Int, stmts : Array[Stmt]) -> Unit {
+fn create_lexical_bindings(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
   let lex : Array[String] = []
   let fnames : Array[String] = []
   spec_lexically_declared_names(stmts, lex, fnames, false)
@@ -20,87 +21,188 @@ fn create_lexical_bindings(rt : RT, env : Int, stmts : Array[Stmt]) -> Unit {
   }
 }
 
+///|
 /// 9.1.1.1.4 InitializeBinding: clear the TDZ slot and write the value.
-fn env_initialize_binding(rt : RT, env : Int, name : String, v : Value) -> Unit {
+fn env_initialize_binding(
+  rt : RT,
+  env : Int32,
+  name : String,
+  v : Value,
+) -> Unit {
   let e = rt.envs[env]
-  if e.uninit.contains(name) { let _ = e.uninit.remove(name) }
+  if e.uninit.contains(name) {
+    let _ = e.uninit.remove(name)
+  }
   e.vars[name] = v
 }
 
-fn env_clear_tdz_name(rt : RT, env : Int, name : String) -> Unit {
+///|
+fn env_clear_tdz_name(rt : RT, env : Int32, name : String) -> Unit {
   if rt.envs[env].uninit.contains(name) {
     let _ = rt.envs[env].uninit.remove(name)
   }
 }
 
+///|
 fn tdz_error(rt : RT, name : String) -> Flow {
-  FThrow(error_obj(rt, "ReferenceError",
-                   "Cannot access '" + name + "' before initialization"))
+  FThrow(
+    error_obj(
+      rt,
+      "ReferenceError",
+      "Cannot access '" + name + "' before initialization",
+    ),
+  )
 }
 
+///|
 /// 9.1.1.4.1 HasBinding for the Global Environment Record's object record.
 /// Walk the global object's prototype chain (Object.prototype etc.), not
 /// just its own properties. The value `undefined` of a present property is
 /// still a binding, so this must be an existence check, not a value read.
 fn global_has_binding(rt : RT, name : String) -> Bool {
   let g = rt.global[0]
-  if g < 0 || g >= rt.objs.length() { return false }
+  if g < 0 || g >= rt.objs.length() {
+    return false
+  }
   let mut cur = g
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
-    if o.props.contains(name) { return true }
+    if o.props.contains(name) {
+      return true
+    }
     cur = o.proto[0]
     hops = hops + 1
   }
   false
 }
 
+///|
 /// 9.1.1.1.6 GetBindingValue ( N, S ), with the TDZ invariant.
 /// `env` is the *owning* Environment Record produced by resolve_binding
 /// (reference.mbt); no second chain walk is performed here.
-fn env_get_binding_value(rt : RT, env : Int, name : String) -> Result[Value, Flow] {
-  let e = rt.envs[env]
-  if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
-  if e.vars.contains(name) { return Ok(e.vars[name]) }
-  Ok(get_prop(rt, rt.global[0], name))
+fn env_get_binding_value(
+  rt : RT,
+  env : Int32,
+  name : String,
+) -> Result[Value, Flow] {
+  // 9.1.1.5.1 GetBindingValue: an indirect (import) binding is resolved
+  // against the TARGET module's Environment Record on EVERY read. This is
+  // the whole live-binding mechanism. The loop (not recursion) keeps long
+  // re-export chains from overflowing the wasm-gc stack; `resolveSet` at
+  // link time already proved the graph acyclic for each resolution.
+  let mut cur_env = env
+  let mut cur_name = name
+  let mut hops = 0
+  while cur_env >= 0 && cur_env < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur_env]
+    if e.import_mod.contains(cur_name) {
+      let tm = e.import_mod[cur_name]
+      let tn = e.import_name[cur_name]
+      if tm < 0 || tm >= rt.modules.length() {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "ReferenceError",
+              "Cannot access '" + cur_name + "' before initialization",
+            ),
+          ),
+        )
+      }
+      let target_env = rt.modules[tm].env
+      if target_env < 0 || target_env >= rt.envs.length() {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "ReferenceError",
+              "Cannot access '" + cur_name + "' before initialization",
+            ),
+          ),
+        )
+      }
+      cur_env = target_env
+      cur_name = tn
+      hops = hops + 1
+      continue
+    }
+    if e.uninit.contains(cur_name) {
+      return Err(tdz_error(rt, cur_name))
+    }
+    if e.vars.contains(cur_name) {
+      return Ok(e.vars[cur_name])
+    }
+    return Ok(get_prop(rt, rt.global[0], cur_name))
+  }
+  Err(
+    FThrow(
+      error_obj(
+        rt,
+        "ReferenceError",
+        "Cannot access '" + name + "' before initialization",
+      ),
+    ),
+  )
 }
 
+///|
 /// 9.1.1.1.5 SetMutableBinding ( N, V, S ), with TDZ + const invariants.
-fn env_set_mutable_binding(rt : RT, env : Int, name : String, v : Value,
-                           strict : Bool) -> Result[Unit, Flow] {
+fn env_set_mutable_binding(
+  rt : RT,
+  env : Int32,
+  name : String,
+  v : Value,
+  strict : Bool,
+) -> Result[Unit, Flow] {
   let e = rt.envs[env]
-  if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
+  // 9.1.1.5.1: an import binding is immutable. Module code is always
+  // strict, so assignment to it is a TypeError (not a silent no-op).
+  if e.import_mod.contains(name) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")),
+    )
+  }
+  if e.uninit.contains(name) {
+    return Err(tdz_error(rt, name))
+  }
   if e.consts.contains(name) {
-    return Err(FThrow(error_obj(rt, "TypeError",
-                               "Assignment to constant variable.")))
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")),
+    )
   }
   if e.vars.contains(name) {
     e.vars[name] = v
     return Ok(())
   }
   if strict {
-    return Err(FThrow(error_obj(rt, "ReferenceError", name + " is not defined")))
+    return Err(
+      FThrow(error_obj(rt, "ReferenceError", name + " is not defined")),
+    )
   }
   set_prop(rt, rt.global[0], name, v)
   Ok(())
 }
 
+///|
 /// `var` is function/global scoped, never block scoped (8.2.6). Walk out of
 /// declarative block environments to the nearest Function / Global / Module
 /// Environment Record.
-fn var_target_env(rt : RT, env : Int) -> Int {
+fn var_target_env(rt : RT, env : Int32) -> Int32 {
   let mut cur = env
   let mut hops = 0
   while cur >= 0 && cur < rt.envs.length() && hops < 64 {
     let k = rt.envs[cur].kind
-    if k == "function" || k == "global" || k == "module" { return cur }
+    if k == "function" || k == "global" || k == "module" {
+      return cur
+    }
     cur = rt.envs[cur].parent[0]
     hops = hops + 1
   }
   0
 }
 
+///|
 /// 16.1.5 GlobalDeclarationInstantiation (Script subset): hoist
 /// TopLevelVarDeclaredNames into the Global Environment Record as
 /// `undefined` before ScriptEvaluation. Function declarations are already

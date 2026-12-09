@@ -191,7 +191,9 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
   let mut hops = 0
   while cur >= 0 && cur < rt.envs.length() && hops < 64 {
     let e = rt.envs[cur]
-    if e.vars.contains(name) || e.uninit.contains(name) {
+    if e.vars.contains(name) ||
+      e.uninit.contains(name) ||
+      e.import_mod.contains(name) {
       return ref_env(cur, name, strict)
     }
     cur = e.parent[0]

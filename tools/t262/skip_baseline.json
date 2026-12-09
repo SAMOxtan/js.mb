@@ -1,15 +1,14 @@
 {
  "suite_digest": "85727b4fbd970879",
- "skip_digest": "ed1a90e0862115ea",
+ "skip_digest": "88cf93730aecbb37",
  "total_expanded": 1526,
- "runnable": 1436,
- "emitted": 1436,
- "skipped": 90,
+ "runnable": 1437,
+ "emitted": 1437,
+ "skipped": 89,
  "capabilities": {
   "missing-include": 2,
   "raw-goal": 5,
-  "unicode-property-tables+private-class-fields": 82,
-  "module-goal": 1
+  "unicode-property-tables+private-class-fields": 82
  },
  "cases": [
   {
@@ -634,13 +633,6 @@
    "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
    "capability": "unicode-property-tables+private-class-fields",
    "expected": "OK"
-  },
-  {
-   "path": "test/language/reserved-words/await-module.js",
-   "mode": "module",
-   "reason": "module goal (16.2) not implemented",
-   "capability": "module-goal",
-   "expected": "THROW:SyntaxError:parse"
   }
  ]
 }

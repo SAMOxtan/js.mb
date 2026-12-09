@@ -2320,6 +2320,11 @@ fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] 
     import_name: "",
     local_name: "*default*",
   })
+  // 16.2.1.4: `export default AssignmentExpression ;` creates the
+  // synthetic immutable `*default*` binding. Emitting it as a statement in
+  // source order (rather than evaluating it after the body) preserves the
+  // observable interleaving with other ModuleItems.
+  syn.body.push(SExpr(EAssign("=", EIdent("*default*"), e)))
   syn.default_export = Some(DEExpression(e))
   mod_end(p)
 }
@@ -2526,6 +2531,11 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   }
   syn.has_top_level_await = ms_stmts_have_tla(syn.body)
   let _ = match module_early_check(syn) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 12.7.2 / 16.2.1.1: `await` cannot be an identifier in Module code.
+  let _ = match ms_check_module_reserved(syn) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }

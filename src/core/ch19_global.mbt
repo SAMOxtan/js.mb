@@ -11,27 +11,36 @@
 /// Encode and 19.2.6.6 Decode exactly; surrogate pairs are combined via
 /// CodePointAt before UTF-8 transformation.
 
+///|
 /// Uppercase hexadecimal digit as a one-character String ("0".."F").
-fn ch19_hex_digit_char(d : Int) -> String {
-  if d < 10 { char_of(48 + d) } else { char_of(65 + d - 10) }
+fn ch19_hex_digit_char(d : Int32) -> String {
+  if d < 10 {
+    char_of(48 + d)
+  } else {
+    char_of(65 + d - 10)
+  }
 }
 
+///|
 /// "%XX": percent-escape one octet with uppercase hex (19.2.6.5 step 5.e.iii).
-fn ch19_pct2(byte : Int) -> String {
+fn ch19_pct2(byte : Int32) -> String {
   "%" + ch19_hex_digit_char(byte / 16) + ch19_hex_digit_char(byte % 16)
 }
 
+///|
 /// "%uXXXX": Annex B.2.1 escape format for one UTF-16 code unit.
-fn ch19_pct4(unit : Int) -> String {
-  "%u" + ch19_hex_digit_char((unit / 4096) % 16) +
-    ch19_hex_digit_char((unit / 256) % 16) +
-    ch19_hex_digit_char((unit / 16) % 16) +
-    ch19_hex_digit_char(unit % 16)
+fn ch19_pct4(unit : Int32) -> String {
+  "%u" +
+  ch19_hex_digit_char(unit / 4096 % 16) +
+  ch19_hex_digit_char(unit / 256 % 16) +
+  ch19_hex_digit_char(unit / 16 % 16) +
+  ch19_hex_digit_char(unit % 16)
 }
 
+///|
 /// Number of leading 1 bits in the binary representation of an octet
 /// (19.2.6.6 step 5.f.ii: "Let n be the number of leading 1 bits").
-fn ch19_leading_ones(b : Int) -> Int {
+fn ch19_leading_ones(b : Int32) -> Int32 {
   let mut n = 0
   let mut x = b
   let mut bit = 128
@@ -43,81 +52,126 @@ fn ch19_leading_ones(b : Int) -> Int {
   n
 }
 
+///|
 /// UTF-8 transformation of one code point into its percent-escaped octets
 /// (19.2.6.5 step 5.d–e). All arithmetic stays on Int (`/` and `%` replace
 /// shift/mask; the engine avoids bitwise operators throughout).
-fn ch19_utf8_escape(cp : Int) -> String {
+fn ch19_utf8_escape(cp : Int32) -> String {
   if cp < 0x80 {
     ch19_pct2(cp)
   } else if cp < 0x800 {
     ch19_pct2(192 + cp / 64) + ch19_pct2(128 + cp % 64)
   } else if cp < 0x10000 {
-    ch19_pct2(224 + cp / 4096) + ch19_pct2(128 + (cp / 64) % 64) +
-      ch19_pct2(128 + cp % 64)
+    ch19_pct2(224 + cp / 4096) +
+    ch19_pct2(128 + cp / 64 % 64) +
+    ch19_pct2(128 + cp % 64)
   } else {
-    ch19_pct2(240 + cp / 262144) + ch19_pct2(128 + (cp / 4096) % 64) +
-      ch19_pct2(128 + (cp / 64) % 64) + ch19_pct2(128 + cp % 64)
+    ch19_pct2(240 + cp / 262144) +
+    ch19_pct2(128 + cp / 4096 % 64) +
+    ch19_pct2(128 + cp / 64 % 64) +
+    ch19_pct2(128 + cp % 64)
   }
 }
 
+///|
 /// UTF-8 transformation in the decoding direction (19.2.6.6 step 5.h:
 /// "If octets does not contain a valid UTF-8 encoding of a Unicode code
 /// point, throw a URIError"). Returns -1 for invalid sequences: overlong
 /// forms (C0/C1, E0 80..9F, F0 80..8F), surrogates (ED A0..BF), bytes above
 /// U+10FFFF (F4 90..FF) and malformed continuations.
-fn ch19_utf8_code_point(octets : Array[Int]) -> Int {
+fn ch19_utf8_code_point(octets : Array[Int32]) -> Int32 {
   let n = octets.length()
-  if n == 1 { return octets[0] }
+  if n == 1 {
+    return octets[0]
+  }
   if n == 2 {
     let b0 = octets[0]
     let b1 = octets[1]
-    if b0 < 0xC2 || b0 > 0xDF { return -1 }
-    if b1 < 0x80 || b1 > 0xBF { return -1 }
-    return (b0 % 32) * 64 + (b1 % 64)
+    if b0 < 0xC2 || b0 > 0xDF {
+      return -1
+    }
+    if b1 < 0x80 || b1 > 0xBF {
+      return -1
+    }
+    return b0 % 32 * 64 + b1 % 64
   }
   if n == 3 {
     let b0 = octets[0]
     let b1 = octets[1]
     let b2 = octets[2]
-    if b0 < 0xE0 || b0 > 0xEF { return -1 }
-    if b1 < 0x80 || b1 > 0xBF { return -1 }
-    if b2 < 0x80 || b2 > 0xBF { return -1 }
-    if b0 == 0xE0 && b1 < 0xA0 { return -1 }
-    if b0 == 0xED && b1 > 0x9F { return -1 }
-    return (b0 % 16) * 4096 + (b1 % 64) * 64 + (b2 % 64)
+    if b0 < 0xE0 || b0 > 0xEF {
+      return -1
+    }
+    if b1 < 0x80 || b1 > 0xBF {
+      return -1
+    }
+    if b2 < 0x80 || b2 > 0xBF {
+      return -1
+    }
+    if b0 == 0xE0 && b1 < 0xA0 {
+      return -1
+    }
+    if b0 == 0xED && b1 > 0x9F {
+      return -1
+    }
+    return b0 % 16 * 4096 + b1 % 64 * 64 + b2 % 64
   }
   if n == 4 {
     let b0 = octets[0]
     let b1 = octets[1]
     let b2 = octets[2]
     let b3 = octets[3]
-    if b0 < 0xF0 || b0 > 0xF4 { return -1 }
-    if b1 < 0x80 || b1 > 0xBF { return -1 }
-    if b2 < 0x80 || b2 > 0xBF { return -1 }
-    if b3 < 0x80 || b3 > 0xBF { return -1 }
-    if b0 == 0xF0 && b1 < 0x90 { return -1 }
-    if b0 == 0xF4 && b1 > 0x8F { return -1 }
-    return (b0 % 8) * 262144 + (b1 % 64) * 4096 + (b2 % 64) * 64 + (b3 % 64)
+    if b0 < 0xF0 || b0 > 0xF4 {
+      return -1
+    }
+    if b1 < 0x80 || b1 > 0xBF {
+      return -1
+    }
+    if b2 < 0x80 || b2 > 0xBF {
+      return -1
+    }
+    if b3 < 0x80 || b3 > 0xBF {
+      return -1
+    }
+    if b0 == 0xF0 && b1 < 0x90 {
+      return -1
+    }
+    if b0 == 0xF4 && b1 > 0x8F {
+      return -1
+    }
+    return b0 % 8 * 262144 + b1 % 64 * 4096 + b2 % 64 * 64 + b3 % 64
   }
   -1
 }
 
+///|
 /// 19.2.6.5 Encode step 5.a: unescapedSet is the ASCII word characters
 /// (a–z A–Z 0–9 _) plus "-.!~*'()" plus the per-function extraUnescaped.
-fn ch19_uri_unescaped(c : Int, extra : String) -> Bool {
-  let is_word = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
-    (c >= 97 && c <= 122) || c == 95
-  if is_word { return true }
-  if c == 45 || c == 46 || c == 33 || c == 126 || c == 42 ||
-     c == 39 || c == 40 || c == 41 {
+fn ch19_uri_unescaped(c : Int32, extra : String) -> Bool {
+  let is_word = (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    c == 95
+  if is_word {
+    return true
+  }
+  if c == 45 ||
+    c == 46 ||
+    c == 33 ||
+    c == 126 ||
+    c == 42 ||
+    c == 39 ||
+    c == 40 ||
+    c == 41 {
     return true
   }
   c < 128 && str_contains(extra, char_of(c))
 }
 
+///|
 /// 10^n by repeated multiplication (exact for n ≤ 22; adequate scaling
 /// elsewhere). Used by ch19_parse_float.
-fn ch19_pow10(n : Int) -> Double {
+fn ch19_pow10(n : Int32) -> Double {
   let mut f = 1.0
   let mut i = 0
   while i < n {
@@ -127,6 +181,7 @@ fn ch19_pow10(n : Int) -> Double {
   f
 }
 
+///|
 /// 19.2.5 parseInt ( string [ , radix ] ). The ch19_* helpers below are the
 /// shared contract used by the clause-21 Number statics.
 /// NOTE (19.2.5): "This function may interpret only a leading portion of
@@ -148,8 +203,9 @@ fn ch19_parse_int(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   }
   // StrNumericLiteral: 0x / 0X prefix selects radix 16 when radix is 0/absent.
   if radix == 0 || radix == 16 {
-    if i + 2 <= s.length() && s[i].to_int() == 48 &&
-       (s[i + 1].to_int() == 120 || s[i + 1].to_int() == 88) {
+    if i + 2 <= s.length() &&
+      s[i].to_int() == 48 &&
+      (s[i + 1].to_int() == 120 || s[i + 1].to_int() == 88) {
       radix = 16
       i = i + 2
     } else if radix == 0 {
@@ -161,18 +217,27 @@ fn ch19_parse_int(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   while i < s.length() {
     let c = s[i].to_int()
     let mut d = -1
-    if c >= 48 && c <= 57 { d = c - 48 }
-    else if c >= 97 && c <= 122 { d = c - 87 }
-    else if c >= 65 && c <= 90 { d = c - 55 }
-    if d < 0 || d >= radix { break }
+    if c >= 48 && c <= 57 {
+      d = c - 48
+    } else if c >= 97 && c <= 122 {
+      d = c - 87
+    } else if c >= 65 && c <= 90 {
+      d = c - 55
+    }
+    if d < 0 || d >= radix {
+      break
+    }
     acc = acc * radix.to_double() + d.to_double()
     any = true
     i = i + 1
   }
-  if any == false { return Ok(VNum(nan())) }
+  if any == false {
+    return Ok(VNum(nan()))
+  }
   Ok(VNum(if neg { -acc } else { acc }))
 }
 
+///|
 /// 19.2.4 parseFloat ( string ): "Let trimmedPrefix be the longest prefix of
 /// trimmed that satisfies the syntax of a StrDecimalLiteral … Return the
 /// StringNumericValue of parsedNumber." The StrDecimalLiteral grammar is
@@ -205,7 +270,9 @@ fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let mut frac = 0
   while i < n {
     let c = s[i].to_int()
-    if c < 48 || c > 57 { break }
+    if c < 48 || c > 57 {
+      break
+    }
     mant = mant * 10.0 + (c - 48).to_double()
     digits = digits + 1
     i = i + 1
@@ -214,14 +281,18 @@ fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     i = i + 1
     while i < n {
       let c = s[i].to_int()
-      if c < 48 || c > 57 { break }
+      if c < 48 || c > 57 {
+        break
+      }
       mant = mant * 10.0 + (c - 48).to_double()
       digits = digits + 1
       frac = frac + 1
       i = i + 1
     }
   }
-  if digits == 0 { return Ok(VNum(nan())) }
+  if digits == 0 {
+    return Ok(VNum(nan()))
+  }
   // ExponentPart : ExponentIndicator SignedInteger. "1e" / "1e+" do not
   // satisfy the grammar, so the exponent is ignored: only a complete run of
   // digits after the optional sign changes the scaling.
@@ -237,8 +308,12 @@ fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     let mut edigits = 0
     while i < n {
       let c = s[i].to_int()
-      if c < 48 || c > 57 { break }
-      if expv < 100000 { expv = expv * 10 + (c - 48) }
+      if c < 48 || c > 57 {
+        break
+      }
+      if expv < 100000 {
+        expv = expv * 10 + (c - 48)
+      }
       edigits = edigits + 1
       i = i + 1
     }
@@ -247,10 +322,15 @@ fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     }
   }
   let adj = expo - frac
-  let value = if adj >= 0 { mant * ch19_pow10(adj) } else { mant / ch19_pow10(0 - adj) }
+  let value = if adj >= 0 {
+    mant * ch19_pow10(adj)
+  } else {
+    mant / ch19_pow10(0 - adj)
+  }
   Ok(VNum(if neg { 0.0 - value } else { value }))
 }
 
+///|
 /// 19.2.3 isNaN ( value ): coerces with ToNumber first.
 /// NOTE (19.2.3): "A reliable way for ECMAScript code to test if a value X is
 /// NaN is an expression of the form X !== X. The result will be true if and
@@ -260,6 +340,7 @@ fn ch19_is_nan(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   Ok(VBool(is_nan(d)))
 }
 
+///|
 /// 19.2.2 isFinite ( value ): "Let number be ? ToNumber(value). If number is
 /// a finite Number, return true. Return false."
 fn ch19_is_finite(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
@@ -267,6 +348,7 @@ fn ch19_is_finite(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   Ok(VBool(is_nan(d) == false && d < inf() && d > 0.0 - inf()))
 }
 
+///|
 /// 19.2.1 eval ( x ): direct eval. The source is parsed as a Script and
 /// evaluated in the caller's variable environment (18.2.1.1), inheriting the
 /// caller's strictness even without its own Use Strict Directive (11.2.2).
@@ -281,13 +363,18 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   }
 }
 
+///|
 /// 19.2.6.5 Encode ( string, extraUnescaped ) — shared body of 19.2.6.3
 /// encodeURI (extraUnescaped = ";/?:@&=+$,#") and 19.2.6.4 encodeURIComponent
 /// (extraUnescaped = "").
 /// NOTE (19.2.6.5): "Because percent-encoding is used to represent individual
 /// octets, a single code point may be expressed as multiple consecutive
 /// escape sequences (one for each of its 8-bit UTF-8 code units)."
-fn ch19_encode_uri(rt : RT, args : Array[Value], extra : String) -> Result[Value, Flow] {
+fn ch19_encode_uri(
+  rt : RT,
+  args : Array[Value],
+  extra : String,
+) -> Result[Value, Flow] {
   let s = to_string(arg(args, 0), rt)
   let len = s.length()
   let mut out = ""
@@ -324,6 +411,7 @@ fn ch19_encode_uri(rt : RT, args : Array[Value], extra : String) -> Result[Value
   Ok(VStr(out))
 }
 
+///|
 /// 19.2.6.6 Decode ( string, preserveEscapeSet ) — shared body of 19.2.6.1
 /// decodeURI (preserveEscapeSet = ";/?:@&=+$,#") and 19.2.6.2
 /// decodeURIComponent (preserveEscapeSet = "").
@@ -331,7 +419,11 @@ fn ch19_encode_uri(rt : RT, args : Array[Value], extra : String) -> Result[Value
 /// sequences. For example, the invalid sequence 0xC0 0x80 must not decode
 /// into the code unit 0x0000. Implementations of the Decode algorithm are
 /// required to throw a URIError when encountering such invalid sequences."
-fn ch19_decode_uri(rt : RT, args : Array[Value], preserve : String) -> Result[Value, Flow] {
+fn ch19_decode_uri(
+  rt : RT,
+  args : Array[Value],
+  preserve : String,
+) -> Result[Value, Flow] {
   let s = to_string(arg(args, 0), rt)
   let len = s.length()
   let mut out = ""
@@ -365,7 +457,7 @@ fn ch19_decode_uri(rt : RT, args : Array[Value], preserve : String) -> Result[Va
         if n == 1 || n > 4 {
           return Err(FThrow(error_obj(rt, "URIError", "URI malformed")))
         }
-        let octets : Array[Int] = []
+        let octets : Array[Int32] = []
         octets.push(first)
         let mut j = 1
         while j < n {
@@ -399,6 +491,7 @@ fn ch19_decode_uri(rt : RT, args : Array[Value], preserve : String) -> Result[Va
   Ok(VStr(out))
 }
 
+///|
 /// Annex B.2.1 escape ( string ): unreserved set is the ASCII word characters
 /// plus "@*_+-./"; code units ≤ 0xFF become "%XX", larger ones "%uXXXX"
 /// (per UTF-16 code unit, so a non-BMP character is two escapes).
@@ -408,10 +501,16 @@ fn ch19_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let mut k = 0
   while k < s.length() {
     let c = s[k].to_int()
-    let is_word = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+    let is_word = (c >= 48 && c <= 57) ||
+      (c >= 65 && c <= 90) ||
       (c >= 97 && c <= 122)
-    let is_punct = c == 64 || c == 42 || c == 95 || c == 43 || c == 45 ||
-      c == 46 || c == 47
+    let is_punct = c == 64 ||
+      c == 42 ||
+      c == 95 ||
+      c == 43 ||
+      c == 45 ||
+      c == 46 ||
+      c == 47
     if is_word || is_punct {
       out = out + char_of(c)
     } else if c <= 0xFF {
@@ -424,6 +523,7 @@ fn ch19_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   Ok(VStr(out))
 }
 
+///|
 /// Annex B.2.2 unescape ( string ): "%uXXXX" / "%XX" are replaced by their
 /// code units; malformed sequences are copied verbatim and never throw.
 fn ch19_unescape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
@@ -466,25 +566,54 @@ fn ch19_unescape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   Ok(VStr(out))
 }
 
+///|
 /// Clause 19 entry: every fully-qualified name owned by this clause arrives
 /// here with its full name ("eval", "parseInt", "decodeURI", …).
-fn call_ch19(rt : RT, _this_v : Value, name : String, args : Array[Value]) -> Result[Value, Flow] {
-  if name == "eval" { return call_eval(rt, args) }
-  if name == "parseInt" { return ch19_parse_int(rt, args) }
-  if name == "parseFloat" { return ch19_parse_float(rt, args) }
-  if name == "isNaN" { return ch19_is_nan(rt, args) }
-  if name == "isFinite" { return ch19_is_finite(rt, args) }
+fn call_ch19(
+  rt : RT,
+  _this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if name == "eval" {
+    return call_eval(rt, args)
+  }
+  if name == "parseInt" {
+    return ch19_parse_int(rt, args)
+  }
+  if name == "parseFloat" {
+    return ch19_parse_float(rt, args)
+  }
+  if name == "isNaN" {
+    return ch19_is_nan(rt, args)
+  }
+  if name == "isFinite" {
+    return ch19_is_finite(rt, args)
+  }
   // 19.2.6.3 / 19.2.6.4: extraUnescaped = ";/?:@&=+$,#" for encodeURI only.
-  if name == "encodeURI" { return ch19_encode_uri(rt, args, ";/?:@&=+$,#") }
-  if name == "encodeURIComponent" { return ch19_encode_uri(rt, args, "") }
+  if name == "encodeURI" {
+    return ch19_encode_uri(rt, args, ";/?:@&=+$,#")
+  }
+  if name == "encodeURIComponent" {
+    return ch19_encode_uri(rt, args, "")
+  }
   // 19.2.6.1 / 19.2.6.2: preserveEscapeSet = ";/?:@&=+$,#" for decodeURI only.
-  if name == "decodeURI" { return ch19_decode_uri(rt, args, ";/?:@&=+$,#") }
-  if name == "decodeURIComponent" { return ch19_decode_uri(rt, args, "") }
-  if name == "escape" { return ch19_escape(rt, args) }
-  if name == "unescape" { return ch19_unescape(rt, args) }
+  if name == "decodeURI" {
+    return ch19_decode_uri(rt, args, ";/?:@&=+$,#")
+  }
+  if name == "decodeURIComponent" {
+    return ch19_decode_uri(rt, args, "")
+  }
+  if name == "escape" {
+    return ch19_escape(rt, args)
+  }
+  if name == "unescape" {
+    return ch19_unescape(rt, args)
+  }
   not_impl(rt, name)
 }
 
+///|
 /// 19.1 Value Properties of the Global Object + 19.2 Function Properties.
 /// (19.1.1 undefined / 19.1.2 Infinity / 19.1.3 NaN are immutable bindings in
 /// the spec; this engine stores them as ordinary global values. globalThis is

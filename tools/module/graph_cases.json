@@ -1,0 +1,663 @@
+{
+ "schema": 1,
+ "node_major": 24,
+ "note": "Whole module graphs. `expect` is derived independently by Node vm.SourceTextModule in tools/module/graph_oracle.mjs; no expectation is typed into a MoonBit file by hand. The fourth observable is the sorted live export inventory, replacing global_keys for module goals.",
+ "cases": [
+  {
+   "name": "g01_single_export",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "export const x = 1; console.log('m');"
+   },
+   "note": "single module, one export",
+   "expect": "OK:undefined||m|main.js.x=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g02_chain",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; console.log(x);",
+    "a.js": "export const x = 2;"
+   },
+   "note": "two-module chain",
+   "expect": "OK:undefined||2|a.js.x=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g03_diamond",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; import {y} from 'b.js'; console.log(x + y);",
+    "a.js": "import {n} from 'c.js'; export const x = n + 1;",
+    "b.js": "import {n} from 'c.js'; export const y = n + 2;",
+    "c.js": "export const n = 3;"
+   },
+   "note": "diamond dependency, shared module evaluated once",
+   "expect": "OK:undefined||9|a.js.x=4;b.js.y=5;c.js.n=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g04_duplicate_request",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; import {y} from 'a.js'; console.log(x + y);",
+    "a.js": "export const x = 1, y = 2;"
+   },
+   "note": "same specifier twice, one ModuleRecord",
+   "expect": "OK:undefined||3|a.js.x=1;a.js.y=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g05_namespace_import",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.keys(ns).join(','));",
+    "a.js": "export const p = 1, q = 2;"
+   },
+   "note": "namespace own keys",
+   "expect": "OK:undefined||p,q|a.js.p=1;a.js.q=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g06_default_import",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import d from 'a.js'; console.log(d);",
+    "a.js": "export default 7;"
+   },
+   "note": "default export expression",
+   "expect": "OK:undefined||7|a.js.default=7",
+   "oracle": "node"
+  },
+  {
+   "name": "g07_named_rename",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {p as q} from 'a.js'; console.log(q);",
+    "a.js": "export const p = 4;"
+   },
+   "note": "named import with rename",
+   "expect": "OK:undefined||4|a.js.p=4",
+   "oracle": "node"
+  },
+  {
+   "name": "g08_side_effect_only",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import 'a.js'; console.log('main');",
+    "a.js": "console.log('side'); export const x = 1;"
+   },
+   "note": "side-effect-only import still evaluates dependency",
+   "expect": "OK:undefined||side\nmain|a.js.x=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g09_live_let",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {n, inc} from 'a.js'; inc(); inc(); console.log(n);",
+    "a.js": "export let n = 0; export function inc() { n = n + 1; }"
+   },
+   "note": "live let binding read after mutation",
+   "expect": "OK:undefined||2|a.js.inc=function;a.js.n=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g10_live_namespace",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; ns.inc(); console.log(ns.n);",
+    "a.js": "export let n = 0; export function inc() { n = n + 1; }"
+   },
+   "note": "live binding through namespace object",
+   "expect": "OK:undefined||1|a.js.inc=function;a.js.n=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g11_export_function",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {f} from 'a.js'; console.log(f());",
+    "a.js": "export function f() { return 5; }"
+   },
+   "note": "hoisted function export",
+   "expect": "OK:undefined||5|a.js.f=function",
+   "oracle": "node"
+  },
+  {
+   "name": "g12_export_const",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {k} from 'a.js'; console.log(k);",
+    "a.js": "export const k = 9;"
+   },
+   "note": "immutable const export",
+   "expect": "OK:undefined||9|a.js.k=9",
+   "oracle": "node"
+  },
+  {
+   "name": "g13_export_var",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {v, bump} from 'a.js'; bump(); console.log(v);",
+    "a.js": "export var v = 1; export function bump() { v = v + 1; }"
+   },
+   "note": "var-scoped export",
+   "expect": "OK:undefined||2|a.js.bump=function;a.js.v=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g14_reexport_live",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {n, inc} from 'a.js'; inc(); console.log(n);",
+    "a.js": "export {n, inc} from 'b.js';",
+    "b.js": "export let n = 0; export function inc() { n = n + 1; }"
+   },
+   "note": "live binding through a named re-export",
+   "expect": "OK:undefined||1|a.js.inc=function;a.js.n=1;b.js.inc=function;b.js.n=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g15_star_live",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {n} from 'a.js'; import {inc} from 'b.js'; inc(); console.log(n);",
+    "a.js": "export * from 'b.js';",
+    "b.js": "export let n = 0; export function inc() { n = n + 1; }"
+   },
+   "note": "live binding through a star re-export",
+   "expect": "OK:undefined||1|a.js.inc=function;a.js.n=1;b.js.inc=function;b.js.n=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g16_export_default_fn",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import f from 'a.js'; console.log(f());",
+    "a.js": "export default function g() { return 8; }"
+   },
+   "note": "default export of a named function declaration",
+   "expect": "OK:undefined||8|a.js.default=function",
+   "oracle": "node"
+  },
+  {
+   "name": "g17_ns_code_unit_sort",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.keys(ns).join(','));",
+    "a.js": "export const Z = 1, a_ = 2, _p = 3, n1 = 4;"
+   },
+   "note": "exports sorted by UTF-16 code unit, not insertion order",
+   "expect": "OK:undefined||Z,_p,a_,n1|a.js.Z=1;a.js._p=3;a.js.a_=2;a.js.n1=4",
+   "oracle": "node"
+  },
+  {
+   "name": "g18_ns_read_live",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(ns.q);",
+    "a.js": "export let q = 3;"
+   },
+   "note": "namespace Get re-resolves the binding",
+   "expect": "OK:undefined||3|a.js.q=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g19_ns_readonly",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; try { ns.q = 9; } catch (e) { console.log(e.name); } console.log(ns.q);",
+    "a.js": "export let q = 3;"
+   },
+   "note": "assignment to a namespace export throws TypeError",
+   "expect": "OK:undefined||TypeError\n3|a.js.q=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g20_ns_identity",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as x from 'a.js'; import * as y from 'a.js'; console.log(x === y);",
+    "a.js": "export const q = 1;"
+   },
+   "note": "GetModuleNamespace is cached",
+   "expect": "OK:undefined||true|a.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g21_ns_star_as",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {inner} from 'a.js'; console.log(inner.q);",
+    "a.js": "export * as inner from 'b.js';",
+    "b.js": "export const q = 6;"
+   },
+   "note": "export * as ns produces a namespace binding",
+   "expect": "OK:undefined||6|a.js.inner=[object Module];b.js.q=6",
+   "oracle": "node"
+  },
+  {
+   "name": "g22_ns_extensible_false",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.isExtensible(ns));",
+    "a.js": "export const q = 1;"
+   },
+   "note": "namespace object is non-extensible",
+   "expect": "OK:undefined||false|a.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g23_ns_default_member",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(ns.default);",
+    "a.js": "export default 11;"
+   },
+   "note": "default is a normal namespace member",
+   "expect": "OK:undefined||11|a.js.default=11",
+   "oracle": "node"
+  },
+  {
+   "name": "g24_ns_missing_member",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(ns.nope);",
+    "a.js": "export const q = 1;"
+   },
+   "note": "unknown namespace member is undefined",
+   "expect": "OK:undefined||undefined|a.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g25_named_reexport",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {y} from 'a.js'; console.log(y);",
+    "a.js": "export {x as y} from 'b.js';",
+    "b.js": "export const x = 12;"
+   },
+   "note": "named indirect export entry",
+   "expect": "OK:undefined||12|a.js.y=12;b.js.x=12",
+   "oracle": "node"
+  },
+  {
+   "name": "g26_star_chain",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {z} from 'a.js'; console.log(z);",
+    "a.js": "export * from 'b.js';",
+    "b.js": "export * from 'c.js';",
+    "c.js": "export const z = 13;"
+   },
+   "note": "iterative ResolveExport over a star chain",
+   "expect": "OK:undefined||13|a.js.z=13;b.js.z=13;c.js.z=13",
+   "oracle": "node"
+  },
+  {
+   "name": "g27_ambiguous_excluded",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.keys(ns).join(','));",
+    "a.js": "export * from 'b.js'; export * from 'c.js'; export const ok = 1;",
+    "b.js": "export const dup = 1;",
+    "c.js": "export const dup = 2;"
+   },
+   "note": "an ambiguous star name is silently omitted from [[Exports]]",
+   "expect": "OK:undefined||ok|a.js.ok=1;b.js.dup=1;c.js.dup=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g28_local_shadows_star",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {dup} from 'a.js'; console.log(dup);",
+    "a.js": "export * from 'b.js'; export const dup = 9;",
+    "b.js": "export const dup = 1;"
+   },
+   "note": "a local export wins over a star export",
+   "expect": "OK:undefined||9|a.js.dup=9;b.js.dup=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g29_default_not_through_star",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.keys(ns).join(','));",
+    "a.js": "export * from 'b.js'; export const k = 1;",
+    "b.js": "export default 5;"
+   },
+   "note": "export * never forwards default",
+   "expect": "OK:undefined||k|a.js.k=1;b.js.default=5",
+   "oracle": "node"
+  },
+  {
+   "name": "g30_default_named_reexport",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {d} from 'a.js'; console.log(d);",
+    "a.js": "export {default as d} from 'b.js';",
+    "b.js": "export default 3;"
+   },
+   "note": "default re-exported under a different name",
+   "expect": "OK:undefined||3|a.js.d=3;b.js.default=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g31_import_meta_url",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "console.log(import.meta.url); export const q = 1;"
+   },
+   "note": "HostGetImportMetaProperties supplies url",
+   "expect": "OK:undefined||main.js|main.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g32_string_export_name",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {'str-name' as s} from 'a.js'; console.log(s);",
+    "a.js": "const v = 4; export {v as 'str-name'};"
+   },
+   "note": "string-literal ModuleExportName",
+   "expect": "OK:undefined||4|a.js.str-name=4",
+   "oracle": "node"
+  },
+  {
+   "name": "g33_cycle_functions",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {fa} from 'a.js'; import {fb} from 'b.js'; console.log(fa() + fb());",
+    "a.js": "import {fb} from 'b.js'; export function fa() { return fb() + 1; }",
+    "b.js": "import {fa} from 'a.js'; export function fb() { return 2; }"
+   },
+   "note": "SCC with hoisted functions",
+   "expect": "OK:undefined||5|a.js.fa=function;b.js.fb=function",
+   "oracle": "node"
+  },
+  {
+   "name": "g34_cycle_namespace",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {f} from 'a.js'; console.log(f());",
+    "a.js": "import * as b from 'b.js'; export function f() { return b.x; }",
+    "b.js": "import * as a from 'a.js'; export const x = 1;"
+   },
+   "note": "cycle through namespace objects",
+   "expect": "OK:undefined||1|a.js.f=function;b.js.x=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g35_cycle_three",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; console.log(x);",
+    "a.js": "import {y} from 'b.js'; export const x = y + 1;",
+    "b.js": "import {z} from 'c.js'; export const y = z + 1;",
+    "c.js": "import * as a from 'a.js'; export const z = 1;"
+   },
+   "note": "three-module SCC",
+   "expect": "OK:undefined||3|a.js.x=3;b.js.y=2;c.js.z=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g36_star_cycle",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {q} from 'a.js'; console.log(q);",
+    "a.js": "export * from 'b.js'; export const p = 1;",
+    "b.js": "export * from 'a.js'; export const q = 2;"
+   },
+   "note": "star-export cycle is transparent (resolveSet returns null)",
+   "expect": "OK:undefined||2|a.js.p=1;a.js.q=2;b.js.p=1;b.js.q=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g37_cycle_live",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {setA, getA} from 'a.js'; setA(7); console.log(getA());",
+    "a.js": "import {getA as peek} from 'b.js'; export let a = 0; export function setA(v) { a = v; } export function getA() { return a + peek(); }",
+    "b.js": "import * as a from 'a.js'; export function getA() { return a.a; }"
+   },
+   "note": "live binding inside an SCC",
+   "expect": "OK:undefined||14|a.js.a=7;a.js.getA=function;a.js.setA=function;b.js.getA=function",
+   "oracle": "node"
+  },
+  {
+   "name": "g38_diamond_cycle",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {v1} from 'l.js'; import {v2} from 'r.js'; console.log(v1 + v2);",
+    "l.js": "import {base} from 'c.js'; export const v1 = base + 1;",
+    "r.js": "import {base} from 'c.js'; export const v2 = base + 2;",
+    "c.js": "import * as l from 'l.js'; export const base = 1;"
+   },
+   "note": "diamond whose shared tail points back into the graph",
+   "expect": "OK:undefined||5|c.js.base=1;l.js.v1=2;r.js.v2=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g39_tla_single",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "const v = await Promise.resolve(3); console.log(v); export const q = v;"
+   },
+   "note": "single async module",
+   "expect": "OK:undefined||3|main.js.q=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g40_tla_parent_waits",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; console.log('main'); export const y = x + 1;",
+    "a.js": "export const x = await Promise.resolve(1); console.log('a');"
+   },
+   "note": "a sync parent waits for an async child",
+   "expect": "OK:undefined||a\nmain|a.js.x=1;main.js.y=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g41_tla_chain",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {p} from 'a.js'; console.log('main'); export const z = p;",
+    "a.js": "import {q} from 'b.js'; console.log('a'); export const p = q + 1;",
+    "b.js": "export const q = await Promise.resolve(2); console.log('b');"
+   },
+   "note": "async dependency chain, DFSIndex completion order",
+   "expect": "OK:undefined||b\na\nmain|a.js.p=3;b.js.q=2;main.js.z=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g42_tla_namespace",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(ns.v);",
+    "a.js": "export let v = await Promise.resolve(2);"
+   },
+   "note": "async binding read through a namespace",
+   "expect": "OK:undefined||2|a.js.v=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g43_tla_mixed",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; import {y} from 'b.js'; console.log('main'); console.log(x + y);",
+    "a.js": "export const x = await Promise.resolve(1); console.log('a');",
+    "b.js": "export const y = 2; console.log('b');"
+   },
+   "note": "mixed sync/async siblings",
+   "expect": "OK:undefined||b\na\nmain\n3|a.js.x=1;b.js.y=2",
+   "oracle": "node"
+  },
+  {
+   "name": "g44_dynamic_import",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "const ns = await import('a.js'); console.log(ns.x); export const q = ns.x;",
+    "a.js": "export const x = 21;"
+   },
+   "note": "ImportCall resolves to a module namespace",
+   "expect": "OK:undefined||21|a.js.x=21;main.js.q=21",
+   "oracle": "node"
+  },
+  {
+   "name": "g45_link_missing_export",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {nope} from 'a.js'; console.log('unreachable');",
+    "a.js": "export const x = 1;"
+   },
+   "note": "InitializeEnvironment: unresolvable named import is a link-time SyntaxError",
+   "expect": "ERR|SyntaxError:runtime||",
+   "oracle": "node"
+  },
+  {
+   "name": "g46_link_ambiguous_import",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {dup} from 'a.js'; console.log('unreachable');",
+    "a.js": "export * from 'b.js'; export * from 'c.js';",
+    "b.js": "export const dup = 1;",
+    "c.js": "export const dup = 2;"
+   },
+   "note": "ambiguous star export cannot be imported",
+   "expect": "ERR|SyntaxError:runtime||",
+   "oracle": "node"
+  },
+  {
+   "name": "g47_cycle_tdz",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; console.log(x);",
+    "a.js": "import {y} from 'b.js'; export const x = y; console.log('a');",
+    "b.js": "import {x} from 'a.js'; export const y = x; console.log('b');"
+   },
+   "note": "cyclic import read before initialization raises ReferenceError",
+   "expect": "ERR|ReferenceError:runtime||",
+   "oracle": "node"
+  },
+  {
+   "name": "g48_module_throws",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import 'a.js'; console.log('after');",
+    "a.js": "console.log('before'); throw new Error('boom');"
+   },
+   "note": "an evaluation error aborts the graph; side effects before it are observable",
+   "expect": "ERR|Error:runtime|before|",
+   "oracle": "node"
+  },
+  {
+   "name": "g49_namespace_write",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; try { ns.q = 2; } catch (e) { console.log(e.name); } console.log(ns.q);",
+    "a.js": "export let q = 1;"
+   },
+   "note": "namespace [[Set]] throws TypeError in strict module code",
+   "expect": "OK:undefined||TypeError\n1|a.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g50_dynamic_import_failure",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "try { await import('missing.js'); } catch (e) { console.log(e.name); } export const q = 1;"
+   },
+   "note": "ImportCall failures are Promise rejections, never synchronous throws",
+   "expect": "OK:undefined||TypeError|main.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g51_import_meta_identity",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "console.log(import.meta === import.meta); export const q = 1;"
+   },
+   "note": "[[ImportMeta]] is created once and cached per module",
+   "expect": "OK:undefined||true|main.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g52_default_export_order",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "console.log('a'); export default (console.log('b'), 3); console.log('c');"
+   },
+   "note": "export default AssignmentExpression is evaluated in source position",
+   "expect": "OK:undefined||a\nb\nc|main.js.default=3",
+   "oracle": "node"
+  },
+  {
+   "name": "g53_namespace_to_string_tag",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import * as ns from 'a.js'; console.log(Object.prototype.toString.call(ns));",
+    "a.js": "export const q = 1;"
+   },
+   "note": "@@toStringTag = 'Module' is observable through Object.prototype.toString",
+   "expect": "OK:undefined||[object Module]|a.js.q=1",
+   "oracle": "node"
+  },
+  {
+   "name": "g54_reexport_of_import",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {x} from 'a.js'; console.log(x);",
+    "a.js": "import {x} from 'b.js'; export {x};",
+    "b.js": "export const x = 5;"
+   },
+   "note": "ParseModule step 6.b: an exported import binding is not duplicated",
+   "expect": "OK:undefined||5|a.js.x=5;b.js.x=5",
+   "oracle": "node"
+  },
+  {
+   "name": "g55_deep_star_chain",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "import {deep} from 'm0.js'; console.log(deep);",
+    "m0.js": "export * from 'm1.js';",
+    "m1.js": "export * from 'm2.js';",
+    "m2.js": "export * from 'm3.js';",
+    "m3.js": "export * from 'm4.js';",
+    "m4.js": "export * from 'm5.js';",
+    "m5.js": "export * from 'm6.js';",
+    "m6.js": "export * from 'm7.js';",
+    "m7.js": "export * from 'm8.js';",
+    "m8.js": "export * from 'm9.js';",
+    "m9.js": "export * from 'm10.js';",
+    "m10.js": "export * from 'm11.js';",
+    "m11.js": "export * from 'm12.js';",
+    "m12.js": "export * from 'm13.js';",
+    "m13.js": "export * from 'm14.js';",
+    "m14.js": "export * from 'm15.js';",
+    "m15.js": "export * from 'm16.js';",
+    "m16.js": "export * from 'm17.js';",
+    "m17.js": "export * from 'm18.js';",
+    "m18.js": "export * from 'm19.js';",
+    "m19.js": "export const deep = 20;"
+   },
+   "note": "iterative ResolveExport over a 20-module star chain (no call-stack growth)",
+   "expect": "OK:undefined||20|m0.js.deep=20;m1.js.deep=20;m10.js.deep=20;m11.js.deep=20;m12.js.deep=20;m13.js.deep=20;m14.js.deep=20;m15.js.deep=20;m16.js.deep=20;m17.js.deep=20;m18.js.deep=20;m19.js.deep=20;m2.js.deep=20;m3.js.deep=20;m4.js.deep=20;m5.js.deep=20;m6.js.deep=20;m7.js.deep=20;m8.js.deep=20;m9.js.deep=20",
+   "oracle": "node"
+  },
+  {
+   "name": "g56_dynamic_import_same_ns",
+   "entry": "main.js",
+   "modules": {
+    "main.js": "const a = await import('a.js'); const b = await import('a.js'); console.log(a === b); export const q = 1;",
+    "a.js": "export const x = 1;"
+   },
+   "note": "GetModuleNamespace is cached across repeated dynamic imports",
+   "expect": "OK:undefined||true|a.js.x=1;main.js.q=1",
+   "oracle": "node"
+  }
+ ]
+}

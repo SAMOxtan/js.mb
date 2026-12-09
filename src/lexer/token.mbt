@@ -1,3 +1,4 @@
+///|
 /// Token kinds produced by the lexer.
 /// The lexer is deliberately context free: everything that needs parser context
 /// (regexp literals, template substitutions) is handed to the parser as raw text.

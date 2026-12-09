@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""P3-S1 gates. Three invariants, all machine-checked against on-disk assets:
+"""P3 module gates. Four machine-checked invariants against on-disk assets:
 
-1. Node re-derives every syntax expectation in cases.json (vm.Script for the
+1. Node re-derives every SYNTAX expectation in cases.json (vm.Script for the
    Script goal, vm.SourceTextModule for the Module goal).
-2. The generated MoonBit tests are complete and match the corpus digest.
-3. ParseGoal is a SYNTAX-only capability: no goal-aware `evaluate` facade,
-   `goal_syntax` prefixes its result with SYNTAX:, and the locked test262
-   snapshot still records `module_goal: null` (P3-S8 is the only legal unlock).
+2. Node re-derives every whole-graph FOUR-TUPLE expectation in
+   graph_cases.json (graph_verify.py), and the generated tests match it.
+3. The 16.2 graph is a real capability: `evaluate_module_graph` exists,
+   module-goal test262 cases are emitted through `eval_t262_module`, and the
+   module-goal skip is gone from the frozen baseline.
+4. `conformance.json` records the true module-goal denominator instead of
+   the P3-S1 `null` placeholder.
 
-Rule 3 is the anti-demo guard: a module-goal case must never be reported as a
-passing *execution* while ModuleEvaluation (P3-S3) does not exist.
+The old P3-S1 anti-demo guard (`module_goal: null`, "no goal-aware evaluate")
+is GONE: a module-goal case is now reported as a pass only if the real
+ParseModule → Link → Evaluate pipeline ran. Faking an "OK" without that
+pipeline is still impossible because `eval_t262_module` is the only emitter
+for module-goal cases and it calls `evaluate_module_graph`.
 """
 import hashlib
 import json
@@ -20,11 +26,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CASES = os.path.join(ROOT, "tools", "module", "cases.json")
+GRAPH_CASES = os.path.join(ROOT, "tools", "module", "graph_cases.json")
+GRAPH_VERIFY = os.path.join(ROOT, "tools", "module", "graph_verify.py")
 ORACLE = os.path.join(ROOT, "tools", "module", "oracle.mjs")
 GENERATED = os.path.join(ROOT, "src", "core", "module_syntax_generated_wbtest.mbt")
 CONFORMANCE = os.path.join(ROOT, "conformance.json")
 HOST = os.path.join(ROOT, "src", "host", "host.mbt")
 ENGINE = os.path.join(ROOT, "src", "core", "engine.mbt")
+T262_MANIFEST = os.path.join(ROOT, "tools", "t262", "manifest.json")
+T262_BASELINE = os.path.join(ROOT, "tools", "t262", "skip_baseline.json")
+T262_GENERATED = os.path.join(
+    ROOT, "src", "host", "t262_generated_wbtest.mbt")
 
 
 def fail(msg):
@@ -63,8 +75,61 @@ def gate_generated(doc):
     n = src.count('test "module-syntax:')
     if n != len(doc["cases"]):
         return fail("generated %d tests, corpus has %d" % (n, len(doc["cases"])))
-    print("  generated tests: %d = corpus %d, digest %s OK" % (n, len(doc["cases"]), d))
+    print("  generated syntax tests: %d = corpus %d, digest %s OK" %
+          (n, len(doc["cases"]), d))
     return True
+
+
+def gate_graph_corpus():
+    """The whole-graph four-tuple corpus is re-verified by Node on every
+    build; a committed stamp is not evidence."""
+    try:
+        proc = subprocess.run([sys.executable, GRAPH_VERIFY],
+                              text=True, capture_output=True, timeout=300,
+                              cwd=ROOT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return fail("graph four-tuple gates unavailable: %s" % exc)
+    for line in (proc.stdout or "").strip().splitlines():
+        print("  " + line)
+    if proc.returncode != 0:
+        print("  " + (proc.stderr or "").strip()[:400], file=sys.stderr)
+        return fail("graph four-tuple gates failed")
+    return True
+
+
+def gate_module_capability():
+    ok = True
+    eng = open(ENGINE, encoding="utf-8").read()
+    host = open(HOST, encoding="utf-8").read()
+    if not re.search(r"^pub\s+fn\s+evaluate_module_graph\b", eng, re.M):
+        ok = fail("evaluate_module_graph facade is missing") and ok
+    if not re.search(r"^pub\s+fn\s+eval_t262_module\b", host, re.M):
+        ok = fail("eval_t262_module (module-goal protocol) is missing") and ok
+    if not re.search(r"^pub\s+fn\s+observe_module_graph\b", host, re.M):
+        ok = fail("observe_module_graph (four-tuple protocol) is missing") and ok
+    with open(T262_BASELINE, encoding="utf-8") as f:
+        base = json.load(f)
+    caps = set(base.get("capabilities", {}))
+    if "module-goal" in caps or "module-linking" in caps:
+        ok = fail("module-goal / module-linking skips are still frozen") and ok
+    with open(T262_GENERATED, encoding="utf-8") as f:
+        emitted = f.read()
+    n_module = emitted.count("eval_t262_module(")
+    if n_module == 0:
+        ok = fail("no module-goal case is emitted as an execution") and ok
+    with open(CONFORMANCE, encoding="utf-8") as f:
+        c = json.load(f)
+    if c.get("module_goal") != n_module:
+        ok = fail("conformance.module_goal=%r but %d module cases emitted" %
+                  (c.get("module_goal"), n_module)) and ok
+    with open(T262_MANIFEST, encoding="utf-8") as f:
+        m = json.load(f)
+    if m.get("skipped") != len(base.get("cases", [])):
+        ok = fail("manifest.skipped != frozen baseline size") and ok
+    if ok:
+        print("  16.2 graph capability: %d module-goal execution(s), 0 module skips OK"
+              % n_module)
+    return ok
 
 
 def gate_conformance_fields(doc):
@@ -77,41 +142,30 @@ def gate_conformance_fields(doc):
         ok = fail("conformance.json p3s1_cases drift") and ok
     if c.get("p3s1_digest") != d:
         ok = fail("conformance.json p3s1_digest drift") and ok
+    with open(GRAPH_CASES, encoding="utf-8") as f:
+        graphs = json.load(f)["cases"]
+    gd = hashlib.sha256(json.dumps(graphs, ensure_ascii=False,
+                                   sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    if c.get("module_graph_cases") != len(graphs):
+        ok = fail("conformance.json module_graph_cases drift") and ok
+    if c.get("module_graph_digest") != gd:
+        ok = fail("conformance.json module_graph_digest drift") and ok
     if ok:
-        print("  conformance snapshot: p3s1 %d cases, digest %s OK" %
-              (len(doc["cases"]), d))
-    return ok
-
-
-def gate_no_false_execution():
-    ok = True
-    eng = open(ENGINE, encoding="utf-8").read()
-    if re.search(r"^pub\s+fn\s+evaluate_goal\b", eng, re.M):
-        ok = fail("a goal-aware evaluate facade exists before P3-S3") and ok
-    host = open(HOST, encoding="utf-8").read()
-    if '"SYNTAX:OK:"' not in host or '"SYNTAX:THROW:"' not in host:
-        ok = fail("goal_syntax must prefix results with SYNTAX:") and ok
-    if re.search(r"^pub\s+fn\s+eval_t262\b[^\n]*goal", host, re.M):
-        ok = fail("eval_t262 must stay single-goal until P3-S8") and ok
-    with open(CONFORMANCE, encoding="utf-8") as f:
-        c = json.load(f)
-    if c.get("module_goal") is not None:
-        ok = fail("module_goal must remain null until P3-S8") and ok
-    if ok:
-        print("  ParseGoal is syntax-only; module_goal=null; no false execution OK")
+        print("  conformance snapshot: p3s1 %d cases / %d module graphs, digests OK" %
+              (len(doc["cases"]), len(graphs)))
     return ok
 
 
 def main():
     with open(CASES, encoding="utf-8") as f:
         doc = json.load(f)
-    print("P3-S1 module syntax gates")
-    results = [gate_oracle(doc), gate_generated(doc),
-               gate_conformance_fields(doc), gate_no_false_execution()]
+    print("P3 module gates (syntax + graph execution + conformance)")
+    results = [gate_oracle(doc), gate_generated(doc), gate_graph_corpus(),
+               gate_module_capability(), gate_conformance_fields(doc)]
     if not all(results):
-        print("P3-S1 GATES FAILED")
+        print("P3 MODULE GATES FAILED")
         return 1
-    print("P3-S1 GATES OK")
+    print("P3 MODULE GATES OK")
     return 0
 
 

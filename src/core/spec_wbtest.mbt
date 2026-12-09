@@ -1,10 +1,10 @@
+///|
 /// ES2026 alignment tests for ECMA-262 17th edition, clauses 1–10.
 /// Every assertion traces to an official clause; the verbatim official
 /// EXAMPLE/NOTE text is quoted above the tests that exercise it.
 /// Source: https://262.ecma-international.org/17.0/ (normative HTML edition),
 /// with the ES2026 snapshot at https://tc39.es/ecma262/2026/multipage/ for
 /// per-clause reading.
-
 fn sev(src : String) -> String {
   match eval(src) {
     Ok(s) => s
@@ -21,6 +21,8 @@ fn sev(src : String) -> String {
 //    Each call to eval converts the value of str into ECMAScript source text
 //    and performs an independent parse that creates its own separate tree of
 //    Parse Nodes."
+
+///|
 test "spec 5.1.1: independent parses of the same source (official example)" {
   assert_eq(sev("let str = '1 + 1;'; eval(str) + eval(str)"), "4")
 }
@@ -32,6 +34,8 @@ test "spec 5.1.1: independent parses of the same source (official example)" {
 //    equivalent to Assert: record is a normal completion. Let result be
 //    record.[[Value]]."
 // The engine models this with `Ok(v)` (normal) and `Err(Flow)` (abrupt).
+
+///|
 test "spec 5.2.4: completion records and the ? shorthand" {
   let normal : Result[Value, Flow] = Ok(VNum(1.0))
   let abrupt : Result[Value, Flow] = Err(FBreak(""))
@@ -40,6 +44,8 @@ test "spec 5.2.4: completion records and the ? shorthand" {
 }
 
 // 5.2.6 Mathematical Operations (verbatim NOTE): "floor(x) = x - (x modulo 1)."
+
+///|
 test "spec 5.2.6: floor for negative values" {
   assert_eq(sev("Math.floor(-3.2)"), "-4")
   assert_eq(sev("Math.floor(3.2)"), "3")
@@ -51,6 +57,8 @@ test "spec 5.2.6: floor for negative values" {
 //    negative zero."
 // 6.1.6.1.20 Number::toString (verbatim): "If x is NaN, return "NaN". If x
 // is either +0 or -0, return "0"."
+
+///|
 test "spec 6.1.6.1: Number values and Number::toString" {
   assert_eq(sev("String(NaN)"), "NaN")
   assert_eq(sev("String(1/0)"), "Infinity")
@@ -60,6 +68,8 @@ test "spec 6.1.6.1: Number values and Number::toString" {
 }
 
 // 6.1.6.1.14 Number::sameValue / 7.2.9 SameValue.
+
+///|
 test "spec 7.2.9: SameValue" {
   assert_eq(sev("Object.is(NaN, NaN)"), "true")
   assert_eq(sev("Object.is(0, Number('-0'))"), "false")
@@ -68,6 +78,8 @@ test "spec 7.2.9: SameValue" {
 
 // 7.2.10 SameValueZero NOTE (verbatim): "SameValueZero differs from SameValue
 // only in its treatment of +0 and -0." NaN compares equal to NaN.
+
+///|
 test "spec 7.2.10: SameValueZero via Array.prototype.includes" {
   assert_eq(sev("[NaN].includes(NaN)"), "true")
   assert_eq(sev("[NaN].indexOf(NaN)"), "0")
@@ -77,6 +89,8 @@ test "spec 7.2.10: SameValueZero via Array.prototype.includes" {
 // 7.1.4.1 ToNumber Applied to the String Type (StringNumericLiteral):
 // empty/whitespace-only String -> +0; hex, Infinity and exponent forms are
 // accepted; a String that is not a StringNumericLiteral -> NaN.
+
+///|
 test "spec 7.1.4.1: ToNumber on String" {
   assert_eq(sev("Number('')"), "0")
   assert_eq(sev("Number('   ')"), "0")
@@ -87,6 +101,8 @@ test "spec 7.1.4.1: ToNumber on String" {
 }
 
 // 7.2.13 IsLooselyEqual / 7.2.14 IsStrictlyEqual.
+
+///|
 test "spec 7.2.13-14: loose and strict equality" {
   assert_eq(sev("[] == false"), "true")
   assert_eq(sev("[1] == 1"), "true")
@@ -97,6 +113,8 @@ test "spec 7.2.13-14: loose and strict equality" {
 }
 
 // 7.3.12 HasOwnProperty: own properties only, never the prototype chain.
+
+///|
 test "spec 7.3.12: HasOwnProperty" {
   assert_eq(sev("Object.hasOwn({}, 'toString')"), "false")
   assert_eq(sev("'toString' in {}"), "true")
@@ -107,6 +125,8 @@ test "spec 7.3.12: HasOwnProperty" {
 // TOC): "SS: ContainsDuplicateLabels", "SS: ContainsUndefinedBreakTarget",
 // "SS: ContainsUndefinedContinueTarget", "SS: AssignmentTargetType",
 // "SS: IsConstantDeclaration".
+
+///|
 test "spec 8: static semantics early errors" {
   assert_eq(str_contains(sev("const x;"), "SyntaxError"), true)
   assert_eq(str_contains(sev("let a; let a;"), "SyntaxError"), true)
@@ -115,7 +135,12 @@ test "spec 8: static semantics early errors" {
   assert_eq(str_contains(sev("continue;"), "SyntaxError"), true)
   assert_eq(str_contains(sev("1 = 2;"), "SyntaxError"), true)
   // A labelled loop with a valid labelled break is accepted.
-  assert_eq(sev("let r = 0; outer: for (let i = 0; i < 3; i++) { if (i == 1) break outer; r = i } r"), "0")
+  assert_eq(
+    sev(
+      "let r = 0; outer: for (let i = 0; i < 3; i++) { if (i == 1) break outer; r = i } r",
+    ),
+    "0",
+  )
 }
 
 // 9.1 Environment Records / 9.3 Realms / 9.4 Execution Contexts.
@@ -123,6 +148,8 @@ test "spec 8: static semantics early errors" {
 //   function f() { eval("var x; x = (delete x, 0);"); }
 // It illustrates that `delete` of a declarative binding is false; this engine
 // keeps declarative bindings in `Env.vars` and marks `const` immutables.
+
+///|
 test "spec 9.1 / 9.3 / 9.4: environment records, realm and globalThis" {
   assert_eq(sev("typeof globalThis"), "object")
   assert_eq(sev("globalThis === globalThis"), "true")
@@ -132,12 +159,25 @@ test "spec 9.1 / 9.3 / 9.4: environment records, realm and globalThis" {
 }
 
 // 10.1.1 / 10.1.2 / 10.1.3 / 10.1.4 ordinary object internal methods.
+
+///|
 test "spec 10.1: ordinary object internal methods" {
   assert_eq(sev("Object.getPrototypeOf(Object.create(null)) === null"), "true")
-  assert_eq(sev("const o = {}; Object.setPrototypeOf(o, null); Object.getPrototypeOf(o) === null"), "true")
+  assert_eq(
+    sev(
+      "const o = {}; Object.setPrototypeOf(o, null); Object.getPrototypeOf(o) === null",
+    ),
+    "true",
+  )
   assert_eq(sev("Object.isExtensible({})"), "true")
-  assert_eq(sev("const o = {}; Object.preventExtensions(o); Object.isExtensible(o)"), "false")
-  assert_eq(sev("const o = {}; Object.preventExtensions(o); o.x = 1; o.x"), "undefined")
+  assert_eq(
+    sev("const o = {}; Object.preventExtensions(o); Object.isExtensible(o)"),
+    "false",
+  )
+  assert_eq(
+    sev("const o = {}; Object.preventExtensions(o); o.x = 1; o.x"),
+    "undefined",
+  )
 }
 
 // 10.4.2 Array Exotic Objects and 10.4.3 String Exotic Objects.
@@ -146,6 +186,8 @@ test "spec 10.1: ordinary object internal methods" {
 // properties corresponding to the individual code unit elements of the
 // String value. String exotic objects always have a data property named
 // "length" whose value is the number of code unit elements..."
+
+///|
 test "spec 10.4.2-10.4.3: array and string exotic own property keys" {
   assert_eq(sev("Object.getOwnPropertyNames([1,2]).join(',')"), "0,1,length")
   assert_eq(sev("Object.keys([1,2]).join(',')"), "0,1")
@@ -155,6 +197,8 @@ test "spec 10.4.2-10.4.3: array and string exotic own property keys" {
 }
 
 // 1 Scope / 2 Conformance / 3 Normative References / 4 Overview.
+
+///|
 test "spec 1-4: declares the ES2026 (17th edition) alignment target" {
   assert_eq(str_contains(version(), "ES2026"), true)
   assert_eq(str_contains(version(), "17th edition"), true)
@@ -178,13 +222,20 @@ test "spec 1-4: declares the ES2026 (17th edition) alignment target" {
 // a reference implementation's parse phase (32/32 agreement) before being
 // written, so these are normative results rather than invented examples.
 
+///|
 test "spec 8.2.4/8.2.6/8.2.10: declaration-name conflicts" {
   // LexicallyDeclaredNames intersects VarDeclaredNames, including a `var`
   // nested inside a Block, IfStatement or ForStatement body (8.2.6).
   assert_eq(str_contains(sev("{ let x; var x; }"), "SyntaxError"), true)
   assert_eq(str_contains(sev("let x; { var x; }"), "SyntaxError"), true)
   assert_eq(str_contains(sev("let x; if (1) { var x; }"), "SyntaxError"), true)
-  assert_eq(str_contains(sev("let x; for (var i = 0; i < 1; i++) { var x; }"), "SyntaxError"), true)
+  assert_eq(
+    str_contains(
+      sev("let x; for (var i = 0; i < 1; i++) { var x; }"),
+      "SyntaxError",
+    ),
+    true,
+  )
   assert_eq(str_contains(sev("class C{} var C;"), "SyntaxError"), true)
   assert_eq(str_contains(sev("var C; class C{}"), "SyntaxError"), true)
   // Duplicate lexical entries.
@@ -201,11 +252,18 @@ test "spec 8.2.4/8.2.6/8.2.10: declaration-name conflicts" {
   assert_eq(str_contains(sev("var x; { let x; }"), "SyntaxError"), false)
   assert_eq(str_contains(sev("let x; { let x; }"), "SyntaxError"), false)
   // CaseClauses share one lexical StatementList (8.2.4).
-  assert_eq(str_contains(sev("switch (0) { case 0: let x; break; case 1: let x; break; }"), "SyntaxError"), true)
+  assert_eq(
+    str_contains(
+      sev("switch (0) { case 0: let x; break; case 1: let x; break; }"),
+      "SyntaxError",
+    ),
+    true,
+  )
   // 8.2.3 IsConstantDeclaration.
   assert_eq(str_contains(sev("const x;"), "SyntaxError"), true)
 }
 
+///|
 test "spec 8.6.4: AssignmentTargetType" {
   // simple targets
   assert_eq(str_contains(sev("obj.a = 1;"), "SyntaxError"), false)
@@ -226,15 +284,23 @@ test "spec 8.6.4: AssignmentTargetType" {
   assert_eq(str_contains(sev("({a}++);"), "SyntaxError"), true)
 }
 
+///|
 test "spec 8.2.1: BoundNames of parameters and CatchParameter" {
   // BoundNames of FormalParameters / CatchParameter collide with lexical
   // declarations of the body, but NOT with `var` declarations.
   assert_eq(str_contains(sev("function f(a) { let a; }"), "SyntaxError"), true)
   assert_eq(str_contains(sev("function f(a) { var a; }"), "SyntaxError"), false)
-  assert_eq(str_contains(sev("try {} catch(e) { let e; }"), "SyntaxError"), true)
-  assert_eq(str_contains(sev("try {} catch(e) { var e; }"), "SyntaxError"), false)
+  assert_eq(
+    str_contains(sev("try {} catch(e) { let e; }"), "SyntaxError"),
+    true,
+  )
+  assert_eq(
+    str_contains(sev("try {} catch(e) { var e; }"), "SyntaxError"),
+    false,
+  )
 }
 
+///|
 test "spec 8.2.1/8.2.3/8.2.6/8.2.10: SDO results on AST" {
   let names = spec_bound_names(PatArray([PatIdent("p"), PatIdent("q")], None))
   assert_eq(names.length(), 2)
@@ -261,6 +327,8 @@ test "spec 8.2.1/8.2.3/8.2.6/8.2.10: SDO results on AST" {
 //    Let hasName be HasName of expr.
 //    If hasName is true, return false.
 //    Return true."
+
+///|
 test "spec 8.4.1-8.4.3: function name inference" {
   let anon = EFunc(None, [], [], false)
   let named = EFunc(Some("f"), [], [], false)
