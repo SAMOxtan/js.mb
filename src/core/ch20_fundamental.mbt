@@ -190,6 +190,20 @@ fn ch20_define_prop(rt : RT, target : Value, key : String, desc : Value) -> Resu
   // 6.2.6.5 ToPropertyDescriptor: one conversion + validation for the whole
   // engine. The data/accessor split below is then purely application logic.
   let d = match to_property_descriptor(rt, desc) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  // 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
+  if spec_has_own_prop(rt, target, key) {
+    let cur = ch20_flags_of(rt, target, key)
+    let mut is_acc = false
+    let oid = obj_id_of(target)
+    if oid >= 0 && oid < rt.objs.length() {
+      let o = rt.objs[oid]
+      is_acc = o.getters.contains(key) || o.setters.contains(key)
+    }
+    if descriptor_invariants_hold(ch20_flag_at(cur, 2), ch20_flag_at(cur, 0),
+                                  is_acc, get_value_prop(rt, target, key), d) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "Cannot redefine property: " + key)))
+    }
+  }
   let has_value = d.has_value
   let has_w = d.has_writable
   let has_get = d.has_get
@@ -212,13 +226,18 @@ fn ch20_define_prop(rt : RT, target : Value, key : String, desc : Value) -> Resu
     let s = if has_set { func_id_of(d.set) } else { -1 }
     define_accessor(rt, obj_id_of(target), key, g, s)
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
-  } else {
+  } else if is_generic_descriptor(d) {
     // Generic descriptor: keep value and writability, merge present flags
     // (9.1.6.3 ValidateAndApplyPropertyDescriptor reduced to the flag merge).
     let cur = ch20_flags_of(rt, target, key)
     let e2 = if has_e { e_flag } else { ch20_flag_at(cur, 1) }
     let c2 = if has_c { c_flag } else { ch20_flag_at(cur, 2) }
     ch20_set_flags(rt, target, key, ch20_flag_at(cur, 0), e2, c2)
+  } else {
+    // Unreachable by construction (the three classifications are
+    // exhaustive), but a total function must not swallow an impossible
+    // descriptor shape silently.
+    return Err(FError("invalid property descriptor shape"))
   }
   Ok(())
 }

@@ -7,13 +7,13 @@
 /// Expr nodes ad hoc) is what makes the 6.2.5 algorithms shareable between
 /// identifier reads, member reads, assignments, calls and destructuring.
 
-enum RefBase {
+priv enum RefBase {
   RBEnv(Int)
   RBProp(Value)
   RBUnresolvable
 }
 
-struct Ref {
+priv struct Ref {
   base : RefBase
   name : String
   strict : Bool
@@ -55,10 +55,9 @@ fn is_property_reference(r : Ref) -> Bool {
 /// 6.2.5.7 GetThisValue: for a property reference the base is the receiver;
 /// an Environment Record has WithBaseObject() == undefined.
 fn get_this_value(r : Ref) -> Value {
-  match r.base {
-    RBProp(v) => v
-    _ => VUndefined
-  }
+  // [[ThisValue]] is only meaningful for a property reference; an
+  // Environment Record's WithBaseObject() is always undefined.
+  if is_property_reference(r) { r.this_value } else { VUndefined }
 }
 
 fn nullish_type_error(rt : RT, r : Ref, writing : Bool) -> Flow {
@@ -127,6 +126,35 @@ fn initialize_referenced_binding(rt : RT, r : Ref, w : Value) -> Result[Unit, Fl
     }
     _ => Err(FError("InitializeReferencedBinding on a non-environment reference"))
   }
+}
+
+/// 9.4.2 ResolveBinding / 9.1.2.1 GetIdentifierReference.
+/// The ONLY environment-chain walk in the engine: it walks the lexical
+/// chain once and produces a Reference whose [[Base]] is the owning
+/// Environment Record, the global object record, or `unresolvable`.
+/// GetValue / PutValue / typeof all consume this one result, so an
+/// identifier read never walks the chain more than once.
+fn resolve_binding(rt : RT, env : Int, name : String) -> Ref {
+  let strict = is_strict(rt)
+  let mut cur = env
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    if e.vars.contains(name) || e.uninit.contains(name) {
+      return ref_env(cur, name, strict)
+    }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  if global_has_binding(rt, name) {
+    // Global Environment Record: the object record is the base, but
+    // WithBaseObject() is undefined, so GetThisValue must be undefined.
+    return {
+      base: RBProp(VObj(rt.global[0])), name: name,
+      strict: strict, this_value: VUndefined,
+    }
+  }
+  ref_unresolvable(name, strict)
 }
 
 /// Resolve an expression that is a valid *simple* assignment target

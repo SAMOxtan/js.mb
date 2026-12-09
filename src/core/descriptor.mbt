@@ -5,7 +5,7 @@
 /// non-callable getter/setter values and data/accessor mixtures. 10.1.6.3
 /// ValidateAndApplyPropertyDescriptor then checks the essential invariants.
 
-struct Desc {
+priv struct Desc {
   has_value : Bool
   value : Value
   has_writable : Bool
@@ -102,6 +102,7 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
 fn descriptor_invariants_hold(current_configurable : Bool,
                               current_writable : Bool,
                               current_is_accessor : Bool,
+                              current_value : Value,
                               d : Desc) -> Bool {
   if current_configurable { return true }
   if d.has_configurable && d.configurable { return false }
@@ -109,7 +110,9 @@ fn descriptor_invariants_hold(current_configurable : Bool,
     if is_data_descriptor(d) { return false }
   } else if current_writable == false {
     if is_accessor_descriptor(d) { return false }
-    if d.has_value { return false }
+    // 10.1.6.3: redefining with the SameValue is permitted even on a
+    // non-writable, non-configurable data property.
+    if d.has_value && strict_eq(current_value, d.value) == false { return false }
     if d.has_writable && d.writable { return false }
   }
   true

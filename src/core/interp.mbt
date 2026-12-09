@@ -107,7 +107,10 @@ fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] 
     PatIdent(n) => {
       // 8.6.2.1 InitializeBoundName / 9.1.1.1.4 InitializeBinding: this is
       // the single point where a lexical binding leaves its TDZ.
-      if n != "_hole" { env_initialize_binding(rt, env, n, v) }
+      if n != "_hole" {
+        let r = ref_env(env, n, is_strict(rt))
+        let _ = match initialize_referenced_binding(rt, r, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      }
       Ok(())
     }
     PatDefault(p, d) => {
@@ -530,28 +533,32 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
         EMember(o, k) => {
           let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if optional && is_nullish(ov) { return Ok(VUndefined) }
-          tv = ov
-          get_value_prop(rt, ov, k)
+          let r = ref_prop(ov, k, is_strict(rt))
+          tv = get_this_value(r)
+          match get_value(rt, r) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         }
         EIndex(o, i) => {
           let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if optional && is_nullish(ov) { return Ok(VUndefined) }
           let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-          tv = ov
-          get_value_prop(rt, ov, to_string(kv, rt))
+          let r = ref_prop(ov, to_string(kv, rt), is_strict(rt))
+          tv = get_this_value(r)
+          match get_value(rt, r) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         }
         EOptMember(o, k) => {
           let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if is_nullish(ov) { return Ok(VUndefined) }
-          tv = ov
-          get_value_prop(rt, ov, k)
+          let r = ref_prop(ov, k, is_strict(rt))
+          tv = get_this_value(r)
+          match get_value(rt, r) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         }
         EOptIndex(o, i) => {
           let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if is_nullish(ov) { return Ok(VUndefined) }
           let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-          tv = ov
-          get_value_prop(rt, ov, to_string(kv, rt))
+          let r = ref_prop(ov, to_string(kv, rt), is_strict(rt))
+          tv = get_this_value(r)
+          match get_value(rt, r) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         }
         _ => match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }

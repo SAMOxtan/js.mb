@@ -57,7 +57,10 @@ test "desc 10.1.6.3: invariants on non-configurable properties" {
     has_configurable: false, configurable: false,
   }
   // non-configurable + non-writable data property cannot change its value
-  assert_eq(descriptor_invariants_hold(false, false, false, d), false)
+  assert_eq(descriptor_invariants_hold(false, false, false, VNum(1.0), d), false)
+  // redefining with the SameValue is permitted (10.1.6.3)
+  let same : Desc = { ..d, value: VNum(1.0) }
+  assert_eq(descriptor_invariants_hold(false, false, false, VNum(1.0), same), true)
   // a configurable property accepts the same descriptor
-  assert_eq(descriptor_invariants_hold(true, false, false, d), true)
+  assert_eq(descriptor_invariants_hold(true, false, false, VNum(1.0), d), true)
 }
