@@ -68,7 +68,12 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
       let rt = new_rt()
       init_runtime(rt)
       rt.strict[0] = source_is_strict_mode(src)
-      match exec_program(rt, src) {
+      // P2-S1: the evaluator still returns Result[Value, Flow]. Upgrade it
+      // to a 6.2.4 Completion Record before projection, then project back.
+      // This makes the Completion Record the single semantic carrier at the
+      // embedding boundary while the interpreter migration proceeds in
+      // independently verifiable steps (no behavioural change here).
+      match result_of_comp(comp_of_result(exec_program(rt, src))) {
         Ok(v) => {
           if checkpoint { run_pending_jobs(rt) }
           outcome_normal(rt, v)

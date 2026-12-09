@@ -24,6 +24,7 @@ src/core/      ast.mbt      syntax tree (ES5..ES2022 nodes)
                builtins.mbt prototypes & global objects
                native_dispatch.mbt  intrinsics (isolated from evaluator)
                interp.mbt   evaluator, calls, classes, control flow
+               completion.mbt  6.2.4 Completion Record / UpdateEmpty
                engine.mbt   published facade: EvalOutcome / eval / evaluate
 src/host/      host.mbt     host policy: test262 protocol, microtask policy,
                             HostResult; generated conformance suites live here
@@ -344,9 +345,11 @@ deterministic; none of them are silently wrong.
   (9.6–9.7) and general Jobs (9.5) are not modelled beyond the Promise
   microtask queue; the full `[[DefineOwnProperty]]` invariants (10.1.6) and
   Annex B switches are not implemented.
-- **Completion values**: `eval` returns the value of the last top-level
-  expression statement; completion values from nested blocks are not
-  propagated. Use an explicit variable instead.
+- **Completion values**: 6.2.4 Completion Records and `UpdateEmpty` are
+  modelled in `completion.mbt` and used at the embedding boundary, but
+  `eval_expr` / `eval_stmt` still return `Result[Value, Flow]`, so nested
+  blocks (e.g. the last expression of a `catch` block) do not propagate
+  their completion value yet. This is the P2-S1 migration, not a fix.
 
 ### Built-ins (clauses 19–27)
 
