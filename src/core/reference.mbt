@@ -82,12 +82,12 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
     RBUnresolvable => Err(FThrow(error_obj(rt, "ReferenceError",
                                            r.name + " is not defined")))
     RBEnv(env) => {
-      // 9.1.2.1 GetIdentifierReference / 9.4.2 ResolveBinding.
+      // 9.1.2.1 GetIdentifierReference / 9.1.1.1.6 GetBindingValue.
       if binding_exists(rt, env, r.name) == false {
         return Err(FThrow(error_obj(rt, "ReferenceError",
                                    r.name + " is not defined")))
       }
-      Ok(lookup_var(rt, env, r.name))
+      env_get_binding_value(rt, env, r.name)
     }
     RBProp(v) => {
       // 7.2.1 RequireObjectCoercible: null/undefined bases are not objects.
@@ -111,13 +111,8 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       }
     }
     RBEnv(env) => {
-      // 9.1.1.1.5 SetMutableBinding: immutable binding rejects assignment.
-      if binding_is_const(rt, env, r.name) {
-        return Err(FThrow(error_obj(rt, "TypeError",
-                                   "Assignment to constant variable.")))
-      }
-      assign_var(rt, env, r.name, w)
-      Ok(())
+      // 9.1.1.1.5 SetMutableBinding (TDZ + const + strict invariants).
+      env_set_mutable_binding(rt, env, r.name, w, r.strict)
     }
     RBProp(v) => {
       if is_nullish(v) { return Err(nullish_type_error(rt, r, true)) }
@@ -131,7 +126,7 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
 fn initialize_referenced_binding(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   match r.base {
     RBEnv(env) => {
-      rt.envs[env].vars[r.name] = w
+      env_initialize_binding(rt, env, r.name, w)
       Ok(())
     }
     _ => Err(FError("InitializeReferencedBinding on a non-environment reference"))

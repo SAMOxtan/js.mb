@@ -55,6 +55,11 @@ pub(all) struct Env {
   parent : Array[Int]
   kind : String
   consts : Map[String, Bool]
+  /// 9.1.1.1 TDZ slot: names whose CreateMutable/ImmutableBinding has run
+  /// but whose InitializeBinding has not. GetBindingValue / SetMutableBinding
+  /// must throw ReferenceError for these, even when an outer `var` of the
+  /// same name exists.
+  uninit : Map[String, Bool]
 }
 
 pub(all) struct RT {
@@ -160,7 +165,8 @@ fn define_accessor(rt : RT, id : Int, key : String, getter : Int, setter : Int) 
 fn new_env_kind(rt : RT, parent : Int, kind : String) -> Int {
   let vars : Map[String, Value] = Map::from_array([])
   let consts : Map[String, Bool] = Map::from_array([])
-  let e : Env = { vars, parent: [parent], kind, consts }
+  let uninit : Map[String, Bool] = Map::from_array([])
+  let e : Env = { vars, parent: [parent], kind, consts, uninit }
   rt.envs.push(e)
   rt.envs.length() - 1
 }

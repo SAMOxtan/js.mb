@@ -22,6 +22,23 @@ const cases = [
   ['var a = 1;', 'var statement'],
   ['var r = eval("1; 2;"); r', 'direct eval completion'],
   ['var r = eval("return 3;"); r', 'direct eval return'],
+  ['{ console.log(x); let x = 1; }', 'TDZ block'],
+  ['var x = 1; { console.log(x); let x = 2; }', 'TDZ shadow'],
+  ['{ typeof x; let x = 1; }', 'TDZ typeof'],
+  ['{ y = 2; let y = 1; }', 'TDZ write'],
+  ['{ c; const c = 1; }', 'const TDZ'],
+  ['{ var v = 7; } v', 'var out of block'],
+  ['if (true) { var w = 3; } w', 'var out of if'],
+  ['typeof v2; var v2 = 1;', 'GDI pre-create'],
+  ['var a = 0; { let a = 1; } a', 'let no leak'],
+  ['{ let b = 4; b }', 'let value'],
+  ['function f(){ { var q = 9; } return q } f()', 'var in function'],
+  ['function f(){ var z = 1 } f(); typeof z', 'var no global leak'],
+  ['typeof gv2; var gv2 = 5;', 'typeof hoisted var'],
+  ['{ class K {} K.name }', 'class binding'],
+  ['null.x', 'nullish property get'],
+  ['undefined.x', 'undefined property get'],
+  ['null.x = 1', 'nullish property set'],
 ];
 for (const [src, label] of cases) {
   const ctx = vm.createContext({ console });

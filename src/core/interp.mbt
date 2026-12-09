@@ -46,7 +46,7 @@ fn binding_exists(rt : RT, env : Int, name : String) -> Bool {
   let mut hops = 0
   while cur >= 0 && cur < rt.envs.length() && hops < 64 {
     let e = rt.envs[cur]
-    if e.vars.contains(name) { return true }
+    if e.vars.contains(name) || e.uninit.contains(name) { return true }
     cur = e.parent[0]
     hops = hops + 1
   }
@@ -456,7 +456,14 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     EUnary(op, x) => {
       if op == "typeof" {
         match x {
-          EIdent(n) => return Ok(VStr(js_typeof(lookup_var(rt, env, n), rt)))
+          EIdent(n) => {
+            // 13.5.3: `typeof` of an unresolvable reference is "undefined",
+            // but a TDZ binding still throws ReferenceError.
+            if binding_has_tdz(rt, env, n) {
+              return Err(tdz_error(rt, n))
+            }
+            return Ok(VStr(js_typeof(lookup_var(rt, env, n), rt)))
+          }
           _ => ()
         }
       }
@@ -765,7 +772,9 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
         ai = ai + 1
       }
       if f.native.length() > 0 { return call_native(rt, tv, f.native, fargs) }
-      let env = new_env(rt, f.env)
+      // 9.1.1.3 Function Environment Record: `var` declarations in the
+      // body resolve here, not into a block or the global object.
+      let env = new_env_kind(rt, f.env, "function")
       // 11.2.2 / 18.2.1: direct eval inherits the caller's environment and
       // strictness; a FunctionBody with its own directive sets it for the call.
       let saved_eval_env = rt.eval_env[0]
@@ -811,6 +820,9 @@ fn construct(rt : RT, callee : Value, args : Array[Value]) -> Result[Value, Flow
 
 fn exec_block(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Result[Unit, Flow] {
   let child = new_env(rt, env)
+  // 13.2.13: lexical bindings exist (uninitialized) before any statement
+  // runs, so accessing them earlier throws ReferenceError (TDZ).
+  create_lexical_bindings(rt, child, stmts)
   let mut h = 0
   while h < stmts.length() {
     match stmts[h] {
@@ -838,6 +850,9 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       Ok(())
     }
     SVar(k, decls) => {
+      // 8.2.6: `var` binds in the nearest function/global environment;
+      // `let`/`const` stay in the current (block) environment.
+      let target = if k is KVar { var_target_env(rt, env) } else { env }
       let mut i = 0
       while i < decls.length() {
         let (pat, init) = decls[i]
@@ -845,9 +860,11 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           None => VUndefined
         }
-        let _ = match bind_pattern(rt, env, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match bind_pattern(rt, target, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         // 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
-        if k is KConst { spec_mark_const(rt, env, pat) }
+        if k is KConst { spec_mark_const(rt, target, pat) }
+        // 9.1.1.1.4 InitializeBinding clears the TDZ slot.
+        if k is KLet || k is KConst { env_clear_tdz(rt, env, pat) }
         i = i + 1
       }
       Ok(())
@@ -1046,6 +1063,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
     SClass(n, parent, elems) => {
       let c = match make_class(rt, env, this_v, Some(n), parent, elems) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       rt.envs[env].vars[n] = c
+      // 15.7: class bindings are lexically scoped and TDZ-protected.
+      env_clear_tdz_name(rt, env, n)
       Ok(())
     }
     SLabel(label, st) => {
@@ -1082,6 +1101,9 @@ fn exec_program(rt : RT, src : String) -> Comp {
   match parse_program(src) {
     Ok(stmts) => {
       let gv = VObj(rt.global[0])
+      // 16.1.5: instantiate top-level var/function names in the Global
+      // Environment Record before evaluating any statement.
+      global_decl_instantiation(rt, stmts)
       let c = eval_block_comp(rt, 0, gv, stmts)
       // Legacy behaviour retained: a top-level ReturnCompletion surfaces the
       // Script's value through the embedding boundary. ScriptEvaluation's

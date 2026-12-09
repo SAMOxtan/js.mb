@@ -29,6 +29,8 @@ fn hoist_func_decls(rt : RT, env : Int, stmts : Array[Stmt]) -> Unit {
 /// Note the direction: the *previous* value fills an empty current record, so
 /// `1; var q = 9;` evaluates to 1, not to undefined or 9.
 fn eval_stmt_list_comp(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Comp {
+  // 13.2.13 BlockDeclarationInstantiation before hoisting/evaluation.
+  create_lexical_bindings(rt, env, stmts)
   hoist_func_decls(rt, env, stmts)
   let mut sl = empty_c(CNormal, "")
   let mut i = 0
