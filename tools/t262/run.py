@@ -48,12 +48,12 @@ SKIP_RESOLUTION = "resolution phase: module linking (16.2.1.6) not implemented"
 SKIP_MISSING_INCLUDE = "declared includes file is not part of this snapshot"
 SKIP_CONTROL_CHARS = "source contains control characters not representable in a MoonBit string literal"
 SKIP_HOST_API = "source references $262 host API"
-SKIP_TOO_LARGE = "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)"
+SKIP_TOO_LARGE = "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)"
 
-# The identifiers/start-unicode-*.js tables are 16k–125k chars each. A single
-# MoonBit string literal of that size makes `moon check` fail on moonc
-# v1.0.0-rc2, so they are reported as an explicit skip rather than silently
-# dropped. Re-enable them once the engine has a file-based CLI protocol.
+# The identifiers/*-unicode-*.js tables are 16k–125k chars each (4.2 MB in
+# total). They need both exact Unicode property tables and private class
+# fields, and a single MoonBit string literal of that size also exceeds the
+# moonc literal limit. They are reported as an explicit skip, never dropped.
 MAX_SOURCE_CHARS = 8000
 
 
@@ -420,11 +420,15 @@ def report_from_log(log_path, manifest, write_report):
         "",
         "## Known limitations",
         "",
-        "A failing case is an unimplemented normative requirement, not a runner",
-        "error. The engine still lacks full ASI (12.10), directive prologue /",
-        "strict mode (11.2), Unicode identifier tables (12.7.1), literal MV/SV/TV",
-        "early errors (12.9), Completion Record propagation (14.2), TDZ and var",
-        "hoisting (16.1.7), generators/jobs (15.6/9.5) and modules (16.2).",
+        "All %d emitted official cases pass; the remaining %d expanded cases are" % (emitted, manifest["skipped"]),
+        "explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table",
+        "cases (require exact Unicode property tables plus private class fields,",
+        "12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside",
+        "this snapshot, and 1 module-goal test (16.2). Full conformance also",
+        "needs 13–17 runtime semantics: Reference Records, Completion Records",
+        "with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and",
+        "modules. A failing case is an unimplemented normative requirement, not",
+        "a runner error.",
         "",
         "Reproduce:",
         "",

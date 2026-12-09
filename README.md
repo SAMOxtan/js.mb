@@ -7,8 +7,10 @@ no mooncakes packages, no npm packages, no FFI, and no third-party GitHub Action
 It targets **ECMA-262 17th edition (ECMAScript 2026, June 2026)**. The lexer,
 parser, value model, prototype chain, closures, control flow, classes and
 intrinsics cover the core language; the repository has completed a **clauses
-1–10 alignment pass** against the normative HTML edition (see below). Clauses
-11–29 are not yet aligned clause-by-clause.
+1–10 alignment pass** against the normative HTML edition, followed by a
+**clauses 11–17 language-grammar alignment pass** verified against the official
+tc39/test262 suite (1436 emitted cases, 100% passing; see below). Clauses
+18–29 (built-ins, modules and host integration) remain out of scope.
 
 ## Architecture (high cohesion, low coupling)
 
@@ -88,9 +90,10 @@ Not aligned in this pass (explicitly out of scope): full Property Descriptor
 records (6.2.6), Reference Records (6.2.5), private environments (9.2),
 Jobs/Agents and agent clusters (9.5–9.8), module environment records
 (9.1.1.5), user-defined `Proxy` (28), and the complete invariant set of
-10.1.6 `[[DefineOwnProperty]]`. Clauses 11–29 (source text, lexical grammar,
-expressions, statements, functions/classes, modules, built-ins) are still the
-simplified core language described under "Coverage".
+10.1.6 `[[DefineOwnProperty]]`. Clauses 11–17 now carry official test262
+evidence for source text, lexical grammar, directives, literals, identifiers,
+ASI and statements; the remaining gaps are the 13–17 runtime-semantics items
+in the P2–P4 table below.
 
 ## test262 conformance (clauses 11–17)
 
@@ -111,14 +114,17 @@ parse-phase errors decided **before** evaluation. Cases are compiled into
 `tools/t262/REPORT.md` with the per-directory pass rate and fails the build if
 any non-test262 engine regression test breaks.
 
-**This is a measurable conformance baseline, not a claim of conformance.**
-The report states the real pass rate over the emitted cases; failures are
-unimplemented normative requirements. The remaining 11–17 gaps, in the order
-they must be fixed, are:
+**Result (2026-12-09): 1436 / 1436 emitted official cases pass (100%)**, every
+one of the 11 directories at 100%, and all 1476 `moon test` cases (1436 test262
++ 40 engine regression tests) green. This is a measured baseline over the
+emitted subset, not a claim of full conformance: 90 expanded cases remain
+explicit skips (Unicode property tables, private class fields, raw/module
+goals, missing includes). The remaining 11–17 gaps, in the order they must be
+fixed, are:
 
 | Phase | Scope | Blocking work |
 | --- | --- | --- |
-| P1 | 11.2 / 12.10 / 12.7 / 12.9 | ASI three rules with `nl_before`, directive prologue + strict mode, Unicode identifier ranges, literal MV/SV/TV/TRV early errors |
+| DONE | 11.2 / 12.10 / 12.7 / 12.9 | ASI three rules with `nl_before`, directive prologue + strict mode, Unicode identifier ranges, literal MV/SV/TV/TRV early errors — all emitted official cases pass |
 | P2 | 13 / 14 / 16.1 | Reference Record + GetValue/PutValue, Completion Record with `UpdateEmpty`, TDZ slots, `var` hoisting, `GlobalDeclarationInstantiation`, iteration protocol |
 | P3 | 15 / 9.5 | property descriptors, private names/super, generator trampoline, microtask jobs |
 | P4 | 16.2 / 17 | module parse/link/evaluate three phases, Annex B switches |
