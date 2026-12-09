@@ -2260,5 +2260,7 @@
  ],
  "oracle_verified": "c7f701f810de84f6",
  "oracle_observations": 345,
- "oracle_divergences": 0
+ "oracle_divergences": 0,
+ "oracle_node_major": 24,
+ "oracle_node": "v24.21.0"
 }

@@ -256,6 +256,7 @@ def gate_conformance(doc):
         ("quad_observables", 4),
         ("negative_controls", len(json.load(open(NEGATIVE, encoding="utf-8"))["controls"])),
         ("metamorphic_observations", g["oracle_observations"]),
+        ("metamorphic_node_major", g["oracle_node_major"]),
         ("core_public_symbols", pub_count),
     ]
     ok = True

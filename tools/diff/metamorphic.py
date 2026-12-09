@@ -665,6 +665,8 @@ def verify_oracle(groups):
         "oracle_verified": group_digest(groups),
         "oracle_observations": result.get("total", 0),
         "oracle_divergences": result.get("bad", 0),
+        "oracle_node_major": result.get("node_major"),
+        "oracle_node": result.get("node"),
     }
     return 0, stamp
 
@@ -752,6 +754,9 @@ def main():
                 if existing.get("oracle_observations") != stamp["oracle_observations"]:
                     print("ORACLE COUNT DRIFT", file=sys.stderr)
                     return 1
+                if existing.get("oracle_node_major") != stamp["oracle_node_major"]:
+                    print("ORACLE NODE DRIFT", file=sys.stderr)
+                    return 1
                 print("CI re-verification OK: %s, %d four-tuple observations, 0 divergences" %
                       (stamp["oracle_verified"], stamp["oracle_observations"]))
                 return 0
@@ -799,6 +804,8 @@ def main():
         json.dump({"corpus_digest": digest, "groups": groups,
                    "oracle_verified": stamp["oracle_verified"],
                    "oracle_observations": stamp["oracle_observations"],
+                   "oracle_node_major": stamp.get("oracle_node_major"),
+                   "oracle_node": stamp.get("oracle_node"),
                    "oracle_divergences": 0},
                   f, ensure_ascii=False, indent=1)
         f.write("\n")

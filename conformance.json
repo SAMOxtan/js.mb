@@ -35,5 +35,6 @@
   "quad_observables_note": "completion value | thrown error | side-effect trace | final global keys; one evaluate call, no second observation window.",
   "negative_controls": 4,
   "negative_controls_note": "One deliberately non-equivalent pair per field; check_detectors.mjs asserts each isolates exactly that field.",
-  "metamorphic_observations": 345
+  "metamorphic_observations": 345,
+  "metamorphic_node_major": 24
 }

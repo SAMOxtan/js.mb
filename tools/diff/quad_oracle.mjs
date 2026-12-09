@@ -81,6 +81,7 @@ if (isMain) {
     }
     console.log(JSON.stringify({
       total: result.total, bad: result.bad, divergences: result.bad,
+      node_major: parseInt(process.versions.node, 10), node: process.version,
     }));
     process.exit(result.bad ? 1 : 0);
   });
