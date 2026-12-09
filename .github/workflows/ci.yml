@@ -40,6 +40,9 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
+      - name: Normalize manifests with the toolchain
+        run: moon fmt
+
       - name: Toolchain version
         run: |
           moon version --all
@@ -70,6 +73,10 @@ jobs:
             echo "=== pwd ==="; pwd
             echo "=== ls ==="; ls -la 2>&1 | head -30
             echo "=== git probe ==="; git ls-remote "https://github.com/$GITHUB_REPOSITORY" HEAD 2>&1 | head -5
+            echo "=== manifests ==="
+            for f in moon.mod moon.mod.json src/moon.pkg src/moon.pkg.json src/lexer/moon.pkg src/lexer/moon.pkg.json src/cli/moon.pkg src/cli/moon.pkg.json; do
+              echo "--- $f"; cat "$f" 2>&1 || true
+            done
             echo "=== moon version ==="; moon version --all 2>&1 || true
             echo "=== moon check ==="; moon check 2>&1 || true
             echo "=== moon build ==="; moon build 2>&1 || true
