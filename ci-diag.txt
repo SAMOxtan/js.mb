@@ -1,1235 +1,911 @@
-run_id=48228452506 sha=d40949d13c01da075c7aa6fd16db63cccdbc79bf9d0a4b771a80419b0ac28db5
+run_id=48231590986 sha=901bd82d66cf4d4271919e891e509548a2997278ad80faeeb3460b476dae0807
 === pwd ===
 /home/runner/work/js.mb/js.mb
-=== ls ===
-total 68
-drwxr-xr-x 5 runner runner  4096 Dec  9 04:26 .
-drwxr-xr-x 3 runner runner  4096 Dec  9 04:26 ..
-drwxr-xr-x 3 runner runner  4096 Dec  9 04:26 .github
--rw-r--r-- 1 runner runner    57 Dec  9 04:26 .gitignore
--rw-r--r-- 1 runner runner 34523 Dec  9 04:26 LICENSE
--rw-r--r-- 1 runner runner  1489 Dec  9 04:26 README.md
-drwxr-xr-x 3 runner runner  4096 Dec  9 04:26 _build
--rw-r--r-- 1 runner runner   163 Dec  9 04:26 moon.mod
-drwxr-xr-x 4 runner runner  4096 Dec  9 04:26 src
-=== git probe ===
-d40949d13c01da075c7aa6fd16db63cccdbc79bf9d0a4b771a80419b0ac28db5	HEAD
-=== manifests ===
---- moon.mod
-name = "SAMOxtan/jsmb"
-
-version = "0.1.0"
-
-readme = "README.md"
-
-license = "AGPL-3.0-only"
-
-source = "src"
-
-preferred_target = "wasm-gc"
-
-supported_targets = "all"--- moon.mod.json
-cat: moon.mod.json: No such file or directory
---- src/moon.pkg
---- src/moon.pkg.json
-cat: src/moon.pkg.json: No such file or directory
---- src/lexer/moon.pkg
---- src/lexer/moon.pkg.json
-cat: src/lexer/moon.pkg.json: No such file or directory
---- src/cli/moon.pkg
-import {
-  "SAMOxtan/jsmb/lexer",
-}
-
-options(
-  "is-main": true,
-)--- src/cli/moon.pkg.json
-cat: src/cli/moon.pkg.json: No such file or directory
 === moon version ===
 moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === moon check ===
-Warning: [0027]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/cli/moon.pkg:6:3 ]
-   │
- 6 │   "is-main": true,
-   │   ────┬────  
-   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
-───╯
-Warning: [0004]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:6:8 ]
-   │
- 6 │ struct Lexer {
-   │        ──┬──  
-   │          ╰──── Warning (missing_priv): The type 'Lexer' does not occur in public signature of current package, consider marking it as `priv`.
-───╯
-Error: [0015]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:10:7 ]
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
     │
- 10 │   mut out : Array[Token]
-    │       ─┬─  
-    │        ╰─── Error Warning (unused_mut): The mutability of field 'out' is never used, try remove `mut`.
+ 44 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
 ────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:199:7 ]
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
+    │
+ 44 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
+    │
+ 44 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
+    │
+ 49 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
+    │
+ 49 │     guard = guard + 1
+    │             ────┬────  
+    │                 ╰────── Expr Type Mismatch
+        has type : Unit
+        wanted   : Value
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
+    │
+ 49 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
+    │
+ 51 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
+    │
+ 52 │   if g >= 0 { return get_prop(rt, g, name) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
+    │
+ 58 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
+    │
+ 58 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
+    │
+ 58 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
+    │
+ 66 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
+    │
+ 66 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Error: [4051]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
+    │
+ 68 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
+    │
+ 69 │   if g >= 0 { set_prop(rt, g, name, v) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
+    │
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                  ────────────────┬────────────────  
+    │                                                  ╰────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
+    │
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                                                   ┬  
+    │                                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:112:51 ]
      │
- 199 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 112 │         let dv = eval_expr(rt, env, VUndefined, d)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:113:34 ]
+     │
+ 113 │         bind_pattern(rt, env, p, dv)
+     │                                  ─┬  
+     │                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
 Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:200:7 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:9 ]
      │
- 200 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │         ─────────────────┬────────────────  
+     │                          ╰────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:43 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │                                           ┬  
+     │                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
 Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:206:11 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:9 ]
      │
- 206 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │         ─────────────────────────┬────────────────────────  
+     │                                  ╰────────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:215:9 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:59 ]
      │
- 215 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │                                                           ┬  
+     │                                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:221:9 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:171:45 ]
      │
- 221 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 171 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:231:7 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:172:29 ]
      │
- 231 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 172 │       Ok(get_value_prop(rt, ov, k))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:238:5 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:175:45 ]
      │
- 238 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 175 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:241:5 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:176:45 ]
      │
- 241 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 176 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:246:9 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:29 ]
      │
- 246 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:254:7 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:43 ]
      │
- 254 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:258:5 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:190:45 ]
      │
- 258 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 190 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:261:7 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:191:26 ]
      │
- 261 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 191 │       set_value_prop(rt, ov, k, v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:263:7 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:195:45 ]
      │
- 263 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 195 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:270:9 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:196:45 ]
      │
- 270 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 196 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:277:7 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:26 ]
      │
- 277 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:282:5 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:40 ]
      │
- 282 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:298:5 ]
+Error: [0015]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:207:11 ]
      │
- 298 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 207 │   let mut cur = obj_id_of(a)
+     │           ─┬─  
+     │            ╰─── Error Warning (unused_mut): The mutability of 'cur' is never used, try remove `mut`.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:306:3 ]
+Warning: [0013]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:10 ]
      │
- 306 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 208 │   let mut guard = 0
+     │          ┬  
+     │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:314:7 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:11 ]
      │
- 314 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 208 │   let mut guard = 0
+     │           ──┬──  
+     │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:318:7 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:17 ]
      │
- 318 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 208 │   let mut guard = 0
+     │                 ┬  
+     │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:323:7 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
      │
- 323 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 209 │   while cur >= 0 && guard < 64 {
+     │                     ──┬──  
+     │                       ╰──── Parse error, unexpected token `guard`, you may expect `{`.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:345:11 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
      │
- 345 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 209 │   while cur >= 0 && guard < 64 {
+     │                     ──┬──  
+     │                       ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:355:13 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
      │
- 355 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+ 209 │ ╭─▶   while cur >= 0 && guard < 64 {
+ 210 │ ├─▶     if cur == pid { return true }
+     │ │                                       
+     │ ╰─────────────────────────────────────── Expr Type Mismatch
+        has type : Unit
+        wanted   : Bool
 ─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:358:13 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:27 ]
      │
- 358 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:374:11 ]
-     │
- 374 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:380:7 ]
-     │
- 380 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:389:3 ]
-     │
- 389 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:398:7 ]
-     │
- 398 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:402:7 ]
-     │
- 402 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:404:9 ]
-     │
- 404 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:407:7 ]
-     │
- 407 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:422:7 ]
-     │
- 422 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:429:9 ]
-     │
- 429 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:434:7 ]
-     │
- 434 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:435:7 ]
-     │
- 435 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:439:11 ]
-     │
- 439 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:440:11 ]
-     │
- 440 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:444:9 ]
-     │
- 444 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:456:9 ]
-     │
- 456 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Failed with 1 warnings, 40 errors.
-Error: failed when checking project
+ 209 │   while cur >= 0 && guard < 64 {
 === moon build ===
-Warning: [0027]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/cli/moon.pkg:6:3 ]
-   │
- 6 │   "is-main": true,
-   │   ────┬────  
-   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
-───╯
-Warning: [0004]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:6:8 ]
-   │
- 6 │ struct Lexer {
-   │        ──┬──  
-   │          ╰──── Warning (missing_priv): The type 'Lexer' does not occur in public signature of current package, consider marking it as `priv`.
-───╯
-Error: [0015]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:10:7 ]
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
     │
- 10 │   mut out : Array[Token]
-    │       ─┬─  
-    │        ╰─── Error Warning (unused_mut): The mutability of field 'out' is never used, try remove `mut`.
+ 44 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
 ────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:199:7 ]
-     │
- 199 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:200:7 ]
-     │
- 200 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:206:11 ]
-     │
- 206 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:215:9 ]
-     │
- 215 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:221:9 ]
-     │
- 221 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:231:7 ]
-     │
- 231 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:238:5 ]
-     │
- 238 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:241:5 ]
-     │
- 241 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:246:9 ]
-     │
- 246 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:254:7 ]
-     │
- 254 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:258:5 ]
-     │
- 258 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:261:7 ]
-     │
- 261 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:263:7 ]
-     │
- 263 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:270:9 ]
-     │
- 270 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:277:7 ]
-     │
- 277 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:282:5 ]
-     │
- 282 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:298:5 ]
-     │
- 298 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:306:3 ]
-     │
- 306 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:314:7 ]
-     │
- 314 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:318:7 ]
-     │
- 318 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:323:7 ]
-     │
- 323 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:345:11 ]
-     │
- 345 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:355:13 ]
-     │
- 355 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:358:13 ]
-     │
- 358 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:374:11 ]
-     │
- 374 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:380:7 ]
-     │
- 380 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:389:3 ]
-     │
- 389 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:398:7 ]
-     │
- 398 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:402:7 ]
-     │
- 402 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:404:9 ]
-     │
- 404 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:407:7 ]
-     │
- 407 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:422:7 ]
-     │
- 422 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:429:9 ]
-     │
- 429 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:434:7 ]
-     │
- 434 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:435:7 ]
-     │
- 435 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:439:11 ]
-     │
- 439 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:440:11 ]
-     │
- 440 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:444:9 ]
-     │
- 444 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:456:9 ]
-     │
- 456 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Failed with 1 warnings, 40 errors.
-Error: failed when building project
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
+    │
+ 44 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
+    │
+ 44 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
+    │
+ 49 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
+    │
+ 49 │     guard = guard + 1
+    │             ────┬────  
+    │                 ╰────── Expr Type Mismatch
+        has type : Unit
+        wanted   : Value
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
+    │
+ 49 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
+    │
+ 51 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
+    │
+ 52 │   if g >= 0 { return get_prop(rt, g, name) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
+    │
+ 58 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
+    │
+ 58 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
+    │
+ 58 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
+    │
+ 66 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
+    │
+ 66 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Error: [4051]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
+    │
+ 68 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
+    │
+ 69 │   if g >= 0 { set_prop(rt, g, name, v) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
+    │
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                  ────────────────┬────────────────  
+    │                                                  ╰────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
+    │
 === moon test ===
-Warning: [0027]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/cli/moon.pkg:6:3 ]
-   │
- 6 │   "is-main": true,
-   │   ────┬────  
-   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
-───╯
-Warning: [0004]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:6:8 ]
-   │
- 6 │ struct Lexer {
-   │        ──┬──  
-   │          ╰──── Warning (missing_priv): The type 'Lexer' does not occur in public signature of current package, consider marking it as `priv`.
-───╯
-Error: [0015]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:10:7 ]
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
     │
- 10 │   mut out : Array[Token]
-    │       ─┬─  
-    │        ╰─── Error Warning (unused_mut): The mutability of field 'out' is never used, try remove `mut`.
+ 44 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
 ────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:199:7 ]
-     │
- 199 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:200:7 ]
-     │
- 200 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:206:11 ]
-     │
- 206 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:215:9 ]
-     │
- 215 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:221:9 ]
-     │
- 221 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:231:7 ]
-     │
- 231 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:238:5 ]
-     │
- 238 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:241:5 ]
-     │
- 241 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:246:9 ]
-     │
- 246 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:254:7 ]
-     │
- 254 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:258:5 ]
-     │
- 258 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:261:7 ]
-     │
- 261 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:263:7 ]
-     │
- 263 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:270:9 ]
-     │
- 270 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:277:7 ]
-     │
- 277 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:282:5 ]
-     │
- 282 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:298:5 ]
-     │
- 298 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:306:3 ]
-     │
- 306 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:314:7 ]
-     │
- 314 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:318:7 ]
-     │
- 318 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:323:7 ]
-     │
- 323 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:345:11 ]
-     │
- 345 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:355:13 ]
-     │
- 355 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:358:13 ]
-     │
- 358 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:374:11 ]
-     │
- 374 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:380:7 ]
-     │
- 380 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:389:3 ]
-     │
- 389 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:398:7 ]
-     │
- 398 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:402:7 ]
-     │
- 402 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:404:9 ]
-     │
- 404 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:407:7 ]
-     │
- 407 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:422:7 ]
-     │
- 422 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:429:9 ]
-     │
- 429 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:434:7 ]
-     │
- 434 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:435:7 ]
-     │
- 435 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:439:11 ]
-     │
- 439 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:440:11 ]
-     │
- 440 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:444:9 ]
-     │
- 444 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:456:9 ]
-     │
- 456 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
+    │
+ 44 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
+    │
+ 44 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
+    │
+ 49 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
+    │
+ 49 │     guard = guard + 1
+    │             ────┬────  
+    │                 ╰────── Expr Type Mismatch
+        has type : Unit
+        wanted   : Value
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
+    │
+ 49 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
+    │
+ 51 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
+    │
+ 52 │   if g >= 0 { return get_prop(rt, g, name) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
+    │
+ 58 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
+    │
+ 58 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
+    │
+ 58 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
+    │
+ 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
+    │
+ 66 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
+    │
+ 66 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Error: [4051]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
+    │
+ 68 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
+    │
+ 68 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
+    │
+ 69 │   if g >= 0 { set_prop(rt, g, name, v) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
+    │
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                  ────────────────┬────────────────  
+    │                                                  ╰────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
+    │
 === moon run src/cli ===
-Warning: [0027]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/cli/moon.pkg:6:3 ]
-   │
- 6 │   "is-main": true,
-   │   ────┬────  
-   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
-───╯
-Warning: [0004]
-   ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:6:8 ]
-   │
- 6 │ struct Lexer {
-   │        ──┬──  
-   │          ╰──── Warning (missing_priv): The type 'Lexer' does not occur in public signature of current package, consider marking it as `priv`.
-───╯
-Error: [0015]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:10:7 ]
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
     │
- 10 │   mut out : Array[Token]
-    │       ─┬─  
-    │        ╰─── Error Warning (unused_mut): The mutability of field 'out' is never used, try remove `mut`.
+ 44 │   let mut guard = 0
+    │          ┬  
+    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
 ────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:199:7 ]
-     │
- 199 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:200:7 ]
-     │
- 200 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:206:11 ]
-     │
- 206 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:215:9 ]
-     │
- 215 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:221:9 ]
-     │
- 221 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:231:7 ]
-     │
- 231 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:238:5 ]
-     │
- 238 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:241:5 ]
-     │
- 241 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:246:9 ]
-     │
- 246 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:254:7 ]
-     │
- 254 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:258:5 ]
-     │
- 258 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:261:7 ]
-     │
- 261 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:263:7 ]
-     │
- 263 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:270:9 ]
-     │
- 270 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:277:7 ]
-     │
- 277 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:282:5 ]
-     │
- 282 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:298:5 ]
-     │
- 298 │     advance(l)
-     │     ─────┬────  
-     │          ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:306:3 ]
-     │
- 306 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:314:7 ]
-     │
- 314 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:318:7 ]
-     │
- 318 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:323:7 ]
-     │
- 323 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:345:11 ]
-     │
- 345 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:355:13 ]
-     │
- 355 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:358:13 ]
-     │
- 358 │             advance(l)
-     │             ─────┬────  
-     │                  ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:374:11 ]
-     │
- 374 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:380:7 ]
-     │
- 380 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:389:3 ]
-     │
- 389 │   advance(l)
-     │   ─────┬────  
-     │        ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:398:7 ]
-     │
- 398 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:402:7 ]
-     │
- 402 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:404:9 ]
-     │
- 404 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:407:7 ]
-     │
- 407 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:422:7 ]
-     │
- 422 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:429:9 ]
-     │
- 429 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:434:7 ]
-     │
- 434 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:435:7 ]
-     │
- 435 │       advance(l)
-     │       ─────┬────  
-     │            ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:439:11 ]
-     │
- 439 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:440:11 ]
-     │
- 440 │           advance(l)
-     │           ─────┬────  
-     │                ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:444:9 ]
-     │
- 444 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
-Error: [4139]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:456:9 ]
-     │
- 456 │         advance(l)
-     │         ─────┬────  
-     │              ╰────── This expression has type Int, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
-─────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
+    │
+ 44 │   let mut guard = 0
+    │           ──┬──  
+    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
+    │
+ 44 │   let mut guard = 0
+    │                 ┬  
+    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                               ──┬──  
+    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
+    │
+ 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+    │                                                     ┬  
+    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
+    │
+ 49 │     guard = guard + 1
+    │           ┬  
+    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
+    │
+ 49 │     guard = guard + 1
+    │             ────┬────  
+    │                 ╰────── Expr Type Mismatch
+        has type : Unit
+        wanted   : Value
+────╯
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
+    │
+ 49 │     guard = guard + 1
+    │                     ┬  
+    │                     ╰── Expr Type Mismatch
+        has type : Int
+        wanted   : Bool
+────╯
+Error: [4074]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Cannot infer the type of variable g, please add more type annotation.
+────╯
+Warning: [0002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
+    │
+ 51 │   let g = rt.global[0]
+    │       ┬  
+    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+────╯
+Error: [4021]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
+    │
+ 51 │   let g = rt.global[0]
+    │           ─┬  
+    │            ╰── The value identifier rt is unbound.
+────╯
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
+    │
+ 52 │   if g >= 0 { return get_prop(rt, g, name) }
+    │   ─┬  
+    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+────╯
+Warning: [0013]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
+    │
+ 58 │   let mut guard = 0
+    │          ┬  
