@@ -81,7 +81,7 @@ fn bind_params(rt : RT, env : Int, params : Array[Param], args : Array[Value]) -
       }
       PDefault(n, d) => {
         let mut v = if ai < args.length() { args[ai] } else { VUndefined }
-        if v is VUndefined { v = match eval_expr(rt, env, VUndefined, d) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) } }
+        if v is VUndefined { v = match eval_expr(rt, env, VUndefined, d) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) } }
         rt.envs[env].vars[n] = v
         ai = ai + 1
       }
@@ -109,7 +109,7 @@ fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] 
     }
     PatDefault(p, d) => {
       if v is VUndefined {
-        let dv = match eval_expr(rt, env, VUndefined, d) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let dv = match eval_expr(rt, env, VUndefined, d) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         bind_pattern(rt, env, p, dv)
       } else {
         bind_pattern(rt, env, p, v)
@@ -120,7 +120,7 @@ fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] 
       let mut i = 0
       while i < items.length() {
         let x = if i < elems.length() { elems[i] } else { VUndefined }
-        let _ = match bind_pattern(rt, env, items[i], x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match bind_pattern(rt, env, items[i], x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         i = i + 1
       }
       match rest {
@@ -142,7 +142,7 @@ fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] 
       while i < fields.length() {
         let (k, p) = fields[i]
         used.push(k)
-        let _ = match bind_pattern(rt, env, p, get_value_prop(rt, v, k)) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match bind_pattern(rt, env, p, get_value_prop(rt, v, k)) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         i = i + 1
       }
       match rest {
@@ -168,12 +168,12 @@ fn read_target(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Value, Fl
   match t {
     EIdent(n) => Ok(lookup_var(rt, env, n))
     EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(get_value_prop(rt, ov, k))
     }
     EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
     }
     _ => eval_expr(rt, env, this_v, t)
@@ -187,13 +187,13 @@ fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Res
       Ok(())
     }
     EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       set_value_prop(rt, ov, k, v)
       Ok(())
     }
     EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       set_value_prop(rt, ov, to_string(kv, rt), v)
       Ok(())
     }
@@ -274,7 +274,7 @@ fn eval_args(rt : RT, env : Int, this_v : Value, exprs : Array[Expr]) -> Result[
   while i < exprs.length() {
     match exprs[i] {
       ESpread(x) => {
-        let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let ae = array_elems(rt, v)
         let mut j = 0
         while j < ae.length() {
@@ -283,7 +283,7 @@ fn eval_args(rt : RT, env : Int, this_v : Value, exprs : Array[Expr]) -> Result[
         }
       }
       x => {
-        let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         out.push(v)
       }
     }
@@ -314,7 +314,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       let mut i = 0
       while i < exprs.length() {
         if i < quasis.length() { out = out + quasis[i] }
-        let v = match eval_expr(rt, env, this_v, exprs[i]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match eval_expr(rt, env, this_v, exprs[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         out = out + to_string(v, rt)
         i = i + 1
       }
@@ -330,7 +330,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
         match items[i] {
           EHole => rt.objs[id].elems.push(VUndefined)
           ESpread(x) => {
-            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             let ae = array_elems(rt, v)
             let mut j = 0
             while j < ae.length() {
@@ -339,7 +339,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
             }
           }
           x => {
-            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             rt.objs[id].elems.push(v)
           }
         }
@@ -353,12 +353,12 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       while i < props.length() {
         match props[i] {
           PropKV(k, ve) => {
-            let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             set_prop(rt, id, k, v)
           }
           PropComputed(ke, ve) => {
-            let kv = match eval_expr(rt, env, this_v, ke) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-            let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let kv = match eval_expr(rt, env, this_v, ke) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             set_prop(rt, id, to_string(kv, rt), v)
           }
           PropMethod(k, params, body) => {
@@ -366,7 +366,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
             set_prop(rt, id, k, f)
           }
           PropSpread(x) => {
-            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             let sid = obj_id_of(v)
             if sid >= 0 {
               let ks = own_keys(rt, sid)
@@ -404,18 +404,18 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       if op == "delete" {
         match x {
           EMember(o, k) => {
-            let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             return Ok(VBool(delete_prop(rt, obj_id_of(ov), k)))
           }
           EIndex(o, i) => {
-            let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-            let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
           }
           _ => return Ok(VBool(true))
         }
       }
-      let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
       if op == "void" { return Ok(VUndefined) }
       if op == "!" { return Ok(VBool(to_boolean(v, rt) == false)) }
@@ -425,32 +425,32 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       Err(FError("unsupported unary operator " + op))
     }
     EUpdate(op, x, prefix) => {
-      let old = match read_target(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let old = match read_target(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let d = to_number(old, rt)
       let nv = VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
-      let _ = match assign_target(rt, env, this_v, x, nv) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match assign_target(rt, env, this_v, x, nv) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(if prefix { nv } else { old })
     }
     EBinary(op, a, b) => {
       if op == "&&" || op == "||" || op == "??" {
-        let av = match eval_expr(rt, env, this_v, a) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let av = match eval_expr(rt, env, this_v, a) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
         if op == "||" && to_boolean(av, rt) { return Ok(av) }
         if op == "??" && is_nullish(av) == false { return Ok(av) }
         return eval_expr(rt, env, this_v, b)
       }
-      let av = match eval_expr(rt, env, this_v, a) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let bv = match eval_expr(rt, env, this_v, b) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let av = match eval_expr(rt, env, this_v, a) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let bv = match eval_expr(rt, env, this_v, b) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       apply_binop(rt, op, av, bv)
     }
     EAssign(op, target, ve) => {
       if op == "=" {
-        let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         return Ok(v)
       }
       if op == "&&=" || op == "||=" || op == "??=" {
-        let old = match read_target(rt, env, this_v, target) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let old = match read_target(rt, env, this_v, target) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let proceed = if op == "&&=" {
           to_boolean(old, rt)
         } else if op == "||=" {
@@ -459,91 +459,91 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
           is_nullish(old)
         }
         if proceed == false { return Ok(old) }
-        let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         return Ok(v)
       }
-      let old = match read_target(rt, env, this_v, target) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let rhs = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let old = match read_target(rt, env, this_v, target) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let rhs = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let binop = slice_str(op, 0, op.length() - 1)
-      let v = match apply_binop(rt, binop, old, rhs) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let v = match apply_binop(rt, binop, old, rhs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(v)
     }
     ECond(c, a, b) => {
-      let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if to_boolean(cv, rt) { eval_expr(rt, env, this_v, a) }
       else { eval_expr(rt, env, this_v, b) }
     }
     EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(get_value_prop(rt, ov, k))
     }
     EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
     }
     EOptMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if is_nullish(ov) { Ok(VUndefined) } else { Ok(get_value_prop(rt, ov, k)) }
     }
     EOptIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if is_nullish(ov) { return Ok(VUndefined) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
     }
     ECall(callee_expr, arg_exprs, optional) => {
       let mut tv = this_v
       let callee = match callee_expr {
         EMember(o, k) => {
-          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if optional && is_nullish(ov) { return Ok(VUndefined) }
           tv = ov
           get_value_prop(rt, ov, k)
         }
         EIndex(o, i) => {
-          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if optional && is_nullish(ov) { return Ok(VUndefined) }
-          let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           tv = ov
           get_value_prop(rt, ov, to_string(kv, rt))
         }
         EOptMember(o, k) => {
-          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if is_nullish(ov) { return Ok(VUndefined) }
           tv = ov
           get_value_prop(rt, ov, k)
         }
         EOptIndex(o, i) => {
-          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           if is_nullish(ov) { return Ok(VUndefined) }
-          let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           tv = ov
           get_value_prop(rt, ov, to_string(kv, rt))
         }
-        _ => match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        _ => match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       if optional && is_nullish(callee) { return Ok(VUndefined) }
-      let argv = match eval_args(rt, env, this_v, arg_exprs) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let argv = match eval_args(rt, env, this_v, arg_exprs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       call_value(rt, tv, callee, argv)
     }
     ENew(callee_expr, arg_exprs) => {
-      let callee = match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
-      let argv = match eval_args(rt, env, this_v, arg_exprs) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let callee = match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let argv = match eval_args(rt, env, this_v, arg_exprs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       construct(rt, callee, argv)
     }
     EYield(_) => Ok(VUndefined)
     EAwait(x) => {
-      let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(promise_value(rt, v))
     }
     ESeq(items) => {
       let mut last = VUndefined
       let mut i = 0
       while i < items.length() {
-        last = match eval_expr(rt, env, this_v, items[i]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        last = match eval_expr(rt, env, this_v, items[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         i = i + 1
       }
       Ok(last)
@@ -561,7 +561,7 @@ fn make_class(
 ) -> Result[Value, Flow] {
   let parent_proto = match parent {
     Some(pe) => {
-      let pv = match eval_expr(rt, env, this_v, pe) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let pv = match eval_expr(rt, env, this_v, pe) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let pp = get_value_prop(rt, pv, "prototype")
       match pp {
         VObj(i) => i
@@ -604,7 +604,7 @@ fn make_class(
         }
       }
       CEStaticBlock(stmts) => {
-        let _ = match exec_block(rt, env, this_v, stmts) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match exec_block(rt, env, this_v, stmts) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
     }
     i = i + 1
@@ -637,7 +637,7 @@ fn make_class(
       CEField(k, init, st) => {
         if st {
           let v = match init {
-            Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             None => VUndefined
           }
           set_func_prop(rt, cid, k, v)
@@ -661,7 +661,7 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
       if f.native.length() > 0 { return call_native(rt, this_v, f.native, args) }
       let env = new_env(rt, f.env)
       rt.envs[env].vars["arguments"] = make_array(rt, args)
-      let _ = match bind_params(rt, env, f.params, args) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match bind_params(rt, env, f.params, args) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let tv = if f.is_arrow && f.bound_this.length() > 0 { f.bound_this[0] } else { this_v }
       match exec_block(rt, env, tv, f.body) {
         Ok(_) => if f.is_async { Ok(make_promise(rt, VUndefined)) } else { Ok(VUndefined) }
@@ -684,7 +684,7 @@ fn construct(rt : RT, callee : Value, args : Array[Value]) -> Result[Value, Flow
         _ => proto_of(rt, "Object")
       }
       let obj = new_obj(rt, "Object", pid)
-      let r = match call_value(rt, VObj(obj), callee, args) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let r = match call_value(rt, VObj(obj), callee, args) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       match r {
         VObj(_) | VFunc(_) => Ok(r)
         _ => Ok(VObj(obj))
@@ -710,7 +710,7 @@ fn exec_block(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Result
   }
   let mut i = 0
   while i < stmts.length() {
-    let _ = match exec_stmt(rt, child, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match exec_stmt(rt, child, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     i = i + 1
   }
   Ok(())
@@ -720,7 +720,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
   match s {
     SEmpty | SDebugger => Ok(())
     SExpr(e) => {
-      let _ = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(())
     }
     SVar(_, decls) => {
@@ -728,17 +728,17 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       while i < decls.length() {
         let (pat, init) = decls[i]
         let v = match init {
-          Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           None => VUndefined
         }
-        let _ = match bind_pattern(rt, env, pat, v) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match bind_pattern(rt, env, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         i = i + 1
       }
       Ok(())
     }
     SBlock(stmts) => exec_block(rt, env, this_v, stmts)
     SIf(c, a, b) => {
-      let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if to_boolean(cv, rt) {
         exec_stmt(rt, env, this_v, a)
       } else {
@@ -751,7 +751,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
     SWhile(c, body) => {
       let mut hops = 0
       while hops < 100000 {
-        let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         if to_boolean(cv, rt) == false { break }
         match exec_stmt(rt, env, this_v, body) {
           Ok(_) => ()
@@ -772,7 +772,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           Err(FContinue(_)) => ()
           Err(e) => return Err(e)
         }
-        let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         if to_boolean(cv, rt) == false { break }
         hops = hops + 1
       }
@@ -782,7 +782,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       let loop_env = new_env(rt, env)
       match init {
         Some(x) => {
-          let _ = match exec_stmt(rt, loop_env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match exec_stmt(rt, loop_env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         }
         None => ()
       }
@@ -790,7 +790,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       while hops < 100000 {
         match test {
           Some(t) => {
-            let tv = match eval_expr(rt, loop_env, this_v, t) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let tv = match eval_expr(rt, loop_env, this_v, t) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             if to_boolean(tv, rt) == false { break }
           }
           None => ()
@@ -803,7 +803,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         }
         match update {
           Some(u) => {
-            let _ = match eval_expr(rt, loop_env, this_v, u) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match eval_expr(rt, loop_env, this_v, u) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
@@ -812,7 +812,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       Ok(())
     }
     SForIn(_, pat, rhs, body, of) => {
-      let rv = match eval_expr(rt, env, this_v, rhs) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let rv = match eval_expr(rt, env, this_v, rhs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let keys : Array[Value] = []
       if of {
         if is_array(rt, rv) {
@@ -841,7 +841,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       let loop_env = new_env(rt, env)
       let mut j = 0
       while j < keys.length() {
-        let _ = match bind_pattern(rt, loop_env, pat, keys[j]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match bind_pattern(rt, loop_env, pat, keys[j]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         match exec_stmt(rt, loop_env, this_v, body) {
           Ok(_) => ()
           Err(FBreak(_)) => break
@@ -854,7 +854,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
     }
     SReturn(e) => {
       let v = match e {
-        Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         None => VUndefined
       }
       Err(FReturn(v))
@@ -868,7 +868,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       Err(FContinue(l))
     }
     SThrow(e) => {
-      let v = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let v = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Err(FThrow(v))
     }
     STry(body, catch, fin) => {
@@ -879,7 +879,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           match catch {
             Some((pat, cbody)) => {
               let cenv = new_env(rt, env)
-              let _ = match bind_pattern(rt, cenv, pat, v) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+              let _ = match bind_pattern(rt, cenv, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
               match exec_block(rt, cenv, this_v, cbody) {
                 Ok(_) => ()
                 Err(e) => flow = Some(e)
@@ -905,14 +905,14 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       }
     }
     SSwitch(disc, cases) => {
-      let dv = match eval_expr(rt, env, this_v, disc) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let dv = match eval_expr(rt, env, this_v, disc) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let mut start = -1
       let mut i = 0
       while i < cases.length() {
         let (ce, _) = cases[i]
         match ce {
           Some(x) => {
-            let cv = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+            let cv = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             if strict_eq(dv, cv) {
               start = i
               break
@@ -956,7 +956,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       Ok(())
     }
     SClass(n, parent, elems) => {
-      let c = match make_class(rt, env, this_v, Some(n), parent, elems) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+      let c = match make_class(rt, env, this_v, Some(n), parent, elems) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       rt.envs[env].vars[n] = c
       Ok(())
     }
@@ -989,10 +989,10 @@ fn exec_block_with_value(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]
   while i < stmts.length() {
     match stmts[i] {
       SExpr(e) => {
-        last = match eval_expr(rt, child, this_v, e) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        last = match eval_expr(rt, child, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       _ => {
-        let _ = match exec_stmt(rt, child, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match exec_stmt(rt, child, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
     }
     i = i + 1

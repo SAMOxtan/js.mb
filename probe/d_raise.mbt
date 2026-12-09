@@ -1,6 +1,8 @@
-// Case D: the official raise / try-catch-noraise mechanism (for reference).
-fn fd(x : Int) -> Int raise String {
-  if x < 0 { raise "negative" }
+// Case D: the official raise mechanism requires a `suberror` type, not String.
+suberror ProbeError { Neg }
+
+fn fd(x : Int) -> Int raise ProbeError {
+  if x < 0 { raise Neg }
   x + 1
 }
 
