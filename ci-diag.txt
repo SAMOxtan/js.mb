@@ -1,4 +1,4 @@
-run_id=48271073019 sha=b7d8ff1aae88e549467141100e6fe7fdb878a4a958eb6f715e2c8da321d6e0e4
+run_id=48272271808 sha=e5fe99f598e9aae7c3c05c25091c32be2992c4f816fbbd61ba8d7d4e08ac2237
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -44,20 +44,6 @@ Warning: [0001]
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/builtins.mbt:330:4 ]
-     │
- 330 │ fn json_stringify(rt : RT, v : Value, depth : Int32) -> String {
-     │    ───────┬──────  
-     │           ╰──────── Warning (unused_value): Unused function 'json_stringify'
-─────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:526:4 ]
-     │
- 526 │ fn to_index(v : Value, rt : RT) -> Result[Int32, Flow] {
-     │    ────┬───  
-     │        ╰───── Warning (unused_value): Unused function 'to_index'
-─────╯
-Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
      │
  435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
@@ -78,7 +64,7 @@ Warning: [0001]
      │    ──────────────────┬──────────────────  
      │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
 ─────╯
-Finished. moon: ran 2 tasks, now up to date (5 warnings, 0 errors)
+Finished. moon: ran 1 task, now up to date (3 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
