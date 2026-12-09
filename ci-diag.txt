@@ -1,4 +1,4 @@
-run_id=48349565398 sha=8c295bcc239846180aaf8950a7aeb002bcd5358f37bb9950f64ca23b04be3310
+run_id=48363961014 sha=dde13854e5253c53407040884785163d1fec6a985db93966de590083a3e1b3a0
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -49,7 +49,606 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1947, passed: 1947, failed: 0.
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:49 ("full-gap: test/built-ins/ArrayIteratorPrototype/next/next-reads-index-before-length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:50:3-57:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:61 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:62:3-69:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:85 ("full-gap: test/built-ins/DataView/buffer-reference.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:86:3-93:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:97 ("full-gap: test/built-ins/Date/15.9.1.15-1.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:98:3-105:4@SAMOxtan/jsmb FAILED: `"THROW:RangeError:runtime" != "OK"`
+diff:
+-"THROW:RangeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:109 ("full-gap: test/built-ins/Error/error-message-tostring-toprimitive.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:110:3-117:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:121 ("full-gap: test/built-ins/Function/15.3.2.1-10-6gs.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:122:3-129:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:133 ("full-gap: test/built-ins/Infinity/15.1.1.2-0.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:134:3-141:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:169 ("full-gap: test/built-ins/MapIteratorPrototype/next/length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:170:3-195:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:199 ("full-gap: test/built-ins/Math/E/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:200:3-225:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:229 ("full-gap: test/built-ins/NaN/15.1.1.1-0.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:230:3-237:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:290 ("full-gap: test/built-ins/Proxy/proxy.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:291:3-316:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:344 ("full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:345:3-370:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:386 ("full-gap: test/built-ins/ThrowTypeError/extensible.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:387:3-394:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:410 ("full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:411:3-418:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:472 ("full-gap: test/built-ins/eval/length-enumerable.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:473:3-480:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:484 ("full-gap: test/built-ins/global/10.2.1.1.3-4-16-s.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:485:3-492:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:544 ("full-gap: test/built-ins/undefined/15.1.1.3-0.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:545:3-552:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:556 ("full-gap: test/language/arguments-object/10.5-1-s.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:557:3-564:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:604 ("full-gap: test/language/computed-property-names/basics/number.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:605:3-612:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:628 ("full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:629:3-636:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:640 ("full-gap: test/language/export/escaped-default.js [module]") failed: src/host/full_t262_gap_wbtest.mbt:641:3-646:4@SAMOxtan/jsmb FAILED: `"THROW:ReferenceError:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:ReferenceError:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:663 ("full-gap: test/language/function-code/10.4.3-1-1-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:664:3-671:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:801 ("full-gap: test/language/rest-parameters/array-pattern.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:802:3-809:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:897 ("full-gap: test/built-ins/ArrayIteratorPrototype/next/next-reads-index-before-length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:898:3-905:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:909 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:910:3-917:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:933 ("full-gap: test/built-ins/DataView/buffer-reference.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:934:3-941:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:945 ("full-gap: test/built-ins/Date/15.9.1.15-1.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:946:3-953:4@SAMOxtan/jsmb FAILED: `"THROW:RangeError:runtime" != "OK"`
+diff:
+-"THROW:RangeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:957 ("full-gap: test/built-ins/Error/error-message-tostring-toprimitive.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:958:3-965:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:969 ("full-gap: test/built-ins/Function/15.3.2.1-11-1-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:970:3-977:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:981 ("full-gap: test/built-ins/Infinity/15.1.1.2-0.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:982:3-989:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1017 ("full-gap: test/built-ins/MapIteratorPrototype/next/length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1018:3-1043:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1047 ("full-gap: test/built-ins/Math/E/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1048:3-1073:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1077 ("full-gap: test/built-ins/NaN/15.1.1.1-0.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1078:3-1085:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1138 ("full-gap: test/built-ins/Proxy/proxy.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1139:3-1164:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1192 ("full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1193:3-1218:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1234 ("full-gap: test/built-ins/ThrowTypeError/extensible.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1235:3-1242:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1258 ("full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1259:3-1266:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1320 ("full-gap: test/built-ins/eval/length-enumerable.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1321:3-1328:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1332 ("full-gap: test/built-ins/global/10.2.1.1.3-4-18-s.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1333:3-1340:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1392 ("full-gap: test/built-ins/undefined/15.1.1.3-0.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1393:3-1400:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1404 ("full-gap: test/language/arguments-object/10.5-1gs.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1405:3-1412:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1452 ("full-gap: test/language/computed-property-names/basics/number.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1453:3-1460:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1476 ("full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1477:3-1484:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1488 ("full-gap: test/language/export/escaped-from.js [module]") failed: src/host/full_t262_gap_wbtest.mbt:1489:3-1494:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:resolution" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:TypeError:resolution" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1511 ("full-gap: test/language/function-code/10.4.3-1-10-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1512:3-1519:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1571 ("full-gap: test/language/import/escaped-from.js [module]") failed: src/host/full_t262_gap_wbtest.mbt:1572:3-1577:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:resolution" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:TypeError:resolution" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1651 ("full-gap: test/language/rest-parameters/array-pattern.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1652:3-1659:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1687 ("full-gap: test/language/statements/async-function/cptn-decl.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:1688:3-1695:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1771 ("full-gap: test/built-ins/DataView/byteoffset-is-negative-throws.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1772:3-1779:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1796 ("full-gap: test/built-ins/Error/instance-prototype.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1797:3-1822:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1874 ("full-gap: test/built-ins/MapIteratorPrototype/next/name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1875:3-1900:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:1977 ("full-gap: test/built-ins/Proxy/revocable/revocation-function-property-order.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:1978:3-1985:4@SAMOxtan/jsmb FAILED: `"THROW:ReferenceError:runtime" != "OK"`
+diff:
+-"THROW:ReferenceError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2001 ("full-gap: test/built-ins/Set/length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2002:3-2027:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2031 ("full-gap: test/built-ins/SetIteratorPrototype/next/iteration.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2032:3-2040:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2056 ("full-gap: test/built-ins/ThrowTypeError/forbidden-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2057:3-2065:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2069 ("full-gap: test/built-ins/WeakMap/empty-iterable.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2070:3-2077:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2143 ("full-gap: test/built-ins/eval/length-non-configurable.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2144:3-2151:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2215 ("full-gap: test/built-ins/undefined/15.1.1.3-1.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2216:3-2223:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2227 ("full-gap: test/language/arguments-object/10.5-7-b-1-s.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2228:3-2235:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2299 ("full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2300:3-2307:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2323 ("full-gap: test/language/function-code/10.4.3-1-100-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2324:3-2331:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2347 ("full-gap: test/language/global-code/S10.4.1_A1_T1.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:2348:3-2355:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2574 ("full-gap: test/built-ins/DataView/byteoffset-is-negative-throws.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2575:3-2582:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2599 ("full-gap: test/built-ins/Error/instance-prototype.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2600:3-2625:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2677 ("full-gap: test/built-ins/MapIteratorPrototype/next/name.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2678:3-2703:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2780 ("full-gap: test/built-ins/Proxy/revocable/revocation-function-property-order.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2781:3-2788:4@SAMOxtan/jsmb FAILED: `"THROW:ReferenceError:runtime" != "OK"`
+diff:
+-"THROW:ReferenceError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2804 ("full-gap: test/built-ins/Set/length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2805:3-2830:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2834 ("full-gap: test/built-ins/SetIteratorPrototype/next/iteration.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2835:3-2843:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2859 ("full-gap: test/built-ins/ThrowTypeError/forbidden-arguments.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2860:3-2868:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2872 ("full-gap: test/built-ins/WeakMap/empty-iterable.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2873:3-2880:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:2946 ("full-gap: test/built-ins/eval/length-non-configurable.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:2947:3-2954:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3018 ("full-gap: test/built-ins/undefined/15.1.1.3-2.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:3019:3-3026:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3102 ("full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3103:3-3110:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3126 ("full-gap: test/language/function-code/10.4.3-1-100-s.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:3127:3-3134:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3353 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3354:3-3361:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3428 ("full-gap: test/built-ins/Infinity/S15.1.1.2_A2_T2.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3429:3-3436:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3452 ("full-gap: test/built-ins/Map/get-set-method-failure.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3453:3-3460:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3464 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-entries.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3465:3-3472:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3476 ("full-gap: test/built-ins/Math/LN10/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3477:3-3502:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3506 ("full-gap: test/built-ins/NaN/S15.1.1.1_A2_T2.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3507:3-3514:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3555 ("full-gap: test/built-ins/Promise/all/S25.4.4.1_A4.1_T1.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3556:3-3563:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3579 ("full-gap: test/built-ins/Set/name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3580:3-3605:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3609 ("full-gap: test/built-ins/SetIteratorPrototype/next/length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3610:3-3635:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3651 ("full-gap: test/built-ins/ThrowTypeError/forbidden-caller.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3652:3-3660:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3664 ("full-gap: test/built-ins/WeakMap/get-set-method-failure.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3665:3-3672:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3676 ("full-gap: test/built-ins/WeakSet/empty-iterable.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3677:3-3684:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3738 ("full-gap: test/built-ins/eval/length-non-writable.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3739:3-3764:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3780 ("full-gap: test/built-ins/isFinite/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3781:3-3806:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3810 ("full-gap: test/built-ins/isNaN/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3811:3-3836:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3926 ("full-gap: test/language/computed-property-names/class/accessor/getter-duplicates.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3927:3-3935:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3951 ("full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3952:3-3959:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:3975 ("full-gap: test/language/function-code/10.4.3-1-100gs.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:3976:3-3983:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4011 ("full-gap: test/language/identifier-resolution/S10.2.2_A1_T3.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4012:3-4019:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4059 ("full-gap: test/language/literals/boolean/false-with-unicode.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4060:3-4067:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4105 ("full-gap: test/language/rest-parameters/expected-argument-count.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4106:3-4113:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4129 ("full-gap: test/language/statements/async-function/early-errors-declaration-NSPL-with-USD.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4130:3-4137:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4201 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4202:3-4209:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4264 ("full-gap: test/built-ins/Function/15.3.2.1-11-3-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4265:3-4272:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4276 ("full-gap: test/built-ins/Infinity/S15.1.1.2_A3_T2.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4277:3-4284:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4300 ("full-gap: test/built-ins/Map/get-set-method-failure.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4301:3-4308:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4312 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-entries.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4313:3-4320:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4324 ("full-gap: test/built-ins/Math/LN10/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4325:3-4350:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4354 ("full-gap: test/built-ins/NaN/S15.1.1.1_A3_T2.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:4355:3-4362:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4403 ("full-gap: test/built-ins/Promise/all/S25.4.4.1_A4.1_T1.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4404:3-4411:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4427 ("full-gap: test/built-ins/Set/name.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4428:3-4453:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4457 ("full-gap: test/built-ins/SetIteratorPrototype/next/length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4458:3-4483:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4499 ("full-gap: test/built-ins/ThrowTypeError/forbidden-caller.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4500:3-4508:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4512 ("full-gap: test/built-ins/WeakMap/get-set-method-failure.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4513:3-4520:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4524 ("full-gap: test/built-ins/WeakSet/empty-iterable.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4525:3-4532:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4586 ("full-gap: test/built-ins/eval/length-non-writable.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4587:3-4612:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4628 ("full-gap: test/built-ins/isFinite/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4629:3-4654:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4658 ("full-gap: test/built-ins/isNaN/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4659:3-4684:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4774 ("full-gap: test/language/computed-property-names/class/accessor/getter-duplicates.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4775:3-4783:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4823 ("full-gap: test/language/function-code/10.4.3-1-100gs.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4824:3-4831:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4859 ("full-gap: test/language/identifier-resolution/S10.2.2_A1_T3.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4860:3-4867:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4907 ("full-gap: test/language/literals/boolean/false-with-unicode.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4908:3-4915:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4953 ("full-gap: test/language/rest-parameters/expected-argument-count.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4954:3-4961:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:4977 ("full-gap: test/language/statements/async-function/early-errors-declaration-NSPL-with-USD.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:4978:3-4985:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5049 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5050:3-5075:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5092 ("full-gap: test/built-ins/DataView/dataview.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5093:3-5118:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5163 ("full-gap: test/built-ins/Infinity/S15.1.1.2_A4.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5164:3-5171:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5175 ("full-gap: test/built-ins/JSON/15.12-0-4.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5176:3-5183:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5187 ("full-gap: test/built-ins/Map/iterable-calls-set.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5188:3-5195:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5199 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-keys.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5200:3-5207:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5223 ("full-gap: test/built-ins/NaN/S15.1.1.1_A4.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5224:3-5231:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5235 ("full-gap: test/built-ins/NativeErrors/EvalError/length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5236:3-5261:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5265 ("full-gap: test/built-ins/Number/EPSILON.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5266:3-5291:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5308 ("full-gap: test/built-ins/Promise/all/call-resolve-element-after-return.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5309:3-5317:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5345 ("full-gap: test/built-ins/SetIteratorPrototype/next/name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5346:3-5371:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5387 ("full-gap: test/built-ins/ThrowTypeError/frozen.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5388:3-5395:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5399 ("full-gap: test/built-ins/WeakMap/iterable-failure.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5400:3-5407:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5411 ("full-gap: test/built-ins/WeakSet/get-add-method-failure.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5412:3-5419:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5475 ("full-gap: test/built-ins/eval/length-value.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5476:3-5483:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5499 ("full-gap: test/built-ins/isFinite/return-abrupt-from-tonumber-number.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5500:3-5507:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5511 ("full-gap: test/built-ins/isNaN/return-abrupt-from-tonumber-number.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5512:3-5519:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5547 ("full-gap: test/built-ins/undefined/S15.1.1.3_A1.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:5548:3-5555:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5607 ("full-gap: test/language/computed-property-names/class/accessor/getter.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5608:3-5615:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5631 ("full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-lex-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5632:3-5639:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5655 ("full-gap: test/language/function-code/10.4.3-1-101-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5656:3-5663:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5739 ("full-gap: test/language/literals/boolean/true-with-unicode.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:5740:3-5747:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5869 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:5870:3-5895:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5912 ("full-gap: test/built-ins/DataView/dataview.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:5913:3-5938:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5983 ("full-gap: test/built-ins/Infinity/S15.1.1.2_A4.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:5984:3-5991:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:5995 ("full-gap: test/built-ins/JSON/15.12-0-4.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:5996:3-6003:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6007 ("full-gap: test/built-ins/Map/iterable-calls-set.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6008:3-6015:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6019 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-keys.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6020:3-6027:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6043 ("full-gap: test/built-ins/NaN/S15.1.1.1_A4.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6044:3-6051:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6055 ("full-gap: test/built-ins/NativeErrors/EvalError/length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6056:3-6081:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6085 ("full-gap: test/built-ins/Number/EPSILON.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6086:3-6111:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6128 ("full-gap: test/built-ins/Promise/all/call-resolve-element-after-return.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6129:3-6137:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6165 ("full-gap: test/built-ins/SetIteratorPrototype/next/name.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6166:3-6191:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6207 ("full-gap: test/built-ins/ThrowTypeError/frozen.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6208:3-6215:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6219 ("full-gap: test/built-ins/WeakMap/iterable-failure.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6220:3-6227:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6231 ("full-gap: test/built-ins/WeakSet/get-add-method-failure.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6232:3-6239:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6295 ("full-gap: test/built-ins/eval/length-value.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6296:3-6303:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6319 ("full-gap: test/built-ins/isFinite/return-abrupt-from-tonumber-number.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6320:3-6327:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6331 ("full-gap: test/built-ins/isNaN/return-abrupt-from-tonumber-number.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6332:3-6339:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6367 ("full-gap: test/built-ins/undefined/S15.1.1.3_A3_T2.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6368:3-6375:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6427 ("full-gap: test/language/computed-property-names/class/accessor/getter.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6428:3-6435:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6475 ("full-gap: test/language/function-code/10.4.3-1-101gs.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6476:3-6483:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6499 ("full-gap: test/language/global-code/decl-func.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6500:3-6526:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6578 ("full-gap: test/language/literals/boolean/true-with-unicode.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:6579:3-6586:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6696 ("full-gap: test/built-ins/ArrayBuffer/isView/length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6697:3-6722:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6726 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6727:3-6752:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6769 ("full-gap: test/built-ins/DataView/defined-bytelength-and-byteoffset.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6770:3-6779:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6800 ("full-gap: test/built-ins/Error/message_property.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6801:3-6826:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6842 ("full-gap: test/built-ins/Infinity/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6843:3-6868:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6884 ("full-gap: test/built-ins/Map/iterator-items-are-not-object-close-iterator.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6885:3-6893:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6897 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6898:3-6905:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6909 ("full-gap: test/built-ins/Math/LN2/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6910:3-6935:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6939 ("full-gap: test/built-ins/NaN/prop-desc.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6940:3-6965:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6969 ("full-gap: test/built-ins/NativeErrors/EvalError/name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:6970:3-6995:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:6999 ("full-gap: test/built-ins/Number/MAX_SAFE_INTEGER.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7000:3-7025:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7042 ("full-gap: test/built-ins/Promise/all/call-resolve-element-items.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7043:3-7051:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7079 ("full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-entries.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7080:3-7087:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7103 ("full-gap: test/built-ins/ThrowTypeError/is-function.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7104:3-7111:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7115 ("full-gap: test/built-ins/WeakMap/iterator-items-are-not-object-close-iterator.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7116:3-7124:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7128 ("full-gap: test/built-ins/WeakSet/iterable-failure.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7129:3-7136:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7194 ("full-gap: test/built-ins/eval/name.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7195:3-7220:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7284 ("full-gap: test/built-ins/undefined/S15.1.1.3_A4.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7285:3-7292:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7344 ("full-gap: test/language/computed-property-names/class/accessor/setter-duplicates.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7345:3-7353:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7369 ("full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-var-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7370:3-7377:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7381 ("full-gap: test/language/expressions/addition/S11.6.1_A2.2_T1.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7382:3-7391:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7395 ("full-gap: test/language/function-code/10.4.3-1-102-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7396:3-7403:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7419 ("full-gap: test/language/global-code/decl-func.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7420:3-7446:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7450 ("full-gap: test/language/identifier-resolution/S10.2.2_A1_T5.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7451:3-7458:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7510 ("full-gap: test/language/module-code/early-dup-top-function-async-generator.js [module]") failed: src/host/full_t262_gap_wbtest.mbt:7511:3-7516:4@SAMOxtan/jsmb FAILED: `"THROW:ReferenceError:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:ReferenceError:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7544 ("full-gap: test/language/rest-parameters/object-pattern.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7545:3-7552:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7629 ("full-gap: test/built-ins/ArrayBuffer/isView/length.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7630:3-7655:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7659 ("full-gap: test/built-ins/AsyncFunction/AsyncFunction-name.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7660:3-7685:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7702 ("full-gap: test/built-ins/DataView/defined-bytelength-and-byteoffset.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7703:3-7712:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7733 ("full-gap: test/built-ins/Error/message_property.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7734:3-7759:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7763 ("full-gap: test/built-ins/Function/15.3.2.1-11-5-s.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:7764:3-7771:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7775 ("full-gap: test/built-ins/Infinity/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7776:3-7801:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7817 ("full-gap: test/built-ins/Map/iterator-items-are-not-object-close-iterator.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7818:3-7826:4@SAMOxtan/jsmb FAILED: `"THROW:Test262Error:runtime" != "OK"`
+diff:
+-"THROW:Test262Error:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7830 ("full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7831:3-7838:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7842 ("full-gap: test/built-ins/Math/LN2/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7843:3-7868:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7872 ("full-gap: test/built-ins/NaN/prop-desc.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7873:3-7898:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7902 ("full-gap: test/built-ins/NativeErrors/EvalError/name.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7903:3-7928:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:7932 ("full-gap: test/built-ins/Number/MAX_SAFE_INTEGER.js [strict]") failed: src/host/full_t262_gap_wbtest.mbt:7933:3-7958:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
 === test262 conformance report ===
 # test262 conformance report
 
@@ -59,11 +658,11 @@ Total tests: 1947, passed: 1947, failed: 0.
 - Skipped (unsupported goals/features): **89**
 - Executed in this build: **1437**
 - Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1947 tests, 1947 passed, 0 failed
+- `moon test` totals: 3148 tests, 2723 passed, 425 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
-- `moon test` executed: **1947** (required >= emitted 1437): **OK**
+- `moon test` executed: **3148** (required >= emitted 1437): **OK**
 
 ## Per-directory results
 
