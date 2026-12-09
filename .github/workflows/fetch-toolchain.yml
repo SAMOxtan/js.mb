@@ -1,0 +1,22 @@
+name: Fetch toolchain (local bootstrap)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install MoonBit
+        run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+      - name: Pack
+        run: tar czf /tmp/moon-home.tgz -C "$HOME" .moon
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: moon-home
+          path: /tmp/moon-home.tgz
+          retention-days: 1
