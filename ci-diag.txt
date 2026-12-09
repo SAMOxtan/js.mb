@@ -1,4 +1,4 @@
-run_id=48293146274 sha=96934dac58a3996ad22efe3fb449bb13153832407f0002eb5058a0a8c0ea4a6a
+run_id=48294220540 sha=e987c6a84696d3154d8a8e0349bb716a09972945dbf3bf5750a23a6f51ca88fe
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,13 +43,14 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
+Error: [4074] Missing type annotation for the parameter .
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
-     │
- 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
-     │    ────────┬───────  
-     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
-─────╯
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:40:4 ]
+    │
+ 40 │ fn env_clear_tdz_name(rt : RT, env : Int32, name : String) -> Unit {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'env_clear_tdz_name'
+────╯
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
      │
@@ -57,93 +58,1975 @@ Warning: [0001]
      │    ──────────────┬─────────────  
      │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
 ─────╯
-Finished. moon: ran 1 task, now up to date (2 warnings, 0 errors)
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:63:4 ]
+    │
+ 63 │ fn eval_try_comp(rt : RT, env : Int, this_v : Value, body : Array[Stmt],
+    │    ──────┬──────  
+    │          ╰──────── Warning (unused_value): Unused function 'eval_try_comp'
+────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Missing type annotation for the return value.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Warning (unused_value): Unused function 'eval_for_comp'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:18 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                  ─┬  
+     │                   ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:27 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                           ─┬─  
+     │                            ╰─── Warning (unused_value): Unused variable 'env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:38 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                                      ───┬──  
+     │                                         ╰──── Warning (unused_value): Unused variable 'this_v'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:18 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                  ──┬─  
+     │                    ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:39 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                       ──┬─  
+     │                                         ╰─── Parse error, unexpected token `test`, you may expect parameter name or label.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:44 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `:`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:7 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │       ────┬───  
+     │           ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:26 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:30 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:169:3 ]
+     │
+ 169 │   match init {
+     │   ──┬──  
+     │     ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:30 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:44 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                            ───┬──  
+     │                                               ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:52 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                                    ┬  
+     │                                                    ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:172:7 ]
+     │
+ 172 │       if is_abrupt(c) { return c }
+     │       ─┬  
+     │        ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:7 ]
+     │
+ 180 │       Some(t) => {
+     │       ───┬───  
+     │          ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:12 ]
+     │
+ 180 │       Some(t) => {
+     │            ┬  
+     │            ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:15 ]
+     │
+ 180 │       Some(t) => {
+     │               ─┬  
+     │                ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:34 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                  ─┬  
+     │                                   ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:48 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                ───┬──  
+     │                                                   ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:56 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                        ┬  
+     │                                                        ╰── The value identifier t is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:92 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                                                            ─┬─  
+     │                                                                                             ╰─── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:27 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                           ─┬  
+     │                            ╰── The value identifier rt is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:49 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                 ─────┬─────  
+     │                                                      ╰─────── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:58 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                          ┬  
+     │                                                          ╰── The value identifier v is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:184:7 ]
+     │
+ 184 │       None => ()
+     │       ──┬─  
+     │         ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Cannot infer the type of variable s, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Warning (unused_value): Unused toplevel variable 's'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:28 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                            ─┬  
+     │                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:42 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                          ───┬──  
+     │                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:50 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                                  ──┬─  
+     │                                                    ╰─── The value identifier body is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:187:5 ]
+     │
+ 187 │     match loop_iter(s, v, label) {
+     │     ──┬──  
+     │       ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:204:4 ]
+     │
+ 204 │ fn eval_for_in_comp(rt : RT, env : Int, this_v : Value,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_for_in_comp'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:254:4 ]
+     │
+ 254 │ fn eval_switch_comp(rt : RT, env : Int, this_v : Value, disc : Expr,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_switch_comp'
+─────╯
+Error: [4080]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:5 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │     ─────┬─────  
+     │          ╰─────── The constructor SFor requires 4 arguments, but is given 2.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:10 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │          ──┬─  
+     │            ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:16 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:20 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:358:48 ]
+     │
+ 358 │       eval_for_comp(rt, env, this_v, init, test, update, body, "")
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Cannot infer the type of variable f, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'f'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:25 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                         ─┬  
+     │                          ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:29 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                             ┬  
+     │                             ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:32 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                ───┬──  
+     │                                   ╰──── The value identifier params is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:40 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                        ──┬─  
+     │                                          ╰─── The value identifier body is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:46 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                              ─┬─  
+     │                                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:58 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                                          ────┬───  
+     │                                                              ╰───── The value identifier is_async is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:380:7 ]
+     │
+ 380 │       rt.envs[env].vars[n] = f
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── The toplevel identifier c is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:32 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                ─┬  
+     │                                 ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:36 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                    ─┬─  
+     │                                     ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:41 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                         ───┬──  
+     │                                            ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:54 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                      ┬  
+     │                                                      ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:58 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier parent is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:66 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                                  ──┬──  
+     │                                                                    ╰──── The value identifier elems is unbound.
+─────╯
+Error: [4109]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:386:19 ]
+     │
+ 386 │         Err(f) => return comp_of_flow(f)
+     │                   ───────────┬──────────  
+     │                              ╰──────────── Return must be inside a function.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:388:7 ]
+     │
+ 388 │       rt.envs[env].vars[n] = c
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable r, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'r'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:21 ]
+     │
+ 396 │       let r = match inner {
+     │                     ──┬──  
+     │                       ╰──── The value identifier inner is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:44 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                            ─┬  
+     │                                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:48 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                ─┬─  
+     │                                                 ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:53 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                     ───┬──  
+     │                                                        ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:70 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                                      ──┬──  
+     │                                                                        ╰──── The value identifier label is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:49 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                 ─┬  
+     │                                                  ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:53 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                     ─┬─  
+     │                                                      ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:58 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:75 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                                           ──┬──  
+     │                                                                             ╰──── The value identifier label is unbound.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:14 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │              ──┬─  
+     │                ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:20 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                    ──┬─  
+     │                      ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:24 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                        ┬  
+     │                        ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:400:52 ]
+     │
+ 400 │           eval_for_comp(rt, env, this_v, init, test, update, body, label)
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Failed with 17 warnings, 68 errors.
+Error: failed when checking project
 === moon build ===
-Finished. moon: no work to do
-Artifacts:
-  SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+Error: [4074] Missing type annotation for the parameter .
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:40:4 ]
+    │
+ 40 │ fn env_clear_tdz_name(rt : RT, env : Int32, name : String) -> Unit {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'env_clear_tdz_name'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:63:4 ]
+    │
+ 63 │ fn eval_try_comp(rt : RT, env : Int, this_v : Value, body : Array[Stmt],
+    │    ──────┬──────  
+    │          ╰──────── Warning (unused_value): Unused function 'eval_try_comp'
+────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Missing type annotation for the return value.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Warning (unused_value): Unused function 'eval_for_comp'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:18 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                  ─┬  
+     │                   ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:27 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                           ─┬─  
+     │                            ╰─── Warning (unused_value): Unused variable 'env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:38 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                                      ───┬──  
+     │                                         ╰──── Warning (unused_value): Unused variable 'this_v'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:18 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                  ──┬─  
+     │                    ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:39 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                       ──┬─  
+     │                                         ╰─── Parse error, unexpected token `test`, you may expect parameter name or label.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:44 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `:`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:7 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │       ────┬───  
+     │           ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:26 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:30 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:169:3 ]
+     │
+ 169 │   match init {
+     │   ──┬──  
+     │     ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:30 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:44 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                            ───┬──  
+     │                                               ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:52 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                                    ┬  
+     │                                                    ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:172:7 ]
+     │
+ 172 │       if is_abrupt(c) { return c }
+     │       ─┬  
+     │        ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:7 ]
+     │
+ 180 │       Some(t) => {
+     │       ───┬───  
+     │          ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:12 ]
+     │
+ 180 │       Some(t) => {
+     │            ┬  
+     │            ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:15 ]
+     │
+ 180 │       Some(t) => {
+     │               ─┬  
+     │                ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:34 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                  ─┬  
+     │                                   ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:48 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                ───┬──  
+     │                                                   ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:56 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                        ┬  
+     │                                                        ╰── The value identifier t is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:92 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                                                            ─┬─  
+     │                                                                                             ╰─── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:27 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                           ─┬  
+     │                            ╰── The value identifier rt is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:49 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                 ─────┬─────  
+     │                                                      ╰─────── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:58 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                          ┬  
+     │                                                          ╰── The value identifier v is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:184:7 ]
+     │
+ 184 │       None => ()
+     │       ──┬─  
+     │         ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Cannot infer the type of variable s, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Warning (unused_value): Unused toplevel variable 's'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:28 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                            ─┬  
+     │                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:42 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                          ───┬──  
+     │                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:50 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                                  ──┬─  
+     │                                                    ╰─── The value identifier body is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:187:5 ]
+     │
+ 187 │     match loop_iter(s, v, label) {
+     │     ──┬──  
+     │       ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:204:4 ]
+     │
+ 204 │ fn eval_for_in_comp(rt : RT, env : Int, this_v : Value,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_for_in_comp'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:254:4 ]
+     │
+ 254 │ fn eval_switch_comp(rt : RT, env : Int, this_v : Value, disc : Expr,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_switch_comp'
+─────╯
+Error: [4080]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:5 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │     ─────┬─────  
+     │          ╰─────── The constructor SFor requires 4 arguments, but is given 2.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:10 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │          ──┬─  
+     │            ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:16 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:20 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:358:48 ]
+     │
+ 358 │       eval_for_comp(rt, env, this_v, init, test, update, body, "")
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Cannot infer the type of variable f, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'f'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:25 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                         ─┬  
+     │                          ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:29 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                             ┬  
+     │                             ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:32 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                ───┬──  
+     │                                   ╰──── The value identifier params is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:40 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                        ──┬─  
+     │                                          ╰─── The value identifier body is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:46 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                              ─┬─  
+     │                                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:58 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                                          ────┬───  
+     │                                                              ╰───── The value identifier is_async is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:380:7 ]
+     │
+ 380 │       rt.envs[env].vars[n] = f
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── The toplevel identifier c is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:32 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                ─┬  
+     │                                 ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:36 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                    ─┬─  
+     │                                     ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:41 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                         ───┬──  
+     │                                            ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:54 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                      ┬  
+     │                                                      ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:58 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier parent is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:66 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                                  ──┬──  
+     │                                                                    ╰──── The value identifier elems is unbound.
+─────╯
+Error: [4109]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:386:19 ]
+     │
+ 386 │         Err(f) => return comp_of_flow(f)
+     │                   ───────────┬──────────  
+     │                              ╰──────────── Return must be inside a function.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:388:7 ]
+     │
+ 388 │       rt.envs[env].vars[n] = c
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable r, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'r'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:21 ]
+     │
+ 396 │       let r = match inner {
+     │                     ──┬──  
+     │                       ╰──── The value identifier inner is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:44 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                            ─┬  
+     │                                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:48 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                ─┬─  
+     │                                                 ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:53 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                     ───┬──  
+     │                                                        ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:70 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                                      ──┬──  
+     │                                                                        ╰──── The value identifier label is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:49 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                 ─┬  
+     │                                                  ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:53 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                     ─┬─  
+     │                                                      ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:58 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:75 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                                           ──┬──  
+     │                                                                             ╰──── The value identifier label is unbound.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:14 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │              ──┬─  
+     │                ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:20 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                    ──┬─  
+     │                      ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:24 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                        ┬  
+     │                        ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:400:52 ]
+     │
+ 400 │           eval_for_comp(rt, env, this_v, init, test, update, body, label)
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Failed with 17 warnings, 68 errors.
+Error: failed when building project
 === moon test ===
-Total tests: 1736, passed: 1736, failed: 0.
+Error: [4074] Missing type annotation for the parameter .
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:40:4 ]
+    │
+ 40 │ fn env_clear_tdz_name(rt : RT, env : Int32, name : String) -> Unit {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'env_clear_tdz_name'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:63:4 ]
+    │
+ 63 │ fn eval_try_comp(rt : RT, env : Int, this_v : Value, body : Array[Stmt],
+    │    ──────┬──────  
+    │          ╰──────── Warning (unused_value): Unused function 'eval_try_comp'
+────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Missing type annotation for the return value.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Warning (unused_value): Unused function 'eval_for_comp'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:18 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                  ─┬  
+     │                   ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:27 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                           ─┬─  
+     │                            ╰─── Warning (unused_value): Unused variable 'env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:38 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                                      ───┬──  
+     │                                         ╰──── Warning (unused_value): Unused variable 'this_v'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:18 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                  ──┬─  
+     │                    ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:39 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                       ──┬─  
+     │                                         ╰─── Parse error, unexpected token `test`, you may expect parameter name or label.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:44 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `:`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:7 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │       ────┬───  
+     │           ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:26 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:30 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:169:3 ]
+     │
+ 169 │   match init {
+     │   ──┬──  
+     │     ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:30 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:44 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                            ───┬──  
+     │                                               ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:52 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                                    ┬  
+     │                                                    ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:172:7 ]
+     │
+ 172 │       if is_abrupt(c) { return c }
+     │       ─┬  
+     │        ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:7 ]
+     │
+ 180 │       Some(t) => {
+     │       ───┬───  
+     │          ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:12 ]
+     │
+ 180 │       Some(t) => {
+     │            ┬  
+     │            ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:15 ]
+     │
+ 180 │       Some(t) => {
+     │               ─┬  
+     │                ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:34 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                  ─┬  
+     │                                   ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:48 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                ───┬──  
+     │                                                   ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:56 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                        ┬  
+     │                                                        ╰── The value identifier t is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:92 ]
+     │
+ 181 │         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
+     │                                                                                            ─┬─  
+     │                                                                                             ╰─── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:27 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                           ─┬  
+     │                            ╰── The value identifier rt is unbound.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:49 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                 ─────┬─────  
+     │                                                      ╰─────── Expr Type Mismatch
+        has type : Comp
+        wanted   : Unit
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:182:58 ]
+     │
+ 182 │         if to_boolean(tv, rt) == false { return normal_c(v) }
+     │                                                          ┬  
+     │                                                          ╰── The value identifier v is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:184:7 ]
+     │
+ 184 │       None => ()
+     │       ──┬─  
+     │         ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Cannot infer the type of variable s, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:9 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │         ┬  
+     │         ╰── Warning (unused_value): Unused toplevel variable 's'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:28 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                            ─┬  
+     │                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:42 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                          ───┬──  
+     │                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:186:50 ]
+     │
+ 186 │     let s = eval_stmt_comp(rt, loop_env, this_v, body)
+     │                                                  ──┬─  
+     │                                                    ╰─── The value identifier body is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:187:5 ]
+     │
+ 187 │     match loop_iter(s, v, label) {
+     │     ──┬──  
+     │       ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:204:4 ]
+     │
+ 204 │ fn eval_for_in_comp(rt : RT, env : Int, this_v : Value,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_for_in_comp'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:254:4 ]
+     │
+ 254 │ fn eval_switch_comp(rt : RT, env : Int, this_v : Value, disc : Expr,
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'eval_switch_comp'
+─────╯
+Error: [4080]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:5 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │     ─────┬─────  
+     │          ╰─────── The constructor SFor requires 4 arguments, but is given 2.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:10 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │          ──┬─  
+     │            ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:16 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:357:20 ]
+     │
+ 357 │     SFor(init, test, update, body) =>
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:358:48 ]
+     │
+ 358 │       eval_for_comp(rt, env, this_v, init, test, update, body, "")
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Cannot infer the type of variable f, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:11 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'f'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:25 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                         ─┬  
+     │                          ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:29 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                             ┬  
+     │                             ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:32 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                ───┬──  
+     │                                   ╰──── The value identifier params is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:40 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                        ──┬─  
+     │                                          ╰─── The value identifier body is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:46 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                              ─┬─  
+     │                                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:379:58 ]
+     │
+ 379 │       let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+     │                                                          ────┬───  
+     │                                                              ╰───── The value identifier is_async is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:380:7 ]
+     │
+ 380 │       rt.envs[env].vars[n] = f
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── The toplevel identifier c is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:11 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:32 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                ─┬  
+     │                                 ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:36 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                    ─┬─  
+     │                                     ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:41 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                         ───┬──  
+     │                                            ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:54 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                      ┬  
+     │                                                      ╰── The value identifier n is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:58 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier parent is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:384:66 ]
+     │
+ 384 │       let c = match make_class(rt, env, this_v, Some(n), parent, elems) {
+     │                                                                  ──┬──  
+     │                                                                    ╰──── The value identifier elems is unbound.
+─────╯
+Error: [4109]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:386:19 ]
+     │
+ 386 │         Err(f) => return comp_of_flow(f)
+     │                   ───────────┬──────────  
+     │                              ╰──────────── Return must be inside a function.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:388:7 ]
+     │
+ 388 │       rt.envs[env].vars[n] = c
+     │       ─┬  
+     │        ╰── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable r, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:11 ]
+     │
+ 396 │       let r = match inner {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'r'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:396:21 ]
+     │
+ 396 │       let r = match inner {
+     │                     ──┬──  
+     │                       ╰──── The value identifier inner is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:44 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                            ─┬  
+     │                                             ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:48 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                ─┬─  
+     │                                                 ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:53 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                     ───┬──  
+     │                                                        ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:397:70 ]
+     │
+ 397 │         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
+     │                                                                      ──┬──  
+     │                                                                        ╰──── The value identifier label is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:49 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                 ─┬  
+     │                                                  ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:53 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                     ─┬─  
+     │                                                      ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:58 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                          ───┬──  
+     │                                                             ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:398:75 ]
+     │
+ 398 │         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
+     │                                                                           ──┬──  
+     │                                                                             ╰──── The value identifier label is unbound.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:14 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │              ──┬─  
+     │                ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:20 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                    ──┬─  
+     │                      ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:399:24 ]
+     │
+ 399 │         SFor(init, test, update, body) =>
+     │                        ┬  
+     │                        ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:400:52 ]
+     │
+ 400 │           eval_for_comp(rt, env, this_v, init, test, update, body, label)
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
 === test262 conformance report ===
-# test262 conformance report
-
-- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
-- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
-- Expanded executions (strict/noStrict double run): **1526**
-- Skipped (unsupported goals/features): **90**
-- Executed in this build: **1436**
-- Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1736 tests, 1736 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
-- Metamorphic differential divergences: **0**
-- Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1736** (required >= emitted 1436): **OK**
-
-## Per-directory results
-
-| Directory | Executed | Failed | Pass |
-| --- | ---: | ---: | ---: |
-| `test/language/asi` | 204 | 0 | 100.0% |
-| `test/language/comments` | 44 | 0 | 100.0% |
-| `test/language/directive-prologue` | 57 | 0 | 100.0% |
-| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
-| `test/language/identifiers` | 453 | 0 | 100.0% |
-| `test/language/line-terminators` | 82 | 0 | 100.0% |
-| `test/language/literals/numeric` | 175 | 0 | 100.0% |
-| `test/language/literals/string` | 128 | 0 | 100.0% |
-| `test/language/punctuators` | 22 | 0 | 100.0% |
-| `test/language/reserved-words` | 52 | 0 | 100.0% |
-| `test/language/white-space` | 134 | 0 | 100.0% |
-
-## Skip reasons
-
-- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
-- 5 — raw flag: test controls its own strict mode
-- 2 — declared includes file is not part of this snapshot
-- 1 — module goal (16.2) not implemented
-
-## Missing capabilities
-
-- `unicode-property-tables+private-class-fields` — 82 case(s)
-- `raw-goal` — 5 case(s)
-- `missing-include` — 2 case(s)
-- `module-goal` — 1 case(s)
-
-Skips are frozen by `skip_baseline.json`; adding a skip requires an
-explicit baseline update and fails the CI verify step.
-A skipped case is neither a pass nor a failure.
-
-
-## Metamorphic differential divergences
-
-None — all generated equivalence classes agree.
-
-
-## Failed cases
-
-None.
-
-## Known limitations
-
-All 1436 emitted official cases pass; the remaining 90 expanded cases are
-explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
-cases (require exact Unicode property tables plus private class fields,
-12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside
-this snapshot, and 1 module-goal test (16.2). Full conformance also
-needs 13–17 runtime semantics: Reference Records, Completion Records
-with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and
-modules. A failing case is an unimplemented normative requirement, not
-a runner error.
-
-Reproduce:
-
-```sh
-python3 tools/t262/run.py --summary
-python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
-```
 === moon run src/cli ===
-doubled: 2,4,6,8
-sum: 10
-10
+Error: [4074] Missing type annotation for the parameter .
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:40:4 ]
+    │
+ 40 │ fn env_clear_tdz_name(rt : RT, env : Int32, name : String) -> Unit {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'env_clear_tdz_name'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:63:4 ]
+    │
+ 63 │ fn eval_try_comp(rt : RT, env : Int, this_v : Value, body : Array[Stmt],
+    │    ──────┬──────  
+    │          ╰──────── Warning (unused_value): Unused function 'eval_try_comp'
+────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Missing type annotation for the return value.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:4 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │    ──────┬──────  
+     │          ╰──────── Warning (unused_value): Unused function 'eval_for_comp'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:18 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                  ─┬  
+     │                   ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:27 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                           ─┬─  
+     │                            ╰─── Warning (unused_value): Unused variable 'env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:165:38 ]
+     │
+ 165 │ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
+     │                                      ───┬──  
+     │                                         ╰──── Warning (unused_value): Unused variable 'this_v'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:18 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                  ──┬─  
+     │                    ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:39 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                       ──┬─  
+     │                                         ╰─── Parse error, unexpected token `test`, you may expect parameter name or label.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:166:44 ]
+     │
+ 166 │                  init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `:`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:7 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │       ────┬───  
+     │           ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:26 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:168:30 ]
+     │
+ 168 │   let loop_env = new_env(rt, env)
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:169:3 ]
+     │
+ 169 │   match init {
+     │   ──┬──  
+     │     ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Cannot infer the type of variable c, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:11 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'c'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:30 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:44 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                            ───┬──  
+     │                                               ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:171:52 ]
+     │
+ 171 │       let c = eval_stmt_comp(rt, loop_env, this_v, x)
+     │                                                    ┬  
+     │                                                    ╰── The value identifier x is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:172:7 ]
+     │
+ 172 │       if is_abrupt(c) { return c }
+     │       ─┬  
+     │        ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:176:7 ]
+     │
+ 176 │   let mut v = VUndefined
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:177:7 ]
+     │
+ 177 │   let mut hops = 0
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:7 ]
+     │
+ 180 │       Some(t) => {
+     │       ───┬───  
+     │          ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:12 ]
+     │
+ 180 │       Some(t) => {
+     │            ┬  
+     │            ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:180:15 ]
+     │
+ 180 │       Some(t) => {
+     │               ─┬  
+     │                ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/stmt_comp.mbt:181:34 ]
+     │
