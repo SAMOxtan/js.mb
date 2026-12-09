@@ -593,6 +593,108 @@ def verify_index(archive):
     return 0 if ok else 1
 
 
+def check_log(log_path, stats):
+    """Prove that a CI `moon test` run actually completed the whole batch.
+
+    A host OOM trap (we hit one with a 7-PiB ArrayBuffer) exits mid-suite and
+    would otherwise look like 'fewer failures'. A truncated run must never be
+    turned into a gap report.
+    """
+    ok = True
+    def fail(m):
+        nonlocal ok
+        print("  FAIL:", m)
+        ok = False
+
+    text = open(log_path, encoding="utf-8", errors="replace").read()
+    m = re.search(r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", text)
+    if not m:
+        fail("no `Total tests:` line — moon test did not complete")
+        return 1
+    total, passed, failed = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    for marker in ("SIGTRAP", "Fatal JavaScript out of memory",
+                   "Active test at executable exit", "signal:"):
+        if marker in text:
+            fail("run aborted: found %r in the log" % marker)
+    if re.search(r'\("full-gap: harness smoke"\) failed', text):
+        fail("harness smoke test failed — every gap result would be unreliable")
+    gap_failed = len(re.findall(
+        r'\("full-gap: (?!harness smoke)[^"]+"\) failed', text))
+    batch_cases = stats.get("batch_cases", 0)
+    if gap_failed != failed:
+        fail("%d full-gap failures != %d moon test failures (a non-gap "
+             "regression leaked into the run)" % (gap_failed, failed))
+    if failed > batch_cases:
+        fail("more failures (%d) than executed batch cases (%d)" %
+             (failed, batch_cases))
+    if total < batch_cases + 1:
+        fail("test denominator %d is too small for a %d-case batch" %
+             (total, batch_cases))
+    if ok:
+        print("  CI run complete: %d total, %d passed, %d failing, "
+              "%d full-gap cases, no crash marker OK" %
+              (total, passed, failed, batch_cases))
+    return 0 if ok else 1
+
+
+def publish(run_id):
+    """Push the freshly derived gap assets back to the branch using the same
+    Contents API the workflow already uses for ci-status. No `uses:` Action.
+
+    Only changed files are written, and the commit message carries `[skip ci]`
+    so the update cannot trigger another full-suite run.
+    """
+    import base64
+    import urllib.request
+
+    token = os.environ.get("GH_TOKEN", "")
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    branch = os.environ.get("GITHUB_REF_NAME", "")
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    if event == "pull_request" or not (token and repo and branch):
+        print("  publish skipped (not a branch push with a token)")
+        return 0
+    changed = 0
+    for path in (FAILURES, REPORT):
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        data = open(path, "rb").read()
+        url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (repo, rel, branch)
+        hdr = {"Authorization": "Bearer " + token,
+               "Accept": "application/vnd.github+json"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
+                cur = json.load(r)
+            old = base64.b64decode(cur.get("content", "")) if cur.get("content") else b""
+            old_sha = cur.get("sha", "")
+        except Exception as e:
+            print("  publish: cannot read %s (%s), skipping" % (rel, e))
+            continue
+        if old == data:
+            print("  %s: unchanged (CI reproduced the committed result)" % rel)
+            continue
+        payload = {
+            "message": "ci(test262): refresh full-suite gap from run %s [skip ci]" % run_id,
+            "content": base64.b64encode(data).decode("ascii"),
+            "branch": branch,
+        }
+        if old_sha:
+            payload["sha"] = old_sha
+        req = urllib.request.Request(
+            "https://api.github.com/repos/%s/contents/%s" % (repo, rel),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={**hdr, "Content-Type": "application/json"}, method="PUT")
+        try:
+            with urllib.request.urlopen(req) as r:
+                json.load(r)
+            print("  %s: published from this CI run" % rel)
+            changed += 1
+        except Exception as e:
+            print("  publish: PUT %s failed (%s)" % (rel, e))
+            return 1
+    print("  published %d changed gap asset(s)" % changed)
+    return 0
+
+
 def verify():
     ok = True
     def fail(m):
@@ -636,10 +738,26 @@ def verify():
             fail("generated batch lost its harness or smoke test")
         ids = set(re.findall(r'test "(full-gap: [^"]+)"', src))
         allowed = {c["id"] for c in executables}
+        exp_by_id = {c["id"]: c["expected"] for c in executables}
         if not ids.issubset(allowed | {"full-gap: harness smoke"}):
             fail("generated batch contains non-engine_exec cases")
         if len(ids) - 1 != expected_n:
             fail("duplicate test names in generated batch")
+        # A gap must not be "fixed" by editing a generated assertion's
+        # expected value. Every assertion must match the frontmatter-derived
+        # expectation stored in the tarball-anchored index.
+        for block in re.split(r'(?=^test "full-gap: )', src, flags=re.M):
+            head = re.match(r'test "(full-gap: [^"]+)"', block)
+            if not head or head.group(1) == "full-gap: harness smoke":
+                continue
+            a = re.search(r"assert_eq\(", block)
+            # `moon fmt` expands a long multi-arg call across lines with a
+            # trailing comma, so the expected value is the LAST standalone
+            # quoted literal before the closing `)` — not `, "OK")`.
+            found = re.findall(r'^\s*"([A-Za-z0-9_:.\-]+)",?\s*$',
+                               block[a.end():] if a else "", re.M)
+            if not found or found[-1] != exp_by_id.get(head.group(1)):
+                fail("expected value drift for " + head.group(1))
 
     if not os.path.exists(FAILURES):
         fail("MISSING " + FAILURES)
@@ -677,10 +795,34 @@ def main():
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--emit-batch", type=int, default=None)
     ap.add_argument("--failures-from-log")
+    ap.add_argument("--check-log")
+    ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
+    ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--summary", action="store_true")
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--verify-index", action="store_true")
     a = ap.parse_args()
 
+    stats = json.load(open(MANIFEST, encoding="utf-8")) if os.path.exists(MANIFEST) else {}
+    if a.summary:
+        if not os.path.exists(FAILURES):
+            raise SystemExit("no " + FAILURES)
+        doc = json.load(open(FAILURES, encoding="utf-8"))
+        print("| Observed | Count |")
+        print("| --- | ---: |")
+        for k, v in doc.get("by_actual", {}).items():
+            print("| `%s` | %d |" % (k, v))
+        print("")
+        print("Top areas: " + ", ".join(
+            "`%s` (%d)" % (k, v) for k, v in
+            list(doc.get("by_group", {}).items())[:8]))
+        return 0
+    if a.check_log:
+        print("Full test262 CI-run integrity gate")
+        if check_log(a.check_log, stats):
+            return 1
+        if a.publish and a.failures_from_log is None:
+            return publish(a.run_id)
     if a.verify_index:
         if not a.archive:
             raise SystemExit("--verify-index requires --archive")
@@ -705,14 +847,17 @@ def main():
                               stats["executable"], stats["batches"]))
         for t, n in sorted(stats["by_tier"].items(), key=lambda x: -x[1]):
             print("   %-18s %d" % (t, n))
-    elif a.emit_batch is not None or a.failures_from_log:
+    elif a.emit_batch is not None:
+        # Only batch emission needs the official sources. Deriving failures
+        # from an existing CI log reads MANIFEST + the log, so a workflow does
+        # not have to keep the 9 MB tarball around past --verify-index.
         if os.path.exists(CACHE):
             files = load_cache()
         elif a.archive:
             files = load_archive(a.archive)
             save_cache(files)
         else:
-            raise SystemExit("need --archive or a prior --build cache")
+            raise SystemExit("--emit-batch needs --archive or a prior --build cache")
         with gzip.open(INDEX, "rt", encoding="utf-8") as f:
             cases = json.load(f)["cases"]
 
@@ -736,6 +881,8 @@ def main():
         write_report(stats, batch, doc)
         print("gap: %d/%d failing, harness_smoke=%s, totals=%s" %
               (len(failures), batch["cases"], smoke, totals))
+    if a.publish and a.failures_from_log:
+        return publish(a.run_id)
     return 0
 
 

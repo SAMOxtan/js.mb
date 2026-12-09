@@ -339,6 +339,15 @@ they are the implementation backlog. `run.py` explicitly excludes the
 `full-gap:` prefix, and `full_gap.py --verify` instead asserts that the
 reported failure count matches the run, so a gap cannot be quietly forgotten.
 
+**The gap is derived inside the workflow, not locally.** The existing CI
+`moon test` step writes `/tmp/jsmb-moon-test.log`; a following step re-reads
+that log, asserts the run was not truncated by an OOM/SIGTRAP, regenerates both
+assets with `--failures-from-log`, verifies them, prints the full report into
+the Job Summary, and publishes changed assets back with a `[skip ci]` commit.
+`--check-log` also requires that every failed test is a `full-gap:` case, so an
+engine regression cannot hide behind the gap. No `uses:` Action and no PAT are
+involved — only `curl`, Python stdlib and the workflow's own `GITHUB_TOKEN`.
+
 CI re-downloads the public tarball with `curl` (no third-party Action, no PAT)
 and re-derives the entire index with `--verify-index`; the pushed manifest
 cannot validate itself. Reproduce locally:

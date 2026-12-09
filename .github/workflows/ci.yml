@@ -12,6 +12,9 @@ permissions:
 
 jobs:
   build-and-test:
+    # The gap publisher writes results back with `[skip ci]`; do not let that
+    # commit start another full-suite run.
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -89,6 +92,32 @@ jobs:
           python3 tools/t262/run.py --report-from-log /tmp/jsmb-moon-test.log \
             --write-report tools/t262/REPORT.md
 
+      # The full-suite gap is DERIVED HERE, from this run's `moon test` log.
+      # No locally baked result is authoritative: the runner re-reads every
+      # failing line, re-checks that the run was not truncated by an OOM trap,
+      # re-verifies all committed assets, prints the report into the Job
+      # Summary, and publishes changed assets back with `[skip ci]`.
+      - name: Full test262 gap — derive from THIS CI run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/t262/full_gap.py \
+            --check-log /tmp/jsmb-moon-test.log \
+            --failures-from-log /tmp/jsmb-moon-test.log \
+            --run-id "$GITHUB_RUN_ID" --publish
+          python3 tools/t262/full_gap.py --verify
+          {
+            echo "## Full test262 gap (derived in this run: $GITHUB_RUN_ID)"
+            echo ""
+            echo "Source: \`/tmp/jsmb-moon-test.log\` from this workflow's \`moon test\` step."
+            echo ""
+            cat tools/t262/FULL_GAP_REPORT.md
+            echo ""
+            echo "### Observed result clusters"
+            echo ""
+            python3 tools/t262/full_gap.py --summary
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run CLI smoke test
         run: moon run src/cli
 
@@ -109,7 +138,8 @@ jobs:
             (cd probe && moon check) 2>&1 | head -200
             echo "=== moon check ==="; moon check 2>&1 | head -2000
             echo "=== moon build ==="; moon build 2>&1 | head -600
-            echo "=== moon test ==="; moon test 2>&1 | head -600
+            echo "=== moon test (this run's log, no second execution) ==="
+            head -600 /tmp/jsmb-moon-test.log 2>/dev/null
             echo "=== test262 conformance report ==="; cat tools/t262/REPORT.md 2>/dev/null | head -500
             echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -200
           } > /tmp/jsmb-diag.txt 2>&1
