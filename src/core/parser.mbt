@@ -16,6 +16,11 @@ priv struct TokenStream {
 priv struct Parser {
   mut pos : Int32
   mut strict : Bool
+  /// Parse goal (16.1 Script / 16.2 Module). Module code is always strict,
+  /// admits `import`/`export` declarations and `import.meta`, and permits
+  /// top-level `await`. Keeping the goal on the parser (rather than as a
+  /// global) means one source is always parsed under exactly one goal.
+  goal : String
   s : TokenStream
 }
 
@@ -355,7 +360,7 @@ fn parse_program_with_strict(
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let strict = source_is_strict(s)
-  let p : Parser = { pos: 0, strict, s, }
+  let p : Parser = { pos: 0, strict, s, goal: "script", }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
     let st = match parse_stmt(p) {
@@ -390,7 +395,7 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let p : Parser = { pos: 0, strict: false, s, }
+  let p : Parser = { pos: 0, strict: false, s, goal: "script", }
   parse_expr(p)
 }
 
@@ -398,6 +403,12 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
 fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
+  // 16.2: import/export declarations exist only in Module code. `import(...)`
+  // (13.3.10) and `import.meta` (13.3.9) are expressions and are handled in
+  // parse_primary, so they must NOT be rejected here.
+  if k == "keyword" && t == "export" {
+    return Err("'export' declarations are only allowed in module code")
+  }
   if is_p(p, "{") {
     return parse_block(p)
   }
@@ -1859,6 +1870,34 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   if k == "eof" {
     return Err("unexpected end of input")
   }
+  // 13.3.10 ImportCall — legal in Script AND Module goals.
+  if k == "keyword" &&
+    t == "import" &&
+    kind(p, 1) == "punct" &&
+    text(p, 1) == "(" {
+    return parse_import_call(p)
+  }
+  // 13.3.9 / 16.2.1.9 `import.meta` — Module goal only. `meta` is an
+  // IdentifierName, not a keyword, hence the text comparison.
+  if k == "keyword" &&
+    t == "import" &&
+    kind(p, 1) == "punct" &&
+    text(p, 1) == "." &&
+    kind(p, 2) == "ident" &&
+    text(p, 2) == "meta" {
+    if p.goal != "module" {
+      return Err("'import.meta' is only allowed in module code")
+    }
+    next(p)
+    next(p)
+    next(p)
+    return Ok(EImportMeta)
+  }
+  // 16.2.1.1: an ImportDeclaration is not an expression. Reaching here in
+  // Script goal means the source tried `import x from "m"` as a statement.
+  if k == "keyword" && t == "import" {
+    return Err("'import' declarations are only allowed in module code")
+  }
   if k == "num" {
     if p.strict && is_legacy_octal_num(raw_at(p, 0)) {
       return Err("strict mode: LegacyOctalIntegerLiteral is not allowed")
@@ -1985,4 +2024,510 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return Ok(ELit(LRegex(pat, flags)))
   }
   Err("unexpected token '" + t + "' (" + k + ")")
+}
+
+///|
+/// ---------------------------------------------------------------------------
+/// 16.2 Modules — ParseModule (16.2.1.6) syntax layer.
+///
+/// Design rule: every function below writes DIRECTLY into the 16.2.1.5
+/// records (`ModuleSyntax`). There is no intermediate "import statement"
+/// AST that P3-S2 would have to re-walk, and no second pass over the token
+/// stream. Early errors are one post-parse pass in module_syntax.mbt.
+/// ---------------------------------------------------------------------------
+
+///|
+/// `from "<specifier>"`. `from` is an IdentifierName, not a reserved word.
+fn mod_specifier(p : Parser) -> Result[String, String] {
+  if text(p, 0) != "from" {
+    return Err(
+      "expected 'from' in module declaration, found '" + text(p, 0) + "'",
+    )
+  }
+  next(p)
+  if kind(p, 0) != "str" {
+    return Err("ModuleSpecifier must be a StringLiteral")
+  }
+  let spec = text(p, 0)
+  next(p)
+  Ok(spec)
+}
+
+///|
+/// A module declaration is terminated by `;` or ASI. `stmt_end_ok` consumes
+/// the semicolon when present and implements the same [no LineTerminator
+/// here] / ASI rules as an ExpressionStatement.
+fn mod_end(p : Parser) -> Result[Unit, String] {
+  if stmt_end_ok(p) {
+    Ok(())
+  } else {
+    Err("ASI: unexpected token '" + text(p, 0) + "' after module declaration")
+  }
+}
+
+///|
+fn mod_binding_ident(p : Parser) -> Result[String, String] {
+  if kind(p, 0) != "ident" {
+    return Err("expected a binding identifier, found '" + text(p, 0) + "'")
+  }
+  let n = text(p, 0)
+  next(p)
+  Ok(n)
+}
+
+///|
+/// 16.2.1.4 ModuleExportName: IdentifierName or StringLiteral. `default` and
+/// other reserved words are legal IdentifierNames here.
+fn mod_export_name(p : Parser) -> Result[(String, Bool), String] {
+  let k = kind(p, 0)
+  if k == "ident" || k == "keyword" || k == "str" {
+    let n = text(p, 0)
+    next(p)
+    Ok((n, k == "str"))
+  } else {
+    Err("expected a ModuleExportName, found '" + text(p, 0) + "'")
+  }
+}
+
+///|
+/// 13.3.10 ImportCall: `import ( AssignmentExpression )`. The optional
+/// second (options) argument belongs to import attributes, which COMPAT.md
+/// records as a non-goal; rejecting it explicitly is more honest than
+/// silently ignoring it.
+fn parse_import_call(p : Parser) -> Result[Expr, String] {
+  next(p)
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let arg = match parse_assign(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_p(p, ",") {
+    return Err("import() options / import attributes are not supported")
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(EImportCall(arg))
+}
+
+///|
+/// NamedImports: `{ a, b as c, "str" as d }`. Each entry is
+/// (localName, importName); a string-literal import name requires `as`.
+fn mod_named_imports(
+  p : Parser,
+  out : Array[(String, String)],
+) -> Result[Unit, String] {
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  while is_p(p, "}") == false && kind(p, 0) != "eof" {
+    let (iname, was_str) = match mod_export_name(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let bind_name = if text(p, 0) == "as" {
+      next(p)
+      match mod_binding_ident(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else if was_str {
+      return Err("a string-literal ImportName requires 'as <binding>'")
+    } else {
+      iname
+    }
+    out.push((bind_name, iname))
+    if eat_p(p, ",") == false {
+      break
+    }
+  }
+  expect_p(p, "}")
+}
+
+///|
+/// ImportClause: default binding, namespace import, named imports, or a
+/// default binding followed by one of the latter two.
+fn mod_import_clause(
+  p : Parser,
+  out : Array[(String, String)],
+) -> Result[Unit, String] {
+  if is_p(p, "*") {
+    next(p)
+    if text(p, 0) != "as" {
+      return Err("expected 'as' after '*' in a namespace import")
+    }
+    next(p)
+    let n = match mod_binding_ident(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    out.push((n, "*"))
+    return Ok(())
+  }
+  if is_p(p, "{") {
+    return mod_named_imports(p, out)
+  }
+  let n = match mod_binding_ident(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  out.push((n, "default"))
+  if eat_p(p, ",") {
+    if is_p(p, "*") {
+      next(p)
+      if text(p, 0) != "as" {
+        return Err("expected 'as' after '*' in a namespace import")
+      }
+      next(p)
+      let ns = match mod_binding_ident(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      out.push((ns, "*"))
+      return Ok(())
+    }
+    if is_p(p, "{") {
+      return mod_named_imports(p, out)
+    }
+    return Err("expected named imports or a namespace import after ','")
+  }
+  Ok(())
+}
+
+///|
+/// ImportDeclaration: side-effect import, or ImportClause `from` specifier.
+fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
+  next(p)
+  if kind(p, 0) == "str" {
+    let spec = text(p, 0)
+    next(p)
+    syn.requests.push(spec)
+    return mod_end(p)
+  }
+  let entries : Array[(String, String)] = []
+  let _ = match mod_import_clause(p, entries) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let spec = match mod_specifier(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  syn.requests.push(spec)
+  let mut i = 0
+  while i < entries.length() {
+    let (bind_name, iname) = entries[i]
+    syn.import_entries.push({
+      module_request: spec,
+      import_name: iname,
+      local_name: bind_name,
+    })
+    i = i + 1
+  }
+  mod_end(p)
+}
+
+///|
+/// ExportClause: `{ a, b as c, "str" as d }`. Returns (exportName, localName).
+fn mod_export_clause(
+  p : Parser,
+  out : Array[(String, String)],
+) -> Result[Unit, String] {
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  while is_p(p, "}") == false && kind(p, 0) != "eof" {
+    let (first, _) = match mod_export_name(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let (ename, lname) = if text(p, 0) == "as" {
+      next(p)
+      let (second, _) = match mod_export_name(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      (second, first)
+    } else {
+      (first, first)
+    }
+    out.push((ename, lname))
+    if eat_p(p, ",") == false {
+      break
+    }
+  }
+  expect_p(p, "}")
+}
+
+///|
+/// `export default HoistableDeclaration | ClassDeclaration |
+///  AssignmentExpression ;`. The declaration form keeps its own bind_name name
+/// (or `*default*` when anonymous); the expression form needs a synthetic
+/// immutable `*default*` binding created at ModuleEvaluation (P3-S3).
+fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
+  if is_kw(p, "function") ||
+    (is_kw(p, "async") && kind(p, 1) == "keyword" && text(p, 1) == "function") {
+    let st = match parse_function_decl(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let ln = match st {
+      SFunc(name, _, _, _) => if name.length() > 0 { name } else { "*default*" }
+      _ => "*default*"
+    }
+    syn.body.push(st)
+    syn.local_export_entries.push({
+      export_name: "default",
+      module_request: "",
+      import_name: "",
+      local_name: ln,
+    })
+    syn.default_export = Some(DEDeclaration(ln))
+    return Ok(())
+  }
+  if is_kw(p, "class") {
+    let st = match parse_class_decl(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let ln = match st {
+      SClass(name, _, _) => if name.length() > 0 { name } else { "*default*" }
+      _ => "*default*"
+    }
+    syn.body.push(st)
+    syn.local_export_entries.push({
+      export_name: "default",
+      module_request: "",
+      import_name: "",
+      local_name: ln,
+    })
+    syn.default_export = Some(DEDeclaration(ln))
+    return Ok(())
+  }
+  let e = match parse_assign(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  syn.local_export_entries.push({
+    export_name: "default",
+    module_request: "",
+    import_name: "",
+    local_name: "*default*",
+  })
+  syn.default_export = Some(DEExpression(e))
+  mod_end(p)
+}
+
+///|
+fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
+  next(p)
+  if eat_kw(p, "default") {
+    return parse_export_default(p, syn)
+  }
+  if is_p(p, "*") {
+    next(p)
+    if text(p, 0) == "as" {
+      next(p)
+      let (ns, _) = match mod_export_name(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let spec = match mod_specifier(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      syn.requests.push(spec)
+      syn.indirect_export_entries.push({
+        export_name: ns,
+        module_request: spec,
+        import_name: "*",
+        local_name: "",
+      })
+    } else {
+      let spec = match mod_specifier(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      syn.requests.push(spec)
+      syn.star_export_entries.push(spec)
+    }
+    return mod_end(p)
+  }
+  if is_p(p, "{") {
+    let clauses : Array[(String, String)] = []
+    let _ = match mod_export_clause(p, clauses) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let indirect = text(p, 0) == "from"
+    let spec = if indirect {
+      match mod_specifier(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      ""
+    }
+    if indirect {
+      syn.requests.push(spec)
+    }
+    let mut i = 0
+    while i < clauses.length() {
+      let (ename, lname) = clauses[i]
+      if indirect {
+        syn.indirect_export_entries.push({
+          export_name: ename,
+          module_request: spec,
+          import_name: lname,
+          local_name: "",
+        })
+      } else {
+        syn.local_export_entries.push({
+          export_name: ename,
+          module_request: "",
+          import_name: "",
+          local_name: lname,
+        })
+      }
+      i = i + 1
+    }
+    return mod_end(p)
+  }
+  if is_kw(p, "var") || is_kw(p, "let") || is_kw(p, "const") {
+    let st = match parse_var(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    match st {
+      SVar(_, decls) => {
+        let mut i = 0
+        while i < decls.length() {
+          let (pat, _) = decls[i]
+          let names = spec_bound_names(pat)
+          let mut j = 0
+          while j < names.length() {
+            syn.local_export_entries.push({
+              export_name: names[j],
+              module_request: "",
+              import_name: "",
+              local_name: names[j],
+            })
+            j = j + 1
+          }
+          i = i + 1
+        }
+      }
+      _ => ()
+    }
+    syn.body.push(st)
+    return Ok(())
+  }
+  if is_kw(p, "function") ||
+    (is_kw(p, "async") && kind(p, 1) == "keyword" && text(p, 1) == "function") {
+    let st = match parse_function_decl(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    match st {
+      SFunc(name, _, _, _) =>
+        if name.length() > 0 {
+          syn.local_export_entries.push({
+            export_name: name,
+            module_request: "",
+            import_name: "",
+            local_name: name,
+          })
+        }
+      _ => ()
+    }
+    syn.body.push(st)
+    return Ok(())
+  }
+  if is_kw(p, "class") {
+    let st = match parse_class_decl(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    match st {
+      SClass(name, _, _) =>
+        syn.local_export_entries.push({
+          export_name: name,
+          module_request: "",
+          import_name: "",
+          local_name: name,
+        })
+      _ => ()
+    }
+    syn.body.push(st)
+    return Ok(())
+  }
+  Err("unsupported export declaration starting at '" + text(p, 0) + "'")
+}
+
+///|
+/// One ModuleItem. `import(...)` and `import.meta` are expressions even at
+/// the top level of a Module, so they must fall through to parse_stmt.
+fn parse_module_item(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
+  if is_kw(p, "import") {
+    let is_expr = kind(p, 1) == "punct" &&
+      (text(p, 1) == "(" || text(p, 1) == ".")
+    if is_expr == false {
+      return parse_import_decl(p, syn)
+    }
+  } else if is_kw(p, "export") {
+    return parse_export_decl(p, syn)
+  }
+  let st = match parse_stmt(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  syn.body.push(st)
+  Ok(())
+}
+
+///|
+/// 16.2.1.6 ParseModule. One tokenization, one descent, one early-error
+/// pass. Module code is always strict (16.2.1), which is also what makes
+/// `await` at the top level legal here.
+pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
+  let s = match make_stream(src) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let p : Parser = { pos: 0, strict: true, s, goal: "module", }
+  let syn : ModuleSyntax = {
+    body: [],
+    requests: [],
+    import_entries: [],
+    local_export_entries: [],
+    indirect_export_entries: [],
+    star_export_entries: [],
+    default_export: None,
+    has_top_level_await: false,
+    strict: true,
+  }
+  while kind(p, 0) != "eof" {
+    let _ = match parse_module_item(p, syn) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+  }
+  // Clause 8 Early Errors apply to the statement part of ModuleItemList too
+  // (duplicate lexical declarations, invalid break/continue, ...).
+  let _ = match spec_static_check(syn.body) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  syn.has_top_level_await = ms_stmts_have_tla(syn.body)
+  let _ = match module_early_check(syn) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(syn)
 }

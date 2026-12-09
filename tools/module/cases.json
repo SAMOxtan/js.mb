@@ -1,0 +1,319 @@
+{
+ "schema": 1,
+ "node_major": 24,
+ "note": "Syntax legality is verified against Node vm.Script / vm.SourceTextModule. engine-only cases are explicitly rejected non-goals (COMPAT.md). summary fields are hand-specified ParseModule record invariants, asserted by generated MoonBit tests.",
+ "cases": [
+  {
+   "name": "m_default_import",
+   "src": "import a from \"m\"; export const x = 1;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=a<-default@m|export=x|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_side_effect",
+   "src": "import \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=|export=|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_namespace",
+   "src": "import * as ns from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=ns<-*@m|export=|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_named_and_string",
+   "src": "import {a, b as c, \"str\" as d} from \"m\"; export {a};",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_default_plus_ns",
+   "src": "import d, * as ns from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=d<-default@m,ns<-*@m|export=|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_default_plus_named",
+   "src": "import d, {a} from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=a<-a@m,d<-default@m|export=|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_clause",
+   "src": "var a, b; export {a, b as c};",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=a,c|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_from",
+   "src": "export {a as x} from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=|export=x<-a@m|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_star",
+   "src": "export * from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=|export=|star=m|default=0|tla=0"
+  },
+  {
+   "name": "m_export_star_as",
+   "src": "export * as ns from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=|export=ns<-*@m|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_default_expr",
+   "src": "export default 1;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=default|star=|default=1|tla=0"
+  },
+  {
+   "name": "m_default_fn",
+   "src": "export default function f(){}",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=default|star=|default=1|tla=0"
+  },
+  {
+   "name": "m_default_class",
+   "src": "export default class C{}",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=default|star=|default=1|tla=0"
+  },
+  {
+   "name": "m_export_fn",
+   "src": "export function g(){}",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=g|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_class",
+   "src": "export class D{}",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=D|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_var",
+   "src": "export var y = 2, z;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=y,z|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_export_destructure",
+   "src": "export let {a, b} = o;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=a,b|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_tla",
+   "src": "await 1; export const x = 1;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=x|star=|default=0|tla=1"
+  },
+  {
+   "name": "m_import_meta",
+   "src": "export const u = import.meta.url;",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=u|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_dynamic_import",
+   "src": "export const p = import(\"m\");",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=p|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_default_async_fn",
+   "src": "export default async function f(){}",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=|import=|export=default|star=|default=1|tla=0"
+  },
+  {
+   "name": "m_reexport_default",
+   "src": "export { default as x } from \"m\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m|import=|export=x<-default@m|star=|default=0|tla=0"
+  },
+  {
+   "name": "m_two_requests",
+   "src": "import a from \"m\"; export * from \"n\";",
+   "goal": "module",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "req=m,n|import=a<-default@m|export=|star=n|default=0|tla=0"
+  },
+  {
+   "name": "m_dup_export",
+   "src": "export {a}; export {a};",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_dup_import",
+   "src": "import {a, a} from \"m\";",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_bad_specifier",
+   "src": "import a from m;",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_nested_import",
+   "src": "{ import a from \"m\"; }",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_dup_default",
+   "src": "export default 1; export default 2;",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_missing_local",
+   "src": "export { nope };",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_import_lex_conflict",
+   "src": "import {a} from \"m\"; let a;",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_bad_star_specifier",
+   "src": "export * from m;",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_dup_export_mixed",
+   "src": "export {a} from \"m\"; export {a};",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_dup_import_mixed",
+   "src": "import a, {a} from \"m\";",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_import_meta_bad_prop",
+   "src": "export const u = import.metaX;",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "m_attrs_rejected",
+   "src": "import(\"m\", { with: {} });",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "engine-only"
+  },
+  {
+   "name": "m_export_nested",
+   "src": "function f(){ export const x = 1; }",
+   "goal": "module",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "s_import_decl",
+   "src": "import a from \"m\";",
+   "goal": "script",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "s_export_decl",
+   "src": "export const x = 1;",
+   "goal": "script",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "s_import_meta",
+   "src": "import.meta.url;",
+   "goal": "script",
+   "expect": "syntax",
+   "oracle": "node"
+  },
+  {
+   "name": "s_dynamic_import_ok",
+   "src": "var x = import(\"m\");",
+   "goal": "script",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "stmts=1|strict=0"
+  },
+  {
+   "name": "s_plain",
+   "src": "var x = 1;",
+   "goal": "script",
+   "expect": "ok",
+   "oracle": "node",
+   "summary": "stmts=1|strict=0"
+  }
+ ]
+}

@@ -24,17 +24,23 @@
     "runtime denominator",
     "P2 Node expectation oracle",
     "host/core layering",
-    "embed surface (P2 publishes 0 symbols)"
+    "embed surface (P2 publishes 0 symbols)",
+    "P3-S1 Node module-syntax oracle (Script + Module goals)",
+    "P3-S1 generated test integrity (corpus digest)",
+    "P3-S1 ParseGoal syntax-only (no goal-aware evaluate, module_goal=null)"
   ],
   "module_goal": null,
   "module_goal_note": "null = suite not run (P3), never 0 failures.",
   "limitations": "COMPAT.md",
-  "core_public_symbols": 29,
-  "core_public_symbols_note": "name inventory over src/core/*.mbt; not behavioural compatibility. host/cli consume only 3 facade functions (evaluate, eval_with_output, version).",
+  "core_public_symbols": 36,
+  "core_public_symbols_note": "name inventory over src/core/*.mbt; not behavioural compatibility. host/cli consume 5 facade names (evaluate, eval_with_output, version, parse_goal_report, char_of); char_of is a pure helper for generated sources only.",
   "quad_observables": 4,
   "quad_observables_note": "completion value | thrown error | side-effect trace | final global keys; one evaluate call, no second observation window.",
   "negative_controls": 4,
   "negative_controls_note": "One deliberately non-equivalent pair per field; check_detectors.mjs asserts each isolates exactly that field.",
   "metamorphic_observations": 345,
-  "metamorphic_node_major": 24
+  "metamorphic_node_major": 24,
+  "p3s1_cases": 41,
+  "p3s1_digest": "bc15988a80f6bf5c",
+  "p3s1_note": "ParseModule syntax layer only; module-goal EXECUTION is still absent (P3-S3). module_goal remains null until P3-S8."
 }

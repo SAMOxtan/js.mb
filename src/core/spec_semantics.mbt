@@ -1,10 +1,10 @@
+///|
 /// ECMA-262 17th edition (ES2026), clause 8 Syntax-Directed Operations.
 /// A post-parse static-semantics pass implementing the Early Error rules for
 /// BoundNames / IsConstantDeclaration / ContainsDuplicateLabels /
 /// ContainsUndefinedBreakTarget / ContainsUndefinedContinueTarget /
 /// AssignmentTargetType. It is deliberately conservative: it only rejects
 /// programs that are unambiguously invalid.
-
 fn spec_pat_names(pat : Pat, out : Array[String]) -> Unit {
   match pat {
     PatIdent(n) => if n != "_hole" { out.push(n) }
@@ -35,12 +35,16 @@ fn spec_pat_names(pat : Pat, out : Array[String]) -> Unit {
   }
 }
 
+///|
 fn spec_label_push(labels : Array[String], name : String) -> Bool {
-  if array_has(labels, name) { return false }
+  if array_has(labels, name) {
+    return false
+  }
   labels.push(name)
   true
 }
 
+///|
 fn spec_is_iteration(s : Stmt) -> Bool {
   match s {
     SWhile(_, _) => true
@@ -51,6 +55,7 @@ fn spec_is_iteration(s : Stmt) -> Bool {
   }
 }
 
+///|
 fn spec_collect_labels_exprs(
   xs : Array[Expr],
   labels : Array[String],
@@ -58,12 +63,16 @@ fn spec_collect_labels_exprs(
 ) -> Result[Unit, String] {
   let mut i = 0
   while i < xs.length() {
-    let _ = match spec_collect_labels_expr(xs[i], labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match spec_collect_labels_expr(xs[i], labels, iters) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     i = i + 1
   }
   Ok(())
 }
 
+///|
 fn spec_collect_labels_from_stmts(
   stmts : Array[Stmt],
   labels : Array[String],
@@ -71,12 +80,16 @@ fn spec_collect_labels_from_stmts(
 ) -> Result[Unit, String] {
   let mut i = 0
   while i < stmts.length() {
-    let _ = match spec_collect_labels_stmt(stmts[i], labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match spec_collect_labels_stmt(stmts[i], labels, iters) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     i = i + 1
   }
   Ok(())
 }
 
+///|
 fn spec_collect_labels_expr(
   e : Expr,
   labels : Array[String],
@@ -92,20 +105,38 @@ fn spec_collect_labels_expr(
       while i < props.length() {
         match props[i] {
           PropKV(_, v) => {
-            let _ = match spec_collect_labels_expr(v, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_expr(v, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           PropComputed(k, v) => {
-            let _ = match spec_collect_labels_expr(k, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-            let _ = match spec_collect_labels_expr(v, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_expr(k, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+            let _ = match spec_collect_labels_expr(v, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           PropMethod(_, _, body) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           PropAccessor(_, _, _, body) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           PropSpread(x) => {
-            let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_expr(x, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
         }
         i = i + 1
@@ -113,16 +144,18 @@ fn spec_collect_labels_expr(
       Ok(())
     }
     EFunc(_, _, body, _) => spec_collect_labels_from_stmts(body, labels, iters)
-    EArrow(_, body, _) => {
+    EArrow(_, body, _) =>
       match body {
         ABExpr(x) => spec_collect_labels_expr(x, labels, iters)
         ABBlock(stmts) => spec_collect_labels_from_stmts(stmts, labels, iters)
       }
-    }
     EClass(_, super_e, elems) => {
       match super_e {
         Some(x) => {
-          let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_expr(x, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
@@ -130,18 +163,26 @@ fn spec_collect_labels_expr(
       while i < elems.length() {
         match elems[i] {
           CEMethod(_, _, body, _) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
-          CEField(_, init, _) => {
+          CEField(_, init, _) =>
             match init {
               Some(x) => {
-                let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+                let _ = match spec_collect_labels_expr(x, labels, iters) {
+                  Ok(__jsmb_v) => __jsmb_v
+                  Err(__jsmb_e) => return Err(__jsmb_e)
+                }
               }
               None => ()
             }
-          }
           CEStaticBlock(body) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
         }
         i = i + 1
@@ -175,17 +216,19 @@ fn spec_collect_labels_expr(
     EIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
     EOptMember(o, _) => spec_collect_labels_expr(o, labels, iters)
     EOptIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
-    EYield(x) => {
+    EImportCall(x) => spec_collect_labels_expr(x, labels, iters)
+    EImportMeta => Ok(())
+    EYield(x) =>
       match x {
         Some(v) => spec_collect_labels_expr(v, labels, iters)
         None => Ok(())
       }
-    }
     EAwait(x) => spec_collect_labels_expr(x, labels, iters)
     ESeq(xs) => spec_collect_labels_exprs(xs, labels, iters)
   }
 }
 
+///|
 fn spec_collect_labels_stmt(
   s : Stmt,
   labels : Array[String],
@@ -200,7 +243,10 @@ fn spec_collect_labels_stmt(
         let (_, init) = decls[i]
         match init {
           Some(x) => {
-            let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_expr(x, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           None => ()
         }
@@ -210,58 +256,87 @@ fn spec_collect_labels_stmt(
     }
     SBlock(stmts) => spec_collect_labels_from_stmts(stmts, labels, iters)
     SIf(c, a, b) => {
-      let _ = match spec_collect_labels_expr(c, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match spec_collect_labels_stmt(a, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_expr(c, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match spec_collect_labels_stmt(a, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       match b {
         Some(x) => spec_collect_labels_stmt(x, labels, iters)
         None => Ok(())
       }
     }
     SWhile(c, body) => {
-      let _ = match spec_collect_labels_expr(c, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_expr(c, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       spec_collect_labels_stmt(body, labels, iters)
     }
     SDoWhile(body, c) => {
-      let _ = match spec_collect_labels_stmt(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_stmt(body, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       spec_collect_labels_expr(c, labels, iters)
     }
     SFor(init, test_expr, update, body) => {
       match init {
         Some(x) => {
-          let _ = match spec_collect_labels_stmt(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_stmt(x, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
       match test_expr {
         Some(x) => {
-          let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_expr(x, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
       match update {
         Some(x) => {
-          let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_expr(x, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
       spec_collect_labels_stmt(body, labels, iters)
     }
     SForIn(_, _, rhs, body, _) => {
-      let _ = match spec_collect_labels_expr(rhs, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_expr(rhs, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       spec_collect_labels_stmt(body, labels, iters)
     }
-    SReturn(x) => {
+    SReturn(x) =>
       match x {
         Some(v) => spec_collect_labels_expr(v, labels, iters)
         None => Ok(())
       }
-    }
     SThrow(x) => spec_collect_labels_expr(x, labels, iters)
     STry(body, catch_clause, fin) => {
-      let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       match catch_clause {
         Some((_, cbody)) => {
-          let _ = match spec_collect_labels_from_stmts(cbody, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_from_stmts(cbody, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
@@ -271,17 +346,26 @@ fn spec_collect_labels_stmt(
       }
     }
     SSwitch(disc, cases) => {
-      let _ = match spec_collect_labels_expr(disc, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match spec_collect_labels_expr(disc, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       let mut i = 0
       while i < cases.length() {
         let (c, body) = cases[i]
         match c {
           Some(x) => {
-            let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_expr(x, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
           None => ()
         }
-        let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         i = i + 1
       }
       Ok(())
@@ -290,7 +374,10 @@ fn spec_collect_labels_stmt(
     SClass(_, super_e, elems) => {
       match super_e {
         Some(x) => {
-          let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let _ = match spec_collect_labels_expr(x, labels, iters) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         None => ()
       }
@@ -298,18 +385,26 @@ fn spec_collect_labels_stmt(
       while i < elems.length() {
         match elems[i] {
           CEMethod(_, _, body, _) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
-          CEField(_, init, _) => {
+          CEField(_, init, _) =>
             match init {
               Some(x) => {
-                let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+                let _ = match spec_collect_labels_expr(x, labels, iters) {
+                  Ok(__jsmb_v) => __jsmb_v
+                  Err(__jsmb_e) => return Err(__jsmb_e)
+                }
               }
               None => ()
             }
-          }
           CEStaticBlock(body) => {
-            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
         }
         i = i + 1
@@ -320,7 +415,9 @@ fn spec_collect_labels_stmt(
       if spec_label_push(labels, name) == false {
         return Err("SyntaxError: Duplicate label " + name)
       }
-      if spec_is_iteration(body) { iters.push(name) }
+      if spec_is_iteration(body) {
+        iters.push(name)
+      }
       spec_collect_labels_stmt(body, labels, iters)
     }
   }
@@ -335,6 +432,7 @@ fn spec_collect_labels_stmt(
 //   declarations of that statement list only — a nested Block has its own
 //   StatementList and is not traversed here.
 
+///|
 /// 8.2.1 SS: BoundNames of a BindingPattern.
 fn spec_bound_names(pat : Pat) -> Array[String] {
   let out : Array[String] = []
@@ -342,10 +440,14 @@ fn spec_bound_names(pat : Pat) -> Array[String] {
   out
 }
 
+///|
 /// 8.2.6 SS: VarDeclaredNames. `var` is function/global scoped, so this
 /// recurses through Block / If / loops / Try / Catch / Finally / Switch /
 /// LabelledItem, but stops at HoistableDeclaration and ClassDeclaration.
-fn spec_var_declared_names_stmts(stmts : Array[Stmt], out : Array[String]) -> Unit {
+fn spec_var_declared_names_stmts(
+  stmts : Array[Stmt],
+  out : Array[String],
+) -> Unit {
   let mut i = 0
   while i < stmts.length() {
     spec_var_declared_names_stmt(stmts[i], out)
@@ -353,9 +455,10 @@ fn spec_var_declared_names_stmts(stmts : Array[Stmt], out : Array[String]) -> Un
   }
 }
 
+///|
 fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
   match s {
-    SVar(k, decls) => {
+    SVar(k, decls) =>
       if k is KVar {
         let mut j = 0
         while j < decls.length() {
@@ -364,7 +467,6 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
           j = j + 1
         }
       }
-    }
     SBlock(xs) => spec_var_declared_names_stmts(xs, out)
     SIf(_, a, b) => {
       spec_var_declared_names_stmt(a, out)
@@ -383,7 +485,9 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
       spec_var_declared_names_stmt(b, out)
     }
     SForIn(k, pat, _, b, _) => {
-      if k is KVar { spec_pat_names(pat, out) }
+      if k is KVar {
+        spec_pat_names(pat, out)
+      }
       spec_var_declared_names_stmt(b, out)
     }
     STry(body, catch_clause, fin) => {
@@ -410,6 +514,7 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
   }
 }
 
+///|
 /// 8.2.4 SS: LexicallyDeclaredNames of a StatementList. `funcs_are_lexical`
 /// distinguishes Script top level (8.2.11 TopLevelVarScopedDeclarations —
 /// a HoistableDeclaration is var-scoped) from Block / FunctionBody (8.2.5 —
@@ -424,7 +529,7 @@ fn spec_lexically_declared_names(
   let mut i = 0
   while i < stmts.length() {
     match stmts[i] {
-      SVar(k, decls) => {
+      SVar(k, decls) =>
         if k is KVar {
           ()
         } else {
@@ -435,49 +540,50 @@ fn spec_lexically_declared_names(
             j = j + 1
           }
         }
-      }
       SClass(name, _, _) => lex.push(name)
-      SFunc(name, _, _, _) => {
-        if funcs_are_lexical { func_names.push(name) }
-      }
+      SFunc(name, _, _, _) => if funcs_are_lexical { func_names.push(name) }
       _ => ()
     }
     i = i + 1
   }
 }
 
+///|
 /// 8.2.10 SS: TopLevelVarDeclaredNames (Script level). A
 /// HoistableDeclaration contributes its BoundNames; every other Statement
 /// contributes its VarDeclaredNames. A labelled function declaration is
 /// covered by 8.2.10's LabelledItem rule.
-fn spec_top_level_var_declared_names(stmts : Array[Stmt], out : Array[String]) -> Unit {
+fn spec_top_level_var_declared_names(
+  stmts : Array[Stmt],
+  out : Array[String],
+) -> Unit {
   let mut i = 0
   while i < stmts.length() {
     match stmts[i] {
       SFunc(name, _, _, _) => out.push(name)
-      SLabel(_, body) => {
+      SLabel(_, body) =>
         match body {
           SFunc(name, _, _, _) => out.push(name)
           _ => spec_var_declared_names_stmt(body, out)
         }
-      }
       _ => spec_var_declared_names_stmt(stmts[i], out)
     }
     i = i + 1
   }
 }
 
+///|
 /// 8.2.3 SS: IsConstantDeclaration.
 fn spec_is_constant_declaration(s : Stmt) -> Bool {
   match s {
-    SVar(k, _) => {
-      if k is KConst { true } else { false }
-    }
+    SVar(k, _) => if k is KConst { true } else { false }
     _ => false
   }
 }
 
 // ---- 8.4 Function Name Inference -----------------------------------------
+
+///|
 /// 8.4.2 SS: IsFunctionDefinition. Parenthesised expressions are erased by
 /// this parser, so no unwrapping is needed.
 fn spec_is_function_definition(e : Expr) -> Bool {
@@ -489,36 +595,41 @@ fn spec_is_function_definition(e : Expr) -> Bool {
   }
 }
 
+///|
 /// 8.4.1 SS: HasName.
 fn spec_has_name(e : Expr) -> Bool {
   match e {
-    EFunc(name, _, _, _) => {
+    EFunc(name, _, _, _) =>
       match name {
         Some(_) => true
         None => false
       }
-    }
-    EClass(name, _, _) => {
+    EClass(name, _, _) =>
       match name {
         Some(_) => true
         None => false
       }
-    }
     _ => false
   }
 }
 
+///|
 /// 8.4.3 SS: IsAnonymousFunctionDefinition (verbatim algorithm):
 ///   "If IsFunctionDefinition of expr is false, return false.
 ///    Let hasName be HasName of expr.
 ///    If hasName is true, return false.
 ///    Return true."
 fn spec_is_anonymous_function_definition(e : Expr) -> Bool {
-  if spec_is_function_definition(e) == false { return false }
-  if spec_has_name(e) { return false }
+  if spec_is_function_definition(e) == false {
+    return false
+  }
+  if spec_has_name(e) {
+    return false
+  }
   true
 }
 
+///|
 /// 8.2.1 SS: BoundNames of FormalParameters. Used by the FunctionBody and
 /// Catch Early Errors: a parameter name may collide with a lexical
 /// declaration of the body, but NOT with a `var` declaration.

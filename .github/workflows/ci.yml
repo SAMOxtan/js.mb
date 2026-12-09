@@ -54,6 +54,9 @@ jobs:
       - name: P2/S8 gates (four-tuple oracle, detectors, layering, embed)
         run: python3 tools/p2/verify.py
 
+      - name: P3-S1 module syntax gates (Node oracle, generated integrity, no false execution)
+        run: python3 tools/module/verify.py
+
       - name: Type check
         run: moon check
 

@@ -243,6 +243,8 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
     EIndex(o, i) => [o, i]
     EOptMember(o, _) => [o]
     EOptIndex(o, i) => [o, i]
+    EImportCall(x) => [x]
+    EImportMeta => []
     EYield(x) =>
       match x {
         Some(v) => [v]

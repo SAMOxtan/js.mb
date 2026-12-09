@@ -1,3 +1,4 @@
+///|
 /// Host layer: everything ECMAScript leaves to the embedding environment.
 ///
 /// The core exposes a structured Completion Record (`@jsmb.evaluate`) and no
@@ -8,7 +9,6 @@
 ///
 /// It never imports lexer, parser, value or interpreter internals. The
 /// generated conformance suites live in this package for the same reason.
-
 pub(all) struct HostResult {
   ok : Bool
   value : String
@@ -16,17 +16,19 @@ pub(all) struct HostResult {
   error : String
 }
 
+///|
 /// Run one Script with the standalone host policy: drain the microtask queue
 /// before observing the completion value and console trace.
 pub fn run_host(src : String) -> HostResult {
   let o = @jsmb.evaluate(src, true)
   if o.kind == "normal" {
-    { ok: true, value: o.value, output: o.output, error: "" }
+    { ok: true, value: o.value, output: o.output, error: "", }
   } else {
-    { ok: false, value: "", output: o.output, error: o.message }
+    { ok: false, value: "", output: o.output, error: o.message, }
   }
 }
 
+///|
 /// test262 conformance protocol (INTERPRETING.md negative.phase).
 /// Returns "OK" for a normal completion, or
 /// "THROW:<ConstructorName>:<parse|runtime>" for an abrupt completion.
@@ -34,13 +36,40 @@ pub fn run_host(src : String) -> HostResult {
 /// (clause 8 / clause 12), not guessed here from the error text.
 pub fn eval_t262(src : String) -> String {
   let o = @jsmb.evaluate(src, false)
-  if o.kind == "normal" { return "OK" }
-  if o.kind == "throw" { return "THROW:" + o.error_name + ":" + o.phase }
+  if o.kind == "normal" {
+    return "OK"
+  }
+  if o.kind == "throw" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
   "THROW:InternalError:runtime"
 }
 
-pub fn version() -> String { @jsmb.version() }
+///|
+pub fn version() -> String {
+  @jsmb.version()
+}
 
+///|
+/// ---------------------------------------------------------------------------
+/// 16.1 / 16.2 ParseGoal bridge.
+///
+/// The host owns the goal decision (a test262 runner reads `flags: [module]`;
+/// a REPL or loader decides from a file extension). The core owns the grammar
+/// and Early Errors. The "SYNTAX:" prefix is a hard boundary: this is a
+/// ParseModule / ParseScript result, NOT an execution completion, and must
+/// never be fed into the "OK" / "THROW:" conformance protocol. Module
+/// evaluation (P3-S3) will add a separate, explicitly absent capability.
+pub fn goal_syntax(src : String, goal : String) -> String {
+  let r = @jsmb.parse_goal_report(src, goal)
+  if r.ok {
+    "SYNTAX:OK:" + r.goal + ":" + r.summary
+  } else {
+    "SYNTAX:THROW:" + r.error_name + ":" + r.phase
+  }
+}
+
+///|
 /// ---------------------------------------------------------------------------
 /// Four-tuple observation for the differential corpus.
 ///
@@ -60,28 +89,39 @@ fn join_lines(lines : Array[String]) -> String {
   let mut out = ""
   let mut i = 0
   while i < lines.length() {
-    if i > 0 { out = out + "\n" }
+    if i > 0 {
+      out = out + "\n"
+    }
     out = out + lines[i]
     i = i + 1
   }
   out
 }
 
+///|
 fn join_keys(keys : Array[String]) -> String {
   let mut out = ""
   let mut i = 0
   while i < keys.length() {
-    if i > 0 { out = out + "," }
+    if i > 0 {
+      out = out + ","
+    }
     out = out + keys[i]
     i = i + 1
   }
   out
 }
 
+///|
 pub fn observe(src : String) -> String {
   let o = @jsmb.evaluate(src, true)
   let completion = if o.kind == "normal" { "OK:" + o.value } else { "ERR" }
   let error = if o.kind == "normal" { "" } else { o.error_name + ":" + o.phase }
-  completion + "|" + error + "|" + join_lines(o.output) + "|" +
+  completion +
+  "|" +
+  error +
+  "|" +
+  join_lines(o.output) +
+  "|" +
   join_keys(o.global_keys)
 }

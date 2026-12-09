@@ -262,6 +262,43 @@ and gate`). Keeping those two steps in `ci.yml` is what makes the denominator a
 controlled asset: reducing the workflow to a plain `moon test` would remove all
 four gates at once.
 
+## Modules: ParseGoal syntax layer (P3-S1)
+
+P3 is being built in eight steps. **This step delivers only ParseModule**, and
+it is deliberately honest about what that does not include.
+
+What exists:
+
+- `Parser.goal` (`"script"` / `"module"`) and `parse_module(src)` with one
+  tokenization and one early-error pass; Module code is always strict.
+- All 16.2 import/export forms, `export default` declarations and expressions,
+  string-literal `ModuleExportName`, `export *`, `export * as`, re-export,
+  exported var/let/const/function/class (including destructuring).
+- `import(AssignmentExpression)` (13.3.10, both goals) and `import.meta`
+  (13.3.9, Module goal only). The options second argument of `import()` is
+  explicitly rejected as an import attribute (see `COMPAT.md` NON_GOALS).
+- Module Early Errors (16.2.1.1) and ParseModule step 8, plus a deterministic
+  `HasTopLevelAwait` computation that never descends into function bodies.
+- A curated facade `parse_goal_report(src, goal) -> GoalReport` and a host
+  bridge `goal_syntax(src, goal)` whose results are prefixed `SYNTAX:`.
+
+What deliberately does **not** exist yet: a goal-aware `evaluate`. Reporting a
+module-goal case as a passing *execution* before ModuleEvaluation (P3-S3)
+would be a false conformance result, so `eval_expr` raises explicit
+"capability absent" completions for `EImportCall` / `EImportMeta` and CI
+asserts `module_goal: null`, the `SYNTAX:` prefix, and the absence of
+`evaluate_goal`. The single `module-goal` skip stays frozen until P3-S8.
+
+```moonbit
+// Host-side usage (syntax only):
+// let r = goal_syntax("import a from 'm'; export const x = 1;", "module")
+// => "SYNTAX:OK:module:req=m|import=a<-default@m|export=x|star=|default=0|tla=0"
+```
+
+Verification: `tools/module/cases.json` is the single source for the Node
+syntax oracle (`tools/module/oracle.mjs`), the generated MoonBit tests
+(`tools/module/gen.py`) and the CI gate (`tools/module/verify.py`).
+
 ## Build & test
 
 ```sh
@@ -329,6 +366,9 @@ Implemented and unit-tested (see `src/core/*_wbtest.mbt`,
   skip inventory, a 345-variant four-tuple differential corpus with four
   independent negative controls, and machine-checked CI conformance gates
   (see the sections above and `tools/p2/verify.py`).
+- **Modules (16.2, P3-S1)**: ParseModule produces the 16.2.1.5 Source Text
+  Module Records directly; 41 syntax cases are verified against Node
+  `vm.Script` / `vm.SourceTextModule`; `module_goal` stays `null` until P3-S8.
 
 ## Deliberate limitations
 
@@ -341,8 +381,12 @@ never "0 failures").
 
 ### Language core (clauses 1–18)
 
-- **ES modules (16.2)**: `import`/`export`/dynamic `import`, module environment
-  records (9.1.1.5) and top-level await are not implemented.
+- **ES modules (16.2)**: P3-S1 delivers the full **ParseModule syntax layer**
+  (import/export declarations, `import()` / `import.meta` expressions, Module
+  Early Errors, `HasTopLevelAwait`). **Module linking and evaluation are still
+  absent** (9.1.1.5 Module Environment Records, four-phase graph, TLA
+  execution, namespace objects) — those are P3-S2..S5. There is deliberately
+  no goal-aware `evaluate`: see "Modules: ParseGoal syntax layer" below.
 - **Generators / `yield`**: parsed, evaluate to `undefined`; there is no
   generator state machine or iterator protocol wire-up.
 - **Runtime semantics (13–17)**: P2 implements Completion Records and

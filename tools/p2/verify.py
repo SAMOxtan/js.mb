@@ -114,8 +114,11 @@ def gate_layering():
 # a pure helper consumed by generated conformance sources).
 P2_MODULES = ("completion.mbt", "reference.mbt", "descriptor.mbt",
               "destructure.mbt", "envrec.mbt", "stmt_comp.mbt")
+# P3-S1 registers ONE new curated facade symbol: parse_goal_report is the
+# ParseGoal *syntax* hook. Registering it here is an explicit, reviewed
+# widening of the embed surface (it is not an evaluation entry point).
 FACADE_SYMBOLS = {"evaluate", "eval", "eval_with_output", "version",
-                  "char_of", "run_pending_jobs"}
+                  "char_of", "run_pending_jobs", "parse_goal_report"}
 
 
 def gate_embed_surface():

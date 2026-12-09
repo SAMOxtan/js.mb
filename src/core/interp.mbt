@@ -946,6 +946,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
       comp_of_result(construct(rt, callee, argv))
     }
+    // P3-S4 / P3-S6 capabilities. Until the module graph and host resolver
+    // exist, these are EXPLICIT "capability absent" completions, never a
+    // silent `undefined`: an unimplemented language feature must not look
+    // like a successful evaluation. The facade reports them as InternalError.
+    EImportCall(_) =>
+      internal_c("dynamic import requires the module capability (P3-S4)")
+    EImportMeta =>
+      internal_c("import.meta requires the module capability (P3-S6)")
     EYield(_) => normal_c(VUndefined)
     EAwait(x) => {
       let __c = eval_expr(rt, env, this_v, x)

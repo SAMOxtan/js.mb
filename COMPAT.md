@@ -59,11 +59,64 @@ Regression corpus: `src/core/p2_tail_wbtest.mbt` (delete / per-iteration /
 Completion boundary / ObjectRest), plus the 1436 official cases, 345
 four-tuple differential variants and 4 negative controls.
 
+## P3 NON_GOALS — scope freeze (R7, merged before P3-S1)
+
+Every item below is `null` = "not implemented / suite not run", NEVER "0
+failures" or "passed". A PR that "just also supports" one of these is scope
+creep. They are deferred because they need either `[[Phase]]` on
+ModuleRequest, a non-SourceTextModule record type, or host facilities js.mb
+deliberately does not have (FFI / threads / disk).
+
+| Item | Clause | null reason |
+|---|---|---|
+| `import defer` | 16.2.1.10 | needs ModuleRequest `[[Phase]]` + a separate phase graph; single-threaded tree-walker has no payoff yet |
+| `import source` / source phase | 16.2.1.10 | same `[[Phase]]` dependency; needs a non-executable module record |
+| CommonJS / `require` | — | needs module wrapper, `node_modules` resolution and `node:` builtins; breaks the zero-dependency / no-FFI constraint |
+| WASM / JSON modules, import attributes | 16.2.1.11 | needs non-SourceTextModule records; `import(expr, options)` is explicitly rejected by the parser with a clear SyntaxError |
+| `import.meta.url` host resolution | 16.2.1.9 | core only parses the MetaProperty; URL supply is a host hook (P3-S6) |
+| ES module test262 subset | 16.2 | suite not run; the `module-goal` skip is unlocked ONLY at P3-S8 by the skip-baseline gate |
+| top-level await **execution** | 16.2.1.12 | `HasTopLevelAwait` is computed at P3-S1; suspension / async_depth / drain_lock are P3-S5 |
+| namespace object own-keys | 16.2.1.7 | P3-S3 |
+| dynamic `import()` **evaluation** | 16.2.1.8 | parsing is P3-S1; Promise wiring is P3-S4 |
+
+Lumen implements `import defer`, source phase and CommonJS because it has an
+independent thread, an N-API `dlopen` bridge and a Vite downstream. js.mb has
+none of these; copying the feature list without the substrate would be demo
+code. What we DO copy is the discipline: a curated embed API, capability
+absence that is explicit and testable, and four-tuple differential evidence.
+
+## P3-S1 delivered — ParseModule syntax layer
+
+- `ast.mbt`: `ImportEntry` / `ExportEntry` / `DefaultExport` / `ModuleSyntax`
+  map 1:1 onto 16.2.1.5 Source Text Module Record fields. The grammar emits
+  the records directly; P3-S2 never re-walks a "syntax sugar" tree.
+- `parser.mbt`: `Parser.goal`, `parse_module`, all import/export forms
+  (default, namespace, named, string-literal ModuleExportName, `export *`,
+  `export * as`, re-export, default declaration / expression, exported
+  var/let/const/function/class, including destructuring), `import()` and
+  `import.meta`. One tokenization and one early-error pass per goal.
+- `module_syntax.mbt`: 16.2.1.1 Module Early Errors + ParseModule step 8
+  (duplicate exports / imports, duplicate `default`, import-vs-lexical
+  conflict, unresolved local export, bad ModuleSpecifier), `HasTopLevelAwait`
+  without descending into function bodies, and a deterministic record
+  summary.
+- `engine.mbt`: `parse_goal_report(src, goal)` is a **syntax-only** facade.
+  There is intentionally NO goal-aware `evaluate`: module execution does not
+  exist yet and a fake "OK" would be a false conformance pass.
+- `host.mbt`: `goal_syntax(src, goal)` prefixes every result with `SYNTAX:`
+  so it can never be confused with the `OK` / `THROW:` execution protocol.
+- `EImportCall` / `EImportMeta` raise explicit "capability absent"
+  completions in `eval_expr` (P3-S4 / P3-S6), never a silent `undefined`.
+- Oracle: `tools/module/cases.json` (41 cases) is checked against Node
+  `vm.Script` / `vm.SourceTextModule`; `tools/module/verify.py` also asserts
+  generated-test integrity, `module_goal: null`, and the absence of a
+  goal-aware evaluate facade.
+
 ## Known gaps (observable, in priority order)
 
 | Area | Clause | Current behaviour | Unlock condition |
 |---|---|---|---|
-| Module goal | 16.2 | `import` / `export` / `import()` / TLA not implemented; 1 explicit skip | P3: real module graph, four-phase linking, `RT.jobs` reuse |
+| Module goal | 16.2 | **P3-S1 delivered**: full ParseModule syntax, Module Early Errors, `import()`/`import.meta` expressions, `HasTopLevelAwait`, goal-aware host bridge. Module **evaluation** / linking / TLA execution still absent; 1 explicit skip remains frozen | P3-S2..S5: real module graph, four-phase linking, `RT.jobs` reuse; P3-S8 unlocks the skip |
 | Unicode identifier tables | 12.7.1 / 15.7 | no ID_Start / ID_Continue tables; 82 skips | exact Unicode property tables + private class fields |
 | Raw / harness / module goals | — | 5 raw-flag, 2 missing-include skips | runner goal support, snapshot include files |
 | Iterator protocol | 7.4 / 8.6.3 | Array/String/own-keys enumeration substitutes for `GetIterator` in `for-of` and destructuring | iterator records and `IteratorClose` |
