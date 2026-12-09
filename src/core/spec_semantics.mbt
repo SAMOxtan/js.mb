@@ -101,6 +101,9 @@ fn spec_collect_labels_expr(
           PropMethod(_, _, body) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
+          PropAccessor(_, _, _, body) => {
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          }
           PropSpread(x) => {
             let _ = match spec_collect_labels_expr(x, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }

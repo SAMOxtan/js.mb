@@ -536,7 +536,21 @@ fn call_object_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
   if m == "isPrototypeOf" {
     return Ok(VBool(false))
   }
-  if m == "defineProperty" { return Ok(arg(args, 0)) }
+  if m == "defineProperty" {
+    let target = arg(args, 0)
+    let key = to_string(arg(args, 1), rt)
+    let desc = obj_id_of(arg(args, 2))
+    if desc >= 0 {
+      let g = func_id_of(get_prop(rt, desc, "get"))
+      let s = func_id_of(get_prop(rt, desc, "set"))
+      if g >= 0 || s >= 0 {
+        define_accessor(rt, obj_id_of(target), key, g, s)
+      } else {
+        set_value_prop(rt, target, key, get_prop(rt, desc, "value"))
+      }
+    }
+    return Ok(target)
+  }
   not_impl(rt, "Object." + m)
 }
 
@@ -803,10 +817,11 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let src = to_string(arg(args, 0), rt)
   // 18.2.1.1: a direct eval in strict mode code evaluates its source as
   // strict mode code even when that source has no directive of its own.
+  let call_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
   if rt.strict.length() > 0 && rt.strict[0] {
-    exec_program(rt, "\"use strict\";\n" + src)
+    exec_program_in(rt, "\"use strict\";\n" + src, call_env)
   } else {
-    exec_program(rt, src)
+    exec_program_in(rt, src, call_env)
   }
 }
 
@@ -885,6 +900,17 @@ fn call_native_new(rt : RT, name : String, args : Array[Value]) -> Result[Value,
     set_prop(rt, id, "_pattern", VStr(to_string(arg(args, 0), rt)))
     return Ok(VObj(id))
   }
-  if name == "Function" { return Ok(VObj(new_obj(rt, "Function", proto_of(rt, "Function")))) }
+  if name == "Function" {
+    let n = args.length()
+    let params : Array[Param] = []
+    let mut i = 0
+    while i + 1 < n {
+      params.push(PSimple(to_string(args[i], rt)))
+      i = i + 1
+    }
+    let src = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+    let body = match parse_program(src) { Ok(ss) => ss; Err(_) => [] }
+    return Ok(make_func(rt, "anonymous", params, body, 0, false, false, VUndefined, ""))
+  }
   Ok(VObj(new_obj(rt, "Object", proto_of(rt, "Object"))))
 }

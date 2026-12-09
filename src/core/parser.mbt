@@ -373,7 +373,8 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
 
 fn parse_prop_key(p : Parser) -> Result[String, String] {
   let k = kind(p, 0)
-  if k == "ident" || k == "keyword" || k == "str" || k == "num" || k == "bigint" {
+  if k == "ident" || k == "keyword" || k == "str" || k == "num" || k == "bigint" ||
+     k == "bool" || k == "null" {
     let s = text(p, 0)
     next(p)
     return Ok(s)
@@ -1002,6 +1003,16 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       let _ = match expect_p(p, ":") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let v = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       props.push(PropComputed(ke, v))
+    } else if (is_kw(p, "get") || is_kw(p, "set")) &&
+              kind(p, 2) == "punct" && text(p, 2) == "(" {
+      // 12.2.6 get/set accessor PropertyDefinition. A plain `{get: fn}` or a
+      // method literally named `get()` does not match (lookahead differs).
+      let is_get = text(p, 0) == "get"
+      next(p)
+      let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      props.push(PropAccessor(key, is_get, params, block_stmts(b)))
     } else {
       let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if eat_p(p, ":") {

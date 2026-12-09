@@ -29,6 +29,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
             out.push(v)
           }
           PropMethod(_, _, _) => ()
+          PropAccessor(_, _, _, _) => ()
           PropSpread(x) => out.push(x)
         }
         i = i + 1
@@ -102,6 +103,7 @@ fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
       while i < props.length() {
         match props[i] {
           PropMethod(_, _, body) => out.push(body)
+          PropAccessor(_, _, _, body) => out.push(body)
           _ => ()
         }
         i = i + 1

@@ -24,6 +24,9 @@ pub(all) struct Obj {
   extensible : Array[Bool]
   kind : String
   elems : Array[Value]
+  /// 10.1.5 accessor descriptors: property key -> getter/setter function id.
+  getters : Map[String, Int]
+  setters : Map[String, Int]
 }
 
 pub(all) struct Func {
@@ -62,6 +65,9 @@ pub(all) struct RT {
   /// eval inherits it; a FunctionBody with its own Use Strict Directive sets
   /// it for the duration of the call.
   strict : Array[Bool]
+  /// Environment in which the currently executing code lives; a direct eval
+  /// (18.2.1.1) evaluates in that same variable environment.
+  eval_env : Array[Int]
 }
 
 /// Non-local control flow. Err(Flow) propagates through explicit Result matches.
@@ -107,7 +113,10 @@ fn format_num(d : Double) -> String {
 
 fn new_rt() -> RT {
   let protos : Map[String, Int] = Map::from_array([])
-  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos, strict: [false] }
+  {
+    objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos,
+    strict: [false], eval_env: [0],
+  }
 }
 
 fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
@@ -119,9 +128,26 @@ fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
     extensible: [true],
     kind,
     elems: [],
+    getters: Map::from_array([]),
+    setters: Map::from_array([]),
   }
   rt.objs.push(o)
   rt.objs.length() - 1
+}
+
+/// 10.1.5 / 10.1.6: define an accessor property. The key is also recorded in
+/// the ordinary property map so HasOwnProperty and own-property enumeration
+/// see it; get/set dispatch happens in the evaluator, which can propagate
+/// abrupt completions from the accessor function.
+fn define_accessor(rt : RT, id : Int, key : String, getter : Int, setter : Int) -> Unit {
+  if id < 0 || id >= rt.objs.length() { return }
+  let o = rt.objs[id]
+  if getter >= 0 { o.getters[key] = getter }
+  if setter >= 0 { o.setters[key] = setter }
+  if o.props.contains(key) == false {
+    o.keys.push(key)
+    o.props[key] = VUndefined
+  }
 }
 
 fn new_env_kind(rt : RT, parent : Int, kind : String) -> Int {

@@ -64,6 +64,37 @@ fn binding_exists(rt : RT, env : Int, name : String) -> Bool {
   false
 }
 
+/// 10.1.8 [[Get]] / 10.1.9 [[Set]] for accessor properties. Dispatch lives
+/// here (not in `get_prop`) so an abrupt completion from the accessor body is
+/// propagated as a Flow instead of being swallowed into a plain Value.
+fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  let oid = obj_id_of(ov)
+  if oid >= 0 && oid < rt.objs.length() {
+    let o = rt.objs[oid]
+    if o.getters.contains(key) {
+      let g = o.getters[key]
+      if g >= 0 { return call_value(rt, ov, VFunc(g), []) }
+    }
+  }
+  Ok(get_value_prop(rt, ov, key))
+}
+
+fn set_prop_accessor(rt : RT, ov : Value, key : String, v : Value) -> Result[Unit, Flow] {
+  let oid = obj_id_of(ov)
+  if oid >= 0 && oid < rt.objs.length() {
+    let o = rt.objs[oid]
+    if o.setters.contains(key) {
+      let s = o.setters[key]
+      if s >= 0 {
+        let _ = match call_value(rt, ov, VFunc(s), [v]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        return Ok(())
+      }
+    }
+  }
+  set_value_prop(rt, ov, key, v)
+  Ok(())
+}
+
 fn lookup_var(rt : RT, env : Int, name : String) -> Value {
   let mut cur = env
   let mut hops = 0
@@ -194,12 +225,12 @@ fn read_target(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Value, Fl
     EIdent(n) => Ok(lookup_var(rt, env, n))
     EMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      Ok(get_value_prop(rt, ov, k))
+      get_prop_accessor(rt, ov, k)
     }
     EIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+      get_prop_accessor(rt, ov, to_string(kv, rt))
     }
     _ => eval_expr(rt, env, this_v, t)
   }
@@ -222,14 +253,12 @@ fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Res
     }
     EMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      set_value_prop(rt, ov, k, v)
-      Ok(())
+      set_prop_accessor(rt, ov, k, v)
     }
     EIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      set_value_prop(rt, ov, to_string(kv, rt), v)
-      Ok(())
+      set_prop_accessor(rt, ov, to_string(kv, rt), v)
     }
     _ => Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))
   }
@@ -404,6 +433,15 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
             let f = make_func(rt, k, params, body, env, false, false, VUndefined, "")
             set_prop(rt, id, k, f)
           }
+          PropAccessor(k, is_get, params, body) => {
+            let f = make_func(rt, k, params, body, env, false, false, VUndefined, "")
+            let fid = func_id_of(f)
+            if is_get {
+              define_accessor(rt, id, k, fid, -1)
+            } else {
+              define_accessor(rt, id, k, -1, fid)
+            }
+          }
           PropSpread(x) => {
             let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             let sid = obj_id_of(v)
@@ -516,22 +554,22 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      Ok(get_value_prop(rt, ov, k))
+      get_prop_accessor(rt, ov, k)
     }
     EIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+      get_prop_accessor(rt, ov, to_string(kv, rt))
     }
     EOptMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      if is_nullish(ov) { Ok(VUndefined) } else { Ok(get_value_prop(rt, ov, k)) }
+      if is_nullish(ov) { Ok(VUndefined) } else { get_prop_accessor(rt, ov, k) }
     }
     EOptIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if is_nullish(ov) { return Ok(VUndefined) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+      get_prop_accessor(rt, ov, to_string(kv, rt))
     }
     ECall(callee_expr, arg_exprs, optional) => {
       let mut tv = this_v
@@ -566,7 +604,11 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       }
       if optional && is_nullish(callee) { return Ok(VUndefined) }
       let argv = match eval_args(rt, env, this_v, arg_exprs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      call_value(rt, tv, callee, argv)
+      let saved_eval_env = rt.eval_env[0]
+      rt.eval_env[0] = env
+      let call_result = call_value(rt, tv, callee, argv)
+      rt.eval_env[0] = saved_eval_env
+      call_result
     }
     ENew(callee_expr, arg_exprs) => {
       let callee = match eval_expr(rt, env, this_v, callee_expr) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -715,9 +757,17 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
       let f = rt.funcs[fid]
       if f.native.length() > 0 { return call_native(rt, this_v, f.native, args) }
       let env = new_env(rt, f.env)
+      let saved_eval_env = rt.eval_env[0]
+      rt.eval_env[0] = env
       rt.envs[env].vars["arguments"] = make_array(rt, args)
       let _ = match bind_params(rt, env, f.params, args) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let tv = if f.is_arrow && f.bound_this.length() > 0 { f.bound_this[0] } else { this_v }
+      let tv = if f.is_arrow && f.bound_this.length() > 0 {
+        f.bound_this[0]
+      } else if is_nullish(this_v) && body_is_strict(f.body) == false {
+        VObj(rt.global[0])
+      } else {
+        this_v
+      }
       let saved = rt.strict[0]
       if body_is_strict(f.body) { rt.strict[0] = true }
       let r = match exec_block(rt, env, tv, f.body) {
@@ -726,6 +776,7 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
         Err(e) => Err(e)
       }
       rt.strict[0] = saved
+      rt.eval_env[0] = saved_eval_env
       r
     }
     _ => Err(FThrow(error_obj(rt, "TypeError", to_string(callee, rt) + " is not a function")))
@@ -816,8 +867,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         if to_boolean(cv, rt) == false { break }
         match exec_stmt(rt, env, this_v, body) {
           Ok(_) => ()
-          Err(FBreak(_)) => break
-          Err(FContinue(_)) => ()
+          Err(FBreak(l)) => if l.length() == 0 { break } else { return Err(FBreak(l)) }
+          Err(FContinue(l)) => if l.length() == 0 { () } else { return Err(FContinue(l)) }
           Err(e) => return Err(e)
         }
         hops = hops + 1
@@ -829,8 +880,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       while hops < 100000 {
         match exec_stmt(rt, env, this_v, body) {
           Ok(_) => ()
-          Err(FBreak(_)) => break
-          Err(FContinue(_)) => ()
+          Err(FBreak(l)) => if l.length() == 0 { break } else { return Err(FBreak(l)) }
+          Err(FContinue(l)) => if l.length() == 0 { () } else { return Err(FContinue(l)) }
           Err(e) => return Err(e)
         }
         let cv = match eval_expr(rt, env, this_v, c) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -858,8 +909,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         }
         match exec_stmt(rt, loop_env, this_v, body) {
           Ok(_) => ()
-          Err(FBreak(_)) => break
-          Err(FContinue(_)) => ()
+          Err(FBreak(l)) => if l.length() == 0 { break } else { return Err(FBreak(l)) }
+          Err(FContinue(l)) => if l.length() == 0 { () } else { return Err(FContinue(l)) }
           Err(e) => return Err(e)
         }
         match update {
@@ -905,8 +956,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         let _ = match bind_pattern(rt, loop_env, pat, keys[j]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         match exec_stmt(rt, loop_env, this_v, body) {
           Ok(_) => ()
-          Err(FBreak(_)) => break
-          Err(FContinue(_)) => ()
+          Err(FBreak(l)) => if l.length() == 0 { break } else { return Err(FBreak(l)) }
+          Err(FContinue(l)) => if l.length() == 0 { () } else { return Err(FContinue(l)) }
           Err(e) => return Err(e)
         }
         j = j + 1
@@ -1004,7 +1055,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         let (_, body) = cases[j]
         match exec_block(rt, switch_env, this_v, body) {
           Ok(_) => ()
-          Err(FBreak(_)) => return Ok(())
+          Err(FBreak(l)) => if l.length() == 0 { return Ok(()) } else { return Err(FBreak(l)) }
           Err(e) => return Err(e)
         }
         j = j + 1
@@ -1059,6 +1110,48 @@ fn exec_block_with_value(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]
     i = i + 1
   }
   Ok(last)
+}
+
+fn exec_eval_stmts(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Result[Value, Flow] {
+  let mut h = 0
+  while h < stmts.length() {
+    match stmts[h] {
+      SFunc(n, params, body, is_async) => {
+        let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+        rt.envs[env].vars[n] = f
+      }
+      _ => ()
+    }
+    h = h + 1
+  }
+  let mut last = VUndefined
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SExpr(e) => {
+        last = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      }
+      _ => {
+        let _ = match exec_stmt(rt, env, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      }
+    }
+    i = i + 1
+  }
+  Ok(last)
+}
+
+fn exec_program_in(rt : RT, src : String, env : Int) -> Result[Value, Flow] {
+  match parse_program(src) {
+    Ok(stmts) => {
+      let gv = VObj(rt.global[0])
+      match exec_eval_stmts(rt, env, gv, stmts) {
+        Ok(v) => Ok(v)
+        Err(FReturn(v)) => Ok(v)
+        Err(e) => Err(e)
+      }
+    }
+    Err(msg) => Err(FThrow(error_obj(rt, "SyntaxError", msg)))
+  }
 }
 
 fn exec_program(rt : RT, src : String) -> Result[Value, Flow] {

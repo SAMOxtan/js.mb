@@ -28,6 +28,9 @@ pub(all) enum Prop {
   PropKV(String, Expr)
   PropComputed(Expr, Expr)
   PropMethod(String, Array[Param], Array[Stmt])
+  /// 12.2.6 PropertyDefinition :: get/set PropertyName ( FormalParameters ) { FunctionBody }
+  /// Bool is true for a getter, false for a setter.
+  PropAccessor(String, Bool, Array[Param], Array[Stmt])
   PropSpread(Expr)
 }
 
