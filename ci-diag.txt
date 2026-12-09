@@ -1,4 +1,4 @@
-run_id=48287375772 sha=5c35667f7e9382c87c982456bca33dc4b4c5e1d33fc6812aa80616ceb3b3c0a1
+run_id=48288363948 sha=d4818ccc2fd086a468a5151b359d6ff8199420c5a5138474b9c08f1ac2a958ab
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -86,18 +86,11 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
 ────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:158:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:151:4 ]
      │
- 158 │ fn initialize_referenced_binding(
+ 151 │ fn initialize_referenced_binding(
      │    ──────────────┬──────────────  
      │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
-─────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
-     │
- 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
-     │    ────────┬───────  
-     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
 ─────╯
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
@@ -113,13 +106,20 @@ Warning: [0001]
      │    ──────────────────┬──────────────────  
      │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
 ─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:232:4 ]
+     │
+ 232 │ fn binding_is_const(rt : RT, env : Int32, name : String) -> Bool {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'binding_is_const'
+─────╯
 Finished. moon: ran 2 tasks, now up to date (10 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1711, passed: 1711, failed: 0.
+Total tests: 1721, passed: 1721, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -129,11 +129,11 @@ Total tests: 1711, passed: 1711, failed: 0.
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
 - Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1711 tests, 1711 passed, 0 failed
+- `moon test` totals: 1721 tests, 1721 passed, 0 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1711** (required >= emitted 1436): **OK**
+- `moon test` executed: **1721** (required >= emitted 1436): **OK**
 
 ## Per-directory results
 
