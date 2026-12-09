@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SUITE = os.path.join(HERE, "suite.json")
 DEFAULT_MANIFEST = os.path.join(HERE, "manifest.json")
 DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "t262_generated_wbtest.mbt")
+DEFAULT_SKIP_BASELINE = os.path.join(HERE, "skip_baseline.json")
 
 # Only these flags affect execution. `generated` is an editorial marker used by
 # some official files; it is not an execution flag, so we treat it as no flag.
@@ -49,6 +50,21 @@ SKIP_MISSING_INCLUDE = "declared includes file is not part of this snapshot"
 SKIP_CONTROL_CHARS = "source contains control characters not representable in a MoonBit string literal"
 SKIP_HOST_API = "source references $262 host API"
 SKIP_TOO_LARGE = "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)"
+
+# Every skip reason maps to a named capability gap. "Skipped" is never a
+# verdict: it records *which* implementation capability is absent. The CI gate
+# freezes this inventory so a failing case cannot be silently reclassified as
+# a skip to shrink the denominator of the pass rate.
+SKIP_CAPABILITY = {
+    SKIP_MODULE: "module-goal",
+    SKIP_ASYNC: "async-jobs",
+    SKIP_RAW: "raw-goal",
+    SKIP_RESOLUTION: "module-linking",
+    SKIP_HOST_API: "host-api",
+    SKIP_MISSING_INCLUDE: "missing-include",
+    SKIP_CONTROL_CHARS: "control-chars",
+    SKIP_TOO_LARGE: "unicode-property-tables+private-class-fields",
+}
 
 # The identifiers/*-unicode-*.js tables are 16k–125k chars each (4.2 MB in
 # total). They need both exact Unicode property tables and private class
@@ -293,6 +309,8 @@ def emit(suite, cases, chosen, out_path, limit):
         "runnable": sum(1 for c in cases if not c["skip"]),
         "skipped": sum(1 for c in cases if c["skip"]),
         "skip_reasons": dict(collections.Counter(c["skip"] for c in cases if c["skip"])),
+        "skip_capabilities": dict(collections.Counter(
+            SKIP_CAPABILITY.get(c["skip"], "unclassified") for c in cases if c["skip"])),
         "limit": limit,
         "emitted": len(chosen),
         "cases": [
@@ -305,6 +323,83 @@ def emit(suite, cases, chosen, out_path, limit):
     return manifest
 
 
+def skip_signature(cases):
+    """Path-level, order-independent inventory of every explicit skip."""
+    return sorted(
+        (c["path"], c["mode"], c["skip"],
+         SKIP_CAPABILITY.get(c["skip"], "unclassified"), c["expected"])
+        for c in cases if c["skip"]
+    )
+
+
+def skip_digest(signature):
+    return hashlib.sha256(
+        json.dumps(signature, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def write_skip_baseline(cases, manifest, digest):
+    sig = skip_signature(cases)
+    records = [
+        {"path": x[0], "mode": x[1], "reason": x[2],
+         "capability": x[3], "expected": x[4]}
+        for x in sig
+    ]
+    baseline = {
+        "suite_digest": digest,
+        "skip_digest": skip_digest(sig),
+        "total_expanded": manifest["total_expanded"],
+        "runnable": manifest["runnable"],
+        "emitted": manifest["emitted"],
+        "skipped": len(records),
+        "capabilities": dict(collections.Counter(x[3] for x in sig)),
+        "cases": records,
+    }
+    with open(DEFAULT_SKIP_BASELINE, "w", encoding="utf-8") as f:
+        json.dump(baseline, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    return baseline
+
+
+def verify_skip_baseline(cases, manifest, digest):
+    """Hard gate: the skip inventory is a controlled asset, not a free-form
+    escape hatch. Any drift requires an explicit --update-skip-baseline."""
+    lines = []
+    if not os.path.exists(DEFAULT_SKIP_BASELINE):
+        lines.append("  MISSING skip_baseline.json — run --update-skip-baseline")
+        return False, lines
+    with open(DEFAULT_SKIP_BASELINE, encoding="utf-8") as f:
+        base = json.load(f)
+    sig = skip_signature(cases)
+    d = skip_digest(sig)
+    lines.append("  skip digest: %s (baseline %s)" % (d, base.get("skip_digest", "?")))
+    if base.get("suite_digest") != digest:
+        lines.append("  MISMATCH suite digest — the official snapshot changed")
+        return False, lines
+    if d != base.get("skip_digest"):
+        old = {(x["path"], x["mode"], x["reason"]) for x in base.get("cases", [])}
+        new = {(x[0], x[1], x[2]) for x in sig}
+        for x in sorted(new - old):
+            lines.append("  + NEW SKIP %s [%s] %s" % x)
+        for x in sorted(old - new):
+            lines.append("  - REMOVED SKIP %s [%s] %s" % x)
+        lines.append("  SKIP INVENTORY DRIFT — reclassifying a failure as a skip")
+        lines.append("  changes the pass-rate denominator; update the baseline")
+        lines.append("  deliberately with --update-skip-baseline and say why.")
+        return False, lines
+    if manifest["runnable"] < base.get("runnable", 0):
+        lines.append("  REGRESSION runnable %d < baseline %d" %
+                     (manifest["runnable"], base["runnable"]))
+        return False, lines
+    if manifest["emitted"] < base.get("emitted", 0):
+        lines.append("  REGRESSION emitted %d < baseline %d" %
+                     (manifest["emitted"], base["emitted"]))
+        return False, lines
+    lines.append("  OK: %d skips frozen, %d runnable, %d emitted" %
+                 (len(sig), manifest["runnable"], manifest["emitted"]))
+    return True, lines
+
+
 def summary(manifest):
     print("test262 commit      :", manifest["commit"])
     print("expanded executions:", manifest["total_expanded"])
@@ -313,6 +408,9 @@ def summary(manifest):
     print("skipped             :", manifest["skipped"])
     for reason, n in sorted(manifest["skip_reasons"].items(), key=lambda x: -x[1]):
         print("  %4d  %s" % (n, reason))
+    print("skipped by capability:")
+    for cap, n in sorted(manifest.get("skip_capabilities", {}).items(), key=lambda x: -x[1]):
+        print("  %4d  %s" % (n, cap))
     by_dir = collections.Counter(c["path"].rsplit("/", 1)[0] for c in manifest["cases"] if not c["skip"])
     print("runnable by directory:")
     for d, n in sorted(by_dir.items()):
@@ -348,10 +446,13 @@ def report_from_log(log_path, manifest, write_report):
     # engine's own regression suite and is a hard gate failure. Match the
     # explicit `("name") failed` form so diff/summary lines are not counted.
     core_failures = []
+    diff_divergences = []
     for line in log.splitlines():
         hit = re.search(r'\("([^"]+)"\) failed', line)
         if hit and not hit.group(1).startswith("t262:"):
             core_failures.append(line.strip())
+            if hit.group(1).startswith("diff:"):
+                diff_divergences.append(line.strip())
 
     by_dir = collections.defaultdict(lambda: [0, 0])
     emitted_ids = set()
@@ -395,6 +496,7 @@ def report_from_log(log_path, manifest, write_report):
             t262_pass, len(failed), (100.0 * t262_pass / emitted) if emitted else 0.0),
         "- `moon test` totals: %d tests, %d passed, %d failed" % (total, passed_all, failed_all),
         "- Engine regression tests (non-t262) failed: **%d**" % len(core_failures),
+        "- Metamorphic differential divergences: **%d**" % len(diff_divergences),
         "",
         "## Per-directory results",
         "",
@@ -407,6 +509,29 @@ def report_from_log(log_path, manifest, write_report):
     lines += ["", "## Skip reasons", ""]
     for reason, n in sorted(manifest["skip_reasons"].items(), key=lambda x: -x[1]):
         lines.append("- %d — %s" % (n, reason))
+    lines += ["", "## Missing capabilities", ""]
+    for cap, n in sorted(manifest.get("skip_capabilities", {}).items(), key=lambda x: -x[1]):
+        lines.append("- `%s` — %d case(s)" % (cap, n))
+    lines += [
+        "",
+        "Skips are frozen by `skip_baseline.json`; adding a skip requires an",
+        "explicit baseline update and fails the CI verify step.",
+        "A skipped case is neither a pass nor a failure.",
+        "",
+    ]
+    lines += ["", "## Metamorphic differential divergences", ""]
+    if diff_divergences:
+        for d in sorted(diff_divergences):
+            lines.append("- `" + d + "`")
+        lines += [
+            "",
+            "A divergence means two semantics-preserving source variants",
+            "disagreed. See `tools/diff/metamorphic.py --list` for the corpus",
+            "and `--minimize observations.json` to freeze a regression case.",
+            "",
+        ]
+    else:
+        lines += ["None — all generated equivalence classes agree.", ""]
     lines += ["", "## Failed cases", ""]
     if failed:
         lines.append("| Case | Expected | Actual |")
@@ -462,6 +587,7 @@ def main():
     ap.add_argument("--report-from-log", default=None)
     ap.add_argument("--write-report", default=None)
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--update-skip-baseline", action="store_true")
     ap.add_argument("--generated", default=DEFAULT_GENERATED)
     args = ap.parse_args()
 
@@ -481,19 +607,32 @@ def main():
             "runnable": sum(1 for c in cases if not c["skip"]),
             "skipped": sum(1 for c in cases if c["skip"]),
             "skip_reasons": dict(collections.Counter(c["skip"] for c in cases if c["skip"])),
+        "skip_capabilities": dict(collections.Counter(
+            SKIP_CAPABILITY.get(c["skip"], "unclassified") for c in cases if c["skip"])),
             "limit": args.limit, "emitted": len(chosen),
             "cases": [{k: c[k] for k in ("id", "path", "mode", "expected", "skip", "features")} for c in cases],
         }
 
+    digest = hashlib.sha256(
+        json.dumps(suite["files"], ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()[:16]
+    if args.update_skip_baseline:
+        b = write_skip_baseline(cases, manifest, digest)
+        print("skip baseline written:", DEFAULT_SKIP_BASELINE)
+        print("  skip digest:", b["skip_digest"], "skips:", b["skipped"],
+              "runnable:", b["runnable"], "emitted:", b["emitted"])
+        return 0
+
     verify_ok = True
     if args.verify:
-        digest = hashlib.sha256(
-            json.dumps(suite["files"], ensure_ascii=False, sort_keys=True).encode("utf-8")
-        ).hexdigest()[:16]
         ok = (digest == manifest.get("suite_digest")) and os.path.exists(args.generated)
         print("suite digest:", digest, "manifest:", manifest.get("suite_digest"),
               "generated:", os.path.exists(args.generated))
-        verify_ok = ok
+        print("skip inventory gate:")
+        gate_ok, gate_lines = verify_skip_baseline(cases, manifest, digest)
+        for line in gate_lines:
+            print(line)
+        verify_ok = ok and gate_ok
 
     if args.summary:
         summary(manifest)

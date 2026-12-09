@@ -133,6 +133,46 @@ Full `test262` compliance additionally requires `test/built-ins`, `$262` host
 hooks, a real RegExp engine, `Proxy`, typed arrays, `Date`/`Intl` and
 arbitrary-precision `BigInt` — none of which are in scope for 11–17 alone.
 
+## Metamorphic differential self-test (P0)
+
+The official suite asserts *correctness*; `tools/diff/metamorphic.py` asserts
+*self-consistency*. For each of 10 language-layer seed programs it applies
+semantics-preserving source transformations (parenthesising, numeric/string
+spelling, whitespace, comments with and without a LineTerminator, ASI at EOF,
+strict-mode prefix, and their conjunction) and requires every variant to
+produce the identical observation. The oracle is the disagreement itself, so
+it catches the class of bug a single execution path can be consistently wrong
+about — the reason Lumen differentials its three execution tiers.
+
+`diff_observe` uses **only** `eval` / `eval_t262`. No lexer, parser, runtime or
+builtin internals are imported, which makes the harness a live proof of the
+embedding boundary. The corpus deliberately excludes all built-in objects and
+host globals, so it stays orthogonal to the in-progress clauses 18–27 work and
+acts as a regression guard when that branch lands. This complements test262; it
+does not replace it, since two equally wrong variants still agree.
+
+```sh
+python3 tools/diff/metamorphic.py --selftest          # source-level checks
+python3 tools/diff/metamorphic.py --list              # inspect every variant
+python3 tools/diff/metamorphic.py --emit src/core/diff_generated_wbtest.mbt
+python3 tools/diff/metamorphic.py --minimize observations.json
+```
+
+Divergences are reported separately in `tools/t262/REPORT.md` and **do** fail
+the CI hard gate. `regressions.json` freezes minimized historical divergences
+as absolute observations, replayed on every run.
+
+## Skip inventory gate (P0)
+
+`tools/t262/skip_baseline.json` freezes the path-level inventory of all 90
+explicit skips, grouped by the missing capability (`module-goal`, `raw-goal`,
+`missing-include`, `unicode-property-tables+private-class-fields`, …). The
+existing CI step `Verify official test262 snapshot` now also verifies this
+inventory: adding or removing a skip, or shrinking the runnable/emitted count,
+fails the build until `--update-skip-baseline` is run deliberately. Otherwise
+a failing case could be reclassified as a skip, shrinking the pass-rate
+denominator while the report still reads 100%.
+
 ## Build & test
 
 ```sh

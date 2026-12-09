@@ -1,0 +1,646 @@
+{
+ "suite_digest": "85727b4fbd970879",
+ "skip_digest": "ed1a90e0862115ea",
+ "total_expanded": 1526,
+ "runnable": 1436,
+ "emitted": 1436,
+ "skipped": 90,
+ "capabilities": {
+  "missing-include": 2,
+  "raw-goal": 5,
+  "unicode-property-tables+private-class-fields": 82,
+  "module-goal": 1
+ },
+ "cases": [
+  {
+   "path": "test/language/comments/S7.4_A6.js",
+   "mode": "default",
+   "reason": "declared includes file is not part of this snapshot",
+   "capability": "missing-include",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/comments/S7.4_A6.js",
+   "mode": "strict",
+   "reason": "declared includes file is not part of this snapshot",
+   "capability": "missing-include",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/directive-prologue/10.1.1-2gs.js",
+   "mode": "raw",
+   "reason": "raw flag: test controls its own strict mode",
+   "capability": "raw-goal",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "path": "test/language/directive-prologue/10.1.1-5gs.js",
+   "mode": "raw",
+   "reason": "raw flag: test controls its own strict mode",
+   "capability": "raw-goal",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "path": "test/language/directive-prologue/10.1.1-8gs.js",
+   "mode": "raw",
+   "reason": "raw flag: test controls its own strict mode",
+   "capability": "raw-goal",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "path": "test/language/directive-prologue/14.1-4gs.js",
+   "mode": "raw",
+   "reason": "raw flag: test controls its own strict mode",
+   "capability": "raw-goal",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "path": "test/language/directive-prologue/14.1-5gs.js",
+   "mode": "raw",
+   "reason": "raw flag: test controls its own strict mode",
+   "capability": "raw-goal",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-10.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-13.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-14.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-14.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.1.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.1.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.1.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-15.1.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-16.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-17.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-5.2.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-6.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-6.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-6.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-6.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-7.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-8.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-class-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-class-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-class.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-class.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-escaped.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0-escaped.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0.js",
+   "mode": "default",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/identifiers/start-unicode-9.0.0.js",
+   "mode": "strict",
+   "reason": "requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)",
+   "capability": "unicode-property-tables+private-class-fields",
+   "expected": "OK"
+  },
+  {
+   "path": "test/language/reserved-words/await-module.js",
+   "mode": "module",
+   "reason": "module goal (16.2) not implemented",
+   "capability": "module-goal",
+   "expected": "THROW:SyntaxError:parse"
+  }
+ ]
+}
