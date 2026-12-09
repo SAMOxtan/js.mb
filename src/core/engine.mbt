@@ -68,28 +68,33 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
       let rt = new_rt()
       init_runtime(rt)
       rt.strict[0] = source_is_strict_mode(src)
-      // P2-S1: `exec_program` now returns a 6.2.4 Completion Record.
-      // `result_of_comp` projects it into the legacy Result shape for these
-      // match arms; it is removed once the facade consumes `Comp` directly.
-      // No behavioural change at this step.
-      match result_of_comp(exec_program(rt, src)) {
-        Ok(v) => {
-          if checkpoint { run_pending_jobs(rt) }
-          outcome_normal(rt, v)
+      // The facade consumes the 6.2.4 Completion Record directly; no
+      // Result-shaped projection is involved any more.
+      let c = exec_program(rt, src)
+      match c.kind {
+        CThrow => {
+          let v = comp_value(c)
+          outcome_throw(rt, err_name(rt, v), "runtime",
+                        "Uncaught " + to_string(v, rt))
         }
-        Err(FReturn(v)) => {
-          if checkpoint { run_pending_jobs(rt) }
-          outcome_normal(rt, v)
-        }
-        Err(FThrow(v)) => outcome_throw(rt, err_name(rt, v), "runtime",
-                                        "Uncaught " + to_string(v, rt))
-        Err(FBreak(_)) => outcome_throw(rt, "SyntaxError", "runtime",
-                                        "SyntaxError: Illegal break statement")
-        Err(FContinue(_)) => outcome_throw(rt, "SyntaxError", "runtime",
-                                           "SyntaxError: Illegal continue statement")
-        Err(FError(msg)) => {
-          let o = outcome_throw(rt, "InternalError", "runtime", "InternalError: " + msg)
+        CBreak => outcome_throw(rt, "SyntaxError", "runtime",
+                                "SyntaxError: Illegal break statement")
+        CContinue => outcome_throw(rt, "SyntaxError", "runtime",
+                                   "SyntaxError: Illegal continue statement")
+        CInternal => {
+          let msg = match comp_value(c) {
+            VStr(s) => s
+            _ => "internal error"
+          }
+          let o = outcome_throw(rt, "InternalError", "runtime",
+                                "InternalError: " + msg)
           { ..o, kind: "internal" }
+        }
+        _ => {
+          // CNormal and CReturn both surface [[Value]] as the Script's value.
+          let v = comp_value(c)
+          if checkpoint { run_pending_jobs(rt) }
+          outcome_normal(rt, v)
         }
       }
     }

@@ -5,12 +5,12 @@
 /// UpdateEmpty fills it exactly once. This is the semantic carrier for all
 /// runtime semantics in clauses 13-17 and, later, module evaluation (16.2).
 ///
-/// P2-S1 migration note: `exec_program` already returns `Comp`. The two
-/// bridge helpers are now one-directional boundaries -- `comp_of_result`
-/// upgrades a statement-level Result at the program boundary, and
-/// `result_of_comp` projects down to the legacy Result for the facade's
-/// existing match arms. Both disappear once `eval_expr` / `eval_stmt`
-/// return `Comp` directly.
+/// P2-S1 migration note: `exec_program` and the whole statement layer now
+/// work in Completion Records. `comp_of_result` / `comp_of_flow` upgrade
+/// expression-level and control-flow Results at delegation boundaries;
+/// `result_of_comp` / `unit_of_comp` project down for the few legacy callers
+/// that only need a value or a control-flow signal. The expression layer
+/// (`eval_expr`) is the last remaining `Result[Value, Flow]` island.
 
 pub(all) enum CompKind {
   CNormal
@@ -76,6 +76,37 @@ fn is_abrupt(c : Comp) -> Bool {
   match c.kind {
     CNormal => false
     _ => true
+  }
+}
+
+/// Upgrade a bare Flow (from the pre-P2 control-flow layer) to a
+/// Completion Record. Used only at delegation boundaries.
+fn comp_of_flow(f : Flow) -> Comp {
+  match f {
+    FThrow(v) => throw_c(v)
+    FReturn(v) => return_c(v)
+    FBreak(t) => break_c(t)
+    FContinue(t) => continue_c(t)
+    FError(m) => internal_c(m)
+  }
+}
+
+/// Downgrade a Completion Record to the legacy control-flow Result used by
+/// callers that do not observe a statement's completion value.
+fn unit_of_comp(c : Comp) -> Result[Unit, Flow] {
+  match c.kind {
+    CNormal => Ok(())
+    CThrow => Err(FThrow(comp_value(c)))
+    CReturn => Err(FReturn(comp_value(c)))
+    CBreak => Err(FBreak(c.target))
+    CContinue => Err(FContinue(c.target))
+    CInternal => {
+      let msg = match comp_value(c) {
+        VStr(s) => s
+        _ => "internal error"
+      }
+      Err(FError(msg))
+    }
   }
 }
 

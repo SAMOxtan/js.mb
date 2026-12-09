@@ -1004,39 +1004,11 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       let v = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Err(FThrow(v))
     }
-    STry(body, catch_clause, fin) => {
-      let mut flow : Option[Flow] = None
-      match exec_block(rt, env, this_v, body) {
-        Ok(_) => ()
-        Err(FThrow(v)) => {
-          match catch_clause {
-            Some((pat, cbody)) => {
-              let cenv = new_env(rt, env)
-              let _ = match bind_pattern(rt, cenv, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-              match exec_block(rt, cenv, this_v, cbody) {
-                Ok(_) => ()
-                Err(e) => flow = Some(e)
-              }
-            }
-            None => flow = Some(FThrow(v))
-          }
-        }
-        Err(e) => flow = Some(e)
-      }
-      match fin {
-        Some(fbody) => {
-          match exec_block(rt, env, this_v, fbody) {
-            Ok(_) => ()
-            Err(e) => flow = Some(e)
-          }
-        }
-        None => ()
-      }
-      match flow {
-        Some(e) => Err(e)
-        None => Ok(())
-      }
-    }
+    // 13.15.2: the Completion-aware implementation in stmt_comp.mbt is the
+    // single source of truth for try/catch/finally; this arm only projects it
+    // back to the control-flow Result shape for non-observing callers.
+    STry(body, catch_clause, fin) =>
+      unit_of_comp(eval_try_comp(rt, env, this_v, body, catch_clause, fin))
     SSwitch(disc, cases) => {
       let dv = match eval_expr(rt, env, this_v, disc) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let mut start = -1
@@ -1104,91 +1076,36 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
   }
 }
 
-fn exec_block_with_value(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Result[Value, Flow] {
-  let child = new_env(rt, env)
-  let mut h = 0
-  while h < stmts.length() {
-    match stmts[h] {
-      SFunc(n, params, body, is_async) => {
-        let f = make_func(rt, n, params, body, child, false, is_async, VUndefined, "")
-        rt.envs[child].vars[n] = f
-      }
-      _ => ()
-    }
-    h = h + 1
-  }
-  let mut last = VUndefined
-  let mut i = 0
-  while i < stmts.length() {
-    match stmts[i] {
-      SExpr(e) => {
-        last = match eval_expr(rt, child, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      }
-      _ => {
-        let _ = match exec_stmt(rt, child, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      }
-    }
-    i = i + 1
-  }
-  Ok(last)
-}
-
-fn exec_eval_stmts(rt : RT, env : Int, this_v : Value, stmts : Array[Stmt]) -> Result[Value, Flow] {
-  let mut h = 0
-  while h < stmts.length() {
-    match stmts[h] {
-      SFunc(n, params, body, is_async) => {
-        let f = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
-        rt.envs[env].vars[n] = f
-      }
-      _ => ()
-    }
-    h = h + 1
-  }
-  let mut last = VUndefined
-  let mut i = 0
-  while i < stmts.length() {
-    match stmts[i] {
-      SExpr(e) => {
-        last = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      }
-      _ => {
-        let _ = match exec_stmt(rt, env, this_v, stmts[i]) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      }
-    }
-    i = i + 1
-  }
-  Ok(last)
-}
-
 fn exec_program_in(rt : RT, src : String, env : Int) -> Result[Value, Flow] {
   match parse_program(src) {
     Ok(stmts) => {
       let gv = VObj(rt.global[0])
-      match exec_eval_stmts(rt, env, gv, stmts) {
-        Ok(v) => Ok(v)
-        Err(FReturn(v)) => Ok(v)
-        Err(e) => Err(e)
+      let c = eval_stmt_list_comp(rt, env, gv, stmts)
+      // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
+      // value instead of propagating as an abrupt completion (18.2.1.1).
+      match c.kind {
+        CReturn => Ok(comp_value(c))
+        _ => result_of_comp(c)
       }
     }
     Err(msg) => Err(FThrow(error_obj(rt, "SyntaxError", msg)))
   }
 }
 
-/// 16.1 Script evaluation returns a Completion Record (6.2.4). The
-/// statement layer still returns `Result[Value, Flow]`; the conversion is
-/// deliberately concentrated at this program boundary so each subsequent
-/// P2 step can migrate one function at a time without touching the facade.
+/// 16.1 Script evaluation returns a Completion Record (6.2.4). The whole
+/// statement layer now evaluates in Completion Records, so no downgrade is
+/// needed at this boundary.
 fn exec_program(rt : RT, src : String) -> Comp {
   match parse_program(src) {
     Ok(stmts) => {
       let gv = VObj(rt.global[0])
-      match exec_block_with_value(rt, 0, gv, stmts) {
-        Ok(v) => normal_c(v)
-        // A top-level ReturnCompletion surfaces the Script's value through
-        // the embedding boundary (unchanged pre-P2 behaviour).
-        Err(FReturn(v)) => normal_c(v)
-        Err(e) => comp_of_result(Err(e))
+      let c = eval_block_comp(rt, 0, gv, stmts)
+      // Legacy behaviour retained: a top-level ReturnCompletion surfaces the
+      // Script's value through the embedding boundary. ScriptEvaluation's
+      // proper GlobalDeclarationInstantiation is P2-S4.
+      match c.kind {
+        CReturn => normal_c(comp_value(c))
+        _ => c
       }
     }
     Err(msg) => throw_c(error_obj(rt, "SyntaxError", msg))
