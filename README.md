@@ -224,6 +224,30 @@ fails the build until `--update-skip-baseline` is run deliberately. Otherwise
 a failing case could be reclassified as a skip, shrinking the pass-rate
 denominator while the report still reads 100%.
 
+## Harness integrity gate (P0)
+
+Two more failure modes are now hard failures of `run.py --verify` (already a
+CI step) and of the conformance report:
+
+- **Generated-file integrity** — `t262_generated_wbtest.mbt` must contain
+  exactly `emitted` `test "t262:` declarations, and
+  `diff_generated_wbtest.mbt` exactly the number of corpus groups plus frozen
+  regressions. `groups.json` must carry a matching oracle stamp with zero
+  divergences. Deleting or truncating a generated file can no longer leave a
+  green "100%" behind.
+- **Runtime denominator** — `moon test`'s `Total tests: N` must be at least
+  `emitted`. A branch with only 222 self-tests while the manifest declares
+  1436 official cases now fails the hard gate with
+  `CONFORMANCE DENOMINATOR MISMATCH`, instead of reporting 1436/1436 from a
+  log that contains no official cases at all.
+
+This matters for integration: a long-lived feature branch forked before the
+test262 harness existed will legitimately report "222/222 passed" on its own
+CI, because it never had the generated cases. Merging such a branch must keep
+`main`'s `ci.yml` steps (`Verify official test262 snapshot` + `Test262
+conformance report and gate`) — the feature branch's CI is a reduced workflow
+with no conformance gate. Otherwise all four gates silently disappear.
+
 ## Build & test
 
 ```sh

@@ -37,6 +37,8 @@ DEFAULT_MANIFEST = os.path.join(HERE, "manifest.json")
 DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "t262_generated_wbtest.mbt")
 DEFAULT_SKIP_BASELINE = os.path.join(HERE, "skip_baseline.json")
 DIFF_GROUPS = os.path.join(HERE, "..", "diff", "groups.json")
+DIFF_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "diff_generated_wbtest.mbt")
+DIFF_REGRESSIONS = os.path.join(HERE, "..", "diff", "regressions.json")
 
 # Only these flags affect execution. `generated` is an editorial marker used by
 # some official files; it is not an execution flag, so we treat it as no flag.
@@ -362,6 +364,64 @@ def write_skip_baseline(cases, manifest, digest):
     return baseline
 
 
+def verify_harness_integrity(manifest, digest):
+    """Static integrity of the *generated* test files and the metamorphic
+    corpus. Without this, a branch that simply deletes
+    `t262_generated_wbtest.mbt` still produces a green report: `emitted` is a
+    number in manifest.json, and `failed_ids` would be empty. This gate makes
+    the conformance denominator a real, on-disk asset."""
+    lines = []
+    ok = True
+    expected = manifest.get("emitted", 0)
+    if not os.path.exists(DEFAULT_GENERATED):
+        lines.append("  MISSING t262_generated_wbtest.mbt (emitted=%d)" % expected)
+        return False, lines
+    with open(DEFAULT_GENERATED, encoding="utf-8") as f:
+        generated = f.read()
+    n_t262 = generated.count('test "t262:')
+    if n_t262 != expected:
+        lines.append("  MISMATCH generated t262 tests: %d, manifest emitted: %d" %
+                     (n_t262, expected))
+        ok = False
+    else:
+        lines.append("  t262 generated tests: %d = emitted %d" % (n_t262, expected))
+
+    if not os.path.exists(DIFF_GROUPS):
+        lines.append("  MISSING tools/diff/groups.json — metamorphic corpus absent")
+        return False, lines
+    with open(DIFF_GROUPS, encoding="utf-8") as f:
+        groups = json.load(f)
+    corpus = groups.get("corpus_digest")
+    stamp = groups.get("oracle_verified")
+    div = groups.get("oracle_divergences", 1)
+    if not corpus or stamp != corpus or div != 0:
+        lines.append("  MISMATCH metamorphic oracle stamp (corpus=%s stamp=%s div=%s)" %
+                     (corpus, stamp, div))
+        ok = False
+    else:
+        lines.append("  metamorphic corpus: %s oracle-verified, 0 divergences" % corpus)
+    n_groups = len(groups.get("groups", []))
+    n_frozen = 0
+    if os.path.exists(DIFF_REGRESSIONS):
+        with open(DIFF_REGRESSIONS, encoding="utf-8") as f:
+            reg = json.load(f)
+        n_frozen = sum(len(g.get("variants", [])) for g in reg.get("groups", []))
+    if not os.path.exists(DIFF_GENERATED):
+        lines.append("  MISSING diff_generated_wbtest.mbt")
+        return False, lines
+    with open(DIFF_GENERATED, encoding="utf-8") as f:
+        dg = f.read()
+    n_diff = dg.count('test "diff:')
+    if n_diff != n_groups + n_frozen:
+        lines.append("  MISMATCH generated diff tests: %d, expected %d" %
+                     (n_diff, n_groups + n_frozen))
+        ok = False
+    else:
+        lines.append("  diff generated tests: %d (groups %d + frozen %d)" %
+                     (n_diff, n_groups, n_frozen))
+    return ok, lines
+
+
 def verify_skip_baseline(cases, manifest, digest):
     """Hard gate: the skip inventory is a controlled asset, not a free-form
     escape hatch. Any drift requires an explicit --update-skip-baseline."""
@@ -457,6 +517,13 @@ def report_from_log(log_path, manifest, write_report):
                        diff_stamp.get("oracle_divergences", 0)))
     else:
         diff_line += "NOT oracle-verified"
+    # A deleted or truncated generated test file must not produce a green
+    # report: `emitted` is a static number, so cross-check it against the
+    # actual `moon test` total. 222 executed tests with emitted=1436 means
+    # the conformance suite was silently dropped.
+    denominator_ok = total >= emitted
+    denominator_line = "- `moon test` executed: **%d** (required >= emitted %d): **%s**" % (
+        total, emitted, "OK" if denominator_ok else "MISMATCH")
     failed = [i for i in failed_ids]
     t262_pass = emitted - len(failed)
     # Any *failed test* whose name does not start with t262: belongs to the
@@ -515,6 +582,7 @@ def report_from_log(log_path, manifest, write_report):
         "- Engine regression tests (non-t262) failed: **%d**" % len(core_failures),
         "- Metamorphic differential divergences: **%d**" % len(diff_divergences),
         diff_line,
+        denominator_line,
         "",
         "## Per-directory results",
         "",
@@ -588,8 +656,13 @@ def report_from_log(log_path, manifest, write_report):
     if write_report:
         with open(write_report, "w", encoding="utf-8") as f:
             f.write(text)
+    if not denominator_ok:
+        core_failures.append(
+            "CONFORMANCE DENOMINATOR MISMATCH: moon test ran %d tests but "
+            "manifest declares %d emitted official cases" % (total, emitted))
     if core_failures:
-        print("HARD GATE FAILED: engine regression tests failed:", file=sys.stderr)
+        print("HARD GATE FAILED: engine regression tests / harness integrity failed:",
+              file=sys.stderr)
         for line in core_failures[:20]:
             print("  " + line, file=sys.stderr)
         return 1
@@ -650,7 +723,11 @@ def main():
         gate_ok, gate_lines = verify_skip_baseline(cases, manifest, digest)
         for line in gate_lines:
             print(line)
-        verify_ok = ok and gate_ok
+        print("harness integrity gate:")
+        int_ok, int_lines = verify_harness_integrity(manifest, digest)
+        for line in int_lines:
+            print(line)
+        verify_ok = ok and gate_ok and int_ok
 
     if args.summary:
         summary(manifest)
