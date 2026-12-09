@@ -13,10 +13,15 @@
 // does not count it as an official case. A divergence IS an engine regression
 // and therefore fails the CI hard gate.
 
+// Errors are normalised to a bare marker. The exact error message text is an
+// implementation detail (two equally invalid programs may fail on different
+// tokens), not a spec-observable result. Constructor name and phase are still
+// observed through eval_t262, so a variant that changes error *kind* or turns
+// a parse error into a runtime throw is still caught.
 fn diff_completion(src : String) -> String {
   match eval(src) {
     Ok(s) => "OK:" + s
-    Err(e) => "ERR:" + e
+    Err(_) => "ERR"
   }
 }
 
