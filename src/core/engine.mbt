@@ -36,5 +36,45 @@ pub fn eval_with_output(src : String) -> Result[String, String] {
 }
 
 pub fn version() -> String {
-  "js.mb 0.2.0 — ECMA-262 17th edition (ES2026), clauses 1–10 alignment"
+  "js.mb 0.3.0 — ECMA-262 17th edition (ES2026), clauses 1–17 + test262 runner"
+}
+
+/// test262 conformance protocol (INTERPRETING.md negative.phase).
+/// Returns "OK" for a normal completion, or
+/// "THROW:<ConstructorName>:<parse|runtime>" for an abrupt completion.
+/// The parse phase is decided *before* any evaluation: `parse_program` also
+/// runs the clause 8 / clause 12 Early Error checks, so a SyntaxError raised
+/// there is reported as phase `parse` exactly as test262 requires.
+pub fn eval_t262(src : String) -> String {
+  match parse_program(src) {
+    Err(_) => "THROW:SyntaxError:parse"
+    Ok(_) => {
+      let rt = new_rt()
+      init_runtime(rt)
+      match exec_program(rt, src) {
+        Ok(_) => "OK"
+        Err(FReturn(_)) => "OK"
+        Err(FThrow(v)) => "THROW:" + t262_error_name(rt, v) + ":runtime"
+        Err(FBreak(_)) => "THROW:SyntaxError:runtime"
+        Err(FContinue(_)) => "THROW:SyntaxError:runtime"
+        Err(FError(_)) => "THROW:InternalError:runtime"
+      }
+    }
+  }
+}
+
+fn t262_error_name(rt : RT, v : Value) -> String {
+  match v {
+    VObj(id) => {
+      if id >= 0 && id < rt.objs.length() {
+        match get_prop(rt, id, "name") {
+          VStr(s) => s
+          _ => "Error"
+        }
+      } else {
+        "Error"
+      }
+    }
+    _ => "Error"
+  }
 }

@@ -92,6 +92,41 @@ Jobs/Agents and agent clusters (9.5–9.8), module environment records
 expressions, statements, functions/classes, modules, built-ins) are still the
 simplified core language described under "Coverage".
 
+## test262 conformance (clauses 11–17)
+
+The repository now runs the **official** tc39/test262 suite rather than
+hand-written examples. See `tools/t262/SOURCE.md` for provenance: 835 verbatim
+official files at commit `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
+(2026-12-08), covering `harness/`, `asi`, `directive-prologue`, `white-space`,
+`line-terminators`, `comments`, `reserved-words`, `future-reserved-words`,
+`identifiers`, `literals/{string,numeric}` and `punctuators`.
+
+`tools/t262/run.py` implements the `INTERPRETING.md` contract for this subset:
+frontmatter parsing, strict/noStrict double runs, `sta.js` + `assert.js` realm
+injection, `negative.phase` mapping and feature/goal skips. The engine exposes
+`eval_t262(src)` returning `OK` or `THROW:<Constructor>:<parse|runtime>`, with
+parse-phase errors decided **before** evaluation. Cases are compiled into
+`src/core/t262_generated_wbtest.mbt` and executed one-per-fresh-realm by
+`moon test`; the CI step `Test262 conformance report and gate` writes
+`tools/t262/REPORT.md` with the per-directory pass rate and fails the build if
+any non-test262 engine regression test breaks.
+
+**This is a measurable conformance baseline, not a claim of conformance.**
+The report states the real pass rate over the emitted cases; failures are
+unimplemented normative requirements. The remaining 11–17 gaps, in the order
+they must be fixed, are:
+
+| Phase | Scope | Blocking work |
+| --- | --- | --- |
+| P1 | 11.2 / 12.10 / 12.7 / 12.9 | ASI three rules with `nl_before`, directive prologue + strict mode, Unicode identifier ranges, literal MV/SV/TV/TRV early errors |
+| P2 | 13 / 14 / 16.1 | Reference Record + GetValue/PutValue, Completion Record with `UpdateEmpty`, TDZ slots, `var` hoisting, `GlobalDeclarationInstantiation`, iteration protocol |
+| P3 | 15 / 9.5 | property descriptors, private names/super, generator trampoline, microtask jobs |
+| P4 | 16.2 / 17 | module parse/link/evaluate three phases, Annex B switches |
+
+Full `test262` compliance additionally requires `test/built-ins`, `$262` host
+hooks, a real RegExp engine, `Proxy`, typed arrays, `Date`/`Intl` and
+arbitrary-precision `BigInt` — none of which are in scope for 11–17 alone.
+
 ## Build & test
 
 ```sh
