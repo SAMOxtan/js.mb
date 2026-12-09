@@ -35,6 +35,25 @@ Layering rules:
   `Result[String, String]`. Embedding the engine requires no MoonBit type
   from this module.
 
+## Toolchain / official syntax alignment
+
+Verified against `moon 0.1.20261207` + `moonc v1.0.0-rc2` on CI:
+
+- **`expr?` is not a Result propagation operator on the current toolchain.**
+  The current official docs describe `match` / `unwrap` / `map` / `bind` for
+  `Result` and `raise` / `noraise` / `try … catch … noraise` for error handling.
+  All error propagation here uses explicit
+  `match call { Ok(v) => v; Err(e) => return Err(e) }`.
+- `match` arms are separated by `;` (or a newline), never `,`.
+- MoonBit keywords cannot be identifiers: `guard`, `test`, `catch`, `of` are
+  renamed to `hops`, `test_expr`, `catch_clause`, `is_of` throughout the code.
+- Module manifests use the current `moon.mod` / `moon.pkg` DSL, not the
+  legacy `.json` files.
+
+`probe/` is an independent syntax-probe module (`cd probe && moon check`)
+containing the verified official patterns and documentation of the removed
+`?` syntax. It is not part of the engine module.
+
 ## Build & test
 
 ```sh

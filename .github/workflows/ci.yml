@@ -60,11 +60,11 @@ jobs:
       - name: Run CLI smoke test
         run: moon run src/cli
 
-      # On failure, re-run the read-only checks and publish their full output to
-      # the ci-status branch (not a push-triggering branch), so failures are
-      # inspectable through the API even when runner logs are unavailable.
-      - name: Publish diagnostics on failure
-        if: failure()
+      # Publish a build report on every run to the ci-status branch (not a
+      # push-triggering branch), so check/test output stays inspectable through
+      # the API even when runner logs are unavailable.
+      - name: Publish build report
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
