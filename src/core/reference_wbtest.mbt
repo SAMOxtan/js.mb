@@ -35,7 +35,7 @@ test "ref 6.2.5.5: null and undefined property bases throw TypeError" {
   assert_eq(str_contains(rev("null.x"), "TypeError"), true)
   assert_eq(str_contains(rev("undefined.x"), "TypeError"), true)
   assert_eq(str_contains(rev("null['x']"), "TypeError"), true)
-  assert_eq(str_contains(rev("void 0.y"), "TypeError"), true)
+  assert_eq(str_contains(rev("var u; u.y"), "TypeError"), true)
 }
 
 test "ref 6.2.5.6: writing to a nullish property base throws TypeError" {
