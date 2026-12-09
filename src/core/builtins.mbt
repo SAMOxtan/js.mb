@@ -330,13 +330,13 @@ fn abs_d(d : Double) -> Double {
 }
 
 fn floor_d(d : Double) -> Double {
-  let i = d.to_int()
+  let i = d.to_int64()
   let f = i.to_double()
   if d < f { f - 1.0 } else { f }
 }
 
 fn ceil_d(d : Double) -> Double {
-  let i = d.to_int()
+  let i = d.to_int64()
   let f = i.to_double()
   if d > f { f + 1.0 } else { f }
 }
