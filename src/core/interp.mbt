@@ -755,19 +755,40 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
         return Err(FThrow(error_obj(rt, "TypeError", "invalid function")))
       }
       let f = rt.funcs[fid]
-      if f.native.length() > 0 { return call_native(rt, this_v, f.native, args) }
-      let env = new_env(rt, f.env)
-      let saved_eval_env = rt.eval_env[0]
-      rt.eval_env[0] = env
-      rt.envs[env].vars["arguments"] = make_array(rt, args)
-      let _ = match bind_params(rt, env, f.params, args) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      // 20.2.3 bound functions: a bound `this` overrides the call-site
+      // receiver and `_bound_args` prepends partial arguments. The is_nullish
+      // fallback is the non-strict `this` substitution (10.2.1 / 9.4.4).
       let tv = if f.is_arrow && f.bound_this.length() > 0 {
+        f.bound_this[0]
+      } else if f.bound_this.length() > 0 && (f.bound_this[0] is VUndefined) == false {
         f.bound_this[0]
       } else if is_nullish(this_v) && body_is_strict(f.body) == false {
         VObj(rt.global[0])
       } else {
         this_v
       }
+      let fargs : Array[Value] = []
+      if f.props.contains("_bound_args") {
+        let bel = array_elems(rt, f.props["_bound_args"])
+        let mut bi = 0
+        while bi < bel.length() {
+          fargs.push(bel[bi])
+          bi = bi + 1
+        }
+      }
+      let mut ai = 0
+      while ai < args.length() {
+        fargs.push(args[ai])
+        ai = ai + 1
+      }
+      if f.native.length() > 0 { return call_native(rt, tv, f.native, fargs) }
+      let env = new_env(rt, f.env)
+      // 11.2.2 / 18.2.1: direct eval inherits the caller's environment and
+      // strictness; a FunctionBody with its own directive sets it for the call.
+      let saved_eval_env = rt.eval_env[0]
+      rt.eval_env[0] = env
+      rt.envs[env].vars["arguments"] = make_array(rt, fargs)
+      let _ = match bind_params(rt, env, f.params, fargs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let saved = rt.strict[0]
       rt.strict[0] = f.strict || body_is_strict(f.body)
       let r = match exec_block(rt, env, tv, f.body) {

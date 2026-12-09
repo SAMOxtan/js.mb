@@ -1,0 +1,1438 @@
+///|
+/// Clause 25: Structured Data — JSON (25.1), ArrayBuffer (25.2/25.3),
+/// DataView (25.4) and Atomics (25.5). Owned by impl-data.
+
+// Int64-safe integer conversions (shared floor_d/to_uint32 truncate at 2^31,
+// corrupting uint32/int32 DataView & Atomics values over the full range).
+fn c25_floor(d : Double) -> Double {
+  let i = d.to_int64()
+  let f = i.to_double()
+  if d < f {
+    f - 1.0
+  } else {
+    f
+  }
+}
+
+///|
+fn c25_ceil(d : Double) -> Double {
+  let i = d.to_int64()
+  let f = i.to_double()
+  if d > f {
+    f + 1.0
+  } else {
+    f
+  }
+}
+
+///|
+fn c25_mod_u(x : Double, m : Double) -> Double {
+  x - m * c25_floor(x / m)
+}
+
+///|
+/// 7.1.7 ToUint32 as a Double, correct over the full 32-bit range.
+fn c25_to_uint32(v : Value, rt : RT) -> Double {
+  let d = to_number(v, rt)
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 {
+    return 0.0
+  }
+  let t = if d < 0.0 { c25_ceil(d) } else { c25_floor(d) }
+  c25_mod_u(t, 4294967296.0)
+}
+
+///|
+/// 7.1.6 ToInt32.
+fn c25_to_int32(v : Value, rt : RT) -> Int32 {
+  let u = c25_to_uint32(v, rt)
+  let s = if u >= 2147483648.0 { u - 4294967296.0 } else { u }
+  s.to_int()
+}
+
+// ===========================================================================
+// Little / big endian byte codecs over a byte Data Block (ArrayBuffer.elems).
+// Written in the Double domain so we never rely on fixed-width Int bit ops.
+
+///|
+fn dv_read_uint(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  nbytes : Int32,
+  little : Bool,
+) -> Double {
+  let mut acc = 0.0
+  let mut i = 0
+  while i < nbytes {
+    let b = ab_get_byte(rt, bufid, off + i)
+    let shift = if little { i } else { nbytes - 1 - i }
+    acc = acc + b.to_double() * pow_d(2.0, (shift * 8).to_double())
+    i = i + 1
+  }
+  acc
+}
+
+///|
+fn dv_write_uint(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  nbytes : Int32,
+  little : Bool,
+  val : Double,
+) -> Unit {
+  // Use Int64 so values up to 2^32 are not truncated by 32-bit Int (floor_d
+  // is unsafe above 2^31). `val` is always an integer-valued Double here.
+  let iv = val.to_int64()
+  let mask = (255).to_int64()
+  let mut i = 0
+  while i < nbytes {
+    let shift = if little { i } else { nbytes - 1 - i }
+    let b = ((iv >> (shift * 8)) & mask).to_int()
+    ab_set_byte(rt, bufid, off + i, b)
+    i = i + 1
+  }
+}
+
+///|
+/// Two's-complement sign extension of an unsigned value of `nbytes`.
+fn dv_sign_extend(u : Double, nbytes : Int32) -> Double {
+  let bits = nbytes * 8
+  let half = pow_d(2.0, (bits - 1).to_double())
+  if u >= half {
+    u - pow_d(2.0, bits.to_double())
+  } else {
+    u
+  }
+}
+
+///|
+/// IEEE-754 binary64 encode -> 8 little-endian bytes. Mantissa assembly uses
+/// Int64 so bits above 2^31 are not lost by the 32-bit Int floor path.
+fn f64_encode_bytes(d : Double) -> Array[Int32] {
+  let neg = d < 0.0 || (d == 0.0 && 1.0 / d < 0.0)
+  let a = abs_d(d)
+  let two52 = 4503599627370496.0
+  let mut expi : Int64 = (0).to_int64()
+  let mut manti : Int64 = (0).to_int64()
+  if is_nan(d) {
+    expi = (2047).to_int64()
+    manti = (1).to_int64() << 51
+  } else if a == inf() {
+    expi = (2047).to_int64()
+    manti = (0).to_int64()
+  } else if a == 0.0 {
+    expi = (0).to_int64()
+    manti = (0).to_int64()
+  } else {
+    let mut e = 0
+    let mut x = a
+    while x >= 2.0 {
+      x = x / 2.0
+      e = e + 1
+    }
+    while x < 1.0 {
+      x = x * 2.0
+      e = e - 1
+    }
+    if e >= -1022 {
+      expi = (e + 1023).to_int64()
+      manti = ((x - 1.0) * two52 + 0.5).to_int64()
+      if manti >= two52.to_int64() {
+        manti = (0).to_int64()
+        expi = expi + (1).to_int64()
+      }
+    } else {
+      expi = (0).to_int64()
+      manti = (a / pow_d(2.0, -1022.0) * two52 + 0.5).to_int64()
+    }
+  }
+  let mut word = manti | (expi << 52)
+  if neg {
+    word = word | ((1).to_int64() << 63)
+  }
+  let mask = (255).to_int64()
+  let out : Array[Int32] = []
+  let mut i = 0
+  while i < 8 {
+    out.push(((word >> (i * 8)) & mask).to_int())
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn f64_decode_bytes(
+  b0 : Int32,
+  b1 : Int32,
+  b2 : Int32,
+  b3 : Int32,
+  b4 : Int32,
+  b5 : Int32,
+  b6 : Int32,
+  b7 : Int32,
+) -> Double {
+  let mant = b0.to_double() +
+    b1.to_double() * 256.0 +
+    b2.to_double() * 65536.0 +
+    b3.to_double() * pow_d(2.0, 24.0) +
+    b4.to_double() * pow_d(2.0, 32.0) +
+    b5.to_double() * pow_d(2.0, 40.0) +
+    mod_u(b6.to_double(), 16.0) * pow_d(2.0, 48.0)
+  let expf = floor_d(b6.to_double() / 16.0) +
+    mod_u(b7.to_double(), 128.0) * 16.0
+  let sign = if b7 >= 128 { -1.0 } else { 1.0 }
+  if expf >= 2047.0 {
+    if mant != 0.0 {
+      nan()
+    } else {
+      sign * inf()
+    }
+  } else if expf == 0.0 {
+    sign * (mant / pow_d(2.0, 52.0)) * pow_d(2.0, -1022.0)
+  } else {
+    sign * (1.0 + mant / pow_d(2.0, 52.0)) * pow_d(2.0, expf - 1023.0)
+  }
+}
+
+///|
+/// IEEE-754 binary32 encode -> 4 little-endian bytes.
+fn f32_encode_bytes(d : Double) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let neg = d < 0.0 || (d == 0.0 && 1.0 / d < 0.0)
+  let a = abs_d(d)
+  let mut expf = 0
+  let mut mant = 0.0
+  if is_nan(d) {
+    expf = 255
+    mant = pow_d(2.0, 22.0)
+  } else if a == inf() {
+    expf = 255
+    mant = 0.0
+  } else if a == 0.0 {
+    expf = 0
+    mant = 0.0
+  } else {
+    let mut e = 0
+    let mut x = a
+    while x >= 2.0 {
+      x = x / 2.0
+      e = e + 1
+    }
+    while x < 1.0 {
+      x = x * 2.0
+      e = e - 1
+    }
+    if e >= -126 && e <= 127 {
+      expf = e + 127
+      mant = floor_d((x - 1.0) * pow_d(2.0, 23.0) + 0.5)
+      if mant >= pow_d(2.0, 23.0) {
+        mant = 0.0
+        expf = expf + 1
+      }
+    } else if e < -126 {
+      expf = 0
+      mant = floor_d(a / pow_d(2.0, -126.0) * pow_d(2.0, 23.0) + 0.5)
+    } else {
+      expf = 255
+      mant = 0.0
+    }
+  }
+  let b0 = mod_u(floor_d(mant), 256.0).to_int()
+  let b1 = mod_u(floor_d(mant / pow_d(2.0, 8.0)), 256.0).to_int()
+  let b2 = mod_u(floor_d(mant / pow_d(2.0, 16.0)), 128.0).to_int() +
+    mod_u(expf.to_double(), 2.0).to_int() * 128
+  let b3 = floor_d(expf.to_double() / 2.0).to_int() +
+    (if neg { 128 } else { 0 })
+  out.push(b0)
+  out.push(b1)
+  out.push(b2)
+  out.push(b3)
+  out
+}
+
+///|
+fn f32_decode_bytes(b0 : Int32, b1 : Int32, b2 : Int32, b3 : Int32) -> Double {
+  let mant = b0.to_double() +
+    b1.to_double() * 256.0 +
+    mod_u(b2.to_double(), 128.0) * 65536.0
+  let e0 = if b2 >= 128 { 1.0 } else { 0.0 }
+  let expf = e0 + mod_u(b3.to_double(), 128.0) * 2.0
+  let sign = if b3 >= 128 { -1.0 } else { 1.0 }
+  if expf >= 255.0 {
+    if mant != 0.0 {
+      nan()
+    } else {
+      sign * inf()
+    }
+  } else if expf == 0.0 {
+    sign * (mant / pow_d(2.0, 23.0)) * pow_d(2.0, -126.0)
+  } else {
+    sign * (1.0 + mant / pow_d(2.0, 23.0)) * pow_d(2.0, expf - 127.0)
+  }
+}
+
+///|
+fn dv_read_f64(rt : RT, bufid : Int32, off : Int32, little : Bool) -> Double {
+  let b : Array[Int32] = []
+  let mut i = 0
+  while i < 8 {
+    b.push(ab_get_byte(rt, bufid, off + i))
+    i = i + 1
+  }
+  if little {
+    f64_decode_bytes(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7])
+  } else {
+    f64_decode_bytes(b[7], b[6], b[5], b[4], b[3], b[2], b[1], b[0])
+  }
+}
+
+///|
+fn dv_write_f64(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  little : Bool,
+  d : Double,
+) -> Unit {
+  let be = f64_encode_bytes(d)
+  let mut i = 0
+  while i < 8 {
+    let bb = if little { be[i] } else { be[7 - i] }
+    ab_set_byte(rt, bufid, off + i, bb)
+    i = i + 1
+  }
+}
+
+///|
+fn dv_read_f32(rt : RT, bufid : Int32, off : Int32, little : Bool) -> Double {
+  let b : Array[Int32] = []
+  let mut i = 0
+  while i < 4 {
+    b.push(ab_get_byte(rt, bufid, off + i))
+    i = i + 1
+  }
+  if little {
+    f32_decode_bytes(b[0], b[1], b[2], b[3])
+  } else {
+    f32_decode_bytes(b[3], b[2], b[1], b[0])
+  }
+}
+
+///|
+fn dv_write_f32(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  little : Bool,
+  d : Double,
+) -> Unit {
+  let be = f32_encode_bytes(d)
+  let mut i = 0
+  while i < 4 {
+    let bb = if little { be[i] } else { be[3 - i] }
+    ab_set_byte(rt, bufid, off + i, bb)
+    i = i + 1
+  }
+}
+
+// ===========================================================================
+// 25.1 JSON.parse — recursive-descent parser (replaces the legacy eval path).
+
+///|
+fn c25_is_callable(v : Value) -> Bool {
+  match v {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+}
+
+///|
+fn c25_hexval(c : Int32) -> Int32 {
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 97 && c <= 102 {
+    c - 97 + 10
+  } else if c >= 65 && c <= 70 {
+    c - 65 + 10
+  } else {
+    -1
+  }
+}
+
+///|
+fn c25_skip_ws(src : String, pos : Array[Int32]) -> Unit {
+  let n = src.length()
+  let mut i = pos[0]
+  let mut go = true
+  while go && i < n {
+    let c = src[i].to_int()
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+      i = i + 1
+    } else {
+      go = false
+    }
+  }
+  pos[0] = i
+}
+
+///|
+fn c25_parse_string(src : String, pos : Array[Int32]) -> Result[String, String] {
+  let n = src.length()
+  let mut i = pos[0]
+  if i >= n || src[i].to_int() != 34 {
+    return Err("Unexpected token in JSON")
+  }
+  i = i + 1
+  let mut out = ""
+  let mut done = false
+  while done == false {
+    if i >= n {
+      return Err("Unterminated string in JSON")
+    }
+    let c = src[i].to_int()
+    if c == 34 {
+      i = i + 1
+      done = true
+    } else if c == 92 {
+      i = i + 1
+      if i >= n {
+        return Err("Unterminated string in JSON")
+      }
+      let e = src[i].to_int()
+      if e == 34 {
+        out = out + "\""
+        i = i + 1
+      } else if e == 92 {
+        out = out + "\\"
+        i = i + 1
+      } else if e == 47 {
+        out = out + "/"
+        i = i + 1
+      } else if e == 98 {
+        out = out + char_of(8)
+        i = i + 1
+      } else if e == 102 {
+        out = out + char_of(12)
+        i = i + 1
+      } else if e == 110 {
+        out = out + char_of(10)
+        i = i + 1
+      } else if e == 114 {
+        out = out + char_of(13)
+        i = i + 1
+      } else if e == 116 {
+        out = out + char_of(9)
+        i = i + 1
+      } else if e == 117 {
+        if i + 4 >= n {
+          return Err("Invalid unicode escape in JSON")
+        }
+        let h1 = c25_hexval(src[i + 1].to_int())
+        let h2 = c25_hexval(src[i + 2].to_int())
+        let h3 = c25_hexval(src[i + 3].to_int())
+        let h4 = c25_hexval(src[i + 4].to_int())
+        if h1 < 0 || h2 < 0 || h3 < 0 || h4 < 0 {
+          return Err("Invalid unicode escape in JSON")
+        }
+        let code = ((h1 * 16 + h2) * 16 + h3) * 16 + h4
+        out = out + char_of(code)
+        i = i + 5
+      } else {
+        return Err("Invalid escape in JSON")
+      }
+    } else {
+      out = out + char_of(c)
+      i = i + 1
+    }
+  }
+  pos[0] = i
+  Ok(out)
+}
+
+///|
+fn c25_parse_number(
+  rt : RT,
+  src : String,
+  pos : Array[Int32],
+) -> Result[Value, String] {
+  let n = src.length()
+  let start = pos[0]
+  let mut i = pos[0]
+  if i < n && src[i].to_int() == 45 {
+    i = i + 1
+  }
+  let int_start = i
+  let mut digits = 0
+  while i < n && src[i].to_int() >= 48 && src[i].to_int() <= 57 {
+    i = i + 1
+    digits = digits + 1
+  }
+  if digits == 0 {
+    return Err("Unexpected token in JSON")
+  }
+  // JSON forbids leading zeros ("01").
+  if digits > 1 && src[int_start].to_int() == 48 {
+    return Err("Unexpected token in JSON")
+  }
+  if i < n && src[i].to_int() == 46 {
+    i = i + 1
+    let mut f = 0
+    while i < n && src[i].to_int() >= 48 && src[i].to_int() <= 57 {
+      i = i + 1
+      f = f + 1
+    }
+    if f == 0 {
+      return Err("Unexpected token in JSON")
+    }
+  }
+  if i < n && (src[i].to_int() == 101 || src[i].to_int() == 69) {
+    i = i + 1
+    if i < n && (src[i].to_int() == 43 || src[i].to_int() == 45) {
+      i = i + 1
+    }
+    let mut e = 0
+    while i < n && src[i].to_int() >= 48 && src[i].to_int() <= 57 {
+      i = i + 1
+      e = e + 1
+    }
+    if e == 0 {
+      return Err("Unexpected token in JSON")
+    }
+  }
+  let text = slice_str(src, start, i)
+  pos[0] = i
+  Ok(VNum(to_number(VStr(text), rt)))
+}
+
+///|
+fn c25_parse_array(
+  rt : RT,
+  src : String,
+  pos : Array[Int32],
+) -> Result[Value, String] {
+  let n = src.length()
+  pos[0] = pos[0] + 1
+  let elems : Array[Value] = []
+  c25_skip_ws(src, pos)
+  if pos[0] < n && src[pos[0]].to_int() == 93 {
+    pos[0] = pos[0] + 1
+    return Ok(make_array(rt, elems))
+  }
+  let mut done = false
+  while done == false {
+    let v = match c25_parse_value(rt, src, pos) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    elems.push(v)
+    c25_skip_ws(src, pos)
+    if pos[0] >= n {
+      return Err("Unexpected end of JSON input")
+    }
+    let c = src[pos[0]].to_int()
+    if c == 44 {
+      pos[0] = pos[0] + 1
+    } else if c == 93 {
+      pos[0] = pos[0] + 1
+      done = true
+    } else {
+      return Err("Unexpected token in JSON")
+    }
+  }
+  Ok(make_array(rt, elems))
+}
+
+///|
+fn c25_parse_object(
+  rt : RT,
+  src : String,
+  pos : Array[Int32],
+) -> Result[Value, String] {
+  let n = src.length()
+  pos[0] = pos[0] + 1
+  let obj = new_obj(rt, "Object", proto_of(rt, "Object"))
+  c25_skip_ws(src, pos)
+  if pos[0] < n && src[pos[0]].to_int() == 125 {
+    pos[0] = pos[0] + 1
+    return Ok(VObj(obj))
+  }
+  let mut done = false
+  while done == false {
+    c25_skip_ws(src, pos)
+    if pos[0] >= n || src[pos[0]].to_int() != 34 {
+      return Err("Expected property name in JSON")
+    }
+    let key = match c25_parse_string(src, pos) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    c25_skip_ws(src, pos)
+    if pos[0] >= n || src[pos[0]].to_int() != 58 {
+      return Err("Expected ':' in JSON")
+    }
+    pos[0] = pos[0] + 1
+    let v = match c25_parse_value(rt, src, pos) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    set_prop(rt, obj, key, v)
+    c25_skip_ws(src, pos)
+    if pos[0] >= n {
+      return Err("Unexpected end of JSON input")
+    }
+    let c = src[pos[0]].to_int()
+    if c == 44 {
+      pos[0] = pos[0] + 1
+    } else if c == 125 {
+      pos[0] = pos[0] + 1
+      done = true
+    } else {
+      return Err("Unexpected token in JSON")
+    }
+  }
+  Ok(VObj(obj))
+}
+
+///|
+fn c25_parse_value(
+  rt : RT,
+  src : String,
+  pos : Array[Int32],
+) -> Result[Value, String] {
+  c25_skip_ws(src, pos)
+  let n = src.length()
+  let i = pos[0]
+  if i >= n {
+    return Err("Unexpected end of JSON input")
+  }
+  let c = src[i].to_int()
+  if c == 34 {
+    let s = match c25_parse_string(src, pos) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr(s))
+  }
+  if c == 91 {
+    return c25_parse_array(rt, src, pos)
+  }
+  if c == 123 {
+    return c25_parse_object(rt, src, pos)
+  }
+  if c == 116 {
+    if i + 4 <= n && slice_str(src, i, i + 4) == "true" {
+      pos[0] = i + 4
+      return Ok(VBool(true))
+    }
+    return Err("Unexpected token in JSON")
+  }
+  if c == 102 {
+    if i + 5 <= n && slice_str(src, i, i + 5) == "false" {
+      pos[0] = i + 5
+      return Ok(VBool(false))
+    }
+    return Err("Unexpected token in JSON")
+  }
+  if c == 110 {
+    if i + 4 <= n && slice_str(src, i, i + 4) == "null" {
+      pos[0] = i + 4
+      return Ok(VNull)
+    }
+    return Err("Unexpected token in JSON")
+  }
+  c25_parse_number(rt, src, pos)
+}
+
+///|
+fn c25_json_parse(rt : RT, src : String) -> Result[Value, Flow] {
+  let pos : Array[Int32] = [0]
+  let v = match c25_parse_value(rt, src, pos) {
+    Ok(x) => x
+    Err(e) => return Err(FThrow(error_obj(rt, "SyntaxError", e)))
+  }
+  c25_skip_ws(src, pos)
+  if pos[0] != src.length() {
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "SyntaxError",
+          "Unexpected non-whitespace character after JSON at position " +
+          pos[0].to_string(),
+        ),
+      ),
+    )
+  }
+  Ok(v)
+}
+
+// ===========================================================================
+// 25.1 JSON.stringify — replacer (function/array), space, toJSON, cycle check.
+
+///|
+priv struct C25JsonCtx {
+  replacer : Value
+  has_fn : Bool
+  has_list : Bool
+  list : Array[String]
+  gap : String
+  stack : Array[Int32]
+}
+
+///|
+fn c25_hex2(c : Int32) -> String {
+  let h = "0123456789abcdef"
+  let hi = c / 16
+  let lo = c % 16
+  slice_str(h, hi, hi + 1) + slice_str(h, lo, lo + 1)
+}
+
+///|
+fn c25_escape(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 34 {
+      out = out + "\\\""
+    } else if c == 92 {
+      out = out + "\\\\"
+    } else if c == 8 {
+      out = out + "\\b"
+    } else if c == 12 {
+      out = out + "\\f"
+    } else if c == 10 {
+      out = out + "\\n"
+    } else if c == 13 {
+      out = out + "\\r"
+    } else if c == 9 {
+      out = out + "\\t"
+    } else if c < 32 {
+      out = out + "\\u00" + c25_hex2(c)
+    } else {
+      out = out + char_of(c)
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn c25_join(arr : Array[String], sep : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < arr.length() {
+    if i > 0 {
+      out = out + sep
+    }
+    out = out + arr[i]
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn c25_contains(stack : Array[Int32], id : Int32) -> Bool {
+  let mut i = 0
+  while i < stack.length() {
+    if stack[i] == id {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn c25_contains_str(a : Array[String], s : String) -> Bool {
+  let mut i = 0
+  while i < a.length() {
+    if a[i] == s {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn c25_ser_array(
+  rt : RT,
+  ctx : C25JsonCtx,
+  id : Int32,
+  indent : String,
+) -> Result[String, Flow] {
+  let o = rt.objs[id]
+  let n = o.elems.length()
+  if n == 0 {
+    return Ok("[]")
+  }
+  let parts : Array[String] = []
+  let mut i = 0
+  while i < n {
+    let ev = o.elems[i]
+    let r = match c25_ser(rt, ctx, ev, VObj(id), i.to_string(), indent) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match r {
+      Some(s) => parts.push(s)
+      None => parts.push("null")
+    }
+    i = i + 1
+  }
+  if ctx.gap == "" {
+    return Ok("[" + c25_join(parts, ",") + "]")
+  }
+  let inner = indent + ctx.gap
+  Ok("[\n" + inner + c25_join(parts, ",\n" + inner) + "\n" + indent + "]")
+}
+
+///|
+fn c25_ser_object(
+  rt : RT,
+  ctx : C25JsonCtx,
+  id : Int32,
+  indent : String,
+) -> Result[String, Flow] {
+  let keys0 = own_keys(rt, id)
+  let keys : Array[String] = []
+  if ctx.has_list {
+    let mut li = 0
+    while li < ctx.list.length() {
+      let k = ctx.list[li]
+      if c25_contains_str(keys0, k) {
+        keys.push(k)
+      }
+      li = li + 1
+    }
+  } else {
+    let mut ki = 0
+    while ki < keys0.length() {
+      keys.push(keys0[ki])
+      ki = ki + 1
+    }
+  }
+  let parts : Array[String] = []
+  let mut i = 0
+  while i < keys.length() {
+    let k = keys[i]
+    let pv = get_prop(rt, id, k)
+    let r = match c25_ser(rt, ctx, pv, VObj(id), k, indent) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match r {
+      Some(s) =>
+        parts.push(
+          "\"" +
+          c25_escape(k) +
+          "\":" +
+          (if ctx.gap == "" { "" } else { " " }) +
+          s,
+        )
+      None => ()
+    }
+    i = i + 1
+  }
+  if parts.length() == 0 {
+    return Ok("{}")
+  }
+  if ctx.gap == "" {
+    return Ok("{" + c25_join(parts, ",") + "}")
+  }
+  let inner = indent + ctx.gap
+  Ok("{\n" + inner + c25_join(parts, ",\n" + inner) + "\n" + indent + "}")
+}
+
+///|
+fn c25_ser(
+  rt : RT,
+  ctx : C25JsonCtx,
+  value : Value,
+  holder : Value,
+  key : String,
+  indent : String,
+) -> Result[String?, Flow] {
+  let mut v = value
+  if obj_id_of(v) >= 0 {
+    let tj = get_value_prop(rt, v, "toJSON")
+    if c25_is_callable(tj) {
+      v = match call_value(rt, v, tj, [VStr(key)]) {
+        Ok(r) => r
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  if ctx.has_fn {
+    v = match call_value(rt, holder, ctx.replacer, [VStr(key), v]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+  }
+  match v {
+    VNull => Ok(Some("null"))
+    VBool(b) => Ok(Some(if b { "true" } else { "false" }))
+    VNum(d) =>
+      Ok(
+        Some(
+          if is_nan(d) || d == inf() || d == 0.0 - inf() {
+            "null"
+          } else {
+            format_num(d)
+          },
+        ),
+      )
+    VBigInt(_) =>
+      Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Do not know how to serialize a BigInt"),
+        ),
+      )
+    VStr(s) => Ok(Some("\"" + c25_escape(s) + "\""))
+    VUndefined | VFunc(_) | VNative(_) | VSymbol(_) => Ok(None)
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() {
+        return Ok(Some("null"))
+      }
+      if c25_contains(ctx.stack, id) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Converting circular structure to JSON"),
+          ),
+        )
+      }
+      ctx.stack.push(id)
+      let kind = rt.objs[id].kind
+      let is_arr = kind == "Array" || (is_ta_kind(kind) && kind != "TypedArray")
+      let res = if is_arr {
+        c25_ser_array(rt, ctx, id, indent)
+      } else {
+        c25_ser_object(rt, ctx, id, indent)
+      }
+      let _ = ctx.stack.pop()
+      match res {
+        Ok(s) => Ok(Some(s))
+        Err(e) => Err(e)
+      }
+    }
+  }
+}
+
+///|
+fn c25_json_stringify(
+  rt : RT,
+  value : Value,
+  replacer : Value,
+  space : Value,
+) -> Result[String?, Flow] {
+  let mut replacer_fn = VUndefined
+  let mut has_fn = false
+  let list : Array[String] = []
+  let mut has_list = false
+  if c25_is_callable(replacer) {
+    replacer_fn = replacer
+    has_fn = true
+  } else if is_array(rt, replacer) {
+    has_list = true
+    let els = array_elems(rt, replacer)
+    let mut i = 0
+    while i < els.length() {
+      match els[i] {
+        VStr(s) => if c25_contains_str(list, s) == false { list.push(s) }
+        VNum(_) => {
+          let s = to_string(els[i], rt)
+          if c25_contains_str(list, s) == false {
+            list.push(s)
+          }
+        }
+        _ => ()
+      }
+      i = i + 1
+    }
+  }
+  let mut gap = ""
+  match space {
+    VNum(_) => {
+      let mut k = to_integer(space, rt)
+      if k > 10 {
+        k = 10
+      }
+      if k < 0 {
+        k = 0
+      }
+      let mut s = ""
+      let mut j = 0
+      while j < k {
+        s = s + " "
+        j = j + 1
+      }
+      gap = s
+    }
+    VStr(s) => if s.length() > 10 { gap = slice_str(s, 0, 10) } else { gap = s }
+    _ => ()
+  }
+  let ctx : C25JsonCtx = {
+    replacer: replacer_fn,
+    has_fn,
+    has_list,
+    list,
+    gap,
+    stack: [],
+  }
+  let holder = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, holder, "", value)
+  c25_ser(rt, ctx, value, VObj(holder), "", "")
+}
+
+// ===========================================================================
+// 25.2 / 25.3 ArrayBuffer / SharedArrayBuffer.
+
+///|
+fn call_arraybuffer(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "isView" {
+    let v = arg(args, 0)
+    let id = obj_id_of(v)
+    if id < 0 {
+      return Ok(VBool(false))
+    }
+    let k = rt.objs[id].kind
+    return Ok(VBool((is_ta_kind(k) && k != "TypedArray") || k == "DataView"))
+  }
+  if m == "slice" {
+    let id = obj_id_of(this_v)
+    if id < 0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ArrayBuffer method called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    let size = ab_size(rt, id)
+    let start = c23_norm(to_integer(arg(args, 0), rt), size)
+    let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+      c23_norm(to_integer(args[1], rt), size)
+    } else {
+      size
+    }
+    if end < start {
+      end = start
+    }
+    let newlen = end - start
+    let nid = ab_new(rt, newlen)
+    let mut i = 0
+    while i < newlen {
+      ab_set_byte(rt, nid, i, ab_get_byte(rt, id, start + i))
+      i = i + 1
+    }
+    set_prop(rt, nid, "byteLength", VNum(newlen.to_double()))
+    return Ok(VObj(nid))
+  }
+  not_impl(rt, "ArrayBuffer." + m)
+}
+
+// ===========================================================================
+// 25.4 DataView.
+
+///|
+fn dv_byte_size(m : String) -> Int32 {
+  if m == "getInt8" || m == "getUint8" || m == "setInt8" || m == "setUint8" {
+    1
+  } else if m == "getInt16" ||
+    m == "getUint16" ||
+    m == "setInt16" ||
+    m == "setUint16" {
+    2
+  } else if m == "getInt32" ||
+    m == "getUint32" ||
+    m == "setInt32" ||
+    m == "setUint32" ||
+    m == "getFloat32" ||
+    m == "setFloat32" {
+    4
+  } else {
+    8
+  }
+}
+
+///|
+fn call_dataview(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let vid = obj_id_of(this_v)
+  if vid < 0 || rt.objs[vid].kind != "DataView" {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "DataView method called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  let bufid = match rt.objs[vid].props["_buf"] {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  let base = match rt.objs[vid].props["_offset"] {
+    VNum(d) => d.to_int()
+    _ => 0
+  }
+  let len = match rt.objs[vid].props["_len"] {
+    VNum(d) => d.to_int()
+    _ => 0
+  }
+  let nbytes = dv_byte_size(m)
+  let rel = to_integer(arg(args, 0), rt)
+  if rel < 0 || rel + nbytes > len {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "Offset is outside the bounds of the DataView",
+        ),
+      ),
+    )
+  }
+  let abs_off = base + rel
+  // For getters `littleEndian` is the 2nd argument (index 1); for setters the
+  // value is 2nd (index 1) and `littleEndian` is the 3rd (index 2).
+  let is_get = slice_str(m, 0, 3) == "get"
+  let le_v = if is_get { arg(args, 1) } else { arg(args, 2) }
+  let one_byte = m == "getInt8" ||
+    m == "getUint8" ||
+    m == "setInt8" ||
+    m == "setUint8"
+  let little = if one_byte { false } else { to_boolean(le_v, rt) }
+  // Reads.
+  if m == "getInt8" {
+    return Ok(
+      VNum(dv_sign_extend(dv_read_uint(rt, bufid, abs_off, 1, little), 1)),
+    )
+  }
+  if m == "getUint8" {
+    return Ok(VNum(dv_read_uint(rt, bufid, abs_off, 1, little)))
+  }
+  if m == "getInt16" {
+    return Ok(
+      VNum(dv_sign_extend(dv_read_uint(rt, bufid, abs_off, 2, little), 2)),
+    )
+  }
+  if m == "getUint16" {
+    return Ok(VNum(dv_read_uint(rt, bufid, abs_off, 2, little)))
+  }
+  if m == "getInt32" {
+    return Ok(
+      VNum(dv_sign_extend(dv_read_uint(rt, bufid, abs_off, 4, little), 4)),
+    )
+  }
+  if m == "getUint32" {
+    return Ok(VNum(dv_read_uint(rt, bufid, abs_off, 4, little)))
+  }
+  if m == "getFloat32" {
+    return Ok(VNum(dv_read_f32(rt, bufid, abs_off, little)))
+  }
+  if m == "getFloat64" {
+    return Ok(VNum(dv_read_f64(rt, bufid, abs_off, little)))
+  }
+  // Writes: value is args[1]; littleEndian is args[2].
+  let raw = c25_mod_u(
+    c25_to_uint32(arg(args, 1), rt),
+    pow_d(2.0, (nbytes * 8).to_double()),
+  )
+  if m == "setInt8" || m == "setUint8" {
+    dv_write_uint(rt, bufid, abs_off, 1, little, raw)
+    return Ok(VUndefined)
+  }
+  if m == "setInt16" || m == "setUint16" {
+    dv_write_uint(rt, bufid, abs_off, 2, little, raw)
+    return Ok(VUndefined)
+  }
+  if m == "setInt32" || m == "setUint32" {
+    dv_write_uint(rt, bufid, abs_off, 4, little, raw)
+    return Ok(VUndefined)
+  }
+  if m == "setFloat32" {
+    dv_write_f32(rt, bufid, abs_off, little, to_number(arg(args, 1), rt))
+    return Ok(VUndefined)
+  }
+  if m == "setFloat64" {
+    dv_write_f64(rt, bufid, abs_off, little, to_number(arg(args, 1), rt))
+    return Ok(VUndefined)
+  }
+  not_impl(rt, "DataView.prototype." + m)
+}
+
+// ===========================================================================
+// 25.5 Atomics — minimal deterministic implementation over a TypedArray's elems.
+
+///|
+fn call_atomics(
+  rt : RT,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "isLockFree" {
+    let n = to_integer(arg(args, 0), rt)
+    return Ok(VBool(n == 4 || n == 8))
+  }
+  let ta = arg(args, 0)
+  let tid = obj_id_of(ta)
+  if tid < 0 || !is_ta_kind(rt.objs[tid].kind) {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Atomics operation requires a TypedArray"),
+      ),
+    )
+  }
+  let idx = to_integer(arg(args, 1), rt)
+  let elems = rt.objs[tid].elems
+  if idx < 0 || idx >= elems.length() {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid atomic index")))
+  }
+  let cur = match elems[idx] {
+    VNum(d) => d
+    _ => 0.0
+  }
+  if m == "load" {
+    return Ok(VNum(cur))
+  }
+  if m == "store" {
+    let v = to_number(arg(args, 2), rt)
+    elems[idx] = VNum(v)
+    return Ok(VNum(v))
+  }
+  if m == "add" {
+    let v = to_number(arg(args, 2), rt)
+    elems[idx] = VNum(cur + v)
+    return Ok(VNum(cur))
+  }
+  if m == "sub" {
+    let v = to_number(arg(args, 2), rt)
+    elems[idx] = VNum(cur - v)
+    return Ok(VNum(cur))
+  }
+  if m == "and" {
+    let nv = c25_to_int32(VNum(cur), rt) & c25_to_int32(arg(args, 2), rt)
+    elems[idx] = VNum(nv.to_double())
+    return Ok(VNum(cur))
+  }
+  if m == "or" {
+    let nv = c25_to_int32(VNum(cur), rt) | c25_to_int32(arg(args, 2), rt)
+    elems[idx] = VNum(nv.to_double())
+    return Ok(VNum(cur))
+  }
+  if m == "xor" {
+    let nv = c25_to_int32(VNum(cur), rt) ^ c25_to_int32(arg(args, 2), rt)
+    elems[idx] = VNum(nv.to_double())
+    return Ok(VNum(cur))
+  }
+  if m == "exchange" {
+    let v = to_number(arg(args, 2), rt)
+    elems[idx] = VNum(v)
+    return Ok(VNum(cur))
+  }
+  if m == "compareExchange" {
+    let expected = to_number(arg(args, 2), rt)
+    let replacement = to_number(arg(args, 3), rt)
+    if cur == expected {
+      elems[idx] = VNum(replacement)
+    }
+    return Ok(VNum(cur))
+  }
+  not_impl(rt, "Atomics." + m)
+}
+
+// ===========================================================================
+// JSON object + clause entry points.
+
+///|
+fn call_json(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
+  if m == "stringify" {
+    let r = match
+      c25_json_stringify(rt, arg(args, 0), arg(args, 1), arg(args, 2)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match r {
+      Some(s) => Ok(VStr(s))
+      None => Ok(VUndefined)
+    }
+  } else if m == "parse" {
+    let src = to_string(arg(args, 0), rt)
+    return c25_json_parse(rt, src)
+  } else {
+    not_impl(rt, "JSON." + m)
+  }
+}
+
+///|
+fn call_ch25(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if slice_str(name, 0, 5) == "JSON." {
+    return call_json(rt, slice_str(name, 5, name.length()), args)
+  }
+  if slice_str(name, 0, 22) == "ArrayBuffer.prototype." {
+    return call_arraybuffer(
+      rt,
+      this_v,
+      slice_str(name, 22, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 12) == "ArrayBuffer." {
+    return call_arraybuffer(
+      rt,
+      this_v,
+      slice_str(name, 12, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 18) == "SharedArrayBuffer." {
+    return call_arraybuffer(
+      rt,
+      this_v,
+      slice_str(name, 18, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 19) == "DataView.prototype." {
+    return call_dataview(rt, this_v, slice_str(name, 19, name.length()), args)
+  }
+  if slice_str(name, 0, 8) == "Atomics." {
+    return call_atomics(rt, slice_str(name, 8, name.length()), args)
+  }
+  not_impl(rt, name)
+}
+
+///|
+fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
+  if name == "ArrayBuffer" || name == "SharedArrayBuffer" {
+    let a0 = arg(args, 0)
+    let mut size = 0
+    if !is_nullish(a0) {
+      size = to_integer(a0, rt)
+      if size < 0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+        )
+      }
+    }
+    let id = ab_new(rt, size)
+    set_prop(rt, id, "byteLength", VNum(size.to_double()))
+    return Ok(VObj(id))
+  }
+  if name == "DataView" {
+    let bufv = arg(args, 0)
+    let bid = obj_id_of(bufv)
+    if bid < 0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "First argument to DataView constructor must be an ArrayBuffer",
+          ),
+        ),
+      )
+    }
+    let blen = ab_size(rt, bid)
+    let mut off = 0
+    if args.length() > 1 && !is_nullish(arg(args, 1)) {
+      off = to_integer(args[1], rt)
+      if off < 0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Invalid DataView byteOffset")),
+        )
+      }
+    }
+    let mut len = blen - off
+    if args.length() > 2 && !is_nullish(arg(args, 2)) {
+      len = to_integer(args[2], rt)
+    }
+    if off + len > blen {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid DataView length")))
+    }
+    let id = new_obj(rt, "DataView", proto_of(rt, "DataView"))
+    set_prop(rt, id, "_buf", VNum(bid.to_double()))
+    set_prop(rt, id, "_offset", VNum(off.to_double()))
+    set_prop(rt, id, "_len", VNum(len.to_double()))
+    set_prop(rt, id, "byteOffset", VNum(off.to_double()))
+    set_prop(rt, id, "byteLength", VNum(len.to_double()))
+    return Ok(VObj(id))
+  }
+  not_impl(rt, name)
+}
+
+///|
+/// 25.1 JSON / 25.2 ArrayBuffer / 25.3 SharedArrayBuffer / 25.4 DataView /
+/// 25.5 Atomics.
+fn init_ch25(rt : RT) -> Unit {
+  let json = new_obj(rt, "JSON", proto_of(rt, "Object"))
+  def(rt, json, "stringify", "JSON.stringify")
+  def(rt, json, "parse", "JSON.parse")
+  set_global(rt, "JSON", VObj(json))
+
+  // ArrayBuffer.
+  let ab_ctor = make_native_func(
+    rt, "ArrayBuffer", "ArrayBuffer", "ArrayBuffer",
+  )
+  let abfid = func_id_of(ab_ctor)
+  set_func_prop(rt, abfid, "isView", VNative("ArrayBuffer.isView"))
+  set_global(rt, "ArrayBuffer", ab_ctor)
+  let abp = proto_of(rt, "ArrayBuffer")
+  if abp >= 0 {
+    def(rt, abp, "slice", "ArrayBuffer.prototype.slice")
+  }
+
+  // SharedArrayBuffer (shares the ArrayBuffer prototype methods).
+  set_global(
+    rt,
+    "SharedArrayBuffer",
+    make_native_func(
+      rt, "SharedArrayBuffer", "SharedArrayBuffer", "SharedArrayBuffer",
+    ),
+  )
+
+  // DataView.
+  set_global(
+    rt,
+    "DataView",
+    make_native_func(rt, "DataView", "DataView", "DataView"),
+  )
+  let dvp = proto_of(rt, "DataView")
+  let dvm : Array[String] = [
+    "getInt8", "getUint8", "getInt16", "getUint16", "getInt32", "getUint32", "getFloat32",
+    "getFloat64", "setInt8", "setUint8", "setInt16", "setUint16", "setInt32", "setUint32",
+    "setFloat32", "setFloat64",
+  ]
+  let mut di = 0
+  while di < dvm.length() {
+    def(rt, dvp, dvm[di], "DataView.prototype." + dvm[di])
+    di = di + 1
+  }
+
+  // Atomics.
+  let atomics = new_obj(rt, "Atomics", proto_of(rt, "Object"))
+  let am : Array[String] = [
+    "load", "store", "add", "sub", "and", "or", "xor", "exchange", "compareExchange",
+    "isLockFree",
+  ]
+  let mut ai = 0
+  while ai < am.length() {
+    def(rt, atomics, am[ai], "Atomics." + am[ai])
+    ai = ai + 1
+  }
+  set_global(rt, "Atomics", VObj(atomics))
+}

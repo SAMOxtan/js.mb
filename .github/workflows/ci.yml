@@ -2,7 +2,7 @@ name: MoonBit CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**", "spec/**"]
   pull_request:
   workflow_dispatch:
 

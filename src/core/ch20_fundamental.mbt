@@ -1,0 +1,1326 @@
+/// ECMA-262 17th edition (ES2026) clause 20: Fundamental Objects.
+///
+/// Covers 20.1 Object (constructor, prototype methods, all static methods),
+/// 20.2 Function (constructor from source text, prototype apply/bind/call/
+/// toString), 20.3 Boolean, 20.4 Symbol (registry, well-known symbols,
+/// prototype) and 20.5 the Error family including URIError and AggregateError.
+///
+/// Clause-wide limitations (documented, not silently wrong):
+/// * The arena stores no property attribute bits, so 6.2.6 Property Descriptor
+///   records are approximated, not modelled. writable/enumerable/configurable
+///   are tracked by a hidden per-key flag record written
+///   straight into the object's props map (see ch20_desc_key) which `own_keys`
+///   never lists. Object.defineProperty / defineProperties / freeze / seal
+///   maintain the record so getOwnPropertyDescriptor(s) and isFrozen/isSealed
+///   report consistent values, but [[Set]]-level enforcement is out of reach:
+///   assignment still writes non-writable data properties and `delete` still
+///   removes non-configurable ones (set_prop/delete_prop live in value.mbt and
+///   only enforce [[Extensible]]).
+/// * Accessor descriptors are registered with `define_accessor` (6.2.6) and
+///   dispatched by the evaluator's `[[Get]]`/`[[Set]]` paths (10.1.8/10.1.9),
+///   so getters/setters really run; property-attribute bits remain approximate.
+/// * Value.VSymbol identifies a symbol by its descriptive String, so symbols
+///   with the same description share an identity (Symbol.for(k) and Symbol(k)
+///   collide; the description and toString are exactly spec-shaped).
+/// * Symbol.prototype.description is registered as a zero-argument method
+///   (`sym.description()`) rather than a value getter.
+/// * Object.prototype.toString reads @@toStringTag as a plain value property.
+
+// ---------------------------------------------------------------------------
+// Hidden property-attribute records (6.2.6 approximation).
+
+/// Key prefix of hidden per-object state. Values below this prefix are written
+/// straight into `props` without being pushed onto `keys`, so `own_keys` (and
+/// therefore keys/values/entries/JSON/for-in) never exposes them.
+fn ch20_hidden(key : String) -> String { char_of(0) + key }
+
+fn ch20_hidden_set(rt : RT, id : Int, key : String, v : Value) -> Unit {
+  if id < 0 || id >= rt.objs.length() { return }
+  rt.objs[id].props[key] = v
+}
+
+fn ch20_hidden_get(rt : RT, id : Int, key : String) -> Value {
+  if id < 0 || id >= rt.objs.length() { return VUndefined }
+  let o = rt.objs[id]
+  if o.props.contains(key) { o.props[key] } else { VUndefined }
+}
+
+fn ch20_desc_key(key : String) -> String { ch20_hidden("desc:" + key) }
+
+/// Attribute record for an own key: three flag characters
+/// (writable, enumerable, configurable), each "1" or "0".
+fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
+  match v {
+    VObj(id) => {
+      match ch20_hidden_get(rt, id, ch20_desc_key(key)) {
+        VStr(s) => s
+        _ => {
+          // Exotic defaults: 10.4.2 ArraySetLength leaves "length" writable,
+          // non-enumerable and non-configurable.
+          if is_indexed_kind(rt.objs[id].kind) && key == "length" { "100" } else { "111" }
+        }
+      }
+    }
+    VStr(_) => {
+      // 10.4.3 String exotic objects: index properties are writable-false,
+      // enumerable and non-configurable; "length" is non-writable/-enumerable.
+      if key == "length" { "000" }
+      else if is_index_key(key) >= 0 { "010" }
+      else { "111" }
+    }
+    _ => "111"
+  }
+}
+
+fn ch20_flag_at(f : String, i : Int) -> Bool {
+  i < f.length() && f[i].to_int() == 49
+}
+
+fn ch20_set_flags(rt : RT, v : Value, key : String, w : Bool, e : Bool, c : Bool) -> Unit {
+  match v {
+    VObj(id) => {
+      let ws = if w { "1" } else { "0" }
+      let es = if e { "1" } else { "0" }
+      let cs = if c { "1" } else { "0" }
+      ch20_hidden_set(rt, id, ch20_desc_key(key), VStr(ws + es + cs))
+    }
+    _ => ()
+  }
+}
+
+/// Enumerable flag of an own key (used by keys/values/entries/assign).
+fn ch20_is_enumerable(rt : RT, v : Value, key : String) -> Bool {
+  ch20_flag_at(ch20_flags_of(rt, v, key), 1)
+}
+
+// ---------------------------------------------------------------------------
+// Own key collection.
+
+/// Symbol keys are stored under their to_property_key form "Symbol(desc)".
+fn ch20_is_symbol_key(k : String) -> Bool {
+  k.length() >= 8 && slice_str(k, 0, 7) == "Symbol(" && k[k.length() - 1].to_int() == 41
+}
+
+fn ch20_symbol_of_key(k : String) -> Value {
+  VSymbol(slice_str(k, 7, k.length() - 1))
+}
+
+/// 7.3.22 OwnPropertyKeys widened to receivers the shared helper does not
+/// cover (function objects), with hidden state filtered out.
+fn ch20_own_keys(rt : RT, v : Value) -> Array[String] {
+  let out : Array[String] = []
+  match v {
+    VFunc(fid) => {
+      let ks = rt.funcs[fid].keys
+      let mut i = 0
+      while i < ks.length() {
+        let k = ks[i]
+        if slice_str(k, 0, 1) != char_of(0) && rt.funcs[fid].props.contains(k) { out.push(k) }
+        i = i + 1
+      }
+    }
+    _ => {
+      let ks = spec_own_property_keys(rt, v)
+      let mut i = 0
+      while i < ks.length() {
+        if slice_str(ks[i], 0, 1) != char_of(0) { out.push(ks[i]) }
+        i = i + 1
+      }
+    }
+  }
+  out
+}
+
+/// Enumerable own string keys — the key list of keys/values/entries and of
+/// Object.defineProperties.
+fn ch20_enum_keys(rt : RT, v : Value) -> Array[String] {
+  let out : Array[String] = []
+  let ks = ch20_own_keys(rt, v)
+  let mut i = 0
+  while i < ks.length() {
+    let k = ks[i]
+    if ch20_is_symbol_key(k) == false && ch20_is_enumerable(rt, v, k) { out.push(k) }
+    i = i + 1
+  }
+  out
+}
+
+// ---------------------------------------------------------------------------
+// Property descriptors (20.1.2.8 shape: {value, writable, enumerable,
+// configurable}).
+
+fn ch20_make_desc(rt : RT, value : Value, w : Bool, e : Bool, c : Bool) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, id, "value", value)
+  set_prop(rt, id, "writable", VBool(w))
+  set_prop(rt, id, "enumerable", VBool(e))
+  set_prop(rt, id, "configurable", VBool(c))
+  VObj(id)
+}
+
+/// 20.1.2.8 Object.getOwnPropertyDescriptor.
+fn ch20_own_desc(rt : RT, target : Value, key : String) -> Value {
+  if spec_has_own_prop(rt, target, key) == false { return VUndefined }
+  let f = ch20_flags_of(rt, target, key)
+  ch20_make_desc(
+    rt,
+    get_value_prop(rt, target, key),
+    ch20_flag_at(f, 0),
+    ch20_flag_at(f, 1),
+    ch20_flag_at(f, 2),
+  )
+}
+
+fn ch20_store(rt : RT, target : Value, key : String, v : Value) -> Unit {
+  match target {
+    VObj(id) => set_prop(rt, id, key, v)
+    VFunc(fid) => set_func_prop(rt, fid, key, v)
+    _ => ()
+  }
+}
+
+/// 20.1.2.4 Object.defineProperty. Data descriptors and attribute flags use
+/// the approximation described in the file header; accessor descriptors are
+/// registered as real accessor properties below.
+fn ch20_define_prop(rt : RT, target : Value, key : String, desc : Value) -> Result[Unit, Flow] {
+  match target {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Err(FThrow(error_obj(rt, "TypeError", "Object.defineProperty called on non-object")))
+  }
+  match desc {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Err(FThrow(error_obj(rt, "TypeError", "Property description must be an object")))
+  }
+  let has_value = spec_has_own_prop(rt, desc, "value")
+  let has_w = spec_has_own_prop(rt, desc, "writable")
+  let has_get = spec_has_own_prop(rt, desc, "get")
+  let has_set = spec_has_own_prop(rt, desc, "set")
+  let has_e = spec_has_own_prop(rt, desc, "enumerable")
+  let has_c = spec_has_own_prop(rt, desc, "configurable")
+  let e_flag = has_e && to_boolean(get_value_prop(rt, desc, "enumerable"), rt)
+  let c_flag = has_c && to_boolean(get_value_prop(rt, desc, "configurable"), rt)
+  if has_value || has_w {
+    let v = if has_value { get_value_prop(rt, desc, "value") } else { VUndefined }
+    ch20_store(rt, target, key, v)
+    let w_flag = has_w && to_boolean(get_value_prop(rt, desc, "writable"), rt)
+    ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
+  } else if has_get || has_set {
+    // 6.2.6 / 10.1.5: register a real accessor descriptor. The evaluator's
+    // get_prop_accessor / set_prop_accessor dispatch the getter/setter and
+    // propagate abrupt completions as a Flow; storing the function as a plain
+    // value would silently skip the call.
+    let g = if has_get { func_id_of(get_value_prop(rt, desc, "get")) } else { -1 }
+    let s = if has_set { func_id_of(get_value_prop(rt, desc, "set")) } else { -1 }
+    define_accessor(rt, obj_id_of(target), key, g, s)
+    ch20_set_flags(rt, target, key, false, e_flag, c_flag)
+  } else {
+    // Generic descriptor: keep value and writability, merge present flags
+    // (9.1.6.3 ValidateAndApplyPropertyDescriptor reduced to the flag merge).
+    let cur = ch20_flags_of(rt, target, key)
+    let e2 = if has_e { e_flag } else { ch20_flag_at(cur, 1) }
+    let c2 = if has_c { c_flag } else { ch20_flag_at(cur, 2) }
+    ch20_set_flags(rt, target, key, ch20_flag_at(cur, 0), e2, c2)
+  }
+  Ok(())
+}
+
+/// 20.1.2.3 Object.defineProperties.
+fn ch20_define_properties(rt : RT, target : Value, props : Value) -> Result[Unit, Flow] {
+  match props {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Err(FThrow(error_obj(rt, "TypeError", "Object.defineProperties called on non-object")))
+  }
+  let ks = ch20_enum_keys(rt, props)
+  let mut i = 0
+  while i < ks.length() {
+    let desc = get_value_prop(rt, props, ks[i])
+    let _ = match ch20_define_prop(rt, target, ks[i], desc) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Integrity levels (23.1.3.1 SetIntegrityLevel reduced to the arena's powers).
+
+fn ch20_set_integrity(rt : RT, v : Value, frozen : Bool) -> Unit {
+  let _ = spec_prevent_extensions(rt, v)
+  let ks = ch20_own_keys(rt, v)
+  let mut i = 0
+  while i < ks.length() {
+    let f = ch20_flags_of(rt, v, ks[i])
+    let w = if frozen { false } else { ch20_flag_at(f, 0) }
+    ch20_set_flags(rt, v, ks[i], w, ch20_flag_at(f, 1), false)
+    i = i + 1
+  }
+}
+
+/// 20.1.2.17 Object.isFrozen (integrity inspection; primitives are frozen).
+fn ch20_is_frozen_val(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(_) | VFunc(_) => {
+      if spec_is_extensible(rt, v) { return false }
+      let ks = ch20_own_keys(rt, v)
+      let mut i = 0
+      while i < ks.length() {
+        let f = ch20_flags_of(rt, v, ks[i])
+        if ch20_flag_at(f, 0) || ch20_flag_at(f, 2) { return false }
+        i = i + 1
+      }
+      true
+    }
+    _ => true
+  }
+}
+
+/// 20.1.2.18 Object.isSealed.
+fn ch20_is_sealed_val(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(_) | VFunc(_) => {
+      if spec_is_extensible(rt, v) { return false }
+      let ks = ch20_own_keys(rt, v)
+      let mut i = 0
+      while i < ks.length() {
+        if ch20_flag_at(ch20_flags_of(rt, v, ks[i]), 2) { return false }
+        i = i + 1
+      }
+      true
+    }
+    _ => true
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Small shared helpers.
+
+fn ch20_callable(v : Value) -> Bool {
+  match v {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+}
+
+/// RequireObjectCoercible: nullish receivers throw; primitives are returned
+/// as-is because the shared key/prototype helpers handle their exotics.
+fn ch20_require_object(rt : RT, v : Value) -> Result[Value, Flow] {
+  if is_nullish(v) {
+    return Err(FThrow(error_obj(rt, "TypeError", "Cannot convert undefined or null to object")))
+  }
+  Ok(v)
+}
+
+fn ch20_wrap_primitive(rt : RT, v : Value) -> Value {
+  let kind = match v {
+    VBool(_) => "Boolean"
+    VNum(_) => "Number"
+    VStr(_) => "String"
+    VBigInt(_) => "BigInt"
+    _ => "Symbol"
+  }
+  let id = new_obj(rt, kind, proto_of(rt, kind))
+  // Hidden primitive slot: `elems` is invisible for non-indexed kinds.
+  rt.objs[id].elems.push(v)
+  VObj(id)
+}
+
+/// 20.1.1.1 Object ( value ): objects are returned unchanged, primitives are
+/// boxed into their wrapper object.
+fn ch20_to_object_value(rt : RT, v : Value) -> Value {
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => v
+    VUndefined | VNull => VObj(new_obj(rt, "Object", proto_of(rt, "Object")))
+    _ => ch20_wrap_primitive(rt, v)
+  }
+}
+
+/// 20.1.3.6 Object.prototype.toString tag: type-based built-in tag with the
+/// @@toStringTag value property taking precedence for objects.
+fn ch20_to_string_tag(rt : RT, this_v : Value) -> String {
+  match this_v {
+    VUndefined => "Undefined"
+    VNull => "Null"
+    VBool(_) => "Boolean"
+    VNum(_) => "Number"
+    VStr(_) => "String"
+    VBigInt(_) => "BigInt"
+    VSymbol(_) => "Symbol"
+    VFunc(_) | VNative(_) => "Function"
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() { return "Object" }
+      let o = rt.objs[id]
+      if o.kind == "Array" { return "Array" }
+      let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+      match get_value_prop(rt, this_v, tag_key) {
+        VStr(s) => s
+        _ => if o.kind == "Object" || o.kind == "global" || o.kind == "console" {
+          "Object"
+        } else {
+          o.kind
+        }
+      }
+    }
+  }
+}
+
+/// 20.1.3.3 Object.prototype.isPrototypeOf: walk [[Prototype]] of `v`.
+fn ch20_is_proto_of(rt : RT, proto_v : Value, v : Value) -> Bool {
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return false
+  }
+  let mut cur = spec_get_prototype_of(rt, v)
+  let mut hops = 0
+  while hops < 64 {
+    match cur {
+      VNull => return false
+      _ => ()
+    }
+    if strict_eq(cur, proto_v) { return true }
+    cur = spec_get_prototype_of(rt, cur)
+    hops = hops + 1
+  }
+  false
+}
+
+/// The property key the evaluator computes for obj[Symbol.iterator] (both
+/// EIndex's to_string and to_property_key render VSymbol(s) as "Symbol(s)").
+fn ch20_iterator_key(rt : RT) -> String {
+  to_property_key(VSymbol("Symbol.iterator"), rt)
+}
+
+/// Collect a sequence value into a list: arrays and strings directly, other
+/// objects through their @@iterator protocol.
+fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
+  let out : Array[Value] = []
+  match v {
+    VObj(id) => {
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array" {
+        let ae = rt.objs[id].elems
+        let mut i = 0
+        while i < ae.length() {
+          out.push(ae[i])
+          i = i + 1
+        }
+        return Ok(out)
+      }
+    }
+    VStr(s) => {
+      let mut i = 0
+      while i < s.length() {
+        out.push(VStr(slice_str(s, i, i + 1)))
+        i = i + 1
+      }
+      return Ok(out)
+    }
+    _ => ()
+  }
+  let meth = get_value_prop(rt, v, ch20_iterator_key(rt))
+  if ch20_callable(meth) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "value is not iterable")))
+  }
+  let iter = match call_value(rt, v, meth, []) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let next_m = get_value_prop(rt, iter, "next")
+  if ch20_callable(next_m) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "iterator has no next method")))
+  }
+  let mut hops = 0
+  while hops < 100000 {
+    let res = match call_value(rt, iter, next_m, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if to_boolean(get_value_prop(rt, res, "done"), rt) { break }
+    out.push(get_value_prop(rt, res, "value"))
+    hops = hops + 1
+  }
+  Ok(out)
+}
+
+/// 7.3.24 CreateListFromArrayLike (used by Function.prototype.apply).
+fn ch20_array_like_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
+  let out : Array[Value] = []
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Err(FThrow(error_obj(rt, "TypeError", "CreateListFromArrayLike called on non-object")))
+  }
+  match v {
+    VObj(id) => {
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array" {
+        let ae = rt.objs[id].elems
+        let mut i = 0
+        while i < ae.length() {
+          out.push(ae[i])
+          i = i + 1
+        }
+        return Ok(out)
+      }
+    }
+    _ => ()
+  }
+  let n = to_len_int(get_value_prop(rt, v, "length"), rt)
+  let mut i = 0
+  while i < n {
+    out.push(get_value_prop(rt, v, i.to_string()))
+    i = i + 1
+  }
+  Ok(out)
+}
+
+fn ch20_tail_name(name : String) -> String {
+  let mut i = name.length() - 1
+  while i >= 0 {
+    if name[i].to_int() == 46 { return slice_str(name, i + 1, name.length()) }
+    i = i - 1
+  }
+  name
+}
+
+fn ch20_param_name(p : Param) -> String {
+  match p {
+    PSimple(n) => n
+    PDefault(n, _) => n
+    PRest(n) => "..." + n
+  }
+}
+
+/// 20.2.3.2 Function.prototype.bind's "name" of the underlying target.
+fn ch20_func_name(rt : RT, v : Value) -> String {
+  match v {
+    VFunc(fid) => {
+      match get_func_prop(rt, fid, "name") {
+        VStr(s) => s
+        _ => rt.funcs[fid].name
+      }
+    }
+    VNative(n) => ch20_tail_name(n)
+    _ => ""
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 20.1.2 Object static methods + 20.1.3 Object.prototype methods.
+
+fn call_object_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -> Result[Value, Flow] {
+  // ---- 20.1.3 Object.prototype methods (receiver-based) ----
+  if m == "toString" {
+    // 20.1.3.6.
+    return Ok(VStr("[object " + ch20_to_string_tag(rt, this_v) + "]"))
+  }
+  if m == "toLocaleString" {
+    // 20.1.3.5: call the receiver's own toString method.
+    let ts = get_value_prop(rt, this_v, "toString")
+    if ch20_callable(ts) { return call_value(rt, this_v, ts, []) }
+    return Err(FThrow(error_obj(rt, "TypeError", "toLocaleString: toString is not callable")))
+  }
+  if m == "valueOf" {
+    // 20.1.3.7.
+    return Ok(this_v)
+  }
+  if m == "hasOwnProperty" {
+    // 20.1.3.2 Object.prototype.hasOwnProperty ( V ).
+    let t = match ch20_require_object(rt, this_v) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(spec_has_own_prop(rt, t, to_property_key(arg(args, 0), rt))))
+  }
+  if m == "isPrototypeOf" {
+    // 20.1.3.3 Object.prototype.isPrototypeOf ( V ).
+    return Ok(VBool(ch20_is_proto_of(rt, this_v, arg(args, 0))))
+  }
+  if m == "propertyIsEnumerable" {
+    // 20.1.3.4.
+    let t = match ch20_require_object(rt, this_v) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let key = to_property_key(arg(args, 0), rt)
+    return Ok(VBool(spec_has_own_prop(rt, t, key) && ch20_is_enumerable(rt, t, key)))
+  }
+
+  // ---- 20.1.2 Object static methods (argument-based) ----
+  if m == "assign" {
+    // 20.1.2.1 Object.assign ( target, ...sources ): every enumerable own
+    // property (string and symbol keys) is copied.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let mut i = 1
+    while i < args.length() {
+      if is_nullish(args[i]) == false {
+        let src = args[i]
+        let ks = ch20_own_keys(rt, src)
+        let mut j = 0
+        while j < ks.length() {
+          if ch20_is_enumerable(rt, src, ks[j]) {
+            ch20_store(rt, target, ks[j], get_value_prop(rt, src, ks[j]))
+          }
+          j = j + 1
+        }
+      }
+      i = i + 1
+    }
+    return Ok(target)
+  }
+  if m == "create" {
+    // 20.1.2.2 Object.create ( proto [ , propertiesObject ] ).
+    let pid = match arg(args, 0) {
+      VObj(i) => i
+      VNull => -1
+      _ => return Err(FThrow(error_obj(rt, "TypeError", "Object.create prototype must be an object or null")))
+    }
+    let nid = new_obj(rt, "Object", pid)
+    if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
+      let _ = match ch20_define_properties(rt, VObj(nid), arg(args, 1)) {
+        Ok(u) => u
+        Err(e) => return Err(e)
+      }
+    }
+    return Ok(VObj(nid))
+  }
+  if m == "defineProperties" {
+    // 20.1.2.3.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let _ = match ch20_define_properties(rt, target, arg(args, 1)) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    return Ok(target)
+  }
+  if m == "defineProperty" {
+    // 20.1.2.4.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let key = to_property_key(arg(args, 1), rt)
+    let _ = match ch20_define_prop(rt, target, key, arg(args, 2)) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    return Ok(target)
+  }
+  if m == "entries" || m == "values" || m == "keys" {
+    // 20.1.2.5 / 20.1.2.23 / 20.1.2.19: enumerable own string keys.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let ks = ch20_enum_keys(rt, target)
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < ks.length() {
+      if m == "keys" {
+        out.push(VStr(ks[i]))
+      } else if m == "values" {
+        out.push(get_value_prop(rt, target, ks[i]))
+      } else {
+        let pair : Array[Value] = [VStr(ks[i]), get_value_prop(rt, target, ks[i])]
+        out.push(make_array(rt, pair))
+      }
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  if m == "freeze" {
+    // 20.1.2.6 Object.freeze ( O ).
+    ch20_set_integrity(rt, arg(args, 0), true)
+    return Ok(arg(args, 0))
+  }
+  if m == "seal" {
+    // 20.1.2.21 Object.seal ( O ).
+    ch20_set_integrity(rt, arg(args, 0), false)
+    return Ok(arg(args, 0))
+  }
+  if m == "fromEntries" {
+    // 20.1.2.7 Object.fromEntries ( iterable ): entries are [key, value]
+    // pairs read through properties "0" and "1".
+    let items = match ch20_collect_iterable(rt, arg(args, 0)) {
+      Ok(xs) => xs
+      Err(e) => return Err(e)
+    }
+    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    let mut i = 0
+    while i < items.length() {
+      match items[i] {
+        VObj(_) | VFunc(_) | VNative(_) => ()
+        _ => return Err(FThrow(error_obj(rt, "TypeError", "Iterator value is not an entry object")))
+      }
+      let k = get_value_prop(rt, items[i], "0")
+      let v = get_value_prop(rt, items[i], "1")
+      set_prop(rt, oid, to_property_key(k, rt), v)
+      i = i + 1
+    }
+    return Ok(VObj(oid))
+  }
+  if m == "getOwnPropertyDescriptor" {
+    // 20.1.2.8.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    return Ok(ch20_own_desc(rt, target, to_property_key(arg(args, 1), rt)))
+  }
+  if m == "getOwnPropertyDescriptors" {
+    // 20.1.2.9.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let out_id = new_obj(rt, "Object", proto_of(rt, "Object"))
+    let ks = ch20_own_keys(rt, target)
+    let mut i = 0
+    while i < ks.length() {
+      let d = ch20_own_desc(rt, target, ks[i])
+      match d {
+        VUndefined => ()
+        _ => set_prop(rt, out_id, ks[i], d)
+      }
+      i = i + 1
+    }
+    return Ok(VObj(out_id))
+  }
+  if m == "getOwnPropertyNames" {
+    // 20.1.2.10: string keys only, any enumerability.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let ks = ch20_own_keys(rt, target)
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < ks.length() {
+      if ch20_is_symbol_key(ks[i]) == false { out.push(VStr(ks[i])) }
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  if m == "getOwnPropertySymbols" {
+    // 20.1.2.11: symbol keys are recovered from their key form "Symbol(desc)".
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let ks = ch20_own_keys(rt, target)
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < ks.length() {
+      if ch20_is_symbol_key(ks[i]) { out.push(ch20_symbol_of_key(ks[i])) }
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  if m == "getPrototypeOf" {
+    // 20.1.2.12.
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    return Ok(spec_get_prototype_of(rt, target))
+  }
+  if m == "setPrototypeOf" {
+    // 20.1.2.22.
+    let o = arg(args, 0)
+    if is_nullish(o) {
+      return Err(FThrow(error_obj(rt, "TypeError", "Object.setPrototypeOf called on null or undefined")))
+    }
+    match o {
+      VObj(_) | VFunc(_) => ()
+      _ => return Ok(o)
+    }
+    if spec_set_prototype_of(rt, o, arg(args, 1)) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "Object.setPrototypeOf: prototype chain cycle or non-extensible object")))
+    }
+    return Ok(o)
+  }
+  if m == "groupBy" {
+    // 20.1.2.13 Object.groupBy ( items, callback ): the result object has a
+    // null prototype and maps each callback key to an array of members.
+    let items = match ch20_collect_iterable(rt, arg(args, 0)) {
+      Ok(xs) => xs
+      Err(e) => return Err(e)
+    }
+    let cb = arg(args, 1)
+    let gid = new_obj(rt, "Object", -1)
+    let mut i = 0
+    while i < items.length() {
+      let key_v = match call_value(rt, VUndefined, cb, [items[i], VNum(i.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let key = to_property_key(key_v, rt)
+      let found = match get_prop(rt, gid, key) {
+        VObj(b) => b
+        _ => -1
+      }
+      let bid = if found >= 0 {
+        found
+      } else {
+        let b = new_obj(rt, "Array", proto_of(rt, "Array"))
+        set_prop(rt, gid, key, VObj(b))
+        b
+      }
+      rt.objs[bid].elems.push(items[i])
+      i = i + 1
+    }
+    return Ok(VObj(gid))
+  }
+  if m == "hasOwn" {
+    // 20.1.2.14 Object.hasOwn ( O, P ).
+    let target = match ch20_require_object(rt, arg(args, 0)) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(spec_has_own_prop(rt, target, to_property_key(arg(args, 1), rt))))
+  }
+  if m == "is" {
+    // 20.1.2.15: 7.2.9 SameValue.
+    return Ok(VBool(spec_same_value(arg(args, 0), arg(args, 1))))
+  }
+  if m == "isExtensible" {
+    // 20.1.2.16: non-objects are not extensible.
+    match arg(args, 0) {
+      VObj(_) => return Ok(VBool(spec_is_extensible(rt, arg(args, 0))))
+      _ => return Ok(VBool(false))
+    }
+  }
+  if m == "isFrozen" {
+    // 20.1.2.17.
+    return Ok(VBool(ch20_is_frozen_val(rt, arg(args, 0))))
+  }
+  if m == "isSealed" {
+    // 20.1.2.18.
+    return Ok(VBool(ch20_is_sealed_val(rt, arg(args, 0))))
+  }
+  if m == "preventExtensions" {
+    // 20.1.2.20: non-objects are returned unchanged.
+    let v = arg(args, 0)
+    match v {
+      VObj(_) | VFunc(_) => { let _ = spec_prevent_extensions(rt, v) }
+      _ => ()
+    }
+    return Ok(v)
+  }
+  not_impl(rt, "Object." + m)
+}
+
+// ---------------------------------------------------------------------------
+// 20.2 Function objects.
+
+/// 20.2.1.1 Function ( ...parameterArgs, bodyArg ): the arguments are joined
+/// into one anonymous function source and parsed through the ch19 evaluator,
+/// so the constructed function closes over the global scope like the spec.
+fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let n = args.length()
+  let mut ps = ""
+  let mut i = 0
+  while i + 1 < n {
+    if i > 0 { ps = ps + "," }
+    ps = ps + to_string(args[i], rt)
+    i = i + 1
+  }
+  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  let src = "(function(" + ps + ") {" + body + "})"
+  // 20.2.1.1: unlike direct eval (18.2.1.1), the Function constructor always
+  // creates non-strict code evaluated in the global environment. Save and
+  // restore the caller's execution-context state around the parse.
+  let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+  let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+  if rt.strict.length() > 0 { rt.strict[0] = false }
+  if rt.eval_env.length() > 0 { rt.eval_env[0] = 0 }
+  let v = match call_eval(rt, [VStr(src)]) {
+    Ok(x) => x
+    Err(e) => {
+      if rt.strict.length() > 0 { rt.strict[0] = saved_strict }
+      if rt.eval_env.length() > 0 { rt.eval_env[0] = saved_env }
+      return Err(e)
+    }
+  }
+  if rt.strict.length() > 0 { rt.strict[0] = saved_strict }
+  if rt.eval_env.length() > 0 { rt.eval_env[0] = saved_env }
+  match v {
+    VFunc(fid) => {
+      set_func_prop(rt, fid, "name", VStr("anonymous"))
+      let ln = if n > 0 { n - 1 } else { 0 }
+      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+    }
+    _ => ()
+  }
+  Ok(v)
+}
+
+fn call_function_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -> Result[Value, Flow] {
+  if m == "call" {
+    // 20.2.4.1 Function.prototype.call ( thisArg, ...args ).
+    let t = arg(args, 0)
+    let rest : Array[Value] = []
+    let mut i = 1
+    while i < args.length() {
+      rest.push(args[i])
+      i = i + 1
+    }
+    return call_value(rt, t, this_v, rest)
+  }
+  if m == "apply" {
+    // 20.2.4.2 Function.prototype.apply ( thisArg, argArray ): a nullish
+    // argArray yields an empty list, otherwise CreateListFromArrayLike.
+    let t = arg(args, 0)
+    let a1 = arg(args, 1)
+    let rest = if is_nullish(a1) {
+      let empty : Array[Value] = []
+      empty
+    } else {
+      match ch20_array_like_list(rt, a1) {
+        Ok(xs) => xs
+        Err(e) => return Err(e)
+      }
+    }
+    return call_value(rt, t, this_v, rest)
+  }
+  if m == "bind" {
+    // 20.2.3 Function.prototype.bind ( thisArg, ...args ): a bound clone of
+    // the target with bound this and prepended partial arguments
+    // (`_bound_args`, the interp.mbt convention). Re-binding prepends to the
+    // already bound arguments and keeps the outermost thisArg.
+    match this_v {
+      VFunc(_) | VNative(_) => ()
+      _ => return Err(FThrow(error_obj(rt, "TypeError", "Function.prototype.bind must be called on a function")))
+    }
+    let t = arg(args, 0)
+    let merged : Array[Value] = []
+    let mut target_len = 0
+    let mut arrow_this = VUndefined
+    match this_v {
+      VFunc(fid) => {
+        let f = rt.funcs[fid]
+        if f.props.contains("_bound_args") {
+          let old = array_elems(rt, f.props["_bound_args"])
+          let mut i = 0
+          while i < old.length() {
+            merged.push(old[i])
+            i = i + 1
+          }
+        }
+        target_len = f.params.length()
+        if f.is_arrow && f.bound_this.length() > 0 { arrow_this = f.bound_this[0] }
+      }
+      _ => ()
+    }
+    let mut i = 1
+    while i < args.length() {
+      merged.push(args[i])
+      i = i + 1
+    }
+    let bound = match this_v {
+      VFunc(fid) => {
+        let f = rt.funcs[fid]
+        // Arrows keep their lexical this; ordinary functions take thisArg.
+        let bt = if f.is_arrow { arrow_this } else { t }
+        make_func(rt, f.name, f.params, f.body, f.env, f.is_arrow, f.is_async, bt, f.native)
+      }
+      VNative(n) => make_func(rt, ch20_tail_name(n), [], [], 0, false, false, t, n)
+      _ => VUndefined
+    }
+    let bid = func_id_of(bound)
+    if merged.length() > 0 {
+      set_func_prop(rt, bid, "_bound_args", make_array(rt, merged))
+    }
+    // 20.2.3.2/20.2.3.3: name is "bound <target>", length drops by the number
+    // of prepended arguments (floored at 0).
+    set_func_prop(rt, bid, "name", VStr("bound " + ch20_func_name(rt, this_v)))
+    let blen = if target_len > merged.length() { target_len - merged.length() } else { 0 }
+    set_func_prop(rt, bid, "length", VNum(blen.to_double()))
+    return Ok(bound)
+  }
+  if m == "toString" {
+    // 20.2.4.3: the spec returns the source text; the arena keeps only the
+    // AST, so user functions render their parameter list with an elided body
+    // and natives keep the "[native code]" form.
+    match this_v {
+      VFunc(fid) => {
+        let f = rt.funcs[fid]
+        if f.native.length() > 0 {
+          return Ok(VStr("function " + ch20_func_name(rt, this_v) + "() { [native code] }"))
+        }
+        let mut ps = ""
+        let mut i = 0
+        while i < f.params.length() {
+          if i > 0 { ps = ps + ", " }
+          ps = ps + ch20_param_name(f.params[i])
+          i = i + 1
+        }
+        return Ok(VStr("function " + f.name + "(" + ps + ") { ... }"))
+      }
+      VNative(n) => return Ok(VStr("function " + ch20_tail_name(n) + "() { [native code] }"))
+      _ => return Err(FThrow(error_obj(rt, "TypeError", "Function.prototype.toString requires a function receiver")))
+    }
+  }
+  not_impl(rt, "Function.prototype." + m)
+}
+
+// ---------------------------------------------------------------------------
+// 20.3 Boolean.
+
+/// Unwrap the boolean receiver of the Boolean.prototype methods.
+fn ch20_boolean_this(rt : RT, this_v : Value) -> Result[Bool, Flow] {
+  let bad = FThrow(error_obj(rt, "TypeError", "Boolean.prototype method requires a boolean receiver"))
+  match this_v {
+    VBool(b) => Ok(b)
+    VObj(id) => {
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Boolean" &&
+         rt.objs[id].elems.length() > 0 {
+        match rt.objs[id].elems[0] {
+          VBool(b) => Ok(b)
+          _ => Err(bad)
+        }
+      } else {
+        Err(bad)
+      }
+    }
+    _ => Err(bad)
+  }
+}
+
+fn ch20_boolean_method(rt : RT, this_v : Value, m : String) -> Result[Value, Flow] {
+  if m == "toString" {
+    // 20.3.3.2 Boolean.prototype.toString.
+    let b = match ch20_boolean_this(rt, this_v) {
+      Ok(b) => b
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr(if b { "true" } else { "false" }))
+  }
+  if m == "valueOf" {
+    // 20.3.3.3 Boolean.prototype.valueOf.
+    let b = match ch20_boolean_this(rt, this_v) {
+      Ok(b) => b
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(b))
+  }
+  not_impl(rt, "Boolean.prototype." + m)
+}
+
+// ---------------------------------------------------------------------------
+// 20.4 Symbol.
+
+/// 20.4.1.1 Symbol ( [ description ] ). NOTE: Value.VSymbol carries the
+/// descriptive String as its identity, so equal descriptions share identity
+/// (a documented engine limitation, see the file header).
+fn ch20_symbol_value(rt : RT, v : Value) -> Result[Value, Flow] {
+  if v is VUndefined { return Ok(VSymbol("")) }
+  Ok(VSymbol(to_string(v, rt)))
+}
+
+/// 20.4.2.1's global symbol registry: an unexposed arena object whose
+/// properties map the registered key to the symbol. rt.protos is a plain
+/// name→arena-id table, so "SymbolRegistry" hides the id from all JS paths.
+fn ch20_symbol_registry(rt : RT) -> Int {
+  proto_of(rt, "SymbolRegistry")
+}
+
+fn call_symbol_static(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
+  if m == "for" {
+    // 20.4.2.1 Symbol.for ( key ).
+    let key = to_string(arg(args, 0), rt)
+    let reg = ch20_symbol_registry(rt)
+    let existing = get_prop(rt, reg, key)
+    match existing {
+      VSymbol(_) => return Ok(existing)
+      _ => ()
+    }
+    let sym = VSymbol(key)
+    set_prop(rt, reg, key, sym)
+    return Ok(sym)
+  }
+  if m == "keyFor" {
+    // 20.4.2.2 Symbol.keyFor ( sym ).
+    let sym = arg(args, 0)
+    match sym {
+      VSymbol(_) => ()
+      _ => return Err(FThrow(error_obj(rt, "TypeError", "Symbol.keyFor requires a symbol")))
+    }
+    let reg = ch20_symbol_registry(rt)
+    let ks = own_keys(rt, reg)
+    let mut i = 0
+    while i < ks.length() {
+      if strict_eq(get_prop(rt, reg, ks[i]), sym) { return Ok(VStr(ks[i])) }
+      i = i + 1
+    }
+    return Ok(VUndefined)
+  }
+  not_impl(rt, "Symbol." + m)
+}
+
+fn ch20_symbol_proto_method(rt : RT, this_v : Value, m : String, _args : Array[Value]) -> Result[Value, Flow] {
+  let bad = FThrow(error_obj(rt, "TypeError", "Symbol.prototype." + m + " requires a symbol receiver"))
+  if m == "toString" {
+    // 20.4.3.3 Symbol.prototype.toString.
+    match this_v {
+      VSymbol(s) => return Ok(VStr("Symbol(" + s + ")"))
+      _ => return Err(bad)
+    }
+  }
+  if m == "valueOf" {
+    // 20.4.3.4 Symbol.prototype.valueOf.
+    match this_v {
+      VSymbol(_) => return Ok(this_v)
+      _ => return Err(bad)
+    }
+  }
+  if m == "description" {
+    // 20.4.3.1 Symbol.prototype.description (getter in the spec; registered
+    // as a method because the engine has no accessors). Symbol() with no
+    // description shares Symbol("")'s identity and reports undefined here.
+    match this_v {
+      VSymbol(s) => {
+        if s.length() == 0 { return Ok(VUndefined) }
+        return Ok(VStr(s))
+      }
+      _ => return Err(bad)
+    }
+  }
+  if m == "toPrimitive" {
+    // 20.4.3.5 %Symbol.prototype% [ @@toPrimitive ] ( hint ): returns the
+    // symbol itself whatever the hint is.
+    match this_v {
+      VSymbol(_) => return Ok(this_v)
+      _ => return Err(bad)
+    }
+  }
+  not_impl(rt, "Symbol.prototype." + m)
+}
+
+// ---------------------------------------------------------------------------
+// 20.5 Error family.
+
+/// 20.5.1.1 Error ( message [ , options ] ), shared by every error type.
+/// AggregateError ( 20.5.8.1 ) takes ( errors, message, options ) instead.
+fn ch20_error_ctor(rt : RT, kind : String, args : Array[Value]) -> Result[Value, Flow] {
+  let msg_v = if kind == "AggregateError" { arg(args, 1) } else { arg(args, 0) }
+  let opt_v = if kind == "AggregateError" { arg(args, 2) } else { arg(args, 1) }
+  let msg = if msg_v is VUndefined { "" } else { to_string(msg_v, rt) }
+  let ev = error_obj(rt, kind, msg)
+  let id = obj_id_of(ev)
+  match opt_v {
+    VObj(oid) => {
+      // The instance's own "cause" is a plain property (non-enumerability is
+      // not modelled, see the file header).
+      if has_prop(rt, oid, "cause") {
+        set_prop(rt, id, "cause", get_prop(rt, oid, "cause"))
+      }
+    }
+    _ => ()
+  }
+  if kind == "AggregateError" {
+    let items = match ch20_collect_iterable(rt, arg(args, 0)) {
+      Ok(xs) => xs
+      Err(e) => return Err(e)
+    }
+    set_prop(rt, id, "errors", make_array(rt, items))
+  }
+  Ok(ev)
+}
+
+fn ch20_error_method(rt : RT, this_v : Value, m : String, _args : Array[Value]) -> Result[Value, Flow] {
+  if m == "toString" {
+    // 20.5.3.4 Error.prototype.toString.
+    let nm = match get_value_prop(rt, this_v, "name") {
+      VStr(s) => s
+      _ => "Error"
+    }
+    let msg = match get_value_prop(rt, this_v, "message") {
+      VStr(s) => s
+      _ => ""
+    }
+    if nm == "" { return Ok(VStr(msg)) }
+    if msg == "" { return Ok(VStr(nm)) }
+    return Ok(VStr(nm + ": " + msg))
+  }
+  not_impl(rt, "Error.prototype." + m)
+}
+
+// ---------------------------------------------------------------------------
+// Clause 20 entry points.
+
+fn call_ch20(rt : RT, this_v : Value, name : String, args : Array[Value]) -> Result[Value, Flow] {
+  if name == "Object" { return Ok(ch20_to_object_value(rt, arg(args, 0))) }
+  if name == "Function" { return ch20_function_ctor(rt, args) }
+  if name == "Boolean" { return Ok(VBool(to_boolean(arg(args, 0), rt))) }
+  if name == "Symbol" { return ch20_symbol_value(rt, arg(args, 0)) }
+  if name == "Error" || name == "EvalError" || name == "RangeError" ||
+     name == "ReferenceError" || name == "SyntaxError" || name == "TypeError" ||
+     name == "URIError" || name == "AggregateError" {
+    return ch20_error_ctor(rt, name, args)
+  }
+  if slice_str(name, 0, 17) == "Object.prototype." {
+    return call_object_method(rt, this_v, slice_str(name, 17, name.length()), args)
+  }
+  if slice_str(name, 0, 7) == "Object." {
+    return call_object_method(rt, this_v, slice_str(name, 7, name.length()), args)
+  }
+  if slice_str(name, 0, 19) == "Function.prototype." {
+    return call_function_method(rt, this_v, slice_str(name, 19, name.length()), args)
+  }
+  if slice_str(name, 0, 9) == "Function." {
+    return call_function_method(rt, this_v, slice_str(name, 9, name.length()), args)
+  }
+  if slice_str(name, 0, 17) == "Symbol.prototype." {
+    return ch20_symbol_proto_method(rt, this_v, slice_str(name, 17, name.length()), args)
+  }
+  if slice_str(name, 0, 7) == "Symbol." {
+    return call_symbol_static(rt, slice_str(name, 7, name.length()), args)
+  }
+  if slice_str(name, 0, 18) == "Boolean.prototype." {
+    return ch20_boolean_method(rt, this_v, slice_str(name, 18, name.length()))
+  }
+  let ek : Array[String] = [
+    "Error.prototype.", "EvalError.prototype.", "RangeError.prototype.",
+    "ReferenceError.prototype.", "SyntaxError.prototype.", "TypeError.prototype.",
+    "URIError.prototype.", "AggregateError.prototype.",
+  ]
+  let mut ei = 0
+  while ei < ek.length() {
+    if slice_str(name, 0, ek[ei].length()) == ek[ei] {
+      return ch20_error_method(rt, this_v, slice_str(name, ek[ei].length(), name.length()), args)
+    }
+    ei = ei + 1
+  }
+  not_impl(rt, name)
+}
+
+fn new_ch20(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
+  if name == "Object" { return Ok(ch20_to_object_value(rt, arg(args, 0))) }
+  if name == "Function" { return ch20_function_ctor(rt, args) }
+  if name == "Boolean" {
+    // 20.3.1.1 new Boolean ( value ): a wrapper whose primitive lives in the
+    // hidden elems slot (elems is invisible for non-indexed kinds).
+    let b = to_boolean(arg(args, 0), rt)
+    let id = new_obj(rt, "Boolean", proto_of(rt, "Boolean"))
+    rt.objs[id].elems.push(VBool(b))
+    return Ok(VObj(id))
+  }
+  if name == "Symbol" {
+    // 20.4.1.1: Symbol is not a constructor.
+    return Err(FThrow(error_obj(rt, "TypeError", "Symbol is not a constructor")))
+  }
+  if name == "Error" || name == "EvalError" || name == "RangeError" ||
+     name == "ReferenceError" || name == "SyntaxError" || name == "TypeError" ||
+     name == "URIError" || name == "AggregateError" {
+    return ch20_error_ctor(rt, name, args)
+  }
+  not_impl(rt, name)
+}
+
+/// 20.1 Object / 20.2 Function / 20.3 Boolean / 20.4 Symbol / 20.5 Error.
+fn init_ch20(rt : RT) -> Unit {
+  // ---- 20.1.3 Object.prototype ----
+  let op = proto_of(rt, "Object")
+  def(rt, op, "hasOwnProperty", "Object.prototype.hasOwnProperty")
+  def(rt, op, "isPrototypeOf", "Object.prototype.isPrototypeOf")
+  def(rt, op, "propertyIsEnumerable", "Object.prototype.propertyIsEnumerable")
+  def(rt, op, "toLocaleString", "Object.prototype.toLocaleString")
+  def(rt, op, "toString", "Object.prototype.toString")
+  def(rt, op, "valueOf", "Object.prototype.valueOf")
+
+  // ---- 20.1.2 Object constructor + statics ----
+  let object_ctor = make_native_func(rt, "Object", "Object", "Object")
+  let oid = func_id_of(object_ctor)
+  set_func_prop(rt, oid, "length", VNum(1.0))
+  set_prop(rt, op, "constructor", object_ctor)
+  let os : Array[String] = [
+    "assign", "create", "defineProperties", "defineProperty", "entries",
+    "freeze", "fromEntries", "getOwnPropertyDescriptor",
+    "getOwnPropertyDescriptors", "getOwnPropertyNames", "getOwnPropertySymbols",
+    "getPrototypeOf", "groupBy", "hasOwn", "is", "isExtensible", "isFrozen",
+    "isSealed", "keys", "preventExtensions", "seal", "setPrototypeOf", "values",
+  ]
+  let mut oi = 0
+  while oi < os.length() {
+    set_func_prop(rt, oid, os[oi], VNative("Object." + os[oi]))
+    oi = oi + 1
+  }
+  set_global(rt, "Object", object_ctor)
+
+  // ---- 20.2 Function ----
+  let func_ctor = make_native_func(rt, "Function", "Function", "Function")
+  let fid2 = func_id_of(func_ctor)
+  set_func_prop(rt, fid2, "length", VNum(1.0))
+  let fp = proto_of(rt, "Function")
+  set_prop(rt, fp, "constructor", func_ctor)
+  def(rt, fp, "apply", "Function.prototype.apply")
+  def(rt, fp, "bind", "Function.prototype.bind")
+  def(rt, fp, "call", "Function.prototype.call")
+  def(rt, fp, "toString", "Function.prototype.toString")
+  set_global(rt, "Function", func_ctor)
+
+  // ---- 20.3 Boolean ----
+  let bool_ctor = make_native_func(rt, "Boolean", "Boolean", "Boolean")
+  set_func_prop(rt, func_id_of(bool_ctor), "length", VNum(1.0))
+  let bp = proto_of(rt, "Boolean")
+  set_prop(rt, bp, "constructor", bool_ctor)
+  def(rt, bp, "toString", "Boolean.prototype.toString")
+  def(rt, bp, "valueOf", "Boolean.prototype.valueOf")
+  set_global(rt, "Boolean", bool_ctor)
+
+  // ---- 20.4 Symbol ----
+  let symbol_ctor = make_native_func(rt, "Symbol", "Symbol", "Symbol")
+  let syid = func_id_of(symbol_ctor)
+  // 20.4.2 well-known symbols: their descriptive Strings are exactly
+  // "Symbol.<name>" per 20.4.2's table.
+  let wk : Array[String] = [
+    "asyncIterator", "hasInstance", "isConcatSpreadable", "iterator", "match",
+    "matchAll", "replace", "search", "species", "split", "toPrimitive",
+    "toStringTag", "unscopables",
+  ]
+  let mut wi = 0
+  while wi < wk.length() {
+    set_func_prop(rt, syid, wk[wi], VSymbol("Symbol." + wk[wi]))
+    wi = wi + 1
+  }
+  set_func_prop(rt, syid, "for", VNative("Symbol.for"))
+  set_func_prop(rt, syid, "keyFor", VNative("Symbol.keyFor"))
+  let sp = proto_of(rt, "Symbol")
+  set_prop(rt, sp, "constructor", symbol_ctor)
+  def(rt, sp, "toString", "Symbol.prototype.toString")
+  def(rt, sp, "valueOf", "Symbol.prototype.valueOf")
+  def(rt, sp, "description", "Symbol.prototype.description")
+  def(rt, sp, to_property_key(VSymbol("Symbol.toPrimitive"), rt), "Symbol.prototype.toPrimitive")
+  set_global(rt, "Symbol", symbol_ctor)
+
+  // 20.4.2.1's global symbol registry (hidden from every JS path).
+  let reg = new_obj(rt, "SymbolRegistry", -1)
+  set_proto(rt, "SymbolRegistry", reg)
+
+  // ---- 20.5 Error family ----
+  let ek : Array[String] = [
+    "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
+    "TypeError", "URIError", "AggregateError",
+  ]
+  let mut ei = 0
+  while ei < ek.length() {
+    let c = make_native_func(rt, ek[ei], ek[ei], ek[ei])
+    set_func_prop(rt, func_id_of(c), "length", VNum(1.0))
+    let pid = proto_of(rt, ek[ei])
+    // 20.5.2/20.5.3.x: name and message live on the prototype; instances get
+    // their own copies from error_obj.
+    set_prop(rt, pid, "name", VStr(ek[ei]))
+    set_prop(rt, pid, "message", VStr(""))
+    set_prop(rt, pid, "constructor", c)
+    if ei == 0 {
+      def(rt, pid, "toString", "Error.prototype.toString")
+    }
+    set_global(rt, ek[ei], c)
+    ei = ei + 1
+  }
+}

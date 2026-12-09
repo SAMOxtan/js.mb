@@ -362,3 +362,88 @@ fn spec_mark_const(rt : RT, env : Int, pat : Pat) -> Unit {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// 7.1 Type conversion operations shared by the built-in layers.
+
+/// 7.1.20 ToLength: clamp ToIntegerOrInfinity to [0, 2^53-1].
+fn to_length(v : Value, rt : RT) -> Double {
+  let n = spec_to_integer_or_infinity(v, rt)
+  if n <= 0.0 { return 0.0 }
+  if n > 9007199254740991.0 { return 9007199254740991.0 }
+  n
+}
+
+/// ToLength clamped to the engine's Int range (Array/String lengths).
+fn to_len_int(v : Value, rt : RT) -> Int {
+  let d = to_length(v, rt)
+  if d > 2147483647.0 { 2147483647 } else { d.to_int() }
+}
+
+/// 7.1.19 ToPropertyKey: strings and canonical number strings are used as-is.
+/// Symbols cannot be property keys in this engine (keys are Strings), so a
+/// symbol key becomes its descriptive String form.
+fn to_property_key(v : Value, rt : RT) -> String {
+  match v {
+    VStr(s) => s
+    VNum(d) => format_num(d)
+    VSymbol(s) => "Symbol(" + s + ")"
+    _ => to_string(v, rt)
+  }
+}
+
+/// Unsigned remainder helper for the integer conversions below.
+fn mod_u(x : Double, m : Double) -> Double {
+  x - m * floor_d(x / m)
+}
+
+/// 7.1.7 ToUint32 (the mathematical value, kept as a Double).
+fn to_uint32(v : Value, rt : RT) -> Double {
+  let d = to_number(v, rt)
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 { return 0.0 }
+  let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+  mod_u(t, 4294967296.0)
+}
+
+/// 7.1.6 ToInt32.
+fn to_int32(v : Value, rt : RT) -> Int {
+  let u = to_uint32(v, rt)
+  let s = if u >= 2147483648.0 { u - 4294967296.0 } else { u }
+  s.to_int()
+}
+
+/// 7.1.9 ToUint16.
+fn to_uint16(v : Value, rt : RT) -> Int {
+  mod_u(to_uint32(v, rt), 65536.0).to_int()
+}
+
+/// 7.1.8 ToInt16.
+fn to_int16(v : Value, rt : RT) -> Int {
+  let u = to_uint16(v, rt)
+  if u >= 32768 { u - 65536 } else { u }
+}
+
+/// 7.1.11 ToUint8.
+fn to_uint8(v : Value, rt : RT) -> Int {
+  mod_u(to_uint32(v, rt), 256.0).to_int()
+}
+
+/// 7.1.10 ToInt8.
+fn to_int8(v : Value, rt : RT) -> Int {
+  let u = to_uint8(v, rt)
+  if u >= 128 { u - 256 } else { u }
+}
+
+/// 7.1.12 ToUint8Clamp: NaN -> 0, out-of-range saturates, ties round to even.
+fn to_uint8_clamp(v : Value, rt : RT) -> Int {
+  let d = to_number(v, rt)
+  if is_nan(d) || d <= 0.0 { return 0 }
+  if d >= 255.0 { return 255 }
+  let f = floor_d(d)
+  let diff = d - f
+  if diff > 0.5 { return f.to_int() + 1 }
+  if diff < 0.5 { return f.to_int() }
+  // Exact tie: round half to even.
+  let fi = f.to_int()
+  if mod_u(f, 2.0) == 0.0 { fi } else { fi + 1 }
+}

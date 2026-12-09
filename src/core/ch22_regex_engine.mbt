@@ -1,0 +1,981 @@
+/// ---------------------------------------------------------------------------
+/// 22.2 RegExp — self-contained backtracking engine (ECMA-262 17th ed.).
+///
+/// A pattern is parsed into a `Ch22rNode` tree and matched by a recursive
+/// continuation-passing backtracking matcher. Zero third-party dependencies:
+/// the engine only uses Int/String and the shared helpers of the value layer.
+///
+/// Covered pattern syntax (brief section 9, ch22r): literals, `.`, character
+/// classes `[a-z^…]`, escapes `\d \D \w \W \s \S \b \B \n \r \t \f \v \0
+/// \xHH \uHHHH`, anchors `^` `$`, capturing / non-capturing groups `(?:…)`,
+/// alternation `|`, quantifiers `* + ? {n} {n,} {n,m}` (greedy and lazy),
+/// lookahead `(?=…)` `(?!…)` plus the lookbehind variants `(?<=…)` `(?<!…)`,
+/// backreferences `\1..\9`, named groups `(?<name>…)` (as capturing groups),
+/// and flags `d g i m s u y`.
+///
+/// The matcher is leftmost-first (backtracking order): the first success found
+/// in quantifier preference order wins, which reproduces the ECMAScript
+/// `RegExpMatcher` observable ordering (greedy before lazy, `|` left to right).
+
+/// 22.2 pattern node.
+priv enum Ch22rNode {
+  Ch22rNEps // empty alternative
+  Ch22rNChar(Int) // single code point literal
+  Ch22rNAny // `.` (22.2.1.3 CharacterSetMatcher)
+  Ch22rNClass(Array[(Int, Int)], Bool) // inclusive code point ranges + negated
+  Ch22rNBound(Int) // zero-width: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`
+  Ch22rNBack(Int) // backreference to capture group number
+  Ch22rNConcat(Array[Ch22rNode])
+  Ch22rNAlt(Array[Ch22rNode])
+  Ch22rNGroup(Int, Ch22rNode) // capture index, -1 = non-capturing `(?:…)`
+  Ch22rNRepeat(Ch22rNode, Int, Int, Bool) // body, min, max (-1 = unbounded), greedy
+  Ch22rNLook(Ch22rNode, Int) // body; 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`
+}
+
+/// Match-time context: flag snapshot plus a shared step budget so that
+/// pathological patterns (catastrophic backtracking) terminate.
+priv struct Ch22rCtx {
+  fold : Bool // `i`
+  dotall : Bool // `s`
+  multiline : Bool // `m`
+  fuel : Array[Int]
+}
+
+/// A compiled program: the pattern tree plus the flag-derived match modes.
+priv struct Ch22rProg {
+  node : Ch22rNode
+  ngroup : Int
+  fold : Bool
+  dotall : Bool
+  multiline : Bool
+}
+
+// ---------------------------------------------------------------------------
+// Character-class helpers.
+
+fn ch22r_lower(c : Int) -> Int {
+  if c >= 65 && c <= 90 { c + 32 } else { c }
+}
+
+fn ch22r_upper(c : Int) -> Int {
+  if c >= 97 && c <= 122 { c - 32 } else { c }
+}
+
+fn ch22r_is_digit(c : Int) -> Bool {
+  c >= 48 && c <= 57
+}
+
+fn ch22r_is_word(c : Int) -> Bool {
+  (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+fn ch22r_is_hex(c : Int) -> Bool {
+  (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+}
+
+fn ch22r_hex_val(c : Int) -> Int {
+  if c >= 48 && c <= 57 { c - 48 }
+  else if c >= 65 && c <= 70 { c - 55 }
+  else { c - 87 }
+}
+
+/// Case-aware equality of two code points (flag `i`, ASCII folding).
+fn ch22r_char_eq(a : Int, b : Int, fold : Bool) -> Bool {
+  a == b || (fold && ch22r_lower(a) == ch22r_lower(b))
+}
+
+fn ch22r_in_ranges(rs : Array[(Int, Int)], c : Int) -> Bool {
+  let mut i = 0
+  while i < rs.length() {
+    if c >= rs[i].0 && c <= rs[i].1 { return true }
+    i = i + 1
+  }
+  false
+}
+
+fn ch22r_range_has(rs : Array[(Int, Int)], c : Int, fold : Bool) -> Bool {
+  if ch22r_in_ranges(rs, c) { return true }
+  if fold == false { return false }
+  if ch22r_in_ranges(rs, ch22r_lower(c)) { return true }
+  ch22r_in_ranges(rs, ch22r_upper(c))
+}
+
+fn ch22r_class_has(rs : Array[(Int, Int)], negated : Bool, c : Int, fold : Bool) -> Bool {
+  let hit = ch22r_range_has(rs, c, fold)
+  if negated { hit == false } else { hit }
+}
+
+fn ch22r_digit_ranges() -> Array[(Int, Int)] {
+  [(48, 57)]
+}
+
+fn ch22r_word_ranges() -> Array[(Int, Int)] {
+  [(48, 57), (65, 90), (95, 95), (97, 122)]
+}
+
+/// \s WhiteSpace + LineTerminator (7.2.3).
+fn ch22r_space_ranges() -> Array[(Int, Int)] {
+  [(9, 13), (32, 32), (160, 160), (5760, 5760), (8192, 8202), (8232, 8233),
+   (8239, 8239), (8287, 8287), (12288, 12288), (65279, 65279)]
+}
+
+fn ch22r_copy_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
+  let out : Array[(Int, Int)] = []
+  let mut i = 0
+  while i < rs.length() {
+    out.push(rs[i])
+    i = i + 1
+  }
+  out
+}
+
+/// Complement of a range set over 0..0x10FFFF (for `\D \W \S` inside a class).
+fn ch22r_neg_ranges(rs : Array[(Int, Int)]) -> Array[(Int, Int)] {
+  let sorted = ch22r_copy_ranges(rs)
+  let mut i = 1
+  while i < sorted.length() {
+    let mut j = i
+    while j > 0 && sorted[j - 1].0 > sorted[j].0 {
+      let t = sorted[j - 1]
+      sorted[j - 1] = sorted[j]
+      sorted[j] = t
+      j = j - 1
+    }
+    i = i + 1
+  }
+  let out : Array[(Int, Int)] = []
+  let mut cur = 0
+  let mut k = 0
+  while k < sorted.length() {
+    let a = sorted[k].0
+    let b = sorted[k].1
+    if a > cur { out.push((cur, a - 1)) }
+    if b >= cur { cur = b + 1 }
+    k = k + 1
+  }
+  if cur <= 1114111 { out.push((cur, 1114111)) }
+  out
+}
+
+fn ch22r_copy_caps(caps : Array[Int]) -> Array[Int] {
+  let out : Array[Int] = []
+  let mut i = 0
+  while i < caps.length() {
+    out.push(caps[i])
+    i = i + 1
+  }
+  out
+}
+
+/// Capture slot array: two Ints per group (start, end), -1 = unmatched.
+fn ch22r_new_caps(ngroup : Int) -> Array[Int] {
+  let out : Array[Int] = []
+  let mut i = 0
+  while i < ngroup * 2 {
+    out.push(-1)
+    i = i + 1
+  }
+  out
+}
+
+// ---------------------------------------------------------------------------
+// 22.2.1 Pattern grammar: recursive-descent parser producing Ch22rNode.
+
+priv struct Ch22rParser {
+  mut pos : Int
+  mut ngroup : Int
+  src : String
+}
+
+fn ch22r_peek(p : Ch22rParser) -> Int {
+  if p.pos >= 0 && p.pos < p.src.length() { p.src[p.pos].to_int() } else { -1 }
+}
+
+fn ch22r_peek_at(p : Ch22rParser, off : Int) -> Int {
+  let i = p.pos + off
+  if i >= 0 && i < p.src.length() { p.src[i].to_int() } else { -1 }
+}
+
+fn ch22r_adv(p : Ch22rParser) -> Int {
+  let c = ch22r_peek(p)
+  p.pos = p.pos + 1
+  c
+}
+
+/// Disjunction :: Alternative ('|' Alternative)*
+fn ch22r_parse_alt(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  let branches : Array[Ch22rNode] = []
+  let first = match ch22r_parse_seq(p) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  branches.push(first)
+  while ch22r_peek(p) == 124 {
+    p.pos = p.pos + 1
+    let b = match ch22r_parse_seq(p) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    branches.push(b)
+  }
+  if branches.length() == 1 {
+    return Ok(branches[0])
+  }
+  Ok(Ch22rNAlt(branches))
+}
+
+/// Alternative :: Term*
+fn ch22r_parse_seq(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  let items : Array[Ch22rNode] = []
+  let mut c = ch22r_peek(p)
+  while c >= 0 && c != 124 && c != 41 {
+    let node = match ch22r_parse_piece(p) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    items.push(node)
+    c = ch22r_peek(p)
+  }
+  if items.length() == 0 {
+    return Ok(Ch22rNEps)
+  }
+  if items.length() == 1 {
+    return Ok(items[0])
+  }
+  Ok(Ch22rNConcat(items))
+}
+
+/// Quantifier :: * + ? {n} {n,} {n,m} (Annex B: a malformed `{…}` is literal).
+fn ch22r_read_quant(p : Ch22rParser) -> Result[Option[(Int, Int)], String] {
+  let c = ch22r_peek(p)
+  if c == 42 {
+    p.pos = p.pos + 1
+    return Ok(Some((0, -1)))
+  }
+  if c == 43 {
+    p.pos = p.pos + 1
+    return Ok(Some((1, -1)))
+  }
+  if c == 63 {
+    p.pos = p.pos + 1
+    return Ok(Some((0, 1)))
+  }
+  if c != 123 {
+    return Ok(None)
+  }
+  let save = p.pos
+  p.pos = p.pos + 1
+  let mut n1 = 0
+  let mut d1 = 0
+  while ch22r_is_digit(ch22r_peek(p)) {
+    n1 = n1 * 10 + ch22r_adv(p) - 48
+    d1 = d1 + 1
+  }
+  if d1 == 0 {
+    p.pos = save
+    return Ok(None)
+  }
+  let mut n2 = 0
+  let mut d2 = 0
+  let mut open_end = true
+  if ch22r_peek(p) == 44 {
+    p.pos = p.pos + 1
+    open_end = false
+    while ch22r_is_digit(ch22r_peek(p)) {
+      n2 = n2 * 10 + ch22r_adv(p) - 48
+      d2 = d2 + 1
+    }
+  }
+  if ch22r_peek(p) != 125 {
+    p.pos = save
+    return Ok(None)
+  }
+  p.pos = p.pos + 1
+  let max = if open_end { n1 } else if d2 == 0 { -1 } else { n2 }
+  if max >= 0 && max < n1 {
+    return Err("Numbers out of order in {} quantifier")
+  }
+  Ok(Some((n1, max)))
+}
+
+/// Term :: Atom Quantifier?
+fn ch22r_parse_piece(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  let atom = match ch22r_parse_atom(p) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let q = match ch22r_read_quant(p) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match q {
+    None => Ok(atom)
+    Some(pair) => {
+      let mut greedy = true
+      if ch22r_peek(p) == 63 {
+        p.pos = p.pos + 1
+        greedy = false
+      }
+      // `a**` / `a*+` quantify a quantifier — 22.2.1 "Nothing to repeat".
+      let qc = ch22r_peek(p)
+      if qc == 42 || qc == 43 || qc == 63 {
+        return Err("Nothing to repeat")
+      }
+      Ok(Ch22rNRepeat(atom, pair.0, pair.1, greedy))
+    }
+  }
+}
+
+/// Atom: group / class / `.` / anchors / escapes / literal.
+fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  let c = ch22r_peek(p)
+  if c < 0 {
+    return Err("Unexpected end of pattern")
+  }
+  if c == 40 {
+    p.pos = p.pos + 1
+    let mut capture = true
+    let mut look = -1
+    if ch22r_peek(p) == 63 {
+      p.pos = p.pos + 1
+      let c2 = ch22r_peek(p)
+      if c2 == 58 {
+        p.pos = p.pos + 1
+        capture = false
+      } else if c2 == 61 {
+        p.pos = p.pos + 1
+        look = 0
+      } else if c2 == 33 {
+        p.pos = p.pos + 1
+        look = 1
+      } else if c2 == 60 {
+        let c3 = ch22r_peek_at(p, 1)
+        if c3 == 61 {
+          p.pos = p.pos + 2
+          look = 2
+        } else if c3 == 33 {
+          p.pos = p.pos + 2
+          look = 3
+        } else {
+          // `(?<name>…)` — treated as a capturing group (names unused).
+          p.pos = p.pos + 1
+          while ch22r_peek(p) >= 0 && ch22r_peek(p) != 62 {
+            p.pos = p.pos + 1
+          }
+          if ch22r_peek(p) != 62 {
+            return Err("Unterminated group name")
+          }
+          p.pos = p.pos + 1
+        }
+      } else {
+        return Err("Invalid group")
+      }
+    }
+    let mut g = -1
+    if capture && look < 0 {
+      p.ngroup = p.ngroup + 1
+      g = p.ngroup
+    }
+    let inner = match ch22r_parse_alt(p) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if ch22r_peek(p) != 41 {
+      return Err("Unterminated group")
+    }
+    p.pos = p.pos + 1
+    if look >= 0 {
+      return Ok(Ch22rNLook(inner, look))
+    }
+    return Ok(Ch22rNGroup(g, inner))
+  }
+  if c == 91 {
+    return ch22r_parse_class(p)
+  }
+  if c == 46 {
+    p.pos = p.pos + 1
+    return Ok(Ch22rNAny)
+  }
+  if c == 94 {
+    p.pos = p.pos + 1
+    return Ok(Ch22rNBound(0))
+  }
+  if c == 36 {
+    p.pos = p.pos + 1
+    return Ok(Ch22rNBound(1))
+  }
+  if c == 92 {
+    return ch22r_parse_escape(p, false)
+  }
+  if c == 42 || c == 43 || c == 63 {
+    return Err("Nothing to repeat")
+  }
+  if c == 41 {
+    return Err("Unmatched ')'")
+  }
+  p.pos = p.pos + 1
+  Ok(Ch22rNChar(c))
+}
+
+/// ClassAtom escape handling shared by class ranges and Atom.
+fn ch22r_parse_escape(p : Ch22rParser, in_class : Bool) -> Result[Ch22rNode, String] {
+  p.pos = p.pos + 1 // '\'
+  let c = ch22r_adv(p)
+  if c < 0 {
+    return Err("Trailing backslash")
+  }
+  if in_class && ch22r_is_digit(c) {
+    // Legacy octal inside a class: `[\1]` is code point 1.
+    return Ok(Ch22rNChar(c - 48))
+  }
+  if ch22r_is_digit(c) && c != 48 {
+    // \1..\9 backreference (multi-digit while the group exists).
+    let mut g = c - 48
+    while ch22r_is_digit(ch22r_peek(p)) {
+      let nv = g * 10 + ch22r_peek(p) - 48
+      if nv > p.ngroup {
+        break
+      }
+      p.pos = p.pos + 1
+      g = nv
+    }
+    return Ok(Ch22rNBack(g))
+  }
+  if c == 100 {
+    return Ok(Ch22rNClass(ch22r_digit_ranges(), false))
+  }
+  if c == 68 {
+    return Ok(Ch22rNClass(ch22r_digit_ranges(), true))
+  }
+  if c == 119 {
+    return Ok(Ch22rNClass(ch22r_word_ranges(), false))
+  }
+  if c == 87 {
+    return Ok(Ch22rNClass(ch22r_word_ranges(), true))
+  }
+  if c == 115 {
+    return Ok(Ch22rNClass(ch22r_space_ranges(), false))
+  }
+  if c == 83 {
+    return Ok(Ch22rNClass(ch22r_space_ranges(), true))
+  }
+  if c == 98 {
+    if in_class {
+      return Ok(Ch22rNChar(8)) // backspace inside a class
+    }
+    return Ok(Ch22rNBound(2))
+  }
+  if c == 66 {
+    if in_class {
+      return Err("Invalid escape")
+    }
+    return Ok(Ch22rNBound(3))
+  }
+  if c == 110 {
+    return Ok(Ch22rNChar(10))
+  }
+  if c == 114 {
+    return Ok(Ch22rNChar(13))
+  }
+  if c == 116 {
+    return Ok(Ch22rNChar(9))
+  }
+  if c == 102 {
+    return Ok(Ch22rNChar(12))
+  }
+  if c == 118 {
+    return Ok(Ch22rNChar(11))
+  }
+  if c == 48 {
+    return Ok(Ch22rNChar(0))
+  }
+  if c == 120 {
+    // \xHH; a malformed pair degrades to IdentityEscape `x` (Annex B).
+    let h1 = ch22r_peek(p)
+    let h2 = ch22r_peek_at(p, 1)
+    if ch22r_is_hex(h1) && ch22r_is_hex(h2) {
+      let v = ch22r_hex_val(h1) * 16 + ch22r_hex_val(h2)
+      p.pos = p.pos + 2
+      return Ok(Ch22rNChar(v))
+    }
+    return Ok(Ch22rNChar(120))
+  }
+  if c == 117 {
+    if ch22r_peek(p) == 123 {
+      p.pos = p.pos + 1
+      let mut v = 0
+      let mut d = 0
+      while ch22r_is_hex(ch22r_peek(p)) {
+        v = v * 16 + ch22r_hex_val(ch22r_adv(p))
+        d = d + 1
+      }
+      if ch22r_peek(p) != 125 || d == 0 || v > 1114111 {
+        return Err("Invalid Unicode escape")
+      }
+      p.pos = p.pos + 1
+      return Ok(Ch22rNChar(v))
+    }
+    let mut v = 0
+    let mut ok = true
+    let mut i = 0
+    while i < 4 {
+      let h = ch22r_peek_at(p, i)
+      if ch22r_is_hex(h) == false {
+        ok = false
+      } else {
+        v = v * 16 + ch22r_hex_val(h)
+      }
+      i = i + 1
+    }
+    if ok {
+      p.pos = p.pos + 4
+      return Ok(Ch22rNChar(v))
+    }
+    return Ok(Ch22rNChar(117))
+  }
+  if c == 99 {
+    // \cX control escape.
+    let c2 = ch22r_peek(p)
+    if (c2 >= 65 && c2 <= 90) || (c2 >= 97 && c2 <= 122) {
+      p.pos = p.pos + 1
+      return Ok(Ch22rNChar(ch22r_lower(c2) - 96))
+    }
+    return Ok(Ch22rNChar(99))
+  }
+  if c == 112 || c == 80 {
+    return Err("Unicode property escapes are not supported")
+  }
+  Ok(Ch22rNChar(c))
+}
+
+/// ClassRanges: `[` `^`? (item (`-` item)?)* `]` (strict `]` closing; use
+/// `\]` for a literal right bracket).
+fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  p.pos = p.pos + 1 // '['
+  let mut negated = false
+  if ch22r_peek(p) == 94 {
+    negated = true
+    p.pos = p.pos + 1
+  }
+  let ranges : Array[(Int, Int)] = []
+  let mut done = false
+  while done == false {
+    let c = ch22r_peek(p)
+    if c < 0 {
+      return Err("Unterminated character class")
+    }
+    if c == 93 {
+      p.pos = p.pos + 1
+      done = true
+    } else {
+      let item = match ch22r_parse_class_item(p) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      match item {
+        Ch22rNChar(c1) => {
+          if ch22r_peek(p) == 45 && ch22r_peek_at(p, 1) != 93 && ch22r_peek_at(p, 1) >= 0 {
+            p.pos = p.pos + 1
+            let item2 = match ch22r_parse_class_item(p) {
+              Ok(v) => v
+              Err(e) => return Err(e)
+            }
+            match item2 {
+              Ch22rNChar(c2) => {
+                if c1 > c2 {
+                  return Err("Range out of order in character class")
+                }
+                ranges.push((c1, c2))
+              }
+              _ => return Err("Invalid character class range")
+            }
+          } else {
+            ranges.push((c1, c1))
+          }
+        }
+        Ch22rNClass(rs2, neg2) => {
+          let add = if neg2 { ch22r_neg_ranges(rs2) } else { rs2 }
+          let mut i = 0
+          while i < add.length() {
+            ranges.push(add[i])
+            i = i + 1
+          }
+        }
+        _ => return Err("Invalid character class item")
+      }
+    }
+  }
+  Ok(Ch22rNClass(ranges, negated))
+}
+
+fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  let c = ch22r_peek(p)
+  if c == 92 {
+    return ch22r_parse_escape(p, true)
+  }
+  if c < 0 {
+    return Err("Unterminated character class")
+  }
+  p.pos = p.pos + 1
+  Ok(Ch22rNChar(c))
+}
+
+/// 22.2.1 ParsePattern: parse a pattern; Err carries the SyntaxError reason.
+fn ch22r_parse(pattern : String) -> Result[(Ch22rNode, Int), String] {
+  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern }
+  let node = match ch22r_parse_alt(p) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if ch22r_peek(p) >= 0 {
+    return Err("Unmatched ')'")
+  }
+  Ok((node, p.ngroup))
+}
+
+// ---------------------------------------------------------------------------
+// 22.2.1.2/22.2.1.3 flags validation.
+
+fn ch22r_flag_index(c : Int) -> Int {
+  if c == 100 { return 0 }
+  if c == 103 { return 1 }
+  if c == 105 { return 2 }
+  if c == 109 { return 3 }
+  if c == 115 { return 4 }
+  if c == 117 { return 5 }
+  if c == 121 { return 6 }
+  -1
+}
+
+/// Validate a flags string and return it in canonical `dgimsuy` order.
+/// Duplicates and unknown letters are SyntaxError conditions.
+fn ch22r_norm_flags(flags : String) -> Result[String, String] {
+  let seen : Array[Bool] = [false, false, false, false, false, false, false]
+  let mut i = 0
+  while i < flags.length() {
+    let idx = ch22r_flag_index(flags[i].to_int())
+    if idx < 0 {
+      return Err("Invalid regular expression flags: " + flags)
+    }
+    if seen[idx] {
+      return Err("Invalid regular expression flags: " + flags)
+    }
+    seen[idx] = true
+    i = i + 1
+  }
+  let order = "dgimsuy"
+  let mut out = ""
+  let mut j = 0
+  while j < 7 {
+    if seen[j] {
+      out = out + slice_str(order, j, j + 1)
+    }
+    j = j + 1
+  }
+  Ok(out)
+}
+
+/// Compile pattern + flags into a program (flags must already be normalized).
+fn ch22r_compile_prog(pattern : String, flags : String) -> Result[Ch22rProg, String] {
+  let norm = match ch22r_norm_flags(flags) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let pair = match ch22r_parse(pattern) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({
+    node: pair.0,
+    ngroup: pair.1,
+    fold: str_contains(norm, "i"),
+    dotall: str_contains(norm, "s"),
+    multiline: str_contains(norm, "m"),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Continuation-passing backtracking matcher.
+//
+// `k(end, caps)` is the rest of the match: it returns true when the overall
+// match succeeds. Alternatives are explored in preference order and the first
+// continuation success wins, which is exactly the RegExpMatcher ordering.
+
+/// Zero-width assertions: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`.
+fn ch22r_bound_ok(kind : Int, s : String, pos : Int, multiline : Bool) -> Bool {
+  let len = s.length()
+  if kind == 0 {
+    return pos == 0 || (multiline && pos > 0 && s[pos - 1].to_int() == 10)
+  }
+  if kind == 1 {
+    return pos == len || (multiline && pos < len && s[pos].to_int() == 10)
+  }
+  let before = pos > 0 && ch22r_is_word(s[pos - 1].to_int())
+  let after = pos < len && ch22r_is_word(s[pos].to_int())
+  if kind == 2 {
+    return before != after
+  }
+  before == after
+}
+
+fn ch22r_match_node(
+  n : Ch22rNode,
+  s : String,
+  pos : Int,
+  caps : Array[Int],
+  ctx : Ch22rCtx,
+  k : (Int, Array[Int]) -> Bool,
+) -> Bool {
+  if ctx.fuel[0] <= 0 {
+    return false
+  }
+  ctx.fuel[0] = ctx.fuel[0] - 1
+  let len = s.length()
+  match n {
+    Ch22rNEps => k(pos, caps)
+    Ch22rNChar(c) => {
+      if pos < len && ch22r_char_eq(s[pos].to_int(), c, ctx.fold) {
+        k(pos + 1, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNAny => {
+      if pos < len && (ctx.dotall || s[pos].to_int() != 10) {
+        k(pos + 1, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNClass(rs, negated) => {
+      if pos < len && ch22r_class_has(rs, negated, s[pos].to_int(), ctx.fold) {
+        k(pos + 1, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNBound(kind) => {
+      if ch22r_bound_ok(kind, s, pos, ctx.multiline) {
+        k(pos, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNBack(g) => {
+      let s0 = 2 * (g - 1)
+      let has = g >= 1 && s0 + 1 < caps.length() && caps[s0] >= 0 && caps[s0 + 1] >= 0
+      if has == false {
+        // An unset group's backreference matches the empty string.
+        return k(pos, caps)
+      }
+      let st = caps[s0]
+      let en = caps[s0 + 1]
+      let n2 = en - st
+      if pos + n2 > len {
+        return false
+      }
+      let mut i = 0
+      let mut ok = true
+      while i < n2 {
+        if ch22r_char_eq(s[st + i].to_int(), s[pos + i].to_int(), ctx.fold) == false {
+          ok = false
+        }
+        i = i + 1
+      }
+      if ok {
+        k(pos + n2, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNConcat(ns) => ch22r_match_seq(ns, 0, s, pos, caps, ctx, k)
+    Ch22rNAlt(bs) => {
+      let mut i = 0
+      let mut found = false
+      while i < bs.length() && found == false {
+        found = ch22r_match_node(bs[i], s, pos, caps, ctx, k)
+        i = i + 1
+      }
+      found
+    }
+    Ch22rNGroup(g, inner) => {
+      if g < 0 {
+        return ch22r_match_node(inner, s, pos, caps, ctx, k)
+      }
+      ch22r_match_node(inner, s, pos, caps, ctx, fn(e, c2) {
+        let c3 = ch22r_copy_caps(c2)
+        let s0 = 2 * (g - 1)
+        if s0 + 1 < c3.length() {
+          c3[s0] = pos
+          c3[s0 + 1] = e
+        }
+        k(e, c3)
+      })
+    }
+    Ch22rNRepeat(body, min, max, greedy) => {
+      ch22r_match_rep(body, min, max, greedy, 0, s, pos, caps, ctx, k)
+    }
+    Ch22rNLook(inner, kind) => ch22r_match_look(inner, kind, s, pos, caps, ctx, k)
+  }
+}
+
+fn ch22r_match_seq(
+  ns : Array[Ch22rNode],
+  i : Int,
+  s : String,
+  pos : Int,
+  caps : Array[Int],
+  ctx : Ch22rCtx,
+  k : (Int, Array[Int]) -> Bool,
+) -> Bool {
+  if i >= ns.length() {
+    return k(pos, caps)
+  }
+  ch22r_match_node(ns[i], s, pos, caps, ctx, fn(e, c2) {
+    ch22r_match_seq(ns, i + 1, s, e, c2, ctx, k)
+  })
+}
+
+/// 22.2.2.1 quantifier evaluation with a zero-width loop guard: an iteration
+/// that consumes nothing can never progress, so repetition stops there (it
+/// still counts toward `min`, which is what `/(a?){3}/.exec("")` observes).
+fn ch22r_match_rep(
+  body : Ch22rNode,
+  min : Int,
+  max : Int,
+  greedy : Bool,
+  count : Int,
+  s : String,
+  pos : Int,
+  caps : Array[Int],
+  ctx : Ch22rCtx,
+  k : (Int, Array[Int]) -> Bool,
+) -> Bool {
+  if max >= 0 && count >= max {
+    return k(pos, caps)
+  }
+  if greedy == false && count >= min {
+    if k(pos, caps) {
+      return true
+    }
+  }
+  let iter = ch22r_match_node(body, s, pos, caps, ctx, fn(e, c2) {
+    if e == pos {
+      // Zero-width iteration: stop looping but still satisfy `min`.
+      if count + 1 >= min {
+        k(e, c2)
+      } else {
+        ch22r_match_rep(body, min, max, greedy, count + 1, s, e, c2, ctx, k)
+      }
+    } else {
+      ch22r_match_rep(body, min, max, greedy, count + 1, s, e, c2, ctx, k)
+    }
+  })
+  if iter {
+    return true
+  }
+  if greedy && count >= min {
+    return k(pos, caps)
+  }
+  false
+}
+
+/// Lookaround assertion: 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`. Zero-width;
+/// group writes inside the assertion stay visible after a positive match.
+fn ch22r_match_look(
+  inner : Ch22rNode,
+  kind : Int,
+  s : String,
+  pos : Int,
+  caps : Array[Int],
+  ctx : Ch22rCtx,
+  k : (Int, Array[Int]) -> Bool,
+) -> Bool {
+  let positive = kind == 0 || kind == 2
+  let holder : Array[Array[Int]] = []
+  let mut ok = false
+  if kind == 0 || kind == 1 {
+    ok = ch22r_match_node(inner, s, pos, caps, ctx, fn(_e, c2) {
+      holder.push(c2)
+      true
+    })
+  } else {
+    // Lookbehind: some start position whose match ends exactly at pos.
+    let mut q = 0
+    while q <= pos && ok == false {
+      let found = ch22r_match_node(inner, s, q, caps, ctx, fn(e, c2) {
+        if e == pos {
+          holder.push(c2)
+          true
+        } else {
+          false
+        }
+      })
+      if found {
+        ok = true
+      }
+      q = q + 1
+    }
+  }
+  if positive {
+    if ok == false {
+      return false
+    }
+    let merged = if holder.length() > 0 { holder[0] } else { caps }
+    return k(pos, merged)
+  }
+  if ok {
+    return false
+  }
+  k(pos, caps)
+}
+
+// ---------------------------------------------------------------------------
+// Search driver.
+
+/// 22.2.3.3 RegExpBuiltinExec (engine half): search `s` from `from`. `sticky`
+/// anchors the match at exactly `from`. On success `out` receives [start, end]
+/// and `out_caps` receives the capture pairs (start/end, -1 = unmatched).
+fn ch22r_exec_prog(
+  prog : Ch22rProg,
+  s : String,
+  from : Int,
+  sticky : Bool,
+  out : Array[Int],
+  out_caps : Array[Int],
+) -> Bool {
+  let ctx : Ch22rCtx = {
+    fold: prog.fold,
+    dotall: prog.dotall,
+    multiline: prog.multiline,
+    fuel: [200000 + 2000 * s.length()],
+  }
+  let n = s.length()
+  let mut p = if from < 0 { 0 } else { from }
+  while p <= n {
+    let caps = ch22r_new_caps(prog.ngroup)
+    let res_end : Array[Int] = []
+    let res_caps : Array[Array[Int]] = []
+    let ok = ch22r_match_node(prog.node, s, p, caps, ctx, fn(e, c2) {
+      res_end.push(e)
+      res_caps.push(c2)
+      true
+    })
+    if ok {
+      out.push(p)
+      out.push(res_end[0])
+      let cs = res_caps[0]
+      let mut i = 0
+      while i < prog.ngroup * 2 {
+        out_caps.push(if i < cs.length() { cs[i] } else { -1 })
+        i = i + 1
+      }
+      return true
+    }
+    if sticky {
+      return false
+    }
+    p = p + 1
+  }
+  false
+}

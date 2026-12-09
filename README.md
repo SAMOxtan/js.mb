@@ -4,15 +4,14 @@ A tree-walking JavaScript interpreter written in **MoonBit** (latest toolchain:
 `moon 0.1.20261207 / moonc v1.0.0-rc2`), with **zero third-party dependencies** —
 no mooncakes packages, no npm packages, no FFI, and no third-party GitHub Actions.
 
-It targets **ECMA-262 17th edition (ECMAScript 2026, June 2026)**. The lexer,
-parser, value model, prototype chain, closures, control flow, classes and
-intrinsics cover the core language; the repository has completed a **clauses
-1–10 alignment pass** against the normative HTML edition, followed by a
-**clauses 11–17 language-grammar alignment pass** verified against the official
-tc39/test262 suite (1436 emitted cases, 100% passing; see below), plus a
-**clause 8 Syntax-Directed Operations alignment pass** (Scope Analysis,
-Function Name Inference, AssignmentTargetType; see the dedicated section).
-Clauses 18–29 (built-ins, modules and host integration) remain out of scope.
+It targets **ECMA-262 17th edition (ECMAScript 2026, June 2026)**. The layers
+cover, in order: a **clauses 1–10 alignment pass** against the normative HTML
+edition; a **clause 8 Syntax-Directed Operations pass** (Scope Analysis,
+Function Name Inference, AssignmentTargetType); a **clauses 11–17 language-grammar
+pass** verified against official tc39/test262 (1436 emitted cases, 100% passing);
+and **clauses 19–27 standard built-ins** in clause-isolated `chNN_*.mbt` modules.
+Module linking (16.2), Agents/Job scheduling beyond the Promise microtask queue,
+and host integration remain out of scope — see "Deliberate limitations".
 
 ## Architecture (high cohesion, low coupling)
 
@@ -99,9 +98,9 @@ in the P2–P4 table below.
 
 ## Clause 8 Syntax-Directed Operations (static semantics)
 
-This pass touches only `src/core/parser.mbt`, `ast.mbt`, `spec_check.mbt`,
-`spec_semantics.mbt`, `spec_wbtest.mbt` and `tools/`, so it stays orthogonal
-to the in-progress clauses 18–27 builtin branch.
+This pass is confined to `src/core/parser.mbt`, `ast.mbt`, `spec_check.mbt`,
+`spec_semantics.mbt`, `spec_wbtest.mbt` and `tools/`; the built-in layers in
+`chNN_*.mbt` never import these static-semantics helpers.
 
 Implemented against the official ES2026 multipage text:
 
@@ -110,7 +109,7 @@ Implemented against the official ES2026 multipage text:
 | 8.2.1 / 8.2.3 | `BoundNames` of patterns and FormalParameters; `IsConstantDeclaration` |
 | 8.2.4 / 8.2.5 | `LexicallyDeclaredNames` of a StatementList; HoistableDeclaration is lexical inside Block / FunctionBody / CaseBlock |
 | 8.2.6 / 8.2.10 / 8.2.11 | `VarDeclaredNames` recurses into Block / Catch / Finally / Switch but not into a function body; `TopLevelVarDeclaredNames` / `TopLevelVarScopedDeclarations` at Script level |
-| 8.3 | Duplicate / undefined break & continue labels (pre-existing) |
+| 8.3.1–8.3.3 | Duplicate / undefined break & continue labels |
 | 8.4.1–8.4.3 | `HasName`, `IsFunctionDefinition`, `IsAnonymousFunctionDefinition` (query operations; NamedEvaluation is runtime, P2) |
 | 8.6.4 | `AssignmentTargetType`: `simple` targets for `=` and UpdateExpression; ArrayLiteral / ObjectLiteral AssignmentPattern only as LHS of `=`; rest element must be last |
 
@@ -187,9 +186,10 @@ about — the reason Lumen differentials its three execution tiers.
 `diff_observe` uses **only** `eval` / `eval_t262`. No lexer, parser, runtime or
 builtin internals are imported, which makes the harness a live proof of the
 embedding boundary. The corpus deliberately excludes all built-in objects and
-host globals, so it stays orthogonal to the in-progress clauses 18–27 work and
-acts as a regression guard when that branch lands. This complements test262; it
-does not replace it, since two equally wrong variants still agree.
+host globals, so a change to the built-in layers cannot disturb the corpus —
+and, conversely, the corpus acts as a regression guard for the language core
+whenever built-ins are extended. This complements test262; it does not replace
+it, since two equally wrong variants still agree.
 
 `--verify-oracle` independently replays all 122 variants in a reference
 implementation and requires zero divergences, so an incorrectly advertised
@@ -236,17 +236,15 @@ CI step) and of the conformance report:
   divergences. Deleting or truncating a generated file can no longer leave a
   green "100%" behind.
 - **Runtime denominator** — `moon test`'s `Total tests: N` must be at least
-  `emitted`. A branch with only 222 self-tests while the manifest declares
-  1436 official cases now fails the hard gate with
+  `emitted`. A build that silently drops the generated cases fails with
   `CONFORMANCE DENOMINATOR MISMATCH`, instead of reporting 1436/1436 from a
   log that contains no official cases at all.
 
-This matters for integration: a long-lived feature branch forked before the
-test262 harness existed will legitimately report "222/222 passed" on its own
-CI, because it never had the generated cases. Merging such a branch must keep
-`main`'s `ci.yml` steps (`Verify official test262 snapshot` + `Test262
-conformance report and gate`) — the feature branch's CI is a reduced workflow
-with no conformance gate. Otherwise all four gates silently disappear.
+These gates live in `tools/t262/run.py` and are wired into the two dedicated
+CI steps (`Verify official test262 snapshot` and `Test262 conformance report
+and gate`). Keeping those two steps in `ci.yml` is what makes the denominator a
+controlled asset: reducing the workflow to a plain `moon test` would remove all
+four gates at once.
 
 ## Build & test
 
@@ -270,62 +268,126 @@ moon run src/cli
 
 ## Coverage
 
-Implemented and unit-tested (see `src/core/core_wbtest.mbt`,
+Implemented and unit-tested (see `src/core/*_wbtest.mbt`,
 `src/lexer/lexer_wbtest.mbt`):
 
-- ES5 core: literals, variables, operators, coercion, `==`/`===`, functions,
-  closures, `this`, prototypes, `new`, `instanceof`, `in`, `delete`, `typeof`,
-  `if`/`for`/`while`/`do`/`switch`, `try`/`catch`/`finally`, labeled break,
-  arrays and objects, `arguments`, getters as methods.
-- ES2015–ES2022 syntax: `let`/`const`, arrow functions, default/rest/spread
-  parameters, template literals with substitutions, destructuring (array,
-  object, defaults, rest), computed/shorthand properties, `for-of`/`for-in`,
-  classes with `extends`, static members, class fields and static blocks,
-  optional chaining, nullish coalescing, logical assignment, exponentiation,
-  `BigInt`/`Symbol` literals, `async`/`await` (simplified), `async` functions.
-- Punctuators/lexemes through ES2022: numeric separators, binary/octal/hex,
-  `>>>`, `??=`, `&&=`, `||=`, `**=`, `?.`, `#private` names, block comments,
-  `\u{...}` escapes.
-- Intrinsics: Object, Array (+~25 prototype methods), String (+~25 methods),
-  Number, Boolean, Function, Math, JSON, console, Error family, Symbol,
-  BigInt, Map/Set (simplified), Promise (simplified), Reflect (partial),
-  RegExp (simplified), `parseInt`/`parseFloat`/`isNaN`/`isFinite`, `eval`.
+- **Lexical grammar (clauses 11–12)**: Unicode identifiers with escapes, the
+  full WhiteSpace / LineTerminator set, numeric / string / RegExp literals,
+  punctuators, future reserved words, and directive prologues.
+- **Automatic semicolon insertion (12.10)**: all three ASI rules plus the
+  `[no LineTerminator here]` restrictions for `return`, `throw`, postfix `++`,
+  labelled jumps and RegExp literals.
+- **Static semantics (clause 8)**: BoundNames, LexicallyDeclaredNames,
+  VarDeclaredNames / TopLevelVarDeclaredNames, duplicate labels, break/continue
+  targets, AssignmentTargetType, HasName / IsFunctionDefinition /
+  IsAnonymousFunctionDefinition, and the Block Early Errors.
+- **Strict mode (11.2.2 / 18.2.1)**: function-level directives, direct-eval
+  strictness inheritance, unresolvable-reference `ReferenceError`, and
+  non-strict `this` substitution.
+- **Core language (ES5–ES2022 syntax)**: literals, variables, operators,
+  coercion, `==`/`===`, functions, closures, `this`, prototypes, `new`,
+  `instanceof`, `in`, `delete`, `typeof`, control flow, labelled break,
+  arrays/objects, `arguments`, `let`/`const`, arrow functions, default/rest/
+  spread parameters, template literals, destructuring, computed/shorthand
+  properties, `for-of`/`for-in`, classes with `extends`, static members, class
+  fields and static blocks, optional chaining, nullish coalescing, logical
+  assignment, exponentiation, `BigInt`/`Symbol` literals, `async`/`await`.
+- **Properties (10.1)**: ordinary object internal methods, accessor
+  descriptors via `Object.defineProperty`, `[[Extensible]]` enforcement, and
+  Array / String exotic own-property keys.
+- **Built-ins (clauses 19–27)**, each in its own module with its own tests:
+
+  | Clause | Coverage |
+  | --- | --- |
+  | 19 Global Object | `undefined`/`NaN`/`Infinity`, `eval`, `isFinite`/`isNaN`, `parseInt`/`parseFloat`, URI codec |
+  | 20 Fundamental Objects | Object / Function / Boolean / Symbol and the Error family |
+  | 21 Numbers and Dates | Number (static + prototype), Math, BigInt, Date |
+  | 22 Text Processing | String methods and a self-contained backtracking RegExp engine |
+  | 23 Indexed Collections | Array methods and the TypedArray family |
+  | 24 Keyed Collections | Map / Set / WeakMap / WeakSet with SameValueZero keys |
+  | 25 Structured Data | recursive-descent `JSON.parse`, ArrayBuffer / DataView / Atomics |
+  | 26 Managing Memory | WeakRef + FinalizationRegistry bookkeeping |
+  | 27 Control Abstraction | Promise three-state machine with a real microtask queue; Iterator helpers |
+
+- **Verification**: official test262 runner with a pinned snapshot, a frozen
+  skip inventory, an oracle-verified metamorphic differential corpus, and four
+  CI conformance gates (see the sections above).
 
 ## Deliberate limitations
 
-This is a **core-language reference implementation**, not a test262-conformant
-production engine. The following are parsed but simplified or not implemented:
+This is a **core-language + built-ins reference implementation**, not a
+test262-conformant production engine. The following are intentional and
+deterministic; none of them are silently wrong.
 
-- **Generators / `yield`**: parsed, evaluate to `undefined`; no iterator protocol.
-- **Promise**: `then`/`catch`/`finally` run synchronously; there is no real
-  microtask queue, job scheduling or rejection tracking. `async`/`await` resolve
-  immediately.
-- **ES modules**: `import`/`export`/dynamic `import` are not implemented.
-- **Meta-programming**: no `Proxy`; `Reflect` covers only get/set/has/
-  deleteProperty/ownKeys; no property descriptors, accessors (`get`/`set`
-  declarations are treated as plain methods) or `Symbol.toPrimitive` hooks.
-- **RegExp**: literal syntax is accepted but matching is plain substring
-  search; flags, groups, quantifiers and backreferences are not implemented.
-- **ASI**: semicolons are optional, but there is no line-based automatic
-  semicolon insertion; `return` followed by a newline needs an explicit value
-  on the same line.
-- **Standard library**: `Date`, `Intl`, typed arrays, `WeakMap`/`WeakSet`,
-  full `Error` stacks, `globalThis` exhaustive bindings, and many prototype
-  methods are absent. `BigInt` arithmetic is not arbitrary precision.
-- **Completion values**: `eval` returns the value of the last top-level expression
-  statement; completion values from nested blocks (e.g. the last expression of a
-  `catch` block) are not propagated. Use an explicit variable instead.
-- **Strict mode / edge semantics**: no strict mode, no `with`, no tail calls,
-  no precise IEEE-754 corner cases, no labelled `continue`, `super`, or
-  private-field access checks. `var` uses block-ish scoping rather than
-  function hoisting.
+### Language core (clauses 1–18)
 
-- **ES2026 clauses 1–10 scope**: the alignment above is structural and
-  algorithmic, not conformance-level. Realm records (9.3), Jobs/Agents
-  (9.5/9.6), module environment records (9.1.1.5), Property Descriptors
-  (6.2.6), Reference Records (6.2.5), `Proxy` (28), and the full
-  `[[DefineOwnProperty]]` invariants (10.1.6) are not implemented. Clauses
-  11–29 are not yet aligned clause-by-clause.
+- **ES modules (16.2)**: `import`/`export`/dynamic `import`, module environment
+  records (9.1.1.5) and top-level await are not implemented.
+- **Generators / `yield`**: parsed, evaluate to `undefined`; there is no
+  generator state machine or iterator protocol wire-up.
+- **Runtime semantics (13–17)**: Reference Records (6.2.5), Completion Record
+  `UpdateEmpty` (6.2.4.4), TDZ slots, `var` hoisting and GlobalDeclaration-
+  Instantiation are still simplified. This is the P2 work item.
+- **Meta-programming**: no user `Proxy`; `Reflect` covers get/set/has/
+  deleteProperty/ownKeys; no `Symbol.toPrimitive` hooks; no private class
+  fields or full Unicode ID_Start/ID_Continue property tables (these account
+  for 82 of the 90 explicit test262 skips).
+- **Realm / Agent model**: Realm records (9.3), Agents / Agent Clusters
+  (9.6–9.7) and general Jobs (9.5) are not modelled beyond the Promise
+  microtask queue; the full `[[DefineOwnProperty]]` invariants (10.1.6) and
+  Annex B switches are not implemented.
+- **Completion values**: `eval` returns the value of the last top-level
+  expression statement; completion values from nested blocks are not
+  propagated. Use an explicit variable instead.
+
+### Built-ins (clauses 19–27)
+
+- **Clause 20 — property attributes and symbols.** The arena stores no
+  attribute bits; `writable`/`enumerable`/`configurable` are approximated by a
+  hidden per-key flag record, so `getOwnPropertyDescriptor(s)`, `isFrozen` and
+  `isSealed` are consistent, but `[[Set]]`-level enforcement is absent:
+  assignment still writes non-writable data properties and `delete` still
+  removes non-configurable ones (only `[[Extensible]]` is enforced).
+  Accessor getters/setters themselves are dispatched correctly.
+  `Value.VSymbol` identifies a symbol by its description, so `Symbol.for(k)`
+  and `Symbol(k)` with the same description collide.
+- **Clause 21 — Math / BigInt / Date.** Math transcendental functions use
+  series approximations (not bit-identical to V8). `Date` has no system clock:
+  `Date.now()` returns a fixed epoch **1700000000000** and local time is UTC
+  (`getTimezoneOffset()` is 0); date arithmetic works normally. `BigInt` is
+  limited to the signed 64-bit range and stored as a decimal String.
+- **Clause 22 — RegExp.** The backtracking engine handles pattern parsing and
+  matching, but is not a full test262 RegExp implementation (some advanced
+  syntax and Unicode property escapes are limited).
+- **Clause 23 — TypedArray.** Elements live in the object's own `elems` array,
+  so multiple views over one ArrayBuffer are not live aliases. A direct
+  `ta[i] = x` write does not type-clamp or write back to the buffer; use the
+  constructor, `.set()`, `.fill()` or typed-array methods for type-safe writes.
+  `BigInt64Array`/`BigUint64Array` are placeholders.
+- **Clause 24 — Map/Set.** `keys`/`values`/`entries` return plain Arrays, since
+  generic `for-of` over iterables is not wired to `Symbol.iterator`.
+  `WeakMap`/`WeakSet` hold strong references until deleted.
+- **Clause 25 — JSON / shared memory.** `JSON.parse` is a real
+  recursive-descent parser; `\uXXXX` escapes with code points above 255 may be
+  imperfect on the byte-level String engine (ASCII/CJK round-trips are
+  correct). `Atomics` is a deterministic minimal implementation, not real
+  shared memory or locking.
+- **Clause 26 — WeakRef.** Registration bookkeeping is exact, but there is no
+  garbage collector: `deref()` keeps returning the target and cleanup callbacks
+  are never auto-invoked.
+- **Clause 27 — Promise / Iterator.** Promise is a real three-state machine
+  whose reactions are enqueued and drained at microtask checkpoints. Iterator
+  Helpers exist but are not wired to `Symbol.iterator`, so `for-of` only
+  iterates Array/String.
+
+### Verification boundary
+
+The **1436/1436** result is over the *emitted* subset of the pinned test262
+snapshot, not the full suite: 90 expanded cases are explicit skips (82 for
+Unicode property tables / private class fields, 5 `raw` goal, 2 missing harness
+includes, 1 module goal). `test/built-ins`, `$262` host hooks, `Intl`,
+`Temporal` and `annexB` are not in scope. The skips are frozen by
+`skip_baseline.json` and any change to the denominator fails CI.
 
 ## License
 
