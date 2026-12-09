@@ -3,13 +3,137 @@
 /// `break_depth` counts enclosing breakable statements (loops and switches),
 /// `continue_depth` counts enclosing iteration statements only.
 
-fn spec_valid_target(t : Expr) -> Bool {
+/// 8.6.4 SS: AssignmentTargetType. A `simple` target is an
+/// IdentifierReference or MemberExpression (valid for `=` and for
+/// UpdateExpression). An AssignmentPattern (ArrayLiteral / ObjectLiteral) is
+/// valid only as the LHS of `=`; optional-chain and call expressions are
+/// never valid targets.
+fn spec_simple_target(t : Expr) -> Bool {
   match t {
     EIdent(_) => true
     EMember(_, _) => true
     EIndex(_, _) => true
     _ => false
   }
+}
+
+fn spec_assignment_pattern(t : Expr) -> Bool {
+  match t {
+    EArray(items) => {
+      let mut i = 0
+      while i < items.length() {
+        match items[i] {
+          ESpread(x) => {
+            // A RestElement must be last and its operand a simple target.
+            if i + 1 != items.length() || spec_simple_target(x) == false {
+              return false
+            }
+          }
+          EHole => ()
+          _ => if spec_assignment_pattern(items[i]) == false { return false }
+        }
+        i = i + 1
+      }
+      true
+    }
+    EObject(props) => {
+      let mut i = 0
+      while i < props.length() {
+        match props[i] {
+          PropKV(_, v) => if spec_assignment_pattern(v) == false { return false }
+          PropComputed(_, v) => if spec_assignment_pattern(v) == false { return false }
+          // Method / accessor / spread are not AssignmentProperty targets.
+          _ => return false
+        }
+        i = i + 1
+      }
+      true
+    }
+    _ => spec_simple_target(t)
+  }
+}
+
+/// 14.2.1 Static Semantics: Early Errors (verbatim, ECMA-262 17th ed.):
+///   "It is a Syntax Error if the LexicallyDeclaredNames of StatementList
+///    contains any duplicate entries."
+///   "It is a Syntax Error if any element of the LexicallyDeclaredNames of
+///    StatementList also occurs in the VarDeclaredNames of StatementList."
+/// At Script top level a HoistableDeclaration is var-scoped (8.2.11), inside
+/// a Block / FunctionBody / Catch / CaseBlock it is lexically scoped (8.2.5).
+/// Because VarDeclaredNames recurses into Block (8.2.6), `let x; { var x; }`
+/// is rejected here. Duplicate *function* declarations are deliberately not
+/// rejected (Annex B / conservative under-rejection).
+/// FunctionBody / Catch Early Errors: BoundNames of FormalParameters (or of
+/// CatchParameter) may not occur in the LexicallyDeclaredNames of the body.
+/// A `var` of the same name is explicitly allowed (verified against the
+/// official algorithm: `function f(a) { var a; }` is valid, while
+/// `function f(a) { let a; }` and `try {} catch(e) { let e; }` are not).
+fn spec_check_bound_vs_lexical(
+  bound : Array[String],
+  stmts : Array[Stmt],
+) -> Result[Unit, String] {
+  let lex : Array[String] = []
+  let func_names : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, func_names, true)
+  let mut i = 0
+  while i < bound.length() {
+    if array_has(lex, bound[i]) || array_has(func_names, bound[i]) {
+      return Err("SyntaxError: Identifier " + bound[i] + " has already been declared")
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+fn spec_check_declaration_conflicts(
+  stmts : Array[Stmt],
+  funcs_are_lexical : Bool,
+) -> Result[Unit, String] {
+  let lex : Array[String] = []
+  let func_names : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, func_names, funcs_are_lexical)
+  let vars : Array[String] = []
+  if funcs_are_lexical {
+    spec_var_declared_names_stmts(stmts, vars)
+  } else {
+    spec_top_level_var_declared_names(stmts, vars)
+  }
+  // Duplicate lexical names (let / const / class).
+  let mut i = 0
+  while i < lex.length() {
+    let mut j = i + 1
+    while j < lex.length() {
+      if lex[i] == lex[j] {
+        return Err("SyntaxError: Identifier " + lex[i] + " has already been declared")
+      }
+      j = j + 1
+    }
+    i = i + 1
+  }
+  // A block-level function declaration colliding with a lexical name.
+  let mut k = 0
+  while k < func_names.length() {
+    if array_has(lex, func_names[k]) {
+      return Err("SyntaxError: Identifier " + func_names[k] + " has already been declared")
+    }
+    k = k + 1
+  }
+  // LexicallyDeclaredNames intersecting VarDeclaredNames.
+  let mut m = 0
+  while m < lex.length() {
+    if array_has(vars, lex[m]) {
+      return Err("SyntaxError: Identifier " + lex[m] + " conflicts with a var declaration")
+    }
+    m = m + 1
+  }
+  let mut n = 0
+  while n < func_names.length() {
+    if array_has(vars, func_names[n]) {
+      return Err("SyntaxError: Identifier " + func_names[n] + " conflicts with a var declaration")
+    }
+    n = n + 1
+  }
+  Ok(())
 }
 
 fn spec_expr_children(e : Expr) -> Array[Expr] {
@@ -149,15 +273,33 @@ fn spec_check_expr(
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
+  // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
+  let param_check = match e {
+    EFunc(_, params, body, _) => {
+      let pn : Array[String] = []
+      spec_param_names(params, pn)
+      spec_check_bound_vs_lexical(pn, body)
+    }
+    EArrow(params, ABBlock(body), _) => {
+      let pn : Array[String] = []
+      spec_param_names(params, pn)
+      spec_check_bound_vs_lexical(pn, body)
+    }
+    _ => Ok(())
+  }
+  let _ = match param_check {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 8.6.4 AssignmentTargetType: only simple references are valid targets.
   match e {
     EAssign(_, left, _) => {
-      if spec_valid_target(left) == false {
+      if spec_assignment_pattern(left) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
     }
     EUpdate(_, t, _) => {
-      if spec_valid_target(t) == false {
+      if spec_simple_target(t) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
     }
@@ -167,6 +309,7 @@ fn spec_check_expr(
   let bodies = spec_expr_bodies(e)
   let mut i = 0
   while i < bodies.length() {
+    let _ = match spec_check_declaration_conflicts(bodies[i], true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     let _ = match spec_check_stmts(bodies[i], 0, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     i = i + 1
   }
@@ -269,6 +412,7 @@ fn spec_check_stmts(
         }
       }
       SBlock(body) => {
+        let _ = match spec_check_declaration_conflicts(body, true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let _ = match spec_check_stmts(body, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SIf(c, a, b) => {
@@ -334,13 +478,18 @@ fn spec_check_stmts(
       STry(body, catch_clause, fin) => {
         let _ = match spec_check_stmts(body, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         match catch_clause {
-          Some((_, cbody)) => {
+          Some((cpat, cbody)) => {
+            let pn : Array[String] = []
+            spec_pat_names(cpat, pn)
+            let _ = match spec_check_bound_vs_lexical(pn, cbody) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_declaration_conflicts(cbody, true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             let _ = match spec_check_stmts(cbody, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
         match fin {
           Some(fbody) => {
+            let _ = match spec_check_declaration_conflicts(fbody, true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             let _ = match spec_check_stmts(fbody, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
@@ -348,6 +497,18 @@ fn spec_check_stmts(
       }
       SSwitch(disc, cases) => {
         let _ = match spec_check_expr(disc, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let case_stmts : Array[Stmt] = []
+        let mut ci = 0
+        while ci < cases.length() {
+          let (_, cbody) = cases[ci]
+          let mut cj = 0
+          while cj < cbody.length() {
+            case_stmts.push(cbody[cj])
+            cj = cj + 1
+          }
+          ci = ci + 1
+        }
+        let _ = match spec_check_declaration_conflicts(case_stmts, true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let mut c = 0
         while c < cases.length() {
           let (case_test, body) = cases[c]
@@ -362,7 +523,11 @@ fn spec_check_stmts(
           c = c + 1
         }
       }
-      SFunc(_, _, body, _) => {
+      SFunc(_, params, body, _) => {
+        let pn : Array[String] = []
+        spec_param_names(params, pn)
+        let _ = match spec_check_bound_vs_lexical(pn, body) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_declaration_conflicts(body, true) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let _ = match spec_check_stmts(body, 0, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SClass(name, super_e, elems) => {
@@ -386,5 +551,6 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   let labels : Array[String] = []
   let iters : Array[String] = []
   let _ = match spec_collect_labels_from_stmts(stmts, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match spec_check_declaration_conflicts(stmts, false) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   spec_check_stmts(stmts, 0, 0, labels, iters)
 }

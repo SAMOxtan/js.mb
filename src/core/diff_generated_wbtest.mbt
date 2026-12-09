@@ -5,7 +5,7 @@
 // untransformed program. `diff_observe` uses ONLY the public facade (eval /
 // eval_t262); no lexer, parser, runtime or builtin internals are referenced.
 //
-// Corpus digest: 35850a8f54f85a32
+// Corpus digest: fdf89b422345b8dd
 // Oracle: agreement between variants (a disagreement is the bug).
 // Scope: clauses 11-17 language surface. Complements, never replaces, test262.
 //
@@ -41,7 +41,10 @@ test "diff: arith/precedence" {
   assert_eq(diff_observe("var a = 2; /*\n c */\nvar b = 3; a * b + 1;"), base)
   assert_eq(diff_observe("var a = 2; var b = 3; a * b + 1"), base)
   assert_eq(diff_observe("\"use strict\";\nvar a = 2; var b = 3; a * b + 1;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar a = 0x2; /*\n c */\n/* c */ var b = 0b11; /* c */ (a\t*\tb\t+\t1e0)"), base)
+  assert_eq(diff_observe("var a; a = 2; var b; b = 3; a * b + 1;"), base)
+  assert_eq(diff_observe("; var a = 2; var b = 3; a * b + 1;"), base)
+  assert_eq(diff_observe("{ } var a = 2; var b = 3; a * b + 1;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x2; /* c */ var b; /* c */ b = 0b11; /* c */ (a\t*\tb\t+\t1e0)"), base)
 }
 
 test "diff: string/concat" {
@@ -52,7 +55,10 @@ test "diff: string/concat" {
   assert_eq(diff_observe("var s = \"ab\"; /*\n c */\ns + \"cd\";"), base)
   assert_eq(diff_observe("var s = \"ab\"; s + \"cd\""), base)
   assert_eq(diff_observe("\"use strict\";\nvar s = \"ab\"; s + \"cd\";"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar s = \"\\u0061b\"; /*\n c */\n/* c */ (s + \"\\x63d\")"), base)
+  assert_eq(diff_observe("var s; s = \"ab\"; s + \"cd\";"), base)
+  assert_eq(diff_observe("; var s = \"ab\"; s + \"cd\";"), base)
+  assert_eq(diff_observe("{ } var s = \"ab\"; s + \"cd\";"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var s; /*\n c */\n/* c */ s = \"\\u0061b\"; /* c */ (s + \"\\x63d\")"), base)
 }
 
 test "diff: logic/short-circuit" {
@@ -64,7 +70,10 @@ test "diff: logic/short-circuit" {
   assert_eq(diff_observe("var x = 1; /*\n c */\nx > 0 && x < 10;"), base)
   assert_eq(diff_observe("var x = 1; x > 0 && x < 10"), base)
   assert_eq(diff_observe("\"use strict\";\nvar x = 1; x > 0 && x < 10;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar x = 0x1; /*\n c */\n/* c */ (x\t>\t0e0\t&&\tx\t<\t0xA)"), base)
+  assert_eq(diff_observe("var x; x = 1; x > 0 && x < 10;"), base)
+  assert_eq(diff_observe("; var x = 1; x > 0 && x < 10;"), base)
+  assert_eq(diff_observe("{ } var x = 1; x > 0 && x < 10;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var x; /*\n c */\n/* c */ x = 0x1; /* c */ (x\t>\t0e0\t&&\tx\t<\t0xA)"), base)
 }
 
 test "diff: function/closure" {
@@ -75,7 +84,10 @@ test "diff: function/closure" {
   assert_eq(diff_observe("var a = 1; /*\n c */\nfunction f(b) { return a + b; } f(2);"), base)
   assert_eq(diff_observe("var a = 1; function f(b) { return a + b; } f(2)"), base)
   assert_eq(diff_observe("\"use strict\";\nvar a = 1; function f(b) { return a + b; } f(2);"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar a = 0x1; /*\n c */\n/* c */ function f(b) { return a + b; /* c */ } (f(0b10))"), base)
+  assert_eq(diff_observe("var a; a = 1; function f(b) { return a + b; } f(2);"), base)
+  assert_eq(diff_observe("; var a = 1; function f(b) { return a + b; } f(2);"), base)
+  assert_eq(diff_observe("{ } var a = 1; function f(b) { return a + b; } f(2);"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x1; /* c */ function f(b) { return a + b; /* c */ } (f(0b10))"), base)
 }
 
 test "diff: array/index" {
@@ -87,7 +99,10 @@ test "diff: array/index" {
   assert_eq(diff_observe("var xs = [1, 2, 3]; /*\n c */\nxs[1] + xs[2];"), base)
   assert_eq(diff_observe("var xs = [1, 2, 3]; xs[1] + xs[2]"), base)
   assert_eq(diff_observe("\"use strict\";\nvar xs = [1, 2, 3]; xs[1] + xs[2];"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar xs = [0x1, 0b10, 0b11]; /*\n c */\n/* c */ (xs[0x1]\t+\txs[0b10])"), base)
+  assert_eq(diff_observe("var xs; xs = [1, 2, 3]; xs[1] + xs[2];"), base)
+  assert_eq(diff_observe("; var xs = [1, 2, 3]; xs[1] + xs[2];"), base)
+  assert_eq(diff_observe("{ } var xs = [1, 2, 3]; xs[1] + xs[2];"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var xs; /*\n c */\n/* c */ xs = [0x1, 0b10, 0b11]; /* c */ (xs[0x1]\t+\txs[0b10])"), base)
 }
 
 test "diff: template/substitution" {
@@ -98,7 +113,10 @@ test "diff: template/substitution" {
   assert_eq(diff_observe("var n = 3; /*\n c */\n`n=${n}`;"), base)
   assert_eq(diff_observe("var n = 3; `n=${n}`"), base)
   assert_eq(diff_observe("\"use strict\";\nvar n = 3; `n=${n}`;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar n = 0b11; /*\n c */\n/* c */ (`n=${n}`)"), base)
+  assert_eq(diff_observe("var n; n = 3; `n=${n}`;"), base)
+  assert_eq(diff_observe("; var n = 3; `n=${n}`;"), base)
+  assert_eq(diff_observe("{ } var n = 3; `n=${n}`;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var n; /*\n c */\n/* c */ n = 0b11; /* c */ (`n=${n}`)"), base)
 }
 
 test "diff: cond/ternary" {
@@ -110,7 +128,10 @@ test "diff: cond/ternary" {
   assert_eq(diff_observe("var ok = true; /*\n c */\nok ? 10 : 20;"), base)
   assert_eq(diff_observe("var ok = true; ok ? 10 : 20"), base)
   assert_eq(diff_observe("\"use strict\";\nvar ok = true; ok ? 10 : 20;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar ok = true; /*\n c */\n/* c */ (ok\t?\t0xA\t:\t0x14)"), base)
+  assert_eq(diff_observe("var ok; ok = true; ok ? 10 : 20;"), base)
+  assert_eq(diff_observe("; var ok = true; ok ? 10 : 20;"), base)
+  assert_eq(diff_observe("{ } var ok = true; ok ? 10 : 20;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var ok; /*\n c */\n/* c */ ok = true; /* c */ (ok\t?\t0xA\t:\t0x14)"), base)
 }
 
 test "diff: asi/line-terminator" {
@@ -120,7 +141,10 @@ test "diff: asi/line-terminator" {
   assert_eq(diff_observe("var a = 1; /*\n c */\nvar b = 2; a +\n+b;"), base)
   assert_eq(diff_observe("var a = 1; var b = 2; a +\n+b"), base)
   assert_eq(diff_observe("\"use strict\";\nvar a = 1; var b = 2; a +\n+b;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar a = 0x1; /*\n c */\n/* c */ var b = 0b10; /* c */ a +\n+b"), base)
+  assert_eq(diff_observe("var a; a = 1; var b; b = 2; a +\n+b;"), base)
+  assert_eq(diff_observe("; var a = 1; var b = 2; a +\n+b;"), base)
+  assert_eq(diff_observe("{ } var a = 1; var b = 2; a +\n+b;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x1; /* c */ var b; /* c */ b = 0b10; /* c */ a +\n+b"), base)
 }
 
 test "diff: asi/postfix-update" {
@@ -130,7 +154,25 @@ test "diff: asi/postfix-update" {
   assert_eq(diff_observe("var a = 1; /*\n c */\nvar b = 0; a\n++b;"), base)
   assert_eq(diff_observe("var a = 1; var b = 0; a\n++b"), base)
   assert_eq(diff_observe("\"use strict\";\nvar a = 1; var b = 0; a\n++b;"), base)
-  assert_eq(diff_observe("\"use strict\";\nvar a = 0x1; /*\n c */\n/* c */ var b = 0e0; /* c */ a\n++b"), base)
+  assert_eq(diff_observe("var a; a = 1; var b; b = 0; a\n++b;"), base)
+  assert_eq(diff_observe("; var a = 1; var b = 0; a\n++b;"), base)
+  assert_eq(diff_observe("{ } var a = 1; var b = 0; a\n++b;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x1; /* c */ var b; /* c */ b = 0e0; /* c */ a\n++b"), base)
+}
+
+test "diff: static/hoistable-declaration" {
+  let base = diff_observe("function f(b) { return b + 1; } var a = 2; f(a);")
+  assert_eq(diff_observe("function f(b) { return b + 1; } var a = 2; (f(a));"), base)
+  assert_eq(diff_observe("function f(b) { return b + 0x1; } var a = 0b10; f(a);"), base)
+  assert_eq(diff_observe("function f(b) { return b + 1; /* c */ } var a = 2; /* c */ f(a);"), base)
+  assert_eq(diff_observe("function f(b) { return b + 1; /*\n c */\n} var a = 2; f(a);"), base)
+  assert_eq(diff_observe("function f(b) { return b + 1; } var a = 2; f(a)"), base)
+  assert_eq(diff_observe("\"use strict\";\nfunction f(b) { return b + 1; } var a = 2; f(a);"), base)
+  assert_eq(diff_observe("function f(b) { return b + 1; } var a; a = 2; f(a);"), base)
+  assert_eq(diff_observe("; function f(b) { return b + 1; } var a = 2; f(a);"), base)
+  assert_eq(diff_observe("{ } function f(b) { return b + 1; } var a = 2; f(a);"), base)
+  assert_eq(diff_observe("var a = 2; f(a);\nfunction f(b) { return b + 1; } "), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0b10; /* c */ (f(a))\nfunction f(b) { return b + 1; } "), base)
 }
 
 test "diff: parse/negative" {
@@ -140,5 +182,7 @@ test "diff: parse/negative" {
   assert_eq(diff_observe("0x1 +;"), base)
   assert_eq(diff_observe("1 +"), base)
   assert_eq(diff_observe("\"use strict\";\n1 +;"), base)
-  assert_eq(diff_observe("\"use strict\";\n(0x1\t+)"), base)
+  assert_eq(diff_observe("; 1 +;"), base)
+  assert_eq(diff_observe("{ } 1 +;"), base)
+  assert_eq(diff_observe("\"use strict\";\n{ } ; (0x1\t+)"), base)
 }

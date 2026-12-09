@@ -40,6 +40,7 @@ Usage:
   python3 tools/diff/metamorphic.py --list
   python3 tools/diff/metamorphic.py --minimize observations.json
   python3 tools/diff/metamorphic.py --selftest
+  python3 tools/diff/metamorphic.py --verify-oracle   # Node cross-check
 """
 
 import argparse
@@ -47,6 +48,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -143,6 +145,17 @@ SEEDS = [
         "no_paren": True,
     },
     {
+        # 8.2.11 TopLevelVarScopedDeclarations: a HoistableDeclaration is
+        # instantiated before the Script body runs, so moving it from the
+        # front to the end of the statement list is semantics-preserving.
+        "name": "static/hoistable-declaration",
+        "prefix": "function f(b) { return b + 1; } var a = 2; ",
+        "expr": "f(a)",
+        "num": [("1", "0x1"), ("2", "0b10")],
+        "strict_safe": True,
+        "hoistable": "function f(b) { return b + 1; } ",
+    },
+    {
         # A parse error is a first-class observation. Transformations must not
         # accidentally turn an invalid program into a valid one.
         "name": "parse/negative",
@@ -153,7 +166,11 @@ SEEDS = [
     },
 ]
 
-TRANSFORMS = ("paren", "ws", "num", "str", "comment", "comment_nl", "semi", "strict")
+TRANSFORMS = (
+    "paren", "ws", "num", "str", "comment", "comment_nl", "semi", "strict",
+    # clause-8 static-semantics equivalence rules
+    "decl_split", "empty_stmt", "empty_block", "hoist",
+)
 
 
 def replace_tokens(text, pairs):
@@ -172,6 +189,12 @@ def render(seed, active):
     individually semantics-preserving; their conjunction is too."""
     prefix = seed["prefix"]
     expr = seed["expr"]
+    hoisted = ""
+    if "hoist" in active and seed.get("hoistable"):
+        h = seed["hoistable"]
+        if prefix.startswith(h):
+            hoisted = h
+            prefix = prefix[len(h):]
     if "num" in active:
         prefix = replace_tokens(prefix, seed.get("num", []))
         expr = replace_tokens(expr, seed.get("num", []))
@@ -179,6 +202,10 @@ def render(seed, active):
         for a, b in seed.get("str", []):
             prefix = prefix.replace(a, b)
             expr = expr.replace(a, b)
+    if "decl_split" in active:
+        # 8.2.7 VarScopedDeclarations: the initializer is a runtime
+        # BindingInitialization, so `var x = V;` and `var x; x = V;` agree.
+        prefix = re.sub(r"\bvar\s+(\w+)\s*=\s*([^;]+);", r"var \1; \1 = \2;", prefix)
     if "ws" in active and not seed.get("no_ws") and not any(
         q in expr for q in ('"', "'", "`")
     ):
@@ -198,6 +225,14 @@ def render(seed, active):
     if "semi" in active:
         # 12.10 rule 1: a semicolon is inserted at EOF.
         body = body[:-1]
+    if hoisted != "":
+        # A trailing HoistableDeclaration does not change the completion
+        # value and is instantiated before the first statement (8.2.11).
+        body = body + "\n" + hoisted
+    if "empty_stmt" in active:
+        body = "; " + body
+    if "empty_block" in active:
+        body = "{ } " + body
     if "strict" in active and seed.get("strict_safe"):
         body = '"use strict";\n' + body
     return body
@@ -219,6 +254,8 @@ def variants_for(seed):
             continue
         if t == "paren" and seed.get("no_paren"):
             continue
+        if t == "hoist" and not seed.get("hoistable"):
+            continue
         src = render(seed, {t})
         if src in seen:
             continue
@@ -231,6 +268,7 @@ def variants_for(seed):
         (t == "ws" and (seed.get("no_ws") or any(
             q in seed["expr"] for q in ('"', "'", "`")))) or
         (t == "paren" and seed.get("no_paren")) or
+        (t == "hoist" and not seed.get("hoistable")) or
         (t == "strict" and not seed.get("strict_safe"))
     )}
     stacked = render(seed, all_t)
@@ -406,6 +444,63 @@ def load_json(path, fallback):
         return json.load(f)
 
 
+NODE_ORACLE = r"""
+const vm = require('vm');
+let data = '';
+process.stdin.on('data', d => data += d);
+process.stdin.on('end', () => {
+  const groups = JSON.parse(data);
+  let bad = 0;
+  let total = 0;
+  for (const g of groups) {
+    const obs = g.srcs.map(src => {
+      try {
+        const v = new vm.Script(src).runInNewContext(Object.create(null));
+        return 'OK:' + String(v);
+      } catch (e) {
+        // Normalise exactly like diff_observe: error kind, not message text.
+        return 'ERR:' + (e && e.name ? e.name : 'Error');
+      }
+    });
+    const base = obs[0];
+    for (let i = 0; i < obs.length; i++) {
+      total++;
+      if (obs[i] !== base) {
+        console.log('DIVERGE ' + g.name + ' #' + i + ' base=' + base +
+                    ' got=' + obs[i] + ' src=' + JSON.stringify(g.srcs[i]));
+        bad++;
+      }
+    }
+  }
+  console.log('oracle: ' + total + ' observations, ' + bad + ' divergences');
+  process.exit(bad ? 1 : 0);
+});
+"""
+
+
+def verify_oracle(groups):
+    """Independently check that every claimed equivalence really holds in a
+    reference implementation. This guards against writing a transform that is
+    *not* semantics-preserving — the one failure mode a self-consistency
+    oracle cannot detect on its own.
+    """
+    payload = [{"name": g["name"], "srcs": [v["src"] for v in g["variants"]]}
+               for g in groups]
+    try:
+        proc = subprocess.run(
+            ["node", "-e", NODE_ORACLE],
+            input=json.dumps(payload, ensure_ascii=False),
+            text=True, capture_output=True, timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print("oracle unavailable:", exc)
+        return 1
+    print(proc.stdout.strip() or "(no oracle output)")
+    if proc.stderr.strip():
+        print(proc.stderr.strip()[:2000], file=sys.stderr)
+    return proc.returncode
+
+
 def selftest():
     """Verify the equivalence claims at the source level (no MoonBit needed)."""
     problems = []
@@ -434,11 +529,14 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--minimize", default=None)
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--verify-oracle", action="store_true")
     args = ap.parse_args()
 
     groups = build_groups()
     if args.selftest:
         return selftest()
+    if args.verify_oracle:
+        return verify_oracle(groups)
     if args.list:
         for g in groups:
             print("== %s (%d variants)" % (g["name"], len(g["variants"])))

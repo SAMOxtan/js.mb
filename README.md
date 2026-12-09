@@ -9,8 +9,10 @@ parser, value model, prototype chain, closures, control flow, classes and
 intrinsics cover the core language; the repository has completed a **clauses
 1–10 alignment pass** against the normative HTML edition, followed by a
 **clauses 11–17 language-grammar alignment pass** verified against the official
-tc39/test262 suite (1436 emitted cases, 100% passing; see below). Clauses
-18–29 (built-ins, modules and host integration) remain out of scope.
+tc39/test262 suite (1436 emitted cases, 100% passing; see below), plus a
+**clause 8 Syntax-Directed Operations alignment pass** (Scope Analysis,
+Function Name Inference, AssignmentTargetType; see the dedicated section).
+Clauses 18–29 (built-ins, modules and host integration) remain out of scope.
 
 ## Architecture (high cohesion, low coupling)
 
@@ -95,6 +97,41 @@ evidence for source text, lexical grammar, directives, literals, identifiers,
 ASI and statements; the remaining gaps are the 13–17 runtime-semantics items
 in the P2–P4 table below.
 
+## Clause 8 Syntax-Directed Operations (static semantics)
+
+This pass touches only `src/core/parser.mbt`, `ast.mbt`, `spec_check.mbt`,
+`spec_semantics.mbt`, `spec_wbtest.mbt` and `tools/`, so it stays orthogonal
+to the in-progress clauses 18–27 builtin branch.
+
+Implemented against the official ES2026 multipage text:
+
+| Clause | What was aligned |
+| --- | --- |
+| 8.2.1 / 8.2.3 | `BoundNames` of patterns and FormalParameters; `IsConstantDeclaration` |
+| 8.2.4 / 8.2.5 | `LexicallyDeclaredNames` of a StatementList; HoistableDeclaration is lexical inside Block / FunctionBody / CaseBlock |
+| 8.2.6 / 8.2.10 / 8.2.11 | `VarDeclaredNames` recurses into Block / Catch / Finally / Switch but not into a function body; `TopLevelVarDeclaredNames` / `TopLevelVarScopedDeclarations` at Script level |
+| 8.3 | Duplicate / undefined break & continue labels (pre-existing) |
+| 8.4.1–8.4.3 | `HasName`, `IsFunctionDefinition`, `IsAnonymousFunctionDefinition` (query operations; NamedEvaluation is runtime, P2) |
+| 8.6.4 | `AssignmentTargetType`: `simple` targets for `=` and UpdateExpression; ArrayLiteral / ObjectLiteral AssignmentPattern only as LHS of `=`; rest element must be last |
+
+The normative Block Early Errors are quoted verbatim in `spec_check.mbt`:
+
+> It is a Syntax Error if the LexicallyDeclaredNames of StatementList contains any duplicate entries.
+> It is a Syntax Error if any element of the LexicallyDeclaredNames of StatementList also occurs in the VarDeclaredNames of StatementList.
+
+This is why `let x; { var x; }` and `{ function f(){} var f; }` are rejected
+while `var f; function f(){}` and `{ let x; { let x; } }` are accepted. All 32
+parse-phase assertions in `spec_wbtest.mbt` were cross-checked against a
+reference implementation's parse phase before being written.
+
+**Explicitly not in this pass**: 8.5 `Contains` / `ComputedPropertyContains`
+(needs grammar-parameter context), 8.6.5 `PropName` (duplicate `__proto__`
+Early Error), duplicate parameter names in strict mode, and 8.4.5 NamedEvaluation
+(runtime semantics). Also, 8.6.4 now *accepts* destructuring assignment
+targets statically; evaluating an AssignmentPattern still belongs to the P2
+runtime layer, so `({a} = o)` currently reaches a runtime `ReferenceError`
+rather than a spec result. That gap is recorded, not hidden.
+
 ## test262 conformance (clauses 11–17)
 
 The repository now runs the **official** tc39/test262 suite rather than
@@ -136,11 +173,14 @@ arbitrary-precision `BigInt` — none of which are in scope for 11–17 alone.
 ## Metamorphic differential self-test (P0)
 
 The official suite asserts *correctness*; `tools/diff/metamorphic.py` asserts
-*self-consistency*. For each of 10 language-layer seed programs it applies
+*self-consistency*. For each of 11 language-layer seed programs it applies
 semantics-preserving source transformations (parenthesising, numeric/string
 spelling, whitespace, comments with and without a LineTerminator, ASI at EOF,
 strict-mode prefix, and their conjunction) and requires every variant to
-produce the identical observation. The oracle is the disagreement itself, so
+produce the identical observation. Four transforms came with the clause-8 pass:
+`decl_split` (8.2.7 initializer is a runtime BindingInitialization),
+`empty_stmt` / `empty_block`, and `hoist` (8.2.11 TopLevelVarScopedDeclarations).
+That is **122 variants** across 11 seeds. The oracle is the disagreement itself, so
 it catches the class of bug a single execution path can be consistently wrong
 about — the reason Lumen differentials its three execution tiers.
 
@@ -151,8 +191,14 @@ host globals, so it stays orthogonal to the in-progress clauses 18–27 work and
 acts as a regression guard when that branch lands. This complements test262; it
 does not replace it, since two equally wrong variants still agree.
 
+`--verify-oracle` independently replays all 122 variants in a reference
+implementation and requires zero divergences, so an incorrectly advertised
+"equivalence" transform fails before it can silently weaken the harness.
+Current result: `oracle: 122 observations, 0 divergences`.
+
 ```sh
 python3 tools/diff/metamorphic.py --selftest          # source-level checks
+python3 tools/diff/metamorphic.py --verify-oracle     # Node cross-check
 python3 tools/diff/metamorphic.py --list              # inspect every variant
 python3 tools/diff/metamorphic.py --emit src/core/diff_generated_wbtest.mbt
 python3 tools/diff/metamorphic.py --minimize observations.json

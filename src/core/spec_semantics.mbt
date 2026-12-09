@@ -325,3 +325,211 @@ fn spec_collect_labels_stmt(
     }
   }
 }
+
+// ---- ECMA-262 17th ed. 8.2 Scope Analysis --------------------------------
+// Normative text (tc39.es/ecma262/2026/multipage/, clause 8.2):
+//   "VarDeclaredNames of StatementList" recurses into Block, Catch and
+//   Finally; "TopLevelVarDeclaredNames of StatementList" handles a
+//   Declaration : HoistableDeclaration at Script level; neither crosses into
+//   a function body. "LexicallyDeclaredNames of StatementList" collects the
+//   declarations of that statement list only — a nested Block has its own
+//   StatementList and is not traversed here.
+
+/// 8.2.1 SS: BoundNames of a BindingPattern.
+fn spec_bound_names(pat : Pat) -> Array[String] {
+  let out : Array[String] = []
+  spec_pat_names(pat, out)
+  out
+}
+
+/// 8.2.6 SS: VarDeclaredNames. `var` is function/global scoped, so this
+/// recurses through Block / If / loops / Try / Catch / Finally / Switch /
+/// LabelledItem, but stops at HoistableDeclaration and ClassDeclaration.
+fn spec_var_declared_names_stmts(stmts : Array[Stmt], out : Array[String]) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    spec_var_declared_names_stmt(stmts[i], out)
+    i = i + 1
+  }
+}
+
+fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
+  match s {
+    SVar(k, decls) => {
+      if k is KVar {
+        let mut j = 0
+        while j < decls.length() {
+          let (pat, _) = decls[j]
+          spec_pat_names(pat, out)
+          j = j + 1
+        }
+      }
+    }
+    SBlock(xs) => spec_var_declared_names_stmts(xs, out)
+    SIf(_, a, b) => {
+      spec_var_declared_names_stmt(a, out)
+      match b {
+        Some(x) => spec_var_declared_names_stmt(x, out)
+        None => ()
+      }
+    }
+    SWhile(_, b) => spec_var_declared_names_stmt(b, out)
+    SDoWhile(b, _) => spec_var_declared_names_stmt(b, out)
+    SFor(init, _, _, b) => {
+      match init {
+        Some(x) => spec_var_declared_names_stmt(x, out)
+        None => ()
+      }
+      spec_var_declared_names_stmt(b, out)
+    }
+    SForIn(k, pat, _, b, _) => {
+      if k is KVar { spec_pat_names(pat, out) }
+      spec_var_declared_names_stmt(b, out)
+    }
+    STry(body, catch_clause, fin) => {
+      spec_var_declared_names_stmts(body, out)
+      match catch_clause {
+        Some((_, cbody)) => spec_var_declared_names_stmts(cbody, out)
+        None => ()
+      }
+      match fin {
+        Some(fbody) => spec_var_declared_names_stmts(fbody, out)
+        None => ()
+      }
+    }
+    SSwitch(_, cases) => {
+      let mut i = 0
+      while i < cases.length() {
+        let (_, body) = cases[i]
+        spec_var_declared_names_stmts(body, out)
+        i = i + 1
+      }
+    }
+    SLabel(_, body) => spec_var_declared_names_stmt(body, out)
+    _ => ()
+  }
+}
+
+/// 8.2.4 SS: LexicallyDeclaredNames of a StatementList. `funcs_are_lexical`
+/// distinguishes Script top level (8.2.11 TopLevelVarScopedDeclarations —
+/// a HoistableDeclaration is var-scoped) from Block / FunctionBody (8.2.5 —
+/// a HoistableDeclaration is lexically scoped). Function names are returned
+/// separately so duplicate *function* declarations stay conservative.
+fn spec_lexically_declared_names(
+  stmts : Array[Stmt],
+  lex : Array[String],
+  func_names : Array[String],
+  funcs_are_lexical : Bool,
+) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SVar(k, decls) => {
+        if k is KVar {
+          ()
+        } else {
+          let mut j = 0
+          while j < decls.length() {
+            let (pat, _) = decls[j]
+            spec_pat_names(pat, lex)
+            j = j + 1
+          }
+        }
+      }
+      SClass(name, _, _) => lex.push(name)
+      SFunc(name, _, _, _) => {
+        if funcs_are_lexical { func_names.push(name) }
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+}
+
+/// 8.2.10 SS: TopLevelVarDeclaredNames (Script level). A
+/// HoistableDeclaration contributes its BoundNames; every other Statement
+/// contributes its VarDeclaredNames. A labelled function declaration is
+/// covered by 8.2.10's LabelledItem rule.
+fn spec_top_level_var_declared_names(stmts : Array[Stmt], out : Array[String]) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SFunc(name, _, _, _) => out.push(name)
+      SLabel(_, body) => {
+        match body {
+          SFunc(name, _, _, _) => out.push(name)
+          _ => spec_var_declared_names_stmt(body, out)
+        }
+      }
+      _ => spec_var_declared_names_stmt(stmts[i], out)
+    }
+    i = i + 1
+  }
+}
+
+/// 8.2.3 SS: IsConstantDeclaration.
+fn spec_is_constant_declaration(s : Stmt) -> Bool {
+  match s {
+    SVar(k, _) => {
+      if k is KConst { true } else { false }
+    }
+    _ => false
+  }
+}
+
+// ---- 8.4 Function Name Inference -----------------------------------------
+/// 8.4.2 SS: IsFunctionDefinition. Parenthesised expressions are erased by
+/// this parser, so no unwrapping is needed.
+fn spec_is_function_definition(e : Expr) -> Bool {
+  match e {
+    EFunc(_, _, _, _) => true
+    EArrow(_, _, _) => true
+    EClass(_, _, _) => true
+    _ => false
+  }
+}
+
+/// 8.4.1 SS: HasName.
+fn spec_has_name(e : Expr) -> Bool {
+  match e {
+    EFunc(name, _, _, _) => {
+      match name {
+        Some(_) => true
+        None => false
+      }
+    }
+    EClass(name, _, _) => {
+      match name {
+        Some(_) => true
+        None => false
+      }
+    }
+    _ => false
+  }
+}
+
+/// 8.4.3 SS: IsAnonymousFunctionDefinition (verbatim algorithm):
+///   "If IsFunctionDefinition of expr is false, return false.
+///    Let hasName be HasName of expr.
+///    If hasName is true, return false.
+///    Return true."
+fn spec_is_anonymous_function_definition(e : Expr) -> Bool {
+  if spec_is_function_definition(e) == false { return false }
+  if spec_has_name(e) { return false }
+  true
+}
+
+/// 8.2.1 SS: BoundNames of FormalParameters. Used by the FunctionBody and
+/// Catch Early Errors: a parameter name may collide with a lexical
+/// declaration of the body, but NOT with a `var` declaration.
+fn spec_param_names(params : Array[Param], out : Array[String]) -> Unit {
+  let mut i = 0
+  while i < params.length() {
+    match params[i] {
+      PSimple(n) => out.push(n)
+      PDefault(n, _) => out.push(n)
+      PRest(n) => out.push(n)
+    }
+    i = i + 1
+  }
+}
