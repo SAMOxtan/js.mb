@@ -64,3 +64,31 @@ test "comp stmt 18.2.1.1: direct eval inherits the caller's environment" {
   assert_eq(scv("var r = eval('1; 2;'); r"), "2")
   assert_eq(scv("var k = 5; var r = eval('k + 1'); r"), "6")
 }
+
+test "comp stmt 13.7 / 14.12: loops and switch accumulate their completion value" {
+  // Node v24 vm oracle (tools/p2/p2_oracle.mjs).
+  assert_eq(scv("for (var i = 0; i < 2; i++) { i }"), "1")
+  assert_eq(scv("var i=0; while (i < 2) { i; i++ }"), "1")
+  assert_eq(scv("do { 3; } while (false)"), "3")
+  assert_eq(scv("for (var k in {a:1,b:2}) { k }"), "b")
+  assert_eq(scv("switch (1) { case 1: 8; }"), "8")
+  assert_eq(scv("switch (1) { case 1: 8; break; case 2: 9; }"), "8")
+}
+
+test "comp stmt 13.7 / 14.3.3: loops, switch and no-else if return non-empty undefined" {
+  // A loop/switch/empty-if replaces the previous statement's value; an
+  // empty block and a var declaration do not (13.1.7 UpdateEmpty).
+  assert_eq(scv("1; while (false) { }"), "undefined")
+  assert_eq(scv("1; for (var i=0;i<0;i++) { }"), "undefined")
+  assert_eq(scv("1; switch (2) { default: }"), "undefined")
+  assert_eq(scv("1; if (false) 2;"), "undefined")
+  assert_eq(scv("1; { }"), "1")
+  assert_eq(scv("1; var q = 9;"), "1")
+}
+
+test "comp stmt 14.13.13: labelled break/continue keep V and stay in the loop" {
+  assert_eq(scv("L: for (var i=0;i<2;i++) { i; break L; }"), "0")
+  assert_eq(scv("L: for (var i=0;i<3;i++) { if (i==1) continue L; i; }"), "2")
+  assert_eq(scv("var n=0; L: while (n<3) { n++; if (n==2) continue L; n }"), "3")
+  assert_eq(scv("for (var i=0;i<2;i++) { break; }"), "undefined")
+}

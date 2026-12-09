@@ -346,11 +346,11 @@ deterministic; none of them are silently wrong.
   microtask queue; the full `[[DefineOwnProperty]]` invariants (10.1.6) and
   Annex B switches are not implemented.
 - **Completion values**: 6.2.4 Completion Records and `UpdateEmpty` are
-  implemented in `completion.mbt`; the whole statement layer (`stmt_comp.mbt`)
-  and `exec_program` evaluate in `Comp`. `eval_expr` is the last
-  `Result[Value, Flow]` island. Loops and `switch` still yield an empty
-  completion (their per-iteration value accumulation, 13.7/14.12, is not
-  implemented), so they inherit the previous statement's value via 13.1.7.
+  implemented in `completion.mbt`; the entire statement layer is the single
+  Completion-aware implementation in `stmt_comp.mbt`, and `exec_program`
+  consumes `Comp` directly. Loops and `switch` accumulate their completion
+  value per 13.7 / 14.12. `eval_expr` remains the last
+  `Result[Value, Flow]` island (see `COMPAT.md`).
 - **Reference Records**: 6.2.5 is implemented in `reference.mbt` and used by
   identifier/member reads, assignments, updates and calls. `null.x` /
   `undefined.x` now correctly throw TypeError. `delete` on a nullish base

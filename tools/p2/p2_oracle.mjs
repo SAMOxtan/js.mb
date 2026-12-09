@@ -51,6 +51,21 @@ const cases = [
   ['var a,b; [[a],{b}] = [[7],{b:8}]; a + "," + b', 'nested destructure'],
   ['const a = 1; ({a} = {a:2})', 'const target'],
   ['var a; ({a} = null)', 'nullish RHS'],
+  ['1; while (false) { }', 'prev then empty while'],
+  ['1; for (var i=0;i<0;i++) { }', 'prev then empty for'],
+  ['1; switch (2) { default: }', 'prev then empty switch'],
+  ['for (var i = 0; i < 2; i++) { i }', 'for V accumulation'],
+  ['var i=0; while (i < 2) { i; i++ }', 'while V accumulation'],
+  ['switch (1) { case 1: 8; }', 'switch V'],
+  ['switch (1) { case 1: 8; break; case 2: 9; }', 'switch break keeps V'],
+  ['L: for (var i=0;i<2;i++) { i; break L; }', 'labelled break keeps V'],
+  ['1; { }', 'prev then empty block'],
+  ['1; if (false) 2;', 'prev then no-else if'],
+  ['do { 3; } while (false)', 'do-while V'],
+  ['for (var k in {a:1,b:2}) { k }', 'for-in V'],
+  ['L: for (var i=0;i<3;i++) { if (i==1) continue L; i; }', 'labelled continue'],
+  ['var n=0; L: while (n<3) { n++; if (n==2) continue L; n }', 'labelled continue while'],
+  ['for (var i=0;i<2;i++) { break; }', 'bare break keeps V'],
 ];
 for (const [src, label] of cases) {
   const ctx = vm.createContext({ console });

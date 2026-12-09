@@ -72,6 +72,14 @@ fn update_empty(c : Comp, v : Value) -> Comp {
   }
 }
 
+/// 6.2.4: an empty [[Value]] is distinct from the JS value `undefined`.
+fn is_empty_value(c : Comp) -> Bool {
+  match c.value {
+    CVEmpty => true
+    CVHas(_) => false
+  }
+}
+
 fn is_abrupt(c : Comp) -> Bool {
   match c.kind {
     CNormal => false

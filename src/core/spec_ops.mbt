@@ -333,33 +333,14 @@ fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
 
 /// 9.1.1.1.3 CreateImmutableBinding: mark every name bound by a `const`
 /// pattern so SetMutableBinding (9.1.1.1.5) can reject later assignment.
+/// 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
+/// Reuses 8.2.1 BoundNames rather than duplicating the pattern walk.
 fn spec_mark_const(rt : RT, env : Int, pat : Pat) -> Unit {
-  match pat {
-    PatIdent(n) => if n != "_hole" { rt.envs[env].consts[n] = true }
-    PatDefault(p, _) => spec_mark_const(rt, env, p)
-    PatArray(items, rest) => {
-      let mut i = 0
-      while i < items.length() {
-        spec_mark_const(rt, env, items[i])
-        i = i + 1
-      }
-      match rest {
-        Some(p) => spec_mark_const(rt, env, p)
-        None => ()
-      }
-    }
-    PatObject(fields, rest) => {
-      let mut i = 0
-      while i < fields.length() {
-        let (_, p) = fields[i]
-        spec_mark_const(rt, env, p)
-        i = i + 1
-      }
-      match rest {
-        Some(p) => spec_mark_const(rt, env, p)
-        None => ()
-      }
-    }
+  let names = spec_bound_names(pat)
+  let mut i = 0
+  while i < names.length() {
+    rt.envs[env].consts[names[i]] = true
+    i = i + 1
   }
 }
 
