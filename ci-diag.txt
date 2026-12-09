@@ -1,4 +1,4 @@
-run_id=48297046449 sha=b88c059cd16c3cdc231240ab34ad2a5c1e8c3f4443769d036435cba5f7b3b623
+run_id=48300546100 sha=cc40f385b41dafed60f861befe85c254c39c56f15ff0703a3612023258b972b5
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -49,7 +49,7 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1814, passed: 1814, failed: 0.
+Total tests: 1838, passed: 1838, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -59,11 +59,11 @@ Total tests: 1814, passed: 1814, failed: 0.
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
 - Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1814 tests, 1814 passed, 0 failed
+- `moon test` totals: 1838 tests, 1838 passed, 0 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
-- Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1814** (required >= emitted 1436): **OK**
+- Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
+- `moon test` executed: **1838** (required >= emitted 1436): **OK**
 
 ## Per-directory results
 
