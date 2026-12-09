@@ -267,7 +267,7 @@ def mb_expr(s):
             if buf:
                 parts.append('"' + mb_string("".join(buf)) + '"')
                 buf = []
-            parts.append("char_of(" + str(o) + ").to_string()")
+            parts.append("@jsmb.char_of(" + str(o) + ").to_string()")
         else:
             buf.append(ch)
     if buf:

@@ -88,7 +88,9 @@ fn nan() -> Double { 0.0 / 0.0 }
 fn inf() -> Double { 1.0 / 0.0 }
 fn is_nan(d : Double) -> Bool { d != d }
 
-fn char_of(code : Int) -> String {
+/// Pure code-point helper used by generated conformance sources. It carries
+/// no engine state, so publishing it does not widen the runtime boundary.
+pub fn char_of(code : Int) -> String {
   Int::unsafe_to_char(code).to_string()
 }
 
