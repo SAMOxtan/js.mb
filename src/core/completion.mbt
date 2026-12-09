@@ -12,7 +12,7 @@
 /// that only need a value or a control-flow signal. The expression layer
 /// (`eval_expr`) is the last remaining `Result[Value, Flow]` island.
 
-pub(all) enum CompKind {
+priv enum CompKind {
   CNormal
   CThrow
   CReturn
@@ -22,12 +22,12 @@ pub(all) enum CompKind {
 }
 
 /// 6.2.4: [[Value]] is either empty or an ECMAScript value.
-pub(all) enum CompValue {
+priv enum CompValue {
   CVEmpty
   CVHas(Value)
 }
 
-pub(all) struct Comp {
+priv struct Comp {
   kind : CompKind
   value : CompValue
   target : String

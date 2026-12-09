@@ -21,9 +21,12 @@
     "generated t262/diff/p2 source integrity",
     "runtime denominator",
     "P2 Node expectation oracle",
-    "host/core layering"
+    "host/core layering",
+    "embed surface (P2 publishes 0 symbols)"
   ],
   "module_goal": null,
   "module_goal_note": "null = suite not run (P3), never 0 failures.",
-  "limitations": "COMPAT.md"
+  "limitations": "COMPAT.md",
+  "core_public_symbols": 29,
+  "core_public_symbols_note": "name inventory over src/core/*.mbt; not behavioural compatibility. host/cli consume only 3 facade functions (evaluate, eval_with_output, version)."
 }

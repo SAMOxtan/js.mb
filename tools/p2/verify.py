@@ -109,6 +109,43 @@ def gate_layering():
     return ok
 
 
+# The published facade is deliberately small. P2's new modules must not
+# widen it, and host/cli may only use facade symbols (plus char_of, which is
+# a pure helper consumed by generated conformance sources).
+P2_MODULES = ("completion.mbt", "reference.mbt", "descriptor.mbt",
+              "destructure.mbt", "envrec.mbt", "stmt_comp.mbt")
+FACADE_SYMBOLS = {"evaluate", "eval", "eval_with_output", "version",
+                  "char_of", "run_pending_jobs"}
+
+
+def gate_embed_surface():
+    ok = True
+    core = os.path.join(ROOT, "src", "core")
+    for name in P2_MODULES:
+        with open(os.path.join(core, name), encoding="utf-8") as f:
+            src = f.read()
+        pubs = re.findall(r"^pub(?:\(all\))?\s+(?:fn|struct|enum|type)\s+(\w+)",
+                          src, re.M)
+        if pubs:
+            ok = fail("P2 module %s widens the facade: %s" %
+                      (name, ", ".join(pubs))) and ok
+    used = set()
+    for pkg in ("host", "cli"):
+        d = os.path.join(ROOT, "src", pkg)
+        for name in os.listdir(d):
+            if name.endswith(".mbt"):
+                with open(os.path.join(d, name), encoding="utf-8") as f:
+                    used |= set(re.findall(r"@jsmb\.(\w+)", f.read()))
+    extra = used - FACADE_SYMBOLS
+    if extra:
+        ok = fail("host/cli depend on non-facade core symbols: %s" %
+                  ", ".join(sorted(extra))) and ok
+    if ok:
+        print("  embed surface: P2 modules publish 0 symbols; host/cli use %d facade symbols OK" %
+              len(used))
+    return ok
+
+
 def gate_conformance(doc):
     if not os.path.exists(CONFORMANCE):
         return fail("MISSING conformance.json")
@@ -120,6 +157,17 @@ def gate_conformance(doc):
         s = json.load(f)
     with open(os.path.join(ROOT, "tools", "diff", "groups.json"), encoding="utf-8") as f:
         g = json.load(f)
+    # Count the published name inventory from source so the snapshot cannot
+    # drift when a symbol becomes package-private. This is a name count,
+    # NOT a behavioural-compatibility claim.
+    pub_count = 0
+    core_dir = os.path.join(ROOT, "src", "core")
+    for name in os.listdir(core_dir):
+        if name.endswith(".mbt") and not name.endswith("_wbtest.mbt"):
+            with open(os.path.join(core_dir, name), encoding="utf-8") as f:
+                pub_count += len(re.findall(
+                    r"^pub(?:\(all\))?\s+(?:fn|struct|enum|type)\s+\w+",
+                    f.read(), re.M))
     checks = [
         ("test262_commit", m["commit"]),
         ("suite_digest", m["suite_digest"]),
@@ -132,6 +180,7 @@ def gate_conformance(doc):
         ("metamorphic_variants", g["oracle_observations"]),
         ("p2_cases", len(doc["cases"])),
         ("p2_digest", doc["digest"]),
+        ("core_public_symbols", pub_count),
     ]
     ok = True
     for key, expected in checks:
@@ -148,7 +197,7 @@ def main():
         doc = json.load(f)
     print("P2 conformance gates")
     results = [gate_cases(doc), gate_generated(doc), gate_oracle(doc),
-               gate_layering(), gate_conformance(doc)]
+               gate_layering(), gate_embed_surface(), gate_conformance(doc)]
     return 0 if all(results) else 1
 
 
