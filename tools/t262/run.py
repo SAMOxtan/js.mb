@@ -311,6 +311,13 @@ def report_from_log(log_path, manifest, write_report):
     with open(log_path, encoding="utf-8", errors="replace") as f:
         log = f.read()
     failed_ids = set(re.findall(r'\("(t262: [^"]+)"\) failed', log))
+    # MoonBit prints a two-line diff after each failure:
+    #   -"actual"  +"expected"
+    diffs = re.findall(
+        r'\("(t262: [^"]+)"\) failed[^\n]*\n(?:[^\n]*\n){0,3}?diff:\n-([^\n]+)\n\+([^\n]+)',
+        log,
+    )
+    diff_map = {name: (actual.strip('"'), expected.strip('"')) for name, actual, expected in diffs}
     # MoonBit also prints `Total tests: N, passed: M, failed: K.`
     m = re.search(r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", log)
     total = int(m.group(1)) if m else -1
@@ -383,6 +390,15 @@ def report_from_log(log_path, manifest, write_report):
     lines += ["", "## Skip reasons", ""]
     for reason, n in sorted(manifest["skip_reasons"].items(), key=lambda x: -x[1]):
         lines.append("- %d — %s" % (n, reason))
+    lines += ["", "## Failed cases", ""]
+    if failed:
+        lines.append("| Case | Expected | Actual |")
+        lines.append("| --- | --- | --- |")
+        for name in sorted(failed):
+            actual, expected = diff_map.get(name, ("?", "?"))
+            lines.append("| `%s` | `%s` | `%s` |" % (name, expected, actual))
+    else:
+        lines.append("None.")
     lines += [
         "",
         "## Known limitations",

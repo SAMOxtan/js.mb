@@ -94,7 +94,7 @@ jobs:
             echo "=== moon check ==="; moon check 2>&1 | head -2000
             echo "=== moon build ==="; moon build 2>&1 | head -600
             echo "=== moon test ==="; moon test 2>&1 | head -600
-            echo "=== test262 conformance report ==="; cat tools/t262/REPORT.md 2>/dev/null | head -160
+            echo "=== test262 conformance report ==="; cat tools/t262/REPORT.md 2>/dev/null | head -500
             echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -200
           } > /tmp/jsmb-diag.txt 2>&1
           python3 -c 'import json,base64; d=open("/tmp/jsmb-diag.txt","rb").read(); p={"message":"ci diagnostics","content":base64.b64encode(d).decode(),"branch":"ci-status"}; json.dump(p,open("/tmp/payload.json","w"))'
