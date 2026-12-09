@@ -1,4 +1,4 @@
-run_id=48231590986 sha=901bd82d66cf4d4271919e891e509548a2997278ad80faeeb3460b476dae0807
+run_id=48235116308 sha=faa8d1fb1a9ff024937b20a0df1e5f86b85707828cb3c960565213bd9e6a7616
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -6,194 +6,6 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === moon check ===
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
-    │
- 44 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
-    │
- 44 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
-    │
- 44 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
-    │
- 49 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
-    │
- 49 │     guard = guard + 1
-    │             ────┬────  
-    │                 ╰────── Expr Type Mismatch
-        has type : Unit
-        wanted   : Value
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
-    │
- 49 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
-    │
- 51 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
-    │
- 52 │   if g >= 0 { return get_prop(rt, g, name) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
-    │
- 58 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
-    │
- 58 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
-    │
- 58 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
-    │
- 66 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
-    │
- 66 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Error: [4051]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
-    │
- 68 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
-    │
- 69 │   if g >= 0 { set_prop(rt, g, name, v) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
 Error: [4014]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
     │
@@ -350,251 +162,1851 @@ Error: [4014]
         has type : Result[Value, Flow]
         wanted   : Value
 ─────╯
-Error: [0015]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:207:11 ]
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:277:46 ]
      │
- 207 │   let mut cur = obj_id_of(a)
-     │           ─┬─  
-     │            ╰─── Error Warning (unused_mut): The mutability of 'cur' is never used, try remove `mut`.
+ 277 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ─────╯
-Warning: [0013]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:10 ]
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:278:34 ]
      │
- 208 │   let mut guard = 0
+ 278 │         let ae = array_elems(rt, v)
+     │                                  ┬  
+     │                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:286:46 ]
+     │
+ 286 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:287:18 ]
+     │
+ 287 │         out.push(v)
+     │                  ┬  
+     │                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:317:53 ]
+     │
+ 317 │         let v = eval_expr(rt, env, this_v, exprs[i])?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:318:31 ]
+     │
+ 318 │         out = out + to_string(v, rt)
+     │                               ┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:333:50 ]
+     │
+ 333 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:334:38 ]
+     │
+ 334 │             let ae = array_elems(rt, v)
+     │                                      ┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:342:50 ]
+     │
+ 342 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:343:36 ]
+     │
+ 343 │             rt.objs[id].elems.push(v)
+     │                                    ┬  
+     │                                    ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:356:51 ]
+     │
+ 356 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:357:33 ]
+     │
+ 357 │             set_prop(rt, id, k, v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:360:52 ]
+     │
+ 360 │             let kv = eval_expr(rt, env, this_v, ke)?
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:361:51 ]
+     │
+ 361 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:40 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:49 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:369:50 ]
+     │
+ 369 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:370:33 ]
+     │
+ 370 │             let sid = obj_id_of(v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:386:40 ]
+     │
+ 386 │       let n = match name { Some(x) => x, None => "" }
+     │                                        ┬  
+     │                                        ╰── Expecting a newline or `;` here, but encountered `,`.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:400:39 ]
+     │
+ 400 │           EIdent(n) => return Ok(VStr(typeof(lookup_var(rt, env, n), rt)))
+     │                                       ───┬──  
+     │                                          ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:407:51 ]
+     │
+ 407 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:408:55 ]
+     │
+ 408 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), k)))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:411:51 ]
+     │
+ 411 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:412:51 ]
+     │
+ 412 │             let kv = eval_expr(rt, env, this_v, i)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:55 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:70 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                                      ─┬  
+     │                                                                       ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:418:44 ]
+     │
+ 418 │       let v = eval_expr(rt, env, this_v, x)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:42 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                          ───┬──  
+     │                                             ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:49 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:421:49 ]
+     │
+ 421 │       if op == "!" { return Ok(VBool(to_boolean(v, rt) == false)) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:422:47 ]
+     │
+ 422 │       if op == "+" { return Ok(VNum(to_number(v, rt))) }
+     │                                               ┬  
+     │                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:423:48 ]
+     │
+ 423 │       if op == "-" { return Ok(VNum(-to_number(v, rt))) }
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:424:50 ]
+     │
+ 424 │       if op == "~" { return Ok(VNum((-to_integer(v, rt) - 1).to_double())) }
+     │                                                  ┬  
+     │                                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:428:48 ]
+     │
+ 428 │       let old = read_target(rt, env, this_v, x)?
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:429:25 ]
+     │
+ 429 │       let d = to_number(old, rt)
+     │                         ─┬─  
+     │                          ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:7 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │       ──────────────────┬──────────────────  
+     │                         ╰──────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:44 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:34 ]
+     │
+ 432 │       Ok(if prefix { nv } else { old })
+     │                                  ─┬─  
+     │                                   ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:436:47 ]
+     │
+ 436 │         let av = eval_expr(rt, env, this_v, a)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:37 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:66 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                                                  ─┬  
+     │                                                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:37 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:57 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                                         ─┬  
+     │                                                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:37 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:62 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                                              ─┬  
+     │                                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:442:45 ]
+     │
+ 442 │       let av = eval_expr(rt, env, this_v, a)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:443:45 ]
+     │
+ 443 │       let bv = eval_expr(rt, env, this_v, b)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:27 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                           ─┬  
+     │                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:31 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                               ─┬  
+     │                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:448:47 ]
+     │
+ 448 │         let v = eval_expr(rt, env, this_v, ve)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:9 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │         ────────────────────┬────────────────────  
+     │                             ╰────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:48 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:50 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:450:19 ]
+     │
+ 450 │         return Ok(v)
+     │                   ┬  
+     │                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:453:55 ]
+     │
+ 453 │         let old = read_target(rt, env, this_v, target)?
+     │                                                       ┬  
+     │                                                       ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:455:22 ]
+     │
+ 455 │           to_boolean(old, rt)
+     │                      ─┬─  
+     │                       ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:457:22 ]
+     │
+ 457 │           to_boolean(old, rt) == false
+     │                      ─┬─  
+     │                       ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:459:22 ]
+     │
+ 459 │           is_nullish(old)
+     │                      ─┬─  
+     │                       ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:461:41 ]
+     │
+ 461 │         if proceed == false { return Ok(old) }
+     │                                         ─┬─  
+     │                                          ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:462:47 ]
+     │
+ 462 │         let v = eval_expr(rt, env, this_v, ve)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:463:9 ]
+     │
+ 463 │         assign_target(rt, env, this_v, target, v)?
+     │         ────────────────────┬────────────────────  
+     │                             ╰────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:463:48 ]
+     │
+ 463 │         assign_target(rt, env, this_v, target, v)?
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:463:50 ]
+     │
+ 463 │         assign_target(rt, env, this_v, target, v)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:464:19 ]
+     │
+ 464 │         return Ok(v)
+     │                   ┬  
+     │                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:466:53 ]
+     │
+ 466 │       let old = read_target(rt, env, this_v, target)?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:467:47 ]
+     │
+ 467 │       let rhs = eval_expr(rt, env, this_v, ve)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:469:38 ]
+     │
+ 469 │       let v = apply_binop(rt, binop, old, rhs)?
+     │                                      ─┬─  
+     │                                       ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:469:43 ]
+     │
+ 469 │       let v = apply_binop(rt, binop, old, rhs)?
+     │                                           ─┬─  
+     │                                            ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:469:47 ]
+     │
+ 469 │       let v = apply_binop(rt, binop, old, rhs)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:470:7 ]
+     │
+ 470 │       assign_target(rt, env, this_v, target, v)?
+     │       ────────────────────┬────────────────────  
+     │                           ╰────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:470:46 ]
+     │
+ 470 │       assign_target(rt, env, this_v, target, v)?
+     │                                              ┬  
+     │                                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:470:48 ]
+     │
+ 470 │       assign_target(rt, env, this_v, target, v)?
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:471:10 ]
+     │
+ 471 │       Ok(v)
      │          ┬  
-     │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+     │          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
 Error: [3002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:11 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:474:45 ]
      │
- 208 │   let mut guard = 0
-     │           ──┬──  
-     │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
+ 474 │       let cv = eval_expr(rt, env, this_v, c)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:475:21 ]
+     │
+ 475 │       if to_boolean(cv, rt) { eval_expr(rt, env, this_v, a) }
+     │                     ─┬  
+     │                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
 ─────╯
 Error: [3002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:208:17 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:479:45 ]
      │
- 208 │   let mut guard = 0
+ 479 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:480:29 ]
+     │
+ 480 │       Ok(get_value_prop(rt, ov, k))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:483:45 ]
+     │
+ 483 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:484:45 ]
+     │
+ 484 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:485:29 ]
+     │
+ 485 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:485:43 ]
+     │
+ 485 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:488:45 ]
+     │
+ 488 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:489:21 ]
+     │
+ 489 │       if is_nullish(ov) { Ok(VUndefined) } else { Ok(get_value_prop(rt, ov, k)) }
+     │                     ─┬  
+     │                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:489:73 ]
+     │
+ 489 │       if is_nullish(ov) { Ok(VUndefined) } else { Ok(get_value_prop(rt, ov, k)) }
+     │                                                                         ─┬  
+     │                                                                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:492:45 ]
+     │
+ 492 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:493:21 ]
+     │
+ 493 │       if is_nullish(ov) { return Ok(VUndefined) }
+     │                     ─┬  
+     │                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:494:45 ]
+     │
+ 494 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:495:29 ]
+     │
+ 495 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:495:43 ]
+     │
+ 495 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:501:49 ]
+     │
+ 501 │           let ov = eval_expr(rt, env, this_v, o)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:502:37 ]
+     │
+ 502 │           if optional && is_nullish(ov) { return Ok(VUndefined) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:503:16 ]
+     │
+ 503 │           tv = ov
+     │                ─┬  
+     │                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:504:30 ]
+     │
+ 504 │           get_value_prop(rt, ov, k)
+     │                              ─┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:507:49 ]
+     │
+ 507 │           let ov = eval_expr(rt, env, this_v, o)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:508:37 ]
+     │
+ 508 │           if optional && is_nullish(ov) { return Ok(VUndefined) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:509:49 ]
+     │
+ 509 │           let kv = eval_expr(rt, env, this_v, i)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:510:16 ]
+     │
+ 510 │           tv = ov
+     │                ─┬  
+     │                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:511:30 ]
+     │
+ 511 │           get_value_prop(rt, ov, to_string(kv, rt))
+     │                              ─┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:511:44 ]
+     │
+ 511 │           get_value_prop(rt, ov, to_string(kv, rt))
+     │                                            ─┬  
+     │                                             ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:514:49 ]
+     │
+ 514 │           let ov = eval_expr(rt, env, this_v, o)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:515:25 ]
+     │
+ 515 │           if is_nullish(ov) { return Ok(VUndefined) }
+     │                         ─┬  
+     │                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:516:16 ]
+     │
+ 516 │           tv = ov
+     │                ─┬  
+     │                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:517:30 ]
+     │
+ 517 │           get_value_prop(rt, ov, k)
+     │                              ─┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:520:49 ]
+     │
+ 520 │           let ov = eval_expr(rt, env, this_v, o)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:521:25 ]
+     │
+ 521 │           if is_nullish(ov) { return Ok(VUndefined) }
+     │                         ─┬  
+     │                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:522:49 ]
+     │
+ 522 │           let kv = eval_expr(rt, env, this_v, i)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:523:16 ]
+     │
+ 523 │           tv = ov
+     │                ─┬  
+     │                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:524:30 ]
+     │
+ 524 │           get_value_prop(rt, ov, to_string(kv, rt))
+     │                              ─┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:524:44 ]
+     │
+ 524 │           get_value_prop(rt, ov, to_string(kv, rt))
+     │                                            ─┬  
+     │                                             ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:526:14 ]
+     │
+ 526 │         _ => eval_expr(rt, env, this_v, callee_expr)?
+     │              ───────────────────┬───────────────────  
+     │                                 ╰───────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:526:53 ]
+     │
+ 526 │         _ => eval_expr(rt, env, this_v, callee_expr)?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect `;` or `}`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:529:55 ]
+     │
+ 529 │       let argv = eval_args(rt, env, this_v, arg_exprs)?
+     │                                                       ┬  
+     │                                                       ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:530:34 ]
+     │
+ 530 │       call_value(rt, tv, callee, argv)
+     │                                  ──┬─  
+     │                                    ╰─── Expr Type Mismatch
+        has type : Result[Array[Value], Flow]
+        wanted   : Array[Value]
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:533:59 ]
+     │
+ 533 │       let callee = eval_expr(rt, env, this_v, callee_expr)?
+     │                                                           ┬  
+     │                                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:534:55 ]
+     │
+ 534 │       let argv = eval_args(rt, env, this_v, arg_exprs)?
+     │                                                       ┬  
+     │                                                       ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:535:21 ]
+     │
+ 535 │       construct(rt, callee, argv)
+     │                     ───┬──  
+     │                        ╰──── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:535:29 ]
+     │
+ 535 │       construct(rt, callee, argv)
+     │                             ──┬─  
+     │                               ╰─── Expr Type Mismatch
+        has type : Result[Array[Value], Flow]
+        wanted   : Array[Value]
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:539:44 ]
+     │
+ 539 │       let v = eval_expr(rt, env, this_v, x)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:540:28 ]
+     │
+ 540 │       Ok(promise_value(rt, v))
+     │                            ┬  
+     │                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:546:16 ]
+     │
+ 546 │         last = eval_expr(rt, env, this_v, items[i])?
+     │                ──────────────────┬─────────────────  
+     │                                  ╰─────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:546:52 ]
+     │
+ 546 │         last = eval_expr(rt, env, this_v, items[i])?
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:564:46 ]
+     │
+ 564 │       let pv = eval_expr(rt, env, this_v, pe)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:565:35 ]
+     │
+ 565 │       let pp = get_value_prop(rt, pv, "prototype")
+     │                                   ─┬  
+     │                                    ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:607:51 ]
+     │
+ 607 │         let _ = exec_block(rt, env, this_v, stmts)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:623:40 ]
+     │
+ 623 │   let cname = match name { Some(n) => n, None => "" }
+     │                                        ┬  
+     │                                        ╰── Expecting a newline or `;` here, but encountered `,`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:640:53 ]
+     │
+ 640 │             Some(x) => eval_expr(rt, env, this_v, x)?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect `;` or `}`.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:641:21 ]
+     │
+ 641 │             None => VUndefined
+     │                     ─────┬────  
+     │                          ╰────── Constr Type Mismatch(constructor VUndefined)
+        has type : Value
+        wanted   : Result[Value, Flow]
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:643:37 ]
+     │
+ 643 │           set_func_prop(rt, cid, k, v)
+     │                                     ┬  
+     │                                     ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:664:7 ]
+     │
+ 664 │       bind_params(rt, env, f.params, args)?
+     │       ──────────────────┬─────────────────  
+     │                         ╰─────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:664:43 ]
+     │
+ 664 │       bind_params(rt, env, f.params, args)?
+     │                                           ┬  
+     │                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:687:54 ]
+     │
+ 687 │       let r = call_value(rt, VObj(obj), callee, args)?
+     │                                                      ┬  
+     │                                                      ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:689:9 ]
+     │
+ 689 │         VObj(_) | VFunc(_) => Ok(r)
+     │         ───┬───  
+     │            ╰───── Constr Type Mismatch(constructor VObj)
+        has type : Value
+        wanted   : Result[Value, Flow]
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:689:19 ]
+     │
+ 689 │         VObj(_) | VFunc(_) => Ok(r)
+     │                   ────┬───  
+     │                       ╰───── Constr Type Mismatch(constructor VFunc)
+        has type : Value
+        wanted   : Result[Value, Flow]
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:689:34 ]
+     │
+ 689 │         VObj(_) | VFunc(_) => Ok(r)
+     │                                  ┬  
+     │                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:713:51 ]
+     │
+ 713 │     let _ = exec_stmt(rt, child, this_v, stmts[i])?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:723:44 ]
+     │
+ 723 │       let _ = eval_expr(rt, env, this_v, e)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:731:51 ]
+     │
+ 731 │           Some(x) => eval_expr(rt, env, this_v, x)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect `;` or `}`.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:732:19 ]
+     │
+ 732 │           None => VUndefined
+     │                   ─────┬────  
+     │                        ╰────── Constr Type Mismatch(constructor VUndefined)
+        has type : Value
+        wanted   : Result[Value, Flow]
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:734:9 ]
+     │
+ 734 │         bind_pattern(rt, env, pat, v)?
+     │         ──────────────┬──────────────  
+     │                       ╰──────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:734:36 ]
+     │
+ 734 │         bind_pattern(rt, env, pat, v)?
+     │                                    ┬  
+     │                                    ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:734:38 ]
+     │
+ 734 │         bind_pattern(rt, env, pat, v)?
+     │                                      ┬  
+     │                                      ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:741:45 ]
+     │
+ 741 │       let cv = eval_expr(rt, env, this_v, c)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:742:21 ]
+     │
+ 742 │       if to_boolean(cv, rt) {
+     │                     ─┬  
+     │                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:754:47 ]
+     │
+ 754 │         let cv = eval_expr(rt, env, this_v, c)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:755:23 ]
+     │
+ 755 │         if to_boolean(cv, rt) == false { break }
+     │                       ─┬  
+     │                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:775:47 ]
+     │
+ 775 │         let cv = eval_expr(rt, env, this_v, c)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:776:23 ]
+     │
+ 776 │         if to_boolean(cv, rt) == false { break }
+     │                       ─┬  
+     │                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4080]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:781:5 ]
+     │
+ 781 │     SFor(init, test, update, body) => {
+     │     ─────┬─────  
+     │          ╰─────── The constructor SFor requires 4 arguments, but is given 2.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:781:10 ]
+     │
+ 781 │     SFor(init, test, update, body) => {
+     │          ──┬─  
+     │            ╰─── Warning (unused_value): Unused variable 'init'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:781:16 ]
+     │
+ 781 │     SFor(init, test, update, body) => {
+     │                ──┬─  
+     │                  ╰─── Parse error, unexpected token `test`, you may expect simple pattern.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:781:20 ]
+     │
+ 781 │     SFor(init, test, update, body) => {
+     │                    ┬  
+     │                    ╰── Parse error, unexpected token `,`, you may expect `{`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:782:11 ]
+     │
+ 782 │       let loop_env = new_env(rt, env)
+     │           ────┬───  
+     │               ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:782:11 ]
+     │
+ 782 │       let loop_env = new_env(rt, env)
+     │           ────┬───  
+     │               ╰───── Warning (unused_value): Unused toplevel variable 'loop_env'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:782:30 ]
+     │
+ 782 │       let loop_env = new_env(rt, env)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:782:34 ]
+     │
+ 782 │       let loop_env = new_env(rt, env)
+     │                                  ─┬─  
+     │                                   ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:783:7 ]
+     │
+ 783 │       match init {
+     │       ──┬──  
+     │         ╰──── Parse error, unexpected token `match`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:785:15 ]
+     │
+ 785 │           let _ = exec_stmt(rt, loop_env, this_v, x)?
+     │               ┬  
+     │               ╰── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:785:15 ]
+     │
+ 785 │           let _ = exec_stmt(rt, loop_env, this_v, x)?
+     │               ┬  
+     │               ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:789:11 ]
+     │
+ 789 │       let mut hops = 0
+     │           ─┬─  
+     │            ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:789:11 ]
+     │
+ 789 │       let mut hops = 0
+     │           ─┬─  
+     │            ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:792:11 ]
+     │
+ 792 │           Some(t) => {
+     │           ───┬───  
+     │              ╰───── This expression has type _/0?, its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:792:16 ]
+     │
+ 792 │           Some(t) => {
+     │                ┬  
+     │                ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:792:19 ]
+     │
+ 792 │           Some(t) => {
+     │                   ─┬  
+     │                    ╰── Parse error, unexpected token `=>`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:793:32 ]
+     │
+ 793 │             let tv = eval_expr(rt, loop_env, this_v, t)?
+     │                                ─┬  
+     │                                 ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:793:46 ]
+     │
+ 793 │             let tv = eval_expr(rt, loop_env, this_v, t)?
+     │                                              ───┬──  
+     │                                                 ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:793:54 ]
+     │
+ 793 │             let tv = eval_expr(rt, loop_env, this_v, t)?
+     │                                                      ┬  
+     │                                                      ╰── The value identifier t is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:793:56 ]
+     │
+ 793 │             let tv = eval_expr(rt, loop_env, this_v, t)?
+     │                                                        ┬  
+     │                                                        ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:794:27 ]
+     │
+ 794 │             if to_boolean(tv, rt) == false { break }
+     │                           ─┬  
+     │                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:794:31 ]
+     │
+ 794 │             if to_boolean(tv, rt) == false { break }
+     │                               ─┬  
+     │                                ╰── The value identifier rt is unbound.
+─────╯
+Error: [4102]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:794:46 ]
+     │
+ 794 │             if to_boolean(tv, rt) == false { break }
+     │                                              ──┬──  
+     │                                                ╰──── 'break' outside of a loop
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:796:11 ]
+     │
+ 796 │           None => ()
+     │           ──┬─  
+     │             ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:806:17 ]
+     │
+ 806 │             let _ = eval_expr(rt, loop_env, this_v, u)?
      │                 ┬  
-     │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
+     │                 ╰── Cannot infer the type of variable , please add more type annotation.
 ─────╯
 Error: [3002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:806:17 ]
      │
- 209 │   while cur >= 0 && guard < 64 {
+ 806 │             let _ = eval_expr(rt, loop_env, this_v, u)?
+     │                 ┬  
+     │                 ╰── Parse error, unexpected token `_`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:815:11 ]
+     │
+ 815 │       let rv = eval_expr(rt, env, this_v, rhs)?
+     │           ─┬  
+     │            ╰── Cannot infer the type of variable rv, please add more type annotation.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:815:26 ]
+     │
+ 815 │       let rv = eval_expr(rt, env, this_v, rhs)?
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:815:30 ]
+     │
+ 815 │       let rv = eval_expr(rt, env, this_v, rhs)?
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:815:35 ]
+     │
+ 815 │       let rv = eval_expr(rt, env, this_v, rhs)?
+     │                                   ───┬──  
+     │                                      ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:815:43 ]
+     │
+ 815 │       let rv = eval_expr(rt, env, this_v, rhs)?
+     │                                           ─┬─  
+     │                                            ╰─── The value identifier rhs is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:816:7 ]
+     │
+ 816 │       let keys : Array[Value] = []
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `?`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:816:11 ]
+     │
+ 816 │       let keys : Array[Value] = []
+     │           ──┬─  
+     │             ╰─── Warning (unused_value): Unused variable 'keys'
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:817:7 ]
+     │
+ 817 │       if of {
+     │       ─┬  
+     │        ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:819:15 ]
+     │
+ 819 │           let ae = array_elems(rt, rv)
+     │               ─┬  
+     │                ╰── Cannot infer the type of variable ae, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:819:15 ]
+     │
+ 819 │           let ae = array_elems(rt, rv)
+     │               ─┬  
+     │                ╰── Warning (unused_value): Unused toplevel variable 'ae'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:819:32 ]
+     │
+ 819 │           let ae = array_elems(rt, rv)
+     │                                ─┬  
+     │                                 ╰── The value identifier rt is unbound.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:820:15 ]
+     │
+ 820 │           let mut i = 0
+     │               ─┬─  
+     │                ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:820:15 ]
+     │
+ 820 │           let mut i = 0
+     │               ─┬─  
+     │                ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:826:15 ]
+     │
+ 826 │           let s = to_string(rv, rt)
+     │               ┬  
+     │               ╰── Cannot infer the type of variable s, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:826:15 ]
+     │
+ 826 │           let s = to_string(rv, rt)
+     │               ┬  
+     │               ╰── Warning (unused_value): Unused toplevel variable 's'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:826:33 ]
+     │
+ 826 │           let s = to_string(rv, rt)
+     │                                 ─┬  
+     │                                  ╰── The value identifier rt is unbound.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:827:15 ]
+     │
+ 827 │           let mut i = 0
+     │               ─┬─  
+     │                ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:827:15 ]
+     │
+ 827 │           let mut i = 0
+     │               ─┬─  
+     │                ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:834:13 ]
+     │
+ 834 │         let ks = own_keys(rt, obj_id_of(rv))
+     │             ─┬  
+     │              ╰── Cannot infer the type of variable ks, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:834:13 ]
+     │
+ 834 │         let ks = own_keys(rt, obj_id_of(rv))
+     │             ─┬  
+     │              ╰── Warning (unused_value): Unused toplevel variable 'ks'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:834:27 ]
+     │
+ 834 │         let ks = own_keys(rt, obj_id_of(rv))
+     │                           ─┬  
+     │                            ╰── The value identifier rt is unbound.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:835:13 ]
+     │
+ 835 │         let mut i = 0
+     │             ─┬─  
+     │              ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:835:13 ]
+     │
+ 835 │         let mut i = 0
+     │             ─┬─  
+     │              ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:841:11 ]
+     │
+ 841 │       let loop_env = new_env(rt, env)
+     │           ────┬───  
+     │               ╰───── Cannot infer the type of variable loop_env, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:841:11 ]
+     │
+ 841 │       let loop_env = new_env(rt, env)
+     │           ────┬───  
+     │               ╰───── The toplevel identifier loop_env is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:782:11.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:841:30 ]
+     │
+ 841 │       let loop_env = new_env(rt, env)
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:841:34 ]
+     │
+ 841 │       let loop_env = new_env(rt, env)
+     │                                  ─┬─  
+     │                                   ╰─── The value identifier env is unbound.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:842:11 ]
+     │
+ 842 │       let mut j = 0
+     │           ─┬─  
+     │            ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:842:11 ]
+     │
+ 842 │       let mut j = 0
+     │           ─┬─  
+     │            ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:856:11 ]
+     │
+ 856 │       let v = match e {
+     │           ┬  
+     │           ╰── Cannot infer the type of variable v, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:856:11 ]
+     │
+ 856 │       let v = match e {
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'v'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:857:30 ]
+     │
+ 857 │         Some(x) => eval_expr(rt, env, this_v, x)?
+     │                              ─┬  
+     │                               ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:857:34 ]
+     │
+ 857 │         Some(x) => eval_expr(rt, env, this_v, x)?
+     │                                  ─┬─  
+     │                                   ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:857:39 ]
+     │
+ 857 │         Some(x) => eval_expr(rt, env, this_v, x)?
+     │                                       ───┬──  
+     │                                          ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:857:49 ]
+     │
+ 857 │         Some(x) => eval_expr(rt, env, this_v, x)?
+     │                                                 ┬  
+     │                                                 ╰── Parse error, unexpected token `?`, you may expect `;` or `}`.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:860:7 ]
+     │
+ 860 │       Err(FReturn(v))
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:863:11 ]
+     │
+ 863 │       let l = match label { Some(x) => x, None => "" }
+     │           ┬  
+     │           ╰── Cannot infer the type of variable l, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:863:11 ]
+     │
+ 863 │       let l = match label { Some(x) => x, None => "" }
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'l'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:863:21 ]
+     │
+ 863 │       let l = match label { Some(x) => x, None => "" }
      │                     ──┬──  
-     │                       ╰──── Parse error, unexpected token `guard`, you may expect `{`.
+     │                       ╰──── The value identifier label is unbound.
+─────╯
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:863:41 ]
+     │
+ 863 │       let l = match label { Some(x) => x, None => "" }
+     │                                         ┬  
+     │                                         ╰── Expecting a newline or `;` here, but encountered `,`.
 ─────╯
 Error: [3002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:864:7 ]
      │
- 209 │   while cur >= 0 && guard < 64 {
+ 864 │       Err(FBreak(l))
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:867:11 ]
+     │
+ 867 │       let l = match label { Some(x) => x, None => "" }
+     │           ┬  
+     │           ╰── Cannot infer the type of variable l, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:867:11 ]
+     │
+ 867 │       let l = match label { Some(x) => x, None => "" }
+     │           ┬  
+     │           ╰── The toplevel identifier l is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:863:11.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:867:11 ]
+     │
+ 867 │       let l = match label { Some(x) => x, None => "" }
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'l'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:867:21 ]
+     │
+ 867 │       let l = match label { Some(x) => x, None => "" }
      │                     ──┬──  
-     │                       ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
+     │                       ╰──── The value identifier label is unbound.
 ─────╯
-Error: [4014]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:21 ]
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:867:41 ]
      │
- 209 │ ╭─▶   while cur >= 0 && guard < 64 {
- 210 │ ├─▶     if cur == pid { return true }
-     │ │                                       
-     │ ╰─────────────────────────────────────── Expr Type Mismatch
-        has type : Unit
-        wanted   : Bool
+ 867 │       let l = match label { Some(x) => x, None => "" }
+     │                                         ┬  
+     │                                         ╰── Expecting a newline or `;` here, but encountered `,`.
 ─────╯
 Error: [3002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:209:27 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:868:7 ]
      │
- 209 │   while cur >= 0 && guard < 64 {
+ 868 │       Err(FContinue(l))
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token id (uppercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:11 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │           ┬  
+     │           ╰── Cannot infer the type of variable v, please add more type annotation.
+─────╯
+Error: [4051]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:11 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │           ┬  
+     │           ╰── The toplevel identifier v is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:856:11.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:11 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │           ┬  
+     │           ╰── Warning (unused_value): Unused toplevel variable 'v'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:25 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │                         ─┬  
+     │                          ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:29 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │                             ─┬─  
+     │                              ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:871:34 ]
+     │
+ 871 │       let v = eval_expr(rt, env, this_v, e)?
+     │                                  ───┬──  
+     │                                     ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:875:7 ]
+     │
+ 875 │       let mut flow : Option[Flow] = None
+     │       ─┬─  
+     │        ╰─── Parse error, unexpected token `?`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:875:11 ]
+     │
+ 875 │       let mut flow : Option[Flow] = None
+     │           ─┬─  
+     │            ╰─── Cannot infer the type of variable , please add more type annotation.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:875:11 ]
+     │
+ 875 │       let mut flow : Option[Flow] = None
+     │           ─┬─  
+     │            ╰─── Parse error, unexpected token `mut`, you may expect id (lowercase start).
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:881:19 ]
+     │
+ 881 │               let cenv = new_env(rt, env)
+     │                   ──┬─  
+     │                     ╰─── Cannot infer the type of variable cenv, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:881:19 ]
+     │
+ 881 │               let cenv = new_env(rt, env)
+     │                   ──┬─  
+     │                     ╰─── Warning (unused_value): Unused toplevel variable 'cenv'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:881:34 ]
+     │
+ 881 │               let cenv = new_env(rt, env)
+     │                                  ─┬  
+     │                                   ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:881:38 ]
+     │
+ 881 │               let cenv = new_env(rt, env)
+     │                                      ─┬─  
+     │                                       ╰─── The value identifier env is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:882:15 ]
+     │
+ 882 │               bind_pattern(rt, cenv, pat, v)?
+     │               ──────┬─────  
+     │                     ╰─────── Parse error, unexpected token id (lowercase start), you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
+─────╯
+Error: [4074]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:11 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │           ─┬  
+     │            ╰── Cannot infer the type of variable dv, please add more type annotation.
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:11 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │           ─┬  
+     │            ╰── Warning (unused_value): Unused toplevel variable 'dv'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:26 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │                          ─┬  
+     │                           ╰── The value identifier rt is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:30 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │                              ─┬─  
+     │                               ╰─── The value identifier env is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:35 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │                                   ───┬──  
+     │                                      ╰──── The value identifier this_v is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:908:43 ]
+     │
+ 908 │       let dv = eval_expr(rt, env, this_v, disc)?
+     │                                           ──┬─  
+     │                                             ╰─── The value identifier disc is unbound.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:909:7 ]
+     │
+ 909 │       let mut start = -1
 === moon build ===
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
-    │
- 44 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
-    │
- 44 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
-    │
- 44 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
-    │
- 49 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
-    │
- 49 │     guard = guard + 1
-    │             ────┬────  
-    │                 ╰────── Expr Type Mismatch
-        has type : Unit
-        wanted   : Value
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
-    │
- 49 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
-    │
- 51 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
-    │
- 52 │   if g >= 0 { return get_prop(rt, g, name) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
-    │
- 58 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
-    │
- 58 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
-    │
- 58 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
-    │
- 66 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
-    │
- 66 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Error: [4051]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
-    │
- 68 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
-    │
- 69 │   if g >= 0 { set_prop(rt, g, name, v) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
 Error: [4014]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
     │
@@ -607,195 +2019,595 @@ Error: [4014]
 Error: [3002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
     │
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                                                   ┬  
+    │                                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:112:51 ]
+     │
+ 112 │         let dv = eval_expr(rt, env, VUndefined, d)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:113:34 ]
+     │
+ 113 │         bind_pattern(rt, env, p, dv)
+     │                                  ─┬  
+     │                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:9 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │         ─────────────────┬────────────────  
+     │                          ╰────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:43 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │                                           ┬  
+     │                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:9 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │         ─────────────────────────┬────────────────────────  
+     │                                  ╰────────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:59 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │                                                           ┬  
+     │                                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:171:45 ]
+     │
+ 171 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:172:29 ]
+     │
+ 172 │       Ok(get_value_prop(rt, ov, k))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:175:45 ]
+     │
+ 175 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:176:45 ]
+     │
+ 176 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:29 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:43 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:190:45 ]
+     │
+ 190 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:191:26 ]
+     │
+ 191 │       set_value_prop(rt, ov, k, v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:195:45 ]
+     │
+ 195 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:196:45 ]
+     │
+ 196 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:26 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:40 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:277:46 ]
+     │
+ 277 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:278:34 ]
+     │
+ 278 │         let ae = array_elems(rt, v)
+     │                                  ┬  
+     │                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:286:46 ]
+     │
+ 286 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:287:18 ]
+     │
+ 287 │         out.push(v)
+     │                  ┬  
+     │                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:317:53 ]
+     │
+ 317 │         let v = eval_expr(rt, env, this_v, exprs[i])?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:318:31 ]
+     │
+ 318 │         out = out + to_string(v, rt)
+     │                               ┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:333:50 ]
+     │
+ 333 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:334:38 ]
+     │
+ 334 │             let ae = array_elems(rt, v)
+     │                                      ┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:342:50 ]
+     │
+ 342 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:343:36 ]
+     │
+ 343 │             rt.objs[id].elems.push(v)
+     │                                    ┬  
+     │                                    ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:356:51 ]
+     │
+ 356 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:357:33 ]
+     │
+ 357 │             set_prop(rt, id, k, v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:360:52 ]
+     │
+ 360 │             let kv = eval_expr(rt, env, this_v, ke)?
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:361:51 ]
+     │
+ 361 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:40 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:49 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:369:50 ]
+     │
+ 369 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:370:33 ]
+     │
+ 370 │             let sid = obj_id_of(v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:386:40 ]
+     │
+ 386 │       let n = match name { Some(x) => x, None => "" }
+     │                                        ┬  
+     │                                        ╰── Expecting a newline or `;` here, but encountered `,`.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:400:39 ]
+     │
+ 400 │           EIdent(n) => return Ok(VStr(typeof(lookup_var(rt, env, n), rt)))
+     │                                       ───┬──  
+     │                                          ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:407:51 ]
+     │
+ 407 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:408:55 ]
+     │
+ 408 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), k)))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:411:51 ]
+     │
+ 411 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:412:51 ]
+     │
+ 412 │             let kv = eval_expr(rt, env, this_v, i)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:55 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:70 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                                      ─┬  
+     │                                                                       ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:418:44 ]
+     │
+ 418 │       let v = eval_expr(rt, env, this_v, x)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:42 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                          ───┬──  
+     │                                             ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:49 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:421:49 ]
+     │
+ 421 │       if op == "!" { return Ok(VBool(to_boolean(v, rt) == false)) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:422:47 ]
+     │
+ 422 │       if op == "+" { return Ok(VNum(to_number(v, rt))) }
+     │                                               ┬  
+     │                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:423:48 ]
+     │
+ 423 │       if op == "-" { return Ok(VNum(-to_number(v, rt))) }
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:424:50 ]
+     │
+ 424 │       if op == "~" { return Ok(VNum((-to_integer(v, rt) - 1).to_double())) }
+     │                                                  ┬  
+     │                                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:428:48 ]
+     │
+ 428 │       let old = read_target(rt, env, this_v, x)?
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:429:25 ]
+     │
+ 429 │       let d = to_number(old, rt)
+     │                         ─┬─  
+     │                          ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:7 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │       ──────────────────┬──────────────────  
+     │                         ╰──────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:44 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:34 ]
+     │
+ 432 │       Ok(if prefix { nv } else { old })
+     │                                  ─┬─  
+     │                                   ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:436:47 ]
+     │
+ 436 │         let av = eval_expr(rt, env, this_v, a)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:37 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:66 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                                                  ─┬  
+     │                                                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:37 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:57 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                                         ─┬  
+     │                                                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:37 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:62 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                                              ─┬  
+     │                                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:442:45 ]
+     │
+ 442 │       let av = eval_expr(rt, env, this_v, a)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:443:45 ]
+     │
+ 443 │       let bv = eval_expr(rt, env, this_v, b)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:27 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                           ─┬  
+     │                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:31 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                               ─┬  
+     │                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:448:47 ]
+     │
+ 448 │         let v = eval_expr(rt, env, this_v, ve)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:9 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │         ────────────────────┬────────────────────  
+     │                             ╰────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:48 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:50 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:450:19 ]
+     │
+ 450 │         return Ok(v)
+     │                   ┬  
+     │                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:453:55 ]
+     │
+ 453 │         let old = read_target(rt, env, this_v, target)?
+     │                                                       ┬  
+     │                                                       ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
 === moon test ===
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
-    │
- 44 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
-    │
- 44 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
-    │
- 44 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
-    │
- 49 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
-    │
- 49 │     guard = guard + 1
-    │             ────┬────  
-    │                 ╰────── Expr Type Mismatch
-        has type : Unit
-        wanted   : Value
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
-    │
- 49 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
-    │
- 51 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
-    │
- 52 │   if g >= 0 { return get_prop(rt, g, name) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
-    │
- 58 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:11 ]
-    │
- 58 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:17 ]
-    │
- 58 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:47 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:59:53 ]
-    │
- 59 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:11 ]
-    │
- 66 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:66:21 ]
-    │
- 66 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Error: [4051]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── The toplevel identifier g is declared twice: it was previously defined at /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:7 ]
-    │
- 68 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:68:11 ]
-    │
- 68 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:69:3 ]
-    │
- 69 │   if g >= 0 { set_prop(rt, g, name, v) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
 Error: [4014]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
     │
@@ -808,104 +2620,792 @@ Error: [4014]
 Error: [3002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
     │
-=== moon run src/cli ===
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:10 ]
-    │
- 44 │   let mut guard = 0
-    │          ┬  
-    │          ╰── Warning (unresolved_type_variable): The type of this expression is _/0, which contains unresolved type variables. The type variable is default to Unit.
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                                                   ┬  
+    │                                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ────╯
 Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:11 ]
-    │
- 44 │   let mut guard = 0
-    │           ──┬──  
-    │             ╰──── Parse error, unexpected token `guard`, you may expect id (lowercase start).
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:44:17 ]
-    │
- 44 │   let mut guard = 0
-    │                 ┬  
-    │                 ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect `{`.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:47 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                               ──┬──  
-    │                                                 ╰──── Parse error, unexpected token `guard`, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:45:53 ]
-    │
- 45 │   while cur >= 0 && cur < rt.envs.length() && guard < 64 {
-    │                                                     ┬  
-    │                                                     ╰── Parse error, unexpected token infix 1, you may expect simple expression.
-────╯
-Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:11 ]
-    │
- 49 │     guard = guard + 1
-    │           ┬  
-    │           ╰── Parse error, unexpected token `=`, you may expect simple expression.
-────╯
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:112:51 ]
+     │
+ 112 │         let dv = eval_expr(rt, env, VUndefined, d)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
 Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:113:34 ]
+     │
+ 113 │         bind_pattern(rt, env, p, dv)
+     │                                  ─┬  
+     │                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:9 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │         ─────────────────┬────────────────  
+     │                          ╰────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:43 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │                                           ┬  
+     │                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:9 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │         ─────────────────────────┬────────────────────────  
+     │                                  ╰────────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:59 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │                                                           ┬  
+     │                                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:171:45 ]
+     │
+ 171 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:172:29 ]
+     │
+ 172 │       Ok(get_value_prop(rt, ov, k))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:175:45 ]
+     │
+ 175 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:176:45 ]
+     │
+ 176 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:29 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:43 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:190:45 ]
+     │
+ 190 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:191:26 ]
+     │
+ 191 │       set_value_prop(rt, ov, k, v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:195:45 ]
+     │
+ 195 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:196:45 ]
+     │
+ 196 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:26 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:40 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:277:46 ]
+     │
+ 277 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:278:34 ]
+     │
+ 278 │         let ae = array_elems(rt, v)
+     │                                  ┬  
+     │                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:286:46 ]
+     │
+ 286 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:287:18 ]
+     │
+ 287 │         out.push(v)
+     │                  ┬  
+     │                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:317:53 ]
+     │
+ 317 │         let v = eval_expr(rt, env, this_v, exprs[i])?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:318:31 ]
+     │
+ 318 │         out = out + to_string(v, rt)
+     │                               ┬  
+     │                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:333:50 ]
+     │
+ 333 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:334:38 ]
+     │
+ 334 │             let ae = array_elems(rt, v)
+     │                                      ┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:342:50 ]
+     │
+ 342 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:343:36 ]
+     │
+ 343 │             rt.objs[id].elems.push(v)
+     │                                    ┬  
+     │                                    ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:356:51 ]
+     │
+ 356 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:357:33 ]
+     │
+ 357 │             set_prop(rt, id, k, v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:360:52 ]
+     │
+ 360 │             let kv = eval_expr(rt, env, this_v, ke)?
+     │                                                    ┬  
+     │                                                    ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:361:51 ]
+     │
+ 361 │             let v = eval_expr(rt, env, this_v, ve)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:40 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:362:49 ]
+     │
+ 362 │             set_prop(rt, id, to_string(kv, rt), v)
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:369:50 ]
+     │
+ 369 │             let v = eval_expr(rt, env, this_v, x)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:370:33 ]
+     │
+ 370 │             let sid = obj_id_of(v)
+     │                                 ┬  
+     │                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3800]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:386:40 ]
+     │
+ 386 │       let n = match name { Some(x) => x, None => "" }
+     │                                        ┬  
+     │                                        ╰── Expecting a newline or `;` here, but encountered `,`.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:400:39 ]
+     │
+ 400 │           EIdent(n) => return Ok(VStr(typeof(lookup_var(rt, env, n), rt)))
+     │                                       ───┬──  
+     │                                          ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:407:51 ]
+     │
+ 407 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:408:55 ]
+     │
+ 408 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), k)))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:411:51 ]
+     │
+ 411 │             let ov = eval_expr(rt, env, this_v, o)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:412:51 ]
+     │
+ 412 │             let kv = eval_expr(rt, env, this_v, i)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:55 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                       ─┬  
+     │                                                        ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:413:70 ]
+     │
+ 413 │             return Ok(VBool(delete_prop(rt, obj_id_of(ov), to_string(kv, rt))))
+     │                                                                      ─┬  
+     │                                                                       ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:418:44 ]
+     │
+ 418 │       let v = eval_expr(rt, env, this_v, x)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Warning: [0035]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:42 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                          ───┬──  
+     │                                             ╰──── Warning (reserved_keyword): The word `typeof` is reserved for possible future use. Please consider using another name.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:419:49 ]
+     │
+ 419 │       if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:421:49 ]
+     │
+ 421 │       if op == "!" { return Ok(VBool(to_boolean(v, rt) == false)) }
+     │                                                 ┬  
+     │                                                 ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:422:47 ]
+     │
+ 422 │       if op == "+" { return Ok(VNum(to_number(v, rt))) }
+     │                                               ┬  
+     │                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:423:48 ]
+     │
+ 423 │       if op == "-" { return Ok(VNum(-to_number(v, rt))) }
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:424:50 ]
+     │
+ 424 │       if op == "~" { return Ok(VNum((-to_integer(v, rt) - 1).to_double())) }
+     │                                                  ┬  
+     │                                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:428:48 ]
+     │
+ 428 │       let old = read_target(rt, env, this_v, x)?
+     │                                                ┬  
+     │                                                ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:429:25 ]
+     │
+ 429 │       let d = to_number(old, rt)
+     │                         ─┬─  
+     │                          ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:7 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │       ──────────────────┬──────────────────  
+     │                         ╰──────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:431:44 ]
+     │
+ 431 │       assign_target(rt, env, this_v, x, nv)?
+     │                                            ┬  
+     │                                            ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:34 ]
+     │
+ 432 │       Ok(if prefix { nv } else { old })
+     │                                  ─┬─  
+     │                                   ╰─── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:436:47 ]
+     │
+ 436 │         let av = eval_expr(rt, env, this_v, a)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:37 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:437:66 ]
+     │
+ 437 │         if op == "&&" && to_boolean(av, rt) == false { return Ok(av) }
+     │                                                                  ─┬  
+     │                                                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:37 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:438:57 ]
+     │
+ 438 │         if op == "||" && to_boolean(av, rt) { return Ok(av) }
+     │                                                         ─┬  
+     │                                                          ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:37 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                     ─┬  
+     │                                      ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:439:62 ]
+     │
+ 439 │         if op == "??" && is_nullish(av) == false { return Ok(av) }
+     │                                                              ─┬  
+     │                                                               ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:442:45 ]
+     │
+ 442 │       let av = eval_expr(rt, env, this_v, a)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:443:45 ]
+     │
+ 443 │       let bv = eval_expr(rt, env, this_v, b)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:27 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                           ─┬  
+     │                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:444:31 ]
+     │
+ 444 │       apply_binop(rt, op, av, bv)
+     │                               ─┬  
+     │                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:448:47 ]
+     │
+ 448 │         let v = eval_expr(rt, env, this_v, ve)?
+     │                                               ┬  
+     │                                               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:9 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │         ────────────────────┬────────────────────  
+     │                             ╰────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:48 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                ┬  
+     │                                                ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:449:50 ]
+     │
+ 449 │         assign_target(rt, env, this_v, target, v)?
+     │                                                  ┬  
+     │                                                  ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:450:19 ]
+     │
+ 450 │         return Ok(v)
+     │                   ┬  
+     │                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:453:55 ]
+     │
+ 453 │         let old = read_target(rt, env, this_v, target)?
+     │                                                       ┬  
+     │                                                       ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+=== moon run src/cli ===
+Error: [4014]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:34 ]
     │
- 49 │     guard = guard + 1
-    │             ────┬────  
-    │                 ╰────── Expr Type Mismatch
-        has type : Unit
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                  ────────────────┬────────────────  
+    │                                                  ╰────────────────── Expr Type Mismatch
+        has type : Result[Value, Flow]
         wanted   : Value
 ────╯
-Error: [4014]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:49:21 ]
+Error: [3002]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:84:67 ]
     │
- 49 │     guard = guard + 1
-    │                     ┬  
-    │                     ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Bool
-────╯
-Error: [4074]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Cannot infer the type of variable g, please add more type annotation.
-────╯
-Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:7 ]
-    │
- 51 │   let g = rt.global[0]
-    │       ┬  
-    │       ╰── Warning (unused_value): Unused toplevel variable 'g'. Note if the body contains side effect, it will not happen. Use `fn init { .. }` to wrap the effect.
-────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:51:11 ]
-    │
- 51 │   let g = rt.global[0]
-    │           ─┬  
-    │            ╰── The value identifier rt is unbound.
+ 84 │         if v is VUndefined { v = eval_expr(rt, env, VUndefined, d)? }
+    │                                                                   ┬  
+    │                                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
 ────╯
 Error: [3002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:52:3 ]
-    │
- 52 │   if g >= 0 { return get_prop(rt, g, name) }
-    │   ─┬  
-    │    ╰── Parse error, unexpected token `if`, you may expect `pub`, `priv`, `type`, `suberror`, `extenum`, `async`, `fn`, `struct`, `enum`, `let`, `const`, `extern`, `test`, `impl`, `trait`, `enumview`, `#attribute`, `using` or `extend`.
-────╯
-Warning: [0013]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:58:10 ]
-    │
- 58 │   let mut guard = 0
-    │          ┬  
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:112:51 ]
+     │
+ 112 │         let dv = eval_expr(rt, env, VUndefined, d)?
+     │                                                   ┬  
+     │                                                   ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:113:34 ]
+     │
+ 113 │         bind_pattern(rt, env, p, dv)
+     │                                  ─┬  
+     │                                   ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:9 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │         ─────────────────┬────────────────  
+     │                          ╰────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:123:43 ]
+     │
+ 123 │         bind_pattern(rt, env, items[i], x)?
+     │                                           ┬  
+     │                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4139]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:9 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │         ─────────────────────────┬────────────────────────  
+     │                                  ╰────────────────────────── This expression has type Result[Unit, Flow], its value cannot be implicitly ignored (hint: use `ignore(...)` or `let _ = ...` to explicitly ignore it).
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:145:59 ]
+     │
+ 145 │         bind_pattern(rt, env, p, get_value_prop(rt, v, k))?
+     │                                                           ┬  
+     │                                                           ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:171:45 ]
+     │
+ 171 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:172:29 ]
+     │
+ 172 │       Ok(get_value_prop(rt, ov, k))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:175:45 ]
+     │
+ 175 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:176:45 ]
+     │
+ 176 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:29 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                             ─┬  
+     │                              ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:177:43 ]
+     │
+ 177 │       Ok(get_value_prop(rt, ov, to_string(kv, rt)))
+     │                                           ─┬  
+     │                                            ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:190:45 ]
+     │
+ 190 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:191:26 ]
+     │
+ 191 │       set_value_prop(rt, ov, k, v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:195:45 ]
+     │
+ 195 │       let ov = eval_expr(rt, env, this_v, o)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:196:45 ]
+     │
+ 196 │       let kv = eval_expr(rt, env, this_v, i)?
+     │                                             ┬  
+     │                                             ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:26 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                          ─┬  
+     │                           ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:197:40 ]
+     │
+ 197 │       set_value_prop(rt, ov, to_string(kv, rt), v)
+     │                                        ─┬  
+     │                                         ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:277:46 ]
+     │
+ 277 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:278:34 ]
+     │
+ 278 │         let ae = array_elems(rt, v)
+     │                                  ┬  
+     │                                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:286:46 ]
+     │
+ 286 │         let v = eval_expr(rt, env, this_v, x)?
+     │                                              ┬  
+     │                                              ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:287:18 ]
+     │
+ 287 │         out.push(v)
+     │                  ┬  
+     │                  ╰── Expr Type Mismatch
+        has type : Result[Value, Flow]
+        wanted   : Value
+─────╯
+Error: [3002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:317:53 ]
+     │
+ 317 │         let v = eval_expr(rt, env, this_v, exprs[i])?
+     │                                                     ┬  
+     │                                                     ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
+─────╯
+Error: [4014]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:318:31 ]
+     │
+ 318 │         out = out + to_string(v, rt)
+     │                               ┬  
