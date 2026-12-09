@@ -3,16 +3,15 @@
  "source": "https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd",
  "suite_digest": "85727b4fbd970879",
  "total_expanded": 1526,
- "runnable": 1498,
- "skipped": 28,
+ "runnable": 1518,
+ "skipped": 8,
  "skip_reasons": {
   "declared includes file is not part of this snapshot": 2,
   "raw flag: test controls its own strict mode": 5,
-  "module goal (16.2) not implemented": 1,
-  "source contains control characters not representable in a MoonBit string literal": 20
+  "module goal (16.2) not implemented": 1
  },
- "limit": 300,
- "emitted": 300,
+ "limit": 0,
+ "emitted": 1518,
  "cases": [
   {
    "id": "t262: test/language/asi/S7.9.2_A1_T1.js [default]",
@@ -11579,7 +11578,7 @@
    "path": "test/language/white-space/S7.2_A2.2_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11587,7 +11586,7 @@
    "path": "test/language/white-space/S7.2_A2.2_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11595,7 +11594,7 @@
    "path": "test/language/white-space/S7.2_A2.3_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11603,7 +11602,7 @@
    "path": "test/language/white-space/S7.2_A2.3_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11659,7 +11658,7 @@
    "path": "test/language/white-space/S7.2_A3.2_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11667,7 +11666,7 @@
    "path": "test/language/white-space/S7.2_A3.2_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11675,7 +11674,7 @@
    "path": "test/language/white-space/S7.2_A3.3_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11683,7 +11682,7 @@
    "path": "test/language/white-space/S7.2_A3.3_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11739,7 +11738,7 @@
    "path": "test/language/white-space/S7.2_A4.2_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11747,7 +11746,7 @@
    "path": "test/language/white-space/S7.2_A4.2_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11755,7 +11754,7 @@
    "path": "test/language/white-space/S7.2_A4.3_T2.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11763,7 +11762,7 @@
    "path": "test/language/white-space/S7.2_A4.3_T2.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11979,7 +11978,7 @@
    "path": "test/language/white-space/after-regular-expression-literal-form-feed.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -11987,7 +11986,7 @@
    "path": "test/language/white-space/after-regular-expression-literal-form-feed.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12251,7 +12250,7 @@
    "path": "test/language/white-space/after-regular-expression-literal-vertical-tab.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12259,7 +12258,7 @@
    "path": "test/language/white-space/after-regular-expression-literal-vertical-tab.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12283,7 +12282,7 @@
    "path": "test/language/white-space/between-form-feed.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12291,7 +12290,7 @@
    "path": "test/language/white-space/between-form-feed.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12347,7 +12346,7 @@
    "path": "test/language/white-space/between-vertical-tab.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {
@@ -12355,7 +12354,7 @@
    "path": "test/language/white-space/between-vertical-tab.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "source contains control characters not representable in a MoonBit string literal",
+   "skip": "",
    "features": []
   },
   {

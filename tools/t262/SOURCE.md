@@ -58,7 +58,7 @@ is represented; `--limit 0` emits the full strict/noStrict expansion.
 
 ```sh
 python3 tools/t262/run.py --verify --summary
-python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 300
+python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
 moon test 2>&1 | tee /tmp/moon-test.log
 python3 tools/t262/run.py --report-from-log /tmp/moon-test.log \
   --write-report tools/t262/REPORT.md

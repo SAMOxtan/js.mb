@@ -16,7 +16,7 @@ per-directory conformance report.
 
 Usage:
   python3 tools/t262/run.py --summary
-  python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 300
+  python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
   python3 tools/t262/run.py --report-from-log /tmp/moon-test.log \
       --write-report tools/t262/REPORT.md
   python3 tools/t262/run.py --verify
@@ -124,10 +124,6 @@ def skip_reason(path, src, fm, mode, expected, harness_files):
     for inc in fm.get("includes", []):
         if "harness/" + inc not in harness_files:
             return SKIP_MISSING_INCLUDE
-    for ch in src:
-        o = ord(ch)
-        if o < 32 and ch not in "\n\r\t":
-            return SKIP_CONTROL_CHARS
     return ""
 
 
@@ -212,6 +208,24 @@ def mb_string(s):
     return "".join(out)
 
 
+def mb_expr(s):
+    """Build a MoonBit String expression, encoding control characters as
+    `char_of(N).to_string()` segments (the core package exposes char_of)."""
+    parts, buf = [], []
+    for ch in s:
+        o = ord(ch)
+        if o < 32 and ch not in "\n\r\t":
+            if buf:
+                parts.append('"' + mb_string("".join(buf)) + '"')
+                buf = []
+            parts.append("char_of(" + str(o) + ").to_string()")
+        else:
+            buf.append(ch)
+    if buf:
+        parts.append('"' + mb_string("".join(buf)) + '"')
+    return " + ".join(parts) if parts else '""'
+
+
 def emit(suite, cases, chosen, out_path, limit):
     digest = hashlib.sha256(
         json.dumps(suite["files"], ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -234,7 +248,7 @@ def emit(suite, cases, chosen, out_path, limit):
     ]
     for c in chosen:
         lines.append('test "' + c["id"].replace('"', '\\"') + '" {')
-        expr = '"' + mb_string(c["prefix"]) + '" + t262_harness() + "' + mb_string(c["body"]) + '"'
+        expr = mb_expr(c["prefix"]) + " + t262_harness() + " + mb_expr(c["body"])
         lines.append('  assert_eq(eval_t262(' + expr + '), "' + c["expected"] + '")')
         lines.append("}")
         lines.append("")
@@ -388,7 +402,7 @@ def main():
     ap = argparse.ArgumentParser(description="test262 conformance driver for js.mb")
     ap.add_argument("--suite", default=DEFAULT_SUITE)
     ap.add_argument("--emit", default=None)
-    ap.add_argument("--limit", type=int, default=300)
+    ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--report-from-log", default=None)
     ap.add_argument("--write-report", default=None)
