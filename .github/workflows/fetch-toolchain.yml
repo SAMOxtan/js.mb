@@ -1,6 +1,8 @@
 name: Fetch toolchain (local bootstrap)
 
 on:
+  push:
+    branches: [ci/fetch-toolchain]
   workflow_dispatch:
 
 permissions: {}
