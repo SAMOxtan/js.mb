@@ -51,6 +51,9 @@ jobs:
       - name: Verify official test262 snapshot
         run: python3 tools/t262/run.py --verify --summary
 
+      - name: P2 oracle, generated sources and layering gates
+        run: python3 tools/p2/verify.py
+
       - name: Type check
         run: moon check
 

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""P2 conformance gates. Four machine-checked invariants:
+
+  1. The checked-in expectation table is internally consistent (digest).
+  2. The generated MoonBit tests match that table exactly (no hand edits).
+  3. Node re-runs every case and agrees with every checked-in expectation.
+  4. The host layer contains no core semantics, and the recorded coverage
+     snapshot matches the on-disk assets (accurate-coverage discipline).
+
+A green build may not silently drop a case, hand-edit an expectation, or
+report a denominator that the assets do not support.
+"""
+import hashlib, json, os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+CASES = os.path.join(HERE, "spec_cases.json")
+ORACLE = os.path.join(HERE, "oracle.mjs")
+GENERATED = os.path.join(ROOT, "src", "core", "p2_generated_wbtest.mbt")
+CONFORMANCE = os.path.join(ROOT, "conformance.json")
+
+
+def fail(msg):
+    print("  FAIL", msg)
+    return False
+
+
+def digest(cases):
+    payload = [[c["id"], c["clause"], c["src"], c["expect"]] for c in cases]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+                                     sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def gate_cases(doc):
+    d = digest(doc["cases"])
+    if doc.get("digest") != d:
+        return fail("spec_cases.json digest %s != computed %s" % (doc.get("digest"), d))
+    ids = [c["id"] for c in doc["cases"]]
+    if len(ids) != len(set(ids)):
+        return fail("duplicate case ids")
+    # An empty String IS a valid expectation (e.g. `o.m.name === ""`);
+    # only a missing key or a non-string value is malformed.
+    if any(not isinstance(c.get("expect"), str) for c in doc["cases"]):
+        return fail("case with a missing/non-string expectation (run gen.py --update-oracle)")
+    print("  p2 spec cases: %d, digest %s OK" % (len(doc["cases"]), d))
+    return True
+
+
+def gate_generated(doc):
+    if not os.path.exists(GENERATED):
+        return fail("MISSING src/core/p2_generated_wbtest.mbt")
+    with open(GENERATED, encoding="utf-8") as f:
+        src = f.read()
+    n = src.count('test "p2:')
+    if n != len(doc["cases"]):
+        return fail("generated %d tests != %d spec cases" % (n, len(doc["cases"])))
+    m = re.search(r"// digest: ([0-9a-f]{16})\s+cases: (\d+)", src)
+    if not m or m.group(1) != doc["digest"] or int(m.group(2)) != n:
+        return fail("generated header digest/count mismatch")
+    print("  generated p2 tests: %d = spec cases %d, digest OK" % (n, n))
+    return True
+
+
+def gate_oracle(doc):
+    try:
+        proc = subprocess.run(["node", ORACLE], text=True, capture_output=True,
+                              timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return fail("node oracle unavailable: %s" % exc)
+    if proc.stderr.strip():
+        print("  oracle stderr:", proc.stderr.strip()[:400])
+    try:
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return fail("oracle output was not JSON: %r" % proc.stdout[:200])
+    if proc.returncode != 0 or result.get("bad", 1) != 0:
+        return fail("Node disagrees with %s checked-in expectation(s)" % result.get("bad"))
+    if result.get("node_major") != doc.get("node_major"):
+        return fail("Node major %s != recorded %s" %
+                    (result.get("node_major"), doc.get("node_major")))
+    print("  Node %s oracle: %d cases, 0 divergences OK" %
+          (result["node"], result["total"]))
+    return True
+
+
+# Core semantics must never be re-implemented in the host layer.
+FORBIDDEN = ("FThrow(", "error_obj(", "update_empty(", "comp_value(",
+             "RT.jobs", "eval_expr(", "env_get_binding_value(", "put_value(",
+             "make_func(", "new_env(")
+
+
+def gate_layering():
+    host = os.path.join(ROOT, "src", "host")
+    ok = True
+    for name in sorted(os.listdir(host)):
+        if not name.endswith(".mbt"):
+            continue
+        with open(os.path.join(host, name), encoding="utf-8") as f:
+            src = f.read()
+        hits = [t for t in FORBIDDEN if t in src]
+        if hits:
+            ok = fail("src/host/%s contains core semantics: %s" % (name, ", ".join(hits))) and ok
+    core_pkg = os.path.join(ROOT, "src", "core", "moon.pkg")
+    with open(core_pkg, encoding="utf-8") as f:
+        if "/host" in f.read():
+            ok = fail("core imports host (DAG violation)") and ok
+    if ok:
+        print("  layering: host has no core semantics, core does not import host OK")
+    return ok
+
+
+def gate_conformance(doc):
+    if not os.path.exists(CONFORMANCE):
+        return fail("MISSING conformance.json")
+    with open(CONFORMANCE, encoding="utf-8") as f:
+        c = json.load(f)
+    with open(os.path.join(ROOT, "tools", "t262", "manifest.json"), encoding="utf-8") as f:
+        m = json.load(f)
+    with open(os.path.join(ROOT, "tools", "t262", "skip_baseline.json"), encoding="utf-8") as f:
+        s = json.load(f)
+    with open(os.path.join(ROOT, "tools", "diff", "groups.json"), encoding="utf-8") as f:
+        g = json.load(f)
+    checks = [
+        ("test262_commit", m["commit"]),
+        ("suite_digest", m["suite_digest"]),
+        ("skip_digest", s["skip_digest"]),
+        ("expanded", m["total_expanded"]),
+        ("skipped", m["skipped"]),
+        ("executed", m["runnable"]),
+        ("emitted", m["emitted"]),
+        ("metamorphic_digest", g["corpus_digest"]),
+        ("metamorphic_variants", g["oracle_observations"]),
+        ("p2_cases", len(doc["cases"])),
+        ("p2_digest", doc["digest"]),
+    ]
+    ok = True
+    for key, expected in checks:
+        if c.get(key) != expected:
+            ok = fail("conformance.json %s=%r, asset says %r" %
+                      (key, c.get(key), expected)) and ok
+    if ok:
+        print("  conformance snapshot: %d fields match on-disk assets OK" % len(checks))
+    return ok
+
+
+def main():
+    with open(CASES, encoding="utf-8") as f:
+        doc = json.load(f)
+    print("P2 conformance gates")
+    results = [gate_cases(doc), gate_generated(doc), gate_oracle(doc),
+               gate_layering(), gate_conformance(doc)]
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

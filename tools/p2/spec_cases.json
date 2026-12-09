@@ -1,0 +1,457 @@
+{
+  "schema": 1,
+  "node_major": 24,
+  "digest": "b776d155e7d1bad6",
+  "cases": [
+    {
+      "id": "stmt_001",
+      "clause": "13.2.13",
+      "src": "{ 1; }",
+      "expect": "1"
+    },
+    {
+      "id": "stmt_002",
+      "clause": "13.2.13",
+      "src": "{ }",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_003",
+      "clause": "13.2.13",
+      "src": "{ { 7; } }",
+      "expect": "7"
+    },
+    {
+      "id": "stmt_004",
+      "clause": "14.3.3",
+      "src": "if (true) { 2; }",
+      "expect": "2"
+    },
+    {
+      "id": "stmt_005",
+      "clause": "14.3.3",
+      "src": "if (false) 1;",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_006",
+      "clause": "14.3.3",
+      "src": "if (false) 1; else 4;",
+      "expect": "4"
+    },
+    {
+      "id": "stmt_007",
+      "clause": "13.1.7",
+      "src": "1; ; 2;",
+      "expect": "2"
+    },
+    {
+      "id": "stmt_008",
+      "clause": "13.1.7",
+      "src": "1; var q = 9;",
+      "expect": "1"
+    },
+    {
+      "id": "stmt_009",
+      "clause": "14.3.3",
+      "src": "var x = 0; if (true) { x = 3; }",
+      "expect": "3"
+    },
+    {
+      "id": "stmt_010",
+      "clause": "13.15.2",
+      "src": "try { 5 } catch (e) {}",
+      "expect": "5"
+    },
+    {
+      "id": "stmt_011",
+      "clause": "13.15.2",
+      "src": "try { 5 } finally { }",
+      "expect": "5"
+    },
+    {
+      "id": "stmt_012",
+      "clause": "13.15.2",
+      "src": "try { 5 } finally { 9; }",
+      "expect": "5"
+    },
+    {
+      "id": "stmt_013",
+      "clause": "14.13.13",
+      "src": "L: { 4; }",
+      "expect": "4"
+    },
+    {
+      "id": "stmt_014",
+      "clause": "14.7.4.2",
+      "src": "for (var i = 0; i < 2; i++) { i }",
+      "expect": "1"
+    },
+    {
+      "id": "stmt_015",
+      "clause": "14.7.3.2",
+      "src": "var i=0; while (i < 2) { i; i++ }",
+      "expect": "1"
+    },
+    {
+      "id": "stmt_016",
+      "clause": "14.7.2.2",
+      "src": "do { 3; } while (false)",
+      "expect": "3"
+    },
+    {
+      "id": "stmt_017",
+      "clause": "14.7.5.2",
+      "src": "for (var k in {a:1,b:2}) { k }",
+      "expect": "b"
+    },
+    {
+      "id": "stmt_018",
+      "clause": "14.12.2",
+      "src": "switch (1) { case 1: 8; }",
+      "expect": "8"
+    },
+    {
+      "id": "stmt_019",
+      "clause": "14.12.2",
+      "src": "switch (1) { case 1: 8; break; case 2: 9; }",
+      "expect": "8"
+    },
+    {
+      "id": "stmt_020",
+      "clause": "13.7.1.7",
+      "src": "1; while (false) { }",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_021",
+      "clause": "14.7.4.2",
+      "src": "1; for (var i=0;i<0;i++) { }",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_022",
+      "clause": "14.12.3",
+      "src": "1; switch (2) { default: }",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_023",
+      "clause": "14.3.3",
+      "src": "1; if (false) 2;",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_024",
+      "clause": "13.1.7",
+      "src": "1; { }",
+      "expect": "1"
+    },
+    {
+      "id": "stmt_025",
+      "clause": "14.13.13",
+      "src": "L: for (var i=0;i<2;i++) { i; break L; }",
+      "expect": "0"
+    },
+    {
+      "id": "stmt_026",
+      "clause": "14.13.13",
+      "src": "L: for (var i=0;i<3;i++) { if (i==1) continue L; i; }",
+      "expect": "2"
+    },
+    {
+      "id": "stmt_027",
+      "clause": "14.13.13",
+      "src": "var n=0; L: while (n<3) { n++; if (n==2) continue L; n }",
+      "expect": "3"
+    },
+    {
+      "id": "stmt_028",
+      "clause": "13.7.1.7",
+      "src": "for (var i=0;i<2;i++) { break; }",
+      "expect": "undefined"
+    },
+    {
+      "id": "stmt_029",
+      "clause": "18.2.1.1",
+      "src": "var r = eval('1; 2;'); r",
+      "expect": "2"
+    },
+    {
+      "id": "stmt_030",
+      "clause": "18.2.1.1",
+      "src": "var k = 5; var r = eval('k + 1'); r",
+      "expect": "6"
+    },
+    {
+      "id": "ref_001",
+      "clause": "6.2.5.5",
+      "src": "null.x",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_002",
+      "clause": "6.2.5.5",
+      "src": "undefined.x",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_003",
+      "clause": "6.2.5.5",
+      "src": "null['x']",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_004",
+      "clause": "6.2.5.5",
+      "src": "var u; u.y",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_005",
+      "clause": "6.2.5.6",
+      "src": "null.x = 1",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_006",
+      "clause": "6.2.5.6",
+      "src": "undefined.y = 2",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "ref_007",
+      "clause": "14.6",
+      "src": "var a = null; a?.x",
+      "expect": "undefined"
+    },
+    {
+      "id": "ref_008",
+      "clause": "14.6",
+      "src": "var o = {p: null}; o.p?.z",
+      "expect": "undefined"
+    },
+    {
+      "id": "ref_009",
+      "clause": "10.1.8",
+      "src": "var o = {}; o.x",
+      "expect": "undefined"
+    },
+    {
+      "id": "ref_010",
+      "clause": "6.2.5.6",
+      "src": "var o = {}; o.x = 3; o.x",
+      "expect": "3"
+    },
+    {
+      "id": "ref_011",
+      "clause": "10.1.8",
+      "src": "var o = {a:1}; o['a']",
+      "expect": "1"
+    },
+    {
+      "id": "ref_012",
+      "clause": "6.2.5.6",
+      "src": "\"use strict\"; undeclared_x = 1",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "ref_013",
+      "clause": "6.2.5.6",
+      "src": "undeclared_y = 5; undeclared_y",
+      "expect": "5"
+    },
+    {
+      "id": "ref_014",
+      "clause": "9.1.1.1.5",
+      "src": "const c = 1; c = 2",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "env_001",
+      "clause": "9.1.1.1.6",
+      "src": "{ console.log(x); let x = 1; }",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "env_002",
+      "clause": "9.1.1.1.6",
+      "src": "var x = 1; { console.log(x); let x = 2; }",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "env_003",
+      "clause": "13.5.3",
+      "src": "{ typeof x; let x = 1; }",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "env_004",
+      "clause": "9.1.1.1.5",
+      "src": "{ y = 2; let y = 1; }",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "env_005",
+      "clause": "9.1.1.1.6",
+      "src": "{ c; const c = 1; }",
+      "expect": "ERR:ReferenceError"
+    },
+    {
+      "id": "env_006",
+      "clause": "9.1.1.1.4",
+      "src": "{ let b = 4; b }",
+      "expect": "4"
+    },
+    {
+      "id": "env_007",
+      "clause": "13.2.13",
+      "src": "var a = 0; { let a = 1; } a",
+      "expect": "0"
+    },
+    {
+      "id": "env_008",
+      "clause": "15.7",
+      "src": "{ class K {} K.name }",
+      "expect": "K"
+    },
+    {
+      "id": "env_009",
+      "clause": "8.2.6",
+      "src": "{ var v = 7; } v",
+      "expect": "7"
+    },
+    {
+      "id": "env_010",
+      "clause": "8.2.6",
+      "src": "if (true) { var w = 3; } w",
+      "expect": "3"
+    },
+    {
+      "id": "env_011",
+      "clause": "8.2.6",
+      "src": "function f(){ { var q = 9; } return q } f()",
+      "expect": "9"
+    },
+    {
+      "id": "env_012",
+      "clause": "16.1.5",
+      "src": "typeof v2; var v2 = 1;",
+      "expect": "undefined"
+    },
+    {
+      "id": "env_013",
+      "clause": "9.1.1.3",
+      "src": "function f(){ var z = 1 } f(); typeof z",
+      "expect": "undefined"
+    },
+    {
+      "id": "env_014",
+      "clause": "14.2.1",
+      "src": "function h(){ return 6 } h()",
+      "expect": "6"
+    },
+    {
+      "id": "env_015",
+      "clause": "14.2.1",
+      "src": "h(); function h(){ return 6 }",
+      "expect": "6"
+    },
+    {
+      "id": "des_001",
+      "clause": "13.15.1",
+      "src": "const o = {a:1,b:2}; var a,b; ({a,b} = o); a + ',' + b",
+      "expect": "1,2"
+    },
+    {
+      "id": "des_002",
+      "clause": "13.15.1",
+      "src": "var x,y; [x,y] = [3,4]; x + \",\" + y",
+      "expect": "3,4"
+    },
+    {
+      "id": "des_003",
+      "clause": "8.6.3",
+      "src": "var x,y; [x,,y] = [1,2,3]; x + \",\" + y",
+      "expect": "1,3"
+    },
+    {
+      "id": "des_004",
+      "clause": "8.6.3",
+      "src": "var a,b; [a,...b] = [1,2,3]; a + \",\" + b.length",
+      "expect": "1,2"
+    },
+    {
+      "id": "des_005",
+      "clause": "13.15.1",
+      "src": "var o={}; ({a: o.x} = {a:5}); o.x",
+      "expect": "5"
+    },
+    {
+      "id": "des_006",
+      "clause": "13.15.1",
+      "src": "var a,b; [[a],{b}] = [[7],{b:8}]; a + \",\" + b",
+      "expect": "7,8"
+    },
+    {
+      "id": "des_007",
+      "clause": "6.2.5.6",
+      "src": "const a = 1; ({a} = {a:2})",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "des_008",
+      "clause": "6.2.5.5",
+      "src": "var a; ({a} = null)",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "des_009",
+      "clause": "8.4.5",
+      "src": "var t = function(){}; t.name",
+      "expect": "t"
+    },
+    {
+      "id": "des_010",
+      "clause": "8.4.5",
+      "src": "let g = function(){}; g.name",
+      "expect": "g"
+    },
+    {
+      "id": "des_011",
+      "clause": "8.4.5",
+      "src": "var f = function named(){}; f.name",
+      "expect": "named"
+    },
+    {
+      "id": "des_012",
+      "clause": "8.4.5",
+      "src": "var o = {}; o.m = function(){}; o.m.name",
+      "expect": ""
+    },
+    {
+      "id": "desc_001",
+      "clause": "6.2.6.5",
+      "src": "Object.defineProperty({}, 'x', {get: 1})",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "desc_002",
+      "clause": "6.2.6.5",
+      "src": "Object.defineProperty({}, 'x', {set: 2})",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "desc_003",
+      "clause": "6.2.6.5",
+      "src": "Object.defineProperty({}, 'x', {value: 1, get: function(){}})",
+      "expect": "ERR:TypeError"
+    },
+    {
+      "id": "desc_004",
+      "clause": "6.2.6.5",
+      "src": "Object.defineProperty({}, 'x', 1)",
+      "expect": "ERR:TypeError"
+    }
+  ]
+}

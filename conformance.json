@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "note": "Accurate, machine-checked coverage snapshot. Numbers are name/denominator inventories for the locked test262 SHA, not behavioural-compatibility claims.",
+  "test262_commit": "d13898713a32f2078d86b3248e03c3dd5bd8fbcd",
+  "suite_digest": "85727b4fbd970879",
+  "skip_digest": "ed1a90e0862115ea",
+  "expanded": 1526,
+  "skipped": 90,
+  "executed": 1436,
+  "emitted": 1436,
+  "metamorphic_digest": "fdf89b422345b8dd",
+  "metamorphic_variants": 122,
+  "metamorphic_divergences": 0,
+  "p2_cases": 75,
+  "p2_digest": "b776d155e7d1bad6",
+  "p2_node_major": 24,
+  "gates": [
+    "suite digest",
+    "skip inventory frozen",
+    "Node metamorphic oracle stamp",
+    "generated t262/diff/p2 source integrity",
+    "runtime denominator",
+    "P2 Node expectation oracle",
+    "host/core layering"
+  ],
+  "module_goal": null,
+  "module_goal_note": "null = suite not run (P3), never 0 failures.",
+  "limitations": "COMPAT.md"
+}
