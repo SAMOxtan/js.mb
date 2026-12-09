@@ -73,6 +73,8 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
             echo "=== pwd ==="; pwd
             echo "=== moon version ==="; moon version --all 2>&1 | head -10
+            echo "=== probe syntax check (independent module) ==="
+            (cd probe && moon check) 2>&1 | head -200
             echo "=== moon check ==="; moon check 2>&1 | head -2000
             echo "=== moon build ==="; moon build 2>&1 | head -600
             echo "=== moon test ==="; moon test 2>&1 | head -600

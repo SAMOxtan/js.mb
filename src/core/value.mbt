@@ -51,7 +51,7 @@ pub(all) struct RT {
   protos : Map[String, Int]
 }
 
-/// Non-local control flow. Err(Flow) propagates through Result with `?`.
+/// Non-local control flow. Err(Flow) propagates through explicit Result matches.
 pub(all) enum Flow {
   FThrow(Value)
   FReturn(Value)

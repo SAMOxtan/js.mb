@@ -1,0 +1,2 @@
+// Syntax probe — verifies the official Result propagation style on the real toolchain.
+// This module is independent of the engine module and is checked separately in CI.

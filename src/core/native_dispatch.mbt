@@ -224,7 +224,7 @@ fn call_array_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -
       } else {
         [e, VNum(i.to_double()), this_v]
       }
-      let r = call_value(rt, VUndefined, cb, call_args)?
+      let r = match call_value(rt, VUndefined, cb, call_args) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
       if m == "reduce" { acc = r }
       else if m == "map" { out.push(r) }
       else if m == "filter" {
@@ -649,13 +649,13 @@ fn call_promise_method(rt : RT, this_v : Value, m : String, args : Array[Value])
   let v = promise_value(rt, this_v)
   if m == "then" {
     let cb = arg(args, 0)
-    let r = call_value(rt, VUndefined, cb, [v])?
+    let r = match call_value(rt, VUndefined, cb, [v]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
     return Ok(make_promise(rt, r))
   }
   if m == "catch" { return Ok(make_promise(rt, v)) }
   if m == "finally" {
     let cb = arg(args, 0)
-    let _ = call_value(rt, VUndefined, cb, [])?
+    let _ = match call_value(rt, VUndefined, cb, []) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
     return Ok(make_promise(rt, v))
   }
   not_impl(rt, "Promise.prototype." + m)
@@ -736,7 +736,7 @@ fn call_json(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     let src = to_string(arg(args, 0), rt)
     match parse_expression_source(src) {
       Ok(e) => {
-        let v = eval_expr(rt, 0, VUndefined, e)?
+        let v = match eval_expr(rt, 0, VUndefined, e) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
         return Ok(v)
       }
       Err(msg) => return Err(FThrow(error_obj(rt, "SyntaxError", msg)))
@@ -856,7 +856,7 @@ fn call_native_new(rt : RT, name : String, args : Array[Value]) -> Result[Value,
     let mut result = VUndefined
     if executor is VFunc(_) || executor is VNative(_) {
       let resolve = VNative("Promise.resolve")
-      let r = call_value(rt, VUndefined, executor, [resolve, VNative("Promise.reject")])?
+      let r = match call_value(rt, VUndefined, executor, [resolve, VNative("Promise.reject")]) { Ok(__jsmb_v) => __jsmb_v Err(__jsmb_e) => return Err(__jsmb_e) }
       result = r
     }
     return Ok(make_promise(rt, result))
