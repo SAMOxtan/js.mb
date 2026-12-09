@@ -1,4 +1,4 @@
-run_id=48363961014 sha=dde13854e5253c53407040884785163d1fec6a985db93966de590083a3e1b3a0
+run_id=48367250480 sha=bbc16b50a864f07b402d27a11712c58709c90235ce4094b84ae8f9cabcfb2f57
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -48,7 +48,7 @@ Finished. moon: no work to do
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
-=== moon test ===
+=== moon test (this run's log, no second execution) ===
 [SAMOxtan/jsmb] test host/full_t262_gap_wbtest.mbt:49 ("full-gap: test/built-ins/ArrayIteratorPrototype/next/next-reads-index-before-length.js [default]") failed: src/host/full_t262_gap_wbtest.mbt:50:3-57:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
 diff:
 -"THROW:TypeError:runtime" +"OK"
