@@ -68,32 +68,26 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set +e
           {
             echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
             echo "=== pwd ==="; pwd
-            echo "=== ls ==="; ls -la 2>&1 | head -30
-            echo "=== git probe ==="; git ls-remote "https://github.com/$GITHUB_REPOSITORY" HEAD 2>&1 | head -5
-            echo "=== manifests ==="
-            for f in moon.mod moon.mod.json src/moon.pkg src/moon.pkg.json src/lexer/moon.pkg src/lexer/moon.pkg.json src/cli/moon.pkg src/cli/moon.pkg.json; do
-              echo "--- $f"; cat "$f" 2>&1 || true
-            done
-            echo "=== moon version ==="; moon version --all 2>&1 || true
-            echo "=== moon check ==="; moon check 2>&1 || true
-            echo "=== moon build ==="; moon build 2>&1 || true
-            echo "=== moon test ==="; moon test 2>&1 || true
-            echo "=== moon run src/cli ==="; moon run src/cli 2>&1 || true
+            echo "=== moon version ==="; moon version --all 2>&1 | head -10
+            echo "=== moon check ==="; moon check 2>&1 | head -400
+            echo "=== moon build ==="; moon build 2>&1 | head -200
+            echo "=== moon test ==="; moon test 2>&1 | head -200
+            echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -100
           } > /tmp/jsmb-diag.txt 2>&1
-          content=$(base64 -w0 /tmp/jsmb-diag.txt)
+          python3 -c 'import json,base64; d=open("/tmp/jsmb-diag.txt","rb").read(); p={"message":"ci diagnostics","content":base64.b64encode(d).decode(),"branch":"ci-status"}; json.dump(p,open("/tmp/payload.json","w"))'
           sha=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt?ref=ci-status" | \
-            python3 -c "import sys,json; print(json.load(sys.stdin).get('sha',''))" 2>/dev/null || true)
+            python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('sha',''))" 2>/dev/null)
           if [ -n "$sha" ]; then
-            payload="{\"message\":\"ci diagnostics\",\"content\":\"$content\",\"branch\":\"ci-status\",\"sha\":\"$sha\"}"
-          else
-            payload="{\"message\":\"ci diagnostics\",\"content\":\"$content\",\"branch\":\"ci-status\"}"
+            python3 -c "import json,sys; p=json.load(open('/tmp/payload.json')); p['sha']=sys.argv[1]; json.dump(p,open('/tmp/payload.json','w'))" "$sha"
           fi
           curl -sS -X PUT -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt" \
-            -d "$payload"
+            --data-binary @/tmp/payload.json
           echo ""
+          exit 0
