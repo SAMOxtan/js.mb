@@ -44,6 +44,24 @@ fn is_hex(c : Int) -> Int {
   else { -1 }
 }
 
+/// 12.3 LineTerminator: LF, CR, U+2028 LINE SEPARATOR, U+2029 PARAGRAPH
+/// SEPARATOR. A MultiLineComment containing one of these is itself treated as
+/// a LineTerminator by the syntactic grammar (12.4).
+fn is_line_terminator(c : Int) -> Bool {
+  c == 10 || c == 13 || c == 8232 || c == 8233
+}
+
+/// 12.1 WhiteSpace: <TAB>/<VT>/<FF>/<SP>/<NBSP>/<ZWNBSP>/<USP>, plus the
+/// Unicode Format-Control characters (U+200B, U+200C, U+200D, U+2060,
+/// U+FEFF) which are treated as WhiteSpace outside IdentifierName, comments,
+/// string/template literals and regular expression literals.
+fn is_whitespace(c : Int) -> Bool {
+  c == 32 || c == 9 || c == 11 || c == 12 || c == 160 || c == 65279 ||
+  (c >= 8192 && c <= 8202) || c == 8203 || c == 8204 || c == 8205 ||
+  c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 ||
+  c == 5760 || is_line_terminator(c)
+}
+
 fn is_id_start(c : Int) -> Bool {
   (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 36 || c == 95 || c > 127
 }
@@ -355,15 +373,17 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
   while l.pos < l.len {
     let c = peek(l, 0)
 
-    // whitespace
-    if c == 32 || c == 9 || c == 10 || c == 13 || c == 12 || c == 11 || c == 160 {
+    // whitespace (12.1) and line terminators (12.3)
+    if is_whitespace(c) {
       advance(l)
       continue
     }
 
     // comments
     if c == 47 && peek(l, 1) == 47 {
-      while peek(l, 0) != -1 && peek(l, 0) != 10 { advance(l) }
+      while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
+        advance(l)
+      }
       continue
     }
     if c == 47 && peek(l, 1) == 42 {

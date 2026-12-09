@@ -29,6 +29,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SUITE = os.path.join(HERE, "suite.json")
@@ -223,7 +224,15 @@ def mb_expr(s):
     parts, buf = [], []
     for ch in s:
         o = ord(ch)
-        if o < 32 and ch not in "\n\r\t":
+        # moonc rejects raw U+2028/U+2029 even inside a string literal:
+        # "a MoonBit line ends only with \n or \r\n". Encoding every
+        # whitespace/format-control category through char_of keeps the JS
+        # source byte-for-byte identical while keeping moonc's lexer happy.
+        cat = unicodedata.category(ch)
+        needs_join = (o < 32 and ch not in "\n\r\t") or (
+            o > 127 and cat in ("Cc", "Cf", "Zl", "Zp", "Zs")
+        )
+        if needs_join:
             if buf:
                 parts.append('"' + mb_string("".join(buf)) + '"')
                 buf = []
@@ -251,7 +260,7 @@ def emit(suite, cases, chosen, out_path, limit):
         "// Each case runs in a fresh realm via eval_t262 (engine.mbt).",
         "",
         "fn t262_harness() -> String {",
-        '  "' + mb_string(default_harness(suite)) + '"',
+        "  " + mb_expr(default_harness(suite)),
         "}",
         "",
     ]
