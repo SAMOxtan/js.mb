@@ -355,6 +355,12 @@ deterministic; none of them are silently wrong.
   identifier/member reads, assignments, updates and calls. `null.x` /
   `undefined.x` now correctly throw TypeError. `delete` on a nullish base
   and `super` / private references are not modelled.
+- **Destructuring**: 8.6.2 / 13.15.1 assignment patterns go through the same
+  PutValue path as simple assignment (`destructure.mbt`). Array/String
+  element access is used instead of the full iterator protocol;
+  CoverInitializedName (`({a = 1} = o)`) and object rest in assignment
+  patterns are not parsed yet. 8.4.5 NamedEvaluation is implemented for
+  identifier bindings.
 
 ### Built-ins (clauses 19–27)
 

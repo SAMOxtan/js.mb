@@ -39,6 +39,18 @@ const cases = [
   ['null.x', 'nullish property get'],
   ['undefined.x', 'undefined property get'],
   ['null.x = 1', 'nullish property set'],
+  ['var t = function(){}; t.name', 'var NamedEvaluation'],
+  ['let g = function(){}; g.name', 'let NamedEvaluation'],
+  ['var o = {}; o.m = function(){}; o.m.name', 'member no NamedEvaluation'],
+  ['var f = function named(){}; f.name', 'explicit name kept'],
+  ["const o = {a:1,b:2}; var a,b; ({a,b} = o); a + ',' + b", 'object destructure'],
+  ['var x,y; [x,y] = [3,4]; x + "," + y', 'array destructure'],
+  ['var x,y; [x,,y] = [1,2,3]; x + "," + y', 'array hole'],
+  ['var a,b; [a,...b] = [1,2,3]; a + "," + b.length', 'array rest'],
+  ['var o={}; ({a: o.x} = {a:5}); o.x', 'member target'],
+  ['var a,b; [[a],{b}] = [[7],{b:8}]; a + "," + b', 'nested destructure'],
+  ['const a = 1; ({a} = {a:2})', 'const target'],
+  ['var a; ({a} = null)', 'nullish RHS'],
 ];
 for (const [src, label] of cases) {
   const ctx = vm.createContext({ console });

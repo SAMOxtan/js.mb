@@ -238,9 +238,15 @@ fn read_target(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Value, Fl
 /// exactly once (base expressions must not be re-evaluated), then delegate
 /// to the shared algorithm in reference.mbt.
 fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Result[Unit, Flow] {
-  match make_ref_from_expr(rt, env, this_v, t) {
-    Ok(r) => put_value(rt, r, v)
-    Err(e) => Err(e)
+  if spec_simple_target(t) {
+    match make_ref_from_expr(rt, env, this_v, t) {
+      Ok(r) => put_value(rt, r, v)
+      Err(e) => Err(e)
+    }
+  } else {
+    // 13.15.1 / 8.6.2: an AssignmentPattern (ArrayLiteral / ObjectLiteral)
+    // is valid only as the LHS of `=`, validated by clause 8 already.
+    assign_pattern(rt, env, this_v, t, v)
   }
 }
 
@@ -443,7 +449,12 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EFunc(name, params, body, is_async) => {
       let n = match name { Some(x) => x; None => "" }
-      Ok(make_func(rt, n, params, body, env, false, is_async, VUndefined, ""))
+      let v = make_func(rt, n, params, body, env, false, is_async, VUndefined, "")
+      // 10.2.x: a function object carries a "name" own property. An
+      // anonymous function expression starts with "" and is filled by
+      // 8.4.5 NamedEvaluation when bound to an identifier.
+      set_func_prop(rt, func_id_of(v), "name", VStr(n))
+      Ok(v)
     }
     EArrow(params, body, is_async) => {
       let b = match body {
@@ -511,7 +522,15 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EAssign(op, target, ve) => {
       if op == "=" {
-        let v = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let raw = match eval_expr(rt, env, this_v, ve) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match target {
+          EIdent(n) => {
+            if spec_is_anonymous_function_definition(ve) {
+              named_evaluation(rt, raw, n)
+            } else { raw }
+          }
+          _ => raw
+        }
         let _ = match assign_target(rt, env, this_v, target, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         return Ok(v)
       }
@@ -857,7 +876,17 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       while i < decls.length() {
         let (pat, init) = decls[i]
         let v = match init {
-          Some(x) => match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          Some(x) => {
+            let raw = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            // 8.4.5 NamedEvaluation for `let/const/var f = function(){}`.
+            if spec_is_anonymous_function_definition(x) {
+              let nm = match pat {
+                PatIdent(n) => n
+                _ => ""
+              }
+              named_evaluation(rt, raw, nm)
+            } else { raw }
+          }
           None => VUndefined
         }
         let _ = match bind_pattern(rt, target, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
