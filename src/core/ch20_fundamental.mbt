@@ -187,30 +187,29 @@ fn ch20_define_prop(rt : RT, target : Value, key : String, desc : Value) -> Resu
     VObj(_) | VFunc(_) | VNative(_) => ()
     _ => return Err(FThrow(error_obj(rt, "TypeError", "Object.defineProperty called on non-object")))
   }
-  match desc {
-    VObj(_) | VFunc(_) | VNative(_) => ()
-    _ => return Err(FThrow(error_obj(rt, "TypeError", "Property description must be an object")))
-  }
-  let has_value = spec_has_own_prop(rt, desc, "value")
-  let has_w = spec_has_own_prop(rt, desc, "writable")
-  let has_get = spec_has_own_prop(rt, desc, "get")
-  let has_set = spec_has_own_prop(rt, desc, "set")
-  let has_e = spec_has_own_prop(rt, desc, "enumerable")
-  let has_c = spec_has_own_prop(rt, desc, "configurable")
-  let e_flag = has_e && to_boolean(get_value_prop(rt, desc, "enumerable"), rt)
-  let c_flag = has_c && to_boolean(get_value_prop(rt, desc, "configurable"), rt)
+  // 6.2.6.5 ToPropertyDescriptor: one conversion + validation for the whole
+  // engine. The data/accessor split below is then purely application logic.
+  let d = match to_property_descriptor(rt, desc) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let has_value = d.has_value
+  let has_w = d.has_writable
+  let has_get = d.has_get
+  let has_set = d.has_set
+  let has_e = d.has_enumerable
+  let has_c = d.has_configurable
+  let e_flag = has_e && d.enumerable
+  let c_flag = has_c && d.configurable
   if has_value || has_w {
-    let v = if has_value { get_value_prop(rt, desc, "value") } else { VUndefined }
+    let v = if has_value { d.value } else { VUndefined }
     ch20_store(rt, target, key, v)
-    let w_flag = has_w && to_boolean(get_value_prop(rt, desc, "writable"), rt)
+    let w_flag = has_w && d.writable
     ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
   } else if has_get || has_set {
     // 6.2.6 / 10.1.5: register a real accessor descriptor. The evaluator's
     // get_prop_accessor / set_prop_accessor dispatch the getter/setter and
     // propagate abrupt completions as a Flow; storing the function as a plain
     // value would silently skip the call.
-    let g = if has_get { func_id_of(get_value_prop(rt, desc, "get")) } else { -1 }
-    let s = if has_set { func_id_of(get_value_prop(rt, desc, "set")) } else { -1 }
+    let g = if has_get { func_id_of(d.get) } else { -1 }
+    let s = if has_set { func_id_of(d.set) } else { -1 }
     define_accessor(rt, obj_id_of(target), key, g, s)
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
   } else {
