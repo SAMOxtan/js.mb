@@ -175,19 +175,6 @@ fn new_env(rt : RT, parent : Int) -> Int {
   new_env_kind(rt, parent, "declarative")
 }
 
-/// 9.1.1.1.5 SetMutableBinding: an immutable binding rejects assignment.
-fn binding_is_const(rt : RT, env : Int, name : String) -> Bool {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.consts.contains(name) { return true }
-    cur = e.parent[0]
-    hops = hops + 1
-  }
-  false
-}
-
 fn new_func(rt : RT, f : Func) -> Int {
   rt.funcs.push(f)
   rt.funcs.length() - 1

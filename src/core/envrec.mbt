@@ -27,37 +27,10 @@ fn env_initialize_binding(rt : RT, env : Int, name : String, v : Value) -> Unit 
   e.vars[name] = v
 }
 
-/// Clear the TDZ slot for every name bound by a declaration pattern. Called
-/// after bind_pattern has written the values (8.6.2.1 InitializeBoundName).
-fn env_clear_tdz(rt : RT, env : Int, pat : Pat) -> Unit {
-  let names = spec_bound_names(pat)
-  let mut i = 0
-  while i < names.length() {
-    if rt.envs[env].uninit.contains(names[i]) {
-      let _ = rt.envs[env].uninit.remove(names[i])
-    }
-    i = i + 1
-  }
-}
-
 fn env_clear_tdz_name(rt : RT, env : Int, name : String) -> Unit {
   if rt.envs[env].uninit.contains(name) {
     let _ = rt.envs[env].uninit.remove(name)
   }
-}
-
-/// True when the nearest binding for `name` is still in its TDZ.
-fn binding_has_tdz(rt : RT, env : Int, name : String) -> Bool {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.vars.contains(name) { return false }
-    if e.uninit.contains(name) { return true }
-    cur = e.parent[0]
-    hops = hops + 1
-  }
-  false
 }
 
 fn tdz_error(rt : RT, name : String) -> Flow {
@@ -65,40 +38,46 @@ fn tdz_error(rt : RT, name : String) -> Flow {
                    "Cannot access '" + name + "' before initialization"))
 }
 
-/// 9.1.1.1.6 GetBindingValue ( N, S ), with the TDZ invariant.
-fn env_get_binding_value(rt : RT, env : Int, name : String) -> Result[Value, Flow] {
-  let mut cur = env
+/// 9.1.1.4.1 HasBinding for the Global Environment Record's object record.
+/// Walk the global object's prototype chain (Object.prototype etc.), not
+/// just its own properties. The value `undefined` of a present property is
+/// still a binding, so this must be an existence check, not a value read.
+fn global_has_binding(rt : RT, name : String) -> Bool {
+  let g = rt.global[0]
+  if g < 0 || g >= rt.objs.length() { return false }
+  let mut cur = g
   let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
-    if e.vars.contains(name) { return Ok(e.vars[name]) }
-    cur = e.parent[0]
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+    let o = rt.objs[cur]
+    if o.props.contains(name) { return true }
+    cur = o.proto[0]
     hops = hops + 1
   }
-  // No declarative binding: fall back to the Global Environment Record's
-  // object record (9.1.1.4.6), which lookup_var models via the global object.
-  Ok(lookup_var(rt, env, name))
+  false
+}
+
+/// 9.1.1.1.6 GetBindingValue ( N, S ), with the TDZ invariant.
+/// `env` is the *owning* Environment Record produced by resolve_binding
+/// (reference.mbt); no second chain walk is performed here.
+fn env_get_binding_value(rt : RT, env : Int, name : String) -> Result[Value, Flow] {
+  let e = rt.envs[env]
+  if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
+  if e.vars.contains(name) { return Ok(e.vars[name]) }
+  Ok(get_prop(rt, rt.global[0], name))
 }
 
 /// 9.1.1.1.5 SetMutableBinding ( N, V, S ), with TDZ + const invariants.
 fn env_set_mutable_binding(rt : RT, env : Int, name : String, v : Value,
                            strict : Bool) -> Result[Unit, Flow] {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
-    if e.consts.contains(name) {
-      return Err(FThrow(error_obj(rt, "TypeError",
-                                 "Assignment to constant variable.")))
-    }
-    if e.vars.contains(name) {
-      e.vars[name] = v
-      return Ok(())
-    }
-    cur = e.parent[0]
-    hops = hops + 1
+  let e = rt.envs[env]
+  if e.uninit.contains(name) { return Err(tdz_error(rt, name)) }
+  if e.consts.contains(name) {
+    return Err(FThrow(error_obj(rt, "TypeError",
+                               "Assignment to constant variable.")))
+  }
+  if e.vars.contains(name) {
+    e.vars[name] = v
+    return Ok(())
   }
   if strict {
     return Err(FThrow(error_obj(rt, "ReferenceError", name + " is not defined")))

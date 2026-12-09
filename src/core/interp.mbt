@@ -39,31 +39,6 @@ fn to_primitive(v : Value, rt : RT) -> Value {
   }
 }
 
-/// 9.4.2 ResolveBinding / 6.2.5 IsUnresolvableReference. Unlike lookup_var,
-/// this distinguishes "declared but undefined" from "not declared at all".
-fn binding_exists(rt : RT, env : Int, name : String) -> Bool {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.vars.contains(name) || e.uninit.contains(name) { return true }
-    cur = e.parent[0]
-    hops = hops + 1
-  }
-  let g = rt.global[0]
-  if g >= 0 && g < rt.objs.length() {
-    let mut cur = g
-    let mut h = 0
-    while cur >= 0 && cur < rt.objs.length() && h < 64 {
-      let o = rt.objs[cur]
-      if o.props.contains(name) { return true }
-      cur = o.proto[0]
-      h = h + 1
-    }
-  }
-  false
-}
-
 /// 10.1.8 [[Get]] / 10.1.9 [[Set]] for accessor properties. Dispatch lives
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
@@ -93,36 +68,6 @@ fn set_prop_accessor(rt : RT, ov : Value, key : String, v : Value) -> Result[Uni
   }
   set_value_prop(rt, ov, key, v)
   Ok(())
-}
-
-fn lookup_var(rt : RT, env : Int, name : String) -> Value {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.vars.contains(name) { return e.vars[name] }
-    cur = e.parent[0]
-    hops = hops + 1
-  }
-  let g = rt.global[0]
-  if g >= 0 { return get_prop(rt, g, name) }
-  VUndefined
-}
-
-fn assign_var(rt : RT, env : Int, name : String, v : Value) -> Unit {
-  let mut cur = env
-  let mut hops = 0
-  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
-    let e = rt.envs[cur]
-    if e.vars.contains(name) {
-      e.vars[name] = v
-      return
-    }
-    cur = e.parent[0]
-    hops = hops + 1
-  }
-  let g = rt.global[0]
-  if g >= 0 { set_prop(rt, g, name, v) }
 }
 
 fn bind_params(rt : RT, env : Int, params : Array[Param], args : Array[Value]) -> Result[Unit, Flow] {
@@ -160,7 +105,9 @@ fn bind_params(rt : RT, env : Int, params : Array[Param], args : Array[Value]) -
 fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] {
   match pat {
     PatIdent(n) => {
-      if n != "_hole" { rt.envs[env].vars[n] = v }
+      // 8.6.2.1 InitializeBoundName / 9.1.1.1.4 InitializeBinding: this is
+      // the single point where a lexical binding leaves its TDZ.
+      if n != "_hole" { env_initialize_binding(rt, env, n, v) }
       Ok(())
     }
     PatDefault(p, d) => {
@@ -357,12 +304,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       if n == "undefined" { return Ok(VUndefined) }
       // 6.2.5.5 GetValue on an Environment Reference (or an unresolvable
       // one, which throws ReferenceError). `typeof` is handled above.
-      let r = if binding_exists(rt, env, n) {
-        ref_env(env, n, is_strict(rt))
-      } else {
-        ref_unresolvable(n, is_strict(rt))
-      }
-      get_value(rt, r)
+      get_value(rt, resolve_binding(rt, env, n))
     }
     EThis => Ok(this_v)
     ETemplate(quasis, exprs) => {
@@ -468,12 +410,14 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       if op == "typeof" {
         match x {
           EIdent(n) => {
-            // 13.5.3: `typeof` of an unresolvable reference is "undefined",
-            // but a TDZ binding still throws ReferenceError.
-            if binding_has_tdz(rt, env, n) {
-              return Err(tdz_error(rt, n))
+            // 13.5.3: `typeof` of an unresolvable Reference is "undefined";
+            // a TDZ binding still throws ReferenceError via GetValue.
+            let r = resolve_binding(rt, env, n)
+            if is_unresolvable_reference(r) { return Ok(VStr("undefined")) }
+            match get_value(rt, r) {
+              Ok(v) => return Ok(VStr(js_typeof(v, rt)))
+              Err(e) => return Err(e)
             }
-            return Ok(VStr(js_typeof(lookup_var(rt, env, n), rt)))
           }
           _ => ()
         }
@@ -892,8 +836,6 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         let _ = match bind_pattern(rt, target, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         // 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
         if k is KConst { spec_mark_const(rt, target, pat) }
-        // 9.1.1.1.4 InitializeBinding clears the TDZ slot.
-        if k is KLet || k is KConst { env_clear_tdz(rt, env, pat) }
         i = i + 1
       }
       Ok(())

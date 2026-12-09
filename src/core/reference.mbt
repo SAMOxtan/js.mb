@@ -82,11 +82,7 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
     RBUnresolvable => Err(FThrow(error_obj(rt, "ReferenceError",
                                            r.name + " is not defined")))
     RBEnv(env) => {
-      // 9.1.2.1 GetIdentifierReference / 9.1.1.1.6 GetBindingValue.
-      if binding_exists(rt, env, r.name) == false {
-        return Err(FThrow(error_obj(rt, "ReferenceError",
-                                   r.name + " is not defined")))
-      }
+      // 9.1.1.1.6 GetBindingValue on the owning Environment Record.
       env_get_binding_value(rt, env, r.name)
     }
     RBProp(v) => {
@@ -106,7 +102,7 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       } else {
         // 9.1.1.4.5 / 7.3.4 Set: an unresolvable reference in non-strict
         // code creates a property on the global object.
-        assign_var(rt, 0, r.name, w)
+        set_prop(rt, rt.global[0], r.name, w)
         Ok(())
       }
     }
@@ -138,14 +134,7 @@ fn initialize_referenced_binding(rt : RT, r : Ref, w : Value) -> Result[Unit, Fl
 /// Reference Record. Base expressions are evaluated exactly once.
 fn make_ref_from_expr(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Ref, Flow] {
   match t {
-    EIdent(n) => {
-      let r = if binding_exists(rt, env, n) {
-        ref_env(env, n, is_strict(rt))
-      } else {
-        ref_unresolvable(n, is_strict(rt))
-      }
-      Ok(r)
-    }
+    EIdent(n) => Ok(resolve_binding(rt, env, n))
     EMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Ok(ref_prop(ov, k, is_strict(rt)))
