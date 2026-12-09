@@ -2,11 +2,11 @@
 /// MoonBit String is UTF-16, so positions map 1:1 onto JavaScript string indices.
 /// The lexer is context free: regexp substitutions and template expressions are
 /// passed to the parser as raw text (see README, layering).
-struct Lexer {
+priv struct Lexer {
   mut pos : Int
   src : String
   len : Int
-  mut out : Array[Token]
+  out : Array[Token]
 }
 
 fn peek(l : Lexer, off : Int) -> Int {
@@ -14,10 +14,9 @@ fn peek(l : Lexer, off : Int) -> Int {
   if i >= l.len || i < 0 { -1 } else { l.src[i].to_int() }
 }
 
-fn advance(l : Lexer) -> Int {
-  let c = peek(l, 0)
-  if c >= 0 { l.pos = l.pos + 1 }
-  c
+/// Consume one code unit. Returns Unit so callers can use it as a statement.
+fn advance(l : Lexer) -> Unit {
+  if peek(l, 0) >= 0 { l.pos = l.pos + 1 }
 }
 
 fn char_of(code : Int) -> String {

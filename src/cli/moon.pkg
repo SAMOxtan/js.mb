@@ -1,0 +1,5 @@
+import {
+  "SAMOxtan/jsmb/lexer" @lexer,
+}
+
+pkgtype(kind: "executable")
