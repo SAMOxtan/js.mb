@@ -1,4 +1,4 @@
-run_id=48286102852 sha=5c8fb0e6f7aa90c6b95277f3f976b145460559330a1f36fba19ac2ec2c5b346b
+run_id=48286934237 sha=1437fc2480b02fe0a913f6a49fc4ee0526b061e0ad93ec3b83529815e798e9e3
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,6 +43,55 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
+    │
+ 10 │ enum RefBase {
+    │      ───┬───  
+    │         ╰───── Warning (missing_priv): The type 'RefBase' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:17:8 ]
+    │
+ 17 │ struct Ref {
+    │        ─┬─  
+    │         ╰─── Warning (missing_priv): The type 'Ref' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0007]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:21:3 ]
+    │
+ 21 │   this_value : Value
+    │   ─────┬────  
+    │        ╰────── Warning (unused_field): Field 'this_value' is never read
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:46:4 ]
+    │
+ 46 │ fn is_unresolvable_reference(r : Ref) -> Bool {
+    │    ────────────┬────────────  
+    │                ╰────────────── Warning (unused_value): Unused function 'is_unresolvable_reference'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:55:4 ]
+    │
+ 55 │ fn is_property_reference(r : Ref) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_property_reference'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:65:4 ]
+    │
+ 65 │ fn get_this_value(r : Ref) -> Value {
+    │    ───────┬──────  
+    │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:158:4 ]
+     │
+ 158 │ fn initialize_referenced_binding(
+     │    ──────────────┬──────────────  
+     │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
+─────╯
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
      │
@@ -64,13 +113,16 @@ Warning: [0001]
      │    ──────────────────┬──────────────────  
      │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
 ─────╯
-Finished. moon: ran 1 task, now up to date (3 warnings, 0 errors)
+Finished. moon: ran 2 tasks, now up to date (10 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1702, passed: 1702, failed: 0.
+[SAMOxtan/jsmb] test core/reference_wbtest.mbt:37 ("ref 6.2.5.5: null and undefined property bases throw TypeError") failed: src/core/reference_wbtest.mbt:41:3-41:62@SAMOxtan/jsmb FAILED: `false != true`
+diff:
+-false +true
+Total tests: 1711, passed: 1710, failed: 1.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -80,11 +132,11 @@ Total tests: 1702, passed: 1702, failed: 0.
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
 - Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1702 tests, 1702 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
+- `moon test` totals: 1711 tests, 1710 passed, 1 failed
+- Engine regression tests (non-t262) failed: **1**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1702** (required >= emitted 1436): **OK**
+- `moon test` executed: **1711** (required >= emitted 1436): **OK**
 
 ## Per-directory results
 
