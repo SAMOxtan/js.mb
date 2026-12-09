@@ -7,6 +7,7 @@ priv struct TokenStream {
   nums : Array[Double]
   bools : Array[Bool]
   raws : Array[String]
+  nls : Array[Bool]
   len : Int
 }
 
@@ -24,17 +25,19 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
       let nums : Array[Double] = []
       let bools : Array[Bool] = []
       let raws : Array[String] = []
+      let nls : Array[Bool] = []
       let mut i = 0
       while i < pairs.length() {
-        let (t, raw) = pairs[i]
+        let (t, raw, nl) = pairs[i]
         kinds.push(@lexer.token_kind(t))
         texts.push(@lexer.token_text(t))
         nums.push(@lexer.token_number(t))
         bools.push(@lexer.token_bool(t))
         raws.push(raw)
+        nls.push(nl)
         i = i + 1
       }
-      Ok({ kinds, texts, nums, bools, raws, len: pairs.length() })
+      Ok({ kinds, texts, nums, bools, raws, nls, len: pairs.length() })
     }
     Err(e) => Err(e)
   }
@@ -43,6 +46,15 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
 fn raw_at(p : Parser, off : Int) -> String {
   let i = p.pos + off
   if i >= p.s.len || i < 0 { "" } else { p.s.raws[i] }
+}
+
+/// 12.3 / 12.4 / 12.10: was there a LineTerminator before this token?
+/// Used for Automatic Semicolon Insertion and every [no LineTerminator here]
+/// grammar restriction (throw, return, postfix ++/--, break/continue labels,
+/// and RegularExpressionLiteral contents).
+fn nl_before(p : Parser, off : Int) -> Bool {
+  let i = p.pos + off
+  if i >= p.s.len || i < 0 { false } else { p.s.nls[i] }
 }
 
 fn kind(p : Parser, off : Int) -> String {
@@ -105,6 +117,18 @@ fn expect_p(p : Parser, s : String) -> Result[Unit, String] {
 
 fn skip_semi(p : Parser) -> Unit {
   if is_p(p, ";") { next(p) }
+}
+
+/// 12.10 Automatic Semicolon Insertion, first rule: a semicolon is inserted
+/// before an offending token only when that token is preceded by a
+/// LineTerminator, is `}`, or is the end of the input. Other punctuation is
+/// accepted as a statement boundary by the enclosing grammar (for headers,
+/// class fields, etc.) without consuming anything.
+fn stmt_end_ok(p : Parser) -> Bool {
+  if is_p(p, ";") { next(p); return true }
+  if kind(p, 0) == "eof" || is_p(p, "}") || nl_before(p, 0) { return true }
+  let t = text(p, 0)
+  t == ")" || t == "]" || t == "," || t == ":"
 }
 
 fn is_end_of_expr(p : Parser) -> Bool {
@@ -278,7 +302,9 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     return Ok(SLabel(label, st))
   }
   let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  skip_semi(p)
+  if stmt_end_ok(p) == false {
+    return Err("ASI: unexpected token '" + text(p, 0) + "' without line terminator")
+  }
   Ok(SExpr(e))
 }
 
@@ -505,7 +531,8 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
 
 fn parse_return(p : Parser) -> Result[Stmt, String] {
   next(p)
-  if kind(p, 0) == "eof" || is_p(p, ";") || is_p(p, "}") {
+  // 12.10 ASI: `return [no LineTerminator here] Expression`.
+  if nl_before(p, 0) || kind(p, 0) == "eof" || is_p(p, ";") || is_p(p, "}") {
     skip_semi(p)
     return Ok(SReturn(None))
   }
@@ -517,7 +544,7 @@ fn parse_return(p : Parser) -> Result[Stmt, String] {
 fn parse_break_cont(p : Parser, is_break : Bool) -> Result[Stmt, String] {
   next(p)
   let mut label : Option[String] = None
-  if kind(p, 0) == "ident" && is_p(p, ";") == false {
+  if kind(p, 0) == "ident" && is_p(p, ";") == false && nl_before(p, 0) == false {
     label = Some(text(p, 0))
     next(p)
   }
@@ -527,6 +554,10 @@ fn parse_break_cont(p : Parser, is_break : Bool) -> Result[Stmt, String] {
 
 fn parse_throw(p : Parser) -> Result[Stmt, String] {
   next(p)
+  // 12.9? ThrowStatement carries [no LineTerminator here] after `throw`.
+  if nl_before(p, 0) || kind(p, 0) == "eof" || is_p(p, ";") || is_p(p, "}") {
+    return Err("throw statement requires an expression on the same line")
+  }
   let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   skip_semi(p)
   Ok(SThrow(e))
@@ -850,7 +881,10 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
       e = ECall(e, args, false)
       continue
     }
-    if is_p(p, "++") || is_p(p, "--") {
+    // 13.4.2 UpdateExpression: LeftHandSideExpression [no LineTerminator
+    // here] ++ / --. With a LineTerminator the operator starts a new
+    // statement via ASI instead of being a postfix operator.
+    if (is_p(p, "++") || is_p(p, "--")) && nl_before(p, 0) == false {
       let t = text(p, 0)
       next(p)
       e = EUpdate(t, e, false)
@@ -1146,7 +1180,11 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   if is_p(p, "/") {
     next(p)
     let mut pat = ""
+    // 12.9.5: a RegularExpressionLiteral cannot contain a LineTerminator.
+    // A bare LF/CR/LS/PS before the closing `/` is an early Syntax Error.
+    if nl_before(p, 0) { return Err("LineTerminator in regular expression literal") }
     while is_p(p, "/") == false && kind(p, 0) != "eof" {
+      if nl_before(p, 0) { return Err("LineTerminator in regular expression literal") }
       pat = pat + text(p, 0)
       next(p)
     }

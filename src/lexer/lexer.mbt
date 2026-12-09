@@ -4,18 +4,24 @@
 /// passed to the parser as raw text (see README, layering).
 priv struct Lexer {
   mut pos : Int
+  mut pending_nl : Bool
   src : String
   len : Int
   out : Array[Token]
   raws : Array[String]
+  nls : Array[Bool]
 }
 
 /// Record the exact source slice of every token. 11.2 / 12.9 Early Errors
 /// need the raw spelling (escape sequences, LegacyOctal prefixes), which the
-/// decoded String/Double payloads no longer carry.
+/// decoded String/Double payloads no longer carry. `nls[i]` records whether a
+/// LineTerminator (12.3) or a MultiLineComment containing one (12.4) precedes
+/// token i — required for ASI (12.10) and [no LineTerminator here] checks.
 fn push_tok(l : Lexer, start : Int, t : Token) -> Unit {
   l.out.push(t)
   l.raws.push(slice(l.src, start, l.pos))
+  l.nls.push(l.pending_nl)
+  l.pending_nl = false
 }
 
 fn peek(l : Lexer, off : Int) -> Int {
@@ -458,8 +464,10 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
     src: source,
     len: source.length(),
     pos: 0,
+    pending_nl: false,
     out: [],
     raws: [],
+    nls: [],
   }
   while l.pos < l.len {
     let tok_start = l.pos
@@ -467,6 +475,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     // whitespace (12.1) and line terminators (12.3)
     if is_whitespace(c) {
+      if is_line_terminator(c) { l.pending_nl = true }
       advance(l)
       continue
     }
@@ -489,6 +498,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
           closed = true
           break
         }
+        if is_line_terminator(peek(l, 0)) { l.pending_nl = true }
         advance(l)
       }
       if closed == false { return Err("unterminated block comment") }
@@ -607,16 +617,16 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
 
 /// Tokens plus their exact source slices, used by the syntax layer for
 /// clause 11.2 / 12.9 Early Error checks.
-pub fn tokenize_with_raw(source : String) -> Result[Array[(Token, String)], String] {
+pub fn tokenize_with_raw(source : String) -> Result[Array[(Token, String, Bool)], String] {
   match scan_tokens(source) {
     Ok(l) => {
-      let pairs : Array[(Token, String)] = []
+      let triples : Array[(Token, String, Bool)] = []
       let mut i = 0
       while i < l.out.length() {
-        pairs.push((l.out[i], l.raws[i]))
+        triples.push((l.out[i], l.raws[i], l.nls[i]))
         i = i + 1
       }
-      Ok(pairs)
+      Ok(triples)
     }
     Err(e) => Err(e)
   }
