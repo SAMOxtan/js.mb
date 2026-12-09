@@ -1,4 +1,4 @@
-run_id=48273616298 sha=e5fe99f598e9aae7c3c05c25091c32be2992c4f816fbbd61ba8d7d4e08ac2237
+run_id=48274655197 sha=d3bf36e515d6b1238b69b11d4111232bea49dfdfca8a1856dd25c11c09d1605f
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -64,92 +64,2511 @@ Warning: [0001]
      │    ──────────────────┬──────────────────  
      │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
 ─────╯
-Finished. moon: ran 1 task, now up to date (3 warnings, 0 errors)
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2781:7 ]
+      │
+ 2781 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2795:7 ]
+      │
+ 2795 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2833:7 ]
+      │
+ 2833 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2847:7 ]
+      │
+ 2847 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2909:7 ]
+      │
+ 2909 │       char_of(8232).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2923:7 ]
+      │
+ 2923 │       char_of(8232).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2937:7 ]
+      │
+ 2937 │       char_of(8233).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2951:7 ]
+      │
+ 2951 │       char_of(8233).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5485:7 ]
+      │
+ 5485 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5486:7 ]
+      │
+ 5486 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5500:7 ]
+      │
+ 5500 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5501:7 ]
+      │
+ 5501 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5539:7 ]
+      │
+ 5539 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5540:7 ]
+      │
+ 5540 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5554:7 ]
+      │
+ 5554 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5555:7 ]
+      │
+ 5555 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10669:7 ]
+       │
+ 10669 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10671:7 ]
+       │
+ 10671 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10673:7 ]
+       │
+ 10673 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10675:7 ]
+       │
+ 10675 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10689:7 ]
+       │
+ 10689 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10691:7 ]
+       │
+ 10691 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10693:7 ]
+       │
+ 10693 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10695:7 ]
+       │
+ 10695 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10709:7 ]
+       │
+ 10709 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10711:7 ]
+       │
+ 10711 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10713:7 ]
+       │
+ 10713 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10715:7 ]
+       │
+ 10715 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10729:7 ]
+       │
+ 10729 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10731:7 ]
+       │
+ 10731 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10733:7 ]
+       │
+ 10733 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10735:7 ]
+       │
+ 10735 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10797:7 ]
+       │
+ 10797 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10799:7 ]
+       │
+ 10799 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10813:7 ]
+       │
+ 10813 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10815:7 ]
+       │
+ 10815 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10829:7 ]
+       │
+ 10829 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10831:7 ]
+       │
+ 10831 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10845:7 ]
+       │
+ 10845 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10847:7 ]
+       │
+ 10847 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10909:7 ]
+       │
+ 10909 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10923:7 ]
+       │
+ 10923 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10937:7 ]
+       │
+ 10937 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10951:7 ]
+       │
+ 10951 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11013:7 ]
+       │
+ 11013 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11027:7 ]
+       │
+ 11027 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11041:7 ]
+       │
+ 11041 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11055:7 ]
+       │
+ 11055 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11117:7 ]
+       │
+ 11117 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11131:7 ]
+       │
+ 11131 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11145:7 ]
+       │
+ 11145 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11159:7 ]
+       │
+ 11159 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14569:7 ]
+       │
+ 14569 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14571:7 ]
+       │
+ 14571 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14585:7 ]
+       │
+ 14585 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14587:7 ]
+       │
+ 14587 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14601:7 ]
+       │
+ 14601 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14603:7 ]
+       │
+ 14603 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14617:7 ]
+       │
+ 14617 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14619:7 ]
+       │
+ 14619 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14657:7 ]
+       │
+ 14657 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14671:7 ]
+       │
+ 14671 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14709:7 ]
+       │
+ 14709 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14723:7 ]
+       │
+ 14723 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14761:7 ]
+       │
+ 14761 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14775:7 ]
+       │
+ 14775 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15797:7 ]
+       │
+ 15797 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15799:7 ]
+       │
+ 15799 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15801:7 ]
+       │
+ 15801 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15803:7 ]
+       │
+ 15803 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15805:7 ]
+       │
+ 15805 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15807:7 ]
+       │
+ 15807 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15821:7 ]
+       │
+ 15821 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15823:7 ]
+       │
+ 15823 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15825:7 ]
+       │
+ 15825 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15827:7 ]
+       │
+ 15827 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15829:7 ]
+       │
+ 15829 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15831:7 ]
+       │
+ 15831 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15845:7 ]
+       │
+ 15845 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15847:7 ]
+       │
+ 15847 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15849:7 ]
+       │
+ 15849 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15851:7 ]
+       │
+ 15851 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15853:7 ]
+       │
+ 15853 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15855:7 ]
+       │
+ 15855 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15869:7 ]
+       │
+ 15869 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15871:7 ]
+       │
+ 15871 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15873:7 ]
+       │
+ 15873 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15875:7 ]
+       │
+ 15875 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15877:7 ]
+       │
+ 15877 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15879:7 ]
+       │
+ 15879 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15917:7 ]
+       │
+ 15917 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15919:7 ]
+       │
+ 15919 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15921:7 ]
+       │
+ 15921 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15923:7 ]
+       │
+ 15923 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15925:7 ]
+       │
+ 15925 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15927:7 ]
+       │
+ 15927 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15941:7 ]
+       │
+ 15941 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15943:7 ]
+       │
+ 15943 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15945:7 ]
+       │
+ 15945 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15947:7 ]
+       │
+ 15947 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15949:7 ]
+       │
+ 15949 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15951:7 ]
+       │
+ 15951 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15989:7 ]
+       │
+ 15989 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15991:7 ]
+       │
+ 15991 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15993:7 ]
+       │
+ 15993 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15995:7 ]
+       │
+ 15995 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15997:7 ]
+       │
+ 15997 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15999:7 ]
+       │
+ 15999 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16001:7 ]
+       │
+ 16001 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16003:7 ]
+       │
+ 16003 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16017:7 ]
+       │
+ 16017 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16019:7 ]
+       │
+ 16019 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16021:7 ]
+       │
+ 16021 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16023:7 ]
+       │
+ 16023 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16025:7 ]
+       │
+ 16025 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16027:7 ]
+       │
+ 16027 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16029:7 ]
+       │
+ 16029 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16031:7 ]
+       │
+ 16031 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16045:7 ]
+       │
+ 16045 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16047:7 ]
+       │
+ 16047 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16049:7 ]
+       │
+ 16049 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16051:7 ]
+       │
+ 16051 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16053:7 ]
+       │
+ 16053 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16055:7 ]
+       │
+ 16055 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16057:7 ]
+       │
+ 16057 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16059:7 ]
+       │
+ 16059 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16073:7 ]
+       │
+ 16073 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16075:7 ]
+       │
+ 16075 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16077:7 ]
+       │
+ 16077 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16079:7 ]
+       │
+ 16079 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16081:7 ]
+       │
+ 16081 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16083:7 ]
+       │
+ 16083 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16085:7 ]
+       │
+ 16085 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16087:7 ]
+       │
+ 16087 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16125:7 ]
+       │
+ 16125 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16127:7 ]
+       │
+ 16127 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16129:7 ]
+       │
+ 16129 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16131:7 ]
+       │
+ 16131 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16133:7 ]
+       │
+ 16133 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16135:7 ]
+       │
+ 16135 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16137:7 ]
+       │
+ 16137 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16139:7 ]
+       │
+ 16139 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16153:7 ]
+       │
+ 16153 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16155:7 ]
+       │
+ 16155 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16157:7 ]
+       │
+ 16157 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16159:7 ]
+       │
+ 16159 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16161:7 ]
+       │
+ 16161 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16163:7 ]
+       │
+ 16163 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16165:7 ]
+       │
+ 16165 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16167:7 ]
+       │
+ 16167 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16205:7 ]
+       │
+ 16205 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16207:7 ]
+       │
+ 16207 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16209:7 ]
+       │
+ 16209 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16211:7 ]
+       │
+ 16211 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16213:7 ]
+       │
+ 16213 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16215:7 ]
+       │
+ 16215 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16217:7 ]
+       │
+ 16217 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16219:7 ]
+       │
+ 16219 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16233:7 ]
+       │
+ 16233 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16235:7 ]
+       │
+ 16235 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16237:7 ]
+       │
+ 16237 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16239:7 ]
+       │
+ 16239 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16241:7 ]
+       │
+ 16241 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16243:7 ]
+       │
+ 16243 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16245:7 ]
+       │
+ 16245 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16247:7 ]
+       │
+ 16247 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16261:7 ]
+       │
+ 16261 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16263:7 ]
+       │
+ 16263 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16265:7 ]
+       │
+ 16265 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16267:7 ]
+       │
+ 16267 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16269:7 ]
+       │
+ 16269 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16271:7 ]
+       │
+ 16271 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16273:7 ]
+       │
+ 16273 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16275:7 ]
+       │
+ 16275 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16289:7 ]
+       │
+ 16289 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16291:7 ]
+       │
+ 16291 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16293:7 ]
+       │
+ 16293 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16295:7 ]
+       │
+ 16295 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16297:7 ]
+       │
+ 16297 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16299:7 ]
+       │
+ 16299 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16301:7 ]
+       │
+ 16301 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16303:7 ]
+       │
+ 16303 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16341:7 ]
+       │
+ 16341 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16343:7 ]
+       │
+ 16343 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16345:7 ]
+       │
+ 16345 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16347:7 ]
+       │
+ 16347 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16349:7 ]
+       │
+ 16349 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16351:7 ]
+       │
+ 16351 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16353:7 ]
+       │
+ 16353 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16355:7 ]
+       │
+ 16355 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16369:7 ]
+       │
+ 16369 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16371:7 ]
+       │
+ 16371 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16373:7 ]
+       │
+ 16373 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16375:7 ]
+       │
+ 16375 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16377:7 ]
+       │
+ 16377 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16379:7 ]
+       │
+ 16379 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16381:7 ]
+       │
+ 16381 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16383:7 ]
+       │
+ 16383 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16541:7 ]
+       │
+ 16541 │       char_of(8193).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16555:7 ]
+       │
+ 16555 │       char_of(8193).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16569:7 ]
+       │
+ 16569 │       char_of(8195).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16583:7 ]
+       │
+ 16583 │       char_of(8195).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16597:7 ]
+       │
+ 16597 │       char_of(8192).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16611:7 ]
+       │
+ 16611 │       char_of(8192).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16625:7 ]
+       │
+ 16625 │       char_of(8194).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16639:7 ]
+       │
+ 16639 │       char_of(8194).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16653:7 ]
+       │
+ 16653 │       char_of(8199).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16667:7 ]
+       │
+ 16667 │       char_of(8199).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16681:7 ]
+       │
+ 16681 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16695:7 ]
+       │
+ 16695 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16709:7 ]
+       │
+ 16709 │       char_of(8197).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16723:7 ]
+       │
+ 16723 │       char_of(8197).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16737:7 ]
+       │
+ 16737 │       char_of(8202).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16751:7 ]
+       │
+ 16751 │       char_of(8202).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16765:7 ]
+       │
+ 16765 │       char_of(12288).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16779:7 ]
+       │
+ 16779 │       char_of(12288).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16817:7 ]
+       │
+ 16817 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16831:7 ]
+       │
+ 16831 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16845:7 ]
+       │
+ 16845 │       char_of(8287).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16859:7 ]
+       │
+ 16859 │       char_of(8287).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16873:7 ]
+       │
+ 16873 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16887:7 ]
+       │
+ 16887 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16901:7 ]
+       │
+ 16901 │       char_of(8239).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16915:7 ]
+       │
+ 16915 │       char_of(8239).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16929:7 ]
+       │
+ 16929 │       char_of(5760).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16943:7 ]
+       │
+ 16943 │       char_of(5760).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16957:7 ]
+       │
+ 16957 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16971:7 ]
+       │
+ 16971 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16985:7 ]
+       │
+ 16985 │       char_of(8200).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:16999:7 ]
+       │
+ 16999 │       char_of(8200).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17013:7 ]
+       │
+ 17013 │       char_of(8198).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17027:7 ]
+       │
+ 17027 │       char_of(8198).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17089:7 ]
+       │
+ 17089 │       char_of(8201).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17103:7 ]
+       │
+ 17103 │       char_of(8201).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17117:7 ]
+       │
+ 17117 │       char_of(8196).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17131:7 ]
+       │
+ 17131 │       char_of(8196).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17145:7 ]
+       │
+ 17145 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17159:7 ]
+       │
+ 17159 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17173:7 ]
+       │
+ 17173 │       char_of(65279).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17187:7 ]
+       │
+ 17187 │       char_of(65279).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17201:7 ]
+       │
+ 17201 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17203:7 ]
+       │
+ 17203 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17205:7 ]
+       │
+ 17205 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17207:7 ]
+       │
+ 17207 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17209:7 ]
+       │
+ 17209 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17223:7 ]
+       │
+ 17223 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17225:7 ]
+       │
+ 17225 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17227:7 ]
+       │
+ 17227 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17229:7 ]
+       │
+ 17229 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17231:7 ]
+       │
+ 17231 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17269:7 ]
+       │
+ 17269 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17271:7 ]
+       │
+ 17271 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17273:7 ]
+       │
+ 17273 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17287:7 ]
+       │
+ 17287 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17289:7 ]
+       │
+ 17289 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17291:7 ]
+       │
+ 17291 │       char_of(160).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17329:7 ]
+       │
+ 17329 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17331:7 ]
+       │
+ 17331 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17333:7 ]
+       │
+ 17333 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17335:7 ]
+       │
+ 17335 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17337:7 ]
+       │
+ 17337 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17351:7 ]
+       │
+ 17351 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17353:7 ]
+       │
+ 17353 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17355:7 ]
+       │
+ 17355 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17357:7 ]
+       │
+ 17357 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17359:7 ]
+       │
+ 17359 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17637:7 ]
+       │
+ 17637 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:17651:7 ]
+       │
+ 17651 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Failed with 3 warnings, 268 errors.
+Error: failed when checking project
 === moon build ===
-Finished. moon: no work to do
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:620:4 ]
+     │
+ 620 │ fn spec_is_anonymous_function_definition(e : Expr) -> Bool {
+     │    ──────────────────┬──────────────────  
+     │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
+─────╯
+Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1674, passed: 1674, failed: 0.
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:620:4 ]
+     │
+ 620 │ fn spec_is_anonymous_function_definition(e : Expr) -> Bool {
+     │    ──────────────────┬──────────────────  
+     │                      ╰──────────────────── Warning (unused_value): Unused function 'spec_is_anonymous_function_definition'
+─────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2781:7 ]
+      │
+ 2781 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2795:7 ]
+      │
+ 2795 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2833:7 ]
+      │
+ 2833 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2847:7 ]
+      │
+ 2847 │       char_of(6158).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2909:7 ]
+      │
+ 2909 │       char_of(8232).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2923:7 ]
+      │
+ 2923 │       char_of(8232).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2937:7 ]
+      │
+ 2937 │       char_of(8233).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:2951:7 ]
+      │
+ 2951 │       char_of(8233).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5485:7 ]
+      │
+ 5485 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5486:7 ]
+      │
+ 5486 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5500:7 ]
+      │
+ 5500 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5501:7 ]
+      │
+ 5501 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5539:7 ]
+      │
+ 5539 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5540:7 ]
+      │
+ 5540 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5554:7 ]
+      │
+ 5554 │       char_of(8204).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:5555:7 ]
+      │
+ 5555 │       char_of(8205).to_string() +
+      │       ───┬───  
+      │          ╰───── The value identifier char_of is unbound.
+──────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10669:7 ]
+       │
+ 10669 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10671:7 ]
+       │
+ 10671 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10673:7 ]
+       │
+ 10673 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10675:7 ]
+       │
+ 10675 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10689:7 ]
+       │
+ 10689 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10691:7 ]
+       │
+ 10691 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10693:7 ]
+       │
+ 10693 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10695:7 ]
+       │
+ 10695 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10709:7 ]
+       │
+ 10709 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10711:7 ]
+       │
+ 10711 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10713:7 ]
+       │
+ 10713 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10715:7 ]
+       │
+ 10715 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10729:7 ]
+       │
+ 10729 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10731:7 ]
+       │
+ 10731 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10733:7 ]
+       │
+ 10733 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10735:7 ]
+       │
+ 10735 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10797:7 ]
+       │
+ 10797 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10799:7 ]
+       │
+ 10799 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10813:7 ]
+       │
+ 10813 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10815:7 ]
+       │
+ 10815 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10829:7 ]
+       │
+ 10829 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10831:7 ]
+       │
+ 10831 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10845:7 ]
+       │
+ 10845 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10847:7 ]
+       │
+ 10847 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10909:7 ]
+       │
+ 10909 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10923:7 ]
+       │
+ 10923 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10937:7 ]
+       │
+ 10937 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:10951:7 ]
+       │
+ 10951 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11013:7 ]
+       │
+ 11013 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11027:7 ]
+       │
+ 11027 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11041:7 ]
+       │
+ 11041 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11055:7 ]
+       │
+ 11055 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11117:7 ]
+       │
+ 11117 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11131:7 ]
+       │
+ 11131 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11145:7 ]
+       │
+ 11145 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:11159:7 ]
+       │
+ 11159 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14569:7 ]
+       │
+ 14569 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14571:7 ]
+       │
+ 14571 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14585:7 ]
+       │
+ 14585 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14587:7 ]
+       │
+ 14587 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14601:7 ]
+       │
+ 14601 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14603:7 ]
+       │
+ 14603 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14617:7 ]
+       │
+ 14617 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14619:7 ]
+       │
+ 14619 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14657:7 ]
+       │
+ 14657 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14671:7 ]
+       │
+ 14671 │       char_of(8232).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14709:7 ]
+       │
+ 14709 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14723:7 ]
+       │
+ 14723 │       char_of(6158).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14761:7 ]
+       │
+ 14761 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:14775:7 ]
+       │
+ 14775 │       char_of(8233).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15797:7 ]
+       │
+ 15797 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15799:7 ]
+       │
+ 15799 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15801:7 ]
+       │
+ 15801 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15803:7 ]
+       │
+ 15803 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15805:7 ]
+       │
+ 15805 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15807:7 ]
+       │
+ 15807 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15821:7 ]
+       │
+ 15821 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15823:7 ]
+       │
+ 15823 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15825:7 ]
+       │
+ 15825 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15827:7 ]
+       │
+ 15827 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15829:7 ]
+       │
+ 15829 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15831:7 ]
+       │
+ 15831 │       char_of(11).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15845:7 ]
+       │
+ 15845 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15847:7 ]
+       │
+ 15847 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15849:7 ]
+       │
+ 15849 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15851:7 ]
+       │
+ 15851 │       char_of(12).to_string() +
+       │       ───┬───  
+       │          ╰───── The value identifier char_of is unbound.
+───────╯
+Error: [4021]
+       ╭─[ /home/runner/work/js.mb/js.mb/src/host/t262_generated_wbtest.mbt:15853:7 ]
+       │
+ 15853 │       char_of(12).to_string() +
+       │       ───┬───  
 === test262 conformance report ===
-# test262 conformance report
-
-- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
-- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
-- Expanded executions (strict/noStrict double run): **1526**
-- Skipped (unsupported goals/features): **90**
-- Executed in this build: **1436**
-- Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1674 tests, 1674 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
-- Metamorphic differential divergences: **0**
-- Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1674** (required >= emitted 1436): **OK**
-
-## Per-directory results
-
-| Directory | Executed | Failed | Pass |
-| --- | ---: | ---: | ---: |
-| `test/language/asi` | 204 | 0 | 100.0% |
-| `test/language/comments` | 44 | 0 | 100.0% |
-| `test/language/directive-prologue` | 57 | 0 | 100.0% |
-| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
-| `test/language/identifiers` | 453 | 0 | 100.0% |
-| `test/language/line-terminators` | 82 | 0 | 100.0% |
-| `test/language/literals/numeric` | 175 | 0 | 100.0% |
-| `test/language/literals/string` | 128 | 0 | 100.0% |
-| `test/language/punctuators` | 22 | 0 | 100.0% |
-| `test/language/reserved-words` | 52 | 0 | 100.0% |
-| `test/language/white-space` | 134 | 0 | 100.0% |
-
-## Skip reasons
-
-- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
-- 5 — raw flag: test controls its own strict mode
-- 2 — declared includes file is not part of this snapshot
-- 1 — module goal (16.2) not implemented
-
-## Missing capabilities
-
-- `unicode-property-tables+private-class-fields` — 82 case(s)
-- `raw-goal` — 5 case(s)
-- `missing-include` — 2 case(s)
-- `module-goal` — 1 case(s)
-
-Skips are frozen by `skip_baseline.json`; adding a skip requires an
-explicit baseline update and fails the CI verify step.
-A skipped case is neither a pass nor a failure.
-
-
-## Metamorphic differential divergences
-
-None — all generated equivalence classes agree.
-
-
-## Failed cases
-
-None.
-
-## Known limitations
-
-All 1436 emitted official cases pass; the remaining 90 expanded cases are
-explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
-cases (require exact Unicode property tables plus private class fields,
-12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside
-this snapshot, and 1 module-goal test (16.2). Full conformance also
-needs 13–17 runtime semantics: Reference Records, Completion Records
-with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and
-modules. A failing case is an unimplemented normative requirement, not
-a runner error.
-
-Reproduce:
-
-```sh
-python3 tools/t262/run.py --summary
-python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
-```
 === moon run src/cli ===
 doubled: 2,4,6,8
 sum: 10
