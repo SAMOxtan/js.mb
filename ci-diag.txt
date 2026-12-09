@@ -1,4 +1,4 @@
-run_id=48240988992 sha=80daf75f433445a168ec471cfc4a3153081716199da8e605b239eba626a24e6c
+run_id=48241302356 sha=0d772f9194f352ef625a939529390960e8608c5252107740bb3b00f8c04840cd
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -56,11 +56,7 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-[SAMOxtan/jsmb] test core/core_wbtest.mbt:64 ("engine: control flow") failed: src/core/core_wbtest.mbt:73:3-78:4@SAMOxtan/jsmb FAILED: `"ERR:Uncaught SyntaxError: SyntaxError: Illegal break/continue statement" != "2"`
-diff:
--"ERR:Uncaught SyntaxError: SyntaxError: Illegal break/continue statement"
-+"2"
-Total tests: 40, passed: 39, failed: 1.
+Total tests: 40, passed: 40, failed: 0.
 === moon run src/cli ===
 doubled: 2,4,6,8
 sum: 10
