@@ -220,47 +220,27 @@ fn bind_pattern(rt : RT, env : Int, pat : Pat, v : Value) -> Result[Unit, Flow] 
   }
 }
 
+/// 6.2.5.5 GetValue for compound assignments / updates. Non-referenceable
+/// targets are evaluated as ordinary expressions (legacy behaviour).
 fn read_target(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Value, Flow] {
   match t {
-    EIdent(n) => Ok(lookup_var(rt, env, n))
-    EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      get_prop_accessor(rt, ov, k)
-    }
-    EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      get_prop_accessor(rt, ov, to_string(kv, rt))
+    EIdent(_) | EMember(_, _) | EIndex(_, _) => {
+      match make_ref_from_expr(rt, env, this_v, t) {
+        Ok(r) => get_value(rt, r)
+        Err(e) => Err(e)
+      }
     }
     _ => eval_expr(rt, env, this_v, t)
   }
 }
 
+/// 6.2.5.6 PutValue: resolve the assignment target into a Reference Record
+/// exactly once (base expressions must not be re-evaluated), then delegate
+/// to the shared algorithm in reference.mbt.
 fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Result[Unit, Flow] {
-  match t {
-    EIdent(n) => {
-      // 9.1.1.1.5 SetMutableBinding: an immutable binding rejects assignment.
-      if binding_is_const(rt, env, n) {
-        return Err(FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")))
-      }
-      // 6.2.5.6 PutValue: in strict mode an unresolvable Reference throws
-      // ReferenceError instead of creating a property on the global object.
-      if rt.strict.length() > 0 && rt.strict[0] && binding_exists(rt, env, n) == false {
-        return Err(FThrow(error_obj(rt, "ReferenceError", n + " is not defined")))
-      }
-      assign_var(rt, env, n, v)
-      Ok(())
-    }
-    EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      set_prop_accessor(rt, ov, k, v)
-    }
-    EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      set_prop_accessor(rt, ov, to_string(kv, rt), v)
-    }
-    _ => Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))
+  match make_ref_from_expr(rt, env, this_v, t) {
+    Ok(r) => put_value(rt, r, v)
+    Err(e) => Err(e)
   }
 }
 
@@ -369,12 +349,14 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EIdent(n) => {
       if n == "undefined" { return Ok(VUndefined) }
-      // 9.4.2: an unresolvable Reference throws ReferenceError on GetValue.
-      // `typeof` is the one exception (13.5.3) and is handled above.
-      if binding_exists(rt, env, n) == false {
-        return Err(FThrow(error_obj(rt, "ReferenceError", n + " is not defined")))
+      // 6.2.5.5 GetValue on an Environment Reference (or an unresolvable
+      // one, which throws ReferenceError). `typeof` is handled above.
+      let r = if binding_exists(rt, env, n) {
+        ref_env(env, n, is_strict(rt))
+      } else {
+        ref_unresolvable(n, is_strict(rt))
       }
-      Ok(lookup_var(rt, env, n))
+      get_value(rt, r)
     }
     EThis => Ok(this_v)
     ETemplate(quasis, exprs) => {
@@ -554,22 +536,23 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      get_prop_accessor(rt, ov, k)
+      get_value(rt, ref_prop(ov, k, is_strict(rt)))
     }
     EIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      get_prop_accessor(rt, ov, to_string(kv, rt))
+      get_value(rt, ref_prop(ov, to_string(kv, rt), is_strict(rt)))
     }
     EOptMember(o, k) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      if is_nullish(ov) { Ok(VUndefined) } else { get_prop_accessor(rt, ov, k) }
+      if is_nullish(ov) { Ok(VUndefined) }
+      else { get_value(rt, ref_prop(ov, k, is_strict(rt))) }
     }
     EOptIndex(o, i) => {
       let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if is_nullish(ov) { return Ok(VUndefined) }
       let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      get_prop_accessor(rt, ov, to_string(kv, rt))
+      get_value(rt, ref_prop(ov, to_string(kv, rt), is_strict(rt)))
     }
     ECall(callee_expr, arg_exprs, optional) => {
       let mut tv = this_v
