@@ -23,7 +23,13 @@ test "host(eval_t262): parse-phase SyntaxError" {
 
 test "host(eval_t262): runtime-phase constructor name" {
   assert_eq(eval_t262("throw new RangeError('x')"), "THROW:RangeError:runtime")
-  assert_eq(eval_t262("null.x"), "THROW:TypeError:runtime")
+  // An engine-generated TypeError, so the protocol is checked end-to-end
+  // rather than only through an explicit `throw`. `null.x` is deliberately
+  // NOT used here: the current evaluator still returns undefined for a
+  // nullish property base, which is a 6.2.5 GetValue gap owned by P2, not
+  // a host-layer concern. See the P2 invariant on unresolvable references.
+  assert_eq(eval_t262("Object.defineProperty({}, 'x', 1)"),
+            "THROW:TypeError:runtime")
 }
 
 test "host(eval_t262): normal completion" {
