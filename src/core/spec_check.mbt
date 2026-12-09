@@ -340,8 +340,8 @@ fn spec_check_stmts(
         let _ = match spec_check_expr(disc, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let mut c = 0
         while c < cases.length() {
-          let (test, body) = cases[c]
-          match test {
+          let (case_test, body) = cases[c]
+          match case_test {
             Some(x) => {
               let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             }
