@@ -1,4 +1,713 @@
-fn call_number_method(rt : RT, this_v : Value, m : String, args : Array[Value]) -> Result[Value, Flow] {
+///|
+/// Clause 21 — Number (21.1), Math (21.2), BigInt (21.3), Date (21.4).
+///
+/// Documented engine limitations (intentional, deterministic):
+///  * `Date.now()` returns a fixed epoch (2023-11-14T22:13:20.000Z) because the
+///    embedding has no system clock; all Date arithmetic still works normally.
+///  * All Date component accessors treat the local time zone as UTC
+///    (`getTimezoneOffset()` == 0) so results are reproducible.
+///  * BigInt is stored as a decimal `String`; the arbitrary-precision helpers
+///    (`asIntN`/`asUintN`/`toString(radix)`) operate within the signed 64-bit
+///    range. Arithmetic operators on BigInt are handled by the evaluator, not
+///    this file.
+
+// ===========================================================================
+// Small deterministic numeric helpers (exp / ln / trig / powers).
+// Shared math helpers only provide sqrt_d / pow_d with integer exponents, so the
+// transcendental bits needed by Math are implemented here without touching
+// shared files.
+
+fn ch21_lc_ln2() -> Double {
+  0.6931471805599453
+}
+
+///|
+fn ch21_lc_ln10() -> Double {
+  2.302585092994046
+}
+
+///|
+fn ch21_pow2(n : Int32) -> Double {
+  if n > 1024 {
+    return inf()
+  }
+  if n < -1080 {
+    return 0.0
+  }
+  let mut r = 1.0
+  if n >= 0 {
+    let mut i = 0
+    while i < n {
+      r = r * 2.0
+      i = i + 1
+    }
+  } else {
+    let mut i = 0
+    while i < -n {
+      r = r / 2.0
+      i = i + 1
+    }
+  }
+  r
+}
+
+///|
+fn ch21_pow10(n : Int32) -> Double {
+  let mut r = 1.0
+  let mut i = 0
+  while i < n {
+    r = r * 10.0
+    i = i + 1
+  }
+  r
+}
+
+///|
+fn ch21_round_half(x : Double) -> Int32 {
+  if x >= 0.0 {
+    return floor_d(x + 0.5).to_int()
+  }
+  -floor_d(-x + 0.5).to_int()
+}
+
+///|
+fn ch21_exp(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x == inf() {
+    return inf()
+  }
+  if x == 0.0 - inf() {
+    return 0.0
+  }
+  if x > 709.0 {
+    return inf()
+  }
+  if x < -745.0 {
+    return 0.0
+  }
+  let ln2 = ch21_lc_ln2()
+  let k = ch21_round_half(x / ln2)
+  let r = x - k.to_double() * ln2
+  let mut term = 1.0
+  let mut sum = 1.0
+  let mut i = 1
+  while i < 40 {
+    term = term * r / i.to_double()
+    sum = sum + term
+    i = i + 1
+  }
+  sum * ch21_pow2(k)
+}
+
+///|
+fn ch21_ln(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x < 0.0 {
+    return nan()
+  }
+  if x == 0.0 {
+    return 0.0 - inf()
+  }
+  if x == inf() {
+    return inf()
+  }
+  let mut m = x
+  let mut e = 0
+  while m >= 2.0 {
+    m = m / 2.0
+    e = e + 1
+  }
+  while m < 1.0 {
+    m = m * 2.0
+    e = e - 1
+  }
+  let z = (m - 1.0) / (m + 1.0)
+  let z2 = z * z
+  let mut term = z
+  let mut sum = z
+  let mut i = 3
+  while i < 80 {
+    term = term * z2
+    sum = sum + term / i.to_double()
+    i = i + 2
+  }
+  2.0 * sum + e.to_double() * ch21_lc_ln2()
+}
+
+///|
+fn ch21_reduce_2pi(x : Double) -> Double {
+  let two_pi = 6.283185307179586
+  x - floor_d(x / two_pi + 0.5) * two_pi
+}
+
+///|
+fn ch21_sin(x : Double) -> Double {
+  if is_nan(x) || x == inf() || x == 0.0 - inf() {
+    return nan()
+  }
+  let r = ch21_reduce_2pi(x)
+  let mut term = r
+  let mut sum = r
+  let mut i = 1
+  while i < 30 {
+    term = -term * r * r / ((2 * i).to_double() * (2 * i + 1).to_double())
+    sum = sum + term
+    i = i + 1
+  }
+  sum
+}
+
+///|
+fn ch21_cos(x : Double) -> Double {
+  if is_nan(x) || x == inf() || x == 0.0 - inf() {
+    return nan()
+  }
+  let r = ch21_reduce_2pi(x)
+  let mut term = 1.0
+  let mut sum = 1.0
+  let mut i = 1
+  while i < 30 {
+    term = -term * r * r / ((2 * i - 1).to_double() * (2 * i).to_double())
+    sum = sum + term
+    i = i + 1
+  }
+  sum
+}
+
+///|
+fn ch21_atan(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  let half_pi = 1.5707963267948966
+  if x == inf() {
+    return half_pi
+  }
+  if x == 0.0 - inf() {
+    return 0.0 - half_pi
+  }
+  let neg = x < 0.0
+  let a = abs_d(x)
+  let mut base = 0.0
+  let mut t = a
+  if a > 1.0 {
+    t = 1.0 / a
+    base = half_pi
+  }
+  let mut mult = 1.0
+  if t > 0.5 {
+    t = t / (1.0 + sqrt_d(1.0 + t * t))
+    mult = 2.0
+  }
+  let t2 = t * t
+  let mut term = t
+  let mut sum = t
+  let mut i = 1
+  while i < 50 {
+    term = -term * t2
+    sum = sum + term / (2 * i + 1).to_double()
+    i = i + 1
+  }
+  let mut res = sum * mult
+  if a > 1.0 {
+    res = base - res
+  }
+  if neg {
+    -res
+  } else {
+    res
+  }
+}
+
+///|
+fn ch21_atan2(y : Double, x : Double) -> Double {
+  let pi = 3.141592653589793
+  let half_pi = 1.5707963267948966
+  if is_nan(y) || is_nan(x) {
+    return nan()
+  }
+  if y == 0.0 {
+    if x < 0.0 || (x == 0.0 && 1.0 / x < 0.0) {
+      if 1.0 / y < 0.0 {
+        return 0.0 - pi
+      }
+      return pi
+    }
+    return y
+  }
+  if x == 0.0 {
+    if y > 0.0 {
+      return half_pi
+    } else {
+      return 0.0 - half_pi
+    }
+  }
+  let base = ch21_atan(y / x)
+  if x > 0.0 {
+    return base
+  }
+  if y >= 0.0 {
+    base + pi
+  } else {
+    base - pi
+  }
+}
+
+///|
+fn ch21_asin(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x > 1.0 || x < -1.0 {
+    return nan()
+  }
+  ch21_atan2(x, sqrt_d(1.0 - x * x))
+}
+
+///|
+fn ch21_acos(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x > 1.0 || x < -1.0 {
+    return nan()
+  }
+  let half_pi = 1.5707963267948966
+  half_pi - ch21_asin(x)
+}
+
+///|
+fn ch21_sinh(x : Double) -> Double {
+  if is_nan(x) || x == inf() || x == 0.0 - inf() {
+    return x
+  }
+  (ch21_exp(x) - ch21_exp(-x)) / 2.0
+}
+
+///|
+fn ch21_cosh(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x == inf() || x == 0.0 - inf() {
+    return inf()
+  }
+  (ch21_exp(x) + ch21_exp(-x)) / 2.0
+}
+
+///|
+fn ch21_tanh(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x == inf() {
+    return 1.0
+  }
+  if x == 0.0 - inf() {
+    return -1.0
+  }
+  let e2 = ch21_exp(2.0 * x)
+  (e2 - 1.0) / (e2 + 1.0)
+}
+
+///|
+fn ch21_asinh(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x == inf() {
+    return inf()
+  }
+  if x == 0.0 - inf() {
+    return 0.0 - inf()
+  }
+  ch21_ln(x + sqrt_d(x * x + 1.0))
+}
+
+///|
+fn ch21_acosh(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x < 1.0 {
+    return nan()
+  }
+  if x == inf() {
+    return inf()
+  }
+  ch21_ln(x + sqrt_d(x * x - 1.0))
+}
+
+///|
+fn ch21_atanh(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x > 1.0 || x < -1.0 {
+    return nan()
+  }
+  if x == 1.0 {
+    return inf()
+  }
+  if x == -1.0 {
+    return 0.0 - inf()
+  }
+  0.5 * ch21_ln((1.0 + x) / (1.0 - x))
+}
+
+///|
+fn ch21_cbrt(x : Double) -> Double {
+  if is_nan(x) {
+    return nan()
+  }
+  if x == inf() || x == 0.0 - inf() {
+    return x
+  }
+  if x == 0.0 {
+    return x
+  }
+  let neg = x < 0.0
+  let a = abs_d(x)
+  let mut y = if a > 1.0 { a } else { 1.0 }
+  let mut i = 0
+  while i < 90 {
+    y = (2.0 * y + a / (y * y)) / 3.0
+    i = i + 1
+  }
+  if neg {
+    -y
+  } else {
+    y
+  }
+}
+
+///|
+fn ch21_pow(a : Double, b : Double) -> Double {
+  if is_nan(a) || is_nan(b) {
+    return nan()
+  }
+  if b == 0.0 {
+    return 1.0
+  }
+  if a == 0.0 {
+    if b > 0.0 {
+      return 0.0
+    } else {
+      return inf()
+    }
+  }
+  if b == floor_d(b) && abs_d(b) < 1.0e18 {
+    return pow_d(a, b)
+  }
+  if a < 0.0 {
+    return nan()
+  }
+  ch21_exp(b * ch21_ln(a))
+}
+
+// ===========================================================================
+// Number::toString(radix) / toFixed / toExponential / toPrecision helpers.
+
+///|
+fn ch21_fixed_abs(a : Double, digits : Int32) -> String {
+  // a >= 0, digits >= 0. Rounds half away from zero.
+  let scale = ch21_pow10(digits)
+  let rounded = floor_d(a * scale + 0.5)
+  let intpart = floor_d(rounded / scale)
+  let frac = rounded - intpart * scale
+  let ip = format_num(intpart)
+  if digits <= 0 {
+    return ip
+  }
+  let mut fracstr = ""
+  let mut rem = frac
+  let mut divisor = scale / 10.0
+  let mut i = 0
+  while i < digits {
+    let dg = floor_d(rem / divisor)
+    fracstr = fracstr + char_of(48 + dg.to_int())
+    rem = rem - dg * divisor
+    divisor = divisor / 10.0
+    i = i + 1
+  }
+  ip + "." + fracstr
+}
+
+///|
+fn ch21_trim_zeros(s : String) -> String {
+  if str_contains(s, ".") == false {
+    return s
+  }
+  let mut end = s.length()
+  while end > 0 && s[end - 1].to_int() == 48 {
+    end = end - 1
+  }
+  if end > 0 && s[end - 1].to_int() == 46 {
+    end = end - 1
+  }
+  slice_str(s, 0, end)
+}
+
+///|
+fn ch21_num_to_radix(d : Double, radix : Int32) -> String {
+  if is_nan(d) {
+    return "NaN"
+  }
+  if d == inf() {
+    return "Infinity"
+  }
+  if d == 0.0 - inf() {
+    return "-Infinity"
+  }
+  if radix == 10 {
+    return format_num(d)
+  }
+  let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  let neg = d < 0.0
+  let a = abs_d(d)
+  let intpart = floor_d(a)
+  let frac = a - intpart
+  let mut buf = ""
+  if intpart == 0.0 {
+    buf = "0"
+  } else {
+    let mut ip = intpart
+    let r = radix.to_double()
+    while ip >= 1.0 {
+      let q = floor_d(ip / r)
+      let rem = (ip - q * r).to_int()
+      buf = slice_str(digits, rem, rem + 1) + buf
+      ip = q
+    }
+  }
+  let mut out = buf
+  if frac > 0.0 {
+    out = out + "."
+    let mut fr = frac
+    let r = radix.to_double()
+    let mut i = 0
+    while i < 20 && fr > 0.0 {
+      fr = fr * r
+      let dg = floor_d(fr)
+      out = out + slice_str(digits, dg.to_int(), dg.to_int() + 1)
+      fr = fr - dg
+      i = i + 1
+    }
+  }
+  if neg {
+    "-" + out
+  } else {
+    out
+  }
+}
+
+///|
+fn ch21_to_fixed(d : Double, digits : Int32) -> String {
+  if is_nan(d) {
+    return "NaN"
+  }
+  if d == inf() {
+    return "Infinity"
+  }
+  if d == 0.0 - inf() {
+    return "-Infinity"
+  }
+  if abs_d(d) >= 1.0e21 {
+    return format_num(d)
+  }
+  let neg = d < 0.0
+  let s = ch21_fixed_abs(abs_d(d), digits)
+  if neg {
+    "-" + s
+  } else {
+    s
+  }
+}
+
+///|
+fn ch21_to_exponential(d : Double, digits : Int32) -> String {
+  if is_nan(d) {
+    return "NaN"
+  }
+  if d == inf() {
+    return "Infinity"
+  }
+  if d == 0.0 - inf() {
+    return "-Infinity"
+  }
+  let neg = d < 0.0
+  let a = abs_d(d)
+  let mut e = 0
+  let mut m = 0.0
+  if a == 0.0 {
+    e = 0
+    m = 0.0
+  } else {
+    e = floor_d(ch21_ln(a) / ch21_lc_ln10()).to_int()
+    m = a / ch21_pow10(e)
+    while m >= 10.0 {
+      m = m / 10.0
+      e = e + 1
+    }
+    while m < 1.0 {
+      m = m * 10.0
+      e = e - 1
+    }
+    let scale = ch21_pow10(digits)
+    let rm = floor_d(m * scale + 0.5) / scale
+    if rm >= 10.0 {
+      m = rm / 10.0
+      e = e + 1
+    } else {
+      m = rm
+    }
+  }
+  let mstr = ch21_fixed_abs(m, digits)
+  let esign = if e >= 0 { "+" } else { "-" }
+  let eabs = if e < 0 { -e } else { e }
+  let out = mstr + "e" + esign + eabs.to_string()
+  if neg {
+    "-" + out
+  } else {
+    out
+  }
+}
+
+///|
+fn ch21_to_exponential_auto(d : Double) -> String {
+  if is_nan(d) {
+    return "NaN"
+  }
+  if d == inf() {
+    return "Infinity"
+  }
+  if d == 0.0 - inf() {
+    return "-Infinity"
+  }
+  let full = ch21_to_exponential(d, 17)
+  // split mantissa / exponent at the 'e'
+  let mut i = 0
+  let mut epos = -1
+  while i < full.length() {
+    if full[i].to_int() == 101 {
+      epos = i
+      i = full.length()
+    } else {
+      i = i + 1
+    }
+  }
+  if epos < 0 {
+    return full
+  }
+  let mant = slice_str(full, 0, epos)
+  let exp = slice_str(full, epos, full.length())
+  ch21_trim_zeros(mant) + exp
+}
+
+///|
+fn ch21_to_precision(d : Double, p : Int32) -> String {
+  if is_nan(d) {
+    return "NaN"
+  }
+  if d == inf() {
+    return "Infinity"
+  }
+  if d == 0.0 - inf() {
+    return "-Infinity"
+  }
+  if d == 0.0 {
+    if p == 1 {
+      return "0"
+    }
+    let mut s = "0."
+    let mut i = 1
+    while i < p {
+      s = s + "0"
+      i = i + 1
+    }
+    return s
+  }
+  let a = abs_d(d)
+  let e = floor_d(ch21_ln(a) / ch21_lc_ln10()).to_int()
+  if e < -6 || e >= p {
+    return ch21_to_exponential(d, p - 1)
+  }
+  ch21_to_fixed(d, p - 1 - e)
+}
+
+// ===========================================================================
+// Number.prototype method receiver unwrapping (Number wrappers keep their
+// primitive in the hidden elems slot, mirroring the Boolean wrapper in 20.3).
+
+///|
+fn ch21_number_this(rt : RT, this_v : Value) -> Result[Double, Flow] {
+  let bad = FThrow(
+    error_obj(
+      rt, "TypeError", "Number.prototype method requires a number receiver",
+    ),
+  )
+  match this_v {
+    VNum(d) => Ok(d)
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Number" &&
+        rt.objs[id].elems.length() > 0 {
+        match rt.objs[id].elems[0] {
+          VNum(d) => Ok(d)
+          _ => Err(bad)
+        }
+      } else {
+        Err(bad)
+      }
+    _ => Err(bad)
+  }
+}
+
+///|
+/// True integral check that works beyond 32-bit Int (floor_d uses to_int and
+/// would truncate large magnitudes). Doubles at or above 2^53 are always
+/// integers, so they are accepted without an Int64 round-trip.
+fn ch21_is_integral(d : Double) -> Bool {
+  if is_nan(d) || d == inf() || d == 0.0 - inf() {
+    return false
+  }
+  if d >= 9223372036854775807.0 || d <= -9223372036854775808.0 {
+    return true
+  }
+  d == d.to_int64().to_double()
+}
+
+///|
+fn ch21_number_method(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  // Statics that ignore the receiver.
+  if m == "isNaN" {
+    let d = to_number(arg(args, 0), rt)
+    return Ok(VBool(is_nan(d)))
+  }
+  if m == "isFinite" {
+    let d = to_number(arg(args, 0), rt)
+    return Ok(VBool(is_nan(d) == false && d < inf() && d > 0.0 - inf()))
+  }
+  if m == "isInteger" {
+    let d = to_number(arg(args, 0), rt)
+    return Ok(VBool(ch21_is_integral(d)))
+  }
+  if m == "isSafeInteger" {
+    let d = to_number(arg(args, 0), rt)
+    let safe = ch21_is_integral(d) && abs_d(d) <= 9007199254740991.0
+    return Ok(VBool(safe))
+  }
+  // Legacy fallback (Number.parseInt is registered as the clause-19 function).
   if m == "parseInt" || m == "parseFloat" {
     let s = trim_str(to_string(arg(args, 0), rt))
     let mut i = 0
@@ -11,151 +720,1207 @@ fn call_number_method(rt : RT, this_v : Value, m : String, args : Array[Value]) 
     let mut any = false
     while i < s.length() {
       let c = s[i].to_int()
-      if c < 48 || c > 57 { break }
+      if c < 48 || c > 57 {
+        break
+      }
       acc = acc * 10.0 + (c - 48).to_double()
       any = true
       i = i + 1
     }
-    if m == "parseFloat" && i < s.length() && s[i].to_int() == 46 {
-      i = i + 1
-      let mut frac = 0.1
-      while i < s.length() {
-        let c = s[i].to_int()
-        if c < 48 || c > 57 { break }
-        acc = acc + (c - 48).to_double() * frac
-        frac = frac / 10.0
-        i = i + 1
-      }
+    if any == false {
+      return Ok(VNum(nan()))
     }
-    if any == false { return Ok(VNum(nan())) }
     return Ok(VNum(if neg { -acc } else { acc }))
   }
-  if m == "isNaN" {
-    let d = to_number(arg(args, 0), rt)
-    return Ok(VBool(is_nan(d)))
+  // Instance methods need a real receiver.
+  if m == "valueOf" {
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    return Ok(VNum(d))
   }
-  if m == "isFinite" {
-    let d = to_number(arg(args, 0), rt)
-    return Ok(VBool(is_nan(d) == false && d < 1.0e308 && d > -1.0e308))
-  }
-  if m == "isInteger" {
-    let d = to_number(arg(args, 0), rt)
-    return Ok(VBool(is_nan(d) == false && d == floor_d(d)))
+  if m == "toString" {
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    let mut radix = 10
+    if args.length() > 0 && is_nullish(args[0]) == false {
+      radix = to_integer(args[0], rt)
+    }
+    if radix < 2 || radix > 36 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toString() radix must be between 2 and 36",
+          ),
+        ),
+      )
+    }
+    return Ok(VStr(ch21_num_to_radix(d, radix)))
   }
   if m == "toFixed" {
-    let d = to_number(this_v, rt)
-    let digits = to_integer(arg(args, 0), rt)
-    if digits < 0 || digits > 20 {
-      return Err(FThrow(error_obj(rt, "RangeError", "toFixed digits out of range")))
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
     }
-    let mut out = format_num(floor_d(d * pow_d(10.0, digits.to_double())) / pow_d(10.0, digits.to_double()))
-    if digits > 0 && str_contains(out, ".") == false { out = out + ".0" }
-    return Ok(VStr(out))
+    let digits = to_integer(arg(args, 0), rt)
+    if digits < 0 || digits > 100 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toFixed() digits argument must be between 0 and 100",
+          ),
+        ),
+      )
+    }
+    return Ok(VStr(ch21_to_fixed(d, digits)))
   }
-  if m == "toString" || m == "valueOf" {
-    return Ok(if m == "toString" { VStr(to_string(this_v, rt)) } else { VNum(to_number(this_v, rt)) })
+  if m == "toExponential" {
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if args.length() == 0 || is_nullish(args[0]) {
+      return Ok(VStr(ch21_to_exponential_auto(d)))
+    }
+    let digits = to_integer(args[0], rt)
+    if digits < 0 || digits > 100 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toExponential() digits argument must be between 0 and 100",
+          ),
+        ),
+      )
+    }
+    return Ok(VStr(ch21_to_exponential(d, digits)))
   }
-  not_impl(rt, "Number." + m)
+  if m == "toPrecision" {
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if args.length() == 0 || is_nullish(args[0]) {
+      return Ok(VStr(ch21_num_to_radix(d, 10)))
+    }
+    let p = to_integer(args[0], rt)
+    if p < 1 || p > 100 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toPrecision() argument must be between 1 and 100",
+          ),
+        ),
+      )
+    }
+    return Ok(VStr(ch21_to_precision(d, p)))
+  }
+  if m == "toLocaleString" {
+    let d = match ch21_number_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr(format_num(d)))
+  }
+  not_impl(rt, "Number.prototype." + m)
 }
 
+// ===========================================================================
+// Math (21.2).
 
-fn call_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
+///|
+fn ch21_math_round(x : Double) -> Double {
+  if is_nan(x) || x == inf() || x == 0.0 - inf() {
+    return x
+  }
+  if x == 0.0 {
+    return x
+  }
+  if x < 0.0 && x >= -0.5 {
+    return 0.0 - 0.0
+  }
+  floor_d(x + 0.5)
+}
+
+///|
+fn ch21_imul(rt : RT, a_v : Value, b_v : Value) -> Double {
+  let a = to_int32(a_v, rt)
+  let b = to_int32(b_v, rt)
+  let p = a.to_int64() * b.to_int64()
+  let low = p & 4294967295L
+  let signed = if low >= 2147483648L { low - 4294967296L } else { low }
+  signed.to_double()
+}
+
+///|
+fn ch21_clz32(rt : RT, v : Value) -> Double {
+  let n = to_uint32(v, rt)
+  let mut p = 2147483648.0
+  let mut c = 0
+  while p >= 1.0 {
+    if n >= p {
+      return c.to_double()
+    }
+    c = c + 1
+    p = p / 2.0
+  }
+  c.to_double()
+}
+
+///|
+fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
   let a = to_number(arg(args, 0), rt)
-  let b = to_number(arg(args, 1), rt)
-  if m == "abs" { return Ok(VNum(abs_d(a))) }
-  if m == "floor" { return Ok(VNum(floor_d(a))) }
-  if m == "ceil" { return Ok(VNum(ceil_d(a))) }
-  if m == "round" { return Ok(VNum(floor_d(a + 0.5))) }
-  if m == "trunc" { return Ok(VNum(if a < 0.0 { ceil_d(a) } else { floor_d(a) })) }
+  if m == "abs" {
+    return Ok(VNum(abs_d(a)))
+  }
+  if m == "floor" {
+    return Ok(VNum(floor_d(a)))
+  }
+  if m == "ceil" {
+    return Ok(VNum(ceil_d(a)))
+  }
+  if m == "round" {
+    return Ok(VNum(ch21_math_round(a)))
+  }
+  if m == "trunc" {
+    return Ok(VNum(if a < 0.0 { ceil_d(a) } else { floor_d(a) }))
+  }
   if m == "sign" {
-    if is_nan(a) { return Ok(VNum(nan())) }
-    return Ok(VNum(if a > 0.0 { 1.0 } else if a < 0.0 { -1.0 } else { 0.0 }))
+    if is_nan(a) {
+      return Ok(VNum(nan()))
+    }
+    return Ok(VNum(if a > 0.0 { 1.0 } else if a < 0.0 { -1.0 } else { a }))
   }
   if m == "max" || m == "min" {
-    let mut r = if m == "max" { -inf() } else { inf() }
+    let want_max = m == "max"
+    let mut r = if want_max { 0.0 - inf() } else { inf() }
     let mut i = 0
     while i < args.length() {
       let d = to_number(args[i], rt)
-      if m == "max" && d > r { r = d }
-      if m == "min" && d < r { r = d }
+      if is_nan(d) {
+        return Ok(VNum(nan()))
+      }
+      if want_max && d > r {
+        r = d
+      }
+      if want_max == false && d < r {
+        r = d
+      }
       i = i + 1
     }
     return Ok(VNum(r))
   }
-  if m == "pow" { return Ok(VNum(pow_d(a, b))) }
-  if m == "sqrt" { return Ok(VNum(sqrt_d(a))) }
+  if m == "pow" {
+    let b = to_number(arg(args, 1), rt)
+    return Ok(VNum(ch21_pow(a, b)))
+  }
+  if m == "sqrt" {
+    return Ok(VNum(sqrt_d(a)))
+  }
+  if m == "cbrt" {
+    return Ok(VNum(ch21_cbrt(a)))
+  }
   if m == "hypot" {
     let mut sum = 0.0
     let mut i = 0
     while i < args.length() {
       let d = to_number(args[i], rt)
+      if is_nan(d) {
+        return Ok(VNum(nan()))
+      }
       sum = sum + d * d
       i = i + 1
     }
     return Ok(VNum(sqrt_d(sum)))
   }
-  if m == "random" { return Ok(VNum(0.5)) }
+  if m == "exp" {
+    return Ok(VNum(ch21_exp(a)))
+  }
+  if m == "log" {
+    return Ok(VNum(ch21_ln(a)))
+  }
+  if m == "log2" {
+    return Ok(VNum(ch21_ln(a) / ch21_lc_ln2()))
+  }
+  if m == "log10" {
+    return Ok(VNum(ch21_ln(a) / ch21_lc_ln10()))
+  }
+  if m == "log1p" {
+    return Ok(VNum(ch21_ln(1.0 + a)))
+  }
+  if m == "expm1" {
+    return Ok(VNum(ch21_exp(a) - 1.0))
+  }
+  if m == "sin" {
+    return Ok(VNum(ch21_sin(a)))
+  }
+  if m == "cos" {
+    return Ok(VNum(ch21_cos(a)))
+  }
+  if m == "tan" {
+    return Ok(VNum(ch21_sin(a) / ch21_cos(a)))
+  }
+  if m == "asin" {
+    return Ok(VNum(ch21_asin(a)))
+  }
+  if m == "acos" {
+    return Ok(VNum(ch21_acos(a)))
+  }
+  if m == "atan" {
+    return Ok(VNum(ch21_atan(a)))
+  }
+  if m == "atan2" {
+    let b = to_number(arg(args, 1), rt)
+    return Ok(VNum(ch21_atan2(a, b)))
+  }
+  if m == "sinh" {
+    return Ok(VNum(ch21_sinh(a)))
+  }
+  if m == "cosh" {
+    return Ok(VNum(ch21_cosh(a)))
+  }
+  if m == "tanh" {
+    return Ok(VNum(ch21_tanh(a)))
+  }
+  if m == "asinh" {
+    return Ok(VNum(ch21_asinh(a)))
+  }
+  if m == "acosh" {
+    return Ok(VNum(ch21_acosh(a)))
+  }
+  if m == "atanh" {
+    return Ok(VNum(ch21_atanh(a)))
+  }
+  if m == "clz32" {
+    return Ok(VNum(ch21_clz32(rt, arg(args, 0))))
+  }
+  if m == "imul" {
+    return Ok(VNum(ch21_imul(rt, arg(args, 0), arg(args, 1))))
+  }
+  if m == "fround" {
+    return Ok(VNum(Float::from_double(a).to_double()))
+  }
+  if m == "random" {
+    return Ok(VNum(0.5))
+  }
   not_impl(rt, "Math." + m)
 }
 
+// ===========================================================================
+// BigInt (21.3). Decimal String storage; 64-bit helper range.
 
-// ---------------------------------------------------------------------------
+///|
+fn ch21_parse_bigint(s : String) -> Result[String, String] {
+  let t = trim_str(s)
+  let n = t.length()
+  if n == 0 {
+    return Err("Cannot convert empty string to BigInt")
+  }
+  let mut i = 0
+  let mut neg = false
+  if t[0].to_int() == 45 {
+    neg = true
+    i = 1
+  } else if t[0].to_int() == 43 {
+    i = 1
+  }
+  if i >= n {
+    return Err("Cannot convert string to BigInt")
+  }
+  let mut j = i
+  while j < n {
+    let c = t[j].to_int()
+    if c < 48 || c > 57 {
+      return Err("Cannot convert string to BigInt")
+    }
+    j = j + 1
+  }
+  let mut k = i
+  while k < n - 1 && t[k].to_int() == 48 {
+    k = k + 1
+  }
+  let digits = slice_str(t, k, n)
+  if digits == "0" {
+    return Ok("0")
+  }
+  if neg {
+    Ok("-" + digits)
+  } else {
+    Ok(digits)
+  }
+}
+
+///|
+fn ch21_int64_of_str(s : String) -> Int64 {
+  let mut i = 0
+  let mut neg = false
+  if s.length() > 0 && s[0].to_int() == 45 {
+    neg = true
+    i = 1
+  }
+  let mut acc : Int64 = 0L
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10L + (c - 48).to_int64()
+    }
+    i = i + 1
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn ch21_int64_to_radix(n : Int64, radix : Int32) -> String {
+  if n == 0L {
+    return "0"
+  }
+  let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  let neg = n < 0L
+  let a = if neg { -n } else { n }
+  let r : Int64 = radix.to_int64()
+  let mut buf = ""
+  let mut x = a
+  while x > 0L {
+    let rem = (x % r).to_int()
+    buf = slice_str(digits, rem, rem + 1) + buf
+    x = x / r
+  }
+  if neg {
+    "-" + buf
+  } else {
+    buf
+  }
+}
+
+///|
+fn ch21_bigint_this(rt : RT, this_v : Value) -> Result[String, Flow] {
+  let bad = FThrow(
+    error_obj(
+      rt, "TypeError", "BigInt.prototype method requires a BigInt receiver",
+    ),
+  )
+  match this_v {
+    VBigInt(s) => Ok(s)
+    _ => Err(bad)
+  }
+}
+
+///|
+fn ch21_bigint_value(rt : RT, v : Value) -> Result[Value, Flow] {
+  match v {
+    VBigInt(s) => Ok(VBigInt(s))
+    VNum(d) => {
+      if is_nan(d) || d == inf() || d == 0.0 - inf() || d != floor_d(d) {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "RangeError", "The number cannot be converted to a BigInt",
+            ),
+          ),
+        )
+      }
+      if abs_d(d) > 9.2e18 {
+        return Err(
+          FThrow(
+            error_obj(rt, "RangeError", "BigInt number out of 64-bit range"),
+          ),
+        )
+      }
+      Ok(VBigInt(d.to_int64().to_string()))
+    }
+    VStr(s) =>
+      match ch21_parse_bigint(s) {
+        Ok(b) => Ok(VBigInt(b))
+        Err(msg) => Err(FThrow(error_obj(rt, "SyntaxError", msg)))
+      }
+    VBool(b) => Ok(VBigInt(if b { "1" } else { "0" }))
+    VUndefined =>
+      Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot convert undefined to a BigInt"),
+        ),
+      )
+    VNull =>
+      Err(FThrow(error_obj(rt, "TypeError", "Cannot convert null to a BigInt")))
+    _ =>
+      Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot convert value to a BigInt")),
+      )
+  }
+}
+
+///|
+fn ch21_bigint_method(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "toString" {
+    let s = match ch21_bigint_this(rt, this_v) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let mut radix = 10
+    if args.length() > 0 && is_nullish(args[0]) == false {
+      radix = to_integer(args[0], rt)
+    }
+    if radix < 2 || radix > 36 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toString() radix must be between 2 and 36",
+          ),
+        ),
+      )
+    }
+    return Ok(VStr(ch21_int64_to_radix(ch21_int64_of_str(s), radix)))
+  }
+  if m == "valueOf" {
+    let s = match ch21_bigint_this(rt, this_v) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    return Ok(VBigInt(s))
+  }
+  not_impl(rt, "BigInt.prototype." + m)
+}
+
+///|
+fn ch21_bigint_static(
+  rt : RT,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "asIntN" || m == "asUintN" {
+    let bits = to_integer(arg(args, 0), rt)
+    let xv = arg(args, 1)
+    let s = to_string(xv, rt)
+    let v = ch21_int64_of_str(s)
+    if m == "asIntN" {
+      if bits <= 0 {
+        return Ok(VBigInt("0"))
+      }
+      if bits >= 64 {
+        return Ok(VBigInt(v.to_string()))
+      }
+      let mask : Int64 = (1L << bits) - 1L
+      let low = v & mask
+      let signbit : Int64 = 1L << (bits - 1)
+      let res = if (low & signbit) != 0L { low - (1L << bits) } else { low }
+      return Ok(VBigInt(res.to_string()))
+    } else {
+      if bits <= 0 {
+        return Ok(VBigInt("0"))
+      }
+      if bits >= 64 {
+        return Ok(VBigInt(v.to_string()))
+      }
+      let mask : Int64 = (1L << bits) - 1L
+      let low = v & mask
+      return Ok(VBigInt(low.to_string()))
+    }
+  }
+  not_impl(rt, "BigInt." + m)
+}
+
+// ===========================================================================
+// Date (21.4). Deterministic: local time == UTC, fixed clock.
+
+///|
+fn ch21_date_now_ms() -> Double {
+  1700000000000.0
+}
+
+///|
+fn ch21_days_from_civil(y : Int32, m : Int32, d : Int32) -> Int32 {
+  let yy = if m <= 2 { y - 1 } else { y }
+  let era = if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
+  let yoe = yy - era * 400
+  let mp = if m > 2 { m - 3 } else { m + 9 }
+  let doy = (153 * mp + 2) / 5 + d - 1
+  let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+  era * 146097 + doe - 719468
+}
+
+///|
+fn ch21_civil_from_days(z : Int32) -> Array[Int32] {
+  let zz = z + 719468
+  let era = if zz >= 0 { zz / 146097 } else { (zz - 146096) / 146097 }
+  let doe = zz - era * 146097
+  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let y = yoe + era * 400
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp = (5 * doy + 2) / 153
+  let d = doy - (153 * mp + 2) / 5 + 1
+  let m = if mp < 10 { mp + 3 } else { mp - 9 }
+  let yy = if m <= 2 { y + 1 } else { y }
+  [yy, m, d]
+}
+
+///|
+fn ch21_mod7(x : Int32) -> Int32 {
+  let mut r = x % 7
+  if r < 0 {
+    r = r + 7
+  }
+  r
+}
+
+///|
+/// Returns [year, month0, day, weekday, hour, minute, second, milli].
+fn ch21_date_fields(ms : Double) -> Array[Int32] {
+  let daynum = floor_d(ms / 86400000.0).to_int()
+  let mut within = ms - daynum.to_double() * 86400000.0
+  let hour = floor_d(within / 3600000.0).to_int()
+  within = within - hour.to_double() * 3600000.0
+  let minute = floor_d(within / 60000.0).to_int()
+  within = within - minute.to_double() * 60000.0
+  let second = floor_d(within / 1000.0).to_int()
+  within = within - second.to_double() * 1000.0
+  let milli = floor_d(within).to_int()
+  let civ = ch21_civil_from_days(daynum)
+  [
+    civ[0],
+    civ[1] - 1,
+    civ[2],
+    ch21_mod7(daynum + 4),
+    hour,
+    minute,
+    second,
+    milli,
+  ]
+}
+
+///|
+fn ch21_make_ms(
+  y : Int32,
+  month0 : Int32,
+  day : Int32,
+  h : Int32,
+  mi : Int32,
+  s : Int32,
+  ms : Int32,
+) -> Double {
+  let mut yy = y
+  let mut mo = month0
+  while mo < 0 {
+    mo = mo + 12
+    yy = yy - 1
+  }
+  while mo > 11 {
+    mo = mo - 12
+    yy = yy + 1
+  }
+  let days = ch21_days_from_civil(yy, mo + 1, 1) + (day - 1)
+  days.to_double() * 86400000.0 +
+  h.to_double() * 3600000.0 +
+  mi.to_double() * 60000.0 +
+  s.to_double() * 1000.0 +
+  ms.to_double()
+}
+
+///|
+fn ch21_read_uint(s : String, start : Int32, len : Int32) -> Int32 {
+  if start < 0 || start + len > s.length() {
+    return -1
+  }
+  let mut v = 0
+  let mut i = start
+  while i < start + len {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return -1
+    }
+    v = v * 10 + (c - 48)
+    i = i + 1
+  }
+  v
+}
+
+///|
+fn ch21_date_parse(s : String) -> Double {
+  if is_nan(0.0) {
+    return nan()
+  }
+  let t = trim_str(s)
+  let n = t.length()
+  if n < 10 {
+    return nan()
+  }
+  let y = ch21_read_uint(t, 0, 4)
+  if y < 0 || t[4].to_int() != 45 {
+    return nan()
+  }
+  let mo = ch21_read_uint(t, 5, 2)
+  if mo < 0 || t[7].to_int() != 45 {
+    return nan()
+  }
+  let d = ch21_read_uint(t, 8, 2)
+  if d < 0 {
+    return nan()
+  }
+  let mut h = 0
+  let mut mi = 0
+  let mut se = 0
+  let mut milli = 0
+  if n >= 16 && (t[10].to_int() == 84 || t[10].to_int() == 116) {
+    h = ch21_read_uint(t, 11, 2)
+    if h < 0 || t[13].to_int() != 58 {
+      return nan()
+    }
+    mi = ch21_read_uint(t, 14, 2)
+    if mi < 0 || t[16].to_int() != 58 {
+      return nan()
+    }
+    se = ch21_read_uint(t, 17, 2)
+    if se < 0 {
+      return nan()
+    }
+    if n >= 21 && t[19].to_int() == 46 {
+      milli = ch21_read_uint(t, 20, 3)
+    }
+    if milli < 0 {
+      milli = 0
+    }
+  }
+  let days = ch21_days_from_civil(y, mo, d)
+  days.to_double() * 86400000.0 +
+  h.to_double() * 3600000.0 +
+  mi.to_double() * 60000.0 +
+  se.to_double() * 1000.0 +
+  milli.to_double()
+}
+
+///|
+fn ch21_date_this(rt : RT, this_v : Value) -> Result[Double, Flow] {
+  let bad = FThrow(
+    error_obj(
+      rt, "TypeError", "Date.prototype method called on an incompatible receiver",
+    ),
+  )
+  match this_v {
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Date" &&
+        rt.objs[id].elems.length() > 0 {
+        match rt.objs[id].elems[0] {
+          VNum(d) => Ok(d)
+          _ => Ok(nan())
+        }
+      } else {
+        Err(bad)
+      }
+    _ => Err(bad)
+  }
+}
+
+///|
+fn ch21_pad(v : Int32, width : Int32) -> String {
+  let mut s = v.to_string()
+  while s.length() < width {
+    s = "0" + s
+  }
+  s
+}
+
+///|
+fn ch21_date_iso(ms : Double) -> String {
+  let f = ch21_date_fields(ms)
+  let y = f[0]
+  let ys = if y >= 10000 { y.to_string() } else { ch21_pad(y, 4) }
+  ys +
+  "-" +
+  ch21_pad(f[1] + 1, 2) +
+  "-" +
+  ch21_pad(f[2], 2) +
+  "T" +
+  ch21_pad(f[4], 2) +
+  ":" +
+  ch21_pad(f[5], 2) +
+  ":" +
+  ch21_pad(f[6], 2) +
+  "." +
+  ch21_pad(f[7], 3) +
+  "Z"
+}
+
+///|
+fn ch21_weekday_name(i : Int32) -> String {
+  let names : Array[String] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  names[i]
+}
+
+///|
+fn ch21_month_name(i : Int32) -> String {
+  let names : Array[String] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+    "Dec",
+  ]
+  names[i]
+}
+
+///|
+fn ch21_time_string(ms : Double) -> String {
+  let f = ch21_date_fields(ms)
+  ch21_pad(f[4], 2) +
+  ":" +
+  ch21_pad(f[5], 2) +
+  ":" +
+  ch21_pad(f[6], 2) +
+  " GMT+0000 (Coordinated Universal Time)"
+}
+
+///|
+fn ch21_date_string(ms : Double) -> String {
+  let f = ch21_date_fields(ms)
+  ch21_weekday_name(f[3]) +
+  " " +
+  ch21_month_name(f[1]) +
+  " " +
+  ch21_pad(f[2], 2) +
+  " " +
+  f[0].to_string()
+}
+
+///|
+fn ch21_date_tostring(ms : Double) -> String {
+  let f = ch21_date_fields(ms)
+  ch21_weekday_name(f[3]) +
+  " " +
+  ch21_month_name(f[1]) +
+  " " +
+  ch21_pad(f[2], 2) +
+  " " +
+  f[0].to_string() +
+  " " +
+  ch21_time_string(ms)
+}
+
+///|
+fn ch21_date_getter(rt : RT, this_v : Value, m : String) -> Result[Value, Flow] {
+  let ms = match ch21_date_this(rt, this_v) {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
+  if m == "getTime" || m == "valueOf" {
+    return Ok(VNum(ms))
+  }
+  if m == "getTimezoneOffset" {
+    return Ok(VNum(0.0))
+  }
+  if is_nan(ms) {
+    return Ok(VNum(nan()))
+  }
+  let f = ch21_date_fields(ms)
+  if m == "getFullYear" || m == "getUTCFullYear" {
+    return Ok(VNum(f[0].to_double()))
+  }
+  if m == "getMonth" || m == "getUTCMonth" {
+    return Ok(VNum(f[1].to_double()))
+  }
+  if m == "getDate" || m == "getUTCDate" {
+    return Ok(VNum(f[2].to_double()))
+  }
+  if m == "getDay" || m == "getUTCDay" {
+    return Ok(VNum(f[3].to_double()))
+  }
+  if m == "getHours" || m == "getUTCHours" {
+    return Ok(VNum(f[4].to_double()))
+  }
+  if m == "getMinutes" || m == "getUTCMinutes" {
+    return Ok(VNum(f[5].to_double()))
+  }
+  if m == "getSeconds" || m == "getUTCSeconds" {
+    return Ok(VNum(f[6].to_double()))
+  }
+  if m == "getMilliseconds" || m == "getUTCMilliseconds" {
+    return Ok(VNum(f[7].to_double()))
+  }
+  not_impl(rt, "Date.prototype." + m)
+}
+
+///|
+fn ch21_store_date(rt : RT, this_v : Value, ms : Double) -> Unit {
+  match this_v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Date" {
+        if rt.objs[id].elems.length() > 0 {
+          rt.objs[id].elems[0] = VNum(ms)
+        } else {
+          rt.objs[id].elems.push(VNum(ms))
+        }
+      }
+    _ => ()
+  }
+}
+
+///|
+fn ch21_date_setter(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let cur = match ch21_date_this(rt, this_v) {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
+  if m == "setTime" {
+    let ms = to_number(arg(args, 0), rt)
+    ch21_store_date(rt, this_v, ms)
+    return Ok(VNum(ms))
+  }
+  let base = if is_nan(cur) {
+    [1970, 0, 1, 4, 0, 0, 0, 0]
+  } else {
+    ch21_date_fields(cur)
+  }
+  let mut y = base[0]
+  let mut mo = base[1]
+  let mut d = base[2]
+  let mut h = base[4]
+  let mut mi = base[5]
+  let mut se = base[6]
+  let mut milli = base[7]
+  let value = to_number(arg(args, 0), rt)
+  if m == "setFullYear" || m == "setUTCFullYear" {
+    y = value.to_int()
+    if args.length() > 1 {
+      mo = to_number(args[1], rt).to_int()
+    }
+    if args.length() > 2 {
+      d = to_number(args[2], rt).to_int()
+    }
+  } else if m == "setMonth" || m == "setUTCMonth" {
+    mo = value.to_int()
+    if args.length() > 1 {
+      d = to_number(args[1], rt).to_int()
+    }
+  } else if m == "setDate" || m == "setUTCDate" {
+    d = value.to_int()
+  } else if m == "setHours" || m == "setUTCHours" {
+    h = value.to_int()
+    if args.length() > 1 {
+      mi = to_number(args[1], rt).to_int()
+    }
+    if args.length() > 2 {
+      se = to_number(args[2], rt).to_int()
+    }
+    if args.length() > 3 {
+      milli = to_number(args[3], rt).to_int()
+    }
+  } else if m == "setMinutes" || m == "setUTCMinutes" {
+    mi = value.to_int()
+    if args.length() > 1 {
+      se = to_number(args[1], rt).to_int()
+    }
+    if args.length() > 2 {
+      milli = to_number(args[2], rt).to_int()
+    }
+  } else if m == "setSeconds" || m == "setUTCSeconds" {
+    se = value.to_int()
+    if args.length() > 1 {
+      milli = to_number(args[1], rt).to_int()
+    }
+  } else if m == "setMilliseconds" || m == "setUTCMilliseconds" {
+    milli = value.to_int()
+  } else {
+    return not_impl(rt, "Date.prototype." + m)
+  }
+  let ms = ch21_make_ms(y, mo, d, h, mi, se, milli)
+  ch21_store_date(rt, this_v, ms)
+  Ok(VNum(ms))
+}
+
+///|
+fn ch21_date_method(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "toString" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Ok(VStr("Invalid Date"))
+    }
+    return Ok(VStr(ch21_date_tostring(ms)))
+  }
+  if m == "toDateString" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Ok(VStr("Invalid Date"))
+    }
+    return Ok(VStr(ch21_date_string(ms)))
+  }
+  if m == "toTimeString" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Ok(VStr("Invalid Date"))
+    }
+    return Ok(VStr(ch21_time_string(ms)))
+  }
+  if m == "toISOString" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid time value")))
+    }
+    return Ok(VStr(ch21_date_iso(ms)))
+  }
+  if m == "toJSON" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Ok(VNull)
+    }
+    return Ok(VStr(ch21_date_iso(ms)))
+  }
+  if m == "toLocaleString" ||
+    m == "toLocaleDateString" ||
+    m == "toLocaleTimeString" {
+    let ms = match ch21_date_this(rt, this_v) {
+      Ok(d) => d
+      Err(e) => return Err(e)
+    }
+    if is_nan(ms) {
+      return Ok(VStr("Invalid Date"))
+    }
+    return Ok(VStr(ch21_date_tostring(ms)))
+  }
+  let is_setter = m == "setTime" ||
+    m == "setFullYear" ||
+    m == "setUTCFullYear" ||
+    m == "setMonth" ||
+    m == "setUTCMonth" ||
+    m == "setDate" ||
+    m == "setUTCDate" ||
+    m == "setHours" ||
+    m == "setUTCHours" ||
+    m == "setMinutes" ||
+    m == "setUTCMinutes" ||
+    m == "setSeconds" ||
+    m == "setUTCSeconds" ||
+    m == "setMilliseconds" ||
+    m == "setUTCMilliseconds"
+  if is_setter {
+    return ch21_date_setter(rt, this_v, m, args)
+  }
+  return ch21_date_getter(rt, this_v, m)
+}
+
+///|
+fn ch21_new_date(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let id = new_obj(rt, "Date", proto_of(rt, "Date"))
+  let ms : Double = if args.length() == 0 {
+    ch21_date_now_ms()
+  } else if args.length() == 1 {
+    match args[0] {
+      VNum(d) => d
+      VStr(s) => ch21_date_parse(s)
+      VUndefined => ch21_date_now_ms()
+      _ => nan()
+    }
+  } else {
+    let y = to_number(arg(args, 0), rt).to_int()
+    let mo = to_number(arg(args, 1), rt).to_int()
+    let d = if args.length() > 2 { to_number(args[2], rt).to_int() } else { 1 }
+    let h = if args.length() > 3 { to_number(args[3], rt).to_int() } else { 0 }
+    let mi = if args.length() > 4 { to_number(args[4], rt).to_int() } else { 0 }
+    let s = if args.length() > 5 { to_number(args[5], rt).to_int() } else { 0 }
+    let milli = if args.length() > 6 {
+      to_number(args[6], rt).to_int()
+    } else {
+      0
+    }
+    ch21_make_ms(y, mo, d, h, mi, s, milli)
+  }
+  rt.objs[id].elems.push(VNum(ms))
+  Ok(VObj(id))
+}
+
+///|
+fn ch21_date_static(
+  rt : RT,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if m == "now" {
+    return Ok(VNum(ch21_date_now_ms()))
+  }
+  if m == "parse" {
+    let s = to_string(arg(args, 0), rt)
+    return Ok(VNum(ch21_date_parse(s)))
+  }
+  if m == "UTC" {
+    let y = to_number(arg(args, 0), rt).to_int()
+    let mo = if args.length() > 1 { to_number(args[1], rt).to_int() } else { 0 }
+    let d = if args.length() > 2 { to_number(args[2], rt).to_int() } else { 1 }
+    let h = if args.length() > 3 { to_number(args[3], rt).to_int() } else { 0 }
+    let mi = if args.length() > 4 { to_number(args[4], rt).to_int() } else { 0 }
+    let s = if args.length() > 5 { to_number(args[5], rt).to_int() } else { 0 }
+    let milli = if args.length() > 6 {
+      to_number(args[6], rt).to_int()
+    } else {
+      0
+    }
+    return Ok(VNum(ch21_make_ms(y, mo, d, h, mi, s, milli)))
+  }
+  not_impl(rt, "Date." + m)
+}
+
+// ===========================================================================
 // Clause 21 entry points (Number / Math / BigInt / Date).
 
-fn call_ch21(rt : RT, this_v : Value, name : String, args : Array[Value]) -> Result[Value, Flow] {
-  if name == "Number" { return Ok(VNum(to_number(arg(args, 0), rt))) }
-  if name == "BigInt" { return Ok(VBigInt(trim_str(to_string(arg(args, 0), rt)))) }
-  if name == "Date" { return Ok(VStr(to_string(this_v, rt))) }
+///|
+fn call_ch21(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if name == "Number" {
+    return Ok(VNum(to_number(arg(args, 0), rt)))
+  }
+  if name == "BigInt" {
+    return ch21_bigint_value(rt, arg(args, 0))
+  }
+  if name == "Date" {
+    return Ok(VStr(ch21_date_tostring(ch21_date_now_ms())))
+  }
   if slice_str(name, 0, 5) == "Math." {
-    return call_math(rt, slice_str(name, 5, name.length()), args)
+    return ch21_math(rt, slice_str(name, 5, name.length()), args)
+  }
+  if slice_str(name, 0, 15) == "Date.prototype." {
+    return ch21_date_method(
+      rt,
+      this_v,
+      slice_str(name, 15, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 5) == "Date." {
+    return ch21_date_static(rt, slice_str(name, 5, name.length()), args)
   }
   if slice_str(name, 0, 17) == "Number.prototype." {
-    return call_number_method(rt, this_v, slice_str(name, 17, name.length()), args)
+    return ch21_number_method(
+      rt,
+      this_v,
+      slice_str(name, 17, name.length()),
+      args,
+    )
   }
   if slice_str(name, 0, 7) == "Number." {
-    return call_number_method(rt, this_v, slice_str(name, 7, name.length()), args)
+    return ch21_number_method(
+      rt,
+      this_v,
+      slice_str(name, 7, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 17) == "BigInt.prototype." {
+    return ch21_bigint_method(
+      rt,
+      this_v,
+      slice_str(name, 17, name.length()),
+      args,
+    )
+  }
+  if slice_str(name, 0, 7) == "BigInt." {
+    return ch21_bigint_static(rt, slice_str(name, 7, name.length()), args)
   }
   not_impl(rt, name)
 }
 
+///|
 fn new_ch21(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
-  if name == "Number" { return Ok(VObj(new_obj(rt, "Number", proto_of(rt, "Number")))) }
-  if name == "BigInt" { return Ok(VBigInt(trim_str(to_string(arg(args, 0), rt)))) }
-  if name == "Date" {
-    let id = new_obj(rt, "Date", proto_of(rt, "Date"))
+  if name == "Number" {
+    let d = to_number(arg(args, 0), rt)
+    let id = new_obj(rt, "Number", proto_of(rt, "Number"))
+    rt.objs[id].elems.push(VNum(d))
     return Ok(VObj(id))
   }
+  if name == "BigInt" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "BigInt is not a constructor")),
+    )
+  }
+  if name == "Date" {
+    return ch21_new_date(rt, args)
+  }
   not_impl(rt, name)
 }
 
+///|
 /// 21.1 Number / 21.2 Math / 21.3 BigInt / 21.4 Date.
 fn init_ch21(rt : RT) -> Unit {
+  // ---- 21.1.3 Number.prototype ----
   let np = proto_of(rt, "Number")
-  def(rt, np, "toFixed", "Number.prototype.toFixed")
-  def(rt, np, "toString", "Number.prototype.toString")
-  def(rt, np, "valueOf", "Number.prototype.valueOf")
+  let npm : Array[String] = [
+    "toString", "valueOf", "toFixed", "toExponential", "toPrecision", "toLocaleString",
+  ]
+  let mut ni = 0
+  while ni < npm.length() {
+    def(rt, np, npm[ni], "Number.prototype." + npm[ni])
+    ni = ni + 1
+  }
   let number_ctor = make_native_func(rt, "Number", "Number", "Number")
   let nid = func_id_of(number_ctor)
-  // 21.1.2: Number.parseInt / Number.parseFloat are the clause-19 functions.
+  // 21.1.2 statics
   set_func_prop(rt, nid, "parseInt", VNative("parseInt"))
   set_func_prop(rt, nid, "parseFloat", VNative("parseFloat"))
   set_func_prop(rt, nid, "isNaN", VNative("Number.isNaN"))
   set_func_prop(rt, nid, "isFinite", VNative("Number.isFinite"))
   set_func_prop(rt, nid, "isInteger", VNative("Number.isInteger"))
+  set_func_prop(rt, nid, "isSafeInteger", VNative("Number.isSafeInteger"))
   set_func_prop(rt, nid, "MAX_VALUE", VNum(1.7976931348623157e308))
   set_func_prop(rt, nid, "MIN_VALUE", VNum(5.0e-324))
   set_func_prop(rt, nid, "NaN", VNum(nan()))
   set_func_prop(rt, nid, "POSITIVE_INFINITY", VNum(inf()))
-  set_func_prop(rt, nid, "NEGATIVE_INFINITY", VNum(-inf()))
+  set_func_prop(rt, nid, "NEGATIVE_INFINITY", VNum(0.0 - inf()))
   set_func_prop(rt, nid, "EPSILON", VNum(2.220446049250313e-16))
+  set_func_prop(rt, nid, "MAX_SAFE_INTEGER", VNum(9007199254740991.0))
+  set_func_prop(rt, nid, "MIN_SAFE_INTEGER", VNum(-9007199254740991.0))
   set_global(rt, "Number", number_ctor)
 
-  set_global(rt, "BigInt", make_native_func(rt, "BigInt", "BigInt", "BigInt"))
+  // ---- 21.3 BigInt ----
+  let bigint_ctor = make_native_func(rt, "BigInt", "BigInt", "BigInt")
+  let bid = func_id_of(bigint_ctor)
+  set_func_prop(rt, bid, "asIntN", VNative("BigInt.asIntN"))
+  set_func_prop(rt, bid, "asUintN", VNative("BigInt.asUintN"))
+  let bp = proto_of(rt, "BigInt")
+  def(rt, bp, "toString", "BigInt.prototype.toString")
+  def(rt, bp, "valueOf", "BigInt.prototype.valueOf")
+  set_global(rt, "BigInt", bigint_ctor)
 
+  // ---- 21.2 Math ----
   let math = new_obj(rt, "Math", proto_of(rt, "Object"))
   let mf : Array[String] = [
-    "abs", "floor", "ceil", "round", "trunc", "sign", "max", "min", "pow",
-    "sqrt", "hypot", "random",
+    "abs", "floor", "ceil", "round", "trunc", "sign", "max", "min", "pow", "sqrt",
+    "cbrt", "hypot", "exp", "log", "log2", "log10", "log1p", "expm1", "sin", "cos",
+    "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "asinh", "acosh",
+    "atanh", "clz32", "imul", "fround", "random",
   ]
   let mut fi = 0
   while fi < mf.length() {
@@ -166,8 +1931,33 @@ fn init_ch21(rt : RT) -> Unit {
   set_prop(rt, math, "E", VNum(2.718281828459045))
   set_prop(rt, math, "LN2", VNum(0.6931471805599453))
   set_prop(rt, math, "LN10", VNum(2.302585092994046))
+  set_prop(rt, math, "LOG2E", VNum(1.4426950408889634))
+  set_prop(rt, math, "LOG10E", VNum(0.4342944819032518))
   set_prop(rt, math, "SQRT2", VNum(1.4142135623730951))
+  set_prop(rt, math, "SQRT1_2", VNum(0.7071067811865476))
   set_global(rt, "Math", VObj(math))
 
-  set_global(rt, "Date", make_native_func(rt, "Date", "Date", "Date"))
+  // ---- 21.4 Date ----
+  let date_ctor = make_native_func(rt, "Date", "Date", "Date")
+  let did = func_id_of(date_ctor)
+  set_func_prop(rt, did, "now", VNative("Date.now"))
+  set_func_prop(rt, did, "parse", VNative("Date.parse"))
+  set_func_prop(rt, did, "UTC", VNative("Date.UTC"))
+  let dp = proto_of(rt, "Date")
+  let dm : Array[String] = [
+    "getTime", "valueOf", "getTimezoneOffset", "getFullYear", "getUTCFullYear", "getMonth",
+    "getUTCMonth", "getDate", "getUTCDate", "getDay", "getUTCDay", "getHours", "getUTCHours",
+    "getMinutes", "getUTCMinutes", "getSeconds", "getUTCSeconds", "getMilliseconds",
+    "getUTCMilliseconds", "setTime", "setFullYear", "setUTCFullYear", "setMonth",
+    "setUTCMonth", "setDate", "setUTCDate", "setHours", "setUTCHours", "setMinutes",
+    "setUTCMinutes", "setSeconds", "setUTCSeconds", "setMilliseconds", "setUTCMilliseconds",
+    "toString", "toDateString", "toTimeString", "toISOString", "toJSON", "toLocaleString",
+    "toLocaleDateString", "toLocaleTimeString",
+  ]
+  let mut di = 0
+  while di < dm.length() {
+    def(rt, dp, dm[di], "Date.prototype." + dm[di])
+    di = di + 1
+  }
+  set_global(rt, "Date", date_ctor)
 }
