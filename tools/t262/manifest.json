@@ -3,15 +3,16 @@
  "source": "https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd",
  "suite_digest": "85727b4fbd970879",
  "total_expanded": 1526,
- "runnable": 1518,
- "skipped": 8,
+ "runnable": 1436,
+ "skipped": 90,
  "skip_reasons": {
   "declared includes file is not part of this snapshot": 2,
   "raw flag: test controls its own strict mode": 5,
+  "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)": 82,
   "module goal (16.2) not implemented": 1
  },
  "limit": 0,
- "emitted": 1518,
+ "emitted": 1436,
  "cases": [
   {
    "id": "t262: test/language/asi/S7.9.2_A1_T1.js [default]",
@@ -4522,7 +4523,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4533,7 +4534,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4544,7 +4545,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4555,7 +4556,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4566,7 +4567,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4574,7 +4575,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4582,7 +4583,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4590,7 +4591,7 @@
    "path": "test/language/identifiers/start-unicode-10.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4750,7 +4751,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4761,7 +4762,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4772,7 +4773,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4783,7 +4784,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4794,7 +4795,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4802,7 +4803,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4810,7 +4811,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4818,7 +4819,7 @@
    "path": "test/language/identifiers/start-unicode-13.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4870,7 +4871,7 @@
    "path": "test/language/identifiers/start-unicode-14.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4878,7 +4879,7 @@
    "path": "test/language/identifiers/start-unicode-14.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4902,7 +4903,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4913,7 +4914,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4924,7 +4925,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4935,7 +4936,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4946,7 +4947,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4954,7 +4955,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4962,7 +4963,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4970,7 +4971,7 @@
    "path": "test/language/identifiers/start-unicode-15.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -4978,7 +4979,7 @@
    "path": "test/language/identifiers/start-unicode-15.1.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -4989,7 +4990,7 @@
    "path": "test/language/identifiers/start-unicode-15.1.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5022,7 +5023,7 @@
    "path": "test/language/identifiers/start-unicode-15.1.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5030,7 +5031,7 @@
    "path": "test/language/identifiers/start-unicode-15.1.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5054,7 +5055,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5065,7 +5066,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5076,7 +5077,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5087,7 +5088,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5098,7 +5099,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5106,7 +5107,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5114,7 +5115,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5122,7 +5123,7 @@
    "path": "test/language/identifiers/start-unicode-16.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5130,7 +5131,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5141,7 +5142,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5152,7 +5153,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5163,7 +5164,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5174,7 +5175,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5182,7 +5183,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5190,7 +5191,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5198,7 +5199,7 @@
    "path": "test/language/identifiers/start-unicode-17.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5206,7 +5207,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5217,7 +5218,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5228,7 +5229,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5239,7 +5240,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5250,7 +5251,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5258,7 +5259,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5266,7 +5267,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5274,7 +5275,7 @@
    "path": "test/language/identifiers/start-unicode-5.2.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5282,7 +5283,7 @@
    "path": "test/language/identifiers/start-unicode-6.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5293,7 +5294,7 @@
    "path": "test/language/identifiers/start-unicode-6.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5326,7 +5327,7 @@
    "path": "test/language/identifiers/start-unicode-6.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5334,7 +5335,7 @@
    "path": "test/language/identifiers/start-unicode-6.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5434,7 +5435,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5445,7 +5446,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5456,7 +5457,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5467,7 +5468,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5478,7 +5479,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5486,7 +5487,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5494,7 +5495,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5502,7 +5503,7 @@
    "path": "test/language/identifiers/start-unicode-7.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5510,7 +5511,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5521,7 +5522,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5532,7 +5533,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5543,7 +5544,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5554,7 +5555,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5562,7 +5563,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5570,7 +5571,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5578,7 +5579,7 @@
    "path": "test/language/identifiers/start-unicode-8.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5586,7 +5587,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-class-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5597,7 +5598,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-class-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5608,7 +5609,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-class.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5619,7 +5620,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-class.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": [
     "class",
     "class-fields-private"
@@ -5630,7 +5631,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-escaped.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5638,7 +5639,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0-escaped.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5646,7 +5647,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0.js",
    "mode": "default",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {
@@ -5654,7 +5655,7 @@
    "path": "test/language/identifiers/start-unicode-9.0.0.js",
    "mode": "strict",
    "expected": "OK",
-   "skip": "",
+   "skip": "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)",
    "features": []
   },
   {

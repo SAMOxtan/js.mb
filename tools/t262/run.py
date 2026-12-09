@@ -47,6 +47,13 @@ SKIP_RESOLUTION = "resolution phase: module linking (16.2.1.6) not implemented"
 SKIP_MISSING_INCLUDE = "declared includes file is not part of this snapshot"
 SKIP_CONTROL_CHARS = "source contains control characters not representable in a MoonBit string literal"
 SKIP_HOST_API = "source references $262 host API"
+SKIP_TOO_LARGE = "official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)"
+
+# The identifiers/start-unicode-*.js tables are 16k–125k chars each. A single
+# MoonBit string literal of that size makes `moon check` fail on moonc
+# v1.0.0-rc2, so they are reported as an explicit skip rather than silently
+# dropped. Re-enable them once the engine has a file-based CLI protocol.
+MAX_SOURCE_CHARS = 8000
 
 
 def load_suite(path):
@@ -121,6 +128,8 @@ def skip_reason(path, src, fm, mode, expected, harness_files):
         return SKIP_RESOLUTION
     if "$262" in src or "$DONE" in src:
         return SKIP_HOST_API
+    if len(src) > MAX_SOURCE_CHARS:
+        return SKIP_TOO_LARGE
     for inc in fm.get("includes", []):
         if "harness/" + inc not in harness_files:
             return SKIP_MISSING_INCLUDE
