@@ -1,0 +1,8 @@
+_build/
+target/
+*.mi
+*.core
+*.mbti
+*.bak
+*.log
+.DS_Store

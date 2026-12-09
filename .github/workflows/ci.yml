@@ -1,0 +1,39 @@
+name: MoonBit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain (official installer)
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Toolchain version
+        run: |
+          moon version --all
+          moonc -v
+
+      - name: Type check
+        run: moon check
+
+      - name: Build
+        run: moon build
+
+      - name: Unit tests
+        run: moon test
+
+      - name: Run CLI smoke test
+        run: moon run src/cli

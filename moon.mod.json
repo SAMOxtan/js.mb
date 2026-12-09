@@ -1,0 +1,9 @@
+{
+  "name": "SAMOxtan/jsmb",
+  "version": "0.1.0",
+  "source": "src",
+  "license": "AGPL-3.0-only",
+  "readme": "README.md",
+  "preferred-target": "wasm-gc",
+  "supported-targets": "all"
+}
