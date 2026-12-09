@@ -14,7 +14,7 @@ priv struct Lexer {
 /// need the raw spelling (escape sequences, LegacyOctal prefixes), which the
 /// decoded String/Double payloads no longer carry.
 fn push_tok(l : Lexer, start : Int, t : Token) -> Unit {
-  push_tok(l, tok_start,t)
+  l.out.push(t)
   l.raws.push(slice(l.src, start, l.pos))
 }
 
