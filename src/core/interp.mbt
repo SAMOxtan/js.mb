@@ -1175,16 +1175,22 @@ fn exec_program_in(rt : RT, src : String, env : Int) -> Result[Value, Flow] {
   }
 }
 
-fn exec_program(rt : RT, src : String) -> Result[Value, Flow] {
+/// 16.1 Script evaluation returns a Completion Record (6.2.4). The
+/// statement layer still returns `Result[Value, Flow]`; the conversion is
+/// deliberately concentrated at this program boundary so each subsequent
+/// P2 step can migrate one function at a time without touching the facade.
+fn exec_program(rt : RT, src : String) -> Comp {
   match parse_program(src) {
     Ok(stmts) => {
       let gv = VObj(rt.global[0])
       match exec_block_with_value(rt, 0, gv, stmts) {
-        Ok(v) => Ok(v)
-        Err(FReturn(v)) => Ok(v)
-        Err(e) => Err(e)
+        Ok(v) => normal_c(v)
+        // A top-level ReturnCompletion surfaces the Script's value through
+        // the embedding boundary (unchanged pre-P2 behaviour).
+        Err(FReturn(v)) => normal_c(v)
+        Err(e) => comp_of_result(Err(e))
       }
     }
-    Err(msg) => Err(FThrow(error_obj(rt, "SyntaxError", msg)))
+    Err(msg) => throw_c(error_obj(rt, "SyntaxError", msg))
   }
 }

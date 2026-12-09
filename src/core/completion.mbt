@@ -5,11 +5,12 @@
 /// UpdateEmpty fills it exactly once. This is the semantic carrier for all
 /// runtime semantics in clauses 13-17 and, later, module evaluation (16.2).
 ///
-/// P2-S1 migration note: the evaluator still returns `Result[Value, Flow]`.
-/// `comp_of_result` / `result_of_comp` are the two-way bridge that lets the
-/// embedding boundary consume a Completion Record today, without a single
-/// behavioural change. They are removed once `eval_expr` / `eval_stmt` /
-/// `exec_program` return `Comp` directly.
+/// P2-S1 migration note: `exec_program` already returns `Comp`. The two
+/// bridge helpers are now one-directional boundaries -- `comp_of_result`
+/// upgrades a statement-level Result at the program boundary, and
+/// `result_of_comp` projects down to the legacy Result for the facade's
+/// existing match arms. Both disappear once `eval_expr` / `eval_stmt`
+/// return `Comp` directly.
 
 pub(all) enum CompKind {
   CNormal

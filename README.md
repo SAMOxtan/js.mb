@@ -346,7 +346,7 @@ deterministic; none of them are silently wrong.
   microtask queue; the full `[[DefineOwnProperty]]` invariants (10.1.6) and
   Annex B switches are not implemented.
 - **Completion values**: 6.2.4 Completion Records and `UpdateEmpty` are
-  modelled in `completion.mbt` and used at the embedding boundary, but
+  modelled in `completion.mbt`, and `exec_program` now returns `Comp`.
   `eval_expr` / `eval_stmt` still return `Result[Value, Flow]`, so nested
   blocks (e.g. the last expression of a `catch` block) do not propagate
   their completion value yet. This is the P2-S1 migration, not a fix.
