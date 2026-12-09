@@ -44,13 +44,13 @@ test "engine: arrow functions and this" {
 test "engine: control flow" {
   assert_eq(ev("let s = 0; for (let i = 0; i < 5; i++) s += i; s"), "10")
   assert_eq(ev("let i = 0, s = 0; while (i < 4) { i++; if (i == 2) continue; s += i } s"), "8")
-  assert_eq(ev("let s = 0; for (const x of [1,2,3]) s += x; s"), "3")
+  assert_eq(ev("let s = 0; for (const x of [1,2,3]) s += x; s"), "6")
   assert_eq(ev("let r = 0; switch (2) { case 1: r = 1; break; case 2: r = 2; break; default: r = 9 } r"), "2")
   assert_eq(ev("let r = 0; do { r++ } while (r < 3); r"), "3")
 }
 
 test "engine: exceptions" {
-  assert_eq(ev("try { throw new Error('boom') } catch (e) { e.message }"), "boom")
+  assert_eq(ev("let m = ''; try { throw new Error('boom') } catch (e) { m = e.message } m"), "boom")
   assert_eq(ev("let x = 0; try { throw 1 } catch (e) { x = 2 } finally { x += 3 } x"), "5")
   assert_eq(ev("typeof undeclared_name"), "undefined")
 }

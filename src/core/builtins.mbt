@@ -27,6 +27,13 @@ fn make_func(
     keys: [],
   }
   let id = new_func(rt, f)
+  // ECMAScript: every non-arrow user function gets a .prototype object whose
+  // objects created by `new` inherit from. Native constructors set their own.
+  if is_arrow == false && native.length() == 0 {
+    let pid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_func_prop(rt, id, "prototype", VObj(pid))
+    set_prop(rt, pid, "constructor", VFunc(id))
+  }
   VFunc(id)
 }
 

@@ -99,6 +99,9 @@ production engine. The following are parsed but simplified or not implemented:
 - **Standard library**: `Date`, `Intl`, typed arrays, `WeakMap`/`WeakSet`,
   full `Error` stacks, `globalThis` exhaustive bindings, and many prototype
   methods are absent. `BigInt` arithmetic is not arbitrary precision.
+- **Completion values**: `eval` returns the value of the last top-level expression
+  statement; completion values from nested blocks (e.g. the last expression of a
+  `catch` block) are not propagated. Use an explicit variable instead.
 - **Strict mode / edge semantics**: no strict mode, no `with`, no tail calls,
   no precise IEEE-754 corner cases, no labelled `continue`, `super`, or
   private-field access checks. `var` uses block-ish scoping rather than
