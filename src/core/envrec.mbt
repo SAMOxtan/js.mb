@@ -114,6 +114,13 @@ fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
     if rt.envs[0].vars.contains(n) == false {
       rt.envs[0].vars[n] = VUndefined
     }
+    // 9.1.1.4.16 CreateGlobalVarBinding: a top-level `var` also becomes an
+    // own property of the global object. Keeping both records in sync makes
+    // the final global state observable through `global_keys`, and matches
+    // `set_global`'s behaviour for built-in bindings.
+    if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
+      set_prop(rt, rt.global[0], n, VUndefined)
+    }
     i = i + 1
   }
 }

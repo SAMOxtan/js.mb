@@ -40,3 +40,48 @@ pub fn eval_t262(src : String) -> String {
 }
 
 pub fn version() -> String { @jsmb.version() }
+
+/// ---------------------------------------------------------------------------
+/// Four-tuple observation for the differential corpus.
+///
+/// One `evaluate` call yields every observable; no second evaluation means no
+/// non-determinism window between the completion read and the state read.
+/// The tuple is a stable, pipe-delimited String so generated tests can assert
+/// on it without introducing new types into the published facade:
+///
+///   completion | error | side-effect trace | final global keys
+///
+/// `completion` is "OK:<value>" or "ERR"; `error` is "<name>:<phase>" or "";
+/// the trace is the console output lines; global keys are sorted by the core.
+/// Error message *text* is deliberately excluded (two equally invalid
+/// programs may fail on different tokens); constructor name and phase are
+/// spec-observable and retained.
+fn join_lines(lines : Array[String]) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < lines.length() {
+    if i > 0 { out = out + "\n" }
+    out = out + lines[i]
+    i = i + 1
+  }
+  out
+}
+
+fn join_keys(keys : Array[String]) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < keys.length() {
+    if i > 0 { out = out + "," }
+    out = out + keys[i]
+    i = i + 1
+  }
+  out
+}
+
+pub fn observe(src : String) -> String {
+  let o = @jsmb.evaluate(src, true)
+  let completion = if o.kind == "normal" { "OK:" + o.value } else { "ERR" }
+  let error = if o.kind == "normal" { "" } else { o.error_name + ":" + o.phase }
+  completion + "|" + error + "|" + join_lines(o.output) + "|" +
+  join_keys(o.global_keys)
+}

@@ -1,5 +1,5 @@
 {
- "corpus_digest": "fdf89b422345b8dd",
+ "corpus_digest": "c7f701f810de84f6",
  "groups": [
   {
    "name": "arith/precedence",
@@ -740,6 +740,1464 @@
    ]
   },
   {
+   "name": "completion/seq",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a = 1; var b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a = 1; var b = 2; (a + b);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var a = 1; var b = 2; a\t+\tb;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a = 0x1; var b = 0b10; a + b;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a = 1; /* c */ var b = 2; /* c */ a + b;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a = 1; /*\n c */\nvar b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a = 1; var b = 2; a + b"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a = 1; var b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var a; a = 1; var b; b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a = 1; var b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a = 1; var b = 2; a + b;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x1; /* c */ var b; /* c */ b = 0b10; /* c */ (a\t+\tb)"
+    }
+   ]
+  },
+  {
+   "name": "completion/cond",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a = 3; a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a = 3; (a > 0 ? a : 0);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var a = 3; a\t>\t0\t?\ta\t:\t0;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a = 0b11; a > 0x0 ? a : 0x0;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a = 3; /* c */ a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a = 3; /*\n c */\na > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a = 3; a > 0 ? a : 0"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a = 3; a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var a; a = 3; a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a = 3; a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a = 3; a > 0 ? a : 0;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0b11; /* c */ (a\t>\t0x0\t?\ta\t:\t0x0)"
+    }
+   ]
+  },
+  {
+   "name": "completion/try-finally",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var t = 0; try { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var t = 0; try { t = 1; } finally { t = t + 2; } (t);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var t = 0x0; try { t = 0x1; } finally { t = t + 0b10; } t;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var t = 0; /* c */ try { t = 1; /* c */ } finally { t = t + 2; /* c */ } t;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var t = 0; /*\n c */\ntry { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var t = 0; try { t = 1; } finally { t = t + 2; } t"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar t = 0; try { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var t; t = 0; try { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var t = 0; try { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var t = 0; try { t = 1; } finally { t = t + 2; } t;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var t; /*\n c */\n/* c */ t = 0x0; /* c */ try { t = 0x1; /* c */ } finally { t = t + 0b10; /* c */ } (t)"
+    }
+   ]
+  },
+  {
+   "name": "completion/switch",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var r = 0; switch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var r = 0; switch (2) { case 2: r = 9; } (r);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var r = 0x0; switch (0b10) { case 0b10: r = 0x9; } r;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var r = 0; /* c */ switch (2) { case 2: r = 9; /* c */ } r;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var r = 0; /*\n c */\nswitch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var r = 0; switch (2) { case 2: r = 9; } r"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar r = 0; switch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var r; r = 0; switch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var r = 0; switch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var r = 0; switch (2) { case 2: r = 9; } r;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var r; /*\n c */\n/* c */ r = 0x0; /* c */ switch (0b10) { case 0b10: r = 0x9; /* c */ } (r)"
+    }
+   ]
+  },
+  {
+   "name": "completion/for-loop",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } (s);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var s = 0x0; for (var i = 0x0; i < 0b11; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var s = 0; /* c */ for (var i = 0; /* c */ i < 3; /* c */ i++) { s = s + i; /* c */ } s;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var s = 0; /*\n c */\nfor (var i = 0; i < 3; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } s"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar s = 0; for (var i = 0; i < 3; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } s;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var s = 0x0; /*\n c */\n/* c */ for (var i = 0x0; /* c */ i < 0b11; /* c */ i++) { s = s + i; /* c */ } (s)"
+    }
+   ]
+  },
+  {
+   "name": "completion/labelled",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } (n);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var n = 0x0; L: for (var j = 0x0; j < 0b11; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var n = 0; /* c */ L: for (var j = 0; /* c */ j < 3; /* c */ j++) { n = j; /* c */ break L; /* c */ } n;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var n = 0; /*\n c */\nL: for (var j = 0; j < 3; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } n"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } n;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var n = 0x0; /*\n c */\n/* c */ L: for (var j = 0x0; /* c */ j < 0b11; /* c */ j++) { n = j; /* c */ break L; /* c */ } (n)"
+    }
+   ]
+  },
+  {
+   "name": "reference/member",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var o = {x: 7}; o.x;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var o = {x: 7}; (o.x);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var o = {x: 0x7}; o.x;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var o = {x: 7}; /* c */ o.x;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var o = {x: 7}; /*\n c */\no.x;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var o = {x: 7}; o.x"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar o = {x: 7}; o.x;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var o; o = {x: 7}; o.x;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var o = {x: 7}; o.x;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var o = {x: 7}; o.x;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var o; /*\n c */\n/* c */ o = {x: 0x7}; /* c */ (o.x)"
+    }
+   ]
+  },
+  {
+   "name": "reference/computed",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var o = {x: 7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var o = {x: 7}; (o[\"x\"]);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var o = {x: 0x7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "str"
+     ],
+     "src": "var o = {x: 7}; o[\"\\x78\"];"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var o = {x: 7}; /* c */ o[\"x\"];"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var o = {x: 7}; /*\n c */\no[\"x\"];"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var o = {x: 7}; o[\"x\"]"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar o = {x: 7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var o; o = {x: 7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var o = {x: 7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var o = {x: 7}; o[\"x\"];"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var o; /*\n c */\n/* c */ o = {x: 0x7}; /* c */ (o[\"\\x78\"])"
+    }
+   ]
+  },
+  {
+   "name": "reference/optional",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var o = null; var p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var o = null; var p = 3; (o?.x == undefined ? p : 0);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var o = null; var p = 3; o?.x\t==\tundefined\t?\tp\t:\t0;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var o = null; var p = 0b11; o?.x == undefined ? p : 0x0;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var o = null; /* c */ var p = 3; /* c */ o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var o = null; /*\n c */\nvar p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var o = null; var p = 3; o?.x == undefined ? p : 0"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar o = null; var p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var o; o = null; var p; p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var o = null; var p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var o = null; var p = 3; o?.x == undefined ? p : 0;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var o; /*\n c */\n/* c */ o = null; /* c */ var p; /* c */ p = 0b11; /* c */ (o?.x\t==\tundefined\t?\tp\t:\t0x0)"
+    }
+   ]
+  },
+  {
+   "name": "env/lexical-block",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a = 1; { let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a = 1; { let a = 2; } (a);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a = 0x1; { let a = 0b10; } a;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a = 1; /* c */ { let a = 2; /* c */ } a;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a = 1; /*\n c */\n{ let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a = 1; { let a = 2; } a"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a = 1; { let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var a; a = 1; { let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a = 1; { let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a = 1; { let a = 2; } a;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = 0x1; /* c */ { let a = 0b10; /* c */ } (a)"
+    }
+   ]
+  },
+  {
+   "name": "env/const",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "const c = 4; c;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "const c = 4; (c);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "const c = 0b100; c;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "const c = 4; /* c */ c;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "const c = 4; /*\n c */\nc;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "const c = 4; c"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nconst c = 4; c;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; const c = 4; c;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } const c = 4; c;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; const c = 0b100; /*\n c */\n/* c */ (c)"
+    }
+   ]
+  },
+  {
+   "name": "env/var-hoist",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "if (true) { var h = 6; } h;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "if (true) { var h = 6; } (h);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "if (true) { var h = 0b110; } h;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "if (true) { var h = 6; /* c */ } h;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "if (true) { var h = 6; /*\n c */\n} h;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "if (true) { var h = 6; } h"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nif (true) { var h = 6; } h;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "if (true) { var h; h = 6; } h;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; if (true) { var h = 6; } h;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } if (true) { var h = 6; } h;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; if (true) { var h; /*\n c */\n/* c */ h = 0b110; /* c */ } (h)"
+    }
+   ]
+  },
+  {
+   "name": "env/gdi",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "typeof gv; var gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "typeof gv; var gv = 5; (gv);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "typeof gv; var gv = 0b101; gv;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "typeof gv; /* c */ var gv = 5; /* c */ gv;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "typeof gv; /*\n c */\nvar gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "typeof gv; var gv = 5; gv"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\ntypeof gv; var gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "typeof gv; var gv; gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; typeof gv; var gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } typeof gv; var gv = 5; gv;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; typeof gv; /*\n c */\n/* c */ var gv; /* c */ gv = 0b101; /* c */ (gv)"
+    }
+   ]
+  },
+  {
+   "name": "destructure/array",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a,b; [a,b] = [3,4]; a + b;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a,b; [a,b] = [3,4]; (a + b);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var a,b; [a,b] = [3,4]; a\t+\tb;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a,b; [a,b] = [0b11,0b100]; a + b;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a,b; /* c */ [a,b] = [3,4]; /* c */ a + b;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a,b; /*\n c */\n[a,b] = [3,4]; a + b;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a,b; [a,b] = [3,4]; a + b"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a,b; [a,b] = [3,4]; a + b;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a,b; [a,b] = [3,4]; a + b;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a,b; [a,b] = [3,4]; a + b;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a,b; /*\n c */\n/* c */ [a,b] = [0b11,0b100]; /* c */ (a\t+\tb)"
+    }
+   ]
+  },
+  {
+   "name": "destructure/object",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a,b; ({a,b} = {a:1,b:2}); a + b;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a,b; ({a,b} = {a:1,b:2}); (a + b);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var a,b; ({a,b} = {a:1,b:2}); a\t+\tb;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a,b; ({a,b} = {a:0x1,b:0b10}); a + b;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a,b; /* c */ ({a,b} = {a:1,b:2}); /* c */ a + b;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a,b; /*\n c */\n({a,b} = {a:1,b:2}); a + b;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a,b; ({a,b} = {a:1,b:2}); a + b"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a,b; ({a,b} = {a:1,b:2}); a + b;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a,b; ({a,b} = {a:1,b:2}); a + b;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a,b; ({a,b} = {a:1,b:2}); a + b;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a,b; /*\n c */\n/* c */ ({a,b} = {a:0x1,b:0b10}); /* c */ (a\t+\tb)"
+    }
+   ]
+  },
+  {
+   "name": "named/evaluation",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var f = function(){ return 0; }; f.name;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var f = function(){ return 0; }; (f.name);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var f = function(){ return 0x0; }; f.name;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var f = function(){ return 0; /* c */ }; /* c */ f.name;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var f = function(){ return 0; /*\n c */\n}; f.name;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var f = function(){ return 0; }; f.name"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar f = function(){ return 0; }; f.name;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var f; f = function(){ return 0; }; f.name;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var f = function(){ return 0; }; f.name;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var f = function(){ return 0; }; f.name;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var f; /*\n c */\n/* c */ f = function(){ return 0x0; /* c */ }; /* c */ (f.name)"
+    }
+   ]
+  },
+  {
+   "name": "descriptor/define",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var o = {}; Object.defineProperty(o,\"k\",{value:5}); (o.k);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var o = {}; Object.defineProperty(o,\"k\",{value:0b101}); o.k;"
+    },
+    {
+     "labels": [
+      "str"
+     ],
+     "src": "var o = {}; Object.defineProperty(o,\"\\x6b\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var o = {}; /* c */ Object.defineProperty(o,\"k\",{value:5}); /* c */ o.k;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var o = {}; /*\n c */\nObject.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var o; o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var o = {}; Object.defineProperty(o,\"k\",{value:5}); o.k;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var o; /*\n c */\n/* c */ o = {}; /* c */ Object.defineProperty(o,\"\\x6b\",{value:0b101}); /* c */ (o.k)"
+    }
+   ]
+  },
+  {
+   "name": "string/index",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var s = \"abc\"; s.length;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var s = \"abc\"; (s.length);"
+    },
+    {
+     "labels": [
+      "str"
+     ],
+     "src": "var s = \"\\u0061bc\"; s.length;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var s = \"abc\"; /* c */ s.length;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var s = \"abc\"; /*\n c */\ns.length;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var s = \"abc\"; s.length"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar s = \"abc\"; s.length;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var s; s = \"abc\"; s.length;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var s = \"abc\"; s.length;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var s = \"abc\"; s.length;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var s; /*\n c */\n/* c */ s = \"\\u0061bc\"; /* c */ (s.length)"
+    }
+   ]
+  },
+  {
+   "name": "array/spread",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var a = [1,2]; var b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var a = [1,2]; var b = [0, ...a]; (b.length);"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var a = [0x1,0b10]; var b = [0x0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var a = [1,2]; /* c */ var b = [0, ...a]; /* c */ b.length;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var a = [1,2]; /*\n c */\nvar b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var a = [1,2]; var b = [0, ...a]; b.length"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar a = [1,2]; var b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var a; a = [1,2]; var b; b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var a = [1,2]; var b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var a = [1,2]; var b = [0, ...a]; b.length;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var a; /*\n c */\n/* c */ a = [0x1,0b10]; /* c */ var b; /* c */ b = [0x0, ...a]; /* c */ (b.length)"
+    }
+   ]
+  },
+  {
+   "name": "logic/nullish",
+   "scope": "clauses 11-17 language surface; no builtins/host globals",
+   "variants": [
+    {
+     "labels": [
+      "base"
+     ],
+     "src": "var x = null; x ?? 7;"
+    },
+    {
+     "labels": [
+      "paren"
+     ],
+     "src": "var x = null; (x ?? 7);"
+    },
+    {
+     "labels": [
+      "ws"
+     ],
+     "src": "var x = null; x\t??\t7;"
+    },
+    {
+     "labels": [
+      "num"
+     ],
+     "src": "var x = null; x ?? 0x7;"
+    },
+    {
+     "labels": [
+      "comment"
+     ],
+     "src": "var x = null; /* c */ x ?? 7;"
+    },
+    {
+     "labels": [
+      "comment_nl"
+     ],
+     "src": "var x = null; /*\n c */\nx ?? 7;"
+    },
+    {
+     "labels": [
+      "semi"
+     ],
+     "src": "var x = null; x ?? 7"
+    },
+    {
+     "labels": [
+      "strict"
+     ],
+     "src": "\"use strict\";\nvar x = null; x ?? 7;"
+    },
+    {
+     "labels": [
+      "decl_split"
+     ],
+     "src": "var x; x = null; x ?? 7;"
+    },
+    {
+     "labels": [
+      "empty_stmt"
+     ],
+     "src": "; var x = null; x ?? 7;"
+    },
+    {
+     "labels": [
+      "empty_block"
+     ],
+     "src": "{ } var x = null; x ?? 7;"
+    },
+    {
+     "labels": [
+      "all"
+     ],
+     "src": "\"use strict\";\n{ } ; var x; /*\n c */\n/* c */ x = null; /* c */ (x\t??\t0x7)"
+    }
+   ]
+  },
+  {
    "name": "parse/negative",
    "scope": "clauses 11-17 language surface; no builtins/host globals",
    "variants": [
@@ -800,7 +2258,7 @@
    ]
   }
  ],
- "oracle_verified": "fdf89b422345b8dd",
- "oracle_observations": 122,
+ "oracle_verified": "c7f701f810de84f6",
+ "oracle_observations": 345,
  "oracle_divergences": 0
 }

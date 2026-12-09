@@ -14,11 +14,12 @@ source transformations* instead:
     for every seed program S and every equivalence transform T:
         observe(S) == observe(T(S))
 
-`observe` deliberately goes through the public facade only (`eval` and
-`eval_t262` in src/host/host.mbt). Nothing here imports or inspects lexer/parser/
-runtime internals, which also makes this file a live proof of the embedding
-boundary: if the facade becomes insufficient, this harness is the first thing
-that fails.
+`observe` deliberately goes through the public facade only: `src/host/host.mbt`
+turns ONE `@jsmb.evaluate` call into the four-tuple
+`completion | error | side-effect trace | final global keys`. Nothing here
+imports or inspects lexer/parser/runtime internals, which also makes this file
+a live proof of the embedding boundary: if the facade becomes insufficient,
+this harness is the first thing that fails.
 
 Canonicalisation matters: only spec-observable results belong in the oracle.
 Error *message text* is deliberately discarded — the first CI run produced a
@@ -55,6 +56,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_GROUPS = os.path.join(HERE, "groups.json")
 DEFAULT_REGRESSIONS = os.path.join(HERE, "regressions.json")
 DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "host", "diff_generated_wbtest.mbt")
+DEFAULT_NEGATIVE = os.path.join(HERE, "negative_controls.json")
+QUAD_ORACLE = os.path.join(HERE, "quad_oracle.mjs")
 
 # ---------------------------------------------------------------------------
 # Seeds. Each seed is a *language-layer* program split into a statement prefix
@@ -154,6 +157,165 @@ SEEDS = [
         "strict_safe": True,
         "hoistable": "function f(b) { return b + 1; } ",
     },
+    # ------------------------------------------------------------------
+    # P2 regression surface: completion values, References, Environment
+    # Records, destructuring, NamedEvaluation, descriptors and the loop /
+    # switch V accumulation. Every seed is still a pure expression tail so
+    # the `paren` transform remains an equivalence rule.
+    # ------------------------------------------------------------------
+    {
+        "name": "completion/seq",
+        "prefix": "var a = 1; var b = 2; ",
+        "expr": "a + b",
+        "num": [("1", "0x1"), ("2", "0b10")],
+        "strict_safe": True,
+    },
+    {
+        "name": "completion/cond",
+        "prefix": "var a = 3; ",
+        "expr": "a > 0 ? a : 0",
+        "num": [("3", "0b11"), ("0", "0x0")],
+        "strict_safe": True,
+    },
+    {
+        "name": "completion/try-finally",
+        "prefix": "var t = 0; try { t = 1; } finally { t = t + 2; } ",
+        "expr": "t",
+        "num": [("0", "0x0"), ("1", "0x1"), ("2", "0b10")],
+        "strict_safe": True,
+    },
+    {
+        # 14.12.2 CaseBlockEvaluation V accumulation.
+        "name": "completion/switch",
+        "prefix": "var r = 0; switch (2) { case 2: r = 9; } ",
+        "expr": "r",
+        "num": [("0", "0x0"), ("2", "0b10"), ("9", "0x9")],
+        "strict_safe": True,
+    },
+    {
+        # 13.7.1.7 / 14.7.4.2 loop V accumulation. decl_split is disabled:
+        # splitting a `for` init would change the loop's test expression.
+        "name": "completion/for-loop",
+        "prefix": "var s = 0; for (var i = 0; i < 3; i++) { s = s + i; } ",
+        "expr": "s",
+        "num": [("0", "0x0"), ("3", "0b11")],
+        "strict_safe": True,
+        "no_decl_split": True,
+    },
+    {
+        # 14.13.13 labelled break keeps the accumulated V.
+        "name": "completion/labelled",
+        "prefix": "var n = 0; L: for (var j = 0; j < 3; j++) { n = j; break L; } ",
+        "expr": "n",
+        "num": [("0", "0x0"), ("3", "0b11")],
+        "strict_safe": True,
+        "no_decl_split": True,
+    },
+    {
+        "name": "reference/member",
+        "prefix": "var o = {x: 7}; ",
+        "expr": "o.x",
+        "num": [("7", "0x7")],
+        "strict_safe": True,
+    },
+    {
+        "name": "reference/computed",
+        "prefix": "var o = {x: 7}; ",
+        "expr": "o[\"x\"]",
+        "num": [("7", "0x7")],
+        "str": [('"x"', '"\\x78"')],
+        "strict_safe": True,
+    },
+    {
+        "name": "reference/optional",
+        "prefix": "var o = null; var p = 3; ",
+        "expr": "o?.x == undefined ? p : 0",
+        "num": [("3", "0b11"), ("0", "0x0")],
+        "strict_safe": True,
+    },
+    {
+        # 13.2.13: a block-level lexical binding must not leak.
+        "name": "env/lexical-block",
+        "prefix": "var a = 1; { let a = 2; } ",
+        "expr": "a",
+        "num": [("1", "0x1"), ("2", "0b10")],
+        "strict_safe": True,
+    },
+    {
+        "name": "env/const",
+        "prefix": "const c = 4; ",
+        "expr": "c",
+        "num": [("4", "0b100")],
+        "strict_safe": True,
+    },
+    {
+        # 8.2.6: var is function/global scoped, not block scoped.
+        "name": "env/var-hoist",
+        "prefix": "if (true) { var h = 6; } ",
+        "expr": "h",
+        "num": [("6", "0b110")],
+        "strict_safe": True,
+    },
+    {
+        # 16.1.5 GDI pre-creates the binding as undefined.
+        "name": "env/gdi",
+        "prefix": "typeof gv; var gv = 5; ",
+        "expr": "gv",
+        "num": [("5", "0b101")],
+        "strict_safe": True,
+    },
+    {
+        "name": "destructure/array",
+        "prefix": "var a,b; [a,b] = [3,4]; ",
+        "expr": "a + b",
+        "num": [("3", "0b11"), ("4", "0b100")],
+        "strict_safe": True,
+    },
+    {
+        "name": "destructure/object",
+        "prefix": "var a,b; ({a,b} = {a:1,b:2}); ",
+        "expr": "a + b",
+        "num": [("1", "0x1"), ("2", "0b10")],
+        "strict_safe": True,
+    },
+    {
+        # 8.4.5: both `var f = function(){}` and `var f; f = function(){}`
+        # name the function via NamedEvaluation (declaration AND assignment).
+        "name": "named/evaluation",
+        "prefix": "var f = function(){ return 0; }; ",
+        "expr": "f.name",
+        "num": [("0", "0x0")],
+        "strict_safe": True,
+    },
+    {
+        "name": "descriptor/define",
+        "prefix": "var o = {}; Object.defineProperty(o,\"k\",{value:5}); ",
+        "expr": "o.k",
+        "num": [("5", "0b101")],
+        "str": [('"k"', '"\\x6b"')],
+        "strict_safe": True,
+    },
+    {
+        "name": "string/index",
+        "prefix": "var s = \"abc\"; ",
+        "expr": "s.length",
+        "str": [('"abc"', '"\\u0061bc"')],
+        "strict_safe": True,
+    },
+    {
+        "name": "array/spread",
+        "prefix": "var a = [1,2]; var b = [0, ...a]; ",
+        "expr": "b.length",
+        "num": [("1", "0x1"), ("2", "0b10"), ("0", "0x0")],
+        "strict_safe": True,
+    },
+    {
+        "name": "logic/nullish",
+        "prefix": "var x = null; ",
+        "expr": "x ?? 7",
+        "num": [("7", "0x7")],
+        "strict_safe": True,
+    },
     {
         # A parse error is a first-class observation. Transformations must not
         # accidentally turn an invalid program into a valid one.
@@ -201,7 +363,7 @@ def render(seed, active):
         for a, b in seed.get("str", []):
             prefix = prefix.replace(a, b)
             expr = expr.replace(a, b)
-    if "decl_split" in active:
+    if "decl_split" in active and not seed.get("no_decl_split"):
         # 8.2.7 VarScopedDeclarations: the initializer is a runtime
         # BindingInitialization, so `var x = V;` and `var x; x = V;` agree.
         prefix = re.sub(r"\bvar\s+(\w+)\s*=\s*([^;]+);", r"var \1; \1 = \2;", prefix)
@@ -240,7 +402,10 @@ def render(seed, active):
 def variants_for(seed):
     out = [{"labels": ["base"], "src": render(seed, set())}]
     seen = {out[0]["src"]}
+    skip = {"decl_split"} if seed.get("no_decl_split") else set()
     for t in TRANSFORMS:
+        if t in skip:
+            continue
         if t == "num" and not seed.get("num"):
             continue
         if t == "str" and not seed.get("str"):
@@ -261,7 +426,7 @@ def variants_for(seed):
         seen.add(src)
         out.append({"labels": [t], "src": src})
     # A stacked variant exercises transform composition.
-    all_t = {t for t in TRANSFORMS if not (
+    all_t = {t for t in TRANSFORMS if t not in skip and not (
         (t == "num" and not seed.get("num")) or
         (t == "str" and not seed.get("str")) or
         (t == "ws" and (seed.get("no_ws") or any(
@@ -341,40 +506,34 @@ def mb_expr(s):
 HEADER = '''// AUTO-GENERATED by tools/diff/metamorphic.py — DO NOT EDIT BY HAND.
 //
 // Metamorphic differential self-test. For each seed, every semantics-preserving
-// source transformation must produce exactly the same observable result as the
-// untransformed program. `diff_observe` uses ONLY the published core facade
-// and the host protocol; no lexer, parser, runtime or builtin internals are
-// referenced.
+// source transformation must leave ALL FOUR observables unchanged:
+//   completion value | thrown error | side-effect trace | final global keys
+//
+// `diff_observe` is the host's `observe` (src/host/host.mbt): ONE evaluate
+// call through the published core facade, no second evaluation window, no
+// lexer/parser/runtime internals. Error message TEXT is deliberately excluded
+// (two equally invalid programs may fail on different tokens); constructor
+// name and phase are spec-observable and retained.
 //
 // Corpus digest: %s
-// Oracle: agreement between variants (a disagreement is the bug).
-// Scope: clauses 11-17 language surface. Complements, never replaces, test262.
+// Oracle: agreement between variants (a disagreement is the bug), plus a
+// fresh Node four-tuple cross-check in CI. Scope: clauses 11-17 language
+// surface. Complements, never replaces, test262.
 //
 // Every generated test name starts with `diff:` so the test262 report parser
 // does not count it as an official case. A divergence IS an engine regression
-// and therefore fails the CI hard gate.
-
-// Errors are normalised to a bare marker. The exact error message text is an
-// implementation detail (two equally invalid programs may fail on different
-// tokens), not a spec-observable result. Constructor name and phase are still
-// observed through eval_t262, so a variant that changes error *kind* or turns
-// a parse error into a runtime throw is still caught.
-fn diff_completion(src : String) -> String {
-  match @jsmb.eval(src) {
-    Ok(s) => "OK:" + s
-    Err(_) => "ERR"
-  }
-}
+// and therefore fails the CI hard gate. The `diff:negative/` tests are the
+// deliberately NON-equivalent controls: if the observation collapsed to a
+// constant, they would stop diverging and CI would go red.
 
 fn diff_observe(src : String) -> String {
-  let verdict = eval_t262(src)
-  verdict + "|" + diff_completion(src)
+  observe(src)
 }
 
 '''
 
 
-def emit(groups, regressions, out_path):
+def emit(groups, regressions, negative, out_path):
     lines = [HEADER % group_digest(groups), ""]
     for g in groups:
         lines.append('test "diff: ' + g["name"] + '" {')
@@ -385,18 +544,32 @@ def emit(groups, regressions, out_path):
         lines.append("}")
         lines.append("")
     for g in regressions.get("groups", []):
-        # Frozen, minimized historical divergences. Unlike the generated groups
-        # these assert an *absolute* recorded observation, so a fix makes them
-        # pass and a regression makes them fail on every subsequent run.
+        # Frozen, minimized historical divergences. Replay is RELATIVE: the
+        # minimized variant must now agree with its base on all four fields.
+        # No absolute observation string is baked in, so an engine change to
+        # the observation format cannot silently invalidate the corpus.
+        base_src = g["base_src"]
         for i, rec in enumerate(g.get("variants", [])):
             lines.append('test "diff: regression/ ' + g["name"] + " / " + str(i) + '" {')
-            lines.append("  assert_eq(diff_observe(" + mb_expr(rec["src"]) + "), "
-                         + mb_expr(rec["observation"]) + ")")
+            lines.append("  assert_eq(diff_observe(" + mb_expr(rec["src"]) +
+                         "), diff_observe(" + mb_expr(base_src) + "))")
             lines.append("}")
             lines.append("")
+    # Negative controls: the pair MUST diverge. These are the guard against a
+    # vacuously-passing observation function (e.g. one that always returns "").
+    # check_detectors.mjs additionally proves WHICH of the four fields moved.
+    for c in negative.get("controls", []):
+        lines.append('test "diff:negative/ ' + c["name"] + '" {')
+        lines.append("  // detector: " + c["detector"])
+        lines.append("  assert_eq(diff_observe(" + mb_expr(c["bad"]) +
+                     ") == diff_observe(" + mb_expr(c["src"]) + "), false)")
+        lines.append("}")
+        lines.append("")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    return len(groups) + sum(len(g.get("variants", [])) for g in regressions.get("groups", []))
+    return (len(groups) +
+            sum(len(g.get("variants", [])) for g in regressions.get("groups", [])) +
+            len(negative.get("controls", [])))
 
 
 # ---------------------------------------------------------------------------
@@ -408,7 +581,7 @@ def minimize(observations, groups):
     set that still disagrees with the base. This is transform-level, not
     source-level delta debugging: it tells you WHICH equivalence rule broke.
     """
-    out = {"groups": []}
+    out = {"schema": 1, "groups": []}
     by_name = {g["name"]: g for g in groups}
     for name, obs in sorted(observations.items()):
         g = by_name.get(name)
@@ -427,6 +600,7 @@ def minimize(observations, groups):
         out["groups"].append({
             "name": name,
             "minimized_labels": v["labels"],
+            "base_src": g["variants"][0]["src"],
             "base_observation": base,
             "observation": observation,
             "variants": [{"src": v["src"], "labels": v["labels"],
@@ -444,38 +618,9 @@ def load_json(path, fallback):
         return json.load(f)
 
 
-NODE_ORACLE = r"""
-const vm = require('vm');
-let data = '';
-process.stdin.on('data', d => data += d);
-process.stdin.on('end', () => {
-  const groups = JSON.parse(data);
-  let bad = 0;
-  let total = 0;
-  for (const g of groups) {
-    const obs = g.srcs.map(src => {
-      try {
-        const v = new vm.Script(src).runInNewContext(Object.create(null));
-        return 'OK:' + String(v);
-      } catch (e) {
-        // Normalise exactly like diff_observe: error kind, not message text.
-        return 'ERR:' + (e && e.name ? e.name : 'Error');
-      }
-    });
-    const base = obs[0];
-    for (let i = 0; i < obs.length; i++) {
-      total++;
-      if (obs[i] !== base) {
-        console.log('DIVERGE ' + g.name + ' #' + i + ' base=' + base +
-                    ' got=' + obs[i] + ' src=' + JSON.stringify(g.srcs[i]));
-        bad++;
-      }
-    }
-  }
-  console.log(JSON.stringify({total: total, bad: bad, divergences: bad}));
-  process.exit(bad ? 1 : 0);
-});
-"""
+# Node-side four-tuple observation lives in quad_oracle.mjs, shared with
+# check_detectors.mjs. Keeping ONE implementation prevents "equivalent" from
+# meaning one thing in the generator and another in the CI gate.
 
 
 def load_oracle_stamp():
@@ -499,9 +644,9 @@ def verify_oracle(groups):
                for g in groups]
     try:
         proc = subprocess.run(
-            ["node", "-e", NODE_ORACLE],
+            ["node", QUAD_ORACLE],
             input=json.dumps(payload, ensure_ascii=False),
-            text=True, capture_output=True, timeout=120,
+            text=True, capture_output=True, timeout=180,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         print("oracle unavailable:", exc)
@@ -540,9 +685,42 @@ def selftest():
         print("  PROBLEM", p)
     if problems:
         return 1
-    print("selftest OK: %d seeds, %d variants, digest %s" %
-          (len(SEEDS), sum(len(variants_for(s)) for s in SEEDS),
-           group_digest(build_groups())))
+    # Corpus floor: the four-tuple oracle is only convincing at scale.
+    groups = build_groups()
+    variants = sum(len(g["variants"]) for g in groups)
+    if variants < 260:
+        problems.append(("corpus", [], "only %d variants (<260)" % variants))
+    # Negative controls must be well formed and each must isolate one field.
+    negative = load_json(DEFAULT_NEGATIVE, {"controls": []})
+    detectors = {"completion", "error", "trace", "global_keys"}
+    for c in negative.get("controls", []):
+        if c.get("detector") not in detectors:
+            problems.append(("negative", [c.get("name")], "unknown detector"))
+        if c.get("src") == c.get("bad"):
+            problems.append(("negative", [c.get("name")], "src == bad"))
+    if len(negative.get("controls", [])) != len(detectors):
+        problems.append(("negative", [], "one control per detector required"))
+    # Minimizer self-check: a synthetic single-transform divergence must be
+    # isolated to exactly that transform and produce a replayable record.
+    obs = {g["name"]: ["BASE"] * len(g["variants"]) for g in groups}
+    first = groups[0]
+    obs[first["name"]][1] = "DIVERGED"
+    mini = minimize(obs, groups)
+    if len(mini.get("groups", [])) != 1:
+        problems.append(("minimizer", [], "did not isolate one group"))
+    else:
+        rec = mini["groups"][0]
+        if rec["minimized_labels"] != first["variants"][1]["labels"]:
+            problems.append(("minimizer", [], "wrong minimized label set"))
+        if len(rec["variants"]) != 1 or not rec.get("base_src"):
+            problems.append(("minimizer", [], "record is not replayable"))
+    if problems:
+        for x in problems:
+            print("  PROBLEM", x)
+        return 1
+    print("selftest OK: %d seeds, %d variants, %d detectors, minimizer OK, digest %s" %
+          (len(SEEDS), variants, len(negative["controls"]),
+           group_digest(groups)))
     return 0
 
 
@@ -553,6 +731,8 @@ def main():
     ap.add_argument("--minimize", default=None)
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--verify-oracle", action="store_true")
+    ap.add_argument("--check-only", action="store_true",
+                    help="CI mode: re-run the Node oracle without rewriting groups.json")
     args = ap.parse_args()
 
     groups = build_groups()
@@ -562,6 +742,19 @@ def main():
         rc, stamp = verify_oracle(groups)
         if rc == 0 and stamp:
             existing = load_oracle_stamp()
+            if args.check_only:
+                # A green CI must re-run the reference oracle, not trust a
+                # stamp baked into the repository before the push.
+                if existing.get("oracle_verified") != stamp["oracle_verified"]:
+                    print("ORACLE DRIFT: checked-in", existing.get("oracle_verified"),
+                          "!= recomputed", stamp["oracle_verified"], file=sys.stderr)
+                    return 1
+                if existing.get("oracle_observations") != stamp["oracle_observations"]:
+                    print("ORACLE COUNT DRIFT", file=sys.stderr)
+                    return 1
+                print("CI re-verification OK: %s, %d four-tuple observations, 0 divergences" %
+                      (stamp["oracle_verified"], stamp["oracle_observations"]))
+                return 0
             existing.update(stamp)
             with open(DEFAULT_GROUPS, "w", encoding="utf-8") as f:
                 json.dump({"corpus_digest": group_digest(groups),
@@ -590,7 +783,8 @@ def main():
         print("regression corpus written:", DEFAULT_REGRESSIONS)
         return 0
 
-    regressions = load_json(DEFAULT_REGRESSIONS, {"groups": []})
+    regressions = load_json(DEFAULT_REGRESSIONS, {"schema": 1, "groups": []})
+    negative = load_json(DEFAULT_NEGATIVE, {"controls": []})
     digest = group_digest(groups)
     stamp = load_oracle_stamp()
     if stamp.get("oracle_verified") != digest or stamp.get("oracle_divergences", 1) != 0:
@@ -608,11 +802,12 @@ def main():
                    "oracle_divergences": 0},
                   f, ensure_ascii=False, indent=1)
         f.write("\n")
-    n = emit(groups, regressions, args.emit or DEFAULT_GENERATED)
+    n = emit(groups, regressions, negative, args.emit or DEFAULT_GENERATED)
     print("emitted %d difference tests -> %s" % (n, args.emit or DEFAULT_GENERATED))
     print("corpus digest:", group_digest(groups),
           "variants:", sum(len(g["variants"]) for g in groups),
-          "frozen regressions:", len(regressions.get("groups", [])))
+          "frozen regressions:", len(regressions.get("groups", [])),
+          "negative controls:", len(negative.get("controls", [])))
     return 0
 
 

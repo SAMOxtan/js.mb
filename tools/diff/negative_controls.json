@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "note": "Each pair is deliberately NON-equivalent and changes exactly one observable field. Generated MoonBit tests assert the pair diverges; check_detectors.mjs asserts which field diverges. Together they prove the observation is not a constant.",
+  "controls": [
+    {
+      "name": "completion",
+      "detector": "completion",
+      "src": "var a = 2; a * 3;",
+      "bad": "var a = 2; a * 4;"
+    },
+    {
+      "name": "error",
+      "detector": "error",
+      "src": "throw new TypeError('x');",
+      "bad": "throw new RangeError('x');"
+    },
+    {
+      "name": "trace",
+      "detector": "trace",
+      "src": "console.log('x'); 1;",
+      "bad": "console.log('y'); 1;"
+    },
+    {
+      "name": "global-keys",
+      "detector": "global_keys",
+      "src": "var a = 1; a;",
+      "bad": "var a = 1; var b = 2; a;"
+    }
+  ]
+}

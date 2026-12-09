@@ -19,19 +19,45 @@ pub(all) struct EvalOutcome {
   phase : String
   message : String
   output : Array[String]
+  /// Final global state, as a sorted own-key inventory of the global object.
+  /// This is the fourth observable of the differential corpus (completion,
+  /// errors, side-effect trace, global state). It is a *name* inventory, not
+  /// a value dump: `var x` and `undeclared = 1` must be visible here even
+  /// when the completion value is unchanged.
+  global_keys : Array[String]
+}
+
+/// Deterministic key ordering. `own_keys` follows insertion order, which is
+/// not stable across equivalent programs that declare bindings in different
+/// orders; a pure insertion sort makes the snapshot a real invariant.
+fn sorted_global_keys(rt : RT) -> Array[String] {
+  let g = rt.global[0]
+  let xs = own_keys(rt, g)
+  let mut i = 1
+  while i < xs.length() {
+    let key = xs[i]
+    let mut j = i - 1
+    while j >= 0 && str_lt(key, xs[j]) {
+      xs[j + 1] = xs[j]
+      j = j - 1
+    }
+    xs[j + 1] = key
+    i = i + 1
+  }
+  xs
 }
 
 fn outcome_normal(rt : RT, v : Value) -> EvalOutcome {
   {
     kind: "normal", value: to_string(v, rt), error_name: "", phase: "",
-    message: "", output: rt.output,
+    message: "", output: rt.output, global_keys: sorted_global_keys(rt),
   }
 }
 
 fn outcome_throw(rt : RT, name : String, phase : String, message : String) -> EvalOutcome {
   {
     kind: "throw", value: "", error_name: name, phase: phase,
-    message: message, output: rt.output,
+    message: message, output: rt.output, global_keys: sorted_global_keys(rt),
   }
 }
 
@@ -62,6 +88,7 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
       {
         kind: "throw", value: "", error_name: "SyntaxError", phase: "parse",
         message: "Uncaught SyntaxError: " + msg, output: empty,
+        global_keys: empty,
       }
     }
     Ok(_) => {

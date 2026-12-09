@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Accurate, machine-checked coverage snapshot. Numbers are name/denominator inventories for the locked test262 SHA, not behavioural-compatibility claims.",
+  "note": "Accurate, machine-checked coverage snapshot. Numbers are name/denominator inventories for the locked test262 SHA, not behavioural-compatibility claims. The differential corpus observes four fields per variant.",
   "test262_commit": "d13898713a32f2078d86b3248e03c3dd5bd8fbcd",
   "suite_digest": "85727b4fbd970879",
   "skip_digest": "ed1a90e0862115ea",
@@ -8,8 +8,8 @@
   "skipped": 90,
   "executed": 1436,
   "emitted": 1436,
-  "metamorphic_digest": "fdf89b422345b8dd",
-  "metamorphic_variants": 122,
+  "metamorphic_digest": "c7f701f810de84f6",
+  "metamorphic_variants": 345,
   "metamorphic_divergences": 0,
   "p2_cases": 75,
   "p2_digest": "b776d155e7d1bad6",
@@ -17,8 +17,10 @@
   "gates": [
     "suite digest",
     "skip inventory frozen",
-    "Node metamorphic oracle stamp",
+    "CI re-run of the Node four-tuple oracle (not a committed stamp)",
+    "negative controls isolate all 4 observables",
     "generated t262/diff/p2 source integrity",
+    "frozen regression replay (delta-minimized)",
     "runtime denominator",
     "P2 Node expectation oracle",
     "host/core layering",
@@ -28,5 +30,10 @@
   "module_goal_note": "null = suite not run (P3), never 0 failures.",
   "limitations": "COMPAT.md",
   "core_public_symbols": 29,
-  "core_public_symbols_note": "name inventory over src/core/*.mbt; not behavioural compatibility. host/cli consume only 3 facade functions (evaluate, eval_with_output, version)."
+  "core_public_symbols_note": "name inventory over src/core/*.mbt; not behavioural compatibility. host/cli consume only 3 facade functions (evaluate, eval_with_output, version).",
+  "quad_observables": 4,
+  "quad_observables_note": "completion value | thrown error | side-effect trace | final global keys; one evaluate call, no second observation window.",
+  "negative_controls": 4,
+  "negative_controls_note": "One deliberately non-equivalent pair per field; check_detectors.mjs asserts each isolates exactly that field.",
+  "metamorphic_observations": 345
 }

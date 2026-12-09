@@ -39,6 +39,7 @@ DEFAULT_SKIP_BASELINE = os.path.join(HERE, "skip_baseline.json")
 DIFF_GROUPS = os.path.join(HERE, "..", "diff", "groups.json")
 DIFF_GENERATED = os.path.join(HERE, "..", "..", "src", "host", "diff_generated_wbtest.mbt")
 DIFF_REGRESSIONS = os.path.join(HERE, "..", "diff", "regressions.json")
+DIFF_NEGATIVE = os.path.join(HERE, "..", "diff", "negative_controls.json")
 
 # Only these flags affect execution. `generated` is an editorial marker used by
 # some official files; it is not an execution flag, so we treat it as no flag.
@@ -406,19 +407,24 @@ def verify_harness_integrity(manifest, digest):
         with open(DIFF_REGRESSIONS, encoding="utf-8") as f:
             reg = json.load(f)
         n_frozen = sum(len(g.get("variants", [])) for g in reg.get("groups", []))
+    n_negative = 0
+    if os.path.exists(DIFF_NEGATIVE):
+        with open(DIFF_NEGATIVE, encoding="utf-8") as f:
+            n_negative = len(json.load(f).get("controls", []))
     if not os.path.exists(DIFF_GENERATED):
         lines.append("  MISSING diff_generated_wbtest.mbt")
         return False, lines
     with open(DIFF_GENERATED, encoding="utf-8") as f:
         dg = f.read()
     n_diff = dg.count('test "diff:')
-    if n_diff != n_groups + n_frozen:
+    expected_diff = n_groups + n_frozen + n_negative
+    if n_diff != expected_diff:
         lines.append("  MISMATCH generated diff tests: %d, expected %d" %
-                     (n_diff, n_groups + n_frozen))
+                     (n_diff, expected_diff))
         ok = False
     else:
-        lines.append("  diff generated tests: %d (groups %d + frozen %d)" %
-                     (n_diff, n_groups, n_frozen))
+        lines.append("  diff generated tests: %d (groups %d + frozen %d + negative %d)" %
+                     (n_diff, n_groups, n_frozen, n_negative))
     return ok, lines
 
 

@@ -53,6 +53,24 @@ N-API / `dlopen`, `node:` compatibility and CommonJS, `fetch` / `https` / TLS,
 Intl / Temporal, WinterTC Web APIs, V8/Octane benchmarking. The engine's goal is semantic correctness of the ECMAScript language
 core, not runtime breadth.
 
+## Verification harness (P2-S8) — implemented
+
+- Four-tuple differential observation: completion value, thrown error,
+  console side-effect trace, final global own-key inventory. One `evaluate`
+  call, no second observation window. `src/host/host.mbt::observe`.
+- 345 variants / 31 seeds, each re-verified in CI against Node's
+  `tools/diff/quad_oracle.mjs` (fresh contexts, zero divergences).
+- Four negative controls each isolate exactly one field; a constant
+  observation function would fail CI. `tools/diff/check_detectors.mjs`.
+- Transform-level delta minimization (`metamorphic.py --minimize`) with a
+  self-test, and frozen regressions replayed relatively against their base.
+- `conformance.json` is the machine-checked snapshot; `module_goal` stays
+  `null` (suite not run), never "0 failures".
+
+Still **not** achieved: 30 days of continuous green runs (operability). The
+proof obligation (four-tuple corpus >=260, locked Node, zero divergences) is
+now met; the operational obligation is not, and must not be claimed.
+
 ## Build hygiene
 
 `moon check` reports **0 warnings**. The host package contains no core

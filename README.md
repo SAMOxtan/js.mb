@@ -178,49 +178,56 @@ Full `test262` compliance additionally requires `test/built-ins`, `$262` host
 hooks, a real RegExp engine, `Proxy`, typed arrays, `Date`/`Intl` and
 arbitrary-precision `BigInt` — none of which are in scope for 11–17 alone.
 
-## Metamorphic differential self-test (P0)
+## Metamorphic differential self-test (P0 / four-tuple P2-S8)
 
 The official suite asserts *correctness*; `tools/diff/metamorphic.py` asserts
-*self-consistency*. For each of 11 language-layer seed programs it applies
+*self-consistency*. For each of 31 language-layer seed programs it applies
 semantics-preserving source transformations (parenthesising, numeric/string
 spelling, whitespace, comments with and without a LineTerminator, ASI at EOF,
 strict-mode prefix, and their conjunction) and requires every variant to
-produce the identical observation. Four transforms came with the clause-8 pass:
-`decl_split` (8.2.7 initializer is a runtime BindingInitialization),
-`empty_stmt` / `empty_block`, and `hoist` (8.2.11 TopLevelVarScopedDeclarations).
-That is **122 variants** across 11 seeds. The oracle is the disagreement itself, so
-it catches the class of bug a single execution path can be consistently wrong
-about — the reason Lumen differentials its three execution tiers.
+produce the identical four-tuple observation. Four transforms came with the
+clause-8 pass: `decl_split` (8.2.7 initializer is a runtime
+BindingInitialization), `empty_stmt` / `empty_block`, and `hoist`
+(8.2.11 TopLevelVarScopedDeclarations). That is **345 variants** across 31
+seeds, covering P2's completion values, References, TDZ, destructuring,
+NamedEvaluation, descriptors and loop/switch V accumulation.
 
-`diff_observe` uses **only** the core facade and host protocol. No lexer, parser, runtime or
-builtin internals are imported, which makes the harness a live proof of the
-embedding boundary. The corpus deliberately excludes all built-in objects and
-host globals, so a change to the built-in layers cannot disturb the corpus —
-and, conversely, the corpus acts as a regression guard for the language core
-whenever built-ins are extended. This complements test262; it does not replace
-it, since two equally wrong variants still agree.
+One `@jsmb.evaluate` call in `src/host/host.mbt` yields all four observables —
+**completion value | thrown error | side-effect trace | final global keys** —
+so there is no second-evaluation window in which state could differ. Error
+message *text* is discarded (two equally invalid programs may fail on
+different tokens); constructor name and phase are retained. `diff_observe`
+uses **only** the core facade and host protocol, which makes the harness a
+live proof of the embedding boundary.
 
-`--verify-oracle` independently replays all 122 variants in a reference
-implementation and requires zero divergences, so an incorrectly advertised
-"equivalence" transform fails before it can silently weaken the harness.
-It writes an oracle stamp (corpus digest + observation count) into
-`groups.json`, and **`--emit` refuses to regenerate the MoonBit tests unless
-that stamp matches the current corpus**. Changing any seed or transform
-without re-running the oracle is therefore a hard failure, not a silent
-weakening. The stamp is also printed in every conformance report.
-Current result: `{"total":122,"bad":0,"divergences":0}`.
+Four deliberately non-equivalent **negative controls**
+(`tools/diff/negative_controls.json`) each change exactly one field.
+`check_detectors.mjs` asserts which field moved, and the generated
+`diff:negative/` tests assert that the pair diverges. An observation function
+that collapsed to a constant would make every group pass — these controls
+are what make the four-tuple corpus non-vacuous.
+
+`--verify-oracle` replays all 345 variants through Node's four-tuple oracle
+(`quad_oracle.mjs`, the single source of truth) and requires zero
+divergences. CI runs `--verify-oracle --check-only` on **every** build: a
+stamp committed before the push is not evidence. `--emit` refuses to
+regenerate the MoonBit tests unless the stamp matches the current corpus.
+Current result: `{"total":345,"bad":0,"divergences":0}`.
 
 ```sh
-python3 tools/diff/metamorphic.py --selftest          # source-level checks
-python3 tools/diff/metamorphic.py --verify-oracle     # Node cross-check
+python3 tools/diff/metamorphic.py --selftest          # corpus floor, detectors, minimizer
+python3 tools/diff/metamorphic.py --verify-oracle     # Node four-tuple cross-check
+python3 tools/diff/metamorphic.py --verify-oracle --check-only   # CI, no write
 python3 tools/diff/metamorphic.py --list              # inspect every variant
 python3 tools/diff/metamorphic.py --emit src/host/diff_generated_wbtest.mbt
 python3 tools/diff/metamorphic.py --minimize observations.json
 ```
 
 Divergences are reported separately in `tools/t262/REPORT.md` and **do** fail
-the CI hard gate. `regressions.json` freezes minimized historical divergences
-as absolute observations, replayed on every run.
+the CI hard gate. `regressions.json` freezes delta-minimized historical
+divergences; each minimized variant is replayed **relatively** against its
+base (no absolute observation string is baked in), and every frozen group is
+re-verified against the Node four-tuple in CI.
 
 ## Skip inventory gate (P0)
 
@@ -319,8 +326,9 @@ Implemented and unit-tested (see `src/core/*_wbtest.mbt`,
   | 27 Control Abstraction | Promise three-state machine with a real microtask queue; Iterator helpers |
 
 - **Verification**: official test262 runner with a pinned snapshot, a frozen
-  skip inventory, an oracle-verified metamorphic differential corpus, and four
-  CI conformance gates (see the sections above).
+  skip inventory, a 345-variant four-tuple differential corpus with four
+  independent negative controls, and machine-checked CI conformance gates
+  (see the sections above and `tools/p2/verify.py`).
 
 ## Deliberate limitations
 

@@ -146,6 +146,79 @@ def gate_embed_surface():
     return ok
 
 
+DIFF_DIR = os.path.join(ROOT, "tools", "diff")
+QUAD_ORACLE = os.path.join(DIFF_DIR, "quad_oracle.mjs")
+CHECK_DETECTORS = os.path.join(DIFF_DIR, "check_detectors.mjs")
+METAMORPHIC = os.path.join(DIFF_DIR, "metamorphic.py")
+NEGATIVE = os.path.join(DIFF_DIR, "negative_controls.json")
+REGRESSIONS = os.path.join(DIFF_DIR, "regressions.json")
+
+
+def gate_quad_oracle():
+    """Re-run the reference four-tuple oracle in CI. A stamp committed before
+    the push is not evidence; the corpus must be re-verified on every build."""
+    try:
+        proc = subprocess.run(
+            [sys.executable, METAMORPHIC, "--verify-oracle", "--check-only"],
+            text=True, capture_output=True, timeout=300, cwd=ROOT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return fail("metamorphic re-verification unavailable: %s" % exc)
+    if proc.returncode != 0:
+        print("  " + (proc.stdout or "").strip()[:400])
+        print("  " + (proc.stderr or "").strip()[:400], file=sys.stderr)
+        return fail("Node four-tuple oracle reported a divergence or stamp drift")
+    print("  " + proc.stdout.strip().splitlines()[-1])
+    return True
+
+
+def gate_detectors():
+    """Each of the four observables must be independently effective. A
+    constant observation function would make every metamorphic group pass;
+    the negative controls are what makes the harness non-vacuous."""
+    try:
+        proc = subprocess.run(["node", CHECK_DETECTORS], text=True,
+                              capture_output=True, timeout=180, cwd=ROOT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return fail("detector check unavailable: %s" % exc)
+    if proc.returncode != 0:
+        print("  " + (proc.stdout or "").strip()[:400])
+        return fail("a four-tuple field is not independently observable")
+    with open(NEGATIVE, encoding="utf-8") as f:
+        controls = json.load(f).get("controls", [])
+    print("  detectors: %d independent fields, all isolated OK" % len(controls))
+    return True
+
+
+def gate_regressions():
+    """Frozen, delta-minimized historical divergences must be replayable:
+    every minimized variant must now agree with its base under the Node
+    four-tuple. An empty corpus is a valid state, not a skipped gate."""
+    with open(REGRESSIONS, encoding="utf-8") as f:
+        doc = json.load(f)
+    if doc.get("schema") != 1:
+        return fail("regressions.json schema drift")
+    groups = doc.get("groups", [])
+    payload = []
+    for g in groups:
+        if not g.get("base_src"):
+            return fail("frozen group %s has no base_src" % g.get("name"))
+        payload.append({"name": g["name"],
+                        "srcs": [g["base_src"]] +
+                                [v["src"] for v in g.get("variants", [])]})
+    if payload:
+        try:
+            proc = subprocess.run(["node", QUAD_ORACLE], text=True,
+                                  input=json.dumps(payload, ensure_ascii=False),
+                                  capture_output=True, timeout=180, cwd=ROOT)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return fail("regression replay unavailable: %s" % exc)
+        if proc.returncode != 0:
+            return fail("a frozen regression still diverges")
+    print("  frozen regressions: %d groups, replay %s OK" %
+          (len(groups), "verified" if payload else "empty (no recorded divergences)"))
+    return True
+
+
 def gate_conformance(doc):
     if not os.path.exists(CONFORMANCE):
         return fail("MISSING conformance.json")
@@ -180,6 +253,9 @@ def gate_conformance(doc):
         ("metamorphic_variants", g["oracle_observations"]),
         ("p2_cases", len(doc["cases"])),
         ("p2_digest", doc["digest"]),
+        ("quad_observables", 4),
+        ("negative_controls", len(json.load(open(NEGATIVE, encoding="utf-8"))["controls"])),
+        ("metamorphic_observations", g["oracle_observations"]),
         ("core_public_symbols", pub_count),
     ]
     ok = True
@@ -197,7 +273,9 @@ def main():
         doc = json.load(f)
     print("P2 conformance gates")
     results = [gate_cases(doc), gate_generated(doc), gate_oracle(doc),
-               gate_layering(), gate_embed_surface(), gate_conformance(doc)]
+               gate_layering(), gate_embed_surface(),
+               gate_quad_oracle(), gate_detectors(), gate_regressions(),
+               gate_conformance(doc)]
     return 0 if all(results) else 1
 
 

@@ -1,1 +1,5 @@
-{"groups": []}
+{
+  "schema": 1,
+  "note": "Delta-minimized historical divergences. Empty is a valid state: no divergence has been observed since the four-tuple corpus was introduced. A divergence is recorded by `metamorphic.py --minimize observations.json`, which isolates the smallest transform label set; generated tests replay each minimized variant against its base.",
+  "groups": []
+}
