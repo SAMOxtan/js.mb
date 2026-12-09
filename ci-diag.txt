@@ -1,0 +1,41 @@
+run_id=48228201808 sha=f1a7a148f7d189723664063fb3386041aef02a3096369fd02ec5379214ba2f02
+=== pwd ===
+/home/runner/work/js.mb/js.mb
+=== ls ===
+total 68
+drwxr-xr-x 5 runner runner  4096 Dec  9 04:24 .
+drwxr-xr-x 3 runner runner  4096 Dec  9 04:24 ..
+drwxr-xr-x 3 runner runner  4096 Dec  9 04:24 .github
+-rw-r--r-- 1 runner runner    57 Dec  9 04:24 .gitignore
+-rw-r--r-- 1 runner runner 34523 Dec  9 04:24 LICENSE
+-rw-r--r-- 1 runner runner  1489 Dec  9 04:24 README.md
+drwxr-xr-x 2 runner runner  4096 Dec  9 04:24 _build
+-rw-r--r-- 1 runner runner   189 Dec  9 04:24 moon.mod.json
+drwxr-xr-x 4 runner runner  4096 Dec  9 04:24 src
+=== git probe ===
+f1a7a148f7d189723664063fb3386041aef02a3096369fd02ec5379214ba2f02	HEAD
+=== moon version ===
+moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
+moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
+moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
+=== moon check ===
+Error: Failed to calculate build plan
+
+Caused by:
+    0: Failed to resolve the module dependency graph
+    1: `moon.mod.json` at '/home/runner/work/js.mb/js.mb' is no longer supported. Run `moon fmt` to migrate to `moon.mod`.
+=== moon build ===
+Error: Failed to resolve the module dependency graph
+
+Caused by:
+    `moon.mod.json` at '/home/runner/work/js.mb/js.mb' is no longer supported. Run `moon fmt` to migrate to `moon.mod`.
+=== moon test ===
+Error: Failed to resolve the module dependency graph
+
+Caused by:
+    `moon.mod.json` at '/home/runner/work/js.mb/js.mb' is no longer supported. Run `moon fmt` to migrate to `moon.mod`.
+=== moon run src/cli ===
+Error: Failed to resolve the module dependency graph
+
+Caused by:
+    `moon.mod.json` at '/home/runner/work/js.mb/js.mb' is no longer supported. Run `moon fmt` to migrate to `moon.mod`.
