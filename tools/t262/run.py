@@ -288,12 +288,14 @@ def report_from_log(log_path, manifest, write_report):
     emitted = manifest["emitted"]
     failed = [i for i in failed_ids]
     t262_pass = emitted - len(failed)
-    # Any failure whose name does not start with t262: belongs to the engine's
-    # own regression suite and is a hard gate failure.
-    core_failures = [
-        line.strip() for line in log.splitlines()
-        if " failed:" in line and "t262:" not in line
-    ]
+    # Any *failed test* whose name does not start with t262: belongs to the
+    # engine's own regression suite and is a hard gate failure. Match the
+    # explicit `("name") failed` form so diff/summary lines are not counted.
+    core_failures = []
+    for line in log.splitlines():
+        hit = re.search(r'\("([^"]+)"\) failed', line)
+        if hit and not hit.group(1).startswith("t262:"):
+            core_failures.append(line.strip())
 
     by_dir = collections.defaultdict(lambda: [0, 0])
     emitted_ids = set()

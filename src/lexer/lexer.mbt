@@ -206,6 +206,35 @@ fn read_number(l : Lexer) -> Result[Token, String] {
   Ok(Num(value))
 }
 
+/// 12.7.1 IdentifierName / UnicodeEscapeSequence. The backslash and the
+/// leading `u` have already been consumed by the caller.
+fn read_unicode_escape(l : Lexer) -> Result[Int, String] {
+  if peek(l, 0) == 123 {
+    advance(l)
+    let mut code = 0
+    let mut any = false
+    while peek(l, 0) != 125 && peek(l, 0) != -1 {
+      let h = is_hex(peek(l, 0))
+      if h < 0 { return Err("invalid unicode codepoint escape") }
+      code = code * 16 + h
+      any = true
+      advance(l)
+    }
+    if peek(l, 0) == 125 { advance(l) }
+    if any == false || code > 1114111 { return Err("invalid unicode codepoint escape") }
+    Ok(code)
+  } else {
+    read_hex_escape(l, 4)
+  }
+}
+
+/// MoonBit String is UTF-16; code points above the BMP need a surrogate pair.
+fn append_code_point(s : String, cp : Int) -> String {
+  if cp <= 65535 { return s + char_of(cp) }
+  let u = cp - 65536
+  s + char_of(55296 + u / 1024) + char_of(56320 + u % 1024)
+}
+
 fn read_hex_escape(l : Lexer, n : Int) -> Result[Int, String] {
   let mut code = 0
   let mut i = 0
@@ -282,6 +311,11 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
         out = out + char_of(e)
       }
     } else {
+      // 12.9.4.1 Early Error: a LineTerminator cannot occur unescaped inside
+      // a StringLiteral. A LineContinuation is consumed in the escape branch.
+      if c == 10 || c == 13 || c == 8232 || c == 8233 {
+        return Err("unterminated string literal")
+      }
       advance(l)
       out = out + char_of(c)
     }
@@ -350,10 +384,39 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
     }
 
     // identifiers / keywords / literals
-    if is_id_start(c) {
-      let start = l.pos
-      while is_id_part(peek(l, 0)) { advance(l) }
-      let name = slice(l.src, start, l.pos)
+    if is_id_start(c) || (c == 92 && peek(l, 1) == 117) {
+      // 12.7.1: IdentifierStart / IdentifierPart may be written as a
+      // UnicodeEscapeSequence. Decode it into the identifier's String value so
+      // `var a\\u2118` and `a\\u2118` resolve to the same binding.
+      let mut name = ""
+      let mut valid = true
+      while true {
+        let d = peek(l, 0)
+        if d == 92 && peek(l, 1) == 117 {
+          advance(l)
+          advance(l)
+          match read_unicode_escape(l) {
+            Ok(cp) => {
+              let allowed = if name.length() == 0 { is_id_start(cp) } else { is_id_part(cp) }
+              if allowed == false {
+                valid = false
+                break
+              }
+              name = append_code_point(name, cp)
+            }
+            Err(msg) => return Err(msg)
+          }
+          continue
+        }
+        if is_id_part(d) {
+          if name.length() == 0 && is_id_start(d) == false { break }
+          name = name + char_of(d)
+          advance(l)
+          continue
+        }
+        break
+      }
+      if valid == false || name.length() == 0 { return Err("invalid identifier name") }
       if name == "true" {
         l.out.push(BoolLit(true))
       } else if name == "false" {

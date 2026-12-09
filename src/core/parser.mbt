@@ -206,6 +206,18 @@ fn var_kind_of(t : String) -> VarKind {
   if t == "var" { KVar } else if t == "let" { KLet } else { KConst }
 }
 
+/// 12.7.2: FutureReservedWords are legal BindingIdentifiers and
+/// IdentifierReferences in non-strict Script code. They stay keywords for the
+/// contexts where they are grammatically significant (`let` declarations,
+/// class `static`, `yield`/`await` expressions) but are accepted as plain
+/// names where a simple identifier is expected. Strict-mode rejection is still
+/// an open gap (11.2.2 / P1).
+fn is_future_reserved_name(t : String) -> Bool {
+  t == "await" || t == "yield" || t == "implements" || t == "interface" ||
+  t == "package" || t == "private" || t == "protected" || t == "public" ||
+  t == "enum"
+}
+
 fn parse_var(p : Parser) -> Result[Stmt, String] {
   let vk = var_kind_of(text(p, 0))
   next(p)
@@ -284,7 +296,8 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
     let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     return Ok(PatObject(fields, rest))
   }
-  if kind(p, 0) == "ident" {
+  if kind(p, 0) == "ident" ||
+     (kind(p, 0) == "keyword" && is_future_reserved_name(text(p, 0))) {
     let name = text(p, 0)
     next(p)
     return Ok(PatIdent(name))
@@ -979,6 +992,10 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     if t == "super" {
       next(p)
       return Ok(EIdent("super"))
+    }
+    if is_future_reserved_name(t) {
+      next(p)
+      return Ok(EIdent(t))
     }
   }
   if is_p(p, "(") { return parse_paren(p) }
