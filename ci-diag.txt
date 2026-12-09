@@ -1,4 +1,4 @@
-run_id=48289976205 sha=bfde8d224472f4dbd6a36049a34e229a8280024aaf5e50d777abd8b415a15cdd
+run_id=48292343422 sha=c8370d29e84bcd26c1f22ec85227ced2a1cd6fe5f719935bd5fead967467d859
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -64,6 +64,27 @@ Warning: [0001]
      │    ─────────────┬────────────  
      │                 ╰────────────── Warning (unused_value): Unused function 'descriptor_invariants_hold'
 ─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:62:4 ]
+    │
+ 62 │ fn global_has_binding(rt : RT, name : String) -> Bool {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'global_has_binding'
+────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:21 ]
+     │
+ 432 │       get_value(rt, resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:599:21 ]
+     │
+ 599 │             let r = resolve_binding(rt, env, n)
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
 Warning: [0004]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
     │
@@ -86,11 +107,18 @@ Warning: [0007]
     │        ╰────── Warning (unused_field): Field 'this_value' is never read
 ────╯
 Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:46:4 ]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:30:4 ]
     │
- 46 │ fn is_unresolvable_reference(r : Ref) -> Bool {
-    │    ────────────┬────────────  
-    │                ╰────────────── Warning (unused_value): Unused function 'is_unresolvable_reference'
+ 30 │ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
+    │    ───┬───  
+    │       ╰───── Warning (unused_value): Unused function 'ref_env'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:40:4 ]
+    │
+ 40 │ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
+    │    ────────┬───────  
+    │            ╰───────── Warning (unused_value): Unused function 'ref_unresolvable'
 ────╯
 Warning: [0001]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:55:4 ]
@@ -107,11 +135,25 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
 ────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:151:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:145:4 ]
      │
- 151 │ fn initialize_referenced_binding(
+ 145 │ fn initialize_referenced_binding(
      │    ──────────────┬──────────────  
      │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:171:21 ]
+     │
+ 171 │     EIdent(n) => Ok(resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
 ─────╯
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
@@ -120,100 +162,368 @@ Warning: [0001]
      │    ──────────────┬─────────────  
      │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
 ─────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:232:4 ]
-     │
- 232 │ fn binding_is_const(rt : RT, env : Int32, name : String) -> Bool {
-     │    ────────┬───────  
-     │            ╰───────── Warning (unused_value): Unused function 'binding_is_const'
-─────╯
-Finished. moon: ran 2 tasks, now up to date (12 warnings, 0 errors)
+Failed with 14 warnings, 3 errors.
+Error: failed when checking project
 === moon build ===
-Finished. moon: no work to do
-Artifacts:
-  SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+Warning: [0004]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:8:8 ]
+   │
+ 8 │ struct Desc {
+   │        ──┬─  
+   │          ╰─── Warning (missing_priv): The type 'Desc' does not occur in public signature of current package, consider marking it as `priv`.
+───╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:37:4 ]
+    │
+ 37 │ fn is_generic_descriptor(d : Desc) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_generic_descriptor'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:132:4 ]
+     │
+ 132 │ fn descriptor_invariants_hold(
+     │    ─────────────┬────────────  
+     │                 ╰────────────── Warning (unused_value): Unused function 'descriptor_invariants_hold'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:62:4 ]
+    │
+ 62 │ fn global_has_binding(rt : RT, name : String) -> Bool {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'global_has_binding'
+────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:21 ]
+     │
+ 432 │       get_value(rt, resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:599:21 ]
+     │
+ 599 │             let r = resolve_binding(rt, env, n)
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
+    │
+ 10 │ enum RefBase {
+    │      ───┬───  
+    │         ╰───── Warning (missing_priv): The type 'RefBase' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:17:8 ]
+    │
+ 17 │ struct Ref {
+    │        ─┬─  
+    │         ╰─── Warning (missing_priv): The type 'Ref' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0007]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:21:3 ]
+    │
+ 21 │   this_value : Value
+    │   ─────┬────  
+    │        ╰────── Warning (unused_field): Field 'this_value' is never read
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:30:4 ]
+    │
+ 30 │ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
+    │    ───┬───  
+    │       ╰───── Warning (unused_value): Unused function 'ref_env'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:40:4 ]
+    │
+ 40 │ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
+    │    ────────┬───────  
+    │            ╰───────── Warning (unused_value): Unused function 'ref_unresolvable'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:55:4 ]
+    │
+ 55 │ fn is_property_reference(r : Ref) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_property_reference'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:65:4 ]
+    │
+ 65 │ fn get_this_value(r : Ref) -> Value {
+    │    ───────┬──────  
+    │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:145:4 ]
+     │
+ 145 │ fn initialize_referenced_binding(
+     │    ──────────────┬──────────────  
+     │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:171:21 ]
+     │
+ 171 │     EIdent(n) => Ok(resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
+Failed with 14 warnings, 3 errors.
+Error: failed when building project
 === moon test ===
-Total tests: 1736, passed: 1736, failed: 0.
+Warning: [0004]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:8:8 ]
+   │
+ 8 │ struct Desc {
+   │        ──┬─  
+   │          ╰─── Warning (missing_priv): The type 'Desc' does not occur in public signature of current package, consider marking it as `priv`.
+───╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:37:4 ]
+    │
+ 37 │ fn is_generic_descriptor(d : Desc) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_generic_descriptor'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:132:4 ]
+     │
+ 132 │ fn descriptor_invariants_hold(
+     │    ─────────────┬────────────  
+     │                 ╰────────────── Warning (unused_value): Unused function 'descriptor_invariants_hold'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:62:4 ]
+    │
+ 62 │ fn global_has_binding(rt : RT, name : String) -> Bool {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'global_has_binding'
+────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:21 ]
+     │
+ 432 │       get_value(rt, resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:599:21 ]
+     │
+ 599 │             let r = resolve_binding(rt, env, n)
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
+    │
+ 10 │ enum RefBase {
+    │      ───┬───  
+    │         ╰───── Warning (missing_priv): The type 'RefBase' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:17:8 ]
+    │
+ 17 │ struct Ref {
+    │        ─┬─  
+    │         ╰─── Warning (missing_priv): The type 'Ref' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0007]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:21:3 ]
+    │
+ 21 │   this_value : Value
+    │   ─────┬────  
+    │        ╰────── Warning (unused_field): Field 'this_value' is never read
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:30:4 ]
+    │
+ 30 │ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
+    │    ───┬───  
+    │       ╰───── Warning (unused_value): Unused function 'ref_env'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:40:4 ]
+    │
+ 40 │ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
+    │    ────────┬───────  
+    │            ╰───────── Warning (unused_value): Unused function 'ref_unresolvable'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:55:4 ]
+    │
+ 55 │ fn is_property_reference(r : Ref) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_property_reference'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:65:4 ]
+    │
+ 65 │ fn get_this_value(r : Ref) -> Value {
+    │    ───────┬──────  
+    │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:145:4 ]
+     │
+ 145 │ fn initialize_referenced_binding(
+     │    ──────────────┬──────────────  
+     │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:171:21 ]
+     │
+ 171 │     EIdent(n) => Ok(resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
 === test262 conformance report ===
-# test262 conformance report
-
-- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
-- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
-- Expanded executions (strict/noStrict double run): **1526**
-- Skipped (unsupported goals/features): **90**
-- Executed in this build: **1436**
-- Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1736 tests, 1736 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
-- Metamorphic differential divergences: **0**
-- Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1736** (required >= emitted 1436): **OK**
-
-## Per-directory results
-
-| Directory | Executed | Failed | Pass |
-| --- | ---: | ---: | ---: |
-| `test/language/asi` | 204 | 0 | 100.0% |
-| `test/language/comments` | 44 | 0 | 100.0% |
-| `test/language/directive-prologue` | 57 | 0 | 100.0% |
-| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
-| `test/language/identifiers` | 453 | 0 | 100.0% |
-| `test/language/line-terminators` | 82 | 0 | 100.0% |
-| `test/language/literals/numeric` | 175 | 0 | 100.0% |
-| `test/language/literals/string` | 128 | 0 | 100.0% |
-| `test/language/punctuators` | 22 | 0 | 100.0% |
-| `test/language/reserved-words` | 52 | 0 | 100.0% |
-| `test/language/white-space` | 134 | 0 | 100.0% |
-
-## Skip reasons
-
-- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
-- 5 — raw flag: test controls its own strict mode
-- 2 — declared includes file is not part of this snapshot
-- 1 — module goal (16.2) not implemented
-
-## Missing capabilities
-
-- `unicode-property-tables+private-class-fields` — 82 case(s)
-- `raw-goal` — 5 case(s)
-- `missing-include` — 2 case(s)
-- `module-goal` — 1 case(s)
-
-Skips are frozen by `skip_baseline.json`; adding a skip requires an
-explicit baseline update and fails the CI verify step.
-A skipped case is neither a pass nor a failure.
-
-
-## Metamorphic differential divergences
-
-None — all generated equivalence classes agree.
-
-
-## Failed cases
-
-None.
-
-## Known limitations
-
-All 1436 emitted official cases pass; the remaining 90 expanded cases are
-explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
-cases (require exact Unicode property tables plus private class fields,
-12.7.1/15.7), 5 raw-flag tests, 2 tests whose includes file is outside
-this snapshot, and 1 module-goal test (16.2). Full conformance also
-needs 13–17 runtime semantics: Reference Records, Completion Records
-with UpdateEmpty, TDZ/var hoisting, descriptors, generators/jobs and
-modules. A failing case is an unimplemented normative requirement, not
-a runner error.
-
-Reproduce:
-
-```sh
-python3 tools/t262/run.py --summary
-python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
-```
 === moon run src/cli ===
-doubled: 2,4,6,8
-sum: 10
-10
+Warning: [0004]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:8:8 ]
+   │
+ 8 │ struct Desc {
+   │        ──┬─  
+   │          ╰─── Warning (missing_priv): The type 'Desc' does not occur in public signature of current package, consider marking it as `priv`.
+───╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:37:4 ]
+    │
+ 37 │ fn is_generic_descriptor(d : Desc) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_generic_descriptor'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:132:4 ]
+     │
+ 132 │ fn descriptor_invariants_hold(
+     │    ─────────────┬────────────  
+     │                 ╰────────────── Warning (unused_value): Unused function 'descriptor_invariants_hold'
+─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/envrec.mbt:62:4 ]
+    │
+ 62 │ fn global_has_binding(rt : RT, name : String) -> Bool {
+    │    ─────────┬────────  
+    │             ╰────────── Warning (unused_value): Unused function 'global_has_binding'
+────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:432:21 ]
+     │
+ 432 │       get_value(rt, resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:599:21 ]
+     │
+ 599 │             let r = resolve_binding(rt, env, n)
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
+    │
+ 10 │ enum RefBase {
+    │      ───┬───  
+    │         ╰───── Warning (missing_priv): The type 'RefBase' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0004]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:17:8 ]
+    │
+ 17 │ struct Ref {
+    │        ─┬─  
+    │         ╰─── Warning (missing_priv): The type 'Ref' does not occur in public signature of current package, consider marking it as `priv`.
+────╯
+Warning: [0007]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:21:3 ]
+    │
+ 21 │   this_value : Value
+    │   ─────┬────  
+    │        ╰────── Warning (unused_field): Field 'this_value' is never read
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:30:4 ]
+    │
+ 30 │ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
+    │    ───┬───  
+    │       ╰───── Warning (unused_value): Unused function 'ref_env'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:40:4 ]
+    │
+ 40 │ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
+    │    ────────┬───────  
+    │            ╰───────── Warning (unused_value): Unused function 'ref_unresolvable'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:55:4 ]
+    │
+ 55 │ fn is_property_reference(r : Ref) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_property_reference'
+────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:65:4 ]
+    │
+ 65 │ fn get_this_value(r : Ref) -> Value {
+    │    ───────┬──────  
+    │           ╰──────── Warning (unused_value): Unused function 'get_this_value'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:145:4 ]
+     │
+ 145 │ fn initialize_referenced_binding(
+     │    ──────────────┬──────────────  
+     │                  ╰──────────────── Warning (unused_value): Unused function 'initialize_referenced_binding'
+─────╯
+Error: [4021]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:171:21 ]
+     │
+ 171 │     EIdent(n) => Ok(resolve_binding(rt, env, n))
+     │                     ───────┬───────  
+     │                            ╰───────── The value identifier resolve_binding is unbound.
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:435:4 ]
+     │
+ 435 │ fn spec_bound_names(pat : Pat) -> Array[String] {
+     │    ────────┬───────  
+     │            ╰───────── Warning (unused_value): Unused function 'spec_bound_names'
+─────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_semantics.mbt:575:4 ]
+     │
+ 575 │ fn spec_is_constant_declaration(s : Stmt) -> Bool {
+     │    ──────────────┬─────────────  
+     │                  ╰─────────────── Warning (unused_value): Unused function 'spec_is_constant_declaration'
+─────╯
