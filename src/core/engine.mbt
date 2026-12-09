@@ -16,7 +16,12 @@ fn run(src : String, with_output : Bool) -> Result[String, String] {
   let rt = new_rt()
   init_runtime(rt)
   match exec_program(rt, src) {
-    Ok(v) => Ok(finish(rt, to_string(v, rt), with_output))
+    Ok(v) => {
+      // Microtask checkpoint: drain the Promise job queue before observing
+      // output and the completion value (host-defined ordering hook).
+      run_pending_jobs(rt)
+      Ok(finish(rt, to_string(v, rt), with_output))
+    }
     Err(FThrow(v)) => Err("Uncaught " + to_string(v, rt))
     Err(FReturn(v)) => Ok(finish(rt, to_string(v, rt), with_output))
     Err(FBreak(_)) => Err("SyntaxError: Illegal break statement")

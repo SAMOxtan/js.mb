@@ -58,6 +58,9 @@ pub(all) struct RT {
   global : Array[Int]
   output : Array[String]
   protos : Map[String, Int]
+  /// 27.2.1.2 Promise EnqueueJob: FIFO queue of opaque job values drained at
+  /// microtask checkpoints (see `run_pending_jobs`).
+  jobs : Array[Value]
 }
 
 /// Non-local control flow. Err(Flow) propagates through explicit Result matches.
@@ -103,7 +106,7 @@ fn format_num(d : Double) -> String {
 
 fn new_rt() -> RT {
   let protos : Map[String, Int] = Map::from_array([])
-  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos }
+  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos, jobs: [] }
 }
 
 fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
@@ -164,12 +167,24 @@ fn is_index_key(key : String) -> Int {
   n
 }
 
+/// 23.2 TypedArray exotic objects: element kinds whose names end in "Array"
+/// but are not the plain Array kind. Their elements live in `elems`.
+fn is_ta_kind(kind : String) -> Bool {
+  if kind == "Array" || kind.length() < 6 { return false }
+  slice_str(kind, kind.length() - 5, kind.length()) == "Array"
+}
+
+/// Kinds whose indexed elements live in the `elems` field (Array + TypedArrays).
+fn is_indexed_kind(kind : String) -> Bool {
+  kind == "Array" || is_ta_kind(kind)
+}
+
 fn get_prop(rt : RT, id : Int, key : String) -> Value {
   let mut cur = id
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
-    if o.kind == "Array" {
+    if is_indexed_kind(o.kind) {
       if key == "length" { return VNum(o.elems.length().to_double()) }
       let idx = is_index_key(key)
       if idx >= 0 {
@@ -187,8 +202,10 @@ fn get_prop(rt : RT, id : Int, key : String) -> Value {
 fn set_prop(rt : RT, id : Int, key : String, v : Value) -> Unit {
   if id < 0 || id >= rt.objs.length() { return }
   let o = rt.objs[id]
-  if o.kind == "Array" {
+  if is_indexed_kind(o.kind) {
     if key == "length" {
+      // 23.2.4.1: TypedArray [[DefineOwnProperty]] rejects "length" writes.
+      if is_ta_kind(o.kind) { return }
       // 10.4.2.2 ArraySetLength: ToUint32-like validation. Out-of-range,
       // non-integral, NaN and infinite values are rejected (RangeError is
       // reported by the assignment path in this simplified engine).
@@ -223,7 +240,7 @@ fn has_prop(rt : RT, id : Int, key : String) -> Bool {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
-    if o.kind == "Array" {
+    if is_indexed_kind(o.kind) {
       if key == "length" { return true }
       let idx = is_index_key(key)
       if idx >= 0 { return idx < o.elems.length() }
@@ -238,11 +255,11 @@ fn has_prop(rt : RT, id : Int, key : String) -> Bool {
 fn delete_prop(rt : RT, id : Int, key : String) -> Bool {
   if id < 0 || id >= rt.objs.length() { return true }
   let o = rt.objs[id]
-  if o.kind == "Array" && key == "length" {
+  if is_indexed_kind(o.kind) && key == "length" {
     // 10.4.2.1: the "length" property is non-configurable.
     return false
   }
-  if o.kind == "Array" && is_index_key(key) >= 0 {
+  if is_indexed_kind(o.kind) && is_index_key(key) >= 0 {
     let idx = is_index_key(key)
     if idx < o.elems.length() { o.elems[idx] = VUndefined }
     return true
@@ -255,7 +272,7 @@ fn own_keys(rt : RT, id : Int) -> Array[String] {
   let out : Array[String] = []
   if id < 0 || id >= rt.objs.length() { return out }
   let o = rt.objs[id]
-  if o.kind == "Array" {
+  if is_indexed_kind(o.kind) {
     let mut i = 0
     while i < o.elems.length() {
       out.push(i.to_string())
@@ -285,7 +302,7 @@ fn to_string(v : Value, rt : RT) -> String {
     VObj(id) => {
       if id < 0 || id >= rt.objs.length() { return "[object Object]" }
       let o = rt.objs[id]
-      if o.kind == "Array" {
+      if is_indexed_kind(o.kind) {
         let mut out = ""
         let mut i = 0
         while i < o.elems.length() {
