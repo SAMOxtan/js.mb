@@ -5,7 +5,7 @@
 
 // 5.2.4 Completion Records: `Ok(_)` models a normal completion and
 // `Err(Flow)` models an abrupt completion (throw / return / break / continue).
-fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
+pub fn spec_is_abrupt_completion(r : Result[Value, Flow]) -> Bool {
   match r {
     Ok(_) => false
     Err(_) => true
