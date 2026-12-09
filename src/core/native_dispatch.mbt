@@ -6,6 +6,9 @@ fn call_native(rt : RT, this_v : Value, name : String, args : Array[Value]) -> R
     return call_number_method(rt, this_v, name, args)
   }
   if name == "eval" { return call_eval(rt, args) }
+  if name == "Object.defineProperty" {
+    return call_object_method(rt, VUndefined, "defineProperty", args)
+  }
   if name == "console.log" || name == "console.warn" || name == "console.error" {
     return call_console(rt, args)
   }
@@ -910,7 +913,13 @@ fn call_native_new(rt : RT, name : String, args : Array[Value]) -> Result[Value,
     }
     let src = if n > 0 { to_string(args[n - 1], rt) } else { "" }
     let body = match parse_program(src) { Ok(ss) => ss; Err(_) => [] }
-    return Ok(make_func(rt, "anonymous", params, body, 0, false, false, VUndefined, ""))
+    // 20.2.1.1: the Function constructor always creates non-strict code
+    // unless its body has its own Use Strict Directive.
+    let saved_strict = rt.strict[0]
+    rt.strict[0] = false
+    let f = make_func(rt, "anonymous", params, body, 0, false, false, VUndefined, "")
+    rt.strict[0] = saved_strict
+    return Ok(f)
   }
   Ok(VObj(new_obj(rt, "Object", proto_of(rt, "Object"))))
 }

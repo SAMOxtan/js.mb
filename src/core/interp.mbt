@@ -769,7 +769,7 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
         this_v
       }
       let saved = rt.strict[0]
-      if body_is_strict(f.body) { rt.strict[0] = true }
+      rt.strict[0] = f.strict || body_is_strict(f.body)
       let r = match exec_block(rt, env, tv, f.body) {
         Ok(_) => if f.is_async { Ok(make_promise(rt, VUndefined)) } else { Ok(VUndefined) }
         Err(FReturn(v)) => if f.is_async { Ok(make_promise(rt, v)) } else { Ok(v) }

@@ -23,6 +23,7 @@ fn make_func(
     is_generator: false,
     bound_this: [bound_this],
     native: native,
+    strict: rt.strict.length() > 0 && rt.strict[0],
     props: props,
     keys: [],
   }
@@ -395,6 +396,7 @@ fn init_runtime(rt : RT) -> Unit {
   set_func_prop(rt, oid, "getPrototypeOf", VNative("Object.getPrototypeOf"))
   set_func_prop(rt, oid, "setPrototypeOf", VNative("Object.setPrototypeOf"))
   set_func_prop(rt, oid, "getOwnPropertyNames", VNative("Object.getOwnPropertyNames"))
+  set_func_prop(rt, oid, "defineProperty", VNative("Object.defineProperty"))
   // 7.2.9 SameValue and 10.1.3 / 10.1.4 ordinary object internal methods.
   set_func_prop(rt, oid, "is", VNative("Object.is"))
   set_func_prop(rt, oid, "isExtensible", VNative("Object.isExtensible"))

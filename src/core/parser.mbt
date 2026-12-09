@@ -301,7 +301,20 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     return Ok(SLabel(label, st))
   }
-  let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let e0 = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  // 11.2.1: a Directive Prologue StringLiteral may not contain an
+  // EscapeSequence or LineContinuation. Such a pseudo-directive decodes to
+  // "use strict" but must not be seen by the runtime strictness scan.
+  let e = match e0 {
+    ELit(LStr(s)) => {
+      if s == "use strict" && raw_has_no_escape(raw_at(p, -1)) == false {
+        ELit(LStr("__escaped_pseudo_directive__"))
+      } else {
+        e0
+      }
+    }
+    _ => e0
+  }
   if stmt_end_ok(p) == false {
     return Err("ASI: unexpected token '" + text(p, 0) + "' without line terminator")
   }
@@ -350,7 +363,9 @@ fn is_future_reserved_name(t : String) -> Bool {
 /// 12.7.2: `enum` is reserved in every mode; the rest are FutureReservedWords
 /// only in strict mode code.
 fn is_strict_reserved(t : String) -> Bool {
-  is_future_reserved_name(t) || t == "enum"
+  // `await` is reserved only in Module code and async function bodies; in
+  // Script code it remains a legal identifier even in strict mode.
+  (is_future_reserved_name(t) && t != "await") || t == "enum"
 }
 
 fn parse_var(p : Parser) -> Result[Stmt, String] {
@@ -1014,6 +1029,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       props.push(PropAccessor(key, is_get, params, block_stmts(b)))
     } else {
+      let key_kind = kind(p, 0)
       let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       if eat_p(p, ":") {
         let v = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -1023,6 +1039,11 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         props.push(PropMethod(key, params, block_stmts(b)))
       } else {
+        // 12.2.6 PropertyDefinition : IdentifierReference — literal spellings
+        // such as `false`, `null`, `true` are PropertyName but not identifiers.
+        if key_kind != "ident" && key_kind != "keyword" {
+          return Err("shorthand property requires an IdentifierReference")
+        }
         props.push(PropKV(key, EIdent(key)))
       }
     }
@@ -1180,7 +1201,9 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       return Ok(EIdent("super"))
     }
     if is_future_reserved_name(t) {
-      if p.strict { return Err("strict mode: '" + t + "' is a reserved identifier") }
+      if p.strict && is_strict_reserved(t) {
+        return Err("strict mode: '" + t + "' is a reserved identifier")
+      }
       next(p)
       return Ok(EIdent(t))
     }

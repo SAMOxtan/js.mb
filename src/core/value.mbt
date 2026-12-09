@@ -39,6 +39,9 @@ pub(all) struct Func {
   is_generator : Bool
   bound_this : Array[Value]
   native : String
+  /// 10.2.1: strictness inherited from the code where the function was
+  /// created (a Function constructor body always starts non-strict).
+  strict : Bool
   props : Map[String, Value]
   keys : Array[String]
 }
