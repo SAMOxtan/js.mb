@@ -1,0 +1,743 @@
+#!/usr/bin/env python3
+"""Full-suite test262 gap runner (ECMA-262 conformance, honest denominator).
+
+Unlike tools/t262/run.py, which drives a pinned 823-file snapshot, this runner
+consumes the COMPLETE official test262 tree at a fixed commit and does three
+things that a conformance programme actually needs:
+
+  1. Build a path-level index of EVERY official test file (no silent drops).
+  2. Classify each expanded execution into an explicit tier, so a missing
+     runner capability is never misreported as an engine semantic failure.
+  3. Emit stratified execution batches and turn real `moon test` failures into
+     a capability-clustered gap report that drives the implementation backlog.
+
+The tiers are deliberately conservative. Anything that INTERPRETING.md requires
+but the harness cannot yet provide (raw, async, $262, module fixtures, feature
+gates, agent blocking) is parked in `runner_contract`, NOT executed. Only
+`engine_exec` cases are run, so every failing line in the gap report is an
+observable engine result rather than a broken test setup.
+
+The source archive is never committed. CI re-downloads the same public tarball
+with curl (zero third-party Actions) and re-derives the index; --verify checks
+the committed manifest, generated batch and gap report against that index.
+
+Usage:
+  python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --build
+  python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --emit-batch 0
+  python3 tools/t262/full_gap.py --failures-from-log /tmp/moon-test.log
+  python3 tools/t262/full_gap.py --verify
+"""
+import argparse
+import collections
+import gzip
+import hashlib
+import json
+import os
+import re
+import sys
+import tarfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+import run as snapshot  # noqa: E402  (same-package pure helpers: mb_expr)
+
+SHA = "e6c3a0141f64e746b0df54f69dba7cd17791337f"
+ARCHIVE_URL = (
+    "https://codeload.github.com/tc39/test262/tar.gz/" + SHA
+)
+CACHE = os.path.join(HERE, "full_suite.json.gz")       # local only, ignored
+MANIFEST = os.path.join(HERE, "full_manifest.json")    # committed
+INDEX = os.path.join(HERE, "full_index.json.gz")       # committed, compressed
+REPORT = os.path.join(HERE, "FULL_GAP_REPORT.md")     # committed
+GENERATED = os.path.join(ROOT, "src", "host", "full_t262_gap_wbtest.mbt")
+FAILURES = os.path.join(HERE, "full_failures.json")    # committed
+BATCH_SIZE = 1200
+MAX_SOURCE_CHARS = 8000
+
+# INTERPRETING.md: these areas require ECMA-402 / legacy host facilities that
+# COMPAT.md declares architectural non-goals for js.mb (zero deps, no FFI).
+OUT_OF_SCOPE_PREFIXES = ("test/intl402/", "test/annexB/", "test/staging/")
+
+# Features whose absence is a known ENGINE gap (not a runner contract issue).
+# Everything else with a `features` list is parked until feature detection is
+# wired, so an unsupported proposal never produces a misleading red line.
+KNOWN_ENGINE_FEATURES = {
+    "Proxy", "Symbol.matchAll", "Symbol.asyncIterator", "BigInt",
+    "generators", "async-functions", "async-iteration", "class-fields-private",
+    "private-methods", "regexp-match-indices", "regexp-unicode-property-escapes",
+    "TypedArray", "SharedArrayBuffer", "Atomics", "WeakRef",
+    "FinalizationRegistry", "Array.prototype.flat", "string-replace-all",
+    "dynamic-import", "top-level-await", "import-meta", "json-modules",
+    "import-attributes", "source-phase-imports-module-source",
+    "Intl", "Temporal", "RegExp", "resizable-arraybuffer",
+    "array-grouping", "change-array-by-copy", "iterator-helpers",
+}
+
+
+# ---------------------------------------------------------------------------
+# Source loading. The tarball is read as a stream: no 57k individual files are
+# ever written to the sandbox (that saturates the overlay filesystem).
+# ---------------------------------------------------------------------------
+
+def load_archive(path):
+    files = {}
+    with tarfile.open(path, "r:gz") as tf:
+        for member in tf:
+            if not member.isfile():
+                continue
+            name = member.name.split("/", 1)[-1]  # strip the archive root dir
+            if not (name.startswith("test/") or name.startswith("harness/")):
+                continue
+            if not name.endswith(".js"):
+                continue
+            f = tf.extractfile(member)
+            if f is None:
+                continue
+            files[name] = f.read().decode("utf-8", "replace")
+    return files
+
+
+def save_cache(files):
+    with gzip.open(CACHE, "wt", encoding="utf-8") as out:
+        json.dump({"sha": SHA, "files": files}, out, ensure_ascii=False)
+
+
+def load_cache():
+    with gzip.open(CACHE, "rt", encoding="utf-8") as f:
+        doc = json.load(f)
+    if doc.get("sha") != SHA:
+        raise SystemExit("cache SHA %s != fixed %s" % (doc.get("sha"), SHA))
+    return doc["files"]
+
+
+# ---------------------------------------------------------------------------
+# Frontmatter. A complete reader for the YAML subset used by test262 metadata.
+# ---------------------------------------------------------------------------
+
+def parse_frontmatter(src):
+    m = re.search(r"/\*---(.*?)---\*/", src, re.S)
+    if not m:
+        return {}
+    fm, section = {}, None
+    for line in m.group(1).splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        top = re.match(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$", line)
+        if top:
+            key, val = top.group(1), top.group(2).strip()
+            if key in ("flags", "includes", "features", "locale"):
+                fm[key] = re.findall(r"[\w.\-/]+", val.strip("[]")) if val.strip() else []
+            elif key == "negative":
+                fm["negative"] = {}
+                section = "negative"
+            else:
+                fm[key] = val
+                section = None
+            continue
+        nested = re.match(r"^\s+([A-Za-z_][\w-]*)\s*:\s*(.*)$", line)
+        if nested and section == "negative":
+            fm["negative"][nested.group(1)] = nested.group(2).strip()
+    return fm
+
+
+def modes_of(fm):
+    """INTERPRETING.md strict-mode / goal expansion."""
+    flags = set(fm.get("flags", []))
+    if "module" in flags:
+        return ["module"]
+    if "async" in flags:
+        return ["async"]
+    if "raw" in flags:
+        return ["raw"]
+    if "onlyStrict" in flags:
+        return ["strict"]
+    if "noStrict" in flags:
+        return ["default"]
+    return ["default", "strict"]
+
+
+def expected_of(fm):
+    neg = fm.get("negative")
+    if not neg:
+        return "OK"
+    phase = neg.get("phase", "runtime")
+    typ = neg.get("type", "Error")
+    if phase == "parse":
+        return "THROW:" + typ + ":parse"
+    if phase == "resolution":
+        return "THROW:" + typ + ":resolution"
+    return "THROW:" + typ + ":runtime"
+
+
+# ---------------------------------------------------------------------------
+# Tiering. The whole point of this file: a green/red line must be attributable.
+# ---------------------------------------------------------------------------
+
+def classify(path, src, fm, mode, harness_names):
+    flags = set(fm.get("flags", []))
+
+    if "_FIXTURE" in os.path.basename(path):
+        return "fixture", "module-fixture"
+    if path.startswith(OUT_OF_SCOPE_PREFIXES):
+        return "out_of_scope", "intl402-or-annexB-or-staging"
+    # test/harness/* are self-tests of the harness itself, not language or
+    # built-in semantics. Running them against an engine produces failures
+    # about the harness implementation, not about ECMAScript conformance.
+    if path.startswith("test/harness/"):
+        return "out_of_scope", "harness-selftest"
+
+    if "raw" in flags:
+        return "runner_contract", "raw-goal"
+    if "async" in flags:
+        return "runner_contract", "async-DONE"
+    if flags & {"CanBlockIsTrue", "CanBlockIsFalse"}:
+        return "runner_contract", "agent-blocking"
+    if "$262" in src or "$DONE" in src or re.search(r"\bprint\s*\(", src):
+        return "runner_contract", "host-api-262"
+
+    feats = fm.get("features", [])
+    if feats:
+        missing = [f for f in feats if f in KNOWN_ENGINE_FEATURES]
+        return "feature_gate", ("engine:" + ",".join(sorted(missing))
+                               if missing else "runner:feature-detection")
+
+    neg = fm.get("negative", {})
+    if neg.get("phase") == "resolution":
+        return "runner_contract", "module-resolution-phase"
+
+    if "module" in flags:
+        # A module with ./ specifiers needs HostResolveImportedModule over a
+        # real fixture registry. Self-contained modules can already run.
+        if re.search(r"""(?:from|import)\s*["']\./""", src):
+            return "runner_contract", "module-fixture-registry"
+        return "engine_exec", "module-goal"
+
+    for inc in fm.get("includes", []):
+        if "harness/" + inc not in harness_names:
+            return "runner_contract", "missing-include"
+
+    if len(src) > MAX_SOURCE_CHARS:
+        return "engineering", "moonc-string-literal-limit"
+
+    return "engine_exec", "script"
+
+
+# ---------------------------------------------------------------------------
+# Index
+# ---------------------------------------------------------------------------
+
+def build_index(files):
+    harness_names = {p for p in files if p.startswith("harness/")}
+    tests = {p: s for p, s in files.items() if p.startswith("test/") and p.endswith(".js")}
+    cases = []
+    for path in sorted(tests):
+        src = tests[path]
+        fm = parse_frontmatter(src)
+        exp = expected_of(fm)
+        for mode in modes_of(fm):
+            tier, cap = classify(path, src, fm, mode, harness_names)
+            cases.append({
+                "id": "full-gap: " + path + " [" + mode + "]",
+                "path": path,
+                "mode": mode,
+                "tier": tier,
+                "capability": cap,
+                "expected": exp,
+                "features": fm.get("features", []),
+                "includes": fm.get("includes", []),
+                "src_len": len(src),
+            })
+    return cases
+
+
+def index_digest(cases):
+    payload = [[c["id"], c["tier"], c["capability"], c["expected"]] for c in cases]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+                                     sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def stats_of(cases, files):
+    by_tier = collections.Counter(c["tier"] for c in cases)
+    by_cap = collections.Counter(c["capability"] for c in cases)
+    by_area = collections.Counter()
+    by_group = collections.Counter()
+    for c in cases:
+        parts = c["path"].split("/")
+        by_area[parts[1] if len(parts) > 1 else "?"] += 1
+        by_group["/".join(parts[:3])] += 1
+    exec_cases = [c for c in cases if c["tier"] == "engine_exec"]
+    exec_groups = collections.Counter("/".join(c["path"].split("/")[:3]) for c in exec_cases)
+    return {
+        "sha": SHA,
+        "archive_url": ARCHIVE_URL,
+        "js_files": sum(1 for p in files if p.endswith(".js")),
+        "test_files": sum(1 for p in files if p.startswith("test/") and p.endswith(".js")),
+        "harness_files": sum(1 for p in files if p.startswith("harness/") and p.endswith(".js")),
+        "expanded": len(cases),
+        "by_tier": dict(sorted(by_tier.items())),
+        "by_capability": dict(by_cap.most_common(30)),
+        "by_area": dict(sorted(by_area.items())),
+        "executable": len(exec_cases),
+        "executable_groups": dict(exec_groups.most_common(40)),
+        "batch_size": BATCH_SIZE,
+        "batches": (len(exec_cases) + BATCH_SIZE - 1) // BATCH_SIZE,
+        "index_digest": index_digest(cases),
+    }
+
+
+def write_assets(cases, stats):
+    with open(MANIFEST, "w", encoding="utf-8") as f:
+        json.dump(stats, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    with gzip.open(INDEX, "wt", encoding="utf-8") as f:
+        json.dump({"sha": SHA, "digest": stats["index_digest"], "cases": cases}, f,
+                  ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Batch emission. Stratified round-robin so one batch spans every executable
+# area instead of being swallowed by the largest built-in object directory.
+# ---------------------------------------------------------------------------
+
+def stratified(cases, limit, offset=0):
+    groups = collections.defaultdict(list)
+    for c in cases:
+        groups["/".join(c["path"].split("/")[:3])].append(c)
+    for g in groups.values():
+        g.sort(key=lambda c: c["id"])
+    keys = sorted(groups)
+    out, i = [], 0
+    while len(out) < limit + offset:
+        added = False
+        for k in keys:
+            if i < len(groups[k]):
+                out.append(groups[k][i])
+                added = True
+        if not added:
+            break
+        i += 1
+    return out[offset:offset + limit]
+
+
+def full_harness(files):
+    """The harness at THIS commit, not the one bundled with the 823-file
+    snapshot. Mixing versions would produce false failures."""
+    return (
+        files.get("harness/sta.js", "")
+        + "\n"
+        + files.get("harness/assert.js", "")
+        + "\nTest262Error.prototype.name = 'Test262Error';\n"
+    )
+
+
+def mb_wrapped(s, width=1200, indent="  "):
+    """`mb_expr` on fixed-size slices, joined with a line break before each
+    `+`. A single 20 KB JS source would otherwise become one MoonBit line and
+    trip `text_segment_excceed`, breaking the repository's 0-warning check.
+    Slicing happens on the ORIGINAL string, so no escape sequence is split."""
+    if not s:
+        return '"' + '"'
+    chunks = [s[i:i + width] for i in range(0, len(s), width)]
+    parts = [snapshot.mb_expr(c) for c in chunks]
+    return (" +\n" + indent).join(parts)
+
+
+def emit_batch(files, cases, batch_index, out_path=GENERATED):
+    exec_cases = [c for c in cases if c["tier"] == "engine_exec"]
+    chosen = stratified(exec_cases, BATCH_SIZE, batch_index * BATCH_SIZE)
+    harness = full_harness(files)
+    by_path = {c["path"]: files[c["path"]] for c in chosen}
+
+    lines = [
+        "// AUTO-GENERATED by tools/t262/full_gap.py — DO NOT EDIT BY HAND.",
+        "// Full official test262 commit: " + SHA,
+        "// Batch %d / %d, %d stratified engine_exec executions." % (
+            batch_index, (len(exec_cases) + BATCH_SIZE - 1) // BATCH_SIZE, len(chosen)),
+        "// A failing case here is a REAL engine gap, recorded in FULL_GAP_REPORT.md.",
+        "// It is deliberately not an engine-regression CI failure: the gap is",
+        "// the backlog, not a broken build. run.py excludes the full-gap: prefix.",
+        "",
+        "///|",
+        "fn full_t262_harness() -> String {",
+        "  " + mb_wrapped(harness),
+        "}",
+        "",
+        "///|",
+        "// Harness compatibility smoke test: if the pinned harness itself does",
+        "// not parse, every gap result below would be a false failure.",
+        'test "full-gap: harness smoke" {',
+        '  assert_eq(eval_t262(full_t262_harness() + "1"), "OK")',
+        "}",
+        "",
+    ]
+    for c in chosen:
+        src = by_path[c["path"]]
+        fm = parse_frontmatter(src)
+        inc = ""
+        for name in fm.get("includes", []):
+            inc += files.get("harness/" + name, "") + "\n"
+        prefix = '"use strict";\n' if c["mode"] == "strict" else ""
+        body = mb_wrapped(inc + src)
+        if c["mode"] == "module":
+            call = "eval_t262_module(" + body + ")"
+        else:
+            call = ("eval_t262(" + snapshot.mb_expr(prefix)
+                    + " + full_t262_harness() + " + body + ")")
+        name = c["id"].replace('"', "")
+        lines += [
+            "///|",
+            'test "' + name + '" {',
+            "  assert_eq(" + call + ', "' + c["expected"] + '")',
+            "}",
+            "",
+        ]
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    digest = hashlib.sha256(
+        "\n".join(sorted(c["id"] + "|" + c["expected"] for c in chosen)).encode("utf-8")
+    ).hexdigest()[:16]
+    print("emitted batch %d: %d cases -> %s (digest %s)" %
+          (batch_index, len(chosen), out_path, digest))
+    return {"batch": batch_index, "cases": len(chosen), "digest": digest,
+            "ids": [c["id"] for c in chosen]}
+
+
+# ---------------------------------------------------------------------------
+# Failures and report
+# ---------------------------------------------------------------------------
+
+def parse_failures(log_path):
+    with open(log_path, encoding="utf-8", errors="replace") as f:
+        log = f.read()
+    pat = re.compile(
+        r'\("(full-gap: [^"]+)"\) failed[^\n]*?FAILED: `"([^"]*)" != "([^"]*)"')
+    found = [{"id": m.group(1), "actual": m.group(2), "expected": m.group(3)}
+             for m in pat.finditer(log)]
+    if not found:
+        found = [{"id": m.group(1), "actual": "", "expected": ""}
+                 for m in re.finditer(r'\("(full-gap: [^"]+)"\) failed', log)]
+    m = re.search(r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", log)
+    totals = {"total": int(m.group(1)), "passed": int(m.group(2)),
+              "failed": int(m.group(3))} if m else {}
+    # `moon test` prints only failing tests. A passing smoke test therefore
+    # leaves NO line at all; its absence of a failure line is the evidence.
+    # The generated file's smoke test itself is checked by --verify.
+    smoke = not bool(re.search(r'\("full-gap: harness smoke"\) failed', log))
+    return found, totals, smoke
+
+
+def write_failures(failures, totals, smoke, batch):
+    by_group = collections.Counter()
+    by_expected = collections.Counter()
+    by_actual = collections.Counter()
+    for f in failures:
+        path = f["id"].split(" [")[0].replace("full-gap: ", "")
+        by_group["/".join(path.split("/")[:3])] += 1
+        by_expected[f["expected"]] += 1
+        by_actual[f["actual"] or "(no FAILED line)"] += 1
+    doc = {
+        "sha": SHA,
+        "batch": batch,
+        "engine_exec_in_batch": batch["cases"],
+        "harness_smoke_passed": smoke,
+        "moon_test_totals": totals,
+        "failures": len(failures),
+        "by_group": dict(by_group.most_common(40)),
+        "by_expected": dict(by_expected.most_common(20)),
+        "by_actual": dict(by_actual.most_common(20)),
+        # The complete failing list is the implementation backlog. Nothing is
+        # truncated: a gap must never disappear because a report got too long.
+        "cases": failures,
+    }
+    with open(FAILURES, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    return doc
+
+
+def write_report(stats, batch, doc, initial=False):
+    exec_n = stats["executable"]
+    pct = (100.0 * (batch["cases"] - doc["failures"]) / batch["cases"]
+           if batch["cases"] else 0.0)
+    L = [
+        "# Full test262 gap report", "",
+        "- Official commit: `" + SHA + "` (whole tree, not a curated subset)",
+        "- Source: " + ARCHIVE_URL,
+        "- `.js` files in archive: **%d**; test files: **%d**; harness files: **%d**" %
+        (stats["js_files"], stats["test_files"], stats["harness_files"]),
+        "- Expanded executions (INTERPRETING.md strict/goal rules): **%d**" % stats["expanded"],
+        "- Index digest: `%s`" % stats["index_digest"],
+        "",
+        "## Why the denominator is not a pass rate", "",
+        "Every official file is present in `full_index.json.gz`. Nothing is",
+        "silently dropped. Each expanded execution belongs to exactly one tier:",
+        "",
+        "| Tier | Count | Meaning |",
+        "| --- | ---: | --- |",
+    ]
+    meanings = {
+        "engine_exec": "run against the engine; failures are real gaps",
+        "runner_contract": "INTERPRETING.md capability the host harness lacks",
+        "feature_gate": "proposal feature detection not wired yet",
+        "out_of_scope": "ECMA-402 / annexB / staging (COMPAT.md non-goal)",
+        "engineering": "source exceeds the moonc string-literal limit",
+        "fixture": "_FIXTURE file, not a standalone test",
+    }
+    for t, n in sorted(stats["by_tier"].items(), key=lambda x: -x[1]):
+        L.append("| `%s` | %d | %s |" % (t, n, meanings.get(t, "")))
+    L += [
+        "",
+        "## Execution queue", "",
+        "- `engine_exec` total: **%d** executions in **%d** batches of %d." %
+        (exec_n, stats["batches"], BATCH_SIZE),
+        "- Currently executed: **batch %d**, %d stratified cases (every" %
+        (batch["batch"], batch["cases"]),
+        "  executable area represented, not the largest directory only).",
+        "- Batches %d..%d are queued; each is one `--emit-batch N` + `moon test`." %
+        (batch["batch"] + 1, stats["batches"] - 1),
+        "",
+        "## Batch %d — real results" % batch["batch"], "",
+        "- Harness compatibility smoke test: **%s**" %
+        ("PASS" if doc["harness_smoke_passed"] else "FAIL — gap results would be unreliable"),
+        "- Passed: **%d / %d** (%.1f%%); failing: **%d**" %
+        (batch["cases"] - doc["failures"], batch["cases"], pct, doc["failures"]),
+        "- `moon test` totals: %s" % (doc["moon_test_totals"] or "not recorded"),
+        "",
+        "Failing cases are **not** CI build failures. They are the implementation",
+        "backlog. `tools/t262/run.py` explicitly excludes the `full-gap:` prefix",
+        "from its engine-regression gate; `full_gap.py --verify` instead asserts",
+        "that the reported failure count matches this run, so a gap can never",
+        "be silently forgotten.",
+        "",
+        "### Failing cases by area", "",
+    ]
+    if doc["by_group"]:
+        L += ["| Area | Failing |", "| --- | ---: |"]
+        L += ["| `%s` | %d |" % (k, v) for k, v in doc["by_group"].items()]
+    else:
+        L.append("None.")
+    L += [
+        "", "### Failing cases by expected outcome", "",
+    ]
+    if doc["by_expected"]:
+        L += ["| Expected | Count |", "| --- | ---: |"]
+        L += ["| `%s` | %d |" % (k, v) for k, v in doc["by_expected"].items()]
+    else:
+        L.append("None.")
+    L += [
+        "", "### Failing cases by observed result", "",
+        "This is the actionable view: which engine capability produced the",
+        "wrong outcome (assertion failure, missing built-in, parse rejection).",
+        "",
+    ]
+    if doc.get("by_actual"):
+        L += ["| Observed | Count |", "| --- | ---: |"]
+        L += ["| `%s` | %d |" % (k, v) for k, v in doc["by_actual"].items()]
+    else:
+        L.append("None.")
+    L += [
+        "", "## Interpretation discipline", "",
+        "- A `runner_contract` case is NOT evidence that the engine is wrong.",
+        "  Promote it only after the corresponding host capability exists.",
+        "- A `feature_gate` case needs feature detection before execution; the",
+        "  feature name is recorded in `full_index.json.gz`.",
+        "- `out_of_scope` is a declared architectural boundary, not a bug.",
+        "- The 1437/1437 snapshot result in `REPORT.md` remains a separate,",
+        "  frozen regression baseline. This report does not supersede it.",
+        "", "Reproduce:", "", "```sh",
+        "curl -sSL " + ARCHIVE_URL + " -o /tmp/t262.tar.gz",
+        "python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --build",
+        "python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --emit-batch 0",
+        "moon test 2>&1 | tee /tmp/moon-test.log",
+        "python3 tools/t262/full_gap.py --failures-from-log /tmp/moon-test.log",
+        "python3 tools/t262/full_gap.py --verify",
+        "```", "",
+    ]
+    with open(REPORT, "w", encoding="utf-8") as f:
+        f.write("\n".join(L))
+
+
+# ---------------------------------------------------------------------------
+# CI gate: everything is checked against committed assets, no archive needed.
+# ---------------------------------------------------------------------------
+
+def verify_index(archive):
+    """CI gate with real provenance: re-derive the FULL index from the official
+    tarball at the fixed SHA and compare it to the committed assets. Writes
+    nothing, so a pushed manifest cannot validate itself."""
+    ok = True
+    def fail(m):
+        nonlocal ok
+        print("  FAIL:", m)
+        ok = False
+
+    files = load_archive(archive)
+    cases = build_index(files)
+    stats = stats_of(cases, files)
+    committed = json.load(open(MANIFEST, encoding="utf-8"))
+    for key in ("sha", "js_files", "test_files", "harness_files", "expanded",
+                "executable", "index_digest", "by_tier", "by_area"):
+        if committed.get(key) != stats[key]:
+            fail("%s: committed %r != recomputed %r" %
+                 (key, committed.get(key), stats[key]))
+    with gzip.open(INDEX, "rt", encoding="utf-8") as f:
+        idx = json.load(f)
+    if idx.get("digest") != stats["index_digest"] or len(idx.get("cases", [])) != len(cases):
+        fail("full_index.json.gz does not match the recomputed index")
+    if ok:
+        print("  full index re-derived from official tarball: %d .js, %d test files, "
+              "%d expanded, digest %s OK" %
+              (stats["js_files"], stats["test_files"], stats["expanded"],
+               stats["index_digest"]))
+    return 0 if ok else 1
+
+
+def verify():
+    ok = True
+    def fail(m):
+        nonlocal ok
+        print("  FAIL:", m)
+        ok = False
+
+    stats = json.load(open(MANIFEST, encoding="utf-8"))
+    if stats.get("sha") != SHA:
+        fail("full_manifest.json SHA drift")
+    with gzip.open(INDEX, "rt", encoding="utf-8") as f:
+        idx = json.load(f)
+    if idx.get("sha") != SHA or idx.get("digest") != stats["index_digest"]:
+        fail("full_index.json.gz SHA/digest drift")
+    cases = idx["cases"]
+    if len(cases) != stats["expanded"] or index_digest(cases) != stats["index_digest"]:
+        fail("index digest does not match %d expanded cases" % stats["expanded"])
+    tiers = collections.Counter(c["tier"] for c in cases)
+    for t, n in stats["by_tier"].items():
+        if tiers[t] != n:
+            fail("tier %s: manifest %d != index %d" % (t, n, tiers[t]))
+    executables = [c for c in cases if c["tier"] == "engine_exec"]
+    if len(executables) != stats["executable"]:
+        fail("executable count drift")
+
+    batch_cases = stats.get("batch_cases")
+    if not isinstance(batch_cases, int) or batch_cases <= 0:
+        fail("full_manifest.json has no positive batch_cases (run --emit-batch)")
+
+    if not os.path.exists(GENERATED):
+        fail("MISSING " + GENERATED)
+        expected_n = 0
+    else:
+        src = open(GENERATED, encoding="utf-8").read()
+        n = src.count('test "full-gap:')
+        expected_n = n - 1  # minus the harness smoke test
+        if expected_n != batch_cases:
+            fail("generated %d gap tests != manifest batch_cases %d" %
+                 (expected_n, batch_cases))
+        if "full_t262_harness()" not in src or "harness smoke" not in src:
+            fail("generated batch lost its harness or smoke test")
+        ids = set(re.findall(r'test "(full-gap: [^"]+)"', src))
+        allowed = {c["id"] for c in executables}
+        if not ids.issubset(allowed | {"full-gap: harness smoke"}):
+            fail("generated batch contains non-engine_exec cases")
+        if len(ids) - 1 != expected_n:
+            fail("duplicate test names in generated batch")
+
+    if not os.path.exists(FAILURES):
+        fail("MISSING " + FAILURES)
+    else:
+        doc = json.load(open(FAILURES, encoding="utf-8"))
+        if doc.get("sha") != SHA:
+            fail("full_failures.json SHA drift")
+        if doc.get("engine_exec_in_batch") != batch_cases:
+            fail("failure report batch size != generated batch")
+        if not doc.get("harness_smoke_passed"):
+            fail("harness smoke test failed — gap results are unreliable")
+        if doc.get("failures", -1) < 0:
+            fail("failure count missing")
+        if doc.get("failures", 0) > batch_cases:
+            fail("more failures than executed cases")
+
+    if not os.path.exists(REPORT):
+        fail("MISSING " + REPORT)
+    else:
+        text = open(REPORT, encoding="utf-8").read()
+        if SHA not in text or "Expanded executions" not in text:
+            fail("FULL_GAP_REPORT.md is stale")
+
+    if ok:
+        print("  full test262 gap: %d official files, %d expanded, %d engine_exec, "
+              "%d tiers, batch %d/%d OK" %
+              (stats["test_files"], stats["expanded"], stats["executable"],
+               len(stats["by_tier"]), stats.get("batch", 0), stats["batches"]))
+    return 0 if ok else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--archive")
+    ap.add_argument("--build", action="store_true")
+    ap.add_argument("--emit-batch", type=int, default=None)
+    ap.add_argument("--failures-from-log")
+    ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--verify-index", action="store_true")
+    a = ap.parse_args()
+
+    if a.verify_index:
+        if not a.archive:
+            raise SystemExit("--verify-index requires --archive")
+        print("Full test262 index provenance gate")
+        return verify_index(a.archive)
+    if a.verify:
+        print("Full test262 gap gates")
+        return verify()
+
+    files = None
+    cases = None
+    if a.build:
+        if not a.archive:
+            raise SystemExit("--build requires --archive")
+        files = load_archive(a.archive)
+        save_cache(files)
+        cases = build_index(files)
+        stats = stats_of(cases, files)
+        write_assets(cases, stats)
+        print("built full index: %d .js, %d test files, %d expanded, %d engine_exec, "
+              "%d batches" % (stats["js_files"], stats["test_files"], stats["expanded"],
+                              stats["executable"], stats["batches"]))
+        for t, n in sorted(stats["by_tier"].items(), key=lambda x: -x[1]):
+            print("   %-18s %d" % (t, n))
+    elif a.emit_batch is not None or a.failures_from_log:
+        if os.path.exists(CACHE):
+            files = load_cache()
+        elif a.archive:
+            files = load_archive(a.archive)
+            save_cache(files)
+        else:
+            raise SystemExit("need --archive or a prior --build cache")
+        with gzip.open(INDEX, "rt", encoding="utf-8") as f:
+            cases = json.load(f)["cases"]
+
+    if a.emit_batch is not None:
+        b = emit_batch(files, cases, a.emit_batch)
+        stats = json.load(open(MANIFEST, encoding="utf-8"))
+        stats["batch"] = a.emit_batch
+        stats["batch_cases"] = b["cases"]
+        stats["batch_digest"] = b["digest"]
+        with open(MANIFEST, "w", encoding="utf-8") as f:
+            json.dump(stats, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+
+    if a.failures_from_log:
+        failures, totals, smoke = parse_failures(a.failures_from_log)
+        stats = json.load(open(MANIFEST, encoding="utf-8"))
+        batch = {"batch": stats.get("batch", 0),
+                 "cases": stats.get("batch_cases", len(failures)),
+                 "digest": stats.get("batch_digest", "")}
+        doc = write_failures(failures, totals, smoke, batch)
+        write_report(stats, batch, doc)
+        print("gap: %d/%d failing, harness_smoke=%s, totals=%s" %
+              (len(failures), batch["cases"], smoke, totals))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

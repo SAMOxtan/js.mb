@@ -57,6 +57,16 @@ jobs:
       - name: P3 module gates (syntax + whole-graph four-tuple oracle)
         run: python3 tools/module/verify.py
 
+      # The whole official test262 tree, not the 823-file snapshot. curl +
+      # Python stdlib only: no third-party Action and no PAT (public tarball).
+      - name: Full test262 index provenance (whole tree, fixed SHA)
+        run: |
+          curl -fsSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262-full.tar.gz
+          python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --verify-index
+
+      - name: Full test262 gap assets (batch, failures, report)
+        run: python3 tools/t262/full_gap.py --verify
+
       - name: Type check
         run: moon check
 

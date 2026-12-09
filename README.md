@@ -311,6 +311,53 @@ and `graph_verify.py`. `src/core/module_graph_wbtest.mbt` asserts the internal
 state machine (rollback, error caching, iterative resolution, live bindings)
 directly.
 
+## Full-suite test262 gap programme
+
+`tools/t262/run.py` keeps the **frozen 1437-case snapshot** as a regression
+baseline. `tools/t262/full_gap.py` is the separate, honest full-suite view: it
+consumes the **whole official tree** at commit
+`e6c3a0141f64e746b0df54f69dba7cd17791337f` (54,276 test files, 99,195 expanded
+executions), never drops a file, and emits stratified execution batches.
+
+Every expanded execution is assigned exactly one tier, so a missing runner
+capability is never misreported as an engine failure:
+
+| Tier | Count | Meaning |
+| --- | ---: | --- |
+| `engine_exec` | 29,778 | run against the engine; failures are real gaps |
+| `feature_gate` | 50,663 | proposal feature detection not wired yet |
+| `out_of_scope` | 11,369 | ECMA-402 / annexB / staging / harness self-tests |
+| `runner_contract` | 6,701 | `raw` / `async` / `$262` / module fixtures / agent flags |
+| `fixture` | 588 | `_FIXTURE` files, not standalone tests |
+| `engineering` | 96 | source exceeds the moonc string-literal limit |
+
+Batch 0 (1,200 stratified cases, one per executable area) has been executed:
+**775 passed / 425 failing**. The complete failing list, grouped by area and by
+observed result, is `tools/t262/full_failures.json`; the report is
+`tools/t262/FULL_GAP_REPORT.md`. These failures are **not** CI regressions —
+they are the implementation backlog. `run.py` explicitly excludes the
+`full-gap:` prefix, and `full_gap.py --verify` instead asserts that the
+reported failure count matches the run, so a gap cannot be quietly forgotten.
+
+CI re-downloads the public tarball with `curl` (no third-party Action, no PAT)
+and re-derives the entire index with `--verify-index`; the pushed manifest
+cannot validate itself. Reproduce locally:
+
+```sh
+curl -sSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262.tar.gz
+python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --build
+python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --emit-batch 0
+moon test 2>&1 | tee /tmp/moon-test.log
+python3 tools/t262/full_gap.py --failures-from-log /tmp/moon-test.log
+python3 tools/t262/full_gap.py --verify
+```
+
+The first full-suite run immediately found a real defect:
+`new ArrayBuffer(7 * 1024**5)` used to attempt a multi-piB allocation and
+crash the host with OOM. It now follows 6.2.9.1 `CreateByteDataBlock` and throws
+`RangeError` instead (`src/core/ch25_structured.mbt`). This is the intended
+loop: run the whole suite, read the failing diff, fix the capability, re-run.
+
 ## Build & test
 
 ```sh

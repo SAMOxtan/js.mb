@@ -6,11 +6,11 @@
 - Skipped (unsupported goals/features): **89**
 - Executed in this build: **1437**
 - Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1947 tests, 1947 passed, 0 failed
+- `moon test` totals: 3148 tests, 2723 passed, 425 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
-- `moon test` executed: **1947** (required >= emitted 1437): **OK**
+- `moon test` executed: **3148** (required >= emitted 1437): **OK**
 
 ## Per-directory results
 

@@ -180,6 +180,31 @@ Still **not** achieved: 30 days of continuous green runs (operability). The
 proof obligation (four-tuple corpus >=260, locked Node, zero divergences) is
 now met; the operational obligation is not, and must not be claimed.
 
+## Full-suite gap programme (not a conformance claim)
+
+`tools/t262/full_gap.py` indexes the **complete** official test262 tree at
+`e6c3a0141f64e746b0df54f69dba7cd17791337f`: 54,276 test files, 99,195 expanded
+executions, 29,778 in the executable tier. It is a *measurement*, not a
+pass-rate claim: 50,663 executions are parked behind feature gates, 11,369 are
+declared out of scope, and 6,701 need runner capabilities that the host does
+not yet implement. Batch 0 (1,200 stratified executions) produced 775 passes
+and 425 real failures, itemised in `tools/t262/FULL_GAP_REPORT.md` and
+`tools/t262/full_failures.json`. The frozen 1437/1437 snapshot in
+`tools/t262/REPORT.md` remains a separate regression baseline and is not
+superseded by this programme.
+
+One gap was fixed as a direct result of the first full run: `ArrayBuffer` /
+`SharedArrayBuffer` now reject requests above the arena's real ceiling with a
+`RangeError` (6.2.9.1 `CreateByteDataBlock`), checked in the Double domain
+before `ToInteger` so a 7-PiB request cannot wrap into a small `Int32` and
+actually allocate. Previously such a test killed the host with an OOM trap.
+
+Runner capabilities still required before further tiers can be promoted:
+`raw` goal (no harness injection), `async` / `$DONE` / `print`, `$262`
+(`createRealm`, `evalScript`, `gc`, `agent`, `detachArrayBuffer`), module
+`./` fixture resolution, `CanBlockIsTrue|False` agent flags, and feature
+detection for the 50,663 gated executions.
+
 ## Build hygiene
 
 `moon check` reports **0 warnings**. The host package contains no core

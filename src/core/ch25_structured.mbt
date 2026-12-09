@@ -1324,6 +1324,17 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     let a0 = arg(args, 0)
     let mut size = 0
     if !is_nullish(a0) {
+      // 6.2.9.1 CreateByteDataBlock: when a Data Block of the requested
+      // size cannot be created, throw a RangeError. The arena stores bytes
+      // in an Array, so its real ceiling is far below 2^53-1; check in the
+      // Double domain BEFORE ToInteger (an Int32 conversion of 7 PiB would
+      // otherwise wrap into a small positive value and actually allocate).
+      let raw = to_number(a0, rt)
+      if is_nan(raw) == false && (raw < 0.0 || raw > 67108864.0) {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+        )
+      }
       size = to_integer(a0, rt)
       if size < 0 {
         return Err(

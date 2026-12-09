@@ -1,0 +1,2201 @@
+{
+ "sha": "e6c3a0141f64e746b0df54f69dba7cd17791337f",
+ "batch": {
+  "batch": 0,
+  "cases": 1200,
+  "digest": "899cb4e2abf313c9"
+ },
+ "engine_exec_in_batch": 1200,
+ "harness_smoke_passed": true,
+ "moon_test_totals": {
+  "total": 3148,
+  "passed": 2723,
+  "failed": 425
+ },
+ "failures": 425,
+ "by_group": {
+  "test/built-ins/ThrowTypeError": 21,
+  "test/language/function-code": 21,
+  "test/built-ins/DataView": 19,
+  "test/language/computed-property-names": 19,
+  "test/built-ins/Promise": 17,
+  "test/built-ins/SetIteratorPrototype": 16,
+  "test/built-ins/AsyncFunction": 15,
+  "test/built-ins/NativeErrors": 15,
+  "test/built-ins/Number": 15,
+  "test/built-ins/Error": 14,
+  "test/built-ins/Map": 14,
+  "test/built-ins/WeakSet": 13,
+  "test/language/arguments-object": 13,
+  "test/built-ins/MapIteratorPrototype": 12,
+  "test/built-ins/eval": 12,
+  "test/built-ins/WeakMap": 12,
+  "test/built-ins/Math": 11,
+  "test/language/statements": 11,
+  "test/built-ins/undefined": 10,
+  "test/language/eval-code": 9,
+  "test/built-ins/Set": 9,
+  "test/language/global-code": 9,
+  "test/built-ins/Infinity": 8,
+  "test/built-ins/NaN": 8,
+  "test/language/rest-parameters": 8,
+  "test/language/identifier-resolution": 8,
+  "test/language/expressions": 8,
+  "test/language/module-code": 8,
+  "test/built-ins/parseFloat": 8,
+  "test/built-ins/parseInt": 8,
+  "test/built-ins/Function": 7,
+  "test/built-ins/ArrayBuffer": 7,
+  "test/built-ins/isFinite": 6,
+  "test/built-ins/isNaN": 6,
+  "test/language/literals": 6,
+  "test/built-ins/Date": 5,
+  "test/built-ins/Proxy": 4,
+  "test/built-ins/Object": 3,
+  "test/built-ins/ArrayIteratorPrototype": 2,
+  "test/built-ins/global": 2
+ },
+ "by_expected": {
+  "OK": 397,
+  "THROW:SyntaxError:parse": 25,
+  "THROW:SyntaxError:runtime": 2,
+  "THROW:ReferenceError:runtime": 1
+ },
+ "by_actual": {
+  "THROW:Test262Error:runtime": 188,
+  "THROW:TypeError:runtime": 147,
+  "THROW:SyntaxError:parse": 47,
+  "THROW:Error:runtime": 24,
+  "THROW:ReferenceError:runtime": 12,
+  "OK": 3,
+  "THROW:RangeError:runtime": 2,
+  "THROW:TypeError:resolution": 2
+ },
+ "cases": [
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/next/next-reads-index-before-length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-reference.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/15.9.1.15-1.js [default]",
+   "actual": "THROW:RangeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/error-message-tostring-toprimitive.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-10-6gs.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/15.1.1.2-0.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/E/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/15.1.1.1-0.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/proxy.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/extensible.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-enumerable.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/global/10.2.1.1.3-4-16-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/15.1.1.3-0.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-1-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/basics/number.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/export/escaped-default.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-1-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/array-pattern.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/next/next-reads-index-before-length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-reference.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/15.9.1.15-1.js [strict]",
+   "actual": "THROW:RangeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/error-message-tostring-toprimitive.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-11-1-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/15.1.1.2-0.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/E/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/15.1.1.1-0.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/proxy.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/extensible.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-enumerable.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/global/10.2.1.1.3-4-18-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/15.1.1.3-0.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-1gs.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/basics/number.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/export/escaped-from.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-10-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/import/escaped-from.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/array-pattern.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/cptn-decl.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/byteoffset-is-negative-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/instance-prototype.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/revocable/revocation-function-property-order.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/iteration.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/forbidden-arguments.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/empty-iterable.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-configurable.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/15.1.1.3-1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-7-b-1-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-100-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/S10.4.1_A1_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/byteoffset-is-negative-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/instance-prototype.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/revocable/revocation-function-property-order.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/iteration.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/forbidden-arguments.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/empty-iterable.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-configurable.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/15.1.1.3-2.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-100-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/get-set-method-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-entries.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LN10/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/S25.4.4.1_A4.1_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/forbidden-caller.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/get-set-method-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/empty-iterable.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-writable.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/getter-duplicates.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-100gs.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T3.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/literals/boolean/false-with-unicode.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/expected-argument-count.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-NSPL-with-USD.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-11-3-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A3_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/get-set-method-failure.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-entries.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LN10/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A3_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/S25.4.4.1_A4.1_T1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/forbidden-caller.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/get-set-method-failure.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/empty-iterable.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-writable.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/getter-duplicates.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-100gs.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T3.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/literals/boolean/false-with-unicode.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/expected-argument-count.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-NSPL-with-USD.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/dataview.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/JSON/15.12-0-4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/iterable-calls-set.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-keys.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/EPSILON.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element-after-return.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/frozen.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/iterable-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/get-add-method-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-value.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/return-abrupt-from-tonumber-number.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/return-abrupt-from-tonumber-number.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/S15.1.1.3_A1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/getter.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-lex-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-101-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/literals/boolean/true-with-unicode.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/dataview.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/JSON/15.12-0-4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/iterable-calls-set.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-keys.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/EPSILON.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element-after-return.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/frozen.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/iterable-failure.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/get-add-method-failure.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-value.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/return-abrupt-from-tonumber-number.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/return-abrupt-from-tonumber-number.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/S15.1.1.3_A3_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/getter.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-101gs.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-func.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/literals/boolean/true-with-unicode.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-bytelength-and-byteoffset.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/message_property.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/iterator-items-are-not-object-close-iterator.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LN2/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_SAFE_INTEGER.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element-items.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-entries.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/is-function.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/iterator-items-are-not-object-close-iterator.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/iterable-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/S15.1.1.3_A4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/setter-duplicates.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-body-cntns-arguments-var-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-102-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-func.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T5.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/early-dup-top-function-async-generator.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/object-pattern.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-bytelength-and-byteoffset.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/message_property.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-11-5-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/iterator-items-are-not-object-close-iterator.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LN2/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_SAFE_INTEGER.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element-items.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-entries.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/is-function.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/iterator-items-are-not-object-close-iterator.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/iterable-failure.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/S15.1.1.3_A4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/setter-duplicates.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-102-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-lex-configurable-global.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T6.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/early-dup-top-function-async.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/object-pattern.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-await-in-formals.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-prototype.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-byteoffset-undefined-bytelength.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-values.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A2.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/prototype/add/add.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-keys.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T5.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T5.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-10-c-ii-1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/setter.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-102gs.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-lex-configurable-global.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T7.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/early-dup-top-function-generator.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-await-in-formals.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-prototype.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-byteoffset-undefined-bytelength.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/next/this-not-object-throw-values.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A2.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/call-resolve-element.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/prototype/add/add.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-keys.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T5.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T5.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-10-c-ii-2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/accessor/setter.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T2.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-102gs.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T8.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/early-dup-top-function.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-binding-identifier-arguments.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-byteoffset.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-iterable-empty-does-not-call-set.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LOG10E/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/proto.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A3.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/capability-executor-called-twice.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/tonumber-operations.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/tonumber-operations.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T6.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T6.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-11-b-1.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-generator.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T3.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-103.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-lex-restricted-global.js [default]",
+   "actual": "OK",
+   "expected": "THROW:SyntaxError:runtime"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/S10.2.2_A1_T9.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/literals/null/null-with-unicode.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-binding-identifier-eval.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/defined-byteoffset.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-iterable-empty-does-not-call-set.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LOG10E/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/proto.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A3.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/capability-executor-called-twice.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-prototype-iterator.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isFinite/tonumber-operations.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/isNaN/tonumber-operations.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T6.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T6.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-11-b-1.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-generator.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.2_T3.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-103.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-lex-restricted-global.js [strict]",
+   "actual": "OK",
+   "expected": "THROW:SyntaxError:runtime"
+  },
+  {
+   "id": "full-gap: test/language/literals/null/null-with-unicode.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-body-contains-super-call.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/detached-buffer.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A1_T1.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-iterable-throws-when-set-is-not-callable.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/capability-executor-not-callable.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-values.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/property-order.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T7.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T7.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-getter.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.3_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-104.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-body-contains-super-call.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/isView/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/detached-buffer.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A1_T1.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-iterable-throws-when-set-is-not-callable.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/S15.7.3.2_A4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/capability-executor-not-callable.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/next/this-not-object-throw-values.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/property-order.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A1_T7.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A1_T7.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-12-2.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-getter.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/expressions/addition/S11.6.1_A2.3_T1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-105.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/early-super.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-body-contains-super-property.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunctionPrototype-prototype.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/excessive-bytelength-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A2_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LOG2E/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype/constructor.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/value.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Object/S15.2.1.1_A2_T12.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/ctx-ctor-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/prototype.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-13-a-1.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-setter.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/cptn-nrml-empty-block.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-106.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-var.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/statements/async-function/early-errors-declaration-body-contains-super-property.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunctionPrototype-prototype.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/excessive-bytelength-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A2_T1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.5-1gs.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/LOG2E/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype/constructor.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MAX_VALUE/value.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Object/S15.2.1.1_A2_T12.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/ctx-ctor-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/prototype.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-13-c-1-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-can-be-setter.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-10gs.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/global-code/decl-var.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/identifier-resolution/assign-to-global-undefined.js [strict]",
+   "actual": "OK",
+   "expected": "THROW:ReferenceError:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/instance-construct-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/excessive-byteoffset-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/S15.9.3.1_A2_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A3_T1.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.5-2gs.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-no-iterable-does-not-call-set.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype/message.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MIN_SAFE_INTEGER.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/ctx-non-ctor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/prototype/add/does-not-have-setdata-internal-slot-set-prototype.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/throws-type-error.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A2_T10.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A2_T10.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-13-c-2-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-duplicate-1.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-11-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/eval-export-cls-semi.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/rest-parameters-produce-an-array.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/instance-construct-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/excessive-byteoffset-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/S15.9.3.1_A2_T1.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/prototype/S15.11.3.1_A3_T1.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/map-no-iterable-does-not-call-set.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype/message.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MIN_SAFE_INTEGER.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/ctx-non-ctor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/prototype/add/does-not-have-setdata-internal-slot-set-prototype.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/throws-type-error.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseFloat/S15.1.2.3_A2_T10.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/parseInt/S15.1.2.2_A2_T10.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-13-c-2-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-duplicate-1.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-11gs.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/eval-export-dflt-cls-anon-semi.js [module]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/rest-parameters/rest-parameters-produce-an-array.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/instance-has-name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/extensibility.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/S15.9.3.1_A2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.5.4_2-11gs.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Math/PI/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NativeErrors/EvalError/prototype/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Number/MIN_VALUE/S15.7.3.3_A2.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Object/S15.2.1.1_A2_T14.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/all/invoke-resolve-get-once-multiple-calls.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExp/S15.10.1_A1_T13.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/prototype/add/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/unique-per-realm-function-proto.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/prototype/add/add.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.6-13-c-3-s.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/computed-property-names/class/method/constructor-duplicate-2.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/cptn-nrml-empty-empty.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/function-code/10.4.3-1-12-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/eval-export-dflt-cls-named-semi.js [module]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  }
+ ]
+}

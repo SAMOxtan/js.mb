@@ -535,11 +535,19 @@ def report_from_log(log_path, manifest, write_report):
     # Any *failed test* whose name does not start with t262: belongs to the
     # engine's own regression suite and is a hard gate failure. Match the
     # explicit `("name") failed` form so diff/summary lines are not counted.
+    #
+    # `full-gap:` cases are the full-suite execution batch driven by
+    # tools/t262/full_gap.py. Their failures are the measured conformance GAP,
+    # i.e. the implementation backlog, NOT a regression. They are reported and
+    # checked by full_gap.py --verify / --failures-from-log instead. Excluding
+    # them here keeps the frozen 1437-case snapshot report intact while still
+    # making every gap result visible in FULL_GAP_REPORT.md.
     core_failures = []
     diff_divergences = []
     for line in log.splitlines():
         hit = re.search(r'\("([^"]+)"\) failed', line)
-        if hit and not hit.group(1).startswith("t262:"):
+        if hit and not (hit.group(1).startswith("t262:") or
+                        hit.group(1).startswith("full-gap:")):
             core_failures.append(line.strip())
             if hit.group(1).startswith("diff:"):
                 diff_divergences.append(line.strip())
