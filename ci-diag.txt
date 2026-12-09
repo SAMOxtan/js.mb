@@ -1,4 +1,4 @@
-run_id=48289259960 sha=2fba8bf8d0638c96700163f0e75e7ec8cb9371e136172090cc00dcb6c724fa9d
+run_id=48289976205 sha=bfde8d224472f4dbd6a36049a34e229a8280024aaf5e50d777abd8b415a15cdd
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,6 +43,27 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
+Warning: [0004]
+   ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:8:8 ]
+   │
+ 8 │ struct Desc {
+   │        ──┬─  
+   │          ╰─── Warning (missing_priv): The type 'Desc' does not occur in public signature of current package, consider marking it as `priv`.
+───╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:37:4 ]
+    │
+ 37 │ fn is_generic_descriptor(d : Desc) -> Bool {
+    │    ──────────┬──────────  
+    │              ╰──────────── Warning (unused_value): Unused function 'is_generic_descriptor'
+────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/descriptor.mbt:132:4 ]
+     │
+ 132 │ fn descriptor_invariants_hold(
+     │    ─────────────┬────────────  
+     │                 ╰────────────── Warning (unused_value): Unused function 'descriptor_invariants_hold'
+─────╯
 Warning: [0004]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:10:6 ]
     │
@@ -106,13 +127,13 @@ Warning: [0001]
      │    ────────┬───────  
      │            ╰───────── Warning (unused_value): Unused function 'binding_is_const'
 ─────╯
-Finished. moon: ran 2 tasks, now up to date (9 warnings, 0 errors)
+Finished. moon: ran 2 tasks, now up to date (12 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Total tests: 1729, passed: 1729, failed: 0.
+Total tests: 1736, passed: 1736, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -122,11 +143,11 @@ Total tests: 1729, passed: 1729, failed: 0.
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
 - Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1729 tests, 1729 passed, 0 failed
+- `moon test` totals: 1736 tests, 1736 passed, 0 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
-- `moon test` executed: **1729** (required >= emitted 1436): **OK**
+- `moon test` executed: **1736** (required >= emitted 1436): **OK**
 
 ## Per-directory results
 
