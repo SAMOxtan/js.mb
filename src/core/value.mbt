@@ -1,0 +1,430 @@
+/// Runtime values.
+/// Objects, functions and environments live in an arena and are referenced by
+/// integer ids; all mutable state sits inside Map/Array references, so copying a
+/// struct never breaks sharing. This avoids mutable-struct aliasing pitfalls.
+pub(all) enum Value {
+  VUndefined
+  VNull
+  VBool(Bool)
+  VNum(Double)
+  VBigInt(String)
+  VStr(String)
+  VSymbol(String)
+  VObj(Int)
+  VFunc(Int)
+  VNative(String)
+}
+
+pub(all) struct Obj {
+  props : Map[String, Value]
+  keys : Array[String]
+  proto : Array[Int]
+  kind : String
+  elems : Array[Value]
+}
+
+pub(all) struct Func {
+  name : String
+  params : Array[Param]
+  body : Array[Stmt]
+  env : Int
+  is_arrow : Bool
+  is_async : Bool
+  is_generator : Bool
+  bound_this : Array[Value]
+  native : String
+  props : Map[String, Value]
+  keys : Array[String]
+}
+
+pub(all) struct Env {
+  vars : Map[String, Value]
+  parent : Array[Int]
+}
+
+pub(all) struct RT {
+  objs : Array[Obj]
+  funcs : Array[Func]
+  envs : Array[Env]
+  global : Array[Int]
+  output : Array[String]
+  protos : Map[String, Int]
+}
+
+/// Non-local control flow. Err(Flow) propagates through Result with `?`.
+pub(all) enum Flow {
+  FThrow(Value)
+  FReturn(Value)
+  FBreak(String)
+  FContinue(String)
+  FError(String)
+}
+
+fn nan() -> Double { 0.0 / 0.0 }
+fn inf() -> Double { 1.0 / 0.0 }
+fn is_nan(d : Double) -> Bool { d != d }
+
+fn char_of(code : Int) -> String {
+  Int::unsafe_to_char(code).to_string()
+}
+
+fn slice_str(s : String, start : Int, end : Int) -> String {
+  let mut out = ""
+  let mut i = start
+  while i < end && i < s.length() {
+    out = out + char_of(s[i].to_int())
+    i = i + 1
+  }
+  out
+}
+
+fn format_num(d : Double) -> String {
+  if d != d { return "NaN" }
+  if d > 1.0e308 { return "Infinity" }
+  if d < -1.0e308 { return "-Infinity" }
+  let s = d.to_string()
+  if s.length() >= 2 && slice_str(s, s.length() - 2, s.length()) == ".0" {
+    return slice_str(s, 0, s.length() - 2)
+  }
+  s
+}
+
+fn new_rt() -> RT {
+  let protos : Map[String, Int] = Map::from_array([])
+  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos }
+}
+
+fn new_obj(rt : RT, kind : String, proto : Int) -> Int {
+  let props : Map[String, Value] = Map::from_array([])
+  let o : Obj = {
+    props,
+    keys: [],
+    proto: [proto],
+    kind,
+    elems: [],
+  }
+  rt.objs.push(o)
+  rt.objs.length() - 1
+}
+
+fn new_env(rt : RT, parent : Int) -> Int {
+  let vars : Map[String, Value] = Map::from_array([])
+  let e : Env = { vars, parent: [parent] }
+  rt.envs.push(e)
+  rt.envs.length() - 1
+}
+
+fn new_func(rt : RT, f : Func) -> Int {
+  rt.funcs.push(f)
+  rt.funcs.length() - 1
+}
+
+fn is_index_key(key : String) -> Int {
+  if key.length() == 0 { return -1 }
+  let mut i = 0
+  let mut n = 0
+  while i < key.length() {
+    let c = key[i].to_int()
+    if c < 48 || c > 57 { return -1 }
+    n = n * 10 + (c - 48)
+    i = i + 1
+  }
+  if n.to_string() != key { return -1 }
+  n
+}
+
+fn get_prop(rt : RT, id : Int, key : String) -> Value {
+  let mut cur = id
+  let mut guard = 0
+  while cur >= 0 && cur < rt.objs.length() && guard < 64 {
+    let o = rt.objs[cur]
+    if o.kind == "Array" {
+      if key == "length" { return VNum(o.elems.length().to_double()) }
+      let idx = is_index_key(key)
+      if idx >= 0 {
+        if idx < o.elems.length() { return o.elems[idx] }
+        return VUndefined
+      }
+    }
+    if o.props.contains(key) { return o.props[key] }
+    cur = o.proto[0]
+    guard = guard + 1
+  }
+  VUndefined
+}
+
+fn set_prop(rt : RT, id : Int, key : String, v : Value) -> Unit {
+  if id < 0 || id >= rt.objs.length() { return }
+  let o = rt.objs[id]
+  if o.kind == "Array" {
+    if key == "length" {
+      let n = to_integer(v, rt)
+      if n < 0 { return }
+      while o.elems.length() > n {
+        let _ = o.elems.pop()
+      }
+      while o.elems.length() < n { o.elems.push(VUndefined) }
+      return
+    }
+    let idx = is_index_key(key)
+    if idx >= 0 {
+      while o.elems.length() <= idx { o.elems.push(VUndefined) }
+      o.elems[idx] = v
+      return
+    }
+  }
+  if o.props.contains(key) == false { o.keys.push(key) }
+  o.props[key] = v
+}
+
+fn has_prop(rt : RT, id : Int, key : String) -> Bool {
+  let mut cur = id
+  let mut guard = 0
+  while cur >= 0 && cur < rt.objs.length() && guard < 64 {
+    let o = rt.objs[cur]
+    if o.kind == "Array" {
+      if key == "length" { return true }
+      let idx = is_index_key(key)
+      if idx >= 0 { return idx < o.elems.length() }
+    }
+    if o.props.contains(key) { return true }
+    cur = o.proto[0]
+    guard = guard + 1
+  }
+  false
+}
+
+fn delete_prop(rt : RT, id : Int, key : String) -> Bool {
+  if id < 0 || id >= rt.objs.length() { return true }
+  let o = rt.objs[id]
+  if o.kind == "Array" && is_index_key(key) >= 0 {
+    let idx = is_index_key(key)
+    if idx < o.elems.length() { o.elems[idx] = VUndefined }
+    return true
+  }
+  if o.props.contains(key) { let _ = o.props.remove(key) }
+  true
+}
+
+fn own_keys(rt : RT, id : Int) -> Array[String] {
+  let out : Array[String] = []
+  if id < 0 || id >= rt.objs.length() { return out }
+  let o = rt.objs[id]
+  if o.kind == "Array" {
+    let mut i = 0
+    while i < o.elems.length() {
+      out.push(i.to_string())
+      i = i + 1
+    }
+  }
+  let mut j = 0
+  while j < o.keys.length() {
+    let k = o.keys[j]
+    if o.props.contains(k) { out.push(k) }
+    j = j + 1
+  }
+  out
+}
+
+fn to_string(v : Value, rt : RT) -> String {
+  match v {
+    VUndefined => "undefined"
+    VNull => "null"
+    VBool(b) => if b { "true" } else { "false" }
+    VNum(d) => format_num(d)
+    VBigInt(s) => s
+    VStr(s) => s
+    VSymbol(s) => "Symbol(" + s + ")"
+    VObj(id) => {
+      if id < 0 || id >= rt.objs.length() { return "[object Object]" }
+      let o = rt.objs[id]
+      if o.kind == "Array" {
+        let mut out = ""
+        let mut i = 0
+        while i < o.elems.length() {
+          if i > 0 { out = out + "," }
+          match o.elems[i] {
+            VUndefined | VNull => ()
+            x => out = out + to_string(x, rt)
+          }
+          i = i + 1
+        }
+        out
+      } else if o.kind == "Error" {
+        let m = get_prop(rt, id, "message")
+        if m is VStr(s) { "Error: " + s } else { "Error" }
+      } else {
+        "[object " + o.kind + "]"
+      }
+    }
+    VFunc(_) => "function"
+    VNative(_) => "function"
+  }
+}
+
+fn str_to_num(s : String) -> Double {
+  match @lexer.tokenize(s) {
+    Ok(ts) => {
+      if ts.length() == 2 {
+        let t = ts[0]
+        if @lexer.token_kind(t) == "num" { return @lexer.token_number(t) }
+      }
+      nan()
+    }
+    Err(_) => nan()
+  }
+}
+
+fn to_number(v : Value, rt : RT) -> Double {
+  match v {
+    VUndefined => nan()
+    VNull => 0.0
+    VBool(b) => if b { 1.0 } else { 0.0 }
+    VNum(d) => d
+    VBigInt(s) => str_to_num(s)
+    VStr(s) => str_to_num(s)
+    _ => nan()
+  }
+}
+
+fn to_integer(v : Value, rt : RT) -> Int {
+  let d = to_number(v, rt)
+  if is_nan(d) { return 0 }
+  if d > 1.0e308 { return 0 }
+  if d < -1.0e308 { return 0 }
+  d.to_int()
+}
+
+fn to_boolean(v : Value, rt : RT) -> Bool {
+  match v {
+    VUndefined | VNull => false
+    VBool(b) => b
+    VNum(d) => d != 0.0 && is_nan(d) == false
+    VBigInt(s) => s != "0"
+    VStr(s) => s.length() > 0
+    _ => true
+  }
+}
+
+fn typeof(v : Value, rt : RT) -> String {
+  match v {
+    VUndefined => "undefined"
+    VNull => "object"
+    VBool(_) => "boolean"
+    VNum(_) => "number"
+    VBigInt(_) => "bigint"
+    VStr(_) => "string"
+    VSymbol(_) => "symbol"
+    VFunc(_) | VNative(_) => "function"
+    VObj(_) => "object"
+  }
+}
+
+fn strict_eq(a : Value, b : Value) -> Bool {
+  match (a, b) {
+    (VUndefined, VUndefined) => true
+    (VNull, VNull) => true
+    (VBool(x), VBool(y)) => x == y
+    (VNum(x), VNum(y)) => x == y
+    (VBigInt(x), VBigInt(y)) => x == y
+    (VStr(x), VStr(y)) => x == y
+    (VSymbol(x), VSymbol(y)) => x == y
+    (VObj(x), VObj(y)) => x == y
+    (VFunc(x), VFunc(y)) => x == y
+    (VNative(x), VNative(y)) => x == y
+    _ => false
+  }
+}
+
+fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+  if strict_eq(a, b) { return true }
+  match (a, b) {
+    (VNull, VUndefined) | (VUndefined, VNull) => true
+    (VNum(x), VStr(y)) => x == str_to_num(y)
+    (VStr(x), VNum(y)) => str_to_num(x) == y
+    (VBool(x), y) => loose_eq(VNum(if x { 1.0 } else { 0.0 }), y, rt)
+    (x, VBool(y)) => loose_eq(x, VNum(if y { 1.0 } else { 0.0 }), rt)
+    (VBigInt(x), VStr(y)) => x == y
+    (VStr(x), VBigInt(y)) => x == y
+    _ => false
+  }
+}
+
+fn proto_of(rt : RT, name : String) -> Int {
+  if rt.protos.contains(name) { rt.protos[name] } else { -1 }
+}
+
+fn set_proto(rt : RT, name : String, id : Int) -> Unit {
+  rt.protos[name] = id
+}
+
+fn get_func_prop(rt : RT, fid : Int, key : String) -> Value {
+  if fid < 0 || fid >= rt.funcs.length() { return VUndefined }
+  let f = rt.funcs[fid]
+  if f.props.contains(key) { return f.props[key] }
+  let fp = proto_of(rt, "Function")
+  if fp >= 0 { return get_prop(rt, fp, key) }
+  VUndefined
+}
+
+fn set_func_prop(rt : RT, fid : Int, key : String, v : Value) -> Unit {
+  if fid < 0 || fid >= rt.funcs.length() { return }
+  let f = rt.funcs[fid]
+  if f.props.contains(key) == false { f.keys.push(key) }
+  f.props[key] = v
+}
+
+fn func_own_keys(rt : RT, fid : Int) -> Array[String] {
+  let out : Array[String] = []
+  if fid < 0 || fid >= rt.funcs.length() { return out }
+  let f = rt.funcs[fid]
+  let mut i = 0
+  while i < f.keys.length() {
+    let k = f.keys[i]
+    if f.props.contains(k) { out.push(k) }
+    i = i + 1
+  }
+  out
+}
+
+/// Uniform property read for primitives (boxing) and objects/functions.
+fn get_value_prop(rt : RT, v : Value, key : String) -> Value {
+  match v {
+    VObj(id) => get_prop(rt, id, key)
+    VFunc(fid) => get_func_prop(rt, fid, key)
+    VNative(_) => get_prop(rt, proto_of(rt, "Function"), key)
+    VStr(s) => {
+      if key == "length" { return VNum(s.length().to_double()) }
+      let idx = is_index_key(key)
+      if idx >= 0 && idx < s.length() { return VStr(slice_str(s, idx, idx + 1)) }
+      get_prop(rt, proto_of(rt, "String"), key)
+    }
+    VNum(_) => get_prop(rt, proto_of(rt, "Number"), key)
+    VBool(_) => get_prop(rt, proto_of(rt, "Boolean"), key)
+    VBigInt(_) => get_prop(rt, proto_of(rt, "BigInt"), key)
+    VSymbol(_) => get_prop(rt, proto_of(rt, "Symbol"), key)
+    _ => VUndefined
+  }
+}
+
+fn set_value_prop(rt : RT, v : Value, key : String, val : Value) -> Unit {
+  match v {
+    VObj(id) => set_prop(rt, id, key, val)
+    VFunc(fid) => set_func_prop(rt, fid, key, val)
+    _ => ()
+  }
+}
+
+fn is_nullish(v : Value) -> Bool {
+  match v {
+    VUndefined | VNull => true
+    _ => false
+  }
+}
+
+fn obj_id_of(v : Value) -> Int {
+  match v {
+    VObj(id) => id
+    _ => -1
+  }
+}
