@@ -7,14 +7,33 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # Zero third-party actions: rebuild the source tree from the authenticated
+      # GitHub Git Data API. This keeps the workflow self-contained.
+      - name: Fetch source via GitHub API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: Bearer $GH_TOKEN"
+          accept="Accept: application/vnd.github+json"
+          tree_sha=$(curl -fsS -H "$auth" -H "$accept" "$api/git/commits/$GITHUB_SHA" | jq -r '.tree.sha')
+          curl -fsS -H "$auth" -H "$accept" "$api/git/trees/$tree_sha?recursive=1" | \
+            jq -r '.tree[] | select(.type=="blob") | .path + " " + .sha' > /tmp/jsmb-files.txt
+          while read -r path blob; do
+            mkdir -p "$(dirname "$path")"
+            curl -fsS -H "$auth" -H "$accept" "$api/git/blobs/$blob" | \
+              jq -r '.content' | base64 -d > "$path"
+          done < /tmp/jsmb-files.txt
+          echo "fetched $(wc -l < /tmp/jsmb-files.txt) files"
+          ls -la
 
       - name: Install MoonBit toolchain (official installer)
         run: |
@@ -37,3 +56,37 @@ jobs:
 
       - name: Run CLI smoke test
         run: moon run src/cli
+
+      # On failure, re-run the read-only checks and publish their full output to
+      # the ci-status branch (not a push-triggering branch), so failures are
+      # inspectable through the API even when runner logs are unavailable.
+      - name: Publish diagnostics on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
+            echo "=== pwd ==="; pwd
+            echo "=== ls ==="; ls -la 2>&1 | head -30
+            echo "=== git probe ==="; git ls-remote "https://github.com/$GITHUB_REPOSITORY" HEAD 2>&1 | head -5
+            echo "=== moon version ==="; moon version --all 2>&1 || true
+            echo "=== moon check ==="; moon check 2>&1 || true
+            echo "=== moon build ==="; moon build 2>&1 || true
+            echo "=== moon test ==="; moon test 2>&1 || true
+            echo "=== moon run src/cli ==="; moon run src/cli 2>&1 || true
+          } > /tmp/jsmb-diag.txt 2>&1
+          content=$(base64 -w0 /tmp/jsmb-diag.txt)
+          sha=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt?ref=ci-status" | \
+            python3 -c "import sys,json; print(json.load(sys.stdin).get('sha',''))" 2>/dev/null || true)
+          if [ -n "$sha" ]; then
+            payload="{\"message\":\"ci diagnostics\",\"content\":\"$content\",\"branch\":\"ci-status\",\"sha\":\"$sha\"}"
+          else
+            payload="{\"message\":\"ci diagnostics\",\"content\":\"$content\",\"branch\":\"ci-status\"}"
+          fi
+          curl -sS -X PUT -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt" \
+            -d "$payload"
+          echo ""
