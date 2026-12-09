@@ -1,4 +1,4 @@
-run_id=48286934237 sha=1437fc2480b02fe0a913f6a49fc4ee0526b061e0ad93ec3b83529815e798e9e3
+run_id=48287375772 sha=5c35667f7e9382c87c982456bca33dc4b4c5e1d33fc6812aa80616ceb3b3c0a1
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -119,10 +119,7 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-[SAMOxtan/jsmb] test core/reference_wbtest.mbt:37 ("ref 6.2.5.5: null and undefined property bases throw TypeError") failed: src/core/reference_wbtest.mbt:41:3-41:62@SAMOxtan/jsmb FAILED: `false != true`
-diff:
--false +true
-Total tests: 1711, passed: 1710, failed: 1.
+Total tests: 1711, passed: 1711, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -132,8 +129,8 @@ Total tests: 1711, passed: 1710, failed: 1.
 - Skipped (unsupported goals/features): **90**
 - Executed in this build: **1436**
 - Passed: **1436**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1711 tests, 1710 passed, 1 failed
-- Engine regression tests (non-t262) failed: **1**
+- `moon test` totals: 1711 tests, 1711 passed, 0 failed
+- Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
 - `moon test` executed: **1711** (required >= emitted 1436): **OK**
