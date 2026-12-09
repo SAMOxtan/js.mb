@@ -1,4 +1,4 @@
-run_id=48265537830 sha=f25db2aa1558006ed4b28652afea98fa6f405b2c2088cfbcc1d1dafac7f4d78e
+run_id=48266005730 sha=28e28bf7f3a3551d7bc4d762fd47b954e0544c868a16b48be605ee831500dcf3
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -83,6 +83,7 @@ Total tests: 1492, passed: 1492, failed: 0.
 - `moon test` totals: 1492 tests, 1492 passed, 0 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
+- Metamorphic corpus: 122 variants, oracle-verified (`fdf89b422345b8dd`, 122 observations, 0 divergences)
 
 ## Per-directory results
 
