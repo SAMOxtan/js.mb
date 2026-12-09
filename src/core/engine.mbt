@@ -51,6 +51,7 @@ pub fn eval_t262(src : String) -> String {
     Ok(_) => {
       let rt = new_rt()
       init_runtime(rt)
+      rt.strict[0] = source_is_strict_mode(src)
       match exec_program(rt, src) {
         Ok(_) => "OK"
         Err(FReturn(_)) => "OK"

@@ -12,7 +12,7 @@ priv struct TokenStream {
 
 priv struct Parser {
   mut pos : Int
-  strict : Bool
+  mut strict : Bool
   s : TokenStream
 }
 
@@ -138,19 +138,28 @@ fn bin_prec(op : String) -> Int {
 /// strict. The test262 runner prepends `"use strict";` for its strict
 /// expansion, and `eval()` sources may carry their own directive.
 fn source_is_strict(s : TokenStream) -> Bool {
-  s.len >= 2 && s.kinds[0] == "str" && s.texts[0] == "use strict" &&
-  s.kinds[1] == "punct" && s.texts[1] == ";"
+  directive_prologue_strict(s, 0)
 }
 
-/// 12.9.3.1 / B.1.1: a numeric literal spelled `0` followed by an octal
-/// digit is a LegacyOctalIntegerLiteral, forbidden in strict mode code.
+/// Public helper: does this source text begin with a Use Strict Directive?
+pub fn source_is_strict_mode(src : String) -> Bool {
+  match make_stream(src) {
+    Ok(s) => source_is_strict(s)
+    Err(_) => false
+  }
+}
+
+/// 12.9.3.1 / B.1.1: both LegacyOctalIntegerLiteral (`01`) and
+/// NonOctalDecimalIntegerLiteral (`08`, `018`) are forbidden in strict code.
 fn is_legacy_octal_num(raw : String) -> Bool {
   if raw.length() < 2 { return false }
-  raw[0].to_int() == 48 && raw[1].to_int() >= 48 && raw[1].to_int() <= 55
+  raw[0].to_int() == 48 && raw[1].to_int() >= 48 && raw[1].to_int() <= 57
 }
 
-/// 12.9.4.1: LegacyOctalEscapeSequence (`\0`–`\7`) and
-/// NonOctalDecimalEscapeSequence (`\8`/`\9`) are forbidden in strict mode.
+/// 12.9.4.1 strict-mode Early Errors.
+/// `EscapeSequence :: 0 [lookahead ∉ DecimalDigit]` is legal in every mode;
+/// LegacyOctalEscapeSequence (`\0`+digit, `\1`..`\7`) and
+/// NonOctalDecimalEscapeSequence (`\8`, `\9`) are forbidden in strict mode.
 fn has_strict_forbidden_escape(raw : String) -> Bool {
   let n = raw.length() - 1
   let mut i = 1
@@ -161,11 +170,49 @@ fn has_strict_forbidden_escape(raw : String) -> Bool {
         i = i + 2
         continue
       }
-      if d >= 48 && d <= 57 { return true }
+      if d == 48 {
+        // \0 is a LegacyOctalEscapeSequence only when followed by a digit.
+        if i + 2 < n {
+          let nd = raw[i + 2].to_int()
+          if nd >= 48 && nd <= 57 { return true }
+        }
+      } else if d >= 49 && d <= 57 {
+        return true
+      }
     }
     i = i + 1
   }
   false
+}
+
+/// 11.2.1: a Use Strict Directive's StringLiteral must not contain an
+/// EscapeSequence or LineContinuation.
+fn raw_has_no_escape(raw : String) -> Bool {
+  let n = raw.length() - 1
+  let mut i = 1
+  while i < n {
+    if raw[i].to_int() == 92 { return false }
+    i = i + 1
+  }
+  true
+}
+
+/// 11.2.1 / 11.2.2: scan the Directive Prologue (the longest leading sequence
+/// of StringLiteral ExpressionStatements) starting at token `start`.
+fn directive_prologue_strict(s : TokenStream, start : Int) -> Bool {
+  let mut i = start
+  let mut found = false
+  while i < s.len && s.kinds[i] == "str" {
+    if s.texts[i] == "use strict" && raw_has_no_escape(s.raws[i]) {
+      found = true
+    }
+    if i + 1 < s.len && s.kinds[i + 1] == "punct" && s.texts[i + 1] == ";" {
+      i = i + 2
+    } else {
+      i = i + 1
+    }
+  }
+  found
 }
 
 /// Parse a complete program.
@@ -244,6 +291,18 @@ fn parse_block(p : Parser) -> Result[Stmt, String] {
   }
   let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   Ok(SBlock(stmts))
+}
+
+/// 11.2.2: FunctionBody / ClassBody / arrow body with its own Use Strict
+/// Directive is strict mode code, inherited from (but never overriding) the
+/// enclosing context. Early Errors inside that body must see `strict = true`.
+fn parse_fn_block(p : Parser) -> Result[Stmt, String] {
+  let saved = p.strict
+  let inner = directive_prologue_strict(p.s, p.pos + 1)
+  if inner { p.strict = true }
+  let r = parse_block(p)
+  p.strict = saved
+  r
 }
 
 fn var_kind_of(t : String) -> VarKind {
@@ -593,7 +652,7 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   let name = if kind(p, 0) == "ident" { text(p, 0) } else { "" }
   if name.length() > 0 { next(p) }
   let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let body = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let body = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   Ok(SFunc(name, params, block_stmts(body), is_async))
 }
 
@@ -628,7 +687,7 @@ fn parse_class_tail(p : Parser) -> Result[(Option[String], Option[Expr], Array[C
     let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     if is_p(p, "(") {
       let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       elems.push(CEMethod(key, params, block_stmts(b), st))
     } else {
       let mut init : Option[Expr] = None
@@ -824,7 +883,7 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
 
 fn parse_arrow_body(p : Parser) -> Result[ArrowBody, String] {
   if is_p(p, "{") {
-    let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     Ok(ABBlock(block_stmts(b)))
   } else {
     let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
@@ -916,7 +975,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         props.push(PropKV(key, v))
       } else if is_p(p, "(") {
         let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         props.push(PropMethod(key, params, block_stmts(b)))
       } else {
         props.push(PropKV(key, EIdent(key)))
@@ -937,7 +996,7 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     next(p)
   }
   let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   Ok(EFunc(name, params, block_stmts(b), is_async))
 }
 

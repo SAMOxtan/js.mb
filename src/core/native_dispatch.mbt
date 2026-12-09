@@ -801,7 +801,13 @@ fn call_symbol_static(rt : RT, m : String, args : Array[Value]) -> Result[Value,
 
 fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let src = to_string(arg(args, 0), rt)
-  exec_program(rt, src)
+  // 18.2.1.1: a direct eval in strict mode code evaluates its source as
+  // strict mode code even when that source has no directive of its own.
+  if rt.strict.length() > 0 && rt.strict[0] {
+    exec_program(rt, "\"use strict\";\n" + src)
+  } else {
+    exec_program(rt, src)
+  }
 }
 
 fn call_global_native(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {

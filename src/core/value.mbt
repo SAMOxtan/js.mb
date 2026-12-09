@@ -58,6 +58,10 @@ pub(all) struct RT {
   global : Array[Int]
   output : Array[String]
   protos : Map[String, Int]
+  /// 11.2.2 / 18.2.1: strictness of the currently executing code. A direct
+  /// eval inherits it; a FunctionBody with its own Use Strict Directive sets
+  /// it for the duration of the call.
+  strict : Array[Bool]
 }
 
 /// Non-local control flow. Err(Flow) propagates through explicit Result matches.
@@ -103,7 +107,7 @@ fn format_num(d : Double) -> String {
 
 fn new_rt() -> RT {
   let protos : Map[String, Int] = Map::from_array([])
-  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos }
+  { objs: [], funcs: [], envs: [], global: [-1], output: [], protos: protos, strict: [false] }
 }
 
 fn new_obj(rt : RT, kind : String, proto : Int) -> Int {

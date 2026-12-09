@@ -82,7 +82,7 @@ fn is_id_start(c : Int) -> Bool {
   if c <= 127 { return false }
   if c == 160 || c == 5760 || c == 6158 || (c >= 8192 && c <= 8207) ||
      (c >= 8232 && c <= 8239) || (c >= 8288 && c <= 8303) || c == 12288 ||
-     c == 65279 {
+     c == 65279 || c == 11823 {
     return false
   }
   true
@@ -193,26 +193,31 @@ fn read_number(l : Lexer) -> Result[Token, String] {
       return Ok(Num(acc.to_double()))
     }
   }
-  // B.1.1 LegacyOctalIntegerLiteral (non-strict only; 12.9.3 Early Errors
-  // rejects it in strict mode code, which the parser enforces from the raw).
-  if c0 == 48 && peek(l, 1) >= 48 && peek(l, 1) <= 55 {
-    advance(l)
-    let mut acc = 0.0
+  // B.1.1 LegacyOctalIntegerLiteral and NonOctalDecimalIntegerLiteral.
+  // `0008` is a single decimal literal with MV 8, not `000` followed by `8`.
+  // Strict-mode rejection of both forms is enforced by the parser from `raw`.
+  if c0 == 48 && peek(l, 1) >= 48 && peek(l, 1) <= 57 {
+    let mut dec = 0.0
+    let mut oct = 0.0
+    let mut non_octal = false
     while true {
       let d = peek(l, 0)
       if d == 95 {
         advance(l)
         continue
       }
-      if d < 48 || d > 55 { break }
-      acc = acc * 8.0 + (d - 48).to_double()
+      if d < 48 || d > 57 { break }
+      let v = (d - 48).to_double()
+      dec = dec * 10.0 + v
+      oct = oct * 8.0 + v
+      if d >= 56 { non_octal = true }
       advance(l)
     }
     if peek(l, 0) == 110 {
       advance(l)
       return Ok(BigIntLit(clean_number(slice(l.src, start, l.pos))))
     }
-    return Ok(Num(acc))
+    return Ok(Num(if non_octal { dec } else { oct }))
   }
   // 12.9.3.3 MV: build the mantissa as an integer-scaled Double, then apply
   // a single power of ten. Repeated per-digit accumulation and repeated
@@ -413,9 +418,10 @@ fn read_string(l : Lexer, quote : Int) -> Result[String, String] {
         out = out + char_of(e)
       }
     } else {
-      // 12.9.4.1 Early Error: a LineTerminator cannot occur unescaped inside
-      // a StringLiteral. A LineContinuation is consumed in the escape branch.
-      if c == 10 || c == 13 || c == 8232 || c == 8233 {
+      // 12.9.4.1: LF/CR are forbidden unescaped inside a StringLiteral.
+      // U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR became legal
+      // string characters in ES2019 ("JSON superset"); do not reject them.
+      if c == 10 || c == 13 {
         return Err("unterminated string literal")
       }
       advance(l)
@@ -539,7 +545,17 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     if is_digit(c) || (c == 46 && is_digit(peek(l, 1))) {
       match read_number(l) {
-        Ok(t) => push_tok(l, tok_start,t)
+        Ok(t) => {
+          // 12.9.3 Early Error: the SourceCharacter immediately following a
+          // NumericLiteral must not be an IdentifierStart or DecimalDigit.
+          // `3in []`, `0\u00620` and `00o0` must be parse errors.
+          let d1 = peek(l, 0)
+          let d2 = peek(l, 1)
+          if is_id_start(d1) || is_digit(d1) || (d1 == 92 && d2 == 117) {
+            return Err("numeric literal followed by IdentifierStart or DecimalDigit")
+          }
+          push_tok(l, tok_start, t)
+        }
         Err(msg) => return Err(msg)
       }
       continue

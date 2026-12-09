@@ -39,6 +39,31 @@ fn to_primitive(v : Value, rt : RT) -> Value {
   }
 }
 
+/// 9.4.2 ResolveBinding / 6.2.5 IsUnresolvableReference. Unlike lookup_var,
+/// this distinguishes "declared but undefined" from "not declared at all".
+fn binding_exists(rt : RT, env : Int, name : String) -> Bool {
+  let mut cur = env
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    if e.vars.contains(name) { return true }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  let g = rt.global[0]
+  if g >= 0 && g < rt.objs.length() {
+    let mut cur = g
+    let mut h = 0
+    while cur >= 0 && cur < rt.objs.length() && h < 64 {
+      let o = rt.objs[cur]
+      if o.props.contains(name) { return true }
+      cur = o.proto[0]
+      h = h + 1
+    }
+  }
+  false
+}
+
 fn lookup_var(rt : RT, env : Int, name : String) -> Value {
   let mut cur = env
   let mut hops = 0
@@ -187,6 +212,11 @@ fn assign_target(rt : RT, env : Int, this_v : Value, t : Expr, v : Value) -> Res
       if binding_is_const(rt, env, n) {
         return Err(FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")))
       }
+      // 6.2.5.6 PutValue: in strict mode an unresolvable Reference throws
+      // ReferenceError instead of creating a property on the global object.
+      if rt.strict.length() > 0 && rt.strict[0] && binding_exists(rt, env, n) == false {
+        return Err(FThrow(error_obj(rt, "ReferenceError", n + " is not defined")))
+      }
       assign_var(rt, env, n, v)
       Ok(())
     }
@@ -310,6 +340,11 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     }
     EIdent(n) => {
       if n == "undefined" { return Ok(VUndefined) }
+      // 9.4.2: an unresolvable Reference throws ReferenceError on GetValue.
+      // `typeof` is the one exception (13.5.3) and is handled above.
+      if binding_exists(rt, env, n) == false {
+        return Err(FThrow(error_obj(rt, "ReferenceError", n + " is not defined")))
+      }
       Ok(lookup_var(rt, env, n))
     }
     EThis => Ok(this_v)
@@ -654,6 +689,22 @@ fn make_class(
   Ok(ctor)
 }
 
+/// 11.2.1: the longest leading sequence of StringLiteral ExpressionStatements
+/// is the Directive Prologue; a "use strict" member makes the function strict.
+fn body_is_strict(body : Array[Stmt]) -> Bool {
+  let mut i = 0
+  while i < body.length() {
+    match body[i] {
+      SExpr(ELit(LStr(s))) => {
+        if s == "use strict" { return true }
+        i = i + 1
+      }
+      _ => return false
+    }
+  }
+  false
+}
+
 fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> Result[Value, Flow] {
   match callee {
     VNative(name) => call_native(rt, this_v, name, args)
@@ -667,11 +718,15 @@ fn call_value(rt : RT, this_v : Value, callee : Value, args : Array[Value]) -> R
       rt.envs[env].vars["arguments"] = make_array(rt, args)
       let _ = match bind_params(rt, env, f.params, args) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let tv = if f.is_arrow && f.bound_this.length() > 0 { f.bound_this[0] } else { this_v }
-      match exec_block(rt, env, tv, f.body) {
+      let saved = rt.strict[0]
+      if body_is_strict(f.body) { rt.strict[0] = true }
+      let r = match exec_block(rt, env, tv, f.body) {
         Ok(_) => if f.is_async { Ok(make_promise(rt, VUndefined)) } else { Ok(VUndefined) }
         Err(FReturn(v)) => if f.is_async { Ok(make_promise(rt, v)) } else { Ok(v) }
         Err(e) => Err(e)
       }
+      rt.strict[0] = saved
+      r
     }
     _ => Err(FThrow(error_obj(rt, "TypeError", to_string(callee, rt) + " is not a function")))
   }

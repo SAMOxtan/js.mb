@@ -138,9 +138,21 @@ def skip_reason(path, src, fm, mode, expected, harness_files):
 
 
 def default_harness(suite):
-    """INTERPRETING.md: sta.js + assert.js are evaluated in each test realm."""
+    """INTERPRETING.md: sta.js + assert.js are evaluated in each test realm.
+
+    The one additional line is a host adaptation (not a change to any official
+    file): `negative: type: Test262Error` cases require the runner to recognise
+    a thrown Test262Error by its constructor name. Official runners do this by
+    inspecting the constructor; js.mb's `eval_t262` reads the object's `name`
+    property instead, so we expose it on the prototype.
+    """
     files = suite["files"]
-    return files.get("harness/sta.js", "") + "\n" + files.get("harness/assert.js", "") + "\n"
+    return (
+        files.get("harness/sta.js", "")
+        + "\n"
+        + files.get("harness/assert.js", "")
+        + "\nTest262Error.prototype.name = 'Test262Error';\n"
+    )
 
 
 def assemble(suite, src, fm, mode):

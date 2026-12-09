@@ -94,6 +94,12 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   let id = new_obj(rt, "Error", proto_of(rt, "Error"))
   set_prop(rt, id, "message", VStr(msg))
   set_prop(rt, id, "name", VStr(kind))
+  // 20.5: an Error instance inherits `constructor` from its realm's
+  // <kind>.prototype. Expose it directly so `assert.throws(K, ...)` and
+  // `err instanceof K` can identify the error constructor.
+  if rt.envs.length() > 0 && rt.envs[0].vars.contains(kind) {
+    set_prop(rt, id, "constructor", rt.envs[0].vars[kind])
+  }
   VObj(id)
 }
 
