@@ -28,6 +28,37 @@ invariants and function/global var scoping; 16.1.5 GDI; 8.4.5 NamedEvaluation;
 8.6.2 destructuring assignment; 13/14 statement completion values including
 loop and switch V accumulation and labelled break/continue.
 
+## P2 tail — completed before P3 (all P3 spec dependencies ready)
+
+P3 (16.2 module graph) depends on Completion Records, Reference Records,
+Environment Records with TDZ, GlobalDeclarationInstantiation, `RT.jobs` and
+the four-tuple differential harness. All six were already in place; the last
+three semantic gaps in the P2 layer are now closed:
+
+- **Expression layer**: `eval_expr` returns `Comp`, so expressions and
+  statements share ONE 6.2.4 carrier. `Result[_, Flow]` survives only where
+  the success value is another specification type (`Ref`, `Array[Value]`,
+  `Unit`); `comp_of_result` / `result_of_comp` are documented type-boundary
+  projections, not migration bridges.
+- **14.7.4.2 CreatePerIterationEnvironment**: `for (let/const ...)` now
+  snapshots bindings after the body and before the increment, so body
+  closures keep their own iteration value (Node-verified `0,1,2`).
+- **6.2.5 / 13.5.1.2 `delete`**: routed through `make_ref_from_expr` +
+  `delete_ref`; a nullish property base throws TypeError instead of silently
+  returning `true`.
+- **13.15.1 ObjectRest**: `({a, ...b} = o)` is statically validated and
+  evaluated with one Get per remaining own key; hidden non-enumerable slots
+  are excluded.
+- **Performance**: the embedding facade used to lex/parse each Script three
+  times (`source_is_strict_mode`, early-error `parse_program`, `exec_program`).
+  `parse_program_with_strict` now returns the validated tree AND strictness
+  in one pass, and `exec_program_stmts` evaluates that tree directly. No
+  semantic change; one lex, one early-error walk, one evaluation per Script.
+
+Regression corpus: `src/core/p2_tail_wbtest.mbt` (delete / per-iteration /
+Completion boundary / ObjectRest), plus the 1436 official cases, 345
+four-tuple differential variants and 4 negative controls.
+
 ## Known gaps (observable, in priority order)
 
 | Area | Clause | Current behaviour | Unlock condition |
@@ -35,11 +66,8 @@ loop and switch V accumulation and labelled break/continue.
 | Module goal | 16.2 | `import` / `export` / `import()` / TLA not implemented; 1 explicit skip | P3: real module graph, four-phase linking, `RT.jobs` reuse |
 | Unicode identifier tables | 12.7.1 / 15.7 | no ID_Start / ID_Continue tables; 82 skips | exact Unicode property tables + private class fields |
 | Raw / harness / module goals | — | 5 raw-flag, 2 missing-include skips | runner goal support, snapshot include files |
-| Expression layer | 8.1 | `eval_expr` still returns `Result[Value, Flow]`; statements return `Comp` | P2-S1 tail: migrate expression evaluation to Completion Records |
-| `let` in `for` | 14.7.4.2 | one loop Environment Record, not CreatePerIterationEnvironment | per-iteration binding copy + closure test corpus |
 | Iterator protocol | 7.4 / 8.6.3 | Array/String/own-keys enumeration substitutes for `GetIterator` in `for-of` and destructuring | iterator records and `IteratorClose` |
-| Assignment patterns | 13.15.1 | `CoverInitializedName` (`{a = 1} = o`) and object rest not parsed | parser work + 8.6.2 tests |
-| `delete` on nullish base | 6.2.5.6 | `delete null.x` returns `true` rather than TypeError | route delete through `make_ref_from_expr` |
+| Assignment patterns | 13.15.1 | `CoverInitializedName` (`{a = 1} = o`) is not parsed; object rest IS implemented | goal-aware reinterpretation of the cover grammar |
 | Super / private references | 6.2.5.3-4, 9.2 | not modelled | super/private Reference bases + private environments |
 | Descriptor invariants | 10.1.6.3 | validated subset (configurable flip, accessor↔data conversion, SameValue redefinition); no full `ValidateAndApplyPropertyDescriptor` | full descriptor records with all internal slots |
 | Class / generator / async | 15 / 27 | reduced models; `EYield` and `EAwait` are placeholders | 27.x job queue and coroutine semantics |

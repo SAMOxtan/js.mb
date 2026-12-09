@@ -1,3 +1,4 @@
+///|
 /// ECMA-262 17th edition, 6.2.4 The Completion Record Specification Type.
 ///
 /// A Completion Record has three fields: [[Type]], [[Value]] and [[Target]].
@@ -5,13 +6,17 @@
 /// UpdateEmpty fills it exactly once. This is the semantic carrier for all
 /// runtime semantics in clauses 13-17 and, later, module evaluation (16.2).
 ///
-/// P2-S1 migration note: `exec_program` and the whole statement layer now
-/// work in Completion Records. `comp_of_result` / `comp_of_flow` upgrade
-/// expression-level and control-flow Results at delegation boundaries;
-/// `result_of_comp` / `unit_of_comp` project down for the few legacy callers
-/// that only need a value or a control-flow signal. The expression layer
-/// (`eval_expr`) is the last remaining `Result[Value, Flow]` island.
-
+/// Layering note: `exec_program_stmts`, the whole statement layer and the
+/// whole expression layer now work in Completion Records. `Comp` is the one
+/// semantic carrier for everything that produces an ECMAScript value.
+///
+/// `Result[_, Flow]` survives only where the success value is a DIFFERENT
+/// specification type: `Ref` (6.2.5), `Array[Value]` (argument lists) and
+/// `Unit` (PutValue / binding initialization). `comp_of_result` upgrades
+/// and `result_of_comp` / `unit_of_comp` project across that type boundary;
+/// they are not legacy migration bridges. Consequently no completion value,
+/// label, target or error object identity can be lost between expressions
+/// and statements.
 priv enum CompKind {
   CNormal
   CThrow
@@ -21,45 +26,69 @@ priv enum CompKind {
   CInternal
 }
 
+///|
 /// 6.2.4: [[Value]] is either empty or an ECMAScript value.
 priv enum CompValue {
   CVEmpty
   CVHas(Value)
 }
 
+///|
 priv struct Comp {
   kind : CompKind
   value : CompValue
   target : String
 }
 
+///|
 fn abrupt_c(k : CompKind, v : Value, target : String) -> Comp {
-  { kind: k, value: CVHas(v), target: target }
+  { kind: k, value: CVHas(v), target, }
 }
 
+///|
 fn empty_c(k : CompKind, target : String) -> Comp {
-  { kind: k, value: CVEmpty, target: target }
+  { kind: k, value: CVEmpty, target, }
 }
 
+///|
 /// 6.2.4.1 NormalCompletion.
-fn normal_c(v : Value) -> Comp { abrupt_c(CNormal, v, "") }
+fn normal_c(v : Value) -> Comp {
+  abrupt_c(CNormal, v, "")
+}
 
+///|
 /// 6.2.4.2 ThrowCompletion.
-fn throw_c(v : Value) -> Comp { abrupt_c(CThrow, v, "") }
+fn throw_c(v : Value) -> Comp {
+  abrupt_c(CThrow, v, "")
+}
 
+///|
 /// 6.2.4.3 ReturnCompletion.
-fn return_c(v : Value) -> Comp { abrupt_c(CReturn, v, "") }
+fn return_c(v : Value) -> Comp {
+  abrupt_c(CReturn, v, "")
+}
 
+///|
 /// 13.2.14 / 13.2.15: break and continue carry a label in [[Target]] and
 /// start with an empty [[Value]], to be filled by UpdateEmpty.
-fn break_c(t : String) -> Comp { empty_c(CBreak, t) }
-fn continue_c(t : String) -> Comp { empty_c(CContinue, t) }
+fn break_c(t : String) -> Comp {
+  empty_c(CBreak, t)
+}
 
+///|
+fn continue_c(t : String) -> Comp {
+  empty_c(CContinue, t)
+}
+
+///|
 /// Host-internal failure. Not observable JS semantics; kept distinct from
 /// ThrowCompletion so the facade can report InternalError without inventing
 /// an ECMAScript error object.
-fn internal_c(m : String) -> Comp { abrupt_c(CInternal, VStr(m), "") }
+fn internal_c(m : String) -> Comp {
+  abrupt_c(CInternal, VStr(m), "")
+}
 
+///|
 /// 6.2.4.4 UpdateEmpty ( completionRecord, value ):
 ///   If completionRecord.[[Value]] is not empty, return completionRecord.
 ///   Otherwise return the same record with [[Value]] set to value.
@@ -67,11 +96,12 @@ fn internal_c(m : String) -> Comp { abrupt_c(CInternal, VStr(m), "") }
 /// special-case [[Type]].
 fn update_empty(c : Comp, v : Value) -> Comp {
   match c.value {
-    CVEmpty => { ..c, value: CVHas(v) }
+    CVEmpty => { ..c, value: CVHas(v), }
     CVHas(_) => c
   }
 }
 
+///|
 /// 6.2.4: an empty [[Value]] is distinct from the JS value `undefined`.
 fn is_empty_value(c : Comp) -> Bool {
   match c.value {
@@ -80,6 +110,7 @@ fn is_empty_value(c : Comp) -> Bool {
   }
 }
 
+///|
 fn is_abrupt(c : Comp) -> Bool {
   match c.kind {
     CNormal => false
@@ -87,6 +118,7 @@ fn is_abrupt(c : Comp) -> Bool {
   }
 }
 
+///|
 /// Upgrade a bare Flow (from the pre-P2 control-flow layer) to a
 /// Completion Record. Used only at delegation boundaries.
 fn comp_of_flow(f : Flow) -> Comp {
@@ -99,6 +131,7 @@ fn comp_of_flow(f : Flow) -> Comp {
   }
 }
 
+///|
 /// Downgrade a Completion Record to the legacy control-flow Result used by
 /// callers that do not observe a statement's completion value.
 fn unit_of_comp(c : Comp) -> Result[Unit, Flow] {
@@ -118,6 +151,7 @@ fn unit_of_comp(c : Comp) -> Result[Unit, Flow] {
   }
 }
 
+///|
 /// Observe [[Value]]; an unfilled record is projected as `undefined`.
 fn comp_value(c : Comp) -> Value {
   match c.value {
@@ -126,6 +160,7 @@ fn comp_value(c : Comp) -> Value {
   }
 }
 
+///|
 /// Bridge from the pre-P2 evaluator. Every Flow variant maps to exactly one
 /// Completion Record, with no loss of label or error object identity.
 fn comp_of_result(r : Result[Value, Flow]) -> Comp {
@@ -139,12 +174,15 @@ fn comp_of_result(r : Result[Value, Flow]) -> Comp {
   }
 }
 
+///|
 /// Inverse bridge. An empty [[Value]] is filled with `undefined` before
 /// projection (6.2.4.4), so no completion silently loses its value.
 fn result_of_comp(c : Comp) -> Result[Value, Flow] {
   let filled = update_empty(c, VUndefined)
   let v = comp_value(filled)
-  if is_abrupt(filled) == false { return Ok(v) }
+  if is_abrupt(filled) == false {
+    return Ok(v)
+  }
   match filled.kind {
     // Unreachable (guarded above); retained for exhaustiveness.
     CNormal => Ok(v)

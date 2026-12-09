@@ -6,6 +6,7 @@
 /// Keeping protocol translation out of the core is what makes the boundary
 /// checkable — a host change cannot silently alter language semantics.
 
+///|
 /// 6.2.4 Completion Record, projected onto the embedding boundary.
 /// `kind` is one of "normal" / "throw" / "internal"; `phase` is "parse" or
 /// "runtime" for a throw, and empty otherwise. `output` is the host console
@@ -27,6 +28,7 @@ pub(all) struct EvalOutcome {
   global_keys : Array[String]
 }
 
+///|
 /// Deterministic key ordering. `own_keys` follows insertion order, which is
 /// not stable across equivalent programs that declare bindings in different
 /// orders; a pure insertion sort makes the snapshot a real invariant.
@@ -47,34 +49,54 @@ fn sorted_global_keys(rt : RT) -> Array[String] {
   xs
 }
 
+///|
 fn outcome_normal(rt : RT, v : Value) -> EvalOutcome {
   {
-    kind: "normal", value: to_string(v, rt), error_name: "", phase: "",
-    message: "", output: rt.output, global_keys: sorted_global_keys(rt),
+    kind: "normal",
+    value: to_string(v, rt),
+    error_name: "",
+    phase: "",
+    message: "",
+    output: rt.output,
+    global_keys: sorted_global_keys(rt),
   }
 }
 
-fn outcome_throw(rt : RT, name : String, phase : String, message : String) -> EvalOutcome {
+///|
+fn outcome_throw(
+  rt : RT,
+  name : String,
+  phase : String,
+  message : String,
+) -> EvalOutcome {
   {
-    kind: "throw", value: "", error_name: name, phase: phase,
-    message: message, output: rt.output, global_keys: sorted_global_keys(rt),
+    kind: "throw",
+    value: "",
+    error_name: name,
+    phase,
+    message,
+    output: rt.output,
+    global_keys: sorted_global_keys(rt),
   }
 }
 
+///|
 fn err_name(rt : RT, v : Value) -> String {
   match v {
-    VObj(id) => {
+    VObj(id) =>
       if id >= 0 && id < rt.objs.length() {
         match get_prop(rt, id, "name") {
           VStr(s) => s
           _ => "Error"
         }
-      } else { "Error" }
-    }
+      } else {
+        "Error"
+      }
     _ => "Error"
   }
 }
 
+///|
 /// Evaluate a Script and report a structured Completion Record.
 ///
 /// `checkpoint` is the host-defined microtask policy (9.5 / 27.2.1.2): the
@@ -82,45 +104,64 @@ fn err_name(rt : RT, v : Value) -> String {
 /// output, while the test262 protocol observes the raw completion. The core
 /// owns the *mechanism* (`run_pending_jobs`); the caller owns the *policy*.
 pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
-  match parse_program(src) {
+  match parse_program_with_strict(src) {
     Err(msg) => {
       let empty : Array[String] = []
       {
-        kind: "throw", value: "", error_name: "SyntaxError", phase: "parse",
-        message: "Uncaught SyntaxError: " + msg, output: empty,
+        kind: "throw",
+        value: "",
+        error_name: "SyntaxError",
+        phase: "parse",
+        message: "Uncaught SyntaxError: " + msg,
+        output: empty,
         global_keys: empty,
       }
     }
-    Ok(_) => {
+    Ok((stmts, strict)) => {
       let rt = new_rt()
       init_runtime(rt)
-      rt.strict[0] = source_is_strict_mode(src)
-      // The facade consumes the 6.2.4 Completion Record directly; no
-      // Result-shaped projection is involved any more.
-      let c = exec_program(rt, src)
+      rt.strict[0] = strict
+      // Reuse the validated tree: one lex, one early-error walk, one
+      // evaluation. The facade consumes the 6.2.4 Completion Record
+      // directly; no Result-shaped projection is involved any more.
+      let c = exec_program_stmts(rt, stmts)
       match c.kind {
         CThrow => {
           let v = comp_value(c)
-          outcome_throw(rt, err_name(rt, v), "runtime",
-                        "Uncaught " + to_string(v, rt))
+          outcome_throw(
+            rt,
+            err_name(rt, v),
+            "runtime",
+            "Uncaught " + to_string(v, rt),
+          )
         }
-        CBreak => outcome_throw(rt, "SyntaxError", "runtime",
-                                "SyntaxError: Illegal break statement")
-        CContinue => outcome_throw(rt, "SyntaxError", "runtime",
-                                   "SyntaxError: Illegal continue statement")
+        CBreak =>
+          outcome_throw(
+            rt, "SyntaxError", "runtime", "SyntaxError: Illegal break statement",
+          )
+        CContinue =>
+          outcome_throw(
+            rt, "SyntaxError", "runtime", "SyntaxError: Illegal continue statement",
+          )
         CInternal => {
           let msg = match comp_value(c) {
             VStr(s) => s
             _ => "internal error"
           }
-          let o = outcome_throw(rt, "InternalError", "runtime",
-                                "InternalError: " + msg)
-          { ..o, kind: "internal" }
+          let o = outcome_throw(
+            rt,
+            "InternalError",
+            "runtime",
+            "InternalError: " + msg,
+          )
+          { ..o, kind: "internal", }
         }
         _ => {
           // CNormal and CReturn both surface [[Value]] as the Script's value.
           let v = comp_value(c)
-          if checkpoint { run_pending_jobs(rt) }
+          if checkpoint {
+            run_pending_jobs(rt)
+          }
           outcome_normal(rt, v)
         }
       }
@@ -128,6 +169,7 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
   }
 }
 
+///|
 fn join_output(lines : Array[String]) -> String {
   let mut out = ""
   let mut i = 0
@@ -138,18 +180,29 @@ fn join_output(lines : Array[String]) -> String {
   out
 }
 
+///|
 /// Evaluate source and return the completion value as a string.
 pub fn eval(src : String) -> Result[String, String] {
   let o = evaluate(src, true)
-  if o.kind == "normal" { Ok(o.value) } else { Err(o.message) }
+  if o.kind == "normal" {
+    Ok(o.value)
+  } else {
+    Err(o.message)
+  }
 }
 
+///|
 /// Same as eval, but prefixes console output lines.
 pub fn eval_with_output(src : String) -> Result[String, String] {
   let o = evaluate(src, true)
-  if o.kind == "normal" { Ok(join_output(o.output) + o.value) } else { Err(o.message) }
+  if o.kind == "normal" {
+    Ok(join_output(o.output) + o.value)
+  } else {
+    Err(o.message)
+  }
 }
 
+///|
 pub fn version() -> String {
   "js.mb 0.5.0 — ECMA-262 17th edition (ES2026), clauses 1–27 + host/core separation"
 }

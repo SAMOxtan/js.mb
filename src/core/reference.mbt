@@ -1,3 +1,4 @@
+///|
 /// ECMA-262 17th edition, 6.2.5 The Reference Record Specification Type.
 ///
 /// A Reference Record is a *resolved name* before GetValue / PutValue: it
@@ -6,13 +7,13 @@
 /// and [[ThisValue]]. Keeping this as a real type (instead of pattern-matching
 /// Expr nodes ad hoc) is what makes the 6.2.5 algorithms shareable between
 /// identifier reads, member reads, assignments, calls and destructuring.
-
 priv enum RefBase {
-  RBEnv(Int)
+  RBEnv(Int32)
   RBProp(Value)
   RBUnresolvable
 }
 
+///|
 priv struct Ref {
   base : RefBase
   name : String
@@ -20,22 +21,27 @@ priv struct Ref {
   this_value : Value
 }
 
+///|
 fn is_strict(rt : RT) -> Bool {
   rt.strict.length() > 0 && rt.strict[0]
 }
 
-fn ref_env(env : Int, name : String, strict : Bool) -> Ref {
-  { base: RBEnv(env), name, strict, this_value: VUndefined }
+///|
+fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
+  { base: RBEnv(env), name, strict, this_value: VUndefined, }
 }
 
+///|
 fn ref_prop(base : Value, name : String, strict : Bool) -> Ref {
-  { base: RBProp(base), name, strict, this_value: base }
+  { base: RBProp(base), name, strict, this_value: base, }
 }
 
+///|
 fn ref_unresolvable(name : String, strict : Bool) -> Ref {
-  { base: RBUnresolvable, name, strict, this_value: VUndefined }
+  { base: RBUnresolvable, name, strict, this_value: VUndefined, }
 }
 
+///|
 /// 6.2.5.2 IsUnresolvableReference.
 fn is_unresolvable_reference(r : Ref) -> Bool {
   match r.base {
@@ -44,6 +50,7 @@ fn is_unresolvable_reference(r : Ref) -> Bool {
   }
 }
 
+///|
 /// 6.2.5.1 IsPropertyReference.
 fn is_property_reference(r : Ref) -> Bool {
   match r.base {
@@ -52,50 +59,69 @@ fn is_property_reference(r : Ref) -> Bool {
   }
 }
 
+///|
 /// 6.2.5.7 GetThisValue: for a property reference the base is the receiver;
 /// an Environment Record has WithBaseObject() == undefined.
 fn get_this_value(r : Ref) -> Value {
   // [[ThisValue]] is only meaningful for a property reference; an
   // Environment Record's WithBaseObject() is always undefined.
-  if is_property_reference(r) { r.this_value } else { VUndefined }
+  if is_property_reference(r) {
+    r.this_value
+  } else {
+    VUndefined
+  }
 }
 
+///|
 fn nullish_type_error(rt : RT, r : Ref, writing : Bool) -> Flow {
   let base = match r.base {
-    RBProp(v) => {
+    RBProp(v) =>
       match v {
         VNull => "null"
         _ => "undefined"
       }
-    }
     _ => "undefined"
   }
   let verb = if writing { "set" } else { "read" }
-  FThrow(error_obj(rt, "TypeError",
-                   "Cannot " + verb + " properties of " + base + " (reading '" + r.name + "')"))
+  FThrow(
+    error_obj(
+      rt,
+      "TypeError",
+      "Cannot " +
+      verb +
+      " properties of " +
+      base +
+      " (reading '" +
+      r.name +
+      "')",
+    ),
+  )
 }
 
+///|
 /// 6.2.5.5 GetValue ( V ).
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
   match r.base {
-    RBUnresolvable => Err(FThrow(error_obj(rt, "ReferenceError",
-                                           r.name + " is not defined")))
-    RBEnv(env) => {
+    RBUnresolvable =>
+      Err(FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")))
+    RBEnv(env) =>
       // 9.1.1.1.6 GetBindingValue on the owning Environment Record.
       env_get_binding_value(rt, env, r.name)
-    }
     RBProp(v) => {
       // 7.2.1 RequireObjectCoercible: null/undefined bases are not objects.
-      if is_nullish(v) { return Err(nullish_type_error(rt, r, false)) }
+      if is_nullish(v) {
+        return Err(nullish_type_error(rt, r, false))
+      }
       get_prop_accessor(rt, v, r.name)
     }
   }
 }
 
+///|
 /// 6.2.5.6 PutValue ( V, W ).
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   match r.base {
-    RBUnresolvable => {
+    RBUnresolvable =>
       if r.strict {
         Err(FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")))
       } else {
@@ -104,37 +130,62 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
         set_prop(rt, rt.global[0], r.name, w)
         Ok(())
       }
-    }
-    RBEnv(env) => {
+    RBEnv(env) =>
       // 9.1.1.1.5 SetMutableBinding (TDZ + const + strict invariants).
       env_set_mutable_binding(rt, env, r.name, w, r.strict)
-    }
     RBProp(v) => {
-      if is_nullish(v) { return Err(nullish_type_error(rt, r, true)) }
+      if is_nullish(v) {
+        return Err(nullish_type_error(rt, r, true))
+      }
       set_prop_accessor(rt, v, r.name, w)
     }
   }
 }
 
+///|
+/// 13.5.1.2 / 6.2.5: `delete` applied to an already-resolved Reference.
+/// A property Reference with a nullish base fails RequireObjectCoercible
+/// (7.2.1) and throws TypeError — the exact gap previously recorded in
+/// COMPAT.md for `delete null.x`. Declarative / unresolvable bindings keep
+/// the non-strict no-op result (the strict form is an early error).
+fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
+  match r.base {
+    RBProp(v) => {
+      if is_nullish(v) {
+        return Err(nullish_type_error(rt, r, false))
+      }
+      Ok(VBool(delete_prop(rt, obj_id_of(v), r.name)))
+    }
+    _ => Ok(VBool(true))
+  }
+}
+
+///|
 /// 6.2.5.8 InitializeReferencedBinding ( V, W ): used by lexical
 /// declarations (let / const) after the TDZ slot has been allocated.
-fn initialize_referenced_binding(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+fn initialize_referenced_binding(
+  rt : RT,
+  r : Ref,
+  w : Value,
+) -> Result[Unit, Flow] {
   match r.base {
     RBEnv(env) => {
       env_initialize_binding(rt, env, r.name, w)
       Ok(())
     }
-    _ => Err(FError("InitializeReferencedBinding on a non-environment reference"))
+    _ =>
+      Err(FError("InitializeReferencedBinding on a non-environment reference"))
   }
 }
 
+///|
 /// 9.4.2 ResolveBinding / 9.1.2.1 GetIdentifierReference.
 /// The ONLY environment-chain walk in the engine: it walks the lexical
 /// chain once and produces a Reference whose [[Base]] is the owning
 /// Environment Record, the global object record, or `unresolvable`.
 /// GetValue / PutValue / typeof all consume this one result, so an
 /// identifier read never walks the chain more than once.
-fn resolve_binding(rt : RT, env : Int, name : String) -> Ref {
+fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
   let strict = is_strict(rt)
   let mut cur = env
   let mut hops = 0
@@ -150,28 +201,46 @@ fn resolve_binding(rt : RT, env : Int, name : String) -> Ref {
     // Global Environment Record: the object record is the base, but
     // WithBaseObject() is undefined, so GetThisValue must be undefined.
     return {
-      base: RBProp(VObj(rt.global[0])), name: name,
-      strict: strict, this_value: VUndefined,
+      base: RBProp(VObj(rt.global[0])),
+      name,
+      strict,
+      this_value: VUndefined,
     }
   }
   ref_unresolvable(name, strict)
 }
 
+///|
 /// Resolve an expression that is a valid *simple* assignment target
 /// (8.6.4 AssignmentTargetType: simple / assignment-pattern) into a
 /// Reference Record. Base expressions are evaluated exactly once.
-fn make_ref_from_expr(rt : RT, env : Int, this_v : Value, t : Expr) -> Result[Ref, Flow] {
+fn make_ref_from_expr(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  t : Expr,
+) -> Result[Ref, Flow] {
   match t {
     EIdent(n) => Ok(resolve_binding(rt, env, n))
     EMember(o, k) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       Ok(ref_prop(ov, k, is_strict(rt)))
     }
     EIndex(o, i) => {
-      let ov = match eval_expr(rt, env, this_v, o) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let kv = match eval_expr(rt, env, this_v, i) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let kv = match result_of_comp(eval_expr(rt, env, this_v, i)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       Ok(ref_prop(ov, to_string(kv, rt), is_strict(rt)))
     }
-    _ => Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))
+    _ =>
+      Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))
   }
 }

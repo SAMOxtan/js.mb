@@ -1,3 +1,4 @@
+///|
 /// Recursive-descent parser with a Pratt-style binary-expression layer.
 /// The syntax layer depends on the lexer only through its narrow view API;
 /// no Token constructor ever crosses the package boundary.
@@ -8,15 +9,17 @@ priv struct TokenStream {
   bools : Array[Bool]
   raws : Array[String]
   nls : Array[Bool]
-  len : Int
+  len : Int32
 }
 
+///|
 priv struct Parser {
-  mut pos : Int
+  mut pos : Int32
   mut strict : Bool
   s : TokenStream
 }
 
+///|
 fn make_stream(src : String) -> Result[TokenStream, String] {
   match @lexer.tokenize_with_raw(src) {
     Ok(pairs) => {
@@ -37,58 +40,92 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
         nls.push(nl)
         i = i + 1
       }
-      Ok({ kinds, texts, nums, bools, raws, nls, len: pairs.length() })
+      Ok({ kinds, texts, nums, bools, raws, nls, len: pairs.length(), })
     }
     Err(e) => Err(e)
   }
 }
 
-fn raw_at(p : Parser, off : Int) -> String {
+///|
+fn raw_at(p : Parser, off : Int32) -> String {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { "" } else { p.s.raws[i] }
+  if i >= p.s.len || i < 0 {
+    ""
+  } else {
+    p.s.raws[i]
+  }
 }
 
+///|
 /// 12.3 / 12.4 / 12.10: was there a LineTerminator before this token?
 /// Used for Automatic Semicolon Insertion and every [no LineTerminator here]
 /// grammar restriction (throw, return, postfix ++/--, break/continue labels,
 /// and RegularExpressionLiteral contents).
-fn nl_before(p : Parser, off : Int) -> Bool {
+fn nl_before(p : Parser, off : Int32) -> Bool {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { false } else { p.s.nls[i] }
+  if i >= p.s.len || i < 0 {
+    false
+  } else {
+    p.s.nls[i]
+  }
 }
 
-fn kind(p : Parser, off : Int) -> String {
+///|
+fn kind(p : Parser, off : Int32) -> String {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { "eof" } else { p.s.kinds[i] }
+  if i >= p.s.len || i < 0 {
+    "eof"
+  } else {
+    p.s.kinds[i]
+  }
 }
 
-fn text(p : Parser, off : Int) -> String {
+///|
+fn text(p : Parser, off : Int32) -> String {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { "" } else { p.s.texts[i] }
+  if i >= p.s.len || i < 0 {
+    ""
+  } else {
+    p.s.texts[i]
+  }
 }
 
-fn num_at(p : Parser, off : Int) -> Double {
+///|
+fn num_at(p : Parser, off : Int32) -> Double {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { 0.0 } else { p.s.nums[i] }
+  if i >= p.s.len || i < 0 {
+    0.0
+  } else {
+    p.s.nums[i]
+  }
 }
 
-fn bool_at(p : Parser, off : Int) -> Bool {
+///|
+fn bool_at(p : Parser, off : Int32) -> Bool {
   let i = p.pos + off
-  if i >= p.s.len || i < 0 { false } else { p.s.bools[i] }
+  if i >= p.s.len || i < 0 {
+    false
+  } else {
+    p.s.bools[i]
+  }
 }
 
+///|
 fn next(p : Parser) -> Unit {
   p.pos = p.pos + 1
 }
 
+///|
 fn is_p(p : Parser, s : String) -> Bool {
   kind(p, 0) == "punct" && text(p, 0) == s
 }
 
+///|
 fn is_kw(p : Parser, s : String) -> Bool {
   kind(p, 0) == "keyword" && text(p, 0) == s
 }
 
+///|
 fn eat_p(p : Parser, s : String) -> Bool {
   if is_p(p, s) {
     next(p)
@@ -98,6 +135,7 @@ fn eat_p(p : Parser, s : String) -> Bool {
   }
 }
 
+///|
 fn eat_kw(p : Parser, s : String) -> Bool {
   if is_kw(p, s) {
     next(p)
@@ -107,6 +145,7 @@ fn eat_kw(p : Parser, s : String) -> Bool {
   }
 }
 
+///|
 fn expect_p(p : Parser, s : String) -> Result[Unit, String] {
   if eat_p(p, s) {
     Ok(())
@@ -115,49 +154,99 @@ fn expect_p(p : Parser, s : String) -> Result[Unit, String] {
   }
 }
 
+///|
 fn skip_semi(p : Parser) -> Unit {
-  if is_p(p, ";") { next(p) }
+  if is_p(p, ";") {
+    next(p)
+  }
 }
 
+///|
 /// 12.10 Automatic Semicolon Insertion, first rule: a semicolon is inserted
 /// before an offending token only when that token is preceded by a
 /// LineTerminator, is `}`, or is the end of the input. Other punctuation is
 /// accepted as a statement boundary by the enclosing grammar (for headers,
 /// class fields, etc.) without consuming anything.
 fn stmt_end_ok(p : Parser) -> Bool {
-  if is_p(p, ";") { next(p); return true }
-  if kind(p, 0) == "eof" || is_p(p, "}") || nl_before(p, 0) { return true }
+  if is_p(p, ";") {
+    next(p)
+    return true
+  }
+  if kind(p, 0) == "eof" || is_p(p, "}") || nl_before(p, 0) {
+    return true
+  }
   let t = text(p, 0)
   t == ")" || t == "]" || t == "," || t == ":"
 }
 
+///|
 fn is_end_of_expr(p : Parser) -> Bool {
   let t = text(p, 0)
-  kind(p, 0) == "eof" || t == ";" || t == ")" || t == "]" || t == "}" || t == ","
+  kind(p, 0) == "eof" ||
+  t == ";" ||
+  t == ")" ||
+  t == "]" ||
+  t == "}" ||
+  t == ","
 }
 
+///|
 fn is_assign_op(t : String) -> Bool {
-  t == "=" || t == "+=" || t == "-=" || t == "*=" || t == "/=" || t == "%=" ||
-  t == "**=" || t == "<<=" || t == ">>=" || t == ">>>=" || t == "&=" ||
-  t == "|=" || t == "^=" || t == "&&=" || t == "||=" || t == "??="
+  t == "=" ||
+  t == "+=" ||
+  t == "-=" ||
+  t == "*=" ||
+  t == "/=" ||
+  t == "%=" ||
+  t == "**=" ||
+  t == "<<=" ||
+  t == ">>=" ||
+  t == ">>>=" ||
+  t == "&=" ||
+  t == "|=" ||
+  t == "^=" ||
+  t == "&&=" ||
+  t == "||=" ||
+  t == "??="
 }
 
-fn bin_prec(op : String) -> Int {
-  if op == "??" { 1 }
-  else if op == "||" { 2 }
-  else if op == "&&" { 3 }
-  else if op == "|" { 4 }
-  else if op == "^" { 5 }
-  else if op == "&" { 6 }
-  else if op == "==" || op == "!=" || op == "===" || op == "!==" { 7 }
-  else if op == "<" || op == ">" || op == "<=" || op == ">=" || op == "instanceof" || op == "in" { 8 }
-  else if op == "<<" || op == ">>" || op == ">>>" { 9 }
-  else if op == "+" || op == "-" { 10 }
-  else if op == "*" || op == "/" || op == "%" { 11 }
-  else if op == "**" { 12 }
-  else { 0 }
+///|
+fn bin_prec(op : String) -> Int32 {
+  if op == "??" {
+    1
+  } else if op == "||" {
+    2
+  } else if op == "&&" {
+    3
+  } else if op == "|" {
+    4
+  } else if op == "^" {
+    5
+  } else if op == "&" {
+    6
+  } else if op == "==" || op == "!=" || op == "===" || op == "!==" {
+    7
+  } else if op == "<" ||
+    op == ">" ||
+    op == "<=" ||
+    op == ">=" ||
+    op == "instanceof" ||
+    op == "in" {
+    8
+  } else if op == "<<" || op == ">>" || op == ">>>" {
+    9
+  } else if op == "+" || op == "-" {
+    10
+  } else if op == "*" || op == "/" || op == "%" {
+    11
+  } else if op == "**" {
+    12
+  } else {
+    0
+  }
 }
 
+///|
 /// 11.2.1 / 11.2.2: a leading Use Strict Directive makes the whole source
 /// strict. The test262 runner prepends `"use strict";` for its strict
 /// expansion, and `eval()` sources may carry their own directive.
@@ -165,6 +254,7 @@ fn source_is_strict(s : TokenStream) -> Bool {
   directive_prologue_strict(s, 0)
 }
 
+///|
 /// Public helper: does this source text begin with a Use Strict Directive?
 pub fn source_is_strict_mode(src : String) -> Bool {
   match make_stream(src) {
@@ -173,13 +263,17 @@ pub fn source_is_strict_mode(src : String) -> Bool {
   }
 }
 
+///|
 /// 12.9.3.1 / B.1.1: both LegacyOctalIntegerLiteral (`01`) and
 /// NonOctalDecimalIntegerLiteral (`08`, `018`) are forbidden in strict code.
 fn is_legacy_octal_num(raw : String) -> Bool {
-  if raw.length() < 2 { return false }
+  if raw.length() < 2 {
+    return false
+  }
   raw[0].to_int() == 48 && raw[1].to_int() >= 48 && raw[1].to_int() <= 57
 }
 
+///|
 /// 12.9.4.1 strict-mode Early Errors.
 /// `EscapeSequence :: 0 [lookahead ∉ DecimalDigit]` is legal in every mode;
 /// LegacyOctalEscapeSequence (`\0`+digit, `\1`..`\7`) and
@@ -198,7 +292,9 @@ fn has_strict_forbidden_escape(raw : String) -> Bool {
         // \0 is a LegacyOctalEscapeSequence only when followed by a digit.
         if i + 2 < n {
           let nd = raw[i + 2].to_int()
-          if nd >= 48 && nd <= 57 { return true }
+          if nd >= 48 && nd <= 57 {
+            return true
+          }
         }
       } else if d >= 49 && d <= 57 {
         return true
@@ -209,21 +305,25 @@ fn has_strict_forbidden_escape(raw : String) -> Bool {
   false
 }
 
+///|
 /// 11.2.1: a Use Strict Directive's StringLiteral must not contain an
 /// EscapeSequence or LineContinuation.
 fn raw_has_no_escape(raw : String) -> Bool {
   let n = raw.length() - 1
   let mut i = 1
   while i < n {
-    if raw[i].to_int() == 92 { return false }
+    if raw[i].to_int() == 92 {
+      return false
+    }
     i = i + 1
   }
   true
 }
 
+///|
 /// 11.2.1 / 11.2.2: scan the Directive Prologue (the longest leading sequence
 /// of StringLiteral ExpressionStatements) starting at token `start`.
-fn directive_prologue_strict(s : TokenStream, start : Int) -> Bool {
+fn directive_prologue_strict(s : TokenStream, start : Int32) -> Bool {
   let mut i = start
   let mut found = false
   while i < s.len && s.kinds[i] == "str" {
@@ -239,55 +339,115 @@ fn directive_prologue_strict(s : TokenStream, start : Int) -> Bool {
   found
 }
 
-/// Parse a complete program.
-pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
-  let s = match make_stream(src) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+///|
+/// Parse a complete program once and return BOTH the tree and the source
+/// strictness. Tokenizing is the dominant cost of evaluating a small Script
+/// (each of the 1838 tests is one), and the embedding facade used to do it
+/// three times: `source_is_strict_mode`, `parse_program` for early errors,
+/// and `exec_program` for evaluation. Keeping this as a single pass lets the
+/// facade reuse the already-checked tree with no second lex or early-error
+/// walk. Package-private: the published core surface stays unchanged.
+fn parse_program_with_strict(
+  src : String,
+) -> Result[(Array[Stmt], Bool), String] {
+  let s = match make_stream(src) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let strict = source_is_strict(s)
-  let p : Parser = { pos: 0, strict, s }
+  let p : Parser = { pos: 0, strict, s, }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
-    let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let st = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     stmts.push(st)
   }
   // Clause 8 Syntax-Directed Operations: Early Errors are checked on the
   // finished parse tree, not during recursive descent.
-  let _ = match spec_static_check(stmts) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  Ok(stmts)
+  let _ = match spec_static_check(stmts) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok((stmts, strict))
 }
 
+///|
+/// Parse a complete program.
+pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
+  match parse_program_with_strict(src) {
+    Ok((stmts, _)) => Ok(stmts)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// Parse one standalone expression (used by template substitutions, JSON.parse,
 /// and the public eval facade).
 pub fn parse_expression_source(src : String) -> Result[Expr, String] {
-  let s = match make_stream(src) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let p : Parser = { pos: 0, strict: false, s }
+  let s = match make_stream(src) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let p : Parser = { pos: 0, strict: false, s, }
   parse_expr(p)
 }
 
+///|
 fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
-  if is_p(p, "{") { return parse_block(p) }
+  if is_p(p, "{") {
+    return parse_block(p)
+  }
   if is_p(p, ";") {
     next(p)
     return Ok(SEmpty)
   }
   if k == "keyword" {
-    if t == "var" || t == "let" || t == "const" { return parse_var(p) }
-    if t == "if" { return parse_if(p) }
-    if t == "while" { return parse_while(p) }
-    if t == "do" { return parse_do(p) }
-    if t == "for" { return parse_for(p) }
-    if t == "return" { return parse_return(p) }
-    if t == "break" { return parse_break_cont(p, true) }
-    if t == "continue" { return parse_break_cont(p, false) }
-    if t == "throw" { return parse_throw(p) }
-    if t == "try" { return parse_try(p) }
-    if t == "switch" { return parse_switch(p) }
-    if t == "function" { return parse_function_decl(p) }
+    if t == "var" || t == "let" || t == "const" {
+      return parse_var(p)
+    }
+    if t == "if" {
+      return parse_if(p)
+    }
+    if t == "while" {
+      return parse_while(p)
+    }
+    if t == "do" {
+      return parse_do(p)
+    }
+    if t == "for" {
+      return parse_for(p)
+    }
+    if t == "return" {
+      return parse_return(p)
+    }
+    if t == "break" {
+      return parse_break_cont(p, true)
+    }
+    if t == "continue" {
+      return parse_break_cont(p, false)
+    }
+    if t == "throw" {
+      return parse_throw(p)
+    }
+    if t == "try" {
+      return parse_try(p)
+    }
+    if t == "switch" {
+      return parse_switch(p)
+    }
+    if t == "function" {
+      return parse_function_decl(p)
+    }
     if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" {
       return parse_function_decl(p)
     }
-    if t == "class" { return parse_class_decl(p) }
+    if t == "class" {
+      return parse_class_decl(p)
+    }
     if t == "debugger" {
       next(p)
       skip_semi(p)
@@ -298,56 +458,84 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     let label = text(p, 0)
     next(p)
     next(p)
-    let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let st = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(SLabel(label, st))
   }
-  let e0 = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let e0 = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 11.2.1: a Directive Prologue StringLiteral may not contain an
   // EscapeSequence or LineContinuation. Such a pseudo-directive decodes to
   // "use strict" but must not be seen by the runtime strictness scan.
   let e = match e0 {
-    ELit(LStr(s)) => {
+    ELit(LStr(s)) =>
       if s == "use strict" && raw_has_no_escape(raw_at(p, -1)) == false {
         ELit(LStr("__escaped_pseudo_directive__"))
       } else {
         e0
       }
-    }
     _ => e0
   }
   if stmt_end_ok(p) == false {
-    return Err("ASI: unexpected token '" + text(p, 0) + "' without line terminator")
+    return Err(
+      "ASI: unexpected token '" + text(p, 0) + "' without line terminator",
+    )
   }
   Ok(SExpr(e))
 }
 
+///|
 fn parse_block(p : Parser) -> Result[Stmt, String] {
-  let _ = match expect_p(p, "{") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" && is_p(p, "}") == false {
-    let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let st = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     stmts.push(st)
   }
-  let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "}") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(SBlock(stmts))
 }
 
+///|
 /// 11.2.2: FunctionBody / ClassBody / arrow body with its own Use Strict
 /// Directive is strict mode code, inherited from (but never overriding) the
 /// enclosing context. Early Errors inside that body must see `strict = true`.
 fn parse_fn_block(p : Parser) -> Result[Stmt, String] {
   let saved = p.strict
   let inner = directive_prologue_strict(p.s, p.pos + 1)
-  if inner { p.strict = true }
+  if inner {
+    p.strict = true
+  }
   let r = parse_block(p)
   p.strict = saved
   r
 }
 
+///|
 fn var_kind_of(t : String) -> VarKind {
-  if t == "var" { KVar } else if t == "let" { KLet } else { KConst }
+  if t == "var" {
+    KVar
+  } else if t == "let" {
+    KLet
+  } else {
+    KConst
+  }
 }
 
+///|
 /// 12.7.2: FutureReservedWords are legal BindingIdentifiers and
 /// IdentifierReferences in non-strict Script code. They stay keywords for the
 /// contexts where they are grammatically significant (`let` declarations,
@@ -355,11 +543,19 @@ fn var_kind_of(t : String) -> VarKind {
 /// names where a simple identifier is expected. Strict-mode rejection is still
 /// an open gap (11.2.2 / P1).
 fn is_future_reserved_name(t : String) -> Bool {
-  t == "await" || t == "yield" || t == "let" || t == "static" ||
-  t == "implements" || t == "interface" || t == "package" ||
-  t == "private" || t == "protected" || t == "public"
+  t == "await" ||
+  t == "yield" ||
+  t == "let" ||
+  t == "static" ||
+  t == "implements" ||
+  t == "interface" ||
+  t == "package" ||
+  t == "private" ||
+  t == "protected" ||
+  t == "public"
 }
 
+///|
 /// 12.7.2: `enum` is reserved in every mode; the rest are FutureReservedWords
 /// only in strict mode code.
 fn is_strict_reserved(t : String) -> Bool {
@@ -368,28 +564,43 @@ fn is_strict_reserved(t : String) -> Bool {
   (is_future_reserved_name(t) && t != "await") || t == "enum"
 }
 
+///|
 fn parse_var(p : Parser) -> Result[Stmt, String] {
   let vk = var_kind_of(text(p, 0))
   next(p)
-  let decls : Array[(Pat, Option[Expr])] = []
+  let decls : Array[(Pat, Expr?)] = []
   while true {
-    let pat = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let mut init : Option[Expr] = None
+    let pat = match parse_pattern(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let mut init : Expr? = None
     if eat_p(p, "=") {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       init = Some(e)
     }
     decls.push((pat, init))
-    if eat_p(p, ",") == false { break }
+    if eat_p(p, ",") == false {
+      break
+    }
   }
   skip_semi(p)
   Ok(SVar(vk, decls))
 }
 
+///|
 fn parse_prop_key(p : Parser) -> Result[String, String] {
   let k = kind(p, 0)
-  if k == "ident" || k == "keyword" || k == "str" || k == "num" || k == "bigint" ||
-     k == "bool" || k == "null" {
+  if k == "ident" ||
+    k == "keyword" ||
+    k == "str" ||
+    k == "num" ||
+    k == "bigint" ||
+    k == "bool" ||
+    k == "null" {
     let s = text(p, 0)
     next(p)
     return Ok(s)
@@ -403,14 +614,20 @@ fn parse_prop_key(p : Parser) -> Result[String, String] {
   Err("invalid property name '" + text(p, 0) + "'")
 }
 
+///|
 fn parse_pattern(p : Parser) -> Result[Pat, String] {
   if is_p(p, "[") {
     next(p)
     let items : Array[Pat] = []
-    let mut rest : Option[Pat] = None
+    let mut rest : Pat? = None
     while is_p(p, "]") == false && kind(p, 0) != "eof" {
       if eat_p(p, "...") {
-        rest = Some(match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) })
+        rest = Some(
+          match parse_pattern(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          },
+        )
         break
       }
       if is_p(p, ",") {
@@ -418,37 +635,66 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
         items.push(PatIdent("_hole"))
         continue
       }
-      let it = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let it = match parse_pattern(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       items.push(it)
-      if eat_p(p, ",") == false { break }
+      if eat_p(p, ",") == false {
+        break
+      }
     }
-    let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match expect_p(p, "]") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(PatArray(items, rest))
   }
   if is_p(p, "{") {
     next(p)
     let fields : Array[(String, Pat)] = []
-    let mut rest : Option[Pat] = None
+    let mut rest : Pat? = None
     while is_p(p, "}") == false && kind(p, 0) != "eof" {
       if eat_p(p, "...") {
-        rest = Some(match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) })
+        rest = Some(
+          match parse_pattern(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          },
+        )
         break
       }
-      let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let key = match parse_prop_key(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       let mut pat : Pat = PatIdent(key)
-      if eat_p(p, ":") { pat = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) } }
+      if eat_p(p, ":") {
+        pat = match parse_pattern(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
       if eat_p(p, "=") {
-        let d = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let d = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         pat = PatDefault(pat, d)
       }
       fields.push((key, pat))
-      if eat_p(p, ",") == false { break }
+      if eat_p(p, ",") == false {
+        break
+      }
     }
-    let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match expect_p(p, "}") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(PatObject(fields, rest))
   }
   if kind(p, 0) == "ident" ||
-     (kind(p, 0) == "keyword" && is_future_reserved_name(text(p, 0))) {
+    (kind(p, 0) == "keyword" && is_future_reserved_name(text(p, 0))) {
     let name = text(p, 0)
     if p.strict && is_strict_reserved(name) {
       return Err("strict mode: '" + name + "' is a reserved identifier")
@@ -462,89 +708,228 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
   Err("invalid binding pattern at '" + text(p, 0) + "'")
 }
 
+///|
 fn parse_if(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let c = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let a = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut b : Option[Stmt] = None
-  if eat_kw(p, "else") { b = Some(match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let c = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let a = match parse_stmt(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut b : Stmt? = None
+  if eat_kw(p, "else") {
+    b = Some(
+      match parse_stmt(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      },
+    )
+  }
   Ok(SIf(c, a, b))
 }
 
+///|
 fn parse_while(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let c = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let b = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let c = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let b = match parse_stmt(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(SWhile(c, b))
 }
 
+///|
 fn parse_do(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let b = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  if eat_kw(p, "while") == false { return Err("expected while after do") }
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let c = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let b = match parse_stmt(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if eat_kw(p, "while") == false {
+    return Err("expected while after do")
+  }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let c = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   skip_semi(p)
   Ok(SDoWhile(b, c))
 }
 
+///|
 fn parse_for(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let is_decl = is_kw(p, "var") || is_kw(p, "let") || is_kw(p, "const")
   let vk = var_kind_of(text(p, 0))
-  if is_decl { next(p) }
   if is_decl {
-    let pat = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    next(p)
+  }
+  if is_decl {
+    let pat = match parse_pattern(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     if is_kw(p, "of") || is_kw(p, "in") {
       let is_of = is_kw(p, "of")
       next(p)
-      let rhs = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let body = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let rhs = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, ")") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let body = match parse_stmt(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(SForIn(vk, pat, rhs, body, is_of))
     }
-    let decls : Array[(Pat, Option[Expr])] = []
-    let mut init_e : Option[Expr] = None
-    if eat_p(p, "=") { init_e = Some(match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+    let decls : Array[(Pat, Expr?)] = []
+    let mut init_e : Expr? = None
+    if eat_p(p, "=") {
+      init_e = Some(
+        match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        },
+      )
+    }
     decls.push((pat, init_e))
     while eat_p(p, ",") {
-      let p2 = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let mut i2 : Option[Expr] = None
-      if eat_p(p, "=") { i2 = Some(match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+      let p2 = match parse_pattern(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let mut i2 : Expr? = None
+      if eat_p(p, "=") {
+        i2 = Some(
+          match parse_assign(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          },
+        )
+      }
       decls.push((p2, i2))
     }
-    let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let mut test_expr : Option[Expr] = None
-    if is_p(p, ";") == false { test_expr = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
-    let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let mut update : Option[Expr] = None
-    if is_p(p, ")") == false { update = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
-    let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let body = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match expect_p(p, ";") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let mut test_expr : Expr? = None
+    if is_p(p, ";") == false {
+      test_expr = Some(
+        match parse_expr(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        },
+      )
+    }
+    let _ = match expect_p(p, ";") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let mut update : Expr? = None
+    if is_p(p, ")") == false {
+      update = Some(
+        match parse_expr(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        },
+      )
+    }
+    let _ = match expect_p(p, ")") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let body = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(SFor(Some(SVar(vk, decls)), test_expr, update, body))
   }
-  let mut init : Option[Stmt] = None
+  let mut init : Stmt? = None
   if is_p(p, ";") == false {
-    let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_expr(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     init = Some(SExpr(e))
   }
-  let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut test_expr : Option[Expr] = None
-  if is_p(p, ";") == false { test_expr = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
-  let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut update : Option[Expr] = None
-  if is_p(p, ")") == false { update = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let body = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, ";") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut test_expr : Expr? = None
+  if is_p(p, ";") == false {
+    test_expr = Some(
+      match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      },
+    )
+  }
+  let _ = match expect_p(p, ";") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut update : Expr? = None
+  if is_p(p, ")") == false {
+    update = Some(
+      match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      },
+    )
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let body = match parse_stmt(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(SFor(init, test_expr, update, body))
 }
 
+///|
 fn parse_return(p : Parser) -> Result[Stmt, String] {
   next(p)
   // 12.10 ASI: `return [no LineTerminator here] Expression`.
@@ -552,33 +937,46 @@ fn parse_return(p : Parser) -> Result[Stmt, String] {
     skip_semi(p)
     return Ok(SReturn(None))
   }
-  let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let e = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   skip_semi(p)
   Ok(SReturn(Some(e)))
 }
 
+///|
 fn parse_break_cont(p : Parser, is_break : Bool) -> Result[Stmt, String] {
   next(p)
-  let mut label : Option[String] = None
+  let mut label : String? = None
   if kind(p, 0) == "ident" && is_p(p, ";") == false && nl_before(p, 0) == false {
     label = Some(text(p, 0))
     next(p)
   }
   skip_semi(p)
-  if is_break { Ok(SBreak(label)) } else { Ok(SContinue(label)) }
+  if is_break {
+    Ok(SBreak(label))
+  } else {
+    Ok(SContinue(label))
+  }
 }
 
+///|
 fn parse_throw(p : Parser) -> Result[Stmt, String] {
   next(p)
   // 12.9? ThrowStatement carries [no LineTerminator here] after `throw`.
   if nl_before(p, 0) || kind(p, 0) == "eof" || is_p(p, ";") || is_p(p, "}") {
     return Err("throw statement requires an expression on the same line")
   }
-  let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let e = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   skip_semi(p)
   Ok(SThrow(e))
 }
 
+///|
 fn block_stmts(s : Stmt) -> Array[Stmt] {
   match s {
     SBlock(xs) => xs
@@ -586,42 +984,72 @@ fn block_stmts(s : Stmt) -> Array[Stmt] {
   }
 }
 
+///|
 fn parse_try(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let body = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut catch_clause : Option[(Pat, Array[Stmt])] = None
+  let body = match parse_block(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut catch_clause : (Pat, Array[Stmt])? = None
   if eat_kw(p, "catch") {
     let mut pat : Pat = PatIdent("_e")
     if eat_p(p, "(") {
-      pat = match parse_pattern(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      pat = match parse_pattern(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, ")") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
     }
-    let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let b = match parse_block(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     catch_clause = Some((pat, block_stmts(b)))
   }
-  let mut fin : Option[Array[Stmt]] = None
+  let mut fin : Array[Stmt]? = None
   if eat_kw(p, "finally") {
-    let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let b = match parse_block(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     fin = Some(block_stmts(b))
   }
   Ok(STry(block_stmts(body), catch_clause, fin))
 }
 
-fn has_case(c : Option[Expr], b : Array[Stmt]) -> Bool {
+///|
+fn has_case(c : Expr?, b : Array[Stmt]) -> Bool {
   match c {
     Some(_) => true
     None => b.length() > 0
   }
 }
 
+///|
 fn parse_switch(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, "{") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let cases : Array[(Option[Expr], Array[Stmt])] = []
-  let mut current : Option[Expr] = None
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let e = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let cases : Array[(Expr?, Array[Stmt])] = []
+  let mut current : Expr? = None
   let mut body : Array[Stmt] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     if eat_kw(p, "case") {
@@ -629,8 +1057,16 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
         cases.push((current, body))
         body = []
       }
-      current = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) })
-      let _ = match expect_p(p, ":") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      current = Some(
+        match parse_expr(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        },
+      )
+      let _ = match expect_p(p, ":") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       continue
     }
     if eat_kw(p, "default") {
@@ -639,19 +1075,34 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
         body = []
       }
       current = None
-      let _ = match expect_p(p, ":") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let _ = match expect_p(p, ":") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       continue
     }
-    let st = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let st = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     body.push(st)
   }
-  if has_case(current, body) { cases.push((current, body)) }
-  let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  if has_case(current, body) {
+    cases.push((current, body))
+  }
+  let _ = match expect_p(p, "}") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(SSwitch(e, cases))
 }
 
+///|
 fn parse_params(p : Parser) -> Result[Array[Param], String] {
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let out : Array[Param] = []
   let seen : Array[String] = []
   while is_p(p, ")") == false && kind(p, 0) != "eof" {
@@ -677,17 +1128,26 @@ fn parse_params(p : Parser) -> Result[Array[Param], String] {
     }
     next(p)
     if eat_p(p, "=") {
-      let d = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let d = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       out.push(PDefault(n, d))
     } else {
       out.push(PSimple(n))
     }
-    if eat_p(p, ",") == false { break }
+    if eat_p(p, ",") == false {
+      break
+    }
   }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(out)
 }
 
+///|
 fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   let mut is_async = false
   if is_kw(p, "async") {
@@ -695,61 +1155,110 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
     next(p)
   }
   next(p)
-  if is_p(p, "*") { next(p) }
+  if is_p(p, "*") {
+    next(p)
+  }
   let name = if kind(p, 0) == "ident" { text(p, 0) } else { "" }
-  if name.length() > 0 { next(p) }
-  let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let body = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  if name.length() > 0 {
+    next(p)
+  }
+  let params = match parse_params(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let body = match parse_fn_block(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(SFunc(name, params, block_stmts(body), is_async))
 }
 
-fn parse_class_tail(p : Parser) -> Result[(Option[String], Option[Expr], Array[ClassElem]), String] {
-  let mut name : Option[String] = None
+///|
+fn parse_class_tail(
+  p : Parser,
+) -> Result[(String?, Expr?, Array[ClassElem]), String] {
+  let mut name : String? = None
   if kind(p, 0) == "ident" {
     name = Some(text(p, 0))
     next(p)
   }
-  let mut parent : Option[Expr] = None
+  let mut parent : Expr? = None
   if eat_kw(p, "extends") {
-    parent = Some(match parse_member_only(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) })
+    parent = Some(
+      match parse_member_only(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      },
+    )
   }
-  let _ = match expect_p(p, "{") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let elems : Array[ClassElem] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
-    if eat_p(p, ";") { continue }
+    if eat_p(p, ";") {
+      continue
+    }
     let mut st = false
     if is_kw(p, "static") {
       st = true
       next(p)
     }
     if is_p(p, "{") {
-      let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let b = match parse_block(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       elems.push(CEStaticBlock(block_stmts(b)))
       continue
     }
     if (is_kw(p, "get") || is_kw(p, "set")) &&
-       (kind(p, 1) == "punct" && text(p, 1) == "(") == false {
+      (kind(p, 1) == "punct" && text(p, 1) == "(") == false {
       next(p)
     }
-    let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let key = match parse_prop_key(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     if is_p(p, "(") {
-      let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let params = match parse_params(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let b = match parse_fn_block(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       elems.push(CEMethod(key, params, block_stmts(b), st))
     } else {
-      let mut init : Option[Expr] = None
-      if eat_p(p, "=") { init = Some(match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+      let mut init : Expr? = None
+      if eat_p(p, "=") {
+        init = Some(
+          match parse_assign(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          },
+        )
+      }
       skip_semi(p)
       elems.push(CEField(key, init, st))
     }
   }
-  let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "}") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok((name, parent, elems))
 }
 
+///|
 fn parse_class_decl(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let (name, parent, elems) = match parse_class_tail(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let (name, parent, elems) = match parse_class_tail(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   match name {
     Some(n) => Ok(SClass(n, parent, elems))
     None => Err("class declaration needs a name")
@@ -758,73 +1267,124 @@ fn parse_class_decl(p : Parser) -> Result[Stmt, String] {
 
 // ----- expressions -----
 
+///|
 fn parse_expr(p : Parser) -> Result[Expr, String] {
-  let first = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  if is_p(p, ",") == false { return Ok(first) }
+  let first = match parse_assign(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_p(p, ",") == false {
+    return Ok(first)
+  }
   let items : Array[Expr] = [first]
   while eat_p(p, ",") {
-    let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     items.push(e)
   }
   Ok(ESeq(items))
 }
 
+///|
 fn parse_assign(p : Parser) -> Result[Expr, String] {
-  let left = match parse_conditional(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let left = match parse_conditional(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let t = text(p, 0)
   if kind(p, 0) == "punct" && is_assign_op(t) {
     next(p)
-    let right = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let right = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(EAssign(t, left, right))
   }
   Ok(left)
 }
 
+///|
 fn parse_conditional(p : Parser) -> Result[Expr, String] {
-  let c = match parse_binary(p, 1) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let c = match parse_binary(p, 1) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   if eat_p(p, "?") {
-    let a = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let _ = match expect_p(p, ":") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let b = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let a = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let _ = match expect_p(p, ":") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let b = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(ECond(c, a, b))
   }
   Ok(c)
 }
 
-fn parse_binary(p : Parser, min_prec : Int) -> Result[Expr, String] {
-  let mut left = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+///|
+fn parse_binary(p : Parser, min_prec : Int32) -> Result[Expr, String] {
+  let mut left = match parse_unary(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   while true {
     let t = text(p, 0)
     let k = kind(p, 0)
     let prec = if k == "punct" || k == "keyword" { bin_prec(t) } else { 0 }
-    if prec == 0 || prec < min_prec { break }
+    if prec == 0 || prec < min_prec {
+      break
+    }
     next(p)
     let rhs_min = if t == "**" { prec } else { prec + 1 }
-    let right = match parse_binary(p, rhs_min) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let right = match parse_binary(p, rhs_min) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     left = EBinary(t, left, right)
   }
   Ok(left)
 }
 
+///|
 fn parse_unary(p : Parser) -> Result[Expr, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
   if k == "punct" && (t == "!" || t == "~" || t == "+" || t == "-") {
     next(p)
-    let e = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_unary(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(EUnary(t, e))
   }
   if k == "punct" && (t == "++" || t == "--") {
     next(p)
-    let e = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_unary(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(EUpdate(t, e, true))
   }
   if k == "keyword" && (t == "typeof" || t == "void" || t == "delete") {
     next(p)
-    let e = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_unary(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     if p.strict && t == "delete" {
       match e {
-        EIdent(_) => return Err("strict mode: delete of an identifier reference is a Syntax Error")
+        EIdent(_) =>
+          return Err(
+            "strict mode: delete of an identifier reference is a Syntax Error",
+          )
         _ => ()
       }
     }
@@ -832,37 +1392,64 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
   }
   if k == "keyword" && t == "await" {
     next(p)
-    let e = match parse_unary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_unary(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(EAwait(e))
   }
   if k == "keyword" && t == "yield" {
     next(p)
-    if is_end_of_expr(p) { return Ok(EYield(None)) }
-    let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    if is_end_of_expr(p) {
+      return Ok(EYield(None))
+    }
+    let e = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     return Ok(EYield(Some(e)))
   }
   parse_postfix(p)
 }
 
+///|
 fn parse_args(p : Parser) -> Result[Array[Expr], String] {
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let out : Array[Expr] = []
   while is_p(p, ")") == false && kind(p, 0) != "eof" {
     if eat_p(p, "...") {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       out.push(ESpread(e))
     } else {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       out.push(e)
     }
-    if eat_p(p, ",") == false { break }
+    if eat_p(p, ",") == false {
+      break
+    }
   }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(out)
 }
 
+///|
 fn parse_postfix(p : Parser) -> Result[Expr, String] {
-  let mut e = match parse_primary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let mut e = match parse_primary(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   while true {
     if eat_p(p, ".") {
       let n = text(p, 0)
@@ -873,11 +1460,20 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
     if eat_p(p, "?.") {
       if is_p(p, "[") {
         next(p)
-        let idx = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let idx = match parse_expr(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match expect_p(p, "]") {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         e = EOptIndex(e, idx)
       } else if is_p(p, "(") {
-        let args = match parse_args(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let args = match parse_args(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         e = ECall(e, args, true)
       } else {
         let n = text(p, 0)
@@ -887,13 +1483,22 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
       continue
     }
     if eat_p(p, "[") {
-      let idx = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let idx = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, "]") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       e = EIndex(e, idx)
       continue
     }
     if is_p(p, "(") {
-      let args = match parse_args(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let args = match parse_args(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       e = ECall(e, args, false)
       continue
     }
@@ -911,8 +1516,12 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
   Ok(e)
 }
 
+///|
 fn parse_member_only(p : Parser) -> Result[Expr, String] {
-  let mut e = match parse_primary(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let mut e = match parse_primary(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   while true {
     if eat_p(p, ".") {
       let n = text(p, 0)
@@ -921,8 +1530,14 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
       continue
     }
     if eat_p(p, "[") {
-      let idx = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let idx = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, "]") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       e = EIndex(e, idx)
       continue
     }
@@ -931,16 +1546,24 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
   Ok(e)
 }
 
+///|
 fn parse_arrow_body(p : Parser) -> Result[ArrowBody, String] {
   if is_p(p, "{") {
-    let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let b = match parse_fn_block(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     Ok(ABBlock(block_stmts(b)))
   } else {
-    let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let e = match parse_assign(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     Ok(ABExpr(e))
   }
 }
 
+///|
 fn parse_paren(p : Parser) -> Result[Expr, String] {
   let save = p.pos
   if is_p(p, "(") {
@@ -958,7 +1581,10 @@ fn parse_paren(p : Parser) -> Result[Expr, String] {
         let n = text(p, 0)
         next(p)
         if eat_p(p, "=") {
-          let d = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          let d = match parse_assign(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
           params.push(PDefault(n, d))
         } else {
           params.push(PSimple(n))
@@ -967,23 +1593,41 @@ fn parse_paren(p : Parser) -> Result[Expr, String] {
         ok = false
         break
       }
-      if eat_p(p, ",") == false { break }
+      if eat_p(p, ",") == false {
+        break
+      }
     }
     if ok && eat_p(p, ")") && is_p(p, "=>") {
       next(p)
-      let body = match parse_arrow_body(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let body = match parse_arrow_body(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(EArrow(params, body, false))
     }
     p.pos = save
   }
-  let _ = match expect_p(p, "(") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let e = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "(") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let e = match parse_expr(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match expect_p(p, ")") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(e)
 }
 
+///|
 fn parse_array(p : Parser) -> Result[Expr, String] {
-  let _ = match expect_p(p, "[") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "[") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let items : Array[Expr] = []
   while is_p(p, "]") == false && kind(p, 0) != "eof" {
     if is_p(p, ",") {
@@ -992,51 +1636,103 @@ fn parse_array(p : Parser) -> Result[Expr, String] {
       continue
     }
     if eat_p(p, "...") {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       items.push(ESpread(e))
     } else {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       items.push(e)
     }
-    if eat_p(p, ",") == false { break }
+    if eat_p(p, ",") == false {
+      break
+    }
   }
-  let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "]") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(EArray(items))
 }
 
+///|
 fn parse_object(p : Parser) -> Result[Expr, String] {
-  let _ = match expect_p(p, "{") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "{") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let props : Array[Prop] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     if eat_p(p, "...") {
-      let e = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       props.push(PropSpread(e))
     } else if is_p(p, "[") {
       next(p)
-      let ke = match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, "]") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let _ = match expect_p(p, ":") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let v = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let ke = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, "]") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, ":") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let v = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       props.push(PropComputed(ke, v))
     } else if (is_kw(p, "get") || is_kw(p, "set")) &&
-              kind(p, 2) == "punct" && text(p, 2) == "(" {
+      kind(p, 2) == "punct" &&
+      text(p, 2) == "(" {
       // 12.2.6 get/set accessor PropertyDefinition. A plain `{get: fn}` or a
       // method literally named `get()` does not match (lookahead differs).
       let is_get = text(p, 0) == "get"
       next(p)
-      let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let key = match parse_prop_key(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let params = match parse_params(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let b = match parse_fn_block(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       props.push(PropAccessor(key, is_get, params, block_stmts(b)))
     } else {
       let key_kind = kind(p, 0)
-      let key = match parse_prop_key(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let key = match parse_prop_key(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       if eat_p(p, ":") {
-        let v = match parse_assign(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let v = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         props.push(PropKV(key, v))
       } else if is_p(p, "(") {
-        let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let params = match parse_params(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let b = match parse_fn_block(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         props.push(PropMethod(key, params, block_stmts(b)))
       } else {
         // 12.2.6 PropertyDefinition : IdentifierReference — literal spellings
@@ -1047,25 +1743,40 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         props.push(PropKV(key, EIdent(key)))
       }
     }
-    if eat_p(p, ",") == false { break }
+    if eat_p(p, ",") == false {
+      break
+    }
   }
-  let _ = match expect_p(p, "}") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match expect_p(p, "}") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(EObject(props))
 }
 
+///|
 fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   next(p)
-  if is_p(p, "*") { next(p) }
-  let mut name : Option[String] = None
+  if is_p(p, "*") {
+    next(p)
+  }
+  let mut name : String? = None
   if kind(p, 0) == "ident" {
     name = Some(text(p, 0))
     next(p)
   }
-  let params = match parse_params(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let b = match parse_fn_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let params = match parse_params(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let b = match parse_fn_block(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   Ok(EFunc(name, params, block_stmts(b), is_async))
 }
 
+///|
 fn parse_template_expr(raw : String) -> Result[Expr, String] {
   let quasis : Array[String] = []
   let exprs : Array[Expr] = []
@@ -1081,12 +1792,18 @@ fn parse_template_expr(raw : String) -> Result[Expr, String] {
       let mut depth = 1
       while i < raw.length() && depth > 0 {
         let ch = raw[i].to_int()
-        if ch == 123 { depth = depth + 1 }
-        else if ch == 125 { depth = depth - 1 }
+        if ch == 123 {
+          depth = depth + 1
+        } else if ch == 125 {
+          depth = depth - 1
+        }
         i = i + 1
       }
       let sub = slice_str(raw, start, i - 1)
-      let e = match parse_expression_source(sub) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let e = match parse_expression_source(sub) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       exprs.push(e)
       continue
     }
@@ -1118,18 +1835,30 @@ fn parse_template_expr(raw : String) -> Result[Expr, String] {
   Ok(ETemplate(quasis, exprs))
 }
 
+///|
 fn parse_new(p : Parser) -> Result[Expr, String] {
   next(p)
-  let callee = match parse_member_only(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let callee = match parse_member_only(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let mut args : Array[Expr] = []
-  if is_p(p, "(") { args = match parse_args(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) } }
+  if is_p(p, "(") {
+    args = match parse_args(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+  }
   Ok(ENew(callee, args))
 }
 
+///|
 fn parse_primary(p : Parser) -> Result[Expr, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
-  if k == "eof" { return Err("unexpected end of input") }
+  if k == "eof" {
+    return Err("unexpected end of input")
+  }
   if k == "num" {
     if p.strict && is_legacy_octal_num(raw_at(p, 0)) {
       return Err("strict mode: LegacyOctalIntegerLiteral is not allowed")
@@ -1145,7 +1874,9 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   }
   if k == "str" {
     if p.strict && has_strict_forbidden_escape(raw_at(p, 0)) {
-      return Err("strict mode: legacy octal / non-octal decimal escape is not allowed")
+      return Err(
+        "strict mode: legacy octal / non-octal decimal escape is not allowed",
+      )
     }
     let s = t
     next(p)
@@ -1174,7 +1905,10 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       let n = t
       next(p)
       next(p)
-      let body = match parse_arrow_body(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let body = match parse_arrow_body(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(EArrow([PSimple(n)], body, false))
     }
     next(p)
@@ -1185,17 +1919,24 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       next(p)
       return Ok(EThis)
     }
-    if t == "function" { return parse_function_expr(p, false) }
+    if t == "function" {
+      return parse_function_expr(p, false)
+    }
     if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" {
       next(p)
       return parse_function_expr(p, true)
     }
     if t == "class" {
       next(p)
-      let (name, parent, elems) = match parse_class_tail(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+      let (name, parent, elems) = match parse_class_tail(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(EClass(name, parent, elems))
     }
-    if t == "new" { return parse_new(p) }
+    if t == "new" {
+      return parse_new(p)
+    }
     if t == "super" {
       next(p)
       return Ok(EIdent("super"))
@@ -1208,21 +1949,34 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       return Ok(EIdent(t))
     }
   }
-  if is_p(p, "(") { return parse_paren(p) }
-  if is_p(p, "[") { return parse_array(p) }
-  if is_p(p, "{") { return parse_object(p) }
+  if is_p(p, "(") {
+    return parse_paren(p)
+  }
+  if is_p(p, "[") {
+    return parse_array(p)
+  }
+  if is_p(p, "{") {
+    return parse_object(p)
+  }
   if is_p(p, "/") {
     next(p)
     let mut pat = ""
     // 12.9.5: a RegularExpressionLiteral cannot contain a LineTerminator.
     // A bare LF/CR/LS/PS before the closing `/` is an early Syntax Error.
-    if nl_before(p, 0) { return Err("LineTerminator in regular expression literal") }
+    if nl_before(p, 0) {
+      return Err("LineTerminator in regular expression literal")
+    }
     while is_p(p, "/") == false && kind(p, 0) != "eof" {
-      if nl_before(p, 0) { return Err("LineTerminator in regular expression literal") }
+      if nl_before(p, 0) {
+        return Err("LineTerminator in regular expression literal")
+      }
       pat = pat + text(p, 0)
       next(p)
     }
-    let _ = match expect_p(p, "/") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match expect_p(p, "/") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     let mut flags = ""
     while kind(p, 0) == "ident" {
       flags = flags + text(p, 0)
