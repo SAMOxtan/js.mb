@@ -1,4 +1,4 @@
-run_id=48251615765 sha=337b5be208cb2ab6790f9da98e065406c2e750d2a8ea877d31ccc84be0d4880b
+run_id=48251840758 sha=0454049a32f405a87514c71d562d2c45281c28dcd1eea12487072cd1e84c16bc
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -43,39 +43,782 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:19:15 ]
-    │
- 19 │   push_tok(l, tok_start, t)
-    │               ────┬────  
-    │                   ╰────── The value identifier tok_start is unbound.
-────╯
-Failed with 0 warnings, 1 errors.
-Error: failed when checking project
+Finished. moon: no work to do
 === moon build ===
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:19:15 ]
-    │
- 19 │   push_tok(l, tok_start, t)
-    │               ────┬────  
-    │                   ╰────── The value identifier tok_start is unbound.
-────╯
-Failed with 0 warnings, 1 errors.
-Error: failed when building project
+Finished. moon: no work to do
+Artifacts:
+  SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:19:15 ]
-    │
- 19 │   push_tok(l, tok_start, t)
-    │               ────┬────  
-    │                   ╰────── The value identifier tok_start is unbound.
-────╯
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15 ("t262: test/language/asi/S7.9.2_A1_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:16:3-23:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:27 ("t262: test/language/asi/S7.9.2_A1_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:28:3-35:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:87 ("t262: test/language/asi/S7.9.2_A1_T4.js [default]") failed: src/core/t262_generated_wbtest.mbt:88:3-95:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:99 ("t262: test/language/asi/S7.9.2_A1_T4.js [strict]") failed: src/core/t262_generated_wbtest.mbt:100:3-107:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:111 ("t262: test/language/asi/S7.9.2_A1_T5.js [default]") failed: src/core/t262_generated_wbtest.mbt:112:3-119:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:123 ("t262: test/language/asi/S7.9.2_A1_T5.js [strict]") failed: src/core/t262_generated_wbtest.mbt:124:3-131:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:183 ("t262: test/language/asi/S7.9_A1.js [default]") failed: src/core/t262_generated_wbtest.mbt:184:3-191:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:195 ("t262: test/language/asi/S7.9_A1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:196:3-203:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:447 ("t262: test/language/asi/S7.9_A10_T8.js [default]") failed: src/core/t262_generated_wbtest.mbt:448:3-455:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:459 ("t262: test/language/asi/S7.9_A10_T8.js [strict]") failed: src/core/t262_generated_wbtest.mbt:460:3-467:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:615 ("t262: test/language/asi/S7.9_A11_T4.js [default]") failed: src/core/t262_generated_wbtest.mbt:616:3-623:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:627 ("t262: test/language/asi/S7.9_A11_T4.js [strict]") failed: src/core/t262_generated_wbtest.mbt:628:3-635:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:759 ("t262: test/language/asi/S7.9_A2.js [default]") failed: src/core/t262_generated_wbtest.mbt:760:3-767:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:771 ("t262: test/language/asi/S7.9_A2.js [strict]") failed: src/core/t262_generated_wbtest.mbt:772:3-779:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:783 ("t262: test/language/asi/S7.9_A3.js [default]") failed: src/core/t262_generated_wbtest.mbt:784:3-791:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:795 ("t262: test/language/asi/S7.9_A3.js [strict]") failed: src/core/t262_generated_wbtest.mbt:796:3-803:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:807 ("t262: test/language/asi/S7.9_A4.js [default]") failed: src/core/t262_generated_wbtest.mbt:808:3-815:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:819 ("t262: test/language/asi/S7.9_A4.js [strict]") failed: src/core/t262_generated_wbtest.mbt:820:3-827:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:831 ("t262: test/language/asi/S7.9_A5.1_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:832:3-839:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:843 ("t262: test/language/asi/S7.9_A5.1_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:844:3-851:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:855 ("t262: test/language/asi/S7.9_A5.2_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:856:3-863:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:867 ("t262: test/language/asi/S7.9_A5.2_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:868:3-875:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:879 ("t262: test/language/asi/S7.9_A5.3_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:880:3-887:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:891 ("t262: test/language/asi/S7.9_A5.3_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:892:3-899:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:903 ("t262: test/language/asi/S7.9_A5.4_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:904:3-911:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:915 ("t262: test/language/asi/S7.9_A5.4_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:916:3-923:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:1047 ("t262: test/language/asi/S7.9_A5.6_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:1048:3-1055:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:1059 ("t262: test/language/asi/S7.9_A5.6_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:1060:3-1067:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:1071 ("t262: test/language/asi/S7.9_A5.6_T2.js [default]") failed: src/core/t262_generated_wbtest.mbt:1072:3-1079:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:1083 ("t262: test/language/asi/S7.9_A5.6_T2.js [strict]") failed: src/core/t262_generated_wbtest.mbt:1084:3-1091:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:2079 ("t262: test/language/asi/S7.9_A7_T7.js [default]") failed: src/core/t262_generated_wbtest.mbt:2080:3-2087:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:2091 ("t262: test/language/asi/S7.9_A7_T7.js [strict]") failed: src/core/t262_generated_wbtest.mbt:2092:3-2099:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:2751 ("t262: test/language/comments/S7.4_A5.js [default]") failed: src/core/t262_generated_wbtest.mbt:2752:3-2759:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:2763 ("t262: test/language/comments/S7.4_A5.js [strict]") failed: src/core/t262_generated_wbtest.mbt:2764:3-2771:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3043 ("t262: test/language/directive-prologue/10.1.1-12-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3044:3-3051:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3055 ("t262: test/language/directive-prologue/10.1.1-13-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3056:3-3063:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3067 ("t262: test/language/directive-prologue/10.1.1-14-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3068:3-3075:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3079 ("t262: test/language/directive-prologue/10.1.1-28-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3080:3-3087:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3091 ("t262: test/language/directive-prologue/10.1.1-29-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3092:3-3099:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3115 ("t262: test/language/directive-prologue/10.1.1-30-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3116:3-3123:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3127 ("t262: test/language/directive-prologue/10.1.1-31-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3128:3-3135:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3139 ("t262: test/language/directive-prologue/10.1.1-32-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3140:3-3147:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3163 ("t262: test/language/directive-prologue/10.1.1-5-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3164:3-3171:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3199 ("t262: test/language/directive-prologue/10.1.1-8-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3200:3-3207:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3307 ("t262: test/language/directive-prologue/14.1-16-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3308:3-3315:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3319 ("t262: test/language/directive-prologue/14.1-17-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3320:3-3327:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3343 ("t262: test/language/directive-prologue/14.1-3-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3344:3-3351:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3355 ("t262: test/language/directive-prologue/14.1-4-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3356:3-3363:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3367 ("t262: test/language/directive-prologue/14.1-5-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3368:3-3375:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3379 ("t262: test/language/directive-prologue/14.1-6-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3380:3-3387:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3391 ("t262: test/language/directive-prologue/14.1-7-s.js [default]") failed: src/core/t262_generated_wbtest.mbt:3392:3-3399:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3439 ("t262: test/language/directive-prologue/func-decl-inside-func-decl-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3440:3-3447:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3451 ("t262: test/language/directive-prologue/func-decl-inside-func-decl-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3452:3-3459:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3463 ("t262: test/language/directive-prologue/func-decl-no-semi-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3464:3-3471:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3475 ("t262: test/language/directive-prologue/func-decl-no-semi-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3476:3-3483:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3499 ("t262: test/language/directive-prologue/func-decl-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3500:3-3507:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3511 ("t262: test/language/directive-prologue/func-decl-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3512:3-3519:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3535 ("t262: test/language/directive-prologue/func-expr-inside-func-decl-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3536:3-3543:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3547 ("t262: test/language/directive-prologue/func-expr-inside-func-decl-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3548:3-3555:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3559 ("t262: test/language/directive-prologue/func-expr-no-semi-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3560:3-3567:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3571 ("t262: test/language/directive-prologue/func-expr-no-semi-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3572:3-3579:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3595 ("t262: test/language/directive-prologue/func-expr-parse.js [default]") failed: src/core/t262_generated_wbtest.mbt:3596:3-3603:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3607 ("t262: test/language/directive-prologue/func-expr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3608:3-3615:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3619 ("t262: test/language/directive-prologue/get-accsr-inside-func-expr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3620:3-3627:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3631 ("t262: test/language/directive-prologue/get-accsr-not-first-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3632:3-3639:4@SAMOxtan/jsmb FAILED: `"THROW:TypeError:runtime" != "OK"`
+diff:
+-"THROW:TypeError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3643 ("t262: test/language/directive-prologue/get-accsr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3644:3-3651:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3655 ("t262: test/language/directive-prologue/set-accsr-inside-func-expr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3656:3-3663:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3667 ("t262: test/language/directive-prologue/set-accsr-not-first-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3668:3-3675:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:3679 ("t262: test/language/directive-prologue/set-accsr-runtime.js [default]") failed: src/core/t262_generated_wbtest.mbt:3680:3-3687:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10063 ("t262: test/language/identifiers/vertical-tilde-continue-escaped.js [default]") failed: src/core/t262_generated_wbtest.mbt:10064:3-10071:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10075 ("t262: test/language/identifiers/vertical-tilde-continue-escaped.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10076:3-10083:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10087 ("t262: test/language/identifiers/vertical-tilde-continue.js [default]") failed: src/core/t262_generated_wbtest.mbt:10088:3-10095:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10099 ("t262: test/language/identifiers/vertical-tilde-continue.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10100:3-10107:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10111 ("t262: test/language/identifiers/vertical-tilde-start-escaped.js [default]") failed: src/core/t262_generated_wbtest.mbt:10112:3-10119:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10123 ("t262: test/language/identifiers/vertical-tilde-start-escaped.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10124:3-10131:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10135 ("t262: test/language/identifiers/vertical-tilde-start.js [default]") failed: src/core/t262_generated_wbtest.mbt:10136:3-10143:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10147 ("t262: test/language/identifiers/vertical-tilde-start.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10148:3-10155:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10423 ("t262: test/language/line-terminators/S7.3_A7_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:10424:3-10431:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10435 ("t262: test/language/line-terminators/S7.3_A7_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10436:3-10443:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10447 ("t262: test/language/line-terminators/S7.3_A7_T2.js [default]") failed: src/core/t262_generated_wbtest.mbt:10448:3-10455:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10459 ("t262: test/language/line-terminators/S7.3_A7_T2.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10460:3-10467:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10471 ("t262: test/language/line-terminators/S7.3_A7_T3.js [default]") failed: src/core/t262_generated_wbtest.mbt:10472:3-10479:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10483 ("t262: test/language/line-terminators/S7.3_A7_T3.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10484:3-10491:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10495 ("t262: test/language/line-terminators/S7.3_A7_T4.js [default]") failed: src/core/t262_generated_wbtest.mbt:10496:3-10503:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10507 ("t262: test/language/line-terminators/S7.3_A7_T4.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10508:3-10515:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10519 ("t262: test/language/line-terminators/S7.3_A7_T5.js [default]") failed: src/core/t262_generated_wbtest.mbt:10520:3-10527:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10531 ("t262: test/language/line-terminators/S7.3_A7_T5.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10532:3-10539:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10543 ("t262: test/language/line-terminators/S7.3_A7_T6.js [default]") failed: src/core/t262_generated_wbtest.mbt:10544:3-10551:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10555 ("t262: test/language/line-terminators/S7.3_A7_T6.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10556:3-10563:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10567 ("t262: test/language/line-terminators/S7.3_A7_T7.js [default]") failed: src/core/t262_generated_wbtest.mbt:10568:3-10575:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10579 ("t262: test/language/line-terminators/S7.3_A7_T7.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10580:3-10587:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10591 ("t262: test/language/line-terminators/S7.3_A7_T8.js [default]") failed: src/core/t262_generated_wbtest.mbt:10592:3-10599:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10603 ("t262: test/language/line-terminators/S7.3_A7_T8.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10604:3-10611:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10767 ("t262: test/language/line-terminators/comment-multi-lf.js [default]") failed: src/core/t262_generated_wbtest.mbt:10768:3-10775:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10779 ("t262: test/language/line-terminators/comment-multi-lf.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10780:3-10787:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10791 ("t262: test/language/line-terminators/comment-multi-ls.js [default]") failed: src/core/t262_generated_wbtest.mbt:10792:3-10803:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10807 ("t262: test/language/line-terminators/comment-multi-ls.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10808:3-10819:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10823 ("t262: test/language/line-terminators/comment-multi-ps.js [default]") failed: src/core/t262_generated_wbtest.mbt:10824:3-10835:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10839 ("t262: test/language/line-terminators/comment-multi-ps.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10840:3-10851:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10855 ("t262: test/language/line-terminators/comment-single-cr.js [default]") failed: src/core/t262_generated_wbtest.mbt:10856:3-10863:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10867 ("t262: test/language/line-terminators/comment-single-cr.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10868:3-10875:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10879 ("t262: test/language/line-terminators/comment-single-lf.js [default]") failed: src/core/t262_generated_wbtest.mbt:10880:3-10887:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10891 ("t262: test/language/line-terminators/comment-single-lf.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10892:3-10899:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10903 ("t262: test/language/line-terminators/comment-single-ls.js [default]") failed: src/core/t262_generated_wbtest.mbt:10904:3-10913:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10917 ("t262: test/language/line-terminators/comment-single-ls.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10918:3-10927:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10931 ("t262: test/language/line-terminators/comment-single-ps.js [default]") failed: src/core/t262_generated_wbtest.mbt:10932:3-10941:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10945 ("t262: test/language/line-terminators/comment-single-ps.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10946:3-10955:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:Test262Error:runtime"`
+diff:
+-"THROW:Error:runtime" +"THROW:Test262Error:runtime"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10959 ("t262: test/language/line-terminators/invalid-comment-single-cr.js [default]") failed: src/core/t262_generated_wbtest.mbt:10960:3-10967:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10971 ("t262: test/language/line-terminators/invalid-comment-single-cr.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10972:3-10979:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10983 ("t262: test/language/line-terminators/invalid-comment-single-lf.js [default]") failed: src/core/t262_generated_wbtest.mbt:10984:3-10991:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:10995 ("t262: test/language/line-terminators/invalid-comment-single-lf.js [strict]") failed: src/core/t262_generated_wbtest.mbt:10996:3-11003:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11063 ("t262: test/language/line-terminators/invalid-regexp-cr.js [default]") failed: src/core/t262_generated_wbtest.mbt:11064:3-11071:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11075 ("t262: test/language/line-terminators/invalid-regexp-cr.js [strict]") failed: src/core/t262_generated_wbtest.mbt:11076:3-11083:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11087 ("t262: test/language/line-terminators/invalid-regexp-lf.js [default]") failed: src/core/t262_generated_wbtest.mbt:11088:3-11095:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11099 ("t262: test/language/line-terminators/invalid-regexp-lf.js [strict]") failed: src/core/t262_generated_wbtest.mbt:11100:3-11107:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11111 ("t262: test/language/line-terminators/invalid-regexp-ls.js [default]") failed: src/core/t262_generated_wbtest.mbt:11112:3-11121:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11125 ("t262: test/language/line-terminators/invalid-regexp-ls.js [strict]") failed: src/core/t262_generated_wbtest.mbt:11126:3-11135:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11139 ("t262: test/language/line-terminators/invalid-regexp-ps.js [default]") failed: src/core/t262_generated_wbtest.mbt:11140:3-11149:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11153 ("t262: test/language/line-terminators/invalid-regexp-ps.js [strict]") failed: src/core/t262_generated_wbtest.mbt:11154:3-11163:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:11239 ("t262: test/language/literals/numeric/7.8.3-3gs.js [strict]") failed: src/core/t262_generated_wbtest.mbt:11240:3-11247:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12259 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T1.js [default]") failed: src/core/t262_generated_wbtest.mbt:12260:3-12267:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12271 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12272:3-12279:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12283 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T2.js [default]") failed: src/core/t262_generated_wbtest.mbt:12284:3-12291:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12295 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T2.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12296:3-12303:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12307 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T3.js [default]") failed: src/core/t262_generated_wbtest.mbt:12308:3-12315:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12319 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T3.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12320:3-12327:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12331 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T4.js [default]") failed: src/core/t262_generated_wbtest.mbt:12332:3-12339:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12343 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T4.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12344:3-12351:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12355 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T5.js [default]") failed: src/core/t262_generated_wbtest.mbt:12356:3-12363:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12367 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T5.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12368:3-12375:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12379 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T6.js [default]") failed: src/core/t262_generated_wbtest.mbt:12380:3-12387:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12391 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T6.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12392:3-12399:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12403 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T7.js [default]") failed: src/core/t262_generated_wbtest.mbt:12404:3-12411:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12415 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T7.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12416:3-12423:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12427 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T8.js [default]") failed: src/core/t262_generated_wbtest.mbt:12428:3-12435:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12439 ("t262: test/language/literals/numeric/S7.8.3_A4.1_T8.js [strict]") failed: src/core/t262_generated_wbtest.mbt:12440:3-12447:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:12955 ("t262: test/language/literals/numeric/binary-invalid-leading.js [default]") failed: src/core/t262_generated_wbtest.mbt:12956:3-12963:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13003 ("t262: test/language/literals/numeric/binary-invalid-unicode.js [default]") failed: src/core/t262_generated_wbtest.mbt:13004:3-13011:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13015 ("t262: test/language/literals/numeric/binary-invalid-unicode.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13016:3-13023:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13147 ("t262: test/language/literals/numeric/non-octal-decimal-integer-strict.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13148:3-13155:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13159 ("t262: test/language/literals/numeric/non-octal-decimal-integer.js [default]") failed: src/core/t262_generated_wbtest.mbt:13160:3-13167:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13171 ("t262: test/language/literals/numeric/numeric-followed-by-ident.js [default]") failed: src/core/t262_generated_wbtest.mbt:13172:3-13179:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13183 ("t262: test/language/literals/numeric/numeric-followed-by-ident.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13184:3-13191:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13219 ("t262: test/language/literals/numeric/octal-invalid-leading.js [default]") failed: src/core/t262_generated_wbtest.mbt:13220:3-13227:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13267 ("t262: test/language/literals/numeric/octal-invalid-unicode.js [default]") failed: src/core/t262_generated_wbtest.mbt:13268:3-13275:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13279 ("t262: test/language/literals/numeric/octal-invalid-unicode.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13280:3-13287:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13927 ("t262: test/language/literals/string/S7.8.4_A5.1_T1.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13928:3-13935:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13951 ("t262: test/language/literals/string/S7.8.4_A5.1_T2.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13952:3-13959:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:13975 ("t262: test/language/literals/string/S7.8.4_A5.1_T3.js [strict]") failed: src/core/t262_generated_wbtest.mbt:13976:3-13983:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14347 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-1-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14348:3-14355:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14359 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-2-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14360:3-14367:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14371 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-3-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14372:3-14379:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14383 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-4-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14384:3-14391:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14395 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-5-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14396:3-14403:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14407 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-6-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14408:3-14415:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14419 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-7-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14420:3-14427:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14443 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-8-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14444:3-14451:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14479 ("t262: test/language/literals/string/legacy-non-octal-escape-sequence-9-strict-explicit-pragma.js [default]") failed: src/core/t262_generated_wbtest.mbt:14480:3-14487:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14515 ("t262: test/language/literals/string/legacy-octal-escape-sequence-prologue-strict.js [default]") failed: src/core/t262_generated_wbtest.mbt:14516:3-14523:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "THROW:SyntaxError:parse"`
+diff:
+-"THROW:Error:runtime" +"THROW:SyntaxError:parse"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14627 ("t262: test/language/literals/string/line-separator-eval.js [default]") failed: src/core/t262_generated_wbtest.mbt:14628:3-14635:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:runtime" != "OK"`
+diff:
+-"THROW:SyntaxError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14639 ("t262: test/language/literals/string/line-separator-eval.js [strict]") failed: src/core/t262_generated_wbtest.mbt:14640:3-14647:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:runtime" != "OK"`
+diff:
+-"THROW:SyntaxError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14651 ("t262: test/language/literals/string/line-separator.js [default]") failed: src/core/t262_generated_wbtest.mbt:14652:3-14661:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14665 ("t262: test/language/literals/string/line-separator.js [strict]") failed: src/core/t262_generated_wbtest.mbt:14666:3-14675:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14731 ("t262: test/language/literals/string/paragraph-separator-eval.js [default]") failed: src/core/t262_generated_wbtest.mbt:14732:3-14739:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:runtime" != "OK"`
+diff:
+-"THROW:SyntaxError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14743 ("t262: test/language/literals/string/paragraph-separator-eval.js [strict]") failed: src/core/t262_generated_wbtest.mbt:14744:3-14751:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:runtime" != "OK"`
+diff:
+-"THROW:SyntaxError:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14755 ("t262: test/language/literals/string/paragraph-separator.js [default]") failed: src/core/t262_generated_wbtest.mbt:14756:3-14765:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:14769 ("t262: test/language/literals/string/paragraph-separator.js [strict]") failed: src/core/t262_generated_wbtest.mbt:14770:3-14779:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15155 ("t262: test/language/reserved-words/await-script.js [strict]") failed: src/core/t262_generated_wbtest.mbt:15156:3-15163:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15167 ("t262: test/language/reserved-words/ident-name-global-property-accessor.js [default]") failed: src/core/t262_generated_wbtest.mbt:15168:3-15175:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15179 ("t262: test/language/reserved-words/ident-name-global-property-accessor.js [strict]") failed: src/core/t262_generated_wbtest.mbt:15180:3-15187:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15263 ("t262: test/language/reserved-words/ident-name-keyword-accessor.js [default]") failed: src/core/t262_generated_wbtest.mbt:15264:3-15271:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15275 ("t262: test/language/reserved-words/ident-name-keyword-accessor.js [strict]") failed: src/core/t262_generated_wbtest.mbt:15276:3-15283:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15359 ("t262: test/language/reserved-words/ident-name-reserved-word-literal-accessor.js [default]") failed: src/core/t262_generated_wbtest.mbt:15360:3-15367:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15371 ("t262: test/language/reserved-words/ident-name-reserved-word-literal-accessor.js [strict]") failed: src/core/t262_generated_wbtest.mbt:15372:3-15379:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15431 ("t262: test/language/reserved-words/ident-name-reserved-word-literal-prop-name.js [default]") failed: src/core/t262_generated_wbtest.mbt:15432:3-15439:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:15443 ("t262: test/language/reserved-words/ident-name-reserved-word-literal-prop-name.js [strict]") failed: src/core/t262_generated_wbtest.mbt:15444:3-15451:4@SAMOxtan/jsmb FAILED: `"THROW:SyntaxError:parse" != "OK"`
+diff:
+-"THROW:SyntaxError:parse" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:17607 ("t262: test/language/white-space/mongolian-vowel-separator-eval.js [default]") failed: src/core/t262_generated_wbtest.mbt:17608:3-17615:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+[SAMOxtan/jsmb] test core/t262_generated_wbtest.mbt:17619 ("t262: test/language/white-space/mongolian-vowel-separator-eval.js [strict]") failed: src/core/t262_generated_wbtest.mbt:17620:3-17627:4@SAMOxtan/jsmb FAILED: `"THROW:Error:runtime" != "OK"`
+diff:
+-"THROW:Error:runtime" +"OK"
+Total tests: 1476, passed: 1298, failed: 178.
 === test262 conformance report ===
+# test262 conformance report
+
+- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
+- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
+- Expanded executions (strict/noStrict double run): **1526**
+- Skipped (unsupported goals/features): **90**
+- Executed in this build: **1436**
+- Passed: **1258**  Failed: **178**  Pass rate: **87.6%**
+- `moon test` totals: 1476 tests, 1298 passed, 178 failed
+- Engine regression tests (non-t262) failed: **0**
+
+## Per-directory results
+
+| Directory | Executed | Failed | Pass |
+| --- | ---: | ---: | ---: |
+| `test/language/asi` | 204 | 32 | 84.3% |
+| `test/language/comments` | 44 | 2 | 95.5% |
+| `test/language/directive-prologue` | 57 | 35 | 38.6% |
+| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
+| `test/language/identifiers` | 453 | 8 | 98.2% |
+| `test/language/line-terminators` | 82 | 42 | 48.8% |
+| `test/language/literals/numeric` | 175 | 27 | 84.6% |
+| `test/language/literals/string` | 128 | 21 | 83.6% |
+| `test/language/punctuators` | 22 | 0 | 100.0% |
+| `test/language/reserved-words` | 52 | 9 | 82.7% |
+| `test/language/white-space` | 134 | 2 | 98.5% |
+
+## Skip reasons
+
+- 82 — official Unicode identifier table exceeds moonc string-literal limit (>8000 chars)
+- 5 — raw flag: test controls its own strict mode
+- 2 — declared includes file is not part of this snapshot
+- 1 — module goal (16.2) not implemented
+
+## Failed cases
+
+| Case | Expected | Actual |
+| --- | --- | --- |
+| `t262: test/language/asi/S7.9.2_A1_T1.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9.2_A1_T1.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9.2_A1_T4.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9.2_A1_T4.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9.2_A1_T5.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9.2_A1_T5.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A10_T8.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A10_T8.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A11_T4.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A11_T4.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A2.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A2.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A3.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A3.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A4.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A4.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.1_T1.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.1_T1.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.2_T1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.2_T1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.3_T1.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.3_T1.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.4_T1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.4_T1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.6_T1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.6_T1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.6_T2.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A5.6_T2.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A7_T7.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/asi/S7.9_A7_T7.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/comments/S7.4_A5.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/comments/S7.4_A5.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-12-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-13-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-14-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-28-s.js [default]` | `OK` | `THROW:TypeError:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-29-s.js [default]` | `OK` | `THROW:TypeError:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-30-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-31-s.js [default]` | `OK` | `THROW:TypeError:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-32-s.js [default]` | `OK` | `THROW:TypeError:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-5-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/10.1.1-8-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-16-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-17-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-3-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-4-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-5-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-6-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/14.1-7-s.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-inside-func-decl-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-inside-func-decl-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-no-semi-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-no-semi-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-decl-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-inside-func-decl-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-inside-func-decl-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-no-semi-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-no-semi-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-parse.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/func-expr-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/get-accsr-inside-func-expr-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/get-accsr-not-first-runtime.js [default]` | `OK` | `THROW:TypeError:runtime` |
+| `t262: test/language/directive-prologue/get-accsr-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/set-accsr-inside-func-expr-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/set-accsr-not-first-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/directive-prologue/set-accsr-runtime.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-continue-escaped.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-continue-escaped.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-continue.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-continue.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-start-escaped.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-start-escaped.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-start.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/identifiers/vertical-tilde-start.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T2.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T2.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T3.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T3.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T4.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T4.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T5.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T5.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T6.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T6.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T7.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T7.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T8.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/S7.3_A7_T8.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-lf.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-lf.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-ls.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-ls.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-ps.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-multi-ps.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-cr.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-cr.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-lf.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-lf.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-ls.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-ls.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-ps.js [default]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/comment-single-ps.js [strict]` | `THROW:Test262Error:runtime` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-comment-single-cr.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-comment-single-cr.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-comment-single-lf.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-comment-single-lf.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-cr.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-cr.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-lf.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-lf.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-ls.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-ls.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-ps.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/line-terminators/invalid-regexp-ps.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/7.8.3-3gs.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T1.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T1.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T2.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T2.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T3.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T3.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T4.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T4.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T5.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T5.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T6.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T6.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T7.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T7.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T8.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/S7.8.3_A4.1_T8.js [strict]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/binary-invalid-leading.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/binary-invalid-unicode.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/binary-invalid-unicode.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/non-octal-decimal-integer-strict.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/non-octal-decimal-integer.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/numeric/numeric-followed-by-ident.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/numeric-followed-by-ident.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/octal-invalid-leading.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/octal-invalid-unicode.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/numeric/octal-invalid-unicode.js [strict]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/S7.8.4_A5.1_T1.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/S7.8.4_A5.1_T2.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/S7.8.4_A5.1_T3.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-1-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-2-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-3-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-4-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-5-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-6-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-7-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-8-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-non-octal-escape-sequence-9-strict-explicit-pragma.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/legacy-octal-escape-sequence-prologue-strict.js [default]` | `THROW:SyntaxError:parse` | `THROW:Error:runtime` |
+| `t262: test/language/literals/string/line-separator-eval.js [default]` | `OK` | `THROW:SyntaxError:runtime` |
+| `t262: test/language/literals/string/line-separator-eval.js [strict]` | `OK` | `THROW:SyntaxError:runtime` |
+| `t262: test/language/literals/string/line-separator.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/line-separator.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/paragraph-separator-eval.js [default]` | `OK` | `THROW:SyntaxError:runtime` |
+| `t262: test/language/literals/string/paragraph-separator-eval.js [strict]` | `OK` | `THROW:SyntaxError:runtime` |
+| `t262: test/language/literals/string/paragraph-separator.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/literals/string/paragraph-separator.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/await-script.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-global-property-accessor.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-global-property-accessor.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-keyword-accessor.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-keyword-accessor.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-reserved-word-literal-accessor.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-reserved-word-literal-accessor.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-reserved-word-literal-prop-name.js [default]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/reserved-words/ident-name-reserved-word-literal-prop-name.js [strict]` | `OK` | `THROW:SyntaxError:parse` |
+| `t262: test/language/white-space/mongolian-vowel-separator-eval.js [default]` | `OK` | `THROW:Error:runtime` |
+| `t262: test/language/white-space/mongolian-vowel-separator-eval.js [strict]` | `OK` | `THROW:Error:runtime` |
+
+## Known limitations
+
+A failing case is an unimplemented normative requirement, not a runner
+error. The engine still lacks full ASI (12.10), directive prologue /
+strict mode (11.2), Unicode identifier tables (12.7.1), literal MV/SV/TV
+early errors (12.9), Completion Record propagation (14.2), TDZ and var
+hoisting (16.1.7), generators/jobs (15.6/9.5) and modules (16.2).
+
+Reproduce:
+
+```sh
+python3 tools/t262/run.py --summary
+python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
+moon test 2>&1 | tee /tmp/moon-test.log
+python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
+```
 === moon run src/cli ===
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/lexer/lexer.mbt:19:15 ]
-    │
- 19 │   push_tok(l, tok_start, t)
-    │               ────┬────  
-    │                   ╰────── The value identifier tok_start is unbound.
-────╯
+doubled: 2,4,6,8
+sum: 10
+10
