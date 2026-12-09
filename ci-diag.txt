@@ -1,4 +1,4 @@
-run_id=48236769695 sha=1fea9a1d73639da659e6409bbc5feb506cbb995a08756346d763d83ea6769e67
+run_id=48237326488 sha=ec5200e84ba69cfe3ec2bbe94b508f7570727742bdd3a0348b27e822e5be5e32
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -41,47 +41,7 @@ Warning: [0001]
    │    ───┬──  
    │       ╰──── Warning (unused_value): Unused function 'case_d'
 ───╯
-Warning: [0001]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/e_qmark.mbt:6:4 ]
-   │
- 6 │ fn case_e() -> Result[Int, String] {
-   │    ───┬──  
-   │       ╰──── Warning (unused_value): Unused function 'case_e'
-───╯
-Error: [3002]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/e_qmark.mbt:7:15 ]
-   │
- 7 │   let x = fe()?
-   │               ┬  
-   │               ╰── Parse error, unexpected token `?`, you may expect a statement or expression on a new line, or `}` to close the block.
-───╯
-Error: [4014]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/e_qmark.mbt:8:6 ]
-   │
- 8 │   Ok(x + 1)
-   │      ┬  
-   │      ╰── Expr Type Mismatch
-        has type : Result[Int, String]
-        wanted   : Int
-───╯
-Error: [4018]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/e_qmark.mbt:8:8 ]
-   │
- 8 │   Ok(x + 1)
-   │        ┬  
-   │        ╰── Type Result[Int, String] does not implement trait Add: no `impl` is defined
-───╯
-Error: [4014]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/e_qmark.mbt:8:10 ]
-   │
- 8 │   Ok(x + 1)
-   │          ┬  
-   │          ╰── Expr Type Mismatch
-        has type : Int
-        wanted   : Result[Int, String]
-───╯
-Failed with 6 warnings, 4 errors.
-Error: failed when checking project
+Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
 Warning: [0035]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:580:39 ]
@@ -138,16 +98,7 @@ Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test ===
-[SAMOxtan/jsmb] test core/core_wbtest.mbt:64 ("engine: control flow") failed: src/core/core_wbtest.mbt:72:3-72:70@SAMOxtan/jsmb FAILED: `"6" != "3"`
-diff:
--"6" +"3"
-[SAMOxtan/jsmb] test core/core_wbtest.mbt:83 ("engine: exceptions") failed: src/core/core_wbtest.mbt:84:3-87:4@SAMOxtan/jsmb FAILED: `"undefined" != "boom"`
-diff:
--"undefined" +"boom"
-[SAMOxtan/jsmb] test core/core_wbtest.mbt:109 ("engine: objects prototypes and new") failed: src/core/core_wbtest.mbt:115:3-115:77@SAMOxtan/jsmb FAILED: `"false" != "true"`
-diff:
--"false" +"true"
-Total tests: 26, passed: 23, failed: 3.
+Total tests: 26, passed: 26, failed: 0.
 === moon run src/cli ===
 doubled: 2,4,6,8
 sum: 10
