@@ -397,7 +397,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
     EUnary(op, x) => {
       if op == "typeof" {
         match x {
-          EIdent(n) => return Ok(VStr(typeof(lookup_var(rt, env, n), rt)))
+          EIdent(n) => return Ok(VStr(js_typeof(lookup_var(rt, env, n), rt)))
           _ => ()
         }
       }
@@ -416,7 +416,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
         }
       }
       let v = match eval_expr(rt, env, this_v, x) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-      if op == "typeof" { return Ok(VStr(typeof(v, rt))) }
+      if op == "typeof" { return Ok(VStr(js_typeof(v, rt))) }
       if op == "void" { return Ok(VUndefined) }
       if op == "!" { return Ok(VBool(to_boolean(v, rt) == false)) }
       if op == "+" { return Ok(VNum(to_number(v, rt))) }

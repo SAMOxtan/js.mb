@@ -275,7 +275,7 @@ fn str_to_num(s : String) -> Double {
   }
 }
 
-fn to_number(v : Value, rt : RT) -> Double {
+fn to_number(v : Value, _rt : RT) -> Double {
   match v {
     VUndefined => nan()
     VNull => 0.0
@@ -295,7 +295,7 @@ fn to_integer(v : Value, rt : RT) -> Int {
   d.to_int()
 }
 
-fn to_boolean(v : Value, rt : RT) -> Bool {
+fn to_boolean(v : Value, _rt : RT) -> Bool {
   match v {
     VUndefined | VNull => false
     VBool(b) => b
@@ -306,7 +306,7 @@ fn to_boolean(v : Value, rt : RT) -> Bool {
   }
 }
 
-fn typeof(v : Value, rt : RT) -> String {
+fn js_typeof(v : Value, _rt : RT) -> String {
   match v {
     VUndefined => "undefined"
     VNull => "object"
@@ -374,20 +374,6 @@ fn set_func_prop(rt : RT, fid : Int, key : String, v : Value) -> Unit {
   f.props[key] = v
 }
 
-fn func_own_keys(rt : RT, fid : Int) -> Array[String] {
-  let out : Array[String] = []
-  if fid < 0 || fid >= rt.funcs.length() { return out }
-  let f = rt.funcs[fid]
-  let mut i = 0
-  while i < f.keys.length() {
-    let k = f.keys[i]
-    if f.props.contains(k) { out.push(k) }
-    i = i + 1
-  }
-  out
-}
-
-/// Uniform property read for primitives (boxing) and objects/functions.
 fn get_value_prop(rt : RT, v : Value, key : String) -> Value {
   match v {
     VObj(id) => get_prop(rt, id, key)
