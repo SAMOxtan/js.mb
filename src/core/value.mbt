@@ -135,8 +135,8 @@ fn is_index_key(key : String) -> Int {
 
 fn get_prop(rt : RT, id : Int, key : String) -> Value {
   let mut cur = id
-  let mut guard = 0
-  while cur >= 0 && cur < rt.objs.length() && guard < 64 {
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
     if o.kind == "Array" {
       if key == "length" { return VNum(o.elems.length().to_double()) }
@@ -148,7 +148,7 @@ fn get_prop(rt : RT, id : Int, key : String) -> Value {
     }
     if o.props.contains(key) { return o.props[key] }
     cur = o.proto[0]
-    guard = guard + 1
+    hops = hops + 1
   }
   VUndefined
 }
@@ -179,8 +179,8 @@ fn set_prop(rt : RT, id : Int, key : String, v : Value) -> Unit {
 
 fn has_prop(rt : RT, id : Int, key : String) -> Bool {
   let mut cur = id
-  let mut guard = 0
-  while cur >= 0 && cur < rt.objs.length() && guard < 64 {
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
     if o.kind == "Array" {
       if key == "length" { return true }
@@ -189,7 +189,7 @@ fn has_prop(rt : RT, id : Int, key : String) -> Bool {
     }
     if o.props.contains(key) { return true }
     cur = o.proto[0]
-    guard = guard + 1
+    hops = hops + 1
   }
   false
 }

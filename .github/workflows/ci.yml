@@ -73,10 +73,10 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
             echo "=== pwd ==="; pwd
             echo "=== moon version ==="; moon version --all 2>&1 | head -10
-            echo "=== moon check ==="; moon check 2>&1 | head -400
-            echo "=== moon build ==="; moon build 2>&1 | head -200
-            echo "=== moon test ==="; moon test 2>&1 | head -200
-            echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -100
+            echo "=== moon check ==="; moon check 2>&1 | head -2000
+            echo "=== moon build ==="; moon build 2>&1 | head -600
+            echo "=== moon test ==="; moon test 2>&1 | head -600
+            echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -200
           } > /tmp/jsmb-diag.txt 2>&1
           python3 -c 'import json,base64; d=open("/tmp/jsmb-diag.txt","rb").read(); p={"message":"ci diagnostics","content":base64.b64encode(d).decode(),"branch":"ci-status"}; json.dump(p,open("/tmp/payload.json","w"))'
           sha=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \

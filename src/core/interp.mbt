@@ -41,12 +41,12 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 
 fn lookup_var(rt : RT, env : Int, name : String) -> Value {
   let mut cur = env
-  let mut guard = 0
-  while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
     let e = rt.envs[cur]
     if e.vars.contains(name) { return e.vars[name] }
     cur = e.parent[0]
-    guard = guard + 1
+    hops = hops + 1
   }
   let g = rt.global[0]
   if g >= 0 { return get_prop(rt, g, name) }
@@ -55,15 +55,15 @@ fn lookup_var(rt : RT, env : Int, name : String) -> Value {
 
 fn assign_var(rt : RT, env : Int, name : String, v : Value) -> Unit {
   let mut cur = env
-  let mut guard = 0
-  while cur >= 0 && cur < rt.envs.length() && guard < 64 {
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
     let e = rt.envs[cur]
     if e.vars.contains(name) {
       e.vars[name] = v
       return
     }
     cur = e.parent[0]
-    guard = guard + 1
+    hops = hops + 1
   }
   let g = rt.global[0]
   if g >= 0 { set_prop(rt, g, name, v) }
@@ -205,11 +205,11 @@ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
   let pid = obj_id_of(get_value_prop(rt, b, "prototype"))
   if pid < 0 { return false }
   let mut cur = obj_id_of(a)
-  let mut guard = 0
-  while cur >= 0 && guard < 64 {
+  let mut hops = 0
+  while cur >= 0 && hops < 64 {
     if cur == pid { return true }
     cur = rt.objs[cur].proto[0]
-    guard = guard + 1
+    hops = hops + 1
   }
   false
 }
@@ -749,8 +749,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       }
     }
     SWhile(c, body) => {
-      let mut guard = 0
-      while guard < 100000 {
+      let mut hops = 0
+      while hops < 100000 {
         let cv = eval_expr(rt, env, this_v, c)?
         if to_boolean(cv, rt) == false { break }
         match exec_stmt(rt, env, this_v, body) {
@@ -759,13 +759,13 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           Err(FContinue(_)) => ()
           Err(e) => return Err(e)
         }
-        guard = guard + 1
+        hops = hops + 1
       }
       Ok(())
     }
     SDoWhile(body, c) => {
-      let mut guard = 0
-      while guard < 100000 {
+      let mut hops = 0
+      while hops < 100000 {
         match exec_stmt(rt, env, this_v, body) {
           Ok(_) => ()
           Err(FBreak(_)) => break
@@ -774,7 +774,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         }
         let cv = eval_expr(rt, env, this_v, c)?
         if to_boolean(cv, rt) == false { break }
-        guard = guard + 1
+        hops = hops + 1
       }
       Ok(())
     }
@@ -786,8 +786,8 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
         }
         None => ()
       }
-      let mut guard = 0
-      while guard < 100000 {
+      let mut hops = 0
+      while hops < 100000 {
         match test {
           Some(t) => {
             let tv = eval_expr(rt, loop_env, this_v, t)?
@@ -807,7 +807,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
           }
           None => ()
         }
-        guard = guard + 1
+        hops = hops + 1
       }
       Ok(())
     }

@@ -329,12 +329,12 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   if is_decl {
     let pat = parse_pattern(p)?
     if is_kw(p, "of") || is_kw(p, "in") {
-      let of = is_kw(p, "of")
+      let is_of = is_kw(p, "of")
       next(p)
       let rhs = parse_expr(p)?
       expect_p(p, ")")?
       let body = parse_stmt(p)?
-      return Ok(SForIn(vk, pat, rhs, body, of))
+      return Ok(SForIn(vk, pat, rhs, body, is_of))
     }
     let decls : Array[(Pat, Option[Expr])] = []
     let mut init_e : Option[Expr] = None
