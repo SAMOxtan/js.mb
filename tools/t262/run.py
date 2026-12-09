@@ -10,13 +10,13 @@ with the strict/noStrict expansion required by test262's INTERPRETING.md.
 
 Because the engine's public facade is a MoonBit function (there is no JS CLI
 that can read a file), ``--emit`` compiles the expanded cases into a MoonBit
-test file. ``moon test`` executes them in fresh realms (one ``eval_t262`` call
-per case), and ``--report-from-log`` turns the MoonBit test output into a
-per-directory conformance report.
+test file in the *host* package. ``moon test`` executes them in fresh realms
+(one ``eval_t262`` call per case), and ``--report-from-log`` turns the MoonBit
+test output into a per-directory conformance report.
 
 Usage:
   python3 tools/t262/run.py --summary
-  python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
+  python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
   python3 tools/t262/run.py --report-from-log /tmp/moon-test.log \
       --write-report tools/t262/REPORT.md
   python3 tools/t262/run.py --verify
@@ -34,10 +34,10 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SUITE = os.path.join(HERE, "suite.json")
 DEFAULT_MANIFEST = os.path.join(HERE, "manifest.json")
-DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "t262_generated_wbtest.mbt")
+DEFAULT_GENERATED = os.path.join(HERE, "..", "..", "src", "host", "t262_generated_wbtest.mbt")
 DEFAULT_SKIP_BASELINE = os.path.join(HERE, "skip_baseline.json")
 DIFF_GROUPS = os.path.join(HERE, "..", "diff", "groups.json")
-DIFF_GENERATED = os.path.join(HERE, "..", "..", "src", "core", "diff_generated_wbtest.mbt")
+DIFF_GENERATED = os.path.join(HERE, "..", "..", "src", "host", "diff_generated_wbtest.mbt")
 DIFF_REGRESSIONS = os.path.join(HERE, "..", "diff", "regressions.json")
 
 # Only these flags affect execution. `generated` is an editorial marker used by
@@ -288,7 +288,7 @@ def emit(suite, cases, chosen, out_path, limit):
         "// Emitted into this build: " + str(len(chosen)) +
         (" (stratified limit " + str(limit) + ")" if limit else " (full expansion)"),
         "// suite sha256/16: " + digest,
-        "// Each case runs in a fresh realm via eval_t262 (engine.mbt).",
+        "// Each case runs in a fresh realm via eval_t262 (src/host/host.mbt).",
         "",
         "fn t262_harness() -> String {",
         "  " + mb_expr(default_harness(suite)),
@@ -645,7 +645,7 @@ def report_from_log(log_path, manifest, write_report):
         "",
         "```sh",
         "python3 tools/t262/run.py --summary",
-        "python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit %d" % (limit or 0),
+        "python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit %d" % (limit or 0),
         "moon test 2>&1 | tee /tmp/moon-test.log",
         "python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md",
         "```",

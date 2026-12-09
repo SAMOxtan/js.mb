@@ -2,8 +2,9 @@
 //
 // Metamorphic differential self-test. For each seed, every semantics-preserving
 // source transformation must produce exactly the same observable result as the
-// untransformed program. `diff_observe` uses ONLY the public facade (eval /
-// eval_t262); no lexer, parser, runtime or builtin internals are referenced.
+// untransformed program. `diff_observe` uses ONLY the published core facade
+// and the host protocol; no lexer, parser, runtime or builtin internals are
+// referenced.
 //
 // Corpus digest: fdf89b422345b8dd
 // Oracle: agreement between variants (a disagreement is the bug).
@@ -19,7 +20,7 @@
 // observed through eval_t262, so a variant that changes error *kind* or turns
 // a parse error into a runtime throw is still caught.
 fn diff_completion(src : String) -> String {
-  match eval(src) {
+  match @jsmb.eval(src) {
     Ok(s) => "OK:" + s
     Err(_) => "ERR"
   }

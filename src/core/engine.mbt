@@ -1,75 +1,41 @@
-/// Public facade. Everything above this layer only sees String in / String out,
-/// which keeps the embedding surface tiny.
+/// Public facade. Everything above this layer sees only Strings and a small
+/// value struct: no `RT`, `Env`, `Value` or `Flow` ever crosses the boundary.
+///
+/// Two consumers depend on this file: the CLI (`src/cli`) and the host layer
+/// (`src/host`, which owns the test262 protocol and the microtask policy).
+/// Keeping protocol translation out of the core is what makes the boundary
+/// checkable — a host change cannot silently alter language semantics.
 
-fn finish(rt : RT, last : String, with_output : Bool) -> String {
-  if with_output == false { return last }
-  let mut out = ""
-  let mut i = 0
-  while i < rt.output.length() {
-    out = out + rt.output[i] + "\n"
-    i = i + 1
-  }
-  out + last
+/// 6.2.4 Completion Record, projected onto the embedding boundary.
+/// `kind` is one of "normal" / "throw" / "internal"; `phase` is "parse" or
+/// "runtime" for a throw, and empty otherwise. `output` is the host console
+/// trace collected during evaluation. `message` is the legacy error string
+/// surfaced by `eval` (it is deliberately not used by the conformance
+/// protocol, which observes `error_name` + `phase` only).
+pub(all) struct EvalOutcome {
+  kind : String
+  value : String
+  error_name : String
+  phase : String
+  message : String
+  output : Array[String]
 }
 
-fn run(src : String, with_output : Bool) -> Result[String, String] {
-  let rt = new_rt()
-  init_runtime(rt)
-  match exec_program(rt, src) {
-    Ok(v) => {
-      // Microtask checkpoint: drain the Promise job queue before observing
-      // output and the completion value (host-defined ordering hook).
-      run_pending_jobs(rt)
-      Ok(finish(rt, to_string(v, rt), with_output))
-    }
-    Err(FThrow(v)) => Err("Uncaught " + to_string(v, rt))
-    Err(FReturn(v)) => Ok(finish(rt, to_string(v, rt), with_output))
-    Err(FBreak(_)) => Err("SyntaxError: Illegal break statement")
-    Err(FContinue(_)) => Err("SyntaxError: Illegal continue statement")
-    Err(FError(msg)) => Err("InternalError: " + msg)
+fn outcome_normal(rt : RT, v : Value) -> EvalOutcome {
+  {
+    kind: "normal", value: to_string(v, rt), error_name: "", phase: "",
+    message: "", output: rt.output,
   }
 }
 
-/// Evaluate source and return the completion value as a string.
-pub fn eval(src : String) -> Result[String, String] {
-  run(src, false)
-}
-
-/// Same as eval, but prefixes console output lines.
-pub fn eval_with_output(src : String) -> Result[String, String] {
-  run(src, true)
-}
-
-pub fn version() -> String {
-  "js.mb 0.4.0 — ECMA-262 17th edition (ES2026), clauses 1–27 + test262 runner"
-}
-
-/// test262 conformance protocol (INTERPRETING.md negative.phase).
-/// Returns "OK" for a normal completion, or
-/// "THROW:<ConstructorName>:<parse|runtime>" for an abrupt completion.
-/// The parse phase is decided *before* any evaluation: `parse_program` also
-/// runs the clause 8 / clause 12 Early Error checks, so a SyntaxError raised
-/// there is reported as phase `parse` exactly as test262 requires.
-pub fn eval_t262(src : String) -> String {
-  match parse_program(src) {
-    Err(_) => "THROW:SyntaxError:parse"
-    Ok(_) => {
-      let rt = new_rt()
-      init_runtime(rt)
-      rt.strict[0] = source_is_strict_mode(src)
-      match exec_program(rt, src) {
-        Ok(_) => "OK"
-        Err(FReturn(_)) => "OK"
-        Err(FThrow(v)) => "THROW:" + t262_error_name(rt, v) + ":runtime"
-        Err(FBreak(_)) => "THROW:SyntaxError:runtime"
-        Err(FContinue(_)) => "THROW:SyntaxError:runtime"
-        Err(FError(_)) => "THROW:InternalError:runtime"
-      }
-    }
+fn outcome_throw(rt : RT, name : String, phase : String, message : String) -> EvalOutcome {
+  {
+    kind: "throw", value: "", error_name: name, phase: phase,
+    message: message, output: rt.output,
   }
 }
 
-fn t262_error_name(rt : RT, v : Value) -> String {
+fn err_name(rt : RT, v : Value) -> String {
   match v {
     VObj(id) => {
       if id >= 0 && id < rt.objs.length() {
@@ -77,10 +43,77 @@ fn t262_error_name(rt : RT, v : Value) -> String {
           VStr(s) => s
           _ => "Error"
         }
-      } else {
-        "Error"
-      }
+      } else { "Error" }
     }
     _ => "Error"
   }
+}
+
+/// Evaluate a Script and report a structured Completion Record.
+///
+/// `checkpoint` is the host-defined microtask policy (9.5 / 27.2.1.2): the
+/// standalone `eval` facade drains the Promise job queue before observing
+/// output, while the test262 protocol observes the raw completion. The core
+/// owns the *mechanism* (`run_pending_jobs`); the caller owns the *policy*.
+pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
+  match parse_program(src) {
+    Err(msg) => {
+      let empty : Array[String] = []
+      {
+        kind: "throw", value: "", error_name: "SyntaxError", phase: "parse",
+        message: "Uncaught SyntaxError: " + msg, output: empty,
+      }
+    }
+    Ok(_) => {
+      let rt = new_rt()
+      init_runtime(rt)
+      rt.strict[0] = source_is_strict_mode(src)
+      match exec_program(rt, src) {
+        Ok(v) => {
+          if checkpoint { run_pending_jobs(rt) }
+          outcome_normal(rt, v)
+        }
+        Err(FReturn(v)) => {
+          if checkpoint { run_pending_jobs(rt) }
+          outcome_normal(rt, v)
+        }
+        Err(FThrow(v)) => outcome_throw(rt, err_name(rt, v), "runtime",
+                                        "Uncaught " + to_string(v, rt))
+        Err(FBreak(_)) => outcome_throw(rt, "SyntaxError", "runtime",
+                                        "SyntaxError: Illegal break statement")
+        Err(FContinue(_)) => outcome_throw(rt, "SyntaxError", "runtime",
+                                           "SyntaxError: Illegal continue statement")
+        Err(FError(msg)) => {
+          let o = outcome_throw(rt, "InternalError", "runtime", "InternalError: " + msg)
+          { ..o, kind: "internal" }
+        }
+      }
+    }
+  }
+}
+
+fn join_output(lines : Array[String]) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < lines.length() {
+    out = out + lines[i] + "\n"
+    i = i + 1
+  }
+  out
+}
+
+/// Evaluate source and return the completion value as a string.
+pub fn eval(src : String) -> Result[String, String] {
+  let o = evaluate(src, true)
+  if o.kind == "normal" { Ok(o.value) } else { Err(o.message) }
+}
+
+/// Same as eval, but prefixes console output lines.
+pub fn eval_with_output(src : String) -> Result[String, String] {
+  let o = evaluate(src, true)
+  if o.kind == "normal" { Ok(join_output(o.output) + o.value) } else { Err(o.message) }
+}
+
+pub fn version() -> String {
+  "js.mb 0.5.0 — ECMA-262 17th edition (ES2026), clauses 1–27 + host/core separation"
 }

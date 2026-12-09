@@ -45,11 +45,12 @@ this subset:
 - `negative.phase: parse` maps to `THROW:SyntaxError:parse`;
   `negative.phase: runtime` maps to `THROW:<type>:runtime`;
   `resolution` is skipped because module linking is not implemented.
-- Engine protocol: `eval_t262` in `src/core/engine.mbt` returns `OK` or
-  `THROW:<Constructor>:<parse|runtime>`.
+- Host protocol: `eval_t262` in `src/host/host.mbt` returns `OK` or
+  `THROW:<Constructor>:<parse|runtime>`, translated from the core's
+  structured `EvalOutcome` (`src/core/engine.mbt`).
 
 Cases are emitted into a MoonBit test file
-(`src/core/t262_generated_wbtest.mbt`) because the engine exposes a library
+(`src/host/t262_generated_wbtest.mbt`) because the engine exposes a library
 facade rather than a JS CLI. `moon test` executes each case in a fresh realm.
 `--limit N` uses stratified round-robin sampling so every official directory
 is represented; `--limit 0` emits the full strict/noStrict expansion.
@@ -58,7 +59,7 @@ is represented; `--limit 0` emits the full strict/noStrict expansion.
 
 ```sh
 python3 tools/t262/run.py --verify --summary
-python3 tools/t262/run.py --emit src/core/t262_generated_wbtest.mbt --limit 0
+python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
 moon test 2>&1 | tee /tmp/moon-test.log
 python3 tools/t262/run.py --report-from-log /tmp/moon-test.log \
   --write-report tools/t262/REPORT.md

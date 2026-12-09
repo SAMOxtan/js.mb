@@ -57,7 +57,7 @@ jobs:
       - name: Build
         run: moon build
 
-      # The generated test262 cases live in src/core/t262_generated_wbtest.mbt.
+      # The generated conformance suites live in src/host/ (host package).
       # A failing conformance case is a reported gap, not a build error; the
       # separate gate below still fails CI if any *engine* regression test
       # breaks. The full moon test log is preserved for the report step.

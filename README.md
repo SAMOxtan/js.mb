@@ -24,7 +24,9 @@ src/core/      ast.mbt      syntax tree (ES5..ES2022 nodes)
                builtins.mbt prototypes & global objects
                native_dispatch.mbt  intrinsics (isolated from evaluator)
                interp.mbt   evaluator, calls, classes, control flow
-               engine.mbt   public facade: eval : String -> Result[String,String]
+               engine.mbt   published facade: EvalOutcome / eval / evaluate
+src/host/      host.mbt     host policy: test262 protocol, microtask policy,
+                            HostResult; generated conformance suites live here
 src/cli/       main.mbt     executable smoke test
 ```
 
@@ -37,9 +39,15 @@ Layering rules:
   state is held in `Map`/`Array` references, so struct copies share state.
 - Native functions are dispatched by name from one isolated file; the evaluator
   knows nothing about how `Array.prototype.map` or `JSON.stringify` work.
-- The public surface is one function taking a `String` and returning a
-  `Result[String, String]`. Embedding the engine requires no MoonBit type
-  from this module.
+- The core publishes a small, closed surface: `eval` / `eval_with_output` /
+  `version` for the CLI, and `evaluate` returning a structured `EvalOutcome`
+  for hosts. No `RT`, `Env`, `Value` or `Flow` crosses the boundary.
+- The host package is a **second consumer**, not a second implementation: it
+  translates `EvalOutcome` into the test262 protocol and decides when to drain
+  the Promise job queue. The core knows nothing about test262, and the host
+  knows nothing about parsing or evaluation. `src/host/host_wbtest.mbt` is a
+  live proof that the boundary holds.
+- The dependency graph is a strict DAG: `lexer <- core <- {cli, host}`.
 
 ## Toolchain / official syntax alignment
 
@@ -145,7 +153,7 @@ frontmatter parsing, strict/noStrict double runs, `sta.js` + `assert.js` realm
 injection, `negative.phase` mapping and feature/goal skips. The engine exposes
 `eval_t262(src)` returning `OK` or `THROW:<Constructor>:<parse|runtime>`, with
 parse-phase errors decided **before** evaluation. Cases are compiled into
-`src/core/t262_generated_wbtest.mbt` and executed one-per-fresh-realm by
+`src/host/t262_generated_wbtest.mbt` and executed one-per-fresh-realm by
 `moon test`; the CI step `Test262 conformance report and gate` writes
 `tools/t262/REPORT.md` with the per-directory pass rate and fails the build if
 any non-test262 engine regression test breaks.
@@ -183,7 +191,7 @@ That is **122 variants** across 11 seeds. The oracle is the disagreement itself,
 it catches the class of bug a single execution path can be consistently wrong
 about — the reason Lumen differentials its three execution tiers.
 
-`diff_observe` uses **only** `eval` / `eval_t262`. No lexer, parser, runtime or
+`diff_observe` uses **only** the core facade and host protocol. No lexer, parser, runtime or
 builtin internals are imported, which makes the harness a live proof of the
 embedding boundary. The corpus deliberately excludes all built-in objects and
 host globals, so a change to the built-in layers cannot disturb the corpus —
@@ -205,7 +213,7 @@ Current result: `{"total":122,"bad":0,"divergences":0}`.
 python3 tools/diff/metamorphic.py --selftest          # source-level checks
 python3 tools/diff/metamorphic.py --verify-oracle     # Node cross-check
 python3 tools/diff/metamorphic.py --list              # inspect every variant
-python3 tools/diff/metamorphic.py --emit src/core/diff_generated_wbtest.mbt
+python3 tools/diff/metamorphic.py --emit src/host/diff_generated_wbtest.mbt
 python3 tools/diff/metamorphic.py --minimize observations.json
 ```
 
@@ -229,7 +237,7 @@ denominator while the report still reads 100%.
 Two more failure modes are now hard failures of `run.py --verify` (already a
 CI step) and of the conformance report:
 
-- **Generated-file integrity** — `t262_generated_wbtest.mbt` must contain
+- **Generated-file integrity** — `src/host/t262_generated_wbtest.mbt` must contain
   exactly `emitted` `test "t262:` declarations, and
   `diff_generated_wbtest.mbt` exactly the number of corpus groups plus frozen
   regressions. `groups.json` must carry a matching oracle stamp with zero
