@@ -1,5 +1,7 @@
 /// ECMA-262 17th edition (ES2026), clause 8 Static Semantics (second pass).
 /// Validates Early Errors and exposes `spec_static_check` to the parser.
+/// `break_depth` counts enclosing breakable statements (loops and switches),
+/// `continue_depth` counts enclosing iteration statements only.
 
 fn spec_valid_target(t : Expr) -> Bool {
   match t {
@@ -125,13 +127,14 @@ fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
 
 fn spec_check_exprs(
   xs : Array[Expr],
-  loop_depth : Int,
+  break_depth : Int,
+  continue_depth : Int,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
   let mut i = 0
   while i < xs.length() {
-    let _ = match spec_check_expr(xs[i], loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match spec_check_expr(xs[i], break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     i = i + 1
   }
   Ok(())
@@ -139,7 +142,8 @@ fn spec_check_exprs(
 
 fn spec_check_expr(
   e : Expr,
-  loop_depth : Int,
+  break_depth : Int,
+  continue_depth : Int,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
@@ -157,11 +161,11 @@ fn spec_check_expr(
     }
     _ => ()
   }
-  let _ = match spec_check_exprs(spec_expr_children(e), loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+  let _ = match spec_check_exprs(spec_expr_children(e), break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   let bodies = spec_expr_bodies(e)
   let mut i = 0
   while i < bodies.length() {
-    let _ = match spec_check_stmts(bodies[i], 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+    let _ = match spec_check_stmts(bodies[i], 0, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     i = i + 1
   }
   Ok(())
@@ -170,7 +174,8 @@ fn spec_check_expr(
 fn spec_check_label(
   label : Option[String],
   is_continue : Bool,
-  loop_depth : Int,
+  break_depth : Int,
+  continue_depth : Int,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
@@ -185,7 +190,8 @@ fn spec_check_label(
       Ok(())
     }
     None => {
-      if loop_depth == 0 {
+      let d = if is_continue { continue_depth } else { break_depth }
+      if d == 0 {
         return Err("SyntaxError: Illegal break/continue statement")
       }
       Ok(())
@@ -195,16 +201,18 @@ fn spec_check_label(
 
 fn spec_check_stmt(
   s : Stmt,
-  loop_depth : Int,
+  break_depth : Int,
+  continue_depth : Int,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
-  spec_check_stmts([s], loop_depth, labels, iters)
+  spec_check_stmts([s], break_depth, continue_depth, labels, iters)
 }
 
 fn spec_check_stmts(
   stmts : Array[Stmt],
-  loop_depth : Int,
+  break_depth : Int,
+  continue_depth : Int,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
@@ -216,7 +224,7 @@ fn spec_check_stmts(
     match stmts[i] {
       SEmpty | SDebugger => ()
       SExpr(e) => {
-        let _ = match spec_check_expr(e, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(e, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SVar(k, decls) => {
         let is_lexical = match k {
@@ -251,7 +259,7 @@ fn spec_check_stmts(
           }
           match init {
             Some(x) => {
-              let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+              let _ = match spec_check_expr(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             }
             None => ()
           }
@@ -259,110 +267,111 @@ fn spec_check_stmts(
         }
       }
       SBlock(body) => {
-        let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmts(body, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SIf(c, a, b) => {
-        let _ = match spec_check_expr(c, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match spec_check_stmt(a, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(c, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(a, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         match b {
           Some(x) => {
-            let _ = match spec_check_stmt(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_stmt(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
       }
       SWhile(c, body) => {
-        let _ = match spec_check_expr(c, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match spec_check_stmt(body, loop_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(c, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(body, break_depth + 1, continue_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SDoWhile(body, c) => {
-        let _ = match spec_check_stmt(body, loop_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match spec_check_expr(c, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(body, break_depth + 1, continue_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(c, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SFor(init, test_expr, update, body) => {
         match init {
           Some(x) => {
-            let _ = match spec_check_stmt(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_stmt(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
         match test_expr {
           Some(x) => {
-            let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_expr(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
         match update {
           Some(x) => {
-            let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_expr(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
-        let _ = match spec_check_stmt(body, loop_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(body, break_depth + 1, continue_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SForIn(_, _, rhs, body, _) => {
-        let _ = match spec_check_expr(rhs, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-        let _ = match spec_check_stmt(body, loop_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(rhs, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(body, break_depth + 1, continue_depth + 1, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SReturn(x) => {
         match x {
           Some(v) => {
-            let _ = match spec_check_expr(v, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_expr(v, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
       }
       SThrow(x) => {
-        let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(x, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SBreak(label) => {
-        let _ = match spec_check_label(label, false, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_label(label, false, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SContinue(label) => {
-        let _ = match spec_check_label(label, true, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_label(label, true, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       STry(body, catch_clause, fin) => {
-        let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmts(body, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         match catch_clause {
           Some((_, cbody)) => {
-            let _ = match spec_check_stmts(cbody, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_stmts(cbody, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
         match fin {
           Some(fbody) => {
-            let _ = match spec_check_stmts(fbody, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+            let _ = match spec_check_stmts(fbody, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           }
           None => ()
         }
       }
       SSwitch(disc, cases) => {
-        let _ = match spec_check_expr(disc, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(disc, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
         let mut c = 0
         while c < cases.length() {
           let (case_test, body) = cases[c]
           match case_test {
             Some(x) => {
-              let _ = match spec_check_expr(x, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+              let _ = match spec_check_expr(x, break_depth + 1, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             }
             None => ()
           }
-          let _ = match spec_check_stmts(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+          // A switch is breakable but not an iteration statement.
+          let _ = match spec_check_stmts(body, break_depth + 1, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
           c = c + 1
         }
       }
       SFunc(_, _, body, _) => {
-        let _ = match spec_check_stmts(body, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmts(body, 0, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SClass(name, super_e, elems) => {
         if array_has(declared, name) {
           return Err("SyntaxError: Identifier " + name + " has already been declared")
         }
         declared.push(name)
-        let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_expr(EClass(Some(name), super_e, elems), 0, 0, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
       SLabel(_, body) => {
-        let _ = match spec_check_stmt(body, loop_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
+        let _ = match spec_check_stmt(body, break_depth, continue_depth, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       }
     }
     i = i + 1
@@ -375,5 +384,5 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   let labels : Array[String] = []
   let iters : Array[String] = []
   let _ = match spec_collect_labels_from_stmts(stmts, labels, iters) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  spec_check_stmts(stmts, 0, labels, iters)
+  spec_check_stmts(stmts, 0, 0, labels, iters)
 }
