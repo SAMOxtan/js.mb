@@ -383,7 +383,7 @@ fn eval_expr(rt : RT, env : Int, this_v : Value, e : Expr) -> Result[Value, Flow
       Ok(VObj(id))
     }
     EFunc(name, params, body, is_async) => {
-      let n = match name { Some(x) => x, None => "" }
+      let n = match name { Some(x) => x; None => "" }
       Ok(make_func(rt, n, params, body, env, false, is_async, VUndefined, ""))
     }
     EArrow(params, body, is_async) => {
@@ -620,7 +620,7 @@ fn make_class(
     body.push(ctor_body[j4])
     j4 = j4 + 1
   }
-  let cname = match name { Some(n) => n, None => "" }
+  let cname = match name { Some(n) => n; None => "" }
   let ctor = make_func(rt, cname, ctor_params, body, env, false, false, VUndefined, "")
   let cid = func_id_of(ctor)
   set_func_prop(rt, cid, "prototype", VObj(proto))
@@ -778,7 +778,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       }
       Ok(())
     }
-    SFor(init, test, update, body) => {
+    SFor(init, test_expr, update, body) => {
       let loop_env = new_env(rt, env)
       match init {
         Some(x) => {
@@ -788,7 +788,7 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       }
       let mut hops = 0
       while hops < 100000 {
-        match test {
+        match test_expr {
           Some(t) => {
             let tv = match eval_expr(rt, loop_env, this_v, t) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
             if to_boolean(tv, rt) == false { break }
@@ -811,10 +811,10 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       }
       Ok(())
     }
-    SForIn(_, pat, rhs, body, of) => {
+    SForIn(_, pat, rhs, body, is_of) => {
       let rv = match eval_expr(rt, env, this_v, rhs) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       let keys : Array[Value] = []
-      if of {
+      if is_of {
         if is_array(rt, rv) {
           let ae = array_elems(rt, rv)
           let mut i = 0
@@ -860,23 +860,23 @@ fn exec_stmt(rt : RT, env : Int, this_v : Value, s : Stmt) -> Result[Unit, Flow]
       Err(FReturn(v))
     }
     SBreak(label) => {
-      let l = match label { Some(x) => x, None => "" }
+      let l = match label { Some(x) => x; None => "" }
       Err(FBreak(l))
     }
     SContinue(label) => {
-      let l = match label { Some(x) => x, None => "" }
+      let l = match label { Some(x) => x; None => "" }
       Err(FContinue(l))
     }
     SThrow(e) => {
       let v = match eval_expr(rt, env, this_v, e) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
       Err(FThrow(v))
     }
-    STry(body, catch, fin) => {
+    STry(body, catch_clause, fin) => {
       let mut flow : Option[Flow] = None
       match exec_block(rt, env, this_v, body) {
         Ok(_) => ()
         Err(FThrow(v)) => {
-          match catch {
+          match catch_clause {
             Some((pat, cbody)) => {
               let cenv = new_env(rt, env)
               let _ = match bind_pattern(rt, cenv, pat, v) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }

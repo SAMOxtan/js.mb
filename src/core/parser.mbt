@@ -347,14 +347,14 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       decls.push((p2, i2))
     }
     let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    let mut test : Option[Expr] = None
-    if is_p(p, ";") == false { test = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+    let mut test_expr : Option[Expr] = None
+    if is_p(p, ";") == false { test_expr = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
     let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     let mut update : Option[Expr] = None
     if is_p(p, ")") == false { update = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
     let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     let body = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    return Ok(SFor(Some(SVar(vk, decls)), test, update, body))
+    return Ok(SFor(Some(SVar(vk, decls)), test_expr, update, body))
   }
   let mut init : Option[Stmt] = None
   if is_p(p, ";") == false {
@@ -362,14 +362,14 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     init = Some(SExpr(e))
   }
   let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut test : Option[Expr] = None
-  if is_p(p, ";") == false { test = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
+  let mut test_expr : Option[Expr] = None
+  if is_p(p, ";") == false { test_expr = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
   let _ = match expect_p(p, ";") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   let mut update : Option[Expr] = None
   if is_p(p, ")") == false { update = Some(match parse_expr(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }) }
   let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
   let body = match parse_stmt(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  Ok(SFor(init, test, update, body))
+  Ok(SFor(init, test_expr, update, body))
 }
 
 fn parse_return(p : Parser) -> Result[Stmt, String] {
@@ -411,7 +411,7 @@ fn block_stmts(s : Stmt) -> Array[Stmt] {
 fn parse_try(p : Parser) -> Result[Stmt, String] {
   next(p)
   let body = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-  let mut catch : Option[(Pat, Array[Stmt])] = None
+  let mut catch_clause : Option[(Pat, Array[Stmt])] = None
   if eat_kw(p, "catch") {
     let mut pat : Pat = PatIdent("_e")
     if eat_p(p, "(") {
@@ -419,14 +419,14 @@ fn parse_try(p : Parser) -> Result[Stmt, String] {
       let _ = match expect_p(p, ")") { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     }
     let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
-    catch = Some((pat, block_stmts(b)))
+    catch_clause = Some((pat, block_stmts(b)))
   }
   let mut fin : Option[Array[Stmt]] = None
   if eat_kw(p, "finally") {
     let b = match parse_block(p) { Ok(__jsmb_v) => __jsmb_v; Err(__jsmb_e) => return Err(__jsmb_e) }
     fin = Some(block_stmts(b))
   }
-  Ok(STry(block_stmts(body), catch, fin))
+  Ok(STry(block_stmts(body), catch_clause, fin))
 }
 
 fn has_case(c : Option[Expr], b : Array[Stmt]) -> Bool {
