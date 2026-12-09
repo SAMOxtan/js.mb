@@ -163,7 +163,7 @@ fn eval_do_while_comp(rt : RT, env : Int, this_v : Value, body : Stmt,
 /// per-iteration CreatePerIterationEnvironment for `let` bindings is a
 /// documented limitation (COMPAT.md).
 fn eval_for_comp(rt : RT, env : Int, this_v : Value,
-                 init : Option[Stmt], test : Option[Expr], update : Option[Expr],
+                 init : Option[Stmt], test_expr : Option[Expr], update : Option[Expr],
                  body : Stmt, label : String) -> Comp {
   let loop_env = new_env(rt, env)
   match init {
@@ -176,7 +176,7 @@ fn eval_for_comp(rt : RT, env : Int, this_v : Value,
   let mut v = VUndefined
   let mut hops = 0
   while hops < 100000 {
-    match test {
+    match test_expr {
       Some(t) => {
         let tv = match expr_comp(rt, loop_env, this_v, t) { Ok(x) => x; Err(out) => return out }
         if to_boolean(tv, rt) == false { return normal_c(v) }
@@ -332,8 +332,8 @@ fn eval_stmt_comp(rt : RT, env : Int, this_v : Value, s : Stmt) -> Comp {
           Ok(_) => ()
           Err(f) => return comp_of_flow(f)
         }
-        // 9.1.1.1.3 CreateImmutableBinding for `const` declarations.
-        if k is KConst { spec_mark_const(rt, target, pat) }
+        // 8.2.3 IsConstantDeclaration / 9.1.1.1.3 CreateImmutableBinding.
+        if spec_is_constant_declaration(s) { spec_mark_const(rt, target, pat) }
         i = i + 1
       }
       empty_c(CNormal, "")
@@ -354,8 +354,8 @@ fn eval_stmt_comp(rt : RT, env : Int, this_v : Value, s : Stmt) -> Comp {
     }
     SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, "")
     SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, "")
-    SFor(init, test, update, body) =>
-      eval_for_comp(rt, env, this_v, init, test, update, body, "")
+    SFor(init, test_expr, update, body) =>
+      eval_for_comp(rt, env, this_v, init, test_expr, update, body, "")
     SForIn(k, pat, rhs, body, is_of) =>
       eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, "")
     SReturn(e) => {
@@ -396,8 +396,8 @@ fn eval_stmt_comp(rt : RT, env : Int, this_v : Value, s : Stmt) -> Comp {
       let r = match inner {
         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
-        SFor(init, test, update, body) =>
-          eval_for_comp(rt, env, this_v, init, test, update, body, label)
+        SFor(init, test_expr, update, body) =>
+          eval_for_comp(rt, env, this_v, init, test_expr, update, body, label)
         SForIn(k, pat, rhs, body, is_of) =>
           eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, label)
         SSwitch(disc, cases) => eval_switch_comp(rt, env, this_v, disc, cases, label)
