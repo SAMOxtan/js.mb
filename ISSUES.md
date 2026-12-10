@@ -1256,3 +1256,68 @@ I-002 不跳过不搁置，仍在 `next_actions` 第一位。
 `newly failed` 归零、分母 89,403、`excluded_batches: 0`；
 若出现 regression，按 Step 2 优先级 ① 先清再更新基线。
 本轮**大概率不销账任何 ID**（四个聚类都不会清零），不标 DONE。
+
+## R5b 记录：R5 CI 的 499 条 regression（Step 2 优先级 ①）
+
+### Step 6 复核（R5 CI run 48594862166）
+
+- 全量 CI：75/75 batch、77/77 jobs success，`excluded_batches: 0`，
+  `integrity: []`，measured = charter denominator = **89,403**；
+  **35,457 passed / 53,946 failed（39.66%）**；Wall clock 179.7 s。
+- `close_issue.py ci_failures_48588518440.json.gz
+  ci_failures_48594862166.json.gz` = **904 转绿 / 499 新失败**。
+  479 条新失败是 `expected: SyntaxError:parse` 的 negative 模板
+  被 R5 放行语法后走到 `$DONOTEVALUATE()`（`THROW:Error:runtime`），
+  20 条是 `expected: OK` 的 `private-identifiers-not-empty` 动态
+  eval / Function 用例。按 Step 2 优先级 ①，**必须先清零再更新基线**。
+- 转绿分布：I-001 227、I-004 336、I-019 304、I-018 20、I-006 15、
+  I-016 2；新失败：I-019 475、I-006 20、I-016 2、I-021 2。
+
+### 根因（与 R3/R4 完全同构，第六次）
+
+R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
+三个产生式，却只补了方法体 EE 的方向；下面 7 个 EE 家族没有同步实现，
+于是 negative-parse 模板从「parse 失败撞期望」的**假通过**变成
+`Error:runtime` 真失败：
+
+| EE 家族 | 规范 | 修法 |
+| --- | --- | --- |
+| 私有名引用必须处于声明它的 class 私有环境 | 15.7 AllPrivateIdentifiersValid / 16.2.1.11 / 20.2.1.1 | `spec_check.mbt` 新增 `spec_private_stack`（每个 EClass 压入其 PrivateBoundIdentifiers，ClassHeritage 单独用空 frame 检查），`spec_early.mbt` 要求任意一层 frame 含该 `#k`；嵌套 class 可继承外层私有名 |
+| `delete this.#x` 等 | 15.7 / 13.5.3 | 递归检测 delete 操作数含私有名 |
+| `void yield` / `++yield` | 15.5 YieldExpression 是 AssignmentExpression | 拒 YieldExpression 作 Unary/Update 操作数 |
+| async arrow 里 `await` 作标识符（含嵌套参数默认值 / 转义 `\u0061wait`） | 15.8 | `spec_ee_subtree_has_await` 区分参数上下文（EAwait 也非法）与 body（`await 1` 合法） |
+| `super()` / `super.x` 在 async arrow | 15.8 | 子树递归拒 SuperCall / SuperProperty |
+| generator 形参默认值含 YieldExpression、async 形参含 AwaitExpression | 15.6 / 15.8 | `spec_params_violation` 新增参数作用域专用遍历（body 里合法不等于参数里合法） |
+| `({}) = 1` 空解构目标 | 8.6.4 AssignmentTargetType | `spec_assignment_pattern(EObject([]))` 返回 false |
+
+其余 5 个精确语法 EE（均经 **node/V8 语义对照**确认）：
+- `yield * x = 1`（无括号）→ `yield` 在非 generator 上下文是标识符，
+  `yield * x` 作赋值目标非法；`yield * (x = 1)` 合法 → parser 用
+  `had_paren` 源码级 lookahead 区分（全套件 54,276 文件里无括号
+  `yield * X =` 仅此 1 处，零误伤）。
+- `new import('')` / `new import('').prop` → 13.3.10 无此产生式。
+- `class extends async () => {} {}` → ClassHeritage 是 LeftHandSideExpression。
+- `yield 3 + yield 4` → YieldExpression 不是算术操作数；
+  `yield (yield 1)` 合法且未被误伤。
+- `for (yield * '' in {}; ; )` → 14.6.1 init 是 `Expression[~In]`。
+
+### Step 5 本地验证（R5b，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test`
+  **2090/2090**（2048 基线 + 17 R5 + 25 R5b 回归）；六道门禁全绿
+  （`conformance snapshot: 16 fields OK`，新增函数保持包内私有，
+  公共 API 未扩大）。
+- `src/host/r5b_early_errors_wbtest.mbt` **25/25**：私有环境正/负例、
+  动态 eval / Function 私有名、嵌套 class 继承、delete、yield 操作数、
+  async 箭头 await 正/负例、super、空解构目标、`yield*` 括号边界、
+  `new import`、heritage 箭头、generator 形参、算术 yield、for init。
+- **499 条固定 regression id：500/500 passed（含 harness smoke）**，
+  精确清零；**904 条 R5 转绿 id：905/905 passed**，零回退。
+- 待 R5b CI 出来后以 `close_issue.py
+  ci_failures_48588518440.json.gz <新清单>` 对账：`newly failed`
+  归零才更新最终基线。
+
+### 销账动作（待 CI 确认后执行）
+
+本轮**不销账任何 ID**：R5/R5b 只让 4 个聚类部分转绿，没有一个清零。
+更新 21 个 ID 的 still 计数与账本余额；不标 DONE、不合 main。

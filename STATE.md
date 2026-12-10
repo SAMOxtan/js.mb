@@ -377,11 +377,10 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R5 CI 复核与对账**：读取本轮 push 的 `Full test262` run，
+1. **R5b CI 复核与对账**：读取本轮 push 的 `Full test262` run，
    用 `close_issue.py ci_failures_48588518440.json.gz <新清单>` 对账；
    完成条件：`newly failed` 归零、分母 89,403、
-   `excluded_batches: 0`、其它聚类零回归。若出现 regression，
-   按 Step 2 优先级 ① 先清再更新基线。
+   `excluded_batches: 0`、其它聚类零回归，再更新 21 个 ID 的 still 计数。
 2. **下一轮（R6）**：P-B 运行时协议 —— 优先 I-009 Promise 微任务 /
    I-003 异步迭代 / I-004 迭代器协议，让 R5 已放行的
    async/generator 语法真正执行；或整块实现 I-002 Temporal
@@ -864,3 +863,24 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
 单纯放行语法的收益有限（定向批 137/3313），因为
 `is_generator: false`、Promise/异步迭代语义尚未完整实现。
 逐项量化见 `docs/ROADMAP-to-95.md`。
+
+## 本轮（R5b）Step 6 复核与修复
+
+- R5 CI run `48594862166`：**35,457 / 89,403 = 39.66%**，75/75 batch、
+  `excluded_batches: 0`、`integrity: []`；对账 R4b → R5 =
+  **904 转绿 / 499 新失败**。479 条新失败是 negative-parse 模板被
+  R5 放行语法后走到 `$DONOTEVALUATE()`，20 条是动态 eval / Function
+  私有名用例。按 Step 2 优先级 ① 先清 regression，不更新基线。
+- 根因：R5 放宽三个产生式但漏补 7 个 EE 家族（私有名环境、
+  delete private、yield 操作数、async arrow 的 await/super、
+  generator 形参、空解构目标）+ 5 个精确语法 EE，全部有规范依据
+  且经 node/V8 语义对照。详见 `ISSUES.md` R5b 段与
+  `docs/M7-R5b-early-errors.md`。第六次验证同一条教训。
+- 修法：`spec_check.mbt` 新增 class 私有名环境栈（heritage 空 frame）、
+  `spec_early.mbt` 集中实现 12 项 EE、`spec_method.mbt` 参数作用域
+  遍历、`parser.mbt` 的 `yield*` 括号边界与 `yield*` no-LT。
+  新增 2 个函数保持包内私有，公共 API 未扩大。
+- Step 5：`moon check/build` rc=0、0 warning；干净 `moon test`
+  **2090/2090**；新回归 25/25；六门禁全绿；
+  **499 条固定 regression 500/500 passed**、**904 条转绿 905/905**。
+- **R5b CI 复核前不更新最终基线、不销账、不标 DONE、不合 main。**

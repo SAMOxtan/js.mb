@@ -1933,11 +1933,30 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
   }
   if k == "keyword" && t == "yield" {
     next(p)
-    // 15.5 YieldExpression : `yield` `*` AssignmentExpression
-    if eat_p(p, "*") {
+    // 15.5 YieldExpression : `yield` [no LineTerminator here] `*`
+    // AssignmentExpression. `yield\n* x` must NOT be a delegate yield;
+    // ASI splits it and the `* x` is a separate (invalid) expression.
+    if is_p(p, "*") && nl_before(p, 0) == false {
+      next(p)
+      // 15.5 / 8.6.4: `yield * x = 1` (no parens) is NOT a delegate yield
+      // with an assignment operand — in a non-generator context `yield` is
+      // an IdentifierReference, so `yield * x` is a multiplicative
+      // expression whose AssignmentTargetType is invalid. `yield * (x = 1)`
+      // IS legal (parenthesised AssignmentExpression). The AST drops parens,
+      // so use the source-level `(` lookahead to tell the two apart.
+      let had_paren = is_p(p, "(")
       let e = match parse_assign(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if had_paren == false {
+        match e {
+          EAssign(_, _, _) =>
+            return Err(
+              "SyntaxError: YieldExpression is not a valid assignment target",
+            )
+          _ => ()
+        }
       }
       return Ok(EYieldStar(e))
     }

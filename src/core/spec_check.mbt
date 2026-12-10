@@ -4,6 +4,43 @@
 /// `continue_depth` counts enclosing iteration statements only.
 
 ///|
+/// R5b: stack of PrivateBoundIdentifiers for the class body currently being
+/// checked. A one-element-per-class Array-of-Arrays keeps the mutable state
+/// shared across struct copies (same idiom as Obj.extensible / ns_module).
+/// `spec_check_expr` pushes a frame for every EClass and pops it afterwards,
+/// so a `#x` reference is legal only inside a class that actually declares
+/// `#x` — AllPrivateIdentifiersValid (16.2.1.11 / 20.2.1.1).
+let spec_private_stack : Array[Array[String]] = []
+
+///|
+fn spec_class_private_names(elems : Array[ClassElem]) -> Array[String] {
+  let out : Array[String] = []
+  let mut i = 0
+  while i < elems.length() {
+    match elems[i] {
+      CEMethod(k, _, _, _, _) =>
+        match k {
+          CKName(n) => if n.length() > 0 && n[0].to_int() == 35 { out.push(n) }
+          CKComputed(_) => ()
+        }
+      CEField(k, _, _) =>
+        match k {
+          CKName(n) => if n.length() > 0 && n[0].to_int() == 35 { out.push(n) }
+          CKComputed(_) => ()
+        }
+      CEAccessor(k, _, _, _, _) =>
+        match k {
+          CKName(n) => if n.length() > 0 && n[0].to_int() == 35 { out.push(n) }
+          CKComputed(_) => ()
+        }
+      CEStaticBlock(_) => ()
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
 /// 8.6.4 SS: AssignmentTargetType. A `simple` target is an
 /// IdentifierReference or MemberExpression (valid for `=` and for
 /// UpdateExpression). An AssignmentPattern (ArrayLiteral / ObjectLiteral) is
@@ -38,6 +75,12 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
       true
     }
     EObject(props) => {
+      // 8.6.4: `({}) = 1` is a SyntaxError — an empty
+      // ObjectAssignmentPattern has no AssignmentProperty / CoverInitializedName
+      // and therefore no valid AssignmentTargetType. `({a} = 1)` stays legal.
+      if props.length() == 0 {
+        return false
+      }
       let mut i = 0
       while i < props.length() {
         match props[i] {
@@ -368,13 +411,19 @@ fn spec_expr_super_private(e : Expr) -> Bool {
 }
 
 ///|
-fn spec_check_expr(
+fn spec_check_expr_inner(
   e : Expr,
   break_depth : Int32,
   continue_depth : Int32,
   labels : Array[String],
   iters : Array[String],
 ) -> Result[Unit, String] {
+  // R5b: async / generator / private-name Early Errors that must accompany
+  // the syntax widened in R5. See spec_early.mbt for the normative clauses.
+  let _ = match spec_check_async_private_ee(e) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
   let param_check = match e {
     EFunc(_, params, body, _) => {
@@ -429,14 +478,25 @@ fn spec_check_expr(
       }
     _ => ()
   }
+  // ClassHeritage is evaluated OUTSIDE the class private environment; the
+  // wrapper below checks it separately with an empty frame. Its expression
+  // is the first child of EClass, so skip it in the in-environment walk.
+  let mut children = spec_expr_children(e)
+  match e {
+    EClass(_, Some(_), _) =>
+      if children.length() > 0 {
+        let rest : Array[Expr] = []
+        let mut ci = 1
+        while ci < children.length() {
+          rest.push(children[ci])
+          ci = ci + 1
+        }
+        children = rest
+      }
+    _ => ()
+  }
   let _ = match
-    spec_check_exprs(
-      spec_expr_children(e),
-      break_depth,
-      continue_depth,
-      labels,
-      iters,
-    ) {
+    spec_check_exprs(children, break_depth, continue_depth, labels, iters) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -454,6 +514,46 @@ fn spec_check_expr(
     i = i + 1
   }
   Ok(())
+}
+
+///|
+/// R5b wrapper: install the class private-name frame for EClass nodes, and
+/// check ClassHeritage with NO frame. This is the single place where the
+/// private environment is scoped; spec_check_expr_inner stays context-free.
+fn spec_check_expr(
+  e : Expr,
+  break_depth : Int32,
+  continue_depth : Int32,
+  labels : Array[String],
+  iters : Array[String],
+) -> Result[Unit, String] {
+  match e {
+    EClass(_, super_e, elems) => {
+      // 15.7: the heritage expression has no private environment at all,
+      // even when the enclosing context is another class body.
+      match super_e {
+        Some(h) => {
+          spec_private_stack.push([])
+          let rh = spec_check_expr_inner(
+            h, break_depth, continue_depth, labels, iters,
+          )
+          let _ = spec_private_stack.pop()
+          let _ = match rh {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+        None => ()
+      }
+      spec_private_stack.push(spec_class_private_names(elems))
+      let r = spec_check_expr_inner(
+        e, break_depth, continue_depth, labels, iters,
+      )
+      let _ = spec_private_stack.pop()
+      r
+    }
+    _ => spec_check_expr_inner(e, break_depth, continue_depth, labels, iters)
+  }
 }
 
 ///|
@@ -640,6 +740,19 @@ fn spec_check_stmts(
       SFor(init, test_expr, update, body) => {
         match init {
           Some(x) => {
+            // 14.6.1: `for ( Expression[~In] ; ... )`. A YieldExpression
+            // or an `in` binary in the initializer has no grammar
+            // production; R5's `yield*` / await widening made these
+            // negative-parse templates reachable.
+            match x {
+              SExpr(e) => {
+                let _ = match spec_check_for_init_ee(e) {
+                  Ok(__jsmb_v) => __jsmb_v
+                  Err(__jsmb_e) => return Err(__jsmb_e)
+                }
+              }
+              _ => ()
+            }
             let _ = match
               spec_check_stmt(x, break_depth, continue_depth, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v

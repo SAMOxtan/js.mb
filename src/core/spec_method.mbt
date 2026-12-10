@@ -286,15 +286,53 @@ fn spec_params_simple(params : Array[Param]) -> Bool {
 }
 
 ///|
+
+///|
+/// 15.6 / 15.8 Early Error: `It is a Syntax Error if FormalParameters
+/// Contains YieldExpression is true` (GeneratorMethod) / `Contains
+/// AwaitExpression` (AsyncMethod, AsyncArrowFunction). R5 made EYield legal
+/// in a generator BODY, but it is still forbidden in the parameter defaults.
+/// `spec_expr_violation` cannot express this because its `want_*` flags mean
+/// "the expression is legal in this body", so this walk is parameter-scoped.
+fn spec_param_expr_has_forbidden_expr(
+  e : Expr,
+  want_yield : Bool,
+  want_await : Bool,
+) -> Bool {
+  match e {
+    EYield(_) => want_yield
+    EYieldStar(_) => want_yield
+    EAwait(_) => want_await
+    _ => {
+      let cs = spec_expr_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_param_expr_has_forbidden_expr(cs[i], want_yield, want_await) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
 fn spec_params_violation(params : Array[Param], ctx : EarlyCtx) -> Bool {
   let mut i = 0
   while i < params.length() {
     match params[i] {
       PDefault(n, d) =>
-        if array_has(ctx.forbid, n) || spec_expr_violation(d, ctx) {
+        if array_has(ctx.forbid, n) ||
+          spec_expr_violation(d, ctx) ||
+          spec_param_expr_has_forbidden_expr(d, ctx.want_yield, ctx.want_await) {
           return true
         }
-      PPatternDefault(_, d) => if spec_expr_violation(d, ctx) { return true }
+      PPatternDefault(_, d) =>
+        if spec_expr_violation(d, ctx) ||
+          spec_param_expr_has_forbidden_expr(d, ctx.want_yield, ctx.want_await) {
+          return true
+        }
       _ => ()
     }
     i = i + 1
