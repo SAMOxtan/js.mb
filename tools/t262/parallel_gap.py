@@ -251,7 +251,11 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
     by_actual = collections.Counter()
     by_expected = collections.Counter()
     all_cases = []
-    for d in docs:
+    # An integrity-truncated batch has failures=0 by construction. Including
+    # it in any numerator/denominator is what fabricated the old 78.28% pass
+    # rate. All statistics below therefore come from `measured` ONLY; the
+    # excluded batches are reported as their own explicit line.
+    for d in measured:
         by_group.update(d["by_group"])
         by_actual.update(d["by_actual"])
         by_expected.update(d["by_expected"])
@@ -267,7 +271,7 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
     # its absence would mean cases were silently dropped.
     area_cases = collections.Counter()
     area_failed = collections.Counter()
-    for d in docs:
+    for d in measured:
         area_cases.update(d.get("by_area_cases", {}))
         area_failed.update(d.get("by_area_failed", {}))
     charter_areas = {}
@@ -331,6 +335,9 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         (BASELINE_CASES_PER_SEC, speedup),
         "",
         "## Charter per-area result (rule 4 / rule 5)", "",
+        "Totals count integrity-clean batches ONLY, so `Total` summed over ",
+        "areas equals `Measured` above; excluded batches are never mixed in.",
+        "",
         "| Area | Passed | Total | Failed |", "| --- | ---: | ---: | ---: |",
     ]
     for area in ("language", "built-ins", "annexB", "harness"):

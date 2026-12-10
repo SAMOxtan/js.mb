@@ -511,12 +511,40 @@ fn array_like_join(
 
 ///|
 /// 23.1.3.x stack/queue methods and slice/concat/splice on array-likes.
+
+///|
+/// Build a 23.1.3.x result Array with logical length `count`, materialising
+/// only the scanned prefix `dense`. Beyond max_dense_elems() the length lives
+/// in the hidden slot (10.4.2.2 ArraySetLength), so a 2^31-long sparse
+/// result costs O(scan) instead of allocating a billion VUndefined slots —
+/// the SIGTRAP OOM seen in CI run 48508680499 batches 42 / 49. `count` can
+/// be negative after an Int32 overflow of a clamped length; then the scanned
+/// prefix is returned as-is, which is an honest failed case, never an OOM.
+fn make_sparse_array_result(
+  rt : RT,
+  count : Int32,
+  dense : Array[Value],
+) -> Value {
+  let arr = make_array(rt, dense)
+  if count > dense.length() {
+    set_prop(rt, obj_id_of(arr), "length", VNum(count.to_double()))
+  }
+  arr
+}
+
+///|
+/// `len` is the clamped numeric length (used for `length` writes and index
+/// arithmetic); `span` is the largest index that can actually be present plus
+/// one. Every loop below scans `[0, span)` — indices beyond it are guaranteed
+/// holes, so skipping them is observably equivalent under 23.1.3 and avoids
+/// an O(len) loop inside a builtin that never calls `tick`.
 fn array_like_stack(
   rt : RT,
   ov : Value,
   m : String,
   args : Array[Value],
   len : Int32,
+  span : Int32,
 ) -> Result[Value, Flow] {
   if m == "push" {
     let mut k = 0
@@ -559,7 +587,7 @@ fn array_like_stack(
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     let mut k = 1
-    while k < len {
+    while k < span {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
         let v = match array_like_get(rt, ov, key) {
@@ -581,7 +609,7 @@ fn array_like_stack(
     return Ok(first)
   }
   if m == "unshift" {
-    let mut k = len - 1
+    let mut k = span - 1
     while k >= 0 {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
@@ -612,7 +640,10 @@ fn array_like_stack(
     }
     return Ok(VNum(nl.to_double()))
   }
-  // slice / concat: build a fresh dense Array from present indices.
+  // slice / concat: scan ONLY the indices that can be present, then give the
+  // result its full logical length without materialising the holes. The old
+  // `while k < len` + `out.push(VUndefined)` allocated 2^31 slots for
+  // `{length: 2**53-1}` and killed the whole moon test process (SIGTRAP).
   let out : Array[Value] = []
   if m == "slice" {
     let start = c23_norm(to_integer(arg(args, 0), rt), len)
@@ -621,8 +652,11 @@ fn array_like_stack(
     } else {
       len
     }
+    let count = if end > start { end - start } else { 0 }
+    // `span < count` keeps the addition inside Int32 bounds.
+    let scan_end = if span < count { start + span } else { end }
     let mut k = start
-    while k < end {
+    while k < scan_end {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
         let v = match array_like_get(rt, ov, key) {
@@ -635,28 +669,29 @@ fn array_like_stack(
       }
       k = k + 1
     }
-  } else {
-    let mut k = 0
-    while k < len {
-      let key = k.to_string()
-      if array_like_has(rt, ov, key) {
-        let v = match array_like_get(rt, ov, key) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
-        out.push(v)
-      } else {
-        out.push(VUndefined)
-      }
-      k = k + 1
-    }
-    let mut a = 0
-    while a < args.length() {
-      out.push(args[a])
-      a = a + 1
-    }
+    return Ok(make_sparse_array_result(rt, count, out))
   }
-  Ok(make_array(rt, out))
+  let scan_end = if span < len { span } else { len }
+  let mut k = 0
+  while k < scan_end {
+    let key = k.to_string()
+    if array_like_has(rt, ov, key) {
+      let v = match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      out.push(v)
+    } else {
+      out.push(VUndefined)
+    }
+    k = k + 1
+  }
+  let mut a = 0
+  while a < args.length() {
+    out.push(args[a])
+    a = a + 1
+  }
+  Ok(make_sparse_array_result(rt, len + args.length(), out))
 }
 
 ///|
@@ -680,24 +715,18 @@ fn call_array_like_method(
   // plain object like `{length: "Infinity", 0: 9}` otherwise made map,
   // reduceRight, indexOf, lastIndexOf and forEach run 2^31 iterations in a
   // loop that never calls `tick` — the CI timeouts of batches 17 / 18 / 21.
-  // Methods that write at index `len` keep the clamped numeric length.
-  let writes_at_len = m == "push" ||
+  // `span` is that sparse bound; it is computed once and shared. Stack/shift
+  // methods ALSO need `clamped` as a numeric length for their `length` writes.
+  let clamped = array_like_clamped_len(full)
+  let span_n = array_like_max_index(rt, ov, full) + 1
+  let span = if span_n < clamped { span_n } else { clamped }
+  let needs_numeric_len = m == "push" ||
     m == "pop" ||
     m == "shift" ||
     m == "unshift" ||
     m == "slice" ||
     m == "concat"
-  let clamped = array_like_clamped_len(full)
-  let len = if writes_at_len {
-    clamped
-  } else {
-    let span = array_like_max_index(rt, ov, full) + 1
-    if span < clamped {
-      span
-    } else {
-      clamped
-    }
-  }
+  let len = if needs_numeric_len { clamped } else { span }
   if m == "every" ||
     m == "some" ||
     m == "forEach" ||
@@ -725,7 +754,7 @@ fn call_array_like_method(
     m == "unshift" ||
     m == "slice" ||
     m == "concat" {
-    return array_like_stack(rt, ov, m, args, len)
+    return array_like_stack(rt, ov, m, args, len, span)
   }
   not_impl(rt, "Array.prototype." + m + " (array-like receiver)")
 }

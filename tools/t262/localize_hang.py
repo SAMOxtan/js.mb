@@ -25,6 +25,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 GENERATED = os.path.join(ROOT, "src", "host", "full_t262_gap_wbtest.mbt")
+# An OOM-trapped chunk does NOT time out: it exits early with SIGTRAP and no
+# `Total tests:` line. Treat both as abnormal so the linear scan localises
+# memory bombs as well as infinite loops.
+CRASH_MARKERS = ("SIGTRAP", "Fatal JavaScript out of memory",
+                 "Active test at executable exit", "signal:")
 
 
 def moon_cmd():
@@ -55,10 +60,13 @@ def run_chunk(lo, hi, timeout):
     try:
         p = subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
                            timeout=timeout)
+        text = p.stdout + p.stderr
         tail = ""
-        for line in (p.stdout + p.stderr).splitlines():
+        for line in text.splitlines():
             if "Total tests:" in line:
                 tail = line.strip()
+        if not tail or any(m in text for m in CRASH_MARKERS):
+            return None
         return "rc=%d %s" % (p.returncode, tail)
     except subprocess.TimeoutExpired:
         return None

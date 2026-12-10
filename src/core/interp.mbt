@@ -1614,6 +1614,22 @@ fn call_value(
         ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
         ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
       }
+      // 9.4 Execution Contexts: bound the JS call stack BEFORE entering a
+      // FunctionBody. An unbounded recursion used to overflow the WASM host
+      // stack and abort the entire test executable, so the other 1199 cases
+      // in that batch produced no result at all. Reporting a spec-sanctioned
+      // RangeError keeps this one case an honest, observable `failed` while
+      // every sibling case remains measurable (charter rule 5).
+      if rt.call_depth[0] >= max_call_depth() {
+        rt.strict[0] = saved
+        rt.eval_env[0] = saved_eval_env
+        return Err(
+          FThrow(
+            error_obj(rt, "RangeError", "Maximum call stack size exceeded"),
+          ),
+        )
+      }
+      rt.call_depth[0] = rt.call_depth[0] + 1
       let r = match unit_of_comp(eval_block_comp(rt, env, tv, f.body)) {
         Ok(_) =>
           if f.is_async {
@@ -1629,6 +1645,9 @@ fn call_value(
           }
         Err(e) => Err(e)
       }
+      // Single decrement point: `r` collects Ok, FReturn, FThrow and every
+      // other Flow, so no early-return path can leak a stack frame.
+      rt.call_depth[0] = rt.call_depth[0] - 1
       rt.strict[0] = saved
       rt.eval_env[0] = saved_eval_env
       r

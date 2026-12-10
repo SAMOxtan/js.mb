@@ -17,9 +17,13 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 `feat/full-test262-gap`
 
-- 远端 HEAD（本轮结束）：`66e0c52`（3 次提交：引擎修复 `7c49aa3`、
-  workflow 触发路径修正 `66e0c52`、状态落盘）。本轮开始时为 `188f6b3`。
-- 本轮改动：`src/core/array_like.mbt`（23.1.3 稀疏上界 + map RangeError）、
+- 本轮开始时 HEAD：`5526446`（章程分母合规提交，已推送）。本轮提交为
+  `fix(core): crash-proof 75-batch run`（message 标题；hash 见 git log）。
+- 本轮改动：`src/core/array_like.mbt`（23.1.3 稀疏 stack/slice/concat 上界）、
+  `src/core/ch23_indexed.mbt`（23.1.3.30 稳定归并排序）、
+  `src/core/interp.mbt` + `src/core/value.mbt`（9.4 调用栈深度保护）、
+  `tools/t262/parallel_gap.py`（完整性排除批次不进任何统计）、
+  `tools/t262/localize_hang.py`（OOM/SIGTRAP 也判为异常块）、
   `STATE.md`、`docs/M7-full-test262-gap.md`。不改测试、不动无关模块。
 - `main` 受保护，只允许 PR + CI 全绿后 squash merge；本分支不合 main。
 - `ci-status` 是 `[skip ci]` 报告回写分支，不放代码。
@@ -40,9 +44,12 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-**CI 结果：暂无符合章程的成绩（passed = null / total = 89,403）。**
-不报告百分比，因为分子未由 CI 产出。任何"78.28%""65.89%"都**不是**验收成绩，
-只是下述子集参考值。
+**CI 结果：passed = null / total = 89,403（无百分比）。**
+第一次按章程分母执行的 CI run `48508680499`（sha `5526446`，75 个 matrix
+batch）中 72 个 job success、2 个 job failure（batch 42 / 49 崩溃）、
+2 个 job 卡住（run 51 / 68），**report job 未产出，故无可引用的完整成绩**。
+本轮已修复这两类崩溃并推送新 CI，结果待回填。任何
+"78.28%""65.89%""64.99%"都**不是**验收成绩，只是旧分母子集参考值。
 
 ### 最近一次全量 CI（真实读取）
 
@@ -133,30 +140,29 @@ annexB 1,376 条按章程规则 3 必须计入 failed。因此
 3. `harness/` — 217 条。上游 `INTERPRETING.md` 规定 harness 文件不是测试用例（`_FIXTURE`
    更不能单独执行），属套件结构而非排除用例。
 
-### 违规排除项（必须消除，不是已获批准的排除）
+### 违规排除项 —— 已消除（`5526446`）
 
-当前 runner 的 tier 分类把下列 **59,653 条**排除在 `engine_exec` 分母之外。
-按章程规则 3/5，这些**全部必须计入分母并如实计 failed**，不得因引擎能力缺失而剔除：
-
-| tier | 条数 | 说明 |
-| --- | ---: | --- |
-| `feature_gate` | 50,691 | `features` 前置条件未满足（`intl402`/`Temporal`/`ShadowRealm` 等部分超出范围，但 `Symbol.iterator`/`tail-call-optimization` 等属语言核心，必须计入） |
-| `runner_contract` | 6,701 | `raw` goal、`async`/`$DONE`、`$262` agent API、module fixture 磁盘解析 —— runner 契约缺失，不是引擎"不适用" |
-| `out_of_scope`（剩余） | 1,593 | 含 **annexB 1,376**（章程明确不允许排除）与 harness 217 |
-| `fixture` | 572 | `_FIXTURE` 支持文件 |
-| `engineering` | 96 | 超大资源压力用例 |
-
-**结论：runner 口径与章程冲突，是 P0 阻塞项，不得用 29,750 分母报成绩。**
+上一版 runner 的 `runner_contract` / `feature_gate` / `fixture` /
+`engineering` / annexB / harness 共 **59,653 条**曾被非法排除。
+`5526446` 把 tier 收窄为 `engine_exec` / `out_of_scope` 两值，排除前缀只留
+`test/intl402/` 与 `test/staging/`，其余全部执行并如实计 failed。
+`tools/t262/verify_charter.py` 把 7 个具体上游路径（annexB、`$262`、
+`features:`、`_FIXTURE`、长源码、harness）钉成最小失败用例，并在
+`ci.yml` 与 `test262-full.yml` 的 prepare 中作为门禁运行。
+**85 个 capability 标签保留为 backlog 聚类依据，不再是分母借口。**
+当前索引：`engine_exec 89,403`、`out_of_scope 9,611`（staging 2,769 +
+intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## backlog
 
 按优先级，规模 S/M/L：
 
-1. **[P0, M] runner 契约改造，使分母符合章程。** 实现 `raw` / `async`+`$DONE` /
-   `$262` host API / `includes` 递归 / `features` 过滤 / module fixture 磁盘解析；
-   把 `feature_gate`、`runner_contract`、`annexB`、`fixture`、`engineering` 全部
-   计入 89,403 分母并如实计 failed。完成条件：CI 输出按章程口径的
-   `passed / 89403`，分项给出 language / built-ins / annexB。
+1. **[P0, M] 分母合规 —— 已完结（`5526446`，charter gate 已入 CI）。**
+   剩余部分是**能力实现**（不是分母）：`raw` goal / `async`+`$DONE` /
+   `$262` host API / `includes` 递归 / `features` 过滤 / module fixture
+   解析。这些用例现在已计入分母并如实计 failed；按 capability 标签逐簇
+   转绿是后续任务。完成条件：CI 输出按章程口径的 `passed / 89403`
+   且分项 language / built-ins / annexB 齐全。
 2. **[P0, M] batch 17 / 18 / 21 卡点 —— 已完结，run `48503695004` 验收。**
    25/25 matrix success、`excluded_batches: 0`、三批分别 29 s / 28 s / 81 s
    产出 `Total tests: 1201`、常规 CI success、batch 0 零回归。
@@ -178,8 +184,10 @@ annexB 1,376 条按章程规则 3 必须计入 failed。因此
 
 ## blockers
 
-1. **无符合章程的 CI 成绩。** 解除条件：runner 按 backlog#1 改造，CI 产出
-   89,403 分母的完整逐条日志。
+1. **无符合章程的 CI 成绩。** 第一次 75 批 run `48508680499` 因 batch 42
+   （WASM 栈溢出）/ 49（sort OOM）与 run 51 / 68 卡住而未能产出 report；
+   本轮已本地修复前两者并推送新 CI。解除条件：新 CI 75/75 job success、
+   `excluded_batches: 0`、`charter_denominator: 89403` 且分项齐全。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
@@ -188,12 +196,11 @@ annexB 1,376 条按章程规则 3 必须计入 failed。因此
    运行时产物已删除，本地已是干净 checkout 形态。
 5. **GitHub Actions job 日志下载返回 403**（blob 策略），所以 CI 结果必须靠
    `ci-status` 分支的 `gap/run-*/` 产物与 Job Summary 复核，不能依赖日志 API。
-6. **`python3 tools/t262/full_gap.py --verify` 在本地仍报红**：
-   `FAIL: not all batches completed: [2, 10, 12, 14, 18, 22]`。这是上一轮
-   顺序 CI 留在 `tools/t262/full_failures.json` 的**真实未完成记录**，报红是
-   正确信号，按红线 1 不得改资产凑绿。解除条件：本轮 CI 跑完 25 批并由
-   workflow 刷新该资产后重跑 `--verify`。常规 push CI 不调用此 gate
-   （第 9 步只跑 `--verify-index`），故不阻塞普通构建。
+6. **已解除**：`full_gap.py --verify` 现在 rc=0，输出
+   `PENDING: charter index verified; no full-suite CI result for this
+   denominator yet`。`5526446` 把旧 29,750 分母的成绩资产置为
+   `charter_index_rebuilt_awaiting_ci`（`passed`/`failures` 均为 `null`），
+   不虚报、不改测试凑绿。解除条件改为：新 CI 产出完整报告后回填。
 7. **`test262-full.yml` 的 `on.push.paths` 原本只含 `parallel_gap.py` 与自身**，
    生成器 `full_gap.py` 与 `localize_hang.py` 不在其中，改这两个文件不会触发
    全量重跑。本轮已把二者补入路径，push 即触发 25 个 matrix job。
@@ -303,13 +310,15 @@ annexB 1,376 条按章程规则 3 必须计入 failed。因此
 
 ## next_actions
 
-1. **按 backlog#1 起独立 PR 改造 runner 契约**：实现 `raw` / `async`+`$DONE` /
-   `$262` / `includes` / `features`，把 59,653 条非法排除（含 annexB 1,376）
-   计入 89,403 分母并如实计 failed。完成条件：CI 输出章程口径分项。
-2. 按 10,416 条失败按目录聚类批量修复，优先 `Test262Error`(7,967) 与
-   `SyntaxError:parse`(731)。每轮一件事，batch 0 的 282 失败为零回归基线。
-3. 卡点定位固定用 `localize_hang.py`，不再二分；`--trace-cases` 只用于
-   跑完后核对 BEGIN/END 对数。
+1. 读取本轮 push 触发的 `Full test262 (parallel, whole suite)` 与
+   `MoonBit CI` 真实结论，把 75/75、`charter_denominator`、`charter_by_area`
+   回填到本文件 test262 段；若仍有崩溃批次，用
+   `localize_hang.py --batch N --step 50` 打印最后一行 `START` 定位。
+2. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
+   `$262` / `includes` / `features` / module fixture），每轮一件事；
+   完成条件：对应簇的 CI 失败数下降且其它簇零回归。
+3. 观察 64 层调用栈上限是否制造额外失败；若 batch 0 失败数异常上升，
+   在不重新引入崩溃的前提下上调 `max_call_depth()`。
 
 ## 本轮任务与完成定义
 
@@ -337,3 +346,39 @@ annexB 1,376 条按章程规则 3 必须计入 failed。因此
 `19,334 / 29,750`（64.99%），`excluded_batches: 0`，wall 193.7 s；
 常规 CI `48503694896` = success；干净 checkout `moon test` 1947/1947。
 **阶段未 DONE**：章程分母 89,403 与 100% 通过率尚未达成。
+
+### 本轮（崩溃修复）Step 1 / Step 4 本地验证记录
+
+章程规则 1：以下数字仅为本地参考，不是汇报口径。
+
+- `moon fmt` / `moon check` / `moon build` rc=0、0 warning；干净 checkout
+  `moon test` = **1947 / 1947，failed 0**。`verify_charter.py`、
+  `full_gap.py --verify`、`run.py --verify`、`p2/verify.py`、
+  `module/verify.py`、`py_compile` 全绿。
+- **最小失败用例**（对应 CI run `48508680499` 的真实崩溃用例）：
+  `test/language/expressions/call/tco-non-eval-function-dynamic.js`（WASM 栈溢出）、
+  `test/built-ins/Array/prototype/sort/stability-2048-elements.js`（1.35 GB OOM）、
+  `test/built-ins/Array/prototype/pop/clamps-to-integer-limit.js`、
+  `push/S15.4.4.7_A4_T1.js`、`shift/` / `unshift/` / `slice/` / `concat/`
+  的巨大 `length`。修复前 `moon test --release` 探针 rc=255（27–34 s 崩），
+  修复后 **6/6 测试通过、53 s**，零 SIGTRAP、零 `Active test at exit`。
+- 修复后具体观测：`f(20000)` → JS `RangeError`（不再杀进程）；
+  `sort(2048, comparator)` 稳定且返回 `true`；`pop/push/shift/unshift/
+  slice/concat` 对 `2**53-1` / `2**32` 长度均快速返回；正常长度 10 条
+  边界（shift/unshift/slice/concat/push/pop、稀疏 length、`Object.keys`、
+  `every` 巨大 length）全部保持原语义。
+- `max_call_depth()` 实测：512 / 256 仍在 guard 触发前溢出 WASM 宿主栈，
+  **64** 生效。上限偏严是已知取舍，按 next_actions#3 由 CI 数据复核。
+- 本地章程索引的三批 release 抽样（旧代码，仅说明新分母可编译）：
+  batch 0 1201/622/579 (85 s)、37 1201/299/902 (70 s)、
+  74 604/225/379 (78 s)，生成文件最大 12.6 MB，零 SIGTRAP。
+- 待回填：本轮 push 后的 CI run id / 75 批结论 / 章程分项数字。
+
+## 本轮任务与完成定义（覆盖）
+
+**本轮唯一任务**：修掉第一次 75 批章程口径 CI 暴露的两类进程级崩溃，
+并把修复交给 CI 编译与全量验证，不在本地反复跑分。
+
+完成条件：崩溃探针转绿、干净 checkout 全绿、代码提交并推送、
+GitHub Actions 真实产生新 run；STATE.md / docs 记录现象、根因、修法与
+遗留风险；工作树干净、任何人可接着干。CI 数字待下一轮回填。

@@ -363,3 +363,69 @@ START 100-101 full-gap: test/built-ins/Object/defineProperty/...
 - 触发路径修正：commit `66e0c52` 把 `src/**` 补入
   `test262-full.yml` 的 `on.push.paths`；否则 `7c49aa3` 只改
   `array_like.mbt` 时根本不会跑全量，修复将「未经测量」。
+
+## 9. 章程分母的第一次 CI 与两类进程级崩溃（本轮修复）
+
+### 现象
+
+`5526446` 把分母从 29,750 扩到 **89,403**、批次 25 → 75 后，CI run
+`48508680499` 的 76 个 job 中 72 success、**2 failure、2 in_progress**，
+report job 未产出：
+
+| job | integrity_problems |
+| --- | --- |
+| `run (42)` | `Active test at executable exit`, 无 `Total tests:` 行，21 s |
+| `run (49)` | `SIGTRAP`, `Fatal JavaScript out of memory`, 64 s |
+| `run (51)` / `run (68)` | 跑满 20 分钟未结束 |
+
+崩溃日志直接给出用例名（不再二分）：batch 42 =
+`test/language/expressions/call/tco-non-eval-function-dynamic.js`，
+batch 49 = `test/built-ins/Array/prototype/sort/stability-2048-elements.js`。
+
+### 根因
+
+1. **9.4 执行上下文 / 实现定义的栈上限**：树遍历解释器每层 JS 调用约消耗
+   十个嵌套 WASM 帧（`call_value → eval_block_comp → eval_stmt_list_comp →
+   eval_stmt_comp → expr_comp → eval_expr → eval_args → …`）。无边界的深递归
+   在 guard 触发之前就打爆宿主栈，`moon test` 整个可执行文件中止，
+   同批其余 1199 条拿不到任何结果。
+2. **23.1.3.30 排序复杂度**：旧实现是 O(n²) 稳定插入排序，2048 元素 ×
+   约 2,000,000 次 comparator `call_value`；每次调用都新建函数 Env 与
+   arguments 对象并留在 Realm 中，堆涨到 1.35 GB 后 SIGTRAP。
+3. **23.1.3 泛型 stack/slice/concat**：`while k < len` 对
+   `length = 2**53-1` 的稀疏接收者逐 k 物化 `VUndefined`，同类 OOM 来源。
+
+### 修法（四个文件，边界清晰）
+
+- `src/core/value.mbt`：`RT.call_depth` + `max_call_depth()`；`new_rt()`
+  初始化为 0。
+- `src/core/interp.mbt`：`call_value` 的 VFunc 分支进入 FunctionBody 前
+  检查深度，超限抛 JS 层 `RangeError`（规范允许的实现定义行为），
+  单一递减点在 `r` 求值之后，无早退泄漏。
+- `src/core/ch23_indexed.mbt`：`c23_sort` 改为自底向上**稳定归并排序**
+  （O(n log n)，平局取左保证稳定），新增 `c23_sort_take_left` 把
+  comparator / 默认字符串比较收敛到一处；2048 元素约 22k 次比较。
+- `src/core/array_like.mbt`：`array_like_stack` 增加 `span` 参数，
+  `shift` / `unshift` / `slice` / `concat` 的循环只扫描「最大存在索引 + 1」；
+  新增 `make_sparse_array_result` 用 hidden length 槽表达逻辑长度，
+  不再物化数十亿空洞。
+- `tools/t262/parallel_gap.py`：`cmd_aggregate` 的 `by_group` /
+  `by_actual` / `by_expected` / 章程分项一律只从 `measured` 批次统计，
+  integrity 排除批次不进任何分子分母。
+- `tools/t262/localize_hang.py`：把 SIGTRAP / OOM / 无 `Total tests:` 行
+  也判为异常块，线性定位同时覆盖超时与内存炸弹。
+
+### 验证与遗留
+
+- 修复前探针 `moon test --release` rc=255（27–34 s 崩）；修复后 6/6 通过、
+  53 s，`f(20000)` → `RangeError`、sort 2048 稳定、巨型 length 六法快速返回、
+  10 条正常边界零回归。`moon fmt/check/build` 0 warning、干净
+  `moon test` 1947/1947、六道门禁全绿。
+- **已知取舍**：`max_call_depth() = 64`（512/256 实测仍会溢出宿主栈）。
+  深度超过 64 的普通递归现在会如实计为 failed；是否上调由新 CI 的
+  batch 0 失败数复核，不以「交出更好看的数字」为理由放宽。
+- **未实现**：proper tail calls、raw goal、async `$DONE`、`$262`、
+  includes 递归、features 过滤、module fixture 解析。这些用例已计入分母
+  并如实计 failed，不是排除项。
+- CI 75/75 结论与章程分项数字在本轮 push 触发的 run 产出后回填
+  `STATE.md`。

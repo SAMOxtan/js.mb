@@ -140,6 +140,31 @@ pub(all) struct RT {
   /// doubles the allocation, so ~30 steps reach a 1 GB wasm heap. This is
   /// the memory half of the same host policy.
   str_bytes : Array[Int32]
+  /// 10.2.1 / 9.4: JS call depth. ECMAScript leaves the stack limit
+  /// implementation-defined, but an unbounded recursion in a tree-walking
+  /// interpreter overflows the WASM host stack and kills the whole test
+  /// process (RangeError: Maximum call stack size exceeded in c7_b42.log,
+  /// test/language/expressions/call/tco-non-eval-function-dynamic.js).
+  /// Reporting a JS-level RangeError is the spec-sanctioned behaviour and
+  /// keeps every other case in the batch measurable.
+  call_depth : Array[Int32]
+}
+
+///|
+/// Maximum number of nested ECMAScript execution contexts (9.4). ECMA-262
+/// leaves the exact stack limit implementation-defined; V8/Node report a
+/// `RangeError: Maximum call stack size exceeded` when it is reached. Our
+/// tree-walking interpreter uses one WASM host frame per JS call, so without
+/// an explicit bound a deep recursion kills the whole `moon test` executable
+/// (CI run 48508680499 batch 42, tco-non-eval-function-dynamic.js). The
+/// guard must fire WELL BEFORE the WASM host stack is exhausted: each JS call
+/// costs roughly ten nested WASM frames (call_value -> eval_block_comp ->
+/// eval_stmt_list_comp -> eval_stmt_comp -> expr_comp -> eval_expr ->
+/// eval_args -> ...), and 256/512 still overflowed before the check was
+/// reached. 64 leaves ordinary recursion untouched and is measured below.
+/// Raising this number does NOT implement proper tail calls.
+fn max_call_depth() -> Int32 {
+  64
 }
 
 ///|
@@ -254,6 +279,9 @@ fn new_rt() -> RT {
     // fixed at their source instead.
     exec_steps: [8000000],
     str_bytes: [0],
+    // Every evaluation starts with an empty JS call stack. Checked in
+    // call_value() before a FunctionBody is entered (9.4 Execution Contexts).
+    call_depth: [0],
   }
 }
 

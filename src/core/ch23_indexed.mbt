@@ -111,48 +111,90 @@ fn c23_call_cmp(
 }
 
 ///|
-/// In-place stable insertion sort; comparator is optional (numeric) or default
-/// string ordering.
+/// 23.1.3.30 requires a STABLE sort (ES2019+). Bottom-up merge sort keeps
+/// that property while being O(n log n) instead of the old O(n^2) insertion
+/// sort. The quadratic version made
+/// test/built-ins/Array/prototype/sort/stability-2048-elements.js perform
+/// ~2,000,000 comparator calls; each call_value pushes a fresh function Env
+/// and arguments object into the Realm, reaching 1.35 GB and OOM-trapping the
+/// whole moon test process (SIGTRAP, CI run 48508680499 batch 49). Merge sort
+/// needs ~22k comparisons for the same input.
+///
+/// `take_left` is true when a <= b; choosing the left run on ties is exactly
+/// what makes the merge stable.
+fn c23_sort_take_left(
+  rt : RT,
+  cmpv : Value,
+  callable : Bool,
+  a : Value,
+  b : Value,
+) -> Result[Bool, Flow] {
+  if callable {
+    let d = match c23_call_cmp(rt, cmpv, a, b) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    Ok(d <= 0.0)
+  } else {
+    Ok(c23_str_compare(to_string(a, rt), to_string(b, rt)) <= 0)
+  }
+}
+
+///|
 fn c23_sort(rt : RT, elems : Array[Value], cmpv : Value) -> Result[Unit, Flow] {
   let n = elems.length()
-  if c23_is_callable(cmpv) {
-    let mut i = 1
-    while i < n {
-      let key = elems[i]
-      let mut j = i - 1
-      let mut go = true
-      while j >= 0 && go {
-        let c = match c23_call_cmp(rt, cmpv, elems[j], key) {
-          Ok(d) => d
-          Err(e) => return Err(e)
-        }
-        if c > 0.0 {
-          elems[j + 1] = elems[j]
-          j = j - 1
+  if n < 2 {
+    return Ok(())
+  }
+  let callable = c23_is_callable(cmpv)
+  // Two distinct arrays: `elems` is the source, `buf` receives each merge
+  // pass. Copying back after every width keeps memory at O(n) Values.
+  let buf : Array[Value] = []
+  let mut i = 0
+  while i < n {
+    buf.push(elems[i])
+    i = i + 1
+  }
+  let mut w = 1
+  while w < n {
+    let mut lo = 0
+    while lo < n {
+      let mid = if lo + w < n { lo + w } else { n }
+      let hi = if mid + w < n { mid + w } else { n }
+      let mut a = lo
+      let mut b = mid
+      let mut k = lo
+      while k < hi {
+        if a < mid && b < hi {
+          let left = match
+            c23_sort_take_left(rt, cmpv, callable, elems[a], elems[b]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          if left {
+            buf[k] = elems[a]
+            a = a + 1
+          } else {
+            buf[k] = elems[b]
+            b = b + 1
+          }
+        } else if a < mid {
+          buf[k] = elems[a]
+          a = a + 1
         } else {
-          go = false
+          buf[k] = elems[b]
+          b = b + 1
         }
+        k = k + 1
       }
-      elems[j + 1] = key
-      i = i + 1
+      lo = hi
     }
-  } else {
-    let mut i = 1
-    while i < n {
-      let key = elems[i]
-      let mut j = i - 1
-      let mut go = true
-      while j >= 0 && go {
-        if c23_str_compare(to_string(elems[j], rt), to_string(key, rt)) > 0 {
-          elems[j + 1] = elems[j]
-          j = j - 1
-        } else {
-          go = false
-        }
-      }
-      elems[j + 1] = key
-      i = i + 1
+    let mut t = 0
+    while t < n {
+      elems[t] = buf[t]
+      t = t + 1
     }
+    w = w * 2
   }
   Ok(())
 }
