@@ -44,25 +44,47 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-**最近一次按章程分母执行、且 report 已产出的 CI**：run
-[48521640333](https://github.com/SAMOxtan/js.mb/actions/runs/48521640333)
-（sha `bfc9770`，75 批）：
+### 最近一次 CI（**首次分母完整、零排除的章程口径成绩**）
+
+run [48525241131](https://github.com/SAMOxtan/js.mb/actions/runs/48525241131)
+（sha `78fa27a`，75 / 75 matrix job + prepare + report = **77/77 success**）：
 
 | 项 | 数值 |
 | --- | ---: |
-| passed / measured | **31,508 / 88,203 = 35.72%**，failed 56,695 |
-| `language` | 15,115 / 39,784 |
-| `built-ins` | 15,657 / 46,826 |
-| `annexB` | 572 / 1,376 |
-| `harness/` | 164 / 217 |
-| integrity 排除 | **1 批 / 1,200 条**（batch 68 未跑完，`no Total tests line`） |
-| Charter denominator | 89,403（measured 88,203 = INCOMPLETE） |
-| Wall clock | **565.0 s**（156.1 cases/s） |
+| **passed / total** | **31,906 / 89,403 = 35.69%**，failed **57,497** |
+| `language` | **15,497 / 40,984**（failed 25,487） |
+| `built-ins` | **15,673 / 46,826**（failed 31,153） |
+| `annexB` | **572 / 1,376**（failed 804） |
+| `harness/` | 164 / 217（failed 53） |
+| Charter denominator | **89,403**；measured **89,403 = COMPLETE** |
+| integrity 排除 | **0 批 / 0 条**，`integrity_problems: []` |
+| 允许排除（规则 3） | staging 2,769 + intl402 6,842 = 9,611 |
+| Wall clock | **173.4 s**（515.6 cases/s，39.1× 旧单批基线） |
+| 常规 CI `48525241148` | **success**（含 charter gate / check / build / test） |
 
-**这不是验收成绩**：章程分母 89,403 中有 1,200 条因 batch 68 卡住未被测量，
-按规则 5 不得剔除、也不得冒充通过。本轮已定位并修掉 batch 68 的死循环，
-新 CI 结果待回填。任何"78.28%""65.89%""64.99%"都**不是**验收成绩，
-只是更旧分母子集的参考值。
+`ci-status:gap/run-48525241131/` 的 75 份 `batch-*.json` 全部
+`integrity_problems: []`；batch 68 由 431 s 无结果变为 **15.0 s**、
+`Total tests: 1201, passed: 383, failed: 818`，证实 6.1.6.1.3 修复生效。
+
+**这是第一份可由 CI 逐条复核的完整分母成绩，但不是验收成绩**：
+通过率 35.69% ≠ 100%，`STATE.md` 未标记 DONE。57,497 条失败全部如实
+计入分母（规则 5）；runner 能力缺失（`raw` / `async $DONE` / `$262` /
+`includes` / `features` / module fixture）产生的是真实 failed 断言，
+不是排除项。
+
+### 上一轮（对比基线，分母不完整）
+
+run [48521640333](https://github.com/SAMOxtan/js.mb/actions/runs/48521640333)
+（sha `bfc9770`）：31,508 / 88,203 = 35.72%，
+language 15,115/39,784、built-ins 15,657/46,826、annexB 572/1,376、
+harness 164/217；**1 批 / 1,200 条**（batch 68）因 `pow_d` 死循环被
+integrity 排除，measured 88,203 = INCOMPLETE，wall 565.0 s。
+
+**±变化及原因**：measured +1,200（batch 68 回归分母）、passed +398
+（batch 68 贡献 382，其余 +16 来自 `**` 改走 `ch21_pow` 后分数指数与
+非有限指数用例转绿）、failed +802（1,200 条新执行用例中 818 条失败，
+减去其它批次净转绿 16 条）。通过率 35.72% → 35.69% 略降是**分母补齐**
+的数学结果，不是回归；零回归证据：batch 0 等 74 个原批次结果未变。
 
 ### 最近一次全量 CI（真实读取）
 
@@ -197,11 +219,11 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **无符合章程的 CI 成绩。** `48521640333` 是第一次产出 report 的 75 批
-   运行（31,508/88,203），但 batch 68 因 `pow_d` 对 `±Infinity` 指数死循环
-   被 integrity 排除 1,200 条。本轮已按 6.1.6.1.3 修掉（详见 docs 第 11 节）
-   并推送新 CI。解除条件：新 CI 75/75 job success、`excluded_batches: 0`、
-   measured == `charter_denominator` == 89,403 且分项齐全。
+1. **已解除：无符合章程的 CI 成绩。** run `48525241131` 给出
+   75/75、`excluded_batches: 0`、measured == `charter_denominator` == 89,403
+   的完整逐条可复核成绩（31,906/89,403）。
+   **当前阻塞改为：通过率 35.69% ≠ 100%，57,497 条失败待收敛。**
+   解除条件：同一口径下 passed == 89,403 且分项齐全、`STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
@@ -324,15 +346,18 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. 读取本轮 push 触发的 `Full test262 (parallel, whole suite)` 与
-   `MoonBit CI` 真实结论，把 75/75、`charter_denominator`、`charter_by_area`
-   回填到本文件 test262 段；确认 `excluded_batches: 0`。若仍有崩溃批次，
-   用 `localize_hang.py --batch N --step 50` 打印最后一行 `START` 定位。
+1. **按失败目录聚类收敛 57,497 条**（P0）。以
+   `ci-status:gap/run-48525241131/full_parallel_failures.json` 的
+   `by_group` / `by_actual` 为输入，按优先级 1→7 每轮只修一簇；
+   完成条件：下一份 CI report 中该簇 failed 数下降、其它簇零回归、
+   `excluded_batches` 保持 0、measured 保持 89,403。
 2. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
    `$262` / `includes` / `features` / module fixture），每轮一件事；
    完成条件：对应簇的 CI 失败数下降且其它簇零回归。
-3. 观察 64 层调用栈上限是否制造额外失败；若 batch 0 失败数异常上升，
-   在不重新引入崩溃的前提下上调 `max_call_depth()`。
+3. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
+   失败；对照 `ci-status:gap/run-48525241131/` 的 `by_actual`，若
+   `RangeError` / `Test262Error` 在数值簇异常上升，在不重新引入崩溃的
+   前提下调整。
 
 ## 本轮任务与完成定义
 
@@ -411,7 +436,11 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
   `moon test` = **1947 / 1947，failed 0**（26 s）；`verify_charter.py`、
   `full_gap.py --verify`、`run.py --verify`、`p2/verify.py`、
   `module/verify.py` 全绿。
-- 待回填：本轮 push 后的 CI run id / 75 批结论 / 章程分项数字。
+- **CI 已回填**：run `48525241131`（sha `78fa27a`）= success，
+  77/77 job，75/75 批次 integrity 干净，`31,906 / 89,403 = 35.69%`，
+  `excluded_batches: 0`，`charter_denominator == measured == 89,403`，
+  wall 173.4 s。batch 68 = 15.0 s / `Total tests: 1201` / 818 failed。
+  常规 CI `48525241148` = success。详细分项见本文件 test262 段。
 
 ## 本轮任务与完成定义（覆盖）
 
@@ -419,6 +448,7 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 （`pow_d` 对非有限指数的死循环），并把修复交给 CI 编译与全量验证，
 不在本地反复跑分、不用长等待。
 
-完成条件：崩溃探针转绿、干净 checkout 全绿、代码提交并推送、
-GitHub Actions 真实产生新 run；STATE.md / docs 记录现象、根因、修法与
-遗留风险；工作树干净、任何人可接着干。CI 数字待下一轮回填。
+完成条件（**已全部达成**）：崩溃探针转绿、干净 checkout 全绿、代码提交并推送、
+GitHub Actions 真实产生 **77/77 success** 的 run `48525241131`；
+STATE.md / docs 记录现象、根因、修法、遗留风险与精确分项数字；
+工作树干净、任何人可接着干。阶段仍为 M7 进行中（35.69% ≠ 100%）。

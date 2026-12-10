@@ -520,3 +520,49 @@ while e >= 1.0 { r = r * a; e = e - 1.0 }
   测量故障，未宣称任何通过率提升。
 - CI 结论（75/75、`excluded_batches`、章程分项）在本轮 push 的 run
   产出后回填 `STATE.md`。
+
+## 12. 首次完整分母、零排除的 CI 成绩（run 48525241131）
+
+`78fa27a` 推送后，GitHub Actions run
+[48525241131](https://github.com/SAMOxtan/js.mb/actions/runs/48525241131)
+给出第一份**分母完整且可由 CI 逐条复核**的章程口径成绩：
+
+| 项 | 数值 |
+| --- | ---: |
+| jobs | 77 / 77 success（prepare + 75 matrix + report） |
+| passed / total | **31,906 / 89,403 = 35.69%**，failed 57,497 |
+| language | 15,497 / 40,984 |
+| built-ins | 15,673 / 46,826 |
+| annexB | 572 / 1,376 |
+| harness/ | 164 / 217 |
+| `charter_denominator` / measured | 89,403 / 89,403（COMPLETE） |
+| `excluded_batches` / `excluded_cases` | **0 / 0** |
+| `integrity_problems` | `[]` |
+| Wall clock | 173.4 s（515.6 cases/s，39.1× 旧单批基线） |
+| 常规 CI `48525241148` | success |
+
+batch 68 = 15.0 s、`Total tests: 1201, passed: 383, failed: 818`、
+`integrity_problems: []`，对比上一 run 的 431 s 无结果。
+
+对比 `48521640333`（31,508/88,203 = 35.72%，1 批排除）：measured
++1,200、passed +398、failed +802；通过率略降纯粹是分母补齐的数学结果，
+74 个原有批次结果未变。任何"78.28%""65.89%""64.99%""35.72%"都不是
+当前验收口径。
+
+**这不是完成**：章程唯一验收标准是 100%，当前 35.69%，`STATE.md` 未
+标记 DONE。剩余 57,497 条失败按 `by_group` / `by_actual` 聚类，
+由后续 PR 逐簇收敛；runner 能力缺失（`raw` / `async $DONE` / `$262` /
+`includes` / `features` / module fixture）如实计入 failed，不算排除项。
+
+### 已知遗留风险（未在本轮改动，留待下一轮）
+
+- 静态审计发现 `src/core/ch21_numbers.mbt` 的
+  `ch21_to_exponential` / `ch21_num_to_radix` / `ch21_clz32` 等仍有
+  内建函数内部的 `while` 循环不调用 `tick`。对 `±Infinity` / `±0` 已有
+  前置分支，但**数值格式化边界探针在本轮 12–40 s 短超时内无输出，原因
+  未确认（可能是编译开销，也可能是另一条慢路径）**，故不写入结论。
+  下一轮若某批再次 `no Total tests line`，优先用
+  `localize_hang.py --batch N --step 50` 定位并复核这些循环。
+- `max_call_depth() = 64` 是防御 WASM 宿主栈溢出的实测上限，可能让
+  深度 > 64 的正常递归计为失败；以 CI `by_actual` 中的 `RangeError`
+  数量复核，不因数字好看而放宽。
