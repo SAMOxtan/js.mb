@@ -16,7 +16,9 @@ jobs:
     # commit start another full-suite run.
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # One sequential job runs ALL full-test262 batches. GitHub-hosted jobs
+    # allow up to 360 minutes / 6 hours; 30 would kill the run mid-way.
+    timeout-minutes: 360
     steps:
       # Zero third-party actions: rebuild the source tree from the authenticated
       # GitHub Git Data API. This keeps the workflow self-contained.
@@ -67,16 +69,14 @@ jobs:
           curl -fsSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262-full.tar.gz
           python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --verify-index
 
-      - name: Full test262 gap assets (batch, failures, report)
-        run: python3 tools/t262/full_gap.py --verify
-
       - name: Type check
         run: moon check
 
       - name: Build
         run: moon build
 
-      # The generated conformance suites live in src/host/ (host package).
+      # The frozen 1437-case snapshot lives in src/host/. The full-suite
+      # batch file is generated later by this same job, not committed.
       # A failing conformance case is a reported gap, not a build error; the
       # separate gate below still fails CI if any *engine* regression test
       # breaks. The full moon test log is preserved for the report step.
@@ -92,31 +92,38 @@ jobs:
           python3 tools/t262/run.py --report-from-log /tmp/jsmb-moon-test.log \
             --write-report tools/t262/REPORT.md
 
-      # The full-suite gap is DERIVED HERE, from this run's `moon test` log.
-      # No locally baked result is authoritative: the runner re-reads every
-      # failing line, re-checks that the run was not truncated by an OOM trap,
-      # re-verifies all committed assets, prints the report into the Job
-      # Summary, and publishes changed assets back with `[skip ci]`.
-      - name: Full test262 gap — derive from THIS CI run
+      # ONE job, ALL 29,778 engine_exec executions, IN ORDER. No matrix, no
+      # 25 separate workflow runs, no locally baked result. Each batch:
+      #   emit generated tests -> moon test -> append log.
+      # The tarball was already downloaded by the provenance step above.
+      # A single OOM-trapped batch is recorded as truncated, not hidden.
+      - name: Full test262 — ALL batches, one sequential job
+        timeout-minutes: 300
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 tools/t262/full_gap.py \
-            --check-log /tmp/jsmb-moon-test.log \
-            --failures-from-log /tmp/jsmb-moon-test.log \
-            --run-id "$GITHUB_RUN_ID" --publish
+          set +e
+          : > /tmp/jsmb-all-gap.log
+          batches=$(python3 -c 'import json;print(json.load(open("tools/t262/full_manifest.json"))["batches"])')
+          echo "full test262: $batches batches, all in this job"
+          for b in $(seq 0 $((batches-1))); do
+            echo "::group::full test262 batch $b / $batches"
+            echo "=== BATCH $b ===" >> /tmp/jsmb-all-gap.log
+            python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --emit-batch "$b"
+            moon test 2>&1 | tee -a /tmp/jsmb-all-gap.log
+            echo "::endgroup::"
+          done
+          python3 tools/t262/summarize_all.py /tmp/jsmb-all-gap.log "$GITHUB_RUN_ID"
+          rc=$?
           python3 tools/t262/full_gap.py --verify
+          vr=$?
           {
-            echo "## Full test262 gap (derived in this run: $GITHUB_RUN_ID)"
-            echo ""
-            echo "Source: \`/tmp/jsmb-moon-test.log\` from this workflow's \`moon test\` step."
+            echo "## Full test262 — ALL batches (run $GITHUB_RUN_ID)"
             echo ""
             cat tools/t262/FULL_GAP_REPORT.md
-            echo ""
-            echo "### Observed result clusters"
-            echo ""
-            python3 tools/t262/full_gap.py --summary
           } >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/t262/full_gap.py --run-id "$GITHUB_RUN_ID" --publish >/dev/null
+          exit $((rc || vr))
 
       - name: Run CLI smoke test
         run: moon run src/cli
