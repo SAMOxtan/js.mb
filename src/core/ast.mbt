@@ -63,6 +63,10 @@ pub(all) enum Prop {
   /// expression, not a string, because ToPropertyKey happens once at object
   /// creation (and the expression may have side effects / throw).
   PropComputedAccessor(Expr, Bool, Array[Param], Array[Stmt])
+  /// 12.2.6 / 15.6: `[ AssignmentExpression ] ( UniqueFormalParameters ) { FunctionBody }`
+  /// — a computed MethodDefinition, distinct from a computed data property
+  /// (which requires `:`) and from a computed accessor (get/set prefix).
+  PropComputedMethod(Expr, Array[Param], Array[Stmt], MethodKind)
   PropSpread(Expr)
 }
 

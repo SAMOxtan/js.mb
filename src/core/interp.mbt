@@ -804,6 +804,25 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             }
             set_prop(rt, id, to_string(comp_value(__kc), rt), comp_value(__c))
           }
+          PropComputedMethod(ke, params, body, kind) => {
+            let __kc = eval_expr(rt, env, this_v, ke)
+            if is_abrupt(__kc) {
+              return __kc
+            }
+            let k = to_string(comp_value(__kc), rt)
+            let f = make_func(
+              rt,
+              k,
+              params,
+              body,
+              env,
+              false,
+              method_is_async(kind),
+              VUndefined,
+              "",
+            )
+            set_prop(rt, id, k, f)
+          }
           PropMethod(k, params, body, kind) => {
             let f = make_func(
               rt,

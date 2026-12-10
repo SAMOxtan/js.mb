@@ -377,14 +377,14 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **下一轮（R4）按 Step 2 选债**：Step 0 读账本，Step 1 用
-   `issue_map.py` 对账 `ci_failures_48561916087.json.gz`，
-   按 regression(0) > blocked 解除(0) > 最大聚类 > 最老 ID 选债。
-   ③ 指向 I-002 Temporal（9,252）：整块实现而非继续细分，
-   完成条件至少让一个完整子聚类清零且 open 总数下降。
-   备选：I-004 for-of/解构运行时（8,215）、I-016 核心内建（7,178）。
-   每轮完成条件：至少一个 ID 从 open 变 fixed，分母保持 89,403、
-   `excluded_batches: 0`、其它聚类零回归。
+1. **R4 CI 复核与对账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48561916087.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零、分母 89,403、
+   `excluded_batches: 0`、其它聚类零回归，并更新 21 个 ID 的 still 计数。
+2. **下一轮（R5）按 P-A 继续**：整块补齐 async/generator/for-await-of
+   语法家族（约 5,000 条 parse 期失败）或 I-002 Temporal 的
+   Instant 子类。完成条件：至少一个 ID 从 open 变 fixed，
+   open 总数真正下降，不再靠细分维持持平。
 2. **基线口径**：所有 `close_issue.py` 以
    `ci_failures_48561916087.json.gz` 为新基线；
    `48558110855`（R3 中间态）仅作诊断，不得作销账基线。
@@ -745,3 +745,37 @@ R2c 收尾、33,753 passed）为基线，再叠加本轮最终 CI 清单。
 | 分项 | language 17,495/40,984、built-ins 15,679/46,826、annexB 572/1,376、harness 164/217 |
 | excluded_batches / integrity | 0 / [] |
 | open / fixed | 21 / 2（I-022、I-023） |
+
+## 本轮（R4）Step 0-5 记录
+
+- Step 0/1：读账本与 R3 复盘；复核 run `48561916087` 基线；
+  对 2,000 条分层 parse 失败做**错误消息普查**（非抽样猜测），
+  定位三个最高频可闭环语法缺口；抽查 fixed 无复发；新登记 0。
+- Step 2：**偏离「一轮一聚类」**，按用户「大刀阔斧」指令并行处理
+  同一 `BindingPattern / MethodDefinition / for-in·of` 语法家族的
+  四个既有聚类（I-004 / I-019 / I-001 / I-016）。偏离理由：三处
+  根因共用同一套 parser/AST/求值分派，合并改动回归面更小；
+  I-002（9,252）为最大聚类但属完整日历子系统，单轮无法闭环销账，
+  不跳过不搁置，留在路线图 P-C。详见 `ISSUES.md` R4 段。
+- Step 3/4：三处根因 + lumen 式单次属性探测，规范依据
+  13.3.3.1 / 12.2.6 / 14.6.4-5，见 `ISSUES.md` 与
+  `docs/ARCH-lumen-lessons.md`。仅改 6 个 core 文件 + 1 个回归文件。
+- Step 5（本地，仅参考）：`moon fmt/check/build` rc=0、0 warning；
+  干净 `moon test` **2044/2044**；新回归 20/20；六道门禁全绿；
+  **2,059 条三族定向批 230/2060 passed（约 229 条转绿）**。
+- 落盘新增：`docs/ARCH-lumen-lessons.md`（lumen 架构对照与
+  已迁移/不可迁移判定）、`docs/ROADMAP-to-95.md`（21 个能力域
+  的量化余额与四阶段路线图）、`src/host/grammar_family_wbtest.mbt`。
+- Step 6/7：CI 结果出来后回填本文件；本轮**不销账任何 ID**
+  （四个聚类都只是部分转绿），不标 DONE。
+
+### 诚实口径（用户要求「提到 95%」）
+
+当前 33,910 / 89,403 = 37.93%；95% = **84,933**，需净转绿
+**51,023 条**（≈ 现有 55,493 条失败的 92%）。本轮预计提升数百条，
+**远未达到 95%**。剩余差距是 21 个完整能力域（Temporal 9,252、
+for-of 运行时 8,215、核心内建 7,178、其它语法 6,827、
+TypedArray 共享 buffer 4,936、Unicode 属性表、Proxy internal
+methods、微任务与模块图等），逐项量化见
+`docs/ROADMAP-to-95.md`。不因进度慢降低验收标准、不缩小分母、
+不改测试凑通过率。

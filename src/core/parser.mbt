@@ -870,9 +870,22 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
         items.push(PatIdent("_hole"))
         continue
       }
-      let it = match parse_pattern(p) {
+      let mut it = match parse_pattern(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      // 13.3.3.1 ArrayBindingPattern : BindingElementList : BindingElement
+      // `BindingElement : BindingPattern Initializer?`. The object-pattern
+      // branch below already handled `= default`; the array branch did not,
+      // so `catch ([x, _ = expr])` and `function f([a = 1])` died with
+      // "expected ']' but found '='". bind_pattern already implements
+      // PatDefault inside PatArray, so this is a parser-only fix.
+      if eat_p(p, "=") {
+        let d = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        it = PatDefault(it, d)
       }
       items.push(it)
       if eat_p(p, ",") == false {
@@ -1124,6 +1137,36 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   // declaration branch above only covers `var/let/const`; without this
   // lookahead `for (p in eval)` was parsed as an ordinary `for` and then
   // rejected at the first `;`.
+  // 14.6.4 / 14.6.5: `for (LeftHandSideExpression of AssignmentExpression)`
+  // where the LHS is an Array/ObjectAssignmentPattern, e.g.
+  // `for ([a] of xs)` / `for ({a} of xs)`. Parse the pattern speculatively;
+  // if `of`/`in` does not follow, restore p.pos and take the ordinary-for
+  // path (so `for ({a}; ; )` keeps its expression meaning).
+  if is_p(p, "[") || is_p(p, "{") {
+    let save_pat = p.pos
+    match parse_pattern(p) {
+      Ok(pat) =>
+        if is_kw(p, "of") || is_kw(p, "in") {
+          let is_of = is_kw(p, "of")
+          next(p)
+          let rhs = match parse_expr(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let _ = match expect_p(p, ")") {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let body = match parse_stmt(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          return Ok(SForIn(KVar, pat, rhs, body, is_of))
+        }
+      Err(_) => ()
+    }
+    p.pos = save_pat
+  }
   if kind(p, 0) == "ident" && (text(p, 1) == "in" || text(p, 1) == "of") {
     let is_of = text(p, 1) == "of"
     let pat : Pat = PatIdent(text(p, 0))
@@ -2093,15 +2136,31 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let _ = match expect_p(p, ":") {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
+      // 12.2.6 PropertyDefinition has THREE computed forms. The old code
+      // only accepted `ComputedPropertyName : AssignmentExpression`, so
+      // `[expr]() {}` (MethodDefinition) reported "expected ':' but found
+      // '('". A computed accessor is handled by the get/set branch below.
+      if is_p(p, "(") {
+        let params = match parse_params(p, true) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let b = match parse_fn_block(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        props.push(PropComputedMethod(ke, params, block_stmts(b), mk))
+      } else {
+        let _ = match expect_p(p, ":") {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let v = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        props.push(PropComputed(ke, v))
       }
-      let v = match parse_assign(p) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-      props.push(PropComputed(ke, v))
     } else if (is_kw(p, "get") || is_kw(p, "set")) && text(p, 1) == "[" {
       // 12.2.6 computed accessor: `get [expr]() {}`, `set [expr](v) {}`.
       // Must precede the plain accessor branch, whose lookahead expects a

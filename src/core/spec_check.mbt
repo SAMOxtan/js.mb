@@ -187,6 +187,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
           PropMethod(_, _, _, _) => ()
           PropAccessor(_, _, _, _) => ()
           PropComputedAccessor(ke, _, _, _) => out.push(ke)
+          PropComputedMethod(ke, _, _, _) => out.push(ke)
           PropSpread(x) => out.push(x)
         }
         i = i + 1

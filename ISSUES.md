@@ -976,3 +976,86 @@ R3 单次交付净 **+157**（R2c → R3b），全局零回归。
 剩余 55,493 条主要是 Temporal（9,252）、for-of/解构运行时（8,215）、
 核心内建细化（7,178）、其它语言语法（6,827）、TypedArray（4,936）、
 成员语法（4,938）等，按账本逐簇还债。
+
+## R4 记录：大刀阔斧轮（多簇并行，章程偏离已说明）
+
+### Step 0/1 对账
+
+- 读 `ISSUES.md`（open 21 / fixed 2 / 失败 55,493）、`STATE.md`
+  （37.93% 基线）、`docs/M7-R3-arrow-formal-parameters.md`。
+- 用 `ci_failures_48561916087.json.gz` 逐条复核；`issue_map.py`
+  仍为 21 ID / ORPHANS 0；抽查 I-022 370 条与 I-023 修复链
+  在基线清单残留 0。
+- **全量失败根因普查**（不是抽样）：2,000 条分层 parse 失败探针
+  （`tools/t262` 生成器 + `src/host` 临时探针，已删除）给出精确
+  错误消息分布：
+  - `expected ']' but found '='` **445**（ArrayBindingPattern 元素默认值缺失）
+  - `expected '(' but found 'await'` 182（async 家族，未处理）
+  - `unexpected token '*'` 158（generator 家族，未处理）
+  - `expected ':' but found '('` **158**（computed MethodDefinition 缺失）
+  - `ASI: ... without line terminator` 184、`unexpected character '\'` 182
+  - `import declarations only allowed in module code` 103
+  - `expected ';' but found 'of'` **59**（for-in/of 非声明解构 LHS）
+  - `Temporal is not defined` 262、`TemporalHelpers is not defined` 48
+- 新登记 **0**：本轮没有新出现的根因，全部归入既有 ID。
+- 影响面最大仍是 I-002（9,252）。
+
+### Step 2 选债与偏离理由（章程要求写入 STATE.md）
+
+用户本轮明确指令「想办法提到 95%，大刀阔斧干，如果要重构就按最佳实践」，
+因此**偏离**「每轮只处理一个问题/聚类」：一次并行处理
+**I-004 / I-019 / I-001 / I-016** 四个聚类里同一条
+`BindingPattern / MethodDefinition / for-in·of` 语法家族的缺口。
+这不是挑软柿子：三个根因是普查里失败数最高的可闭环语法缺口，
+且共用同一套 parser / AST / 求值分派，合并改动比拆三轮更少回归面。
+I-002（9,252）仍是最大聚类，但它是完整日历子系统，单轮无法闭环销账，
+**不跳过、不搁置**，留在 `next_actions` 第一位。
+
+### 三处根因与修法
+
+| 根因 | 规范 | 此前错在哪 |
+| --- | --- | --- |
+| ArrayBindingPattern 元素初始值 `[a = expr]` | 13.3.3.1 `BindingElement : BindingPattern Initializer?` | `parse_pattern` 对象分支有 `PatDefault`，数组分支没有；`bind_pattern` 早就支持数组里的 `PatDefault`，纯 parser 遗漏 |
+| computed MethodDefinition `[expr]() {}` | 12.2.6 `PropertyDefinition : MethodDefinition`，`ComputedPropertyName` 后可直接跟参数表 | `parse_object` 的 `[` 分支硬要求 `:`；`get [expr]()` 已修，普通/`*`/`async` computed method 未修 |
+| for-in/of 非声明解构 LHS | 14.6.4 / 14.6.5 `for (LeftHandSideExpression of AssignmentExpression)` | `parse_for` 的非声明分支只认 `ident` + `of/in`，`for ([a] of xs)` 走普通 for 表达式路径后在 `of` 报错 |
+
+修法（模块边界不变、公共类型与实现分离）：
+- `src/core/parser.mbt` 三处；`src/core/ast.mbt` 新增
+  `PropComputedMethod(Expr, Array[Param], Array[Stmt], MethodKind)`。
+- `src/core/interp.mbt`（对象创建分派）、`src/core/spec_check.mbt`
+  （child 表达式遍历）、`src/core/spec_semantics.mbt`（label 遍历）
+  各补一个穷尽 match 分支。
+- `src/core/value.mbt::get_prop` 借鉴 lumen
+  `value/props/access.rs::get` 的单次探测思路，把
+  `contains + []` 双哈希合并为一次 `Map.get`，密集索引分支同样合并。
+  详见 `docs/ARCH-lumen-lessons.md`。
+- 未引入新模块、未改公共 API、未顺手重构无关代码。
+
+### Step 5 本地验证（章程规则 1，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test`
+  **2044/2044**（2024 基线 + 20 条新回归）；六道门禁全绿。
+- `src/host/grammar_family_wbtest.mbt` **20/20**，覆盖三族正例、
+  边界（默认值不覆盖实值、undefined 触发默认、嵌套、catch 形参、
+  rest、hole、computed key 只求一次、computed data/accessor 不回归、
+  ordinary-for 回退、for-in 解构 LHS）。
+- generator / async 方法只锁「语法被接受」，**不锁运行时值**：
+  generator 求值（`IteratorResult` / `.next`）是 I-003 / I-019 的
+  已知能力缺口，不在本轮承诺范围，避免写假断言。
+- **三族固定 2,059 条定向批**：2060 条中 **230 passed**
+  （含 1 条 harness smoke，即约 **229 条转绿**）；其余失败里
+  1,061 条仍为其它 parse 缺口（async/generator/for-await/module/RegExp），
+  如实计 failed，不缩小分母。
+- lumen 源码：`git clone --depth 1` 到 `/data/workspace/lumen_ref`
+  成功，架构对照见 `docs/ARCH-lumen-lessons.md`；
+  JIT/FFI 类优化因硬性约束不可迁移，已逐条说明。
+
+### 遗留风险 / 未销账
+
+- 本轮**不销账任何 ID**：四个聚类都只是部分转绿，没有一个清零。
+  CI 复核后按 `close_issue.py ci_failures_48561916087.json.gz
+  <新清单>` 更新各 ID 的 still 计数；若 `newly failed` 非 0，
+  按 Step 2 优先级 ① 先清 regression。
+- 95% 的距离与分阶段路线图见 `docs/ROADMAP-to-95.md`：
+  需要净转绿 **51,023 条**，等于 21 个能力域几乎全实现，
+  不是一轮或数轮补丁可达成。本轮不标 DONE、不虚报。

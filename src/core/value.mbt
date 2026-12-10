@@ -467,14 +467,19 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
         if idx < o.elems.length() {
           return o.elems[idx]
         }
-        if o.props.contains(key) {
-          return o.props[key]
+        match o.props.get(key) {
+          Some(v) => return v
+          None => return VUndefined
         }
-        return VUndefined
       }
     }
-    if o.props.contains(key) {
-      return o.props[key]
+    // Lumen-style property fast path (value/props/access.rs `get`): one
+    // hashing lookup instead of `contains` + `[]` (two probes). The Map is
+    // the shape table of this engine; a miss falls through to the prototype
+    // link, exactly like a shape/IC miss re-deriving the chain.
+    match o.props.get(key) {
+      Some(v) => return v
+      None => ()
     }
     cur = o.proto[0]
     hops = hops + 1
