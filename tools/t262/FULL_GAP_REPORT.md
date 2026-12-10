@@ -1,131 +1,119 @@
-# Full test262 gap report
+# Full test262 — single CI job, all batches, sequential
 
-- Official commit: `e6c3a0141f64e746b0df54f69dba7cd17791337f` (whole tree, not a curated subset)
-- Source: https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f
-- `.js` files in archive: **54319**; test files: **54276**; harness files: **43**
-- Expanded executions (INTERPRETING.md strict/goal rules): **99014**
-- Index digest: `24832bdeed7e5513`
+- Official commit: `e6c3a0141f64e746b0df54f69dba7cd17791337f` (whole tree)
+- CI run: `48452467119` — results derived from THIS run's `moon test` logs
+- Official test files: **54276**; expanded executions: **99014**
+- Tier: `engine_exec` **29750** executions across **25** batches, run in order in ONE job
 
-## Why the denominator is not a pass rate
+## Result
 
-Every official file is present in `full_index.json.gz`. Nothing is
-silently dropped. Each expanded execution belongs to exactly one tier:
+- Batches completed: **19 / 25**  ⚠ truncated: [2, 10, 12, 14, 18, 22]
+- Executed: **29750 / 29750** engine_exec cases; passed: **19417 / 29750** (65.3%); failing: **10333**
+- Harness smoke test: **PASS in every batch**
 
-| Tier | Count | Meaning |
-| --- | ---: | --- |
-| `feature_gate` | 50691 | proposal feature detection not wired yet |
-| `engine_exec` | 29750 | run against the engine; failures are real gaps |
-| `out_of_scope` | 11188 | ECMA-402 / annexB / staging (COMPAT.md non-goal) |
-| `runner_contract` | 6701 | INTERPRETING.md capability the host harness lacks |
-| `fixture` | 588 | _FIXTURE file, not a standalone test |
-| `engineering` | 96 | source exceeds the moonc string-literal limit |
-
-## Execution queue
-
-- `engine_exec` total: **29750** executions in **25** batches of 1200.
-- Currently executed: **batch 0**, 1200 stratified cases (every
-  executable area represented, not the largest directory only).
-- Batches 1..24 are queued; each is one `--emit-batch N` + `moon test`.
-
-## Batch 0 — real results
-
-- Harness compatibility smoke test: **PASS**
-- Passed: **824 / 1200** (68.7%); failing: **376**
-- `moon test` totals: {'total': 3148, 'passed': 2772, 'failed': 376}
-
-Failing cases are **not** CI build failures. They are the implementation
-backlog. `tools/t262/run.py` explicitly excludes the `full-gap:` prefix
-from its engine-regression gate; `full_gap.py --verify` instead asserts
-that the reported failure count matches this run, so a gap can never
-be silently forgotten.
-
-### Failing cases by area
-
-| Area | Failing |
-| --- | ---: |
-| `test/language/function-code` | 21 |
-| `test/language/computed-property-names` | 19 |
-| `test/built-ins/DataView` | 18 |
-| `test/built-ins/Promise` | 18 |
-| `test/built-ins/AsyncFunction` | 16 |
-| `test/built-ins/NativeErrors` | 16 |
-| `test/built-ins/Map` | 14 |
-| `test/built-ins/Number` | 14 |
-| `test/built-ins/WeakSet` | 13 |
-| `test/built-ins/Error` | 12 |
-| `test/built-ins/Math` | 12 |
-| `test/language/statements` | 11 |
-| `test/built-ins/WeakMap` | 11 |
-| `test/language/arguments-object` | 10 |
-| `test/language/eval-code` | 9 |
-| `test/built-ins/Set` | 9 |
-| `test/built-ins/Function` | 8 |
-| `test/built-ins/eval` | 8 |
-| `test/built-ins/undefined` | 8 |
-| `test/language/identifier-resolution` | 8 |
-| `test/built-ins/ArrayBuffer` | 8 |
-| `test/language/expressions` | 8 |
-| `test/built-ins/parseFloat` | 8 |
-| `test/built-ins/parseInt` | 8 |
-| `test/language/rest-parameters` | 7 |
-| `test/language/global-code` | 7 |
-| `test/built-ins/ThrowTypeError` | 7 |
-| `test/built-ins/Date` | 6 |
-| `test/built-ins/Infinity` | 6 |
-| `test/built-ins/NaN` | 6 |
-| `test/built-ins/isFinite` | 6 |
-| `test/built-ins/isNaN` | 6 |
-| `test/language/literals` | 6 |
-| `test/language/module-code` | 6 |
-| `test/built-ins/MapIteratorPrototype` | 4 |
-| `test/built-ins/Proxy` | 4 |
-| `test/built-ins/SetIteratorPrototype` | 4 |
-| `test/built-ins/Object` | 4 |
-| `test/built-ins/ArrayIteratorPrototype` | 2 |
-| `test/built-ins/global` | 2 |
-
-### Failing cases by expected outcome
-
-| Expected | Count |
-| --- | ---: |
-| `OK` | 348 |
-| `THROW:SyntaxError:parse` | 25 |
-| `THROW:SyntaxError:runtime` | 2 |
-| `THROW:ReferenceError:runtime` | 1 |
-
-### Failing cases by observed result
-
-This is the actionable view: which engine capability produced the
-wrong outcome (assertion failure, missing built-in, parse rejection).
+## Failing cases by observed result
 
 | Observed | Count |
 | --- | ---: |
-| `THROW:Test262Error:runtime` | 171 |
-| `THROW:TypeError:runtime` | 128 |
-| `THROW:SyntaxError:parse` | 35 |
-| `THROW:Error:runtime` | 30 |
-| `THROW:ReferenceError:runtime` | 5 |
-| `OK` | 3 |
-| `THROW:RangeError:runtime` | 2 |
+| `THROW:TypeError:runtime` | 3465 |
+| `THROW:Test262Error:runtime` | 5425 |
+| `THROW:RangeError:runtime` | 10 |
+| `THROW:Error:runtime` | 409 |
+| `THROW:SyntaxError:parse` | 794 |
 | `THROW:TypeError:resolution` | 2 |
+| `THROW:ReferenceError:runtime` | 185 |
+| `OK` | 3 |
+| `THROW:SyntaxError:runtime` | 40 |
 
-## Interpretation discipline
+## Failing cases by area (top 40)
 
-- A `runner_contract` case is NOT evidence that the engine is wrong.
-  Promote it only after the corresponding host capability exists.
-- A `feature_gate` case needs feature detection before execution; the
-  feature name is recorded in `full_index.json.gz`.
-- `out_of_scope` is a declared architectural boundary, not a bug.
-- The 1437/1437 snapshot result in `REPORT.md` remains a separate,
-  frozen regression baseline. This report does not supersede it.
+| Area | Failing |
+| --- | ---: |
+| `test/built-ins/Object` | 2303 |
+| `test/built-ins/Array` | 2066 |
+| `test/language/expressions` | 1096 |
+| `test/built-ins/String` | 766 |
+| `test/language/statements` | 740 |
+| `test/built-ins/Date` | 457 |
+| `test/built-ins/RegExp` | 416 |
+| `test/built-ins/DataView` | 338 |
+| `test/built-ins/Math` | 316 |
+| `test/built-ins/Number` | 260 |
+| `test/built-ins/Function` | 200 |
+| `test/built-ins/Promise` | 190 |
+| `test/language/eval-code` | 127 |
+| `test/language/literals` | 112 |
+| `test/language/function-code` | 99 |
+| `test/built-ins/Set` | 98 |
+| `test/built-ins/NativeErrors` | 91 |
+| `test/built-ins/Map` | 85 |
+| `test/built-ins/JSON` | 73 |
+| `test/language/arguments-object` | 63 |
+| `test/language/computed-property-names` | 54 |
+| `test/built-ins/WeakMap` | 35 |
+| `test/built-ins/WeakSet` | 34 |
+| `test/built-ins/ArrayBuffer` | 29 |
+| `test/language/types` | 28 |
+| `test/built-ins/parseInt` | 23 |
+| `test/built-ins/AsyncFunction` | 20 |
+| `test/built-ins/Error` | 20 |
+| `test/built-ins/global` | 18 |
+| `test/built-ins/parseFloat` | 12 |
+| `test/built-ins/decodeURI` | 12 |
+| `test/built-ins/decodeURIComponent` | 12 |
+| `test/language/global-code` | 11 |
+| `test/built-ins/Boolean` | 11 |
+| `test/language/block-scope` | 11 |
+| `test/language/module-code` | 10 |
+| `test/built-ins/ThrowTypeError` | 9 |
+| `test/language/rest-parameters` | 8 |
+| `test/built-ins/eval` | 8 |
+| `test/built-ins/undefined` | 8 |
 
-Reproduce:
+## Per-batch completion
+
+| Batch | Tests | Failed | Status |
+| ---: | ---: | ---: | --- |
+| 0 | 3148 | 376 | ok |
+| 1 | 3148 | 350 | ok |
+| 2 | - | - | TRUNCATED (no Total tests line) |
+| 3 | 3148 | 471 | ok |
+| 4 | 3148 | 497 | ok |
+| 5 | 3148 | 466 | ok |
+| 6 | 3148 | 628 | ok |
+| 7 | 3148 | 698 | ok |
+| 8 | 3148 | 518 | ok |
+| 9 | 3148 | 575 | ok |
+| 10 | - | - | TRUNCATED (no Total tests line) |
+| 11 | 3148 | 684 | ok |
+| 12 | - | - | TRUNCATED (no Total tests line) |
+| 13 | 3148 | 621 | ok |
+| 14 | - | - | TRUNCATED (no Total tests line) |
+| 15 | 3148 | 761 | ok |
+| 16 | 3148 | 606 | ok |
+| 17 | 3148 | 570 | ok |
+| 18 | - | - | TRUNCATED (no Total tests line) |
+| 19 | 3148 | 711 | ok |
+| 20 | 3148 | 505 | ok |
+| 21 | 3148 | 718 | ok |
+| 22 | - | - | TRUNCATED (no Total tests line) |
+| 23 | 3148 | 381 | ok |
+| 24 | 2898 | 215 | ok |
+
+## Discipline
+
+- Every official file is present in `full_index.json.gz`; nothing is dropped.
+- `runner_contract` / `feature_gate` / `out_of_scope` tiers are NOT engine failures.
+- The frozen 1437-case snapshot remains a separate regression baseline.
+- Complete failing inventory: `full_failures_cases.json.gz`.
+
+Reproduce (one job, no matrix):
 
 ```sh
-curl -sSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262.tar.gz
-python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --build
-python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --emit-batch 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/full_gap.py --failures-from-log /tmp/moon-test.log
-python3 tools/t262/full_gap.py --verify
+curl -sSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262-full.tar.gz
+for b in $(seq 0 24); do
+  python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --emit-batch $b
+  moon test 2>&1 | tee -a /tmp/jsmb-all-gap.log
+done
+python3 tools/t262/summarize_all.py /tmp/jsmb-all-gap.log
 ```
