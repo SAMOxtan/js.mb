@@ -1,72 +1,7 @@
-=== full-suite batch status (run 48452467119) ===
-batch	emit_rc	test_rc	seconds	tests	failed
-0	0	2	41	3148	376
-1	0	2	18	3148	350
-2	0	255	36	-	-
-3	0	2	10	3148	471
-4	0	2	9	3148	497
-5	0	2	13	3148	466
-6	0	2	9	3148	628
-7	0	2	9	3148	698
-8	0	2	28	3148	518
-9	0	2	9	3148	575
-10	0	255	66	-	-
-11	0	2	9	3148	684
-12	0	255	20	-	-
-13	0	2	9	3148	621
-14	0	255	25	-	-
-15	0	2	10	3148	761
-16	0	2	8	3148	606
-17	0	2	8	3148	570
-18	0	255	19	-	-
-19	0	2	12	3148	711
-20	0	2	9	3148	505
-21	0	2	9	3148	718
-22	0	255	20	-	-
-23	0	2	9	3148	381
-24	0	2	8	2898	215
-=== batches completed ===
-25
-=== summarize ===
-FULL RUN: 19417/29750 executed passed (65.3%), 10333 failing, 19/25 batches, truncated=[2, 10, 12, 14, 18, 22]
-Full test262 gap gates
-  FAIL: not all batches completed: [2, 10, 12, 14, 18, 22]
-summarize_rc=2 verify_rc=1
-  tools/t262/full_failures.json: published from this CI run
-  tools/t262/FULL_GAP_REPORT.md: published from this CI run
-  tools/t262/full_failures_cases.json.gz: published from this CI run
-  tools/t262/full_manifest.json: published from this CI run
-  published 4 changed gap asset(s)
 
-=== standard build diagnostics (run_id=48452467119 sha=742dba04e5b71343ab48d633c8bca65a6b4254e5f580ff2f03dc795a6b076282) ===
-run_id=48452467119 sha=742dba04e5b71343ab48d633c8bca65a6b4254e5f580ff2f03dc795a6b076282
+=== standard build diagnostics (run_id=48473793437 sha=be157d97806052c796fb6c20739a254e505126e3075c7808e47249eeb5b35454) ===
+run_id=48473793437 sha=be157d97806052c796fb6c20739a254e505126e3075c7808e47249eeb5b35454
 === full-suite batch status ===
-batch	emit_rc	test_rc	seconds	tests	failed
-0	0	2	41	3148	376
-1	0	2	18	3148	350
-2	0	255	36	-	-
-3	0	2	10	3148	471
-4	0	2	9	3148	497
-5	0	2	13	3148	466
-6	0	2	9	3148	628
-7	0	2	9	3148	698
-8	0	2	28	3148	518
-9	0	2	9	3148	575
-10	0	255	66	-	-
-11	0	2	9	3148	684
-12	0	255	20	-	-
-13	0	2	9	3148	621
-14	0	255	25	-	-
-15	0	2	10	3148	761
-16	0	2	8	3148	606
-17	0	2	8	3148	570
-18	0	255	19	-	-
-19	0	2	12	3148	711
-20	0	2	9	3148	505
-21	0	2	9	3148	718
-22	0	255	20	-	-
-23	0	2	9	3148	381
-24	0	2	8	2898	215
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -111,13 +46,12 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Finished. moon: ran 1 task, now up to date
+Finished. moon: ran 18 tasks, now up to date
 === moon build ===
-Finished. moon: no work to do
+Finished. moon: ran 4 tasks, now up to date
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
-Total tests: 1947, passed: 1947, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -127,11 +61,11 @@ Total tests: 1947, passed: 1947, failed: 0.
 - Skipped (unsupported goals/features): **89**
 - Executed in this build: **1437**
 - Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 1947 tests, 1947 passed, 0 failed
+- `moon test` totals: 3148 tests, 2723 passed, 425 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
-- `moon test` executed: **1947** (required >= emitted 1437): **OK**
+- `moon test` executed: **3148** (required >= emitted 1437): **OK**
 
 ## Per-directory results
 
