@@ -668,6 +668,9 @@ fn spec_param_names(params : Array[Param], out : Array[String]) -> Unit {
       PSimple(n) => out.push(n)
       PDefault(n, _) => out.push(n)
       PRest(n) => out.push(n)
+      PPattern(pat) => spec_pat_names(pat, out)
+      PPatternDefault(pat, _) => spec_pat_names(pat, out)
+      PRestPattern(pat) => spec_pat_names(pat, out)
     }
     i = i + 1
   }

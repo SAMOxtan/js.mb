@@ -9,9 +9,12 @@
 `M7-收尾冲 100%（全量 test262 无水分验收 / 还债循环）`
 
 跨轮记忆的唯一载体已切换为仓库根 `ISSUES.md`（21 个 ID，机器可验证
-57,497 条失败全覆盖、零无主）。每轮按章程 Step 0→8 执行「还债循环」：
+57,749 条失败全覆盖、零无主）。每轮按章程 Step 0→8 执行「还债循环」：
 对账 → 选债 → 复现根因 → 修复+回归 → CI 复核 → 销账落盘。
-本轮所修：`I-001`（15.6/12.2.6/15.7 成员语法变体解析）。**未 DONE。**
+R1 所修：`I-001` 方法修饰符语法（CI 出现 370 条 regression，未销账）。
+**R2（本轮）**：按 Step 2 优先级 ① 修 `I-022`，并补齐同一规范家族的
+FormalParameters BindingPattern 语法与 15.6/15.7 Early Error 全集。
+**未 DONE。**
 
 P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运行时语义、16.2 模块图）已在
 `feat/p1-p3-core-semantics`（HEAD `8c295bc`）完成并推送；18–27 已融合进 `main`
@@ -372,12 +375,10 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **I-022（regression，Step 2 优先级 ①，下一轮最高优先）**：实现
-   clause 15.6/15.7 方法定义 Early Error（UniqueFormalParameters、
-   await/yield 保留字、escaped `async`、constructor/prototype 特殊名、
-   私有 generator 方法重复、参数默认值里的 `super`）。完成条件：
-   `close_issue.py` 的 `newly failed` 归零、同口径 passed ≥ 31,906、
-   且 I-001 的 114 条转绿不回退。
+1. **R2 CI 复核与销账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48535324909.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零、I-022 改 `fixed`、I-001 按差集销账、
+   `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
@@ -527,3 +528,41 @@ I-001 是「疑似聚类」（11,075 条按路径+观测归集），内部含多
 销账依据是：回归用例全绿 + CI 差集中该签名的失败消失；
 剩余失败在 Step 1 重新对账时细分归属到已有/新建 ID，
 **open 总数若因细分上升，属于精确归因而不是搁置**，须在汇报中说明。
+
+## 本轮（还债循环 R2）Step 0-5 记录
+
+- Step 0/1：读 `ISSUES.md` / `STATE.md` / `docs/M7-R1-issue-I001.md`；
+  对账最新 CI `48535324909`（57,749 条）确认 118 转绿 / 370 新失败；
+  无历史 fixed 可抽查，故无回归复发；新入库 0。
+- **根因下钻（回应"没改到根因"的质疑）**：class 目录 11,141 条
+  expected=OK 失败里 8,083 条是 parse 期 SyntaxError；200 条分层探针中
+  111/142 的 parse 错误是 `expected ')' but found '['/'{'/'...'/'x'`，
+  指向 `parse_params` 只支持 BindingIdentifier。R1 只补了方法修饰符，
+  没动形参语法，既没清 regression 也没碰最大分数杠杆。用户判断成立。
+- Step 2：选 I-022（regression，优先级 ①）。I-022 与形参语法同属
+  `MethodDefinition ( UniqueFormalParameters )` 这一规范家族，
+  本轮按**一个根因聚类**处理，未偏离优先级、未顺手改无关模块。
+- Step 3：规范依据来自 `tc39/ecma262 main` 官方 `spec.html`
+  （用户提供的 `262.ecma-international.org` / `tc39.es` 在本环境 403，
+  改用 GitHub raw `raw.githubusercontent.com/tc39/ecma262/main/spec.html`
+  下载 1.5 MB 原文逐条核对，原文引文见 `ISSUES.md` R2 段）。
+- Step 4：`ast.mbt` 扩 `Param` 三种 BindingPattern 变体；
+  `parser.mbt` 重写 `parse_params(p, unique)` 复用 `parse_pattern`、
+  末尾按 `IsSimpleParameterList` 整表判重、补 escaped async / no-LT /
+  方法前缀必须带参数表 / `#` 相邻性；`interp.mbt::bind_params` 复用
+  `bind_pattern`；新增 `src/core/spec_method.mbt` 实现 15.6/15.7
+  Early Error 全集并挂到 `spec_static_check`；`lexer.mbt` 输出 token
+  起始偏移；`spec_check/spec_semantics/ch20_fundamental.mbt` 只补 match。
+- Step 5（本地，章程规则 1 仅参考）：`moon fmt/check/build` rc=0、
+  0 warning；干净 `moon test` **1983/1983**；新回归
+  `src/host/method_params_wbtest.mbt` **26/26**；六道门禁全绿；
+  **I-022 固定 370 条定向批 371/371 全绿**（修前 0/370）；
+  class 200 条探针 parse 错误 142 → 74。
+- Step 6/7：CI 结果出来后回填本文件、把 I-022 / I-001 按差集销账。
+
+### 本轮选债口径说明（章程要求记录）
+
+按 Step 2 优先级 ① 处理 I-022 regression，没有跳过老问题挑软柿子。
+把"解构形参语法"与"方法 Early Error"合并为一轮，是因为二者共享
+同一个 AST 字段（`Array[Param]`）与同一条规范产生式，分开改会两次
+触碰同一处并再次制造"放宽一半"的回归（R1 教训）。

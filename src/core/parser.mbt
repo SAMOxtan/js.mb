@@ -9,6 +9,7 @@ priv struct TokenStream {
   bools : Array[Bool]
   raws : Array[String]
   nls : Array[Bool]
+  starts : Array[Int32]
   len : Int32
 }
 
@@ -34,18 +35,20 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
       let bools : Array[Bool] = []
       let raws : Array[String] = []
       let nls : Array[Bool] = []
+      let starts : Array[Int32] = []
       let mut i = 0
       while i < pairs.length() {
-        let (t, raw, nl) = pairs[i]
+        let (t, raw, nl, start) = pairs[i]
         kinds.push(@lexer.token_kind(t))
         texts.push(@lexer.token_text(t))
         nums.push(@lexer.token_number(t))
         bools.push(@lexer.token_bool(t))
         raws.push(raw)
         nls.push(nl)
+        starts.push(start)
         i = i + 1
       }
-      Ok({ kinds, texts, nums, bools, raws, nls, len: pairs.length(), })
+      Ok({ kinds, texts, nums, bools, raws, nls, starts, len: pairs.length(), })
     }
     Err(e) => Err(e)
   }
@@ -58,6 +61,19 @@ fn raw_at(p : Parser, off : Int32) -> String {
     ""
   } else {
     p.s.raws[i]
+  }
+}
+
+///|
+/// Source offset of a token. 15.7 PrivateIdentifier requires `#` and the
+/// IdentifierName to be adjacent; the decoded token texts cannot express
+/// that, so the syntax layer needs the original offsets.
+fn start_at(p : Parser, off : Int32) -> Int32 {
+  let i = p.pos + off
+  if i >= p.s.len || i < 0 {
+    -1
+  } else {
+    p.s.starts[i]
   }
 }
 
@@ -314,9 +330,13 @@ fn has_strict_forbidden_escape(raw : String) -> Bool {
 /// 11.2.1: a Use Strict Directive's StringLiteral must not contain an
 /// EscapeSequence or LineContinuation.
 fn raw_has_no_escape(raw : String) -> Bool {
-  let n = raw.length() - 1
-  let mut i = 1
-  while i < n {
+  // Scan the WHOLE raw spelling. The old loop started at index 1 to skip the
+  // surrounding quotes of a StringLiteral, but IdentifierName raws have no
+  // quotes: `\u0061sync` begins with the backslash at index 0, so it was
+  // wrongly reported as unescaped and accepted as the `async` modifier
+  // (5.1.5 terminal symbols must appear exactly as written).
+  let mut i = 0
+  while i < raw.length() {
     if raw[i].to_int() == 92 {
       return false
     }
@@ -681,10 +701,40 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
 /// accessor path (15.7), they never combine with `async`/`*`.
 /// Returns the MethodKind so the caller carries it into the AST instead of
 /// silently dropping the distinction.
+
+///|
+/// 5.1.5 Grammar Notation: `async` is a terminal symbol and must appear
+/// exactly as written. An IdentifierName spelled `\u0061sync` is an ordinary
+/// identifier; when it is followed by `*` or a PropertyName it can only be
+/// an attempted (and illegal) AsyncMethod / AsyncGeneratorMethod prefix.
+/// `({ \u0061sync: 1 })` stays legal.
+fn escaped_async_prefix(p : Parser) -> Bool {
+  if text(p, 0) != "async" || raw_has_no_escape(raw_at(p, 0)) {
+    return false
+  }
+  let t1 = text(p, 1)
+  let k1 = kind(p, 1)
+  t1 == "*" ||
+  k1 == "ident" ||
+  k1 == "keyword" ||
+  k1 == "str" ||
+  t1 == "[" ||
+  t1 == "#"
+}
+
+///|
 fn eat_method_modifiers(p : Parser) -> MethodKind {
   let mut is_async = false
   let mut is_gen = false
-  if is_kw(p, "async") {
+  // 5.1.5 Grammar Notation: terminal symbols appear "exactly as written",
+  // so `\u0061sync` is NOT the `async` contextual keyword. 15.6 also puts
+  // [no LineTerminator here] between `async` and the method name / `*`.
+  // Both were missing: negative-parse cases such as
+  // async-gen-meth-escaped-async.js and
+  // early-errors-object-method-async-lineterminator.js were accepted.
+  if is_kw(p, "async") &&
+    raw_has_no_escape(raw_at(p, 0)) &&
+    nl_before(p, 1) == false {
     let t1 = text(p, 1)
     let k1 = kind(p, 1)
     let name_start = k1 == "ident" ||
@@ -744,6 +794,11 @@ fn parse_prop_key(p : Parser) -> Result[String, String] {
     return Ok(s)
   }
   if is_p(p, "#") {
+    // 15.7: no whitespace or comment is allowed between `#` and the
+    // IdentifierName. `* # m() {}` is a SyntaxError.
+    if start_at(p, 1) != start_at(p, 0) + 1 {
+      return Err("whitespace not allowed in private name")
+    }
     next(p)
     let s = "#" + text(p, 0)
     next(p)
@@ -1260,43 +1315,135 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
 }
 
 ///|
-fn parse_params(p : Parser) -> Result[Array[Param], String] {
+
+///|
+/// 8.6.2 BoundNames of a BindingPattern. Kept here (next to parse_params)
+/// rather than imported from spec_semantics.mbt so the parser owns its own
+/// syntax-level name collection and does not depend on the Early Error pass.
+fn param_pat_names(pat : Pat, out : Array[String]) -> Unit {
+  match pat {
+    PatIdent(n) => if n != "_hole" { out.push(n) }
+    PatDefault(x, _) => param_pat_names(x, out)
+    PatArray(items, rest) => {
+      let mut i = 0
+      while i < items.length() {
+        param_pat_names(items[i], out)
+        i = i + 1
+      }
+      match rest {
+        Some(r) => param_pat_names(r, out)
+        None => ()
+      }
+    }
+    PatObject(fields, rest) => {
+      let mut i = 0
+      while i < fields.length() {
+        let (_, x) = fields[i]
+        param_pat_names(x, out)
+        i = i + 1
+      }
+      match rest {
+        Some(r) => param_pat_names(r, out)
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+/// Collect BoundNames in source order. The duplicate decision is made ONCE
+/// at the end of the parameter list, because `IsSimpleParameterList` is a
+/// property of the WHOLE FormalParameterList: a non-simple element anywhere
+/// (a pattern, a default or a rest) makes duplicates illegal even if the
+/// repeated names appeared earlier. Checking incrementally used to miss
+/// `function f([a], a) {}`.
+fn collect_param_names(names : Array[String], seen : Array[String]) -> Unit {
+  let mut k = 0
+  while k < names.length() {
+    seen.push(names[k])
+    k = k + 1
+  }
+}
+
+///|
+/// 15.6 FormalParameters / UniqueFormalParameters. A parameter is a
+/// BindingElement: BindingIdentifier, or an Array/ObjectBindingPattern with
+/// an optional Initializer, or a BindingRestElement. The old implementation
+/// only accepted a bare identifier, so every `dflt-ary-ptrn-*` / `obj-ptrn-*`
+/// class-method template failed with `expected ')' but found '['`.
+fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
   let _ = match expect_p(p, "(") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let out : Array[Param] = []
   let seen : Array[String] = []
+  let mut simple = true
   while is_p(p, ")") == false && kind(p, 0) != "eof" {
     if eat_p(p, "...") {
-      let n = text(p, 0)
-      next(p)
-      out.push(PRest(n))
+      simple = false
+      if is_p(p, "[") || is_p(p, "{") {
+        let pat = match parse_pattern(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let names : Array[String] = []
+        param_pat_names(pat, names)
+        collect_param_names(names, seen)
+        out.push(PRestPattern(pat))
+      } else {
+        let n = text(p, 0)
+        next(p)
+        if p.strict {
+          if is_strict_reserved(n) || n == "eval" || n == "arguments" {
+            return Err("strict mode: '" + n + "' may not be a parameter name")
+          }
+        }
+        let names = [n]
+        collect_param_names(names, seen)
+        out.push(PRest(n))
+      }
       break
     }
-    let n = text(p, 0)
-    if p.strict {
-      if is_strict_reserved(n) || n == "eval" || n == "arguments" {
-        return Err("strict mode: '" + n + "' may not be a parameter name")
-      }
-      let mut j = 0
-      while j < seen.length() {
-        if seen[j] == n {
-          return Err("strict mode: duplicate parameter name '" + n + "'")
-        }
-        j = j + 1
-      }
-      seen.push(n)
-    }
-    next(p)
-    if eat_p(p, "=") {
-      let d = match parse_assign(p) {
+    if is_p(p, "[") || is_p(p, "{") {
+      let pat = match parse_pattern(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      out.push(PDefault(n, d))
+      let names : Array[String] = []
+      param_pat_names(pat, names)
+      collect_param_names(names, seen)
+      if eat_p(p, "=") {
+        simple = false
+        let d = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        out.push(PPatternDefault(pat, d))
+      } else {
+        simple = false
+        out.push(PPattern(pat))
+      }
     } else {
-      out.push(PSimple(n))
+      let n = text(p, 0)
+      if p.strict {
+        if is_strict_reserved(n) || n == "eval" || n == "arguments" {
+          return Err("strict mode: '" + n + "' may not be a parameter name")
+        }
+      }
+      let names = [n]
+      collect_param_names(names, seen)
+      next(p)
+      if eat_p(p, "=") {
+        simple = false
+        let d = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        out.push(PDefault(n, d))
+      } else {
+        out.push(PSimple(n))
+      }
     }
     if eat_p(p, ",") == false {
       break
@@ -1305,6 +1452,21 @@ fn parse_params(p : Parser) -> Result[Array[Param], String] {
   let _ = match expect_p(p, ")") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 15.6 UniqueFormalParameters: unconditional for methods / accessors /
+  // arrow heads; ordinary functions inherit it when strict or non-simple.
+  if unique || p.strict || simple == false {
+    let mut a = 0
+    while a < seen.length() {
+      let mut b = a + 1
+      while b < seen.length() {
+        if seen[a] == seen[b] {
+          return Err("duplicate parameter name '" + seen[a] + "'")
+        }
+        b = b + 1
+      }
+      a = a + 1
+    }
   }
   Ok(out)
 }
@@ -1324,7 +1486,7 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   if name.length() > 0 {
     next(p)
   }
-  let params = match parse_params(p) {
+  let params = match parse_params(p, false) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -1397,6 +1559,10 @@ fn parse_class_tail(
       elems.push(CEStaticBlock(block_stmts(b)))
       continue
     }
+    // 5.1.5: escaped `async` is not the modifier terminal symbol.
+    if escaped_async_prefix(p) {
+      return Err("async modifier may not contain Unicode escapes")
+    }
     // 15.6: `async` / `*` / `async *` method prefixes (after `static`).
     // Must precede the get/set lookahead: `async get(){}` is an async method
     // named `get`, not an accessor.
@@ -1425,7 +1591,7 @@ fn parse_class_tail(
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     if is_p(p, "(") {
-      let params = match parse_params(p) {
+      let params = match parse_params(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -1877,6 +2043,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
   }
   let props : Array[Prop] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
+    // 5.1.5 / 15.6: a Unicode-escaped `async` is not the modifier.
+    if escaped_async_prefix(p) {
+      return Err("async modifier may not contain Unicode escapes")
+    }
     // 15.6 MethodDefinition prefixes, shared with class bodies. Spread and
     // computed keys are unaffected: a modifier is only consumed on a name
     // start, never on `...` or `[`.
@@ -1918,7 +2088,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       let _ = expect_p(p, "]")
-      let params = match parse_params(p) {
+      let params = match parse_params(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -1938,7 +2108,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let params = match parse_params(p) {
+      let params = match parse_params(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -1953,6 +2123,16 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
+      // 15.6: `*`, `async`, `async *` are method prefixes only; a shorthand
+      // or key/value property may not carry them. `({* foo});` is a
+      // parse-phase SyntaxError, not a property named foo.
+      match mk {
+        MKPlain => ()
+        _ =>
+          if is_p(p, "(") == false {
+            return Err("method prefix requires a parameter list")
+          }
+      }
       if eat_p(p, ":") {
         let v = match parse_assign(p) {
           Ok(__jsmb_v) => __jsmb_v
@@ -1960,7 +2140,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         }
         props.push(PropKV(key, v))
       } else if is_p(p, "(") {
-        let params = match parse_params(p) {
+        let params = match parse_params(p, true) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -2000,7 +2180,7 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     name = Some(text(p, 0))
     next(p)
   }
-  let params = match parse_params(p) {
+  let params = match parse_params(p, false) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }

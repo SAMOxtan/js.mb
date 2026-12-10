@@ -342,6 +342,13 @@ fn spec_check_expr(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 15.6 / 15.7 method-level Early Errors (reserved yield/await, strict
+  // directive with non-simple params, HasDirectSuper, constructor /
+  // prototype / private-name rules). See spec_method.mbt.
+  let _ = match spec_check_method_forms(e) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 8.6.4 AssignmentTargetType: only simple references are valid targets.
   match e {
     EAssign(_, left, _) =>

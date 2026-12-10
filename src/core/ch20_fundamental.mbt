@@ -824,6 +824,12 @@ fn ch20_param_name(p : Param) -> String {
     PSimple(n) => n
     PDefault(n, _) => n
     PRest(n) => "..." + n
+    // 10.2.4 / 20.2.3: a BindingPattern parameter is not a simple name.
+    // Function.prototype.toString's parameter list is approximated here;
+    // the binding itself is performed by bind_params -> bind_pattern.
+    PPattern(_) => "[]"
+    PPatternDefault(_, _) => "[] = ..."
+    PRestPattern(_) => "...[]"
   }
 }
 

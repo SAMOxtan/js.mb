@@ -12,10 +12,21 @@ pub(all) enum Lit {
 }
 
 ///|
+
+///|
+/// 15.6 UniqueFormalParameters / 8.6.2 BindingElement — a formal parameter is
+/// NOT just a BindingIdentifier: it may be an ArrayBindingPattern or
+/// ObjectBindingPattern, with an optional Initializer and a rest pattern.
+/// The old three-variant form rejected every destructuring parameter with
+/// `expected ')' but found '['`, which is the single largest parse failure
+/// cluster in the CI manifest (class/object function-forms templates).
 pub(all) enum Param {
   PSimple(String)
   PDefault(String, Expr)
   PRest(String)
+  PPattern(Pat)
+  PPatternDefault(Pat, Expr)
+  PRestPattern(Pat)
 }
 
 ///|

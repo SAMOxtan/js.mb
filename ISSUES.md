@@ -13,6 +13,11 @@
   断言「total == 57,497、ORPHANS: 0、21 个 ID」。I-021 是 total fallback，保证无主失败为 0。
 - 定向验证工具：`tools/t262/emit_issue.py --issue I-xxx --failures <清单> --limit N`，
   用与全量 runner 完全相同的 harness/断言格式生成该聚类的 MoonBit 验证批。
+- **固定 id 验证**：`tools/t262/emit_ids.py --ids <ids.json>`。分层抽样会随
+  CI 清单变化而改变候选池，严格前后对比必须用同一批 id（R1 曾因此误判）。
+- 规范原文：`/tmp/ecma262_spec.html` 由 `tc39/ecma262 main` 官方 `spec.html`
+  下载（用户给的 `262.ecma-international.org` / `tc39.es` 在本环境被 403），
+  R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
 - 最新 CI 清单：`tools/t262/ci_failures_48535324909.json.gz`（57,749 条）。
@@ -410,3 +415,96 @@ I-001 定向批 0/60 → 25/60、CI 差集中 114 条原 I-001 用例转绿。
 - **持平/上升原因**：Step 1 把「放宽语法后暴露的 Early Error 缺口」精确
   拆成独立账目，而不是把它塞进 I-001 悄悄销账；净值上升是真实回归，
   不通过删条目、改期望或缩小分母消化。
+
+## R2 修复记录（Step 0-5，CI 复核前）
+
+### Step 0/1：对账
+
+- 读 `ISSUES.md` / `STATE.md` / `docs/M7-R1-issue-I001.md`；最新 CI
+  `48535324909` 清单 `ci_failures_48535324909.json.gz` = 57,749 条，
+  `close_issue.py` 对账：118 转绿 / 370 新失败，`newly failed` 全为
+  `expected=THROW:SyntaxError:parse, actual=THROW:Error:runtime`。
+- 抽查 fixed：账本无历史 fixed（R1 按红线 4 未销账），regression 抽查不适用。
+- 新登记：0（本轮无新入库 ID）；影响面最大聚类仍为 I-001（10,013 条）。
+- **用户质疑复核**："是不是没改到根因" 成立。对 class 目录 11,141 条
+  expected=OK 失败按实际错误下钻，8,083 条是 `SyntaxError:parse`；
+  200 条分层探针里 111/142 条 parse 错误为 `expected ')' but found TOK`，
+  全部指向 **FormalParameters 只接受 BindingIdentifier，不接受
+  Array/ObjectBindingPattern**。R1 只补了方法修饰符前缀，没动形参语法，
+  所以既没消掉 regression，也没碰到最大分数杠杆。
+
+### Step 2：选债
+
+选 **I-022（regression，优先级 ①）**。理由：R1 的 370 条新失败是
+Step 2 最高优先级；且它与"形参语法"是**同一个规范家族**
+（15.6 `MethodDefinition : ClassElementName ( UniqueFormalParameters )` 的
+`FormalParameters` 既要求 BindingPattern 语法，也要求 BoundNames 唯一与
+Generator/AsyncGenerator 保留字），因此本轮按"一个根因聚类"处理，
+未偏离优先级、未顺手改无关模块。`STATE.md` 已记录该判断。
+
+### Step 3/4：根因与修法（规范原文核对）
+
+来源 `tc39/ecma262 main spec.html`（官方 raw，已下载核对）：
+
+> UniqueFormalParameters : FormalParameters — "It is a Syntax Error if the
+> BoundNames of |FormalParameters| contains any duplicate elements."
+
+> MethodDefinition — "It is a Syntax Error if FunctionBodyContainsUseStrict of
+> |FunctionBody| is *true* and IsSimpleParameterList of
+> |UniqueFormalParameters| is *false*."
+
+> GeneratorMethod / AsyncGeneratorMethod — "It is a Syntax Error if
+> |UniqueFormalParameters| Contains |YieldExpression| is *true*" /
+> "|AwaitExpression| is *true*"; GeneratorBody / AsyncGeneratorBody 中
+> `yield` / `await` 不是 IdentifierReference / BindingIdentifier。
+
+> ClassBody — duplicate `constructor`、duplicate PrivateBoundIdentifiers、
+> `#constructor`、SpecialMethod、static `prototype`、HasDirectSuper、
+> `delete` private member expression 等 Early Errors。
+
+> 5.1.5 Grammar Notation — terminal symbols appear "exactly as written"，
+> 故 `\u0061sync` 不是 `async` 修饰符。
+
+修前错在：
+1. `parse_params` 只认裸标识符 → 所有 `dflt-ary-ptrn-*` / `obj-ptrn-*` 模板
+   在 parse 期被拒（最大 parse 失败簇）。
+2. 重复形参只在 `p.strict` 下检查，且 `seen` 不去重地即时判重 →
+   `UniqueFormalParameters` 无条件唯一与 `IsSimpleParameterList` 整表语义缺失，
+   370 条 negative 用例放宽语法后变成运行时错误。
+3. clause 15.6/15.7 的 Early Error 集合完全没有实现。
+4. `raw_has_no_escape` 从索引 1 开始扫描，跳过标识符 raw 首字符的 `\`，
+   把 `\u0061sync` 误判为未转义。
+5. lexer 不输出 token 起始偏移，无法校验 `#` 与私有名必须紧邻。
+
+修法：`ast.mbt` 给 `Param` 加 `PPattern` / `PPatternDefault` /
+`PRestPattern`；`parser.mbt` 的 `parse_params(p, unique)` 复用已有的
+`parse_pattern`（with initializer / rest），末尾按
+`unique || p.strict || !simple` 统一判重；`interp.mbt::bind_params` 复用
+`bind_pattern`；`spec_method.mbt`（新文件，clause 8 唯一入口）实现方法级
+Early Error 全集；`lexer.mbt` 输出 token 起始偏移供 `#` 相邻性检查；
+`spec_check.mbt` / `spec_semantics.mbt` / `ch20_fundamental.mbt` 只补
+match 分支，不改无关语义。
+
+### Step 5：本地验证（章程规则 1，仅参考）
+
+- `moon fmt` / `check` / `build` rc=0、0 warning；干净 `moon test`
+  **1983 / 1983**（1957 基线 + 26 条新回归）；六道门禁全绿。
+- 新增正式回归 `src/host/method_params_wbtest.mbt`：**26 / 26**，
+  覆盖解构形参、UniqueFormalParameters、yield/await、strict+rest、
+  constructor/prototype/private、escaped async、no-LT、`#` 相邻性、
+  delete private、方法前缀必须带参数表。
+- **I-022 固定 370 条定向批**：`emit_ids.py --ids /tmp/i022_ids.json`
+  → `371/371 passed`（370 条 + harness smoke），修前 0/370。
+  即 370 条 regression 在本地已全部恢复为 parse 期 SyntaxError。
+- class 目录 200 条分层探针：parse 期错误 **142 → 74**，
+  证明解构形参语法修复生效；剩余 74 条是 private methods / `yield*` /
+  ASI 等其它根因，按账本仍归 I-001 / I-019，不从分母剔除。
+- 遗留风险：`spec_method.mbt` 的 private getter/setter 配对例外按规范
+  实现（允许一对同 static 性 get/set），但 class 字段与 nested class 的
+  边界情形未逐条抽样；CI 全量差集是最终判据。
+
+### 待 CI 复核后销账
+
+按红线 4，I-022 与 I-001 在 CI 差集确认前保持原状态。
+销账条件：`close_issue.py` 的 `newly failed` 归零、
+I-001 定向转绿、同口径分母保持 89,403、`excluded_batches: 0`。

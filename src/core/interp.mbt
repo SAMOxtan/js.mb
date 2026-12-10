@@ -283,6 +283,45 @@ fn bind_params(
         rt.envs[env].vars[n] = make_array(rt, tail)
         ai = args.length()
       }
+      // 8.6.2 BindingInitialization: a destructuring formal parameter binds
+      // the corresponding argument through the SAME bind_pattern used by
+      // let/const declarations, so iterators, defaults, holes and rest
+      // patterns behave identically in both positions.
+      PPattern(pat) => {
+        let v = if ai < args.length() { args[ai] } else { VUndefined }
+        let _ = match bind_pattern(rt, env, pat, v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        ai = ai + 1
+      }
+      PPatternDefault(pat, d) => {
+        let mut v = if ai < args.length() { args[ai] } else { VUndefined }
+        if v is VUndefined {
+          v = match result_of_comp(eval_expr(rt, env, VUndefined, d)) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+        let _ = match bind_pattern(rt, env, pat, v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        ai = ai + 1
+      }
+      PRestPattern(pat) => {
+        let tail : Array[Value] = []
+        let mut j = ai
+        while j < args.length() {
+          tail.push(args[j])
+          j = j + 1
+        }
+        let _ = match bind_pattern(rt, env, pat, make_array(rt, tail)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        ai = args.length()
+      }
     }
     i = i + 1
   }

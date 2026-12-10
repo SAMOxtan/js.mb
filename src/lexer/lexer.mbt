@@ -11,6 +11,9 @@ priv struct Lexer {
   out : Array[Token]
   raws : Array[String]
   nls : Array[Bool]
+  /// Source offset of each token, for adjacency-sensitive Early Errors
+  /// (15.7 PrivateIdentifier: no whitespace between `#` and the name).
+  starts : Array[Int32]
 }
 
 ///|
@@ -22,6 +25,7 @@ priv struct Lexer {
 fn push_tok(l : Lexer, start : Int32, t : Token) -> Unit {
   l.out.push(t)
   l.raws.push(slice(l.src, start, l.pos))
+  l.starts.push(start)
   l.nls.push(l.pending_nl)
   l.pending_nl = false
 }
@@ -613,6 +617,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
     out: [],
     raws: [],
     nls: [],
+    starts: [],
   }
   while l.pos < l.len {
     let tok_start = l.pos
@@ -786,16 +791,16 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
 /// clause 11.2 / 12.9 Early Error checks.
 pub fn tokenize_with_raw(
   source : String,
-) -> Result[Array[(Token, String, Bool)], String] {
+) -> Result[Array[(Token, String, Bool, Int32)], String] {
   match scan_tokens(source) {
     Ok(l) => {
-      let triples : Array[(Token, String, Bool)] = []
+      let quads : Array[(Token, String, Bool, Int32)] = []
       let mut i = 0
       while i < l.out.length() {
-        triples.push((l.out[i], l.raws[i], l.nls[i]))
+        quads.push((l.out[i], l.raws[i], l.nls[i], l.starts[i]))
         i = i + 1
       }
-      Ok(triples)
+      Ok(quads)
     }
     Err(e) => Err(e)
   }
