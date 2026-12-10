@@ -64,6 +64,42 @@ fn ch20_desc_key(key : String) -> String {
 }
 
 ///|
+/// Hidden attribute records live in the owner's own `props` map, under a
+/// NUL-prefixed key that is never pushed onto `keys`. Both Obj and Func have
+/// such a map, so a built-in function (VFunc with a `native` dispatch token)
+/// carries its attributes exactly like an ordinary object — no new state on
+/// RT and no change to the Value representation.
+fn ch20_attr_get(rt : RT, v : Value, key : String) -> Value {
+  match v {
+    VObj(id) => ch20_hidden_get(rt, id, key)
+    VFunc(fid) => {
+      if fid < 0 || fid >= rt.funcs.length() {
+        return VUndefined
+      }
+      let f = rt.funcs[fid]
+      if f.props.contains(key) {
+        f.props[key]
+      } else {
+        VUndefined
+      }
+    }
+    _ => VUndefined
+  }
+}
+
+///|
+fn ch20_attr_set(rt : RT, v : Value, key : String, val : Value) -> Unit {
+  match v {
+    VObj(id) => ch20_hidden_set(rt, id, key, val)
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        rt.funcs[fid].props[key] = val
+      }
+    _ => ()
+  }
+}
+
+///|
 /// Attribute record for an own key: three flag characters
 /// (writable, enumerable, configurable), each "1" or "0".
 fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
@@ -79,6 +115,42 @@ fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
           } else {
             "111"
           }
+      }
+    VFunc(fid) =>
+      // An explicitly installed attribute record always wins (defineProperty).
+      match ch20_attr_get(rt, v, ch20_desc_key(key)) {
+        VStr(s) => s
+        _ => {
+          // 9.3.3 CreateBuiltinFunction: a built-in function's own length/name
+          // are non-writable, non-enumerable, configurable. A user function's
+          // ordinary properties keep the default "111".
+          let is_builtin = fid >= 0 &&
+            fid < rt.funcs.length() &&
+            rt.funcs[fid].native.length() > 0
+          if is_builtin {
+            // 9.3.3 CreateBuiltinFunction: `length` / `name` are
+            // W=false E=false C=true. Every other intrinsic property
+            // installed on a built-in function object (Number.parseInt,
+            // Object.getPrototypeOf, Promise.resolve, ...) is
+            // W=true E=false C=true. An explicitly installed attribute
+            // record (defineProperty / set_const) always wins above.
+            if is_native_own_key(key) {
+              "001"
+            } else {
+              "101"
+            }
+          } else {
+            "111"
+          }
+        }
+      }
+    VNative(_) =>
+      // VNative is a dispatch token with no per-instance storage; its two own
+      // properties are derived. See builtin_attrs.mbt.
+      if is_native_own_key(key) {
+        "001"
+      } else {
+        "111"
       }
     VStr(_) =>
       // 10.4.3 String exotic objects: index properties are writable-false,
@@ -108,15 +180,10 @@ fn ch20_set_flags(
   e : Bool,
   c : Bool,
 ) -> Unit {
-  match v {
-    VObj(id) => {
-      let ws = if w { "1" } else { "0" }
-      let es = if e { "1" } else { "0" }
-      let cs = if c { "1" } else { "0" }
-      ch20_hidden_set(rt, id, ch20_desc_key(key), VStr(ws + es + cs))
-    }
-    _ => ()
-  }
+  let ws = if w { "1" } else { "0" }
+  let es = if e { "1" } else { "0" }
+  let cs = if c { "1" } else { "0" }
+  ch20_attr_set(rt, v, ch20_desc_key(key), VStr(ws + es + cs))
 }
 
 ///|
@@ -210,10 +277,53 @@ fn ch20_make_desc(
 }
 
 ///|
-/// 20.1.2.8 Object.getOwnPropertyDescriptor.
+/// 6.2.6.4 FromPropertyDescriptor for an accessor descriptor.
+fn ch20_make_accessor_desc(
+  rt : RT,
+  get : Value,
+  set : Value,
+  e : Bool,
+  c : Bool,
+) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, id, "get", get)
+  set_prop(rt, id, "set", set)
+  set_prop(rt, id, "enumerable", VBool(e))
+  set_prop(rt, id, "configurable", VBool(c))
+  VObj(id)
+}
+
+///|
+/// 20.1.2.8 Object.getOwnPropertyDescriptor. Accessor descriptors are
+/// projected from the object's getter/setter tables, not from the plain value
+/// slot (which is VUndefined for an accessor).
 fn ch20_own_desc(rt : RT, target : Value, key : String) -> Value {
   if spec_has_own_prop(rt, target, key) == false {
     return VUndefined
+  }
+  let oid = obj_id_of(target)
+  if oid >= 0 && oid < rt.objs.length() {
+    let o = rt.objs[oid]
+    if o.getters.contains(key) || o.setters.contains(key) {
+      let g = if o.getters.contains(key) {
+        VFunc(o.getters[key])
+      } else {
+        VUndefined
+      }
+      let s = if o.setters.contains(key) {
+        VFunc(o.setters[key])
+      } else {
+        VUndefined
+      }
+      let f = ch20_flags_of(rt, target, key)
+      return ch20_make_accessor_desc(
+        rt,
+        g,
+        s,
+        ch20_flag_at(f, 1),
+        ch20_flag_at(f, 2),
+      )
+    }
   }
   let f = ch20_flags_of(rt, target, key)
   ch20_make_desc(
@@ -993,9 +1103,20 @@ fn call_object_method(
     return Ok(VBool(spec_same_value(arg(args, 0), arg(args, 1))))
   }
   if m == "isExtensible" {
-    // 20.1.2.16: non-objects are not extensible.
+    // 20.1.2.16: non-objects are not extensible. Function objects are
+    // extensible by default; the single exception is %ThrowTypeError%,
+    // whose [[Extensible]] is false (10.2.4 / 10.4.4.2).
     match arg(args, 0) {
       VObj(_) => return Ok(VBool(spec_is_extensible(rt, arg(args, 0))))
+      VFunc(fid) =>
+        return Ok(
+          VBool(
+            fid < 0 ||
+            fid >= rt.funcs.length() ||
+            (fid == rt.throw_type_error[0]) == false,
+          ),
+        )
+      VNative(_) => return Ok(VBool(true))
       _ => return Ok(VBool(false))
     }
   }

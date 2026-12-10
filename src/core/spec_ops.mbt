@@ -340,6 +340,7 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
       let idx = is_index_key(key)
       idx >= 0 && idx < s.length()
     }
+    VNative(_) => is_native_own_key(key)
     _ => false
   }
 }
@@ -457,6 +458,7 @@ fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
       }
       own_keys(rt, id)
     }
+    VNative(_) => ["length", "name"]
     _ => []
   }
 }

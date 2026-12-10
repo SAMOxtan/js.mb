@@ -120,7 +120,23 @@ def load_cache():
 # Frontmatter. A complete reader for the YAML subset used by test262 metadata.
 # ---------------------------------------------------------------------------
 
+LIST_KEYS = ("flags", "includes", "features", "locale")
+
+
 def parse_frontmatter(src):
+    """Complete reader for the YAML subset in test262 frontmatter.
+
+    List-valued keys appear in two shapes in the official suite:
+
+        flags: [noStrict]           (flow)
+        features:                   (block)
+          - Symbol.iterator
+          - Symbol.toStringTag
+
+    The old reader only handled the flow form, so every block-form `features`
+    entry silently became `[]` and `classify()` mis-tiered those cases as
+    executable. INTERPRETING.md requires feature filtering before execution.
+    """
     m = re.search(r"/\*---(.*?)---\*/", src, re.S)
     if not m:
         return {}
@@ -128,11 +144,18 @@ def parse_frontmatter(src):
     for line in m.group(1).splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
+        # A block-list item is indented and starts with "- ". It belongs to the
+        # most recent list-valued key, not to `negative`'s nested mapping.
+        item = re.match(r"^\s+-\s+([\w.\-/]+)\s*$", line)
+        if item and section in LIST_KEYS:
+            fm[section].append(item.group(1))
+            continue
         top = re.match(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$", line)
         if top:
             key, val = top.group(1), top.group(2).strip()
-            if key in ("flags", "includes", "features", "locale"):
+            if key in LIST_KEYS:
                 fm[key] = re.findall(r"[\w.\-/]+", val.strip("[]")) if val.strip() else []
+                section = key
             elif key == "negative":
                 fm["negative"] = {}
                 section = "negative"
@@ -385,15 +408,28 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED):
         prefix = '"use strict";\n' if c["mode"] == "strict" else ""
         body = mb_wrapped(inc + src)
         if c["mode"] == "module":
-            call = "eval_t262_module(" + body + ")"
+            # Module goals need the SAME harness as scripts: official module
+            # negative tests call `$DONOTEVALUATE()` and assert helpers. Without
+            # this injection every module case reported ReferenceError and the
+            # "gap" was a measurement artifact, not an engine defect.
+            call = ("eval_t262_module(full_t262_harness() + " + body + ")")
         else:
             call = ("eval_t262(" + snapshot.mb_expr(prefix)
                     + " + full_t262_harness() + " + body + ")")
         name = c["id"].replace('"', "")
+        # Put the expectation on its own line. `moon fmt` may reflow a long
+        # multi-argument assert_eq, but it never merges a standalone literal
+        # into another line, so --verify's expectation check is stable whether
+        # or not the generated file was formatted. This was the root cause of
+        # the failed sequential full-suite run (hundreds of false
+        # "expected value drift" errors on the unformatted last batch).
         lines += [
             "///|",
             'test "' + name + '" {',
-            "  assert_eq(" + call + ', "' + c["expected"] + '")',
+            "  assert_eq(",
+            "    " + call + ",",
+            '    "' + c["expected"] + '",',
+            "  )",
             "}",
             "",
         ]
@@ -663,6 +699,11 @@ def publish(run_id):
     changed = 0
     for path in (FAILURES, REPORT, CASES_GZ, MANIFEST):
         rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        if not os.path.exists(path):
+            # The complete gzip inventory only exists after a full run; in
+            # batch-0 mode it is genuinely absent, not a missing artifact.
+            print("  %s: not present in this mode, skipped" % rel)
+            continue
         data = open(path, "rb").read()
         url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (repo, rel, branch)
         hdr = {"Authorization": "Bearer " + token,
@@ -768,11 +809,13 @@ def verify():
             if not head or head.group(1) == "full-gap: harness smoke":
                 continue
             a = re.search(r"assert_eq\(", block)
-            # `moon fmt` expands a long multi-arg call across lines with a
-            # trailing comma, so the expected value is the LAST standalone
-            # quoted literal before the closing `)` — not `, "OK")`.
-            found = re.findall(r'^\s*"([A-Za-z0-9_:.\-]+)",?\s*$',
-                               block[a.end():] if a else "", re.M)
+            # Only canonical expectation strings count. JS source literals are
+            # escaped by mb_expr (`\"OK\"`), so they cannot match this pattern;
+            # the LAST canonical literal in the block is the expectation,
+            # independent of whether `moon fmt` reflowed the call.
+            tail = block[a.end():] if a else ""
+            found = re.findall(
+                r'"(OK|THROW:[A-Za-z]+:(?:parse|runtime|resolution))"', tail)
             if not found or found[-1] != exp_by_id.get(head.group(1)):
                 fail("expected value drift for " + head.group(1))
 
@@ -910,7 +953,11 @@ def main():
         write_report(stats, batch, doc)
         print("gap: %d/%d failing, harness_smoke=%s, totals=%s" %
               (len(failures), batch["cases"], smoke, totals))
-    if a.publish and a.failures_from_log:
+    # In full-run mode summarize_all.py already wrote every asset; publish
+    # must still run even though --failures-from-log was not used. Previously
+    # this guard silently skipped the write-back, so a failed verify left the
+    # branch with no report at all.
+    if a.publish:
         return publish(a.run_id)
     return 0
 

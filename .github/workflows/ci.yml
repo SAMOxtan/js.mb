@@ -92,7 +92,7 @@ jobs:
           python3 tools/t262/run.py --report-from-log /tmp/jsmb-moon-test.log \
             --write-report tools/t262/REPORT.md
 
-      # ONE job, ALL 29,778 engine_exec executions, IN ORDER. No matrix, no
+      # ONE job, ALL 29,750 engine_exec executions, IN ORDER. No matrix, no
       # 25 separate workflow runs, no locally baked result. Each batch:
       #   emit generated tests -> moon test -> append log.
       # The tarball was already downloaded by the provenance step above.
@@ -104,25 +104,63 @@ jobs:
         run: |
           set +e
           : > /tmp/jsmb-all-gap.log
+          : > /tmp/jsmb-diag.txt
+          printf 'batch\temit_rc\ttest_rc\tseconds\ttests\tfailed\n' > /tmp/batch_status.tsv
           batches=$(python3 -c 'import json;print(json.load(open("tools/t262/full_manifest.json"))["batches"])')
           echo "full test262: $batches batches, all in this job"
           for b in $(seq 0 $((batches-1))); do
             echo "::group::full test262 batch $b / $batches"
             echo "=== BATCH $b ===" >> /tmp/jsmb-all-gap.log
-            python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --emit-batch "$b"
-            moon test 2>&1 | tee -a /tmp/jsmb-all-gap.log
+            t0=$(date +%s)
+            emit_rc=0
+            test_rc=0
+            python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz \
+              --emit-batch "$b" > /tmp/emit-$b.log 2>&1
+            emit_rc=$?
+            cat /tmp/emit-$b.log
+            if [ "$emit_rc" -ne 0 ]; then
+              echo "EMIT FAILURE batch $b (rc=$emit_rc)" >> /tmp/jsmb-all-gap.log
+              cat /tmp/emit-$b.log >> /tmp/jsmb-all-gap.log
+            else
+              # Redirect, do not pipe. Actions' default shell has `pipefail`,
+              # and a non-zero `moon test` is EXPECTED here (the gap cases).
+              # A pipeline previously propagated that status into the loop.
+              timeout 600 moon test > /tmp/moon-$b.log 2>&1
+              test_rc=$?
+              cat /tmp/moon-$b.log >> /tmp/jsmb-all-gap.log
+              tail -3 /tmp/moon-$b.log
+            fi
+            t1=$(date +%s)
+            tests=$(grep -o 'Total tests: [0-9]*' /tmp/moon-$b.log 2>/dev/null | tail -1 | grep -o '[0-9]*')
+            failed=$(grep -o 'failed: [0-9]*' /tmp/moon-$b.log 2>/dev/null | tail -1 | grep -o '[0-9]*')
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$emit_rc" "$test_rc" \
+              "$((t1-t0))" "${tests:--}" "${failed:--}" >> /tmp/batch_status.tsv
             echo "::endgroup::"
           done
-          python3 tools/t262/summarize_all.py /tmp/jsmb-all-gap.log "$GITHUB_RUN_ID"
-          rc=$?
-          python3 tools/t262/full_gap.py --verify
-          vr=$?
+          # Always leave a machine-readable trace: runner logs are sometimes
+          # unavailable through the API (403), but ci-diag.txt is committed.
+          {
+            echo "=== full-suite batch status (run $GITHUB_RUN_ID) ==="
+            cat /tmp/batch_status.tsv
+            echo "=== batches completed ==="
+            grep -c '^=== BATCH ' /tmp/jsmb-all-gap.log
+            echo "=== summarize ==="
+          } >> /tmp/jsmb-diag.txt
+          python3 tools/t262/summarize_all.py /tmp/jsmb-all-gap.log "$GITHUB_RUN_ID" 2>&1 | tee -a /tmp/jsmb-diag.txt
+          rc=${PIPESTATUS[0]}
+          python3 tools/t262/full_gap.py --verify 2>&1 | tee -a /tmp/jsmb-diag.txt
+          vr=${PIPESTATUS[0]}
+          echo "summarize_rc=$rc verify_rc=$vr" >> /tmp/jsmb-diag.txt
           {
             echo "## Full test262 — ALL batches (run $GITHUB_RUN_ID)"
             echo ""
+            echo "| batch | emit | test | seconds | tests | failed |"
+            echo "| ---: | ---: | ---: | ---: | ---: | ---: |"
+            tail -n +2 /tmp/batch_status.tsv | awk -F'\t' '{print "| "$1" | "$2" | "$3" | "$4" | "$5" | "$6" |"}'
+            echo ""
             cat tools/t262/FULL_GAP_REPORT.md
           } >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/t262/full_gap.py --run-id "$GITHUB_RUN_ID" --publish >/dev/null
+          python3 tools/t262/full_gap.py --run-id "$GITHUB_RUN_ID" --publish >> /tmp/jsmb-diag.txt 2>&1
           exit $((rc || vr))
 
       - name: Run CLI smoke test
@@ -138,7 +176,11 @@ jobs:
         run: |
           set +e
           {
+            echo ""
+            echo "=== standard build diagnostics (run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA) ==="
             echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
+            echo "=== full-suite batch status ==="
+            cat /tmp/batch_status.tsv 2>/dev/null
             echo "=== pwd ==="; pwd
             echo "=== moon version ==="; moon version --all 2>&1 | head -10
             echo "=== probe syntax check (independent module) ==="
@@ -149,7 +191,7 @@ jobs:
             head -600 /tmp/jsmb-moon-test.log 2>/dev/null
             echo "=== test262 conformance report ==="; cat tools/t262/REPORT.md 2>/dev/null | head -500
             echo "=== moon run src/cli ==="; moon run src/cli 2>&1 | head -200
-          } > /tmp/jsmb-diag.txt 2>&1
+          } >> /tmp/jsmb-diag.txt 2>&1
           python3 -c 'import json,base64; d=open("/tmp/jsmb-diag.txt","rb").read(); p={"message":"ci diagnostics","content":base64.b64encode(d).decode(),"branch":"ci-status"}; json.dump(p,open("/tmp/payload.json","w"))'
           sha=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt?ref=ci-status" | \

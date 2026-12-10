@@ -895,6 +895,30 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     }
     return Ok(SFor(Some(SVar(vk, decls)), test_expr, update, body))
   }
+  // 14.6.4 / 14.6.5: for-in / for-of whose initializer is a
+  // LeftHandSideExpression rather than a VariableDeclarationList. The
+  // declaration branch above only covers `var/let/const`; without this
+  // lookahead `for (p in eval)` was parsed as an ordinary `for` and then
+  // rejected at the first `;`.
+  if kind(p, 0) == "ident" && (text(p, 1) == "in" || text(p, 1) == "of") {
+    let is_of = text(p, 1) == "of"
+    let pat : Pat = PatIdent(text(p, 0))
+    next(p)
+    next(p)
+    let rhs = match parse_expr(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let _ = match expect_p(p, ")") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let body = match parse_stmt(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(SForIn(KVar, pat, rhs, body, is_of))
+  }
   let mut init : Stmt? = None
   if is_p(p, ";") == false {
     let e = match parse_expr(p) {

@@ -118,6 +118,11 @@ pub(all) struct RT {
   /// ParseModule results cached by the facade so a source is lexed exactly
   /// once per evaluation (syntax pre-check + registry load share the tree).
   module_parsed : Map[String, ModuleSyntax]
+  /// 10.2.4 / 10.4.4.2: the Realm's single %ThrowTypeError% intrinsic. Strict
+  /// `arguments` objects install it as the getter AND setter of the poison-pill
+  /// `caller` / `callee` properties. Held as a func id so every Realm has its
+  /// own identity and no global mutable state leaks between evaluations.
+  throw_type_error : Array[Int32]
 }
 
 ///|
@@ -209,6 +214,7 @@ fn new_rt() -> RT {
     module_capability: [VUndefined],
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
+    throw_type_error: [-1],
   }
 }
 
@@ -681,7 +687,14 @@ fn get_value_prop(rt : RT, v : Value, key : String) -> Value {
   match v {
     VObj(id) => get_prop(rt, id, key)
     VFunc(fid) => get_func_prop(rt, fid, key)
-    VNative(_) => get_prop(rt, proto_of(rt, "Function"), key)
+    VNative(name) =>
+      // 9.3.3: a built-in function owns `length` and `name`; other keys fall
+      // through to Function.prototype.
+      if is_native_own_key(key) {
+        native_own_value(name, key)
+      } else {
+        get_prop(rt, proto_of(rt, "Function"), key)
+      }
     VStr(s) => {
       if key == "length" {
         return VNum(s.length().to_double())

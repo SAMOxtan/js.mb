@@ -316,48 +316,55 @@ directly.
 `tools/t262/run.py` keeps the **frozen 1437-case snapshot** as a regression
 baseline. `tools/t262/full_gap.py` is the separate, honest full-suite view: it
 consumes the **whole official tree** at commit
-`e6c3a0141f64e746b0df54f69dba7cd17791337f` (54,276 test files, 99,195 expanded
+`e6c3a0141f64e746b0df54f69dba7cd17791337f` (54,276 test files, 99,014 expanded
 executions), never drops a file, and emits stratified execution batches.
+
+**All 29,750 `engine_exec` executions run in ONE GitHub Actions job, in order.**
+The workflow downloads the tarball once, then for `b = 0..24` emits batch `b`,
+runs `moon test`, and appends its log. No matrix, no 25 separate workflow runs,
+no locally baked result. The generated batch file is a CI runtime artifact and
+is not committed (25 × 3.8 MB is why the source cannot be one `.mbt` file).
 
 Every expanded execution is assigned exactly one tier, so a missing runner
 capability is never misreported as an engine failure:
 
 | Tier | Count | Meaning |
 | --- | ---: | --- |
-| `engine_exec` | 29,778 | run against the engine; failures are real gaps |
-| `feature_gate` | 50,663 | proposal feature detection not wired yet |
-| `out_of_scope` | 11,369 | ECMA-402 / annexB / staging / harness self-tests |
+| `engine_exec` | 29,750 | run against the engine; failures are real gaps |
+| `feature_gate` | 50,691 | proposal feature detection not wired yet |
+| `out_of_scope` | 11,188 | ECMA-402 / annexB / staging / harness self-tests |
 | `runner_contract` | 6,701 | `raw` / `async` / `$262` / module fixtures / agent flags |
 | `fixture` | 588 | `_FIXTURE` files, not standalone tests |
 | `engineering` | 96 | source exceeds the moonc string-literal limit |
 
-Batch 0 (1,200 stratified cases, one per executable area) has been executed:
-**775 passed / 425 failing**. The complete failing list, grouped by area and by
-observed result, is `tools/t262/full_failures.json`; the report is
-`tools/t262/FULL_GAP_REPORT.md`. These failures are **not** CI regressions —
-they are the implementation backlog. `run.py` explicitly excludes the
-`full-gap:` prefix, and `full_gap.py --verify` instead asserts that the
-reported failure count matches the run, so a gap cannot be quietly forgotten.
+`tools/t262/summarize_all.py` reads the combined 25-batch log, checks that
+every batch completed (an OOM/SIGTRAP-trapped batch is reported as truncated,
+not hidden), deduplicates the failing cases and writes one authoritative
+`FULL_GAP_REPORT.md`, `full_failures.json` and the complete gzip inventory.
+These failures are **not** CI regressions — they are the implementation
+backlog; `run.py` explicitly excludes the `full-gap:` prefix, and
+`full_gap.py --verify` pins the reported counts, so a gap cannot be quietly
+forgotten.
 
-**The gap is derived inside the workflow, not locally.** The existing CI
-`moon test` step writes `/tmp/jsmb-moon-test.log`; a following step re-reads
-that log, asserts the run was not truncated by an OOM/SIGTRAP, regenerates both
-assets with `--failures-from-log`, verifies them, prints the full report into
-the Job Summary, and publishes changed assets back with a `[skip ci]` commit.
-`--check-log` also requires that every failed test is a `full-gap:` case, so an
-engine regression cannot hide behind the gap. No `uses:` Action and no PAT are
-involved — only `curl`, Python stdlib and the workflow's own `GITHUB_TOKEN`.
+**The gap is derived inside the workflow, not locally.** The job prints the
+full report into the Job Summary and publishes changed assets back. No
+`uses:` Action and no PAT are involved — only `curl`, Python stdlib and the
+workflow's own `GITHUB_TOKEN`. The job ceiling is 360 minutes (GitHub-hosted
+limit is 6 h); the sequential step is capped at 300.
 
 CI re-downloads the public tarball with `curl` (no third-party Action, no PAT)
 and re-derives the entire index with `--verify-index`; the pushed manifest
 cannot validate itself. Reproduce locally:
 
 ```sh
-curl -sSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262.tar.gz
-python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --build
-python3 tools/t262/full_gap.py --archive /tmp/t262.tar.gz --emit-batch 0
-moon test 2>&1 | tee /tmp/moon-test.log
-python3 tools/t262/full_gap.py --failures-from-log /tmp/moon-test.log
+curl -sSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262-full.tar.gz
+: > /tmp/jsmb-all-gap.log
+for b in $(seq 0 24); do
+  echo "=== BATCH $b ===" >> /tmp/jsmb-all-gap.log
+  python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --emit-batch "$b"
+  moon test 2>&1 | tee -a /tmp/jsmb-all-gap.log
+done
+python3 tools/t262/summarize_all.py /tmp/jsmb-all-gap.log
 python3 tools/t262/full_gap.py --verify
 ```
 

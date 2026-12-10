@@ -1235,13 +1235,36 @@ fn call_value(
       // strictness; a FunctionBody with its own directive sets it for the call.
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = env
-      rt.envs[env].vars["arguments"] = make_array(rt, fargs)
+      let arguments_obj = make_array(rt, fargs)
+      rt.envs[env].vars["arguments"] = arguments_obj
       let _ = match bind_params(rt, env, f.params, fargs) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       let saved = rt.strict[0]
       rt.strict[0] = f.strict || body_is_strict(f.body)
+      // 10.4.4.2: strict arguments objects own poison-pill `caller` and
+      // `callee` accessor properties, both pointing at %ThrowTypeError%.
+      // Non-strict functions keep the mapped-arguments approximation.
+      if rt.strict[0] && rt.throw_type_error[0] >= 0 {
+        let aid = obj_id_of(arguments_obj)
+        define_accessor(
+          rt,
+          aid,
+          "callee",
+          rt.throw_type_error[0],
+          rt.throw_type_error[0],
+        )
+        define_accessor(
+          rt,
+          aid,
+          "caller",
+          rt.throw_type_error[0],
+          rt.throw_type_error[0],
+        )
+        ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
+        ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
+      }
       let r = match unit_of_comp(eval_block_comp(rt, env, tv, f.body)) {
         Ok(_) =>
           if f.is_async {

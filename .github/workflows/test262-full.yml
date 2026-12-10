@@ -52,10 +52,13 @@ jobs:
           import json
           d = json.load(open("src/tools/t262/full_manifest.json", encoding="utf-8"))
           n = d["batches"]
+          # GITHUB_OUTPUT accepts ONLY `key=value` lines. Writing a human
+          # progress line here made the whole step fail and skipped all 25
+          # matrix jobs (run 48441580959). Diagnostics go to stdout instead.
           print("batches=" + json.dumps(list(range(n)), separators=(",", ":")))
           print("count=" + str(n))
-          print("planned %d batches, %d engine_exec cases" % (n, d["executable"]))
           PY
+          python3 -c 'import json;d=json.load(open("src/tools/t262/full_manifest.json"));print("planned %d batches, %d engine_exec cases"%(d["batches"],d["executable"]))'
 
   run:
     needs: prepare

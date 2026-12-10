@@ -29,14 +29,39 @@ fn make_func(
     keys: [],
   }
   let id = new_func(rt, f)
+  // 10.2.4 / 15.9: `length` is the number of formal parameters before the
+  // first default or rest parameter. `name` is installed by NamedEvaluation
+  // (8.4.5) where applicable, so it is not duplicated here.
+  if native.length() == 0 {
+    set_func_prop(rt, id, "length", VNum(param_length(params).to_double()))
+    ch20_set_flags(rt, VFunc(id), "length", false, false, true)
+  }
   // ECMAScript: every non-arrow user function gets a .prototype object whose
   // objects created by `new` inherit from. Native constructors set their own.
   if is_arrow == false && native.length() == 0 {
     let pid = new_obj(rt, "Object", proto_of(rt, "Object"))
     set_func_prop(rt, id, "prototype", VObj(pid))
     set_prop(rt, pid, "constructor", VFunc(id))
+    // 10.2.2 / 20.2.4: a user function's prototype is writable,
+    // non-enumerable, configurable; the backlink on that prototype is too.
+    ch20_set_flags(rt, VFunc(id), "prototype", true, false, true)
+    ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
   }
   VFunc(id)
+}
+
+///|
+/// 10.2.4: count leading simple parameters. The first PDefault / PRest stops
+/// the count, exactly as the subclause headings in clause 17 do.
+fn param_length(params : Array[Param]) -> Int32 {
+  let mut n = 0
+  while n < params.length() {
+    match params[n] {
+      PSimple(_) => n = n + 1
+      _ => return n
+    }
+  }
+  n
 }
 
 ///|
@@ -57,10 +82,13 @@ fn make_native_func(
   let v = make_func(rt, name, [], [], 0, false, false, VUndefined, native)
   let fid = func_id_of(v)
   set_func_prop(rt, fid, "name", VStr(name))
-  set_func_prop(rt, fid, "length", VNum(0.0))
+  set_func_prop(rt, fid, "length", VNum(builtin_length_of(native)))
   let pid = proto_of(rt, proto_name)
   if pid >= 0 {
     set_func_prop(rt, fid, "prototype", VObj(pid))
+    // 9.3.3 / clause 17: a built-in constructor's prototype property is
+    // non-writable, non-enumerable, non-configurable.
+    ch20_set_flags(rt, v, "prototype", false, false, false)
   }
   v
 }
@@ -68,6 +96,24 @@ fn make_native_func(
 ///|
 fn def(rt : RT, id : Int32, key : String, native : String) -> Unit {
   set_prop(rt, id, key, VNative(native))
+  // Clause 17: a built-in method installed on an intrinsic object is
+  // writable, non-enumerable, configurable.
+  ch20_set_flags(rt, VObj(id), key, true, false, true)
+}
+
+///|
+/// Same attribute record as `def`, for an owner that is a function object
+/// (Number.parseInt, Date.now, BigInt.asIntN, ...).
+fn set_method(rt : RT, owner : Value, key : String, native : String) -> Unit {
+  ch20_store(rt, owner, key, VNative(native))
+  ch20_set_flags(rt, owner, key, true, false, true)
+}
+
+///|
+/// 21.2.1 / 21.1.2 constants: immutable, non-enumerable, non-configurable.
+fn set_const(rt : RT, owner : Value, key : String, v : Value) -> Unit {
+  ch20_store(rt, owner, key, v)
+  ch20_set_flags(rt, owner, key, false, false, false)
 }
 
 ///|
@@ -76,6 +122,15 @@ fn set_global(rt : RT, key : String, v : Value) -> Unit {
   let g = rt.global[0]
   if g >= 0 {
     set_prop(rt, g, key, v)
+    // 19.1.1–19.1.3: undefined / NaN / Infinity are immutable,
+    // non-enumerable, non-configurable. Every other global binding
+    // (constructors, namespace objects, functions) is writable,
+    // non-enumerable, configurable.
+    if key == "undefined" || key == "NaN" || key == "Infinity" {
+      ch20_set_flags(rt, VObj(g), key, false, false, false)
+    } else {
+      ch20_set_flags(rt, VObj(g), key, true, false, true)
+    }
   }
 }
 
@@ -485,6 +540,28 @@ fn ab_set_byte(rt : RT, id : Int32, off : Int32, b : Int32) -> Unit {
 /// Register prototypes and the global object. Called once per evaluation.
 fn init_runtime(rt : RT) -> Unit {
   bootstrap_protos(rt)
+
+  // 10.2.4 %ThrowTypeError%: a Realm-wide, non-extensible built-in function
+  // with length 0 and name "". Calling it throws TypeError. Strict arguments
+  // objects reference this SAME func id for both caller and callee, so
+  // `Object.getOwnPropertyDescriptor(arguments, 'callee').get` is stable.
+  // Hand-built rather than via make_native_func: that helper installs a
+  // prototype and a table-derived length, neither of which applies here.
+  let tte = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VUndefined,
+    "%ThrowTypeError%",
+  )
+  let tid = func_id_of(tte)
+  set_func_prop(rt, tid, "length", VNum(0.0))
+  set_func_prop(rt, tid, "name", VStr(""))
+  rt.throw_type_error[0] = tid
 
   // 9.3 Realms / 9.4 Execution Contexts: the outer environment of a Script
   // is a Global Environment Record, and `globalThis` denotes its global object.

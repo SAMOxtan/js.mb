@@ -1886,29 +1886,28 @@ fn init_ch21(rt : RT) -> Unit {
     ni = ni + 1
   }
   let number_ctor = make_native_func(rt, "Number", "Number", "Number")
-  let nid = func_id_of(number_ctor)
-  // 21.1.2 statics
-  set_func_prop(rt, nid, "parseInt", VNative("parseInt"))
-  set_func_prop(rt, nid, "parseFloat", VNative("parseFloat"))
-  set_func_prop(rt, nid, "isNaN", VNative("Number.isNaN"))
-  set_func_prop(rt, nid, "isFinite", VNative("Number.isFinite"))
-  set_func_prop(rt, nid, "isInteger", VNative("Number.isInteger"))
-  set_func_prop(rt, nid, "isSafeInteger", VNative("Number.isSafeInteger"))
-  set_func_prop(rt, nid, "MAX_VALUE", VNum(1.7976931348623157e308))
-  set_func_prop(rt, nid, "MIN_VALUE", VNum(5.0e-324))
-  set_func_prop(rt, nid, "NaN", VNum(nan()))
-  set_func_prop(rt, nid, "POSITIVE_INFINITY", VNum(inf()))
-  set_func_prop(rt, nid, "NEGATIVE_INFINITY", VNum(0.0 - inf()))
-  set_func_prop(rt, nid, "EPSILON", VNum(2.220446049250313e-16))
-  set_func_prop(rt, nid, "MAX_SAFE_INTEGER", VNum(9007199254740991.0))
-  set_func_prop(rt, nid, "MIN_SAFE_INTEGER", VNum(-9007199254740991.0))
+  // 21.1.2 statics — clause 17: writable, non-enumerable, configurable.
+  set_method(rt, number_ctor, "parseInt", "parseInt")
+  set_method(rt, number_ctor, "parseFloat", "parseFloat")
+  set_method(rt, number_ctor, "isNaN", "Number.isNaN")
+  set_method(rt, number_ctor, "isFinite", "Number.isFinite")
+  set_method(rt, number_ctor, "isInteger", "Number.isInteger")
+  set_method(rt, number_ctor, "isSafeInteger", "Number.isSafeInteger")
+  // 21.1.2 value properties — immutable, non-enumerable, non-configurable.
+  set_const(rt, number_ctor, "MAX_VALUE", VNum(1.7976931348623157e308))
+  set_const(rt, number_ctor, "MIN_VALUE", VNum(5.0e-324))
+  set_const(rt, number_ctor, "NaN", VNum(nan()))
+  set_const(rt, number_ctor, "POSITIVE_INFINITY", VNum(inf()))
+  set_const(rt, number_ctor, "NEGATIVE_INFINITY", VNum(0.0 - inf()))
+  set_const(rt, number_ctor, "EPSILON", VNum(2.220446049250313e-16))
+  set_const(rt, number_ctor, "MAX_SAFE_INTEGER", VNum(9007199254740991.0))
+  set_const(rt, number_ctor, "MIN_SAFE_INTEGER", VNum(-9007199254740991.0))
   set_global(rt, "Number", number_ctor)
 
   // ---- 21.3 BigInt ----
   let bigint_ctor = make_native_func(rt, "BigInt", "BigInt", "BigInt")
-  let bid = func_id_of(bigint_ctor)
-  set_func_prop(rt, bid, "asIntN", VNative("BigInt.asIntN"))
-  set_func_prop(rt, bid, "asUintN", VNative("BigInt.asUintN"))
+  set_method(rt, bigint_ctor, "asIntN", "BigInt.asIntN")
+  set_method(rt, bigint_ctor, "asUintN", "BigInt.asUintN")
   let bp = proto_of(rt, "BigInt")
   def(rt, bp, "toString", "BigInt.prototype.toString")
   def(rt, bp, "valueOf", "BigInt.prototype.valueOf")
@@ -1927,22 +1926,22 @@ fn init_ch21(rt : RT) -> Unit {
     def(rt, math, mf[fi], "Math." + mf[fi])
     fi = fi + 1
   }
-  set_prop(rt, math, "PI", VNum(3.141592653589793))
-  set_prop(rt, math, "E", VNum(2.718281828459045))
-  set_prop(rt, math, "LN2", VNum(0.6931471805599453))
-  set_prop(rt, math, "LN10", VNum(2.302585092994046))
-  set_prop(rt, math, "LOG2E", VNum(1.4426950408889634))
-  set_prop(rt, math, "LOG10E", VNum(0.4342944819032518))
-  set_prop(rt, math, "SQRT2", VNum(1.4142135623730951))
-  set_prop(rt, math, "SQRT1_2", VNum(0.7071067811865476))
+  // 21.2.1 constants — immutable, non-enumerable, non-configurable.
+  set_const(rt, VObj(math), "PI", VNum(3.141592653589793))
+  set_const(rt, VObj(math), "E", VNum(2.718281828459045))
+  set_const(rt, VObj(math), "LN2", VNum(0.6931471805599453))
+  set_const(rt, VObj(math), "LN10", VNum(2.302585092994046))
+  set_const(rt, VObj(math), "LOG2E", VNum(1.4426950408889634))
+  set_const(rt, VObj(math), "LOG10E", VNum(0.4342944819032518))
+  set_const(rt, VObj(math), "SQRT2", VNum(1.4142135623730951))
+  set_const(rt, VObj(math), "SQRT1_2", VNum(0.7071067811865476))
   set_global(rt, "Math", VObj(math))
 
   // ---- 21.4 Date ----
   let date_ctor = make_native_func(rt, "Date", "Date", "Date")
-  let did = func_id_of(date_ctor)
-  set_func_prop(rt, did, "now", VNative("Date.now"))
-  set_func_prop(rt, did, "parse", VNative("Date.parse"))
-  set_func_prop(rt, did, "UTC", VNative("Date.UTC"))
+  set_method(rt, date_ctor, "now", "Date.now")
+  set_method(rt, date_ctor, "parse", "Date.parse")
+  set_method(rt, date_ctor, "UTC", "Date.UTC")
   let dp = proto_of(rt, "Date")
   let dm : Array[String] = [
     "getTime", "valueOf", "getTimezoneOffset", "getFullYear", "getUTCFullYear", "getMonth",

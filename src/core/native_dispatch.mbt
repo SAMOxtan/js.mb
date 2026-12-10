@@ -36,6 +36,12 @@ fn call_native(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let head = native_head(name)
+  // 10.2.4 %ThrowTypeError% (): always throws a TypeError. Every strict
+  // `arguments.caller` / `.callee` access routes here through the accessor
+  // dispatch, so this must be the first check in the routing layer.
+  if name == "%ThrowTypeError%" {
+    return Err(FThrow(error_obj(rt, "TypeError", "")))
+  }
   // Host console facility (not part of ECMA-262).
   if head == "console" {
     return call_console(rt, args)
