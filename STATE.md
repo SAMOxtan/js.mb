@@ -248,10 +248,11 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **已解除：R1 引入的 370 条 regression（I-022）。**
-   run `48551024217` 精确清单残留 0/370，I-022 已按 Step 7 销账为 fixed，
-   全局 `newly failed = 0`（相对 R1 前基线 1,847 转绿）。
-   **当前阻塞：21 个 open 聚类、55,650 条失败，通过率 37.75% ≠ 100%。**
+1. **已解除：R1 引入的 370 条 regression（I-022）与 R3 中间态
+   100 条 regression（I-023 修复链）。** run `48561916087` 精确清单
+   残留均为 0，I-022 / I-023 均已按 Step 7 销账为 fixed；
+   以 R2c 为基线 `newly failed = 0`、157 转绿。
+   **当前阻塞：21 个 open 聚类、55,493 条失败，通过率 37.93% ≠ 100%。**
    解除条件：`ISSUES.md` 无 open、passed 持续收敛到 89,403、
    `STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
@@ -376,17 +377,17 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R3b CI 复核与销账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48551024217.json.gz <新清单>` 对账
-   （**以 R2c 为唯一有效基线**，R3 中间 run `48558110855` 只作
-   regression 诊断、不作销账基线）；完成条件：`newly failed` 归零、
-   I-023 改 `fixed`、`charter_denominator == measured == 89,403`、
-   `excluded_batches: 0`。
-2. **下一轮（R4）专门啃 I-002 Temporal（9,252）**：step 0/1 后按
-   类目拆成可验收子目标（Instant / PlainDate / PlainDateTime /
-   ZonedDateTime / Duration / Now），每轮至少让一个子聚类清零；
-   不再靠"细分大簇再销账"维持 open 数，要让 open 总数真正下降。
-   备选 ③：I-004 for-of/解构运行时（8,347）、I-016 核心内建（7,182）。
+1. **下一轮（R4）按 Step 2 选债**：Step 0 读账本，Step 1 用
+   `issue_map.py` 对账 `ci_failures_48561916087.json.gz`，
+   按 regression(0) > blocked 解除(0) > 最大聚类 > 最老 ID 选债。
+   ③ 指向 I-002 Temporal（9,252）：整块实现而非继续细分，
+   完成条件至少让一个完整子聚类清零且 open 总数下降。
+   备选：I-004 for-of/解构运行时（8,215）、I-016 核心内建（7,178）。
+   每轮完成条件：至少一个 ID 从 open 变 fixed，分母保持 89,403、
+   `excluded_batches: 0`、其它聚类零回归。
+2. **基线口径**：所有 `close_issue.py` 以
+   `ci_failures_48561916087.json.gz` 为新基线；
+   `48558110855`（R3 中间态）仅作诊断，不得作销账基线。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
@@ -714,3 +715,33 @@ R3 中间 run `48558110855` 的 100 条新失败已由 R3b 清零，但该 run
 后续所有 `close_issue.py` 对账一律以
 `tools/t262/ci_failures_48551024217.json.gz`（run 48551024217，
 R2c 收尾、33,753 passed）为基线，再叠加本轮最终 CI 清单。
+
+## Step 6/7 终局（R3b CI run 48561916087）
+
+- 常规 `MoonBit CI` success；`Full test262` 77/77 jobs success、
+  75/75 batch、分母 89,403 == charter denominator、
+  `excluded_batches: 0`、`integrity: []`。
+- **33,910 passed / 55,493 failed（37.93%）**；
+  `close_issue.py R2c R3b` = **157 转绿 / 0 新失败**；
+  `close_issue.py R1前基线 R3b` = **2,004 转绿 / 0 新失败**。
+- I-023 的 100 条 regression 残留 **0/100** → 已销账 `fixed`；
+  I-022 的 370 条 fixed 抽查残留 **0/370**（无复发）。
+  I-001 保持 open（11,075 → 4,938）。
+- 余额：open 21 / blocked 0 / regression 追踪 0 / fixed 2 /
+  失败 55,493，全部有归属、ORPHANS 0。
+- 本地：干净 `moon test` 2024/2024、`moon check/build` rc=0、
+  六道门禁全绿；回归 26/26；100 条固定 id 101/101；
+  169 条 R3 转绿 id 154/170（16 条假通过纠正）。
+- **未 DONE**：通过率 37.93% ≠ 100%，21 个聚类仍 open。
+  本轮不标 DONE、不合 main（main 只接受 CI 全绿 PR）。
+
+### test262 新基线（供下一轮 Step 0 直接引用）
+
+| 项 | 值 |
+| --- | --- |
+| CI run | `48561916087`（sha `ea02b7f`） |
+| 清单 | `tools/t262/ci_failures_48561916087.json.gz` |
+| passed / total | **33,910 / 89,403 = 37.93%** |
+| 分项 | language 17,495/40,984、built-ins 15,679/46,826、annexB 572/1,376、harness 164/217 |
+| excluded_batches / integrity | 0 / [] |
+| open / fixed | 21 / 2（I-022、I-023） |

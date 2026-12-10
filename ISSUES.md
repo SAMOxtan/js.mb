@@ -20,12 +20,14 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48551024217.json.gz`
-  （run 48551024217，55,650 条，sha `69dffba`）。
+- **最新 CI 清单**：`tools/t262/ci_failures_48561916087.json.gz`
+  （run 48561916087，55,493 条，sha `ea02b7f`）。
   历史清单：`ci_failures_48525241131.json.gz`（R1 前基线）、
   `ci_failures_48535324909.json.gz`（R1）、
   `ci_failures_48545220700.json.gz`（R2）、
-  `ci_failures_48549226384.json.gz`（R2b）。
+  `ci_failures_48549226384.json.gz`（R2b）、
+  `ci_failures_48551024217.json.gz`（R2c，**R3 对账的唯一有效基线**）、
+  `ci_failures_48558110855.json.gz`（R3 中间态，仅作 regression 诊断）。
 - regression 精确清单：`tools/t262/regression_I022_48535324909.json`（370 条 id），
   **已全部转绿**，见 Step 7 销账记录。
 
@@ -33,16 +35,18 @@
 
 | 项 | 数量 |
 | --- | ---: |
-| open（静态聚类） | **22**（I-001 ~ I-021 + 本轮细分登记 I-023） |
+| open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
 | blocked | 0 |
-| regression 追踪 | **0**（I-022 已 fixed，370 条全清） |
-| fixed | **1**（I-022） |
-| 失败用例总数 | **55,650**（run 48551024217，全部有归属，ORPHANS 0） |
+| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条均已清零） |
+| fixed | **2**（I-022、I-023） |
+| 失败用例总数 | **55,493**（run 48561916087，全部有归属，ORPHANS 0） |
 
-> R3 Step 1 对账：I-022 固定 370 条在 run `48551024217` 清单中残留
-> **0/370**（无复发）；`issue_map.py ci_failures_48551024217.json.gz`
-> = 55,650 条 / 21 个既有 ID / ORPHANS 0；无新出现的失败聚类。
-> 本轮从最大 parse 失败簇细分出 I-023 并登记为 open，待 CI 复核后销账。
+> Step 7 更新于 CI run `48561916087`：
+> `close_issue.py ci_failures_48551024217.json.gz
+> ci_failures_48561916087.json.gz` = **157 转绿 / 0 新失败**；
+> 分母 89,403 == charter denominator，`excluded_batches: 0`，
+> `integrity: []`；I-022 370 条与 R3 中间态 100 条 regression
+> 在最终清单残留均为 **0**；I-023 已销账为 fixed。
 
 > 余额更新于 Step 7：CI run `48551024217`，
 > `close_issue.py ci_failures_48549226384.json.gz ci_failures_48551024217.json.gz`
@@ -77,16 +81,16 @@
 | I-020 | open | 53 | harness 自检 / $262 host API / raw / async $DONE | — |
 | I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
-| I-023 | open | 2440（疑似聚类，2,239 条修前为 parse 期 SyntaxError） | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT） | 待 CI 复核 |
+| I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
 
-### 当前 CI 逐 ID 余额（run 48551024217，`close_issue.py` still 列）
+### 当前 CI 逐 ID 余额（run 48561916087，`close_issue.py` still 列）
 
 | ID | still | ID | still | ID | still |
 | --- | ---: | --- | ---: | --- | ---: |
-| I-001 | 4959 | I-008 | 4936 | I-015 | 808 |
-| I-002 | 9252 | I-009 | 1009 | I-016 | 7182 |
+| I-001 | 4938 | I-008 | 4936 | I-015 | 808 |
+| I-002 | 9252 | I-009 | 1009 | I-016 | 7178 |
 | I-003 | 1143 | I-010 | 709 | I-017 | 782 |
-| I-004 | 8347 | I-011 | 610 | I-018 | 954 |
+| I-004 | 8215 | I-011 | 610 | I-018 | 954 |
 | I-005 | 1278 | I-012 | 1554 | I-019 | 6827 |
 | I-006 | 1384 | I-013 | 782 | I-020 | 53 |
 | I-007 | 1953 | I-014 | 525 | I-021 | 603 |
@@ -910,3 +914,65 @@ LexicallyDeclaredNames 检查复用 `spec_check_expr` 里已有的
 R3b run 出来后用 `close_issue.py ci_failures_48551024217.json.gz
 <新清单>` 对账（以 R2c 为唯一有效基线）：`newly failed` 必须归零、
 I-023 聚类转绿、分母 89,403、`excluded_batches: 0`，才把 I-023 销账。
+
+## Step 7 销账（CI run 48561916087，sha `ea02b7f`）
+
+### 复核结果
+
+| 对账 | 转绿 | 新失败 |
+| --- | ---: | ---: |
+| **R2c `48551024217` → R3b `48561916087`（唯一有效基线）** | **157** | **0** |
+| R3 中间态 `48558110855` → R3b（诊断用） | 88 | 0 |
+| R1 前基线 `48525241131` → R3b | 2,004 | 0 |
+
+- 全量 CI：75/75 batch、77/77 jobs success，`excluded_batches: 0`，
+  `integrity: []`，measured = charter denominator = **89,403**；
+  **33,910 passed / 55,493 failed（37.93%）**。
+- I-023 的 100 条 regression 精确 id 残留 **0/100**；
+  I-022 的 370 条 fixed 抽查残留 **0/370**（无复发）。
+- 本地固定 id 复核：100 条 `101/101`、169 条 R3 转绿 `154/170`
+  （16 条为 R3 假通过纠正、在 R2c 基线本就 failed，见 R3b 段）、
+  干净 `moon test` **2024/2024**、回归 **26/26**、六道门禁全绿。
+
+### 销账动作
+
+1. **I-023 → fixed**。解除条件满足：`newly failed` 归零、
+   157 条转绿、分母保持 89,403、`excluded_batches: 0`、
+   其它聚类零回归。修复 commit：`7e17fdf`（ArrowFormalParameters
+   重解析）、`ea02b7f`（解码后 ReservedWord 复查 + token kind 边界）。
+   对应 test262 用例：`test/language/expressions/arrow-function/dstr/*`、
+   `test/language/expressions/arrow-function/syntax/variations.js`、
+   `test/language/expressions/arrow-function/prototype-rules.js`、
+   `test/language/statements/*/static-init-await-binding-valid.js` 等。
+2. **I-001 保持 open**：11,075 → 4,938，本轮 0 转绿（16 条
+   R3 假通过纠正回到该聚类），仍有 4,938 条失败，不销账。
+3. 余额更新：open 21 / blocked 0 / regression 追踪 0 / fixed 2 /
+   失败 55,493，全部有归属、ORPHANS 0。
+4. `STATE.md` 更新 test262 新基线、blockers、next_actions；
+   **不标记 DONE**（37.93% ≠ 100%）。
+5. 新入库 **0**：R3 的 100 条 regression 与 16 条假通过纠正均归入
+   已有 ID（I-023 修复链 / I-001），未分配新 ID、未剔除分母。
+
+### open 总数持平说明与策略调整（账本铁律）
+
+R2c 21 → R3 中间 22（登记 I-023）→ 销账后 **21**，连续两轮持平。
+原因：每轮把大聚类细分成可闭环子根因，销账数与新入库数相抵。
+**R4 起不再细分**：直接对 I-002（Temporal，9,252）按类目做整块实现
+与验收，目标让 open 总数真正下降；若仍持平，汇报中逐条列出原因。
+
+### 本轮 net effect
+
+| run | passed | failed | 通过率 | 相对 R1 前基线 |
+| --- | ---: | ---: | ---: | ---: |
+| 48525241131（R1 前） | 31,906 | 57,497 | 35.69% | — |
+| 48535324909（R1） | 31,654 | 57,749 | 35.41% | −252 |
+| 48545220700（R2） | 33,665 | 55,738 | 37.66% | +1,759 |
+| 48549226384（R2b） | 33,749 | 55,654 | 37.75% | +1,843 |
+| 48551024217（R2c） | 33,753 | 55,650 | 37.75% | +1,847 |
+| 48558110855（R3 中间态，含 100 regression） | 33,822 | 55,581 | 37.83% | +1,916 |
+| 48561916087（R3b） | **33,910** | **55,493** | **37.93%** | **+2,004** |
+
+R3 单次交付净 **+157**（R2c → R3b），全局零回归。
+剩余 55,493 条主要是 Temporal（9,252）、for-of/解构运行时（8,215）、
+核心内建细化（7,178）、其它语言语法（6,827）、TypedArray（4,936）、
+成员语法（4,938）等，按账本逐簇还债。
