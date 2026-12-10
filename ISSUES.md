@@ -575,3 +575,62 @@ I-001 定向转绿、同口径分母保持 89,403、`excluded_batches: 0`。
 R2b run 出来后用 `close_issue.py ci_failures_48545220700.json.gz
 <新清单>` 对账：`newly failed` 必须归零、分母保持 89,403、
 `excluded_batches: 0`、其它聚类零回归，才把 I-022 / I-001 按差集销账。
+
+## R2c 修复记录（R2b CI 复核后的最后 4 条 regression）
+
+### Step 6 复核（run 48549226384）
+
+- 全量 CI：75/75 batch，`excluded_batches: 0`，`integrity: []`，
+  measured = charter denominator = **89,403**；
+  **33,749 passed / 55,654 failed（37.75%）**。
+  `close_issue.py R2清单 R2b清单`：**88 转绿 / 4 新失败**；
+  R2 的 50 条 regression 全部清零（那 10 条 SuperProperty 用例重新通过），
+  I-001 再转绿 2 条、I-019 转绿 86 条。
+- 相对 R1 前基线（31,906）净 **+1,843**，且
+  `close_issue.py R1前基线 R2b清单` 的 `newly failed` 已是 **0**。
+- 但仍有 **4 条新失败**（2 个模板 × default/strict），按 Step 2 优先级 ①
+  必须先清零才能销账。
+
+### 4 条根因
+
+`grammar-private-field-super-access.js`（expressions/class 与
+statements/class 各 default/strict）：
+
+```js
+class C {
+  #m = function() { return 'test262'; };
+  Child = class extends C {
+    access() { return super.#m; }
+    method() { return super.#m(); }
+  }
+}
+```
+
+`negative: SyntaxError / parse`。R2 的"见到 `super` 就拒绝"误打误撞把
+它也拦在 parse 期；R2b 正确区分 SuperCall / SuperProperty 后，它被放行到
+运行期变成 `THROW:Error:runtime`。
+
+规范（13.3.7）：
+> `SuperProperty : super [ Expression ] | super . IdentifierName`
+> `MemberExpression : MemberExpression . PrivateIdentifier`
+
+`PrivateIdentifier`（`#m`）不是 `IdentifierName`，`super` 单独也不是
+MemberExpression，因此 **`super.#m` / `super.#m()` 没有任何语法产生式**，
+是纯粹的 parse 期错误，与 HasDirectSuper 无关。
+
+### 修法
+
+`spec_check.mbt` 新增 `spec_expr_super_private`：在当前表达式节点上识别
+`EMember(EIdent("super"), "#...")` / `EOptMember` / `EIndex` 形态，
+由 `spec_check_expr` 在递归每个节点时拒绝。
+不重新引入"见到 super 就拒绝"，SuperProperty 合法形态保持通过。
+`src/host/method_params_wbtest.mbt` 加 2 条回归。
+
+### Step 5 本地验证（R2c）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test` **1998/1998**；
+  回归 **41/41**；六道门禁全绿。
+- **4 条固定 id 定向批 5/5**（修前 0/4）。
+- **R2 的 50 条固定 id 51/51**、**I-022 的 370 条 371/371**，均不回退。
+- 待 R2c CI 出来后用 `close_issue.py ci_failures_48549226384.json.gz
+  <新清单>` 对账；`newly failed` 归零后执行 Step 7 销账。

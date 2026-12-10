@@ -167,3 +167,37 @@ arrow）。只补方法那半边，就会在另外半边制造新的 negative �
 - **I-022 370 条 371/371 不回退**。
 - 遗留：运行时 static 方法里的 `super.x()` 仍抛 ReferenceError，
   属 I-019 独立能力缺口；回归用"不是 parse 错误"的鲁棒断言锁住不误拒。
+
+## R2c 复盘：最后 4 条 regression
+
+R2b CI run `48549226384`：33,749 passed / 55,654 failed（37.75%），
+对账 R2 → R2b 为 **88 转绿 / 4 新失败**，R2 的 50 条 regression 全清，
+相对 R1 前基线净 **+1,843**，且 `newly failed` 已归零。但 4 条仍须清零。
+
+`grammar-private-field-super-access.js`（expressions/class 与
+statements/class，各 default/strict）里是：
+
+```js
+Child = class extends C {
+  access() { return super.#m; }
+  method() { return super.#m(); }
+}
+```
+
+`negative: SyntaxError / parse`。R2 "见到 super 就拒绝"曾误打误撞挡住它；
+R2b 正确区分 SuperCall / SuperProperty 后它被放行到运行期。规范 13.3.7：
+`SuperProperty : super [ Expression ] | super . IdentifierName`，而
+`MemberExpression : MemberExpression . PrivateIdentifier` 要求 base 是
+MemberExpression；`#m` 不是 IdentifierName，`super` 单独也不是
+MemberExpression —— **`super.#m` 没有任何语法产生式**，是纯 parse 错误，
+与 HasDirectSuper 无关。
+
+修法：`spec_check_expr` 逐节点识别 `EMember(EIdent("super"), "#...")`
+（及 EOptMember / EIndex 形态）并拒绝，SuperProperty 合法形态不受影响。
+本地 4 条固定 id 5/5、50 条 51/51、I-022 370 条 371/371 不回退。
+
+**贯穿三轮的教训**：放开一处语法后，必须把该产生式家族的
+Early Error 一次补到所有变体（方法 / 普通函数 / 生成器 / async / arrow /
+SuperCall / SuperProperty / SuperProperty 与 PrivateIdentifier 的语法边界）。
+每漏一个变体，CI 就会用几条 negative-parse 回归精确地把它指出来。
+这比"凭印象改一处就能提分"麻烦，但正是章程要求逐轮对账的原因。

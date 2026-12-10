@@ -259,3 +259,21 @@ test "method-params: super() in non-constructor method stays an EE" {
     "THROW:SyntaxError:parse",
   )
 }
+
+///|
+test "method-params: super.#private has no grammar production" {
+  assert_eq(
+    eval_t262("class C{#m=1; Child=class extends C{access(){return super.#m}}}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: super.#private() has no grammar production" {
+  assert_eq(
+    eval_t262(
+      "class C{#m=function(){return 1}; Child=class extends C{method(){return super.#m()}}}",
+    ),
+    "THROW:SyntaxError:parse",
+  )
+}

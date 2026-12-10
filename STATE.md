@@ -375,10 +375,10 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R2b CI 复核与销账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48545220700.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零（R2 的 50 条 regression 全清）、
-   I-022 改 `fixed`、I-001 按差集销账、
+1. **R2c CI 复核与销账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48549226384.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零（最后 4 条 regression 全清）、
+   I-022 改 `fixed`、I-001 按差集更新、
    `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
@@ -599,3 +599,20 @@ I-001 是「疑似聚类」（11,075 条按路径+观测归集），内部含多
 R1 净退步、R2 净提升 2,011（相对 R1）/ 1,759（相对 R1 前基线），
 证明"没改到根因"的质疑成立、且本轮确实改到了根因。
 R2b 只清 50 条 regression，不预期再大幅提分。
+
+## 本轮（R2c）Step 0-5 记录
+
+- Step 0/1：读账本；取 R2b CI run `48549226384` 的
+  `ci_failures_48549226384.json.gz`，与 R2 清单对账：88 转绿 / 4 新失败；
+  R2 的 50 条 regression 全清，R1 前基线 → R2b 的 `newly failed` 已为 0；
+  33,749 passed / 55,654 failed，分母 89,403 完整、`excluded_batches: 0`。
+  抽查 fixed：R2b 转绿的 88 条无回退；新登记 4 条为本轮唯一目标。
+- Step 2：选这 4 条（regression 优先），不碰其它聚类。
+- Step 3/4：根因是 13.3.7 `SuperProperty` 只接受 IdentifierName，
+  `super.#m` 无语法产生式；R2b 放开 SuperProperty 后被放行到运行期。
+  修法为 `spec_check_expr` 逐节点拒绝 super+private 形态，
+  不重新引入"见到 super 就拒绝"。
+- Step 5（本地）：`moon fmt/check/build` rc=0、0 warning；
+  干净 `moon test` **1998/1998**；回归 41/41；**4 条固定 id 5/5**；
+  **50 条 51/51** 与 **I-022 370 条 371/371** 均不回退；六道门禁全绿。
+- Step 6/7：CI 结果出来后回填本文件并销账。

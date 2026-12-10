@@ -317,6 +317,55 @@ fn spec_check_exprs(
 }
 
 ///|
+
+///|
+fn is_super_ident(e : Expr) -> Bool {
+  match e {
+    EIdent(n) => n == "super"
+    _ => false
+  }
+}
+
+///|
+/// 13.3.7 SuperProperty is `super [ Expression ]` or
+/// `super . IdentifierName`. A PrivateIdentifier (`#m`) is NOT an
+/// IdentifierName, and `super` alone is not a MemberExpression, so
+/// `super.#m` / `super.#m()` has no grammar production at all. R2b stopped
+/// rejecting every bare `super`, which correctly restored SuperProperty but
+/// also let these two templates through to runtime; reject them here.
+fn spec_is_private_ident_expr(e : Expr) -> Bool {
+  match e {
+    EIdent(k) => k.length() > 0 && k[0].to_int() == 35
+    _ => false
+  }
+}
+
+///|
+fn spec_expr_super_private(e : Expr) -> Bool {
+  match e {
+    EMember(base, k) =>
+      if is_super_ident(base) {
+        k.length() > 0 && k[0].to_int() == 35
+      } else {
+        false
+      }
+    EOptMember(base, k) =>
+      if is_super_ident(base) {
+        k.length() > 0 && k[0].to_int() == 35
+      } else {
+        false
+      }
+    EIndex(base, idx) =>
+      if is_super_ident(base) {
+        spec_is_private_ident_expr(idx)
+      } else {
+        false
+      }
+    _ => false
+  }
+}
+
+///|
 fn spec_check_expr(
   e : Expr,
   break_depth : Int32,
@@ -361,6 +410,10 @@ fn spec_check_expr(
   let _ = match spec_check_method_forms(e) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 13.3.7: `super.#m` and `super.#m()` are not SuperProperty productions.
+  if spec_expr_super_private(e) {
+    return Err("SyntaxError: super may not access a private name")
   }
   // 8.6.4 AssignmentTargetType: only simple references are valid targets.
   match e {
