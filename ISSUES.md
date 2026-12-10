@@ -13,16 +13,20 @@
   断言「total == 57,497、ORPHANS: 0、21 个 ID」。I-021 是 total fallback，保证无主失败为 0。
 - 定向验证工具：`tools/t262/emit_issue.py --issue I-xxx --failures <清单> --limit N`，
   用与全量 runner 完全相同的 harness/断言格式生成该聚类的 MoonBit 验证批。
+- 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
+  按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
+- 最新 CI 清单：`tools/t262/ci_failures_48535324909.json.gz`（57,749 条）。
+- regression 精确清单：`tools/t262/regression_I022_48535324909.json`（370 条 id）。
 
 ## 账本余额（本轮初始化）
 
 | 项 | 数量 |
 | --- | ---: |
-| open | **21** |
+| open（静态聚类） | **21** |
 | blocked | 0 |
-| regression | 0 |
-| fixed | 0 |
-| 失败用例总数 | 57,497（全部有归属） |
+| regression 追踪 | **1**（I-022，370 条，I-019 子集，不重复计分母） |
+| fixed | **0**（本轮 CI 复核有净回归，按红线 4 不销账） |
+| 失败用例总数 | **57,749**（run 48535324909，全部有归属） |
 
 ## 总表
 
@@ -49,8 +53,12 @@
 | I-019 | open | 6709 | 其它语言语法（解构 / 箭头 / 模板 / 运算符 / 字面量 / class 语义） | — |
 | I-020 | open | 53 | harness 自检 / $262 host API / raw / async $DONE | — |
 | I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
+| I-022 | **regression** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（本轮引入） | `3450ab5`（引入）；待修 |
 
 > 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
+> I-022 是**横切 regression 标签**（由 `close_issue.py` 基线差集精确定义，
+> `regression_I022_*.json` 存 370 条 id），是静态聚类 I-019 的子集，
+> **不重复计入分母**，只用于 Step 2 优先级 ① 的追踪与验收。
 > 同一个聚类可能含多个相邻根因，随每轮 Step 3 复现逐条细分并重新归属，
 > 不得因此把失败从分母剔除。
 
@@ -336,3 +344,69 @@
 3. 新出现的失败按根因聚类登记新 ID；`open` 总数连续 3 轮不下降必须在汇报中解释并调整策略。
 4. 销账条件：回归用例全绿 + CI 差集证明该聚类的失败已消失 + commit 与验证方式写入本文件。
 
+
+## R1 CI 复核与对账（run 48535324909，sha `3450ab5`）
+
+`close_issue.py` 对基线 `48525241131` 与新 CI 的差集：
+
+| 项 | 数值 |
+| --- | ---: |
+| passed / total | **31,654 / 89,403 = 35.41%**，failed 57,749 |
+| Wall clock | 169.0 s，`excluded_batches: 0`，77/77 job success |
+| 对比基线 | passed **−252**（31,906 → 31,654） |
+| 转绿 | **118**（I-001 114 + I-016 2 + I-019 2） |
+| 新失败（regression） | **370**，全部 `expected=THROW:SyntaxError:parse`、`actual=THROW:Error:runtime` |
+
+| ID | base | still | green | new |
+| --- | ---: | ---: | ---: | ---: |
+| I-001 | 11,075 | 10,013 | 114 | 0 |
+| I-004 | 4,191 | 4,339 | 0 | 0 |
+| I-016 | 7,184 | 7,182 | 2 | 0 |
+| I-019 | 6,709 | 7,877 | 2 | **370** |
+| 其余 17 个 ID | 不变 | 不变 | 0 | 0 |
+
+**I-001 状态仍为 `open`，本轮不销账。** 依据：红线 4「修复必须附带回归验证，
+未经 CI 复核不得销账」——CI 复核确实发生了，但结果是净回归 −252，
+不能把「118 条转绿」包装成一次销账。已完成且可复核的部分：
+`method_forms_wbtest.mbt` 10/10 全绿、干净 `moon test` 1957/1957、
+I-001 定向批 0/60 → 25/60、CI 差集中 114 条原 I-001 用例转绿。
+销账条件改为：I-022 清零且同口径 passed 不低于 31,906。
+
+### 新入库：I-022（regression）
+
+- 状态：`regression`（Step 2 优先级 ①，下一轮最高优先）
+- 影响面：**370 条**，精确 id 见 `tools/t262/regression_I022_48535324909.json`；
+  静态映射归 I-019，不重复计分母。
+- 复现用例（精确路径，全部 `negative: phase: parse`）：
+  - `test/language/expressions/class/async-gen-method-static/await-as-binding-identifier.js` → expected `THROW:SyntaxError:parse`, actual `THROW:Error:runtime`
+  - `test/language/expressions/class/async-gen-method-static/yield-as-identifier-reference.js`
+  - `test/language/expressions/class/async-gen-method-static/dflt-params-duplicates.js`
+  - `test/language/expressions/class/async-gen-method-static/rest-params-duplicates.js`
+  - `test/language/statements/class/async-gen-meth-escaped-async.js`
+  - `test/language/expressions/class/grammar-static-gen-meth-prototype.js` 等 88 个模板
+- 根因（规范 15.6 / 15.7 / 8.2 静态语义）：修前 parser 不支持
+  `async` / `*` / `async *` 方法前缀，这些 **negative parse 用例「碰巧」因为
+  引擎拒绝整段语法而通过**（错误原因不对、结果对）。`3450ab5` 放宽语法后
+  parser 接受了它们，却**没有同步补齐对应的 Early Error**：
+  UniqueFormalParameters 重复形参、`await`/`yield` 在 AsyncGeneratorBody 内
+  作绑定名/标识符引用、`\u0061sync` 转义的 `async` 修饰符、`constructor`/
+  `prototype` 特殊方法名、私有 generator 方法重复、`super` 出现在参数默认值。
+  于是 `$DONOTEVALUATE()` 在运行时抛出，观测从 parse 期 SyntaxError 变成
+  `Error:runtime`。
+- 修复 commit：—（待修）
+- 验证方式：`python3 tools/t262/close_issue.py <基线> <新清单>` 的
+  `newly failed` 必须归零、同口径 passed 回升且不低于 31,906；
+  并补一条「放宽语法必同步补 Early Error」的回归用例。
+- 遗留风险：不能通过重新拒绝合法语法来消红（那是回退 I-001 的 118 条真实
+  转绿），必须实现 clause 15.6/15.7 的 Early Error 集合。
+
+### 本轮清点（Step 1 / Step 7）
+
+- 修掉：**0**（I-001 保留 open，CI 净回归）
+- 新入库：**1**（I-022 regression）
+- 复发：**0**（账本首轮无历史 fixed 可抽查；I-022 是本轮新引入）
+- 当前 open 总数：**21**，blocked 0，regression 追踪 1
+- 较上轮 ±：open 21 → 21（持平），失败用例 57,497 → 57,749（+252）
+- **持平/上升原因**：Step 1 把「放宽语法后暴露的 Early Error 缺口」精确
+  拆成独立账目，而不是把它塞进 I-001 悄悄销账；净值上升是真实回归，
+  不通过删条目、改期望或缩小分母消化。

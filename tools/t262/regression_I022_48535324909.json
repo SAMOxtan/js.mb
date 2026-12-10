@@ -1,0 +1,1859 @@
+{
+ "run": "48535324909",
+ "baseline_run": "48525241131",
+ "introduced_by": "3450ab5 (I-001 method-definition parser fix)",
+ "count": 370,
+ "note": "Exact CI baseline diff. All are negative:phase=parse cases whose parser acceptance changed; they are a SUBSET of static cluster I-019 and are NOT double-counted in the denominator.",
+ "cases": [
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/async-gen-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/async-gen-private-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/gen-private-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-async-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-async-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-async-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-async-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-ctor-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-ctor-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-ctor-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-special-meth-ctor-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-async-gen-meth-prototype.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-async-gen-meth-prototype.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-async-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-async-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-gen-meth-prototype.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-gen-meth-prototype.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-constructor.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-constructor.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-gen-meth-constructor.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-gen-meth-constructor.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/elements/syntax/early-errors/grammar-static-private-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-param-dflt-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-param-dflt-yield.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/gen-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/static-gen-method-param-dflt-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/class/static-gen-method-param-dflt-yield.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-escaped-async.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-escaped-async.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-meth-rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-gen-yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-escaped-async.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-escaped-async.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/async-meth-rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-async-method-duplicate-parameters.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-async-lineterminator.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-async-lineterminator.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-await-in-formals.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-await-in-formals.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-body-contains-super-call.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-body-contains-super-call.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-formals-contains-super-call.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/early-errors-object-method-formals-contains-super-call.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-meth-rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/gen-yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-id-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-init-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-redecl-const.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-redecl-const.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-redecl-let.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-param-redecl-let.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-super-call-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-super-call-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-super-call-param.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-super-call-param.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-use-strict-with-non-simple-param.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/generator-use-strict-with-non-simple-param.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-fn-inside-class.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-fn-inside-class.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-fn.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-fn.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-gen-inside-class.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-gen-inside-class.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-gen-inside-class.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-gen-inside-class.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/private-name-early-error-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/yield-as-parameter.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/yield-weak-binding.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/method-definition/yield-weak-binding.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/prop-def-invalid-async-prefix.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/prop-def-invalid-async-prefix.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/prop-def-invalid-star-prefix.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/expressions/object/prop-def-invalid-star-prefix.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-meth-escaped-async.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-meth-escaped-async.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/async-gen-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/definition/methods-gen-yield-as-parameter.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/definition/methods-gen-yield-weak-binding.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/definition/methods-gen-yield-weak-binding.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/await-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/await-as-binding-identifier-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/await-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/await-as-binding-identifier.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/async-gen-private-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/gen-private-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/delete/field-delete-err-delete-member-expression-private-method-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatemeth-duplicate-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-async-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-async-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-async-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-async-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-gen-meth.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-privatename-whitespace-error-static-gen-meth.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-contains-super-private-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-ctor-async-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-ctor-async-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-ctor-gen.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-special-meth-ctor-gen.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-async-gen-meth-prototype.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-async-gen-meth-prototype.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-async-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-async-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-gen-meth-prototype.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-gen-meth-prototype.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-constructor.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-constructor.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-async-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-gen-meth-constructor.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-gen-meth-constructor.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-gen-meth-super.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/elements/syntax/early-errors/grammar-static-private-gen-meth-super.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-param-dflt-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-param-dflt-yield.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method-static/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/dflt-params-duplicates-trailing-comma.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/dflt-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/params-duplicates-rest.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/rest-param-strict-body.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/rest-param-strict-body.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/rest-params-duplicates.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/rest-params-duplicates.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-binding-identifier-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-binding-identifier.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-identifier-reference-escaped.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-identifier-reference-escaped.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-identifier-reference.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/gen-method/yield-as-identifier-reference.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/static-gen-method-param-dflt-yield.js [default]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  },
+  {
+   "id": "full-gap: test/language/statements/class/static-gen-method-param-dflt-yield.js [strict]",
+   "expected": "THROW:SyntaxError:parse",
+   "actual": "THROW:Error:runtime"
+  }
+ ]
+}

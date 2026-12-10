@@ -49,7 +49,28 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最近一次 CI（**首次分母完整、零排除的章程口径成绩**）
+### 最新 CI（R1 修复复核，**净回归**）
+
+run [48535324909](https://github.com/SAMOxtan/js.mb/actions/runs/48535324909)
+（sha `3450ab5`，77/77 job success，`excluded_batches: 0`，wall **169.0 s**）：
+
+| 项 | 数值 |
+| --- | ---: |
+| **passed / total** | **31,654 / 89,403 = 35.41%**，failed **57,749** |
+| `language` | 15,233 / 40,984 |
+| `built-ins` | 15,667 / 46,826 |
+| `annexB` | 572 / 1,376 |
+| `harness/` | 164 / 217 |
+| 对比 run 48525241131 | passed **−252**、failed **+252** |
+| 转绿 / 新失败 | **118 / 370**（`close_issue.py` 基线差集） |
+
+**归因**：I-001 语法修复带来 114 条真实转绿（另有 I-016 2、I-019 2），
+但放宽 `async`/`*`/`async *` 方法语法后未补 clause 15.6/15.7 的 Early Error，
+370 条原本「因引擎拒绝整段语法而碰巧通过」的 negative parse 用例变成
+`THROW:Error:runtime`。已登记为 **I-022（regression）**，精确清单见
+`tools/t262/regression_I022_48535324909.json`。按红线 4，本轮 **I-001 不销账**。
+
+### 上一轮 CI（**首次分母完整、零排除的章程口径成绩**）
 
 run [48525241131](https://github.com/SAMOxtan/js.mb/actions/runs/48525241131)
 （sha `78fa27a`，75 / 75 matrix job + prepare + report = **77/77 success**）：
@@ -224,11 +245,10 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **已解除：无符合章程的 CI 成绩。** run `48525241131` 给出
-   75/75、`excluded_batches: 0`、measured == `charter_denominator` == 89,403
-   的完整逐条可复核成绩（31,906/89,403）。
-   **当前阻塞：通过率 35.69% ≠ 100%，57,497 条失败、21 个 open issue。**
-   解除条件：同一口径下 passed == 89,403、`ISSUES.md` 无 open、
+1. **已解除：无符合章程的 CI 成绩。** 完整分母成绩已连续两轮产出。
+   **当前阻塞：R1 引入 370 条 regression（I-022），通过率 35.41% ≠ 100%，
+   21 个 open + 1 个 regression 追踪。** 解除条件：I-022 清零、
+   passed 回升并持续收敛到 89,403、`ISSUES.md` 无 open、
    `STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
@@ -352,7 +372,13 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
+1. **I-022（regression，Step 2 优先级 ①，下一轮最高优先）**：实现
+   clause 15.6/15.7 方法定义 Early Error（UniqueFormalParameters、
+   await/yield 保留字、escaped `async`、constructor/prototype 特殊名、
+   私有 generator 方法重复、参数默认值里的 `super`）。完成条件：
+   `close_issue.py` 的 `newly failed` 归零、同口径 passed ≥ 31,906、
+   且 I-001 的 114 条转绿不回退。
+2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
    > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI 复核；Step 7 销账。
@@ -487,7 +513,12 @@ STATE.md / docs 记录现象、根因、修法、遗留风险与精确分项数�
   --limit 60`）：修前 **0/60** 通过、修后 **25/60** 通过，
   零新增失败；剩余 35 条为 async-generator 运行时、解构形参等**其它根因**，
   按账本规则在 CI 复核后重新归属，不从分母剔除。
-- Step 6/7：CI 结果出来后回填本文件并把 I-001 标 fixed（CI 差集即销账清单）。
+- Step 6：CI run `48535324909` = 77/77 success、`excluded_batches: 0`，
+  但 **31,654/89,403（−252）**：118 转绿、370 新失败。
+- Step 7：按红线 4 **不销账 I-001**；登记 I-022（regression，370 条精确
+  id），更新账本余额与 `STATE.md` 最新基线；`ISSUES.md`、
+  `docs/M7-R1-issue-I001.md`、`tools/t262/close_issue.py`、
+  `tools/t262/regression_I022_48535324909.json` 全部落盘。
 
 ### 选债与聚类口径说明
 

@@ -66,3 +66,58 @@
   static 修饰符，是既有独立缺口，未在 I-001 范围内顺手改动。
 - CI 复核结果（passed/total、I-001 差集）在本轮 push 的 run 产出后
   回填 `STATE.md` 与 `ISSUES.md`。
+
+## R1 CI 复核：真实净回归，不销账
+
+run 48535324909（sha `3450ab5`）：77/77 job success、
+`excluded_batches: 0`、`charter_denominator == measured == 89,403`、
+**31,654 / 89,403 = 35.41%**，对比基线 31,906 **−252**。
+
+`close_issue.py` 基线差集：**118 条转绿、370 条新失败**。
+转绿来自 I-001（114 条）、I-016（2）、I-019（2），证明 15.6/12.2.6
+语法层修复在 CI 上真实生效；新失败全部是
+`expected=THROW:SyntaxError:parse` / `actual=THROW:Error:runtime`。
+
+### 回归根因（不是「修错了」，是「放宽了一半」）
+
+这些用例是 `negative: phase: parse` 的静态语义测试。修前引擎根本不认识
+`async` / `*` / `async *` 方法前缀，整段类声明在 parse 期被拒绝，于是
+**错误原因不对但结果对**，被计为通过。`3450ab5` 让 parser 接受这些前缀后，
+clause 15.6 / 15.7 的 Early Error 没有同步补齐：
+
+| 模板（88 种） | 规范条款 | 应拒绝的原因 |
+| --- | --- | --- |
+| `await-as-binding-identifier*` | 15.6 AsyncGeneratorBody | `await` 是保留字 |
+| `yield-as-identifier-reference*` | 15.6 GeneratorBody | `yield` 是保留字 |
+| `dflt-params-duplicates*` / `rest-params-duplicates` | 15.6 UniqueFormalParameters | 重复形参（非严格模式也禁止） |
+| `async-gen-meth-escaped-async.js` | 5.1.5 Grammar Notation | `async` 终端符号不得含 Unicode 转义 |
+| `grammar-special-meth-ctor-*-gen.js` | 15.7 | `constructor` 不能是 generator/async |
+| `grammar-static-*-meth-prototype.js` | 15.7 | static 方法名不得为 `prototype` |
+| `grammar-special-meth-contains-super-*.js` | 15.6 Early Error | 参数默认值里不得出现 `super` |
+| `grammar-privatemeth-duplicate-*.js` | 15.7 | 私有名重复 |
+
+于是 `$DONOTEVALUATE()` 在运行时抛出，观测从 parse 期 SyntaxError 变成
+`THROW:Error:runtime`。**这不是崩溃、不是 OOM、不是分母变化**，是纯粹的
+Early Error 覆盖缺口。
+
+### 为什么不回滚、也不销账
+
+- 回滚会丢掉 118 条真实转绿，且下一轮还得重做同一份 parser 修复。
+- 销账违反红线 4（CI 复核结果为净回归）。用户章程明确允许「进行中」状态，
+  且 Step 1c 要求把新失败登记入账本、Step 2 规则 ① 把 regression 列为
+  下一轮最高优先。
+- 因此 I-001 保持 `open`，370 条登记为 **I-022（regression）**，
+  精确 id 落盘 `tools/t262/regression_I022_48535324909.json`，
+  它是静态聚类 I-019 的子集、不重复计入分母。
+
+### 下一轮的验收条件
+
+实现 clause 15.6/15.7 方法定义 Early Error 集合（建议放在统一的
+`spec_static_check` 遍历器里，按 `MethodKind` 施加保留字与
+UniqueFormalParameters 约束，而不是在 parser 里散落特判），
+然后 `close_issue.py` 的 `newly failed` 归零、同口径 passed ≥ 31,906、
+I-001 的 114 条转绿不回退，方可把 I-001 与 I-022 一并销账。
+
+**教训（写给下一轮）**：放宽语法接受度时，必须同时实现该语法的
+Early Error 集合；「negative parse 用例在放宽前恰好通过」是账本里最容易
+被误读为回归的一类假通过，对账时必须看 `expected` 而不是只看通过数。
