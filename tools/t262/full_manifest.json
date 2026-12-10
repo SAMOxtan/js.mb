@@ -99,7 +99,10 @@
  "batch_size": 1200,
  "batches": 25,
  "index_digest": "24832bdeed7e5513",
- "batch": 0,
- "batch_cases": 1200,
- "batch_digest": "0e51e830dd6a0412"
+ "batch": 24,
+ "batch_cases": 950,
+ "batch_digest": "5aa452899f2accfb",
+ "run_all": true,
+ "executed_all": 29750,
+ "batches_done": 25
 }
