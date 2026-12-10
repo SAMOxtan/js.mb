@@ -20,14 +20,15 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48561916087.json.gz`
-  （run 48561916087，55,493 条，sha `ea02b7f`）。
+- **最新 CI 清单**：`tools/t262/ci_failures_48588518440.json.gz`
+  （run 48588518440，54,351 条，sha `f1f7f22`）。
   历史清单：`ci_failures_48525241131.json.gz`（R1 前基线）、
   `ci_failures_48535324909.json.gz`（R1）、
   `ci_failures_48545220700.json.gz`（R2）、
   `ci_failures_48549226384.json.gz`（R2b）、
   `ci_failures_48551024217.json.gz`（R2c，**R3 对账的唯一有效基线**）、
-  `ci_failures_48558110855.json.gz`（R3 中间态，仅作 regression 诊断）。
+  `ci_failures_48558110855.json.gz`（R3 中间态，仅作 regression 诊断）、
+  `ci_failures_48586481062.json.gz`（R4 中间态，16 条 regression 诊断）。
 - regression 精确清单：`tools/t262/regression_I022_48535324909.json`（370 条 id），
   **已全部转绿**，见 Step 7 销账记录。
 
@@ -39,14 +40,14 @@
 | blocked | 0 |
 | regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条均已清零） |
 | fixed | **2**（I-022、I-023） |
-| 失败用例总数 | **55,493**（run 48561916087，全部有归属，ORPHANS 0） |
+| 失败用例总数 | **54,351**（run 48588518440，全部有归属，ORPHANS 0） |
 
-> Step 7 更新于 CI run `48561916087`：
-> `close_issue.py ci_failures_48551024217.json.gz
-> ci_failures_48561916087.json.gz` = **157 转绿 / 0 新失败**；
+> Step 7 更新于 CI run `48588518440`（R4b 终局）：
+> `close_issue.py ci_failures_48561916087.json.gz
+> ci_failures_48588518440.json.gz` = **1,142 转绿 / 0 新失败**；
 > 分母 89,403 == charter denominator，`excluded_batches: 0`，
-> `integrity: []`；I-022 370 条与 R3 中间态 100 条 regression
-> 在最终清单残留均为 **0**；I-023 已销账为 fixed。
+> `integrity: []`；R4 中间态 16 条 regression 残留 **0/16**；
+> I-022 / I-023 两条 fixed 无复发。
 
 > 余额更新于 Step 7：CI run `48551024217`，
 > `close_issue.py ci_failures_48549226384.json.gz ci_failures_48551024217.json.gz`
@@ -83,22 +84,22 @@
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
 | I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
 
-### 当前 CI 逐 ID 余额（run 48561916087，`close_issue.py` still 列）
+### 当前 CI 逐 ID 余额（run 48588518440，`close_issue.py` still 列）
 
 | ID | still | ID | still | ID | still |
 | --- | ---: | --- | ---: | --- | ---: |
-| I-001 | 4938 | I-008 | 4936 | I-015 | 808 |
-| I-002 | 9252 | I-009 | 1009 | I-016 | 7178 |
+| I-001 | 2744 | I-008 | 4936 | I-015 | 808 |
+| I-002 | 9252 | I-009 | 1009 | I-016 | 7176 |
 | I-003 | 1143 | I-010 | 709 | I-017 | 782 |
-| I-004 | 8215 | I-011 | 610 | I-018 | 954 |
-| I-005 | 1278 | I-012 | 1554 | I-019 | 6827 |
-| I-006 | 1384 | I-013 | 782 | I-020 | 53 |
+| I-004 | 9271 | I-011 | 610 | I-018 | 954 |
+| I-005 | 1278 | I-012 | 1554 | I-019 | 6828 |
+| I-006 | 1383 | I-013 | 782 | I-020 | 51 |
 | I-007 | 1953 | I-014 | 525 | I-021 | 603 |
 
 > 说明：总表「影响面」保留**基线聚类计数**不改（历史可复核）；上表是
-> `issue_map.py` 按最新失败观测重新归属后的当前余额。I-004 从 4,191
-> 变为 8,347 不是新增失败，而是 R2 修好 parse 层后大批用例从
-> `SyntaxError:parse` 前进到运行期错误，被重新归到「for-of/解构/迭代器」聚类；
+> `close_issue.py` 按最新失败观测重新归属后的当前余额。I-004 从 8,215
+> 变为 9,271 不是新增失败，而是 R4 放开语法后大批用例从
+> `SyntaxError:parse` 前进到运行期错误被重新归到「for-of/解构」聚类；
 > 全局 `newly failed = 0`，分母始终 89,403，没有任何失败被剔除。
 
 > 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
@@ -1117,3 +1118,49 @@ for-in/of 解构 LHS 分支里、`of`/`in` 之前拒绝。
 - **16 条固定 id 定向批 17/17**（含 harness smoke，修前 0/16）。
 - 待 R4b CI 出来后以 `close_issue.py ci_failures_48561916087.json.gz
   <新清单>` 对账：`newly failed` 归零才更新最终基线。
+
+## Step 7 终局（R4b CI run 48588518440，sha `f1f7f22`）
+
+### 复核结果
+
+| 对账 | 转绿 | 新失败 |
+| --- | ---: | ---: |
+| **R3b `48561916087` → R4b `48588518440`（有效基线）** | **1,142** | **0** |
+| R1 前基线 `48525241131` → R4b | 2,004 + 1,142 = **3,146** | 0 |
+| R4 中间态 `48586481062` → R4b | 16 | 0 |
+
+- 全量 CI：75/75 batch、77/77 jobs success，`excluded_batches: 0`，
+  `integrity: []`，measured = charter denominator = **89,403**；
+  **35,052 passed / 54,351 failed（39.21%）**，Wall clock **163.1 s**。
+- 分项：language 18,633/40,984；built-ins 15,681/46,826；
+  annexB 572/1,376；harness 166/217。
+- R4 中间态的 16 条 regression 精确 id 残留 **0/16**；
+  I-022 370 条与 I-023 修复链 fixed 抽查无复发。
+- 本地：干净 `moon test` **2048/2048`、`moon check/build` rc=0、
+  六道门禁全绿、回归 **24/24**、16 条固定 id **17/17**。
+
+### 销账动作
+
+- **本轮不销账任何 ID**：R4/R4b 只让 4 个聚类部分转绿，没有一个清零。
+  更新 21 个 ID 的 still 计数与账本余额（失败 55,493 → 54,351）。
+- 新入库 **0**：16 条 regression 全部归入 I-004 修复链，不新增 ID、
+  不剔除分母；R4 中间态仅作诊断、不作销账基线。
+- `STATE.md` 更新 test262 新基线、blockers、next_actions；
+  **不标记 DONE**（39.21% ≠ 100%）。
+- 落盘新增 `docs/ROADMAP-to-95.md`（21 个能力域的量化余额与四阶段
+  路线图）、`docs/ARCH-lumen-lessons.md`（lumen 架构对照）。
+
+### 本轮 net effect（回答「提到 95%」）
+
+| run | passed | failed | 通过率 | 相对 R1 前基线 |
+| --- | ---: | ---: | ---: | ---: |
+| 48525241131（R1 前） | 31,906 | 57,497 | 35.69% | — |
+| 48561916087（R3b） | 33,910 | 55,493 | 37.93% | +2,004 |
+| 48586481062（R4 中间态） | 35,036 | 54,367 | 39.19% | +3,130 |
+| 48588518440（R4b） | **35,052** | **54,351** | **39.21%** | **+3,146** |
+
+R4/R4b 单次净 **+1,142**、全局零回归，是迄今**单轮最大跃升**。
+但 95% = **84,933 / 89,403**，仍差 **49,881 条**（≈ 现有 54,351 条
+失败的 92%）。这不是"改几处语法就能提分"，而是要把 21 个能力域
+几乎全部实现；逐项量化与四阶段计划见 `docs/ROADMAP-to-95.md`。
+本轮不标 DONE、不合 main、不虚报进度。

@@ -252,7 +252,7 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
    100 条 regression（I-023 修复链）。** run `48561916087` 精确清单
    残留均为 0，I-022 / I-023 均已按 Step 7 销账为 fixed；
    以 R2c 为基线 `newly failed = 0`、157 转绿。
-   **当前阻塞：21 个 open 聚类、55,493 条失败，通过率 37.93% ≠ 100%。**
+   **当前阻塞：21 个 open 聚类、54,351 条失败，通过率 39.21% ≠ 100%。**
    解除条件：`ISSUES.md` 无 open、passed 持续收敛到 89,403、
    `STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
@@ -377,14 +377,13 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R4 CI 复核与对账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48561916087.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零、分母 89,403、
-   `excluded_batches: 0`、其它聚类零回归，并更新 21 个 ID 的 still 计数。
-2. **下一轮（R5）按 P-A 继续**：整块补齐 async/generator/for-await-of
+1. **下一轮（R5）按 P-A 继续**：整块补齐 async/generator/for-await-of
    语法家族（约 5,000 条 parse 期失败）或 I-002 Temporal 的
    Instant 子类。完成条件：至少一个 ID 从 open 变 fixed，
    open 总数真正下降，不再靠细分维持持平。
+2. **基线口径**：所有 `close_issue.py` 以
+   `ci_failures_48588518440.json.gz` 为新基线；
+   `48586481062`（R4 中间态）仅作 regression 诊断，不作销账基线。
 2. **基线口径**：所有 `close_issue.py` 以
    `ci_failures_48561916087.json.gz` 为新基线；
    `48558110855`（R3 中间态）仅作诊断，不得作销账基线。
@@ -791,3 +790,39 @@ methods、微任务与模块图等），逐项量化见
   已按 Step 2 优先级 ① 修复并本地验证；**R4b CI 复核前不更新最终基线**。
 - 诚实口径不变：39.19% ≠ 95%；95% 需 **84,933**，还差 **49,897** 条。
   本轮不销账任何 ID（21 个聚类均未清零）、不标 DONE、不合 main。
+
+## Step 6/7 终局（R4b CI run 48588518440）
+
+- 常规 `MoonBit CI` success；`Full test262` 77/77 jobs success、
+  75/75 batch、分母 89,403 == charter denominator、
+  `excluded_batches: 0`、`integrity: []`、Wall clock 163.1 s。
+- **35,052 passed / 54,351 failed（39.21%）**；
+  `close_issue.py R3b R4b` = **1,142 转绿 / 0 新失败**；
+  相对 R1 前基线 **+3,146 转绿 / 0 新失败**。
+- R4 中间态 16 条 regression 残留 **0/16**；
+  I-022 / I-023 两条 fixed 无复发；21 个聚类仍 open、均部分转绿。
+- 余额：open 21 / blocked 0 / regression 追踪 0 / fixed 2 /
+  失败 54,351，全部有归属、ORPHANS 0。
+- 本地：干净 `moon test` 2048/2048、`moon check/build` rc=0、
+  六道门禁全绿；回归 24/24；16 条固定 id 17/17。
+- **未 DONE**：39.21% ≠ 100%，21 个聚类仍 open；本轮不标 DONE、不合 main。
+
+### test262 新基线（供下一轮 Step 0 直接引用）
+
+| 项 | 值 |
+| --- | --- |
+| CI run | `48588518440`（sha `f1f7f22`） |
+| 清单 | `tools/t262/ci_failures_48588518440.json.gz` |
+| passed / total | **35,052 / 89,403 = 39.21%** |
+| 分项 | language 18,633/40,984、built-ins 15,681/46,826、annexB 572/1,376、harness 166/217 |
+| excluded_batches / integrity | 0 / [] |
+| open / fixed | 21 / 2（I-022、I-023） |
+
+### 95% 距离（用户本轮诉求，诚实口径）
+
+95% = **84,933 / 89,403**，还差 **49,881 条**（≈ 现有 54,351 条失败的 92%）。
+本轮 +1,142 是单轮最大跃升，但剩余是 21 个完整能力域：
+Temporal 9,252、for-of/解构 9,271、核心内建 7,176、其它语法 6,828、
+TypedArray 4,936、成员语法 2,744、Unicode 属性表、Proxy internal
+methods、微任务与模块图等。逐项量化与四阶段计划见
+`docs/ROADMAP-to-95.md`。不降低验收标准、不缩小分母、不改测试凑通过率。

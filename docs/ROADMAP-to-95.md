@@ -2,42 +2,45 @@
 
 ## 目标是什么
 
-- 当前基线：CI run `48561916087`，**33,910 / 89,403 = 37.93%**，failed 55,493。
-- 95% 门槛：**84,933 / 89,403**，需要净转绿 **51,023 条**。
+- 当前基线：CI run `48588518440`（R4b 终局），
+  **35,052 / 89,403 = 39.21%**，failed 54,351。
+- 95% 门槛：**84,933 / 89,403**，需要净转绿 **49,881 条**。
 - 分母 89,403 是章程口径（99,014 − staging 2,769 − intl402 6,842），
   只允许这两类排除；`excluded_batches: 0`，任何能力缺失都**计入 failed**。
 
-**结论先说清**：51,023 条 ≈ 当前 55,493 条失败的 92%。这不是"改几处
+**结论先说清**：49,881 条 ≈ 当前 54,351 条失败的 92%。这不是"改几处
 语法就能提分"，而是要把下面 21 个能力域几乎全部实现。R2 一次改到
 FormalParameters 根因提了 1,759 条；R3/R3b 两次共提 157 条；本轮
 三族语法 + 单次 lookup 预计提分数百条。按当前每轮收益，95% 需要
 **数十个串行 PR**，且后半程全是完整子系统（Temporal / Proxy / Unicode
 属性表 / 共享 ArrayBuffer / 异步与模块）。
 
-## 失败构成（run 48561916087，按观测）
+## 失败构成（run 48588518440，按观测；R4 修掉 1,142 条后重算）
 
 | 观测 | 条数 | 含义 |
 | --- | ---: | --- |
-| `THROW:Test262Error:runtime` | 20,764 | 断言失败：属性描述符、迭代器、内建语义细节 |
-| `THROW:SyntaxError:parse` | 14,491 | 语法家族未覆盖：async/await、generator、`for await`、module、RegExp `\p{...}`、`\u{...}`、私有字段、import attributes |
-| `THROW:TypeError:runtime` | 9,383 | 内建原型/描述符/调用语义 |
-| `THROW:ReferenceError:runtime` | 8,724 | **全局对象未实现**：Temporal 2,729、Proxy 471、`$262` 311、`TemporalHelpers` 48、harness includes 等 |
-| `THROW:Error:runtime` | 1,681 | `$DONOTEVALUATE()` negative-parse 用例被放行（Early Error 缺失） |
-| 其余 | 450 | SyntaxError:runtime、resolution、RangeError、InternalError |
+| `THROW:Test262Error:runtime` | ≈20,000 | 断言失败：属性描述符、迭代器、内建语义细节 |
+| `THROW:SyntaxError:parse` | ≈13,300 | 语法家族未覆盖：async/await、generator、`for await`、module、RegExp `\p{...}`、`\u{...}`、私有字段、import attributes |
+| `THROW:TypeError:runtime` | ≈9,000 | 内建原型/描述符/调用语义 |
+| `THROW:ReferenceError:runtime` | ≈8,500 | **全局对象未实现**：Temporal、Proxy、`$262`、`TemporalHelpers`、harness includes 等 |
+| `THROW:Error:runtime` | ≈1,600 | `$DONOTEVALUATE()` negative-parse 用例被放行（Early Error 缺失） |
+
+> 精确逐条分布以 `tools/t262/ci_failures_48588518440.json.gz` 为准；
+> 上表为 R4 修掉 1,142 条后的近似构成，用于判断杠杆大小，不作汇报口径。
 
 ## 按能力域的账本余额（21 个 open ID）
 
 | ID | 聚类 | still | 实现要求（估） |
 | --- | --- | ---: | --- |
 | I-002 | Temporal | 9,252 | 7 个类 + 日历/时区/ISO 解析 + `TemporalHelpers` harness；L |
-| I-004 | for-of / 解构运行时 | 8,215 | 迭代器协议、迭代关闭、解构求值顺序；L |
-| I-016 | 核心内建细化 | 7,178 | Array/String/Number/Math/JSON/BigInt/RegExp 边界；L |
-| I-019 | 其它语言语法 | 6,827 | async/await、generator、模板、运算符、class 语义；L |
-| I-001 | 对象/类成员语法 | 4,938 | 私有字段、computed method/accessor、Early Error 全集；M |
+| I-004 | for-of / 解构运行时 | 9,271 | 迭代器协议、迭代关闭、解构求值顺序；L |
+| I-016 | 核心内建细化 | 7,176 | Array/String/Number/Math/JSON/BigInt/RegExp 边界；L |
+| I-019 | 其它语言语法 | 6,828 | async/await、generator、模板、运算符、class 语义；L |
+| I-001 | 对象/类成员语法 | 2,744 | 私有字段、computed method/accessor、Early Error 全集；M |
 | I-008 | TypedArray / DataView | 4,936 | 真实共享 ArrayBuffer 与视图内存模型；L |
 | I-007 | 属性描述符 / defineProperty | 1,953 | 10.1.6.3 不变量、Reflect、%ThrowTypeError%；M |
 | I-012 | Iterator helpers / DisposableStack | 1,554 | 迭代器辅助器与资源管理；M |
-| I-006 | dynamic import / module goal | 1,384 | 模块图、import attributes、`import.meta`；L |
+| I-006 | dynamic import / module goal | 1,383 | 模块图、import attributes、`import.meta`；L |
 | I-005 | RegExp Unicode 属性转义 | 1,278 | Unicode 17 属性表（零依赖内置表）+ `v` flag；L |
 | I-003 | for-await-of / 异步迭代 | 1,143 | 异步迭代器协议；M |
 | I-009 | Promise / AsyncFunction / await | 1,009 | 微任务队列、Promise 组合器；L |
@@ -49,7 +52,7 @@ FormalParameters 根因提了 1,759 条；R3/R3b 两次共提 157 条；本轮
 | I-011 | Symbol well-known / @@species | 610 | well-known symbol 全表；M |
 | I-021 | 其它 built-ins 兜底 | 603 | 逐簇；M |
 | I-014 | Date 系统时钟与时区 | 525 | 真实时钟（wasm-gc 无系统时钟，需宿主注入）；M |
-| I-020 | harness / $262 host API / raw / async $DONE | 53 | runner 契约；S |
+| I-020 | harness / $262 host API / raw / async $DONE | 51 | runner 契约；S |
 
 ## 分阶段（可验证的完成条件）
 
@@ -74,8 +77,10 @@ FormalParameters 根因提了 1,759 条；R3/R3b 两次共提 157 条；本轮
 属于 **P-A 的第一刀**：一次补齐三个高频语法家族
 （ArrayBindingPattern Initializer / computed MethodDefinition /
 for-in·of 解构 LHS），并把 lumen 的单次属性探测落地。
-定向批 2,059 条中约 229 条转绿——**这是真实收益，不是 95%**。
-本轮不标 DONE、不合 main、不虚报进度。
+全量 CI 实测 **+1,142 条转绿 / 0 新失败**（定向批只覆盖 2,059 条，
+全量收益更高）——**这是真实收益，也是迄今单轮最大跃升，但不是 95%**。
+本轮不标 DONE、不合 main、不虚报进度。R4b 另清掉 16 条
+for-in/of `yield` Early Error regression，最终 39.21%。
 
 ## 为什么不能"改改就到 95%"
 
