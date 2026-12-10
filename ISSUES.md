@@ -1059,3 +1059,61 @@ I-002（9,252）仍是最大聚类，但它是完整日历子系统，单轮无�
 - 95% 的距离与分阶段路线图见 `docs/ROADMAP-to-95.md`：
   需要净转绿 **51,023 条**，等于 21 个能力域几乎全实现，
   不是一轮或数轮补丁可达成。本轮不标 DONE、不虚报。
+
+## R4b 记录：R4 CI 复核后的 16 条 regression（Step 2 优先级 ①）
+
+### Step 6 复核（run 48586481062）
+
+- 全量 CI：75/75 batch、77/77 jobs success，`excluded_batches: 0`，
+  `integrity: []`，measured = charter denominator = **89,403**；
+  **35,036 passed / 54,367 failed（39.19%）**。
+- `close_issue.py ci_failures_48561916087.json.gz
+  ci_failures_48586481062.json.gz` = **1,142 转绿 / 16 新失败**，净 **+1,126**。
+  分项：language 18,617/40,984、built-ins 15,681/46,826、
+  annexB 572/1,376、harness 166/217。
+- 转绿分布：I-001 438、I-004 680、I-019 19、I-016 2、I-006 1、I-020 2。
+  **16 条新失败全部在 I-004**，按 Step 2 优先级 ① 必须先清零。
+
+### 16 条根因
+
+全部是 `test/language/statements/for-{in,of}/dstr/*yield*`（8 模板 ×
+default/strict），`negative: phase: parse, type: SyntaxError`，修后观测
+`THROW:Error:runtime`（`$DONOTEVALUATE()` 被放行）：
+
+```js
+for ([ x = yield ] in [[]]) ;
+for ({ x = yield } in [{}]) ;
+for ([{ x = yield }] of [[{}]]) ;
+(function*() { for ({ yield } in [{}]) ; });
+```
+
+规范 14.6.4 / 14.6.5：`for ( LeftHandSideExpression of/in
+AssignmentExpression )` 把 LHS 按 |AssignmentPattern| 重解析，而头部是
+`[~Yield, ~Await]` 参数化；`yield` 在 `[+Yield]` 上下文是
+YieldExpression、在 `[~Yield]` 上下文也不是合法的
+IdentifierReference / BindingIdentifier。test262 自己的
+`src/dstr-assignment/syntax/for-in.template` 明确标注这些为 parse 期错误。
+
+**与 R3 的 16 条假通过完全同构**：R4 之前整个
+`for ([...] of ...)` 解构 LHS 根本解析不了，恰好报 parse 错误撞上
+negative 期望，是**假通过**而非实现了 Early Error。R4 放开语法后
+必须同步补上该产生式的静态语义，否则就是 regression。这已经是
+第五次验证同一条教训（放宽语法 → 必须同步补 Early Error 全集）。
+
+### 修法
+
+`src/core/parser.mbt` 新增 `pat_has_yield` / `pat_expr_has_yield`
+（复用 `spec_expr_children` 递归，检查绑定名、对象键、Initializer
+表达式里的 `EYield` / `EIdent("yield")`），在 R4 新增的
+for-in/of 解构 LHS 分支里、`of`/`in` 之前拒绝。
+不重新收紧 LHS 语法（会丢掉 1,142 条真实转绿），不散落特判。
+
+### Step 5 本地验证（R4b，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test`
+  **2048/2048**（2024 + 20 R4 + 4 R4b 回归）；六道门禁全绿。
+- `src/host/grammar_family_wbtest.mbt` **24/24**，新增 4 条锁住
+  for-of / for-in / 嵌套 / generator 体内四种 yield Early Error。
+- **16 条固定 id 定向批 17/17**（含 harness smoke，修前 0/16）。
+- 待 R4b CI 出来后以 `close_issue.py ci_failures_48561916087.json.gz
+  <新清单>` 对账：`newly failed` 归零才更新最终基线。

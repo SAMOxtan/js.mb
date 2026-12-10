@@ -144,3 +144,32 @@ test "grammar-family: for-of declaration pattern unchanged" {
     "OK",
   )
 }
+
+///|
+test "grammar-family: for-of LHS yield identifier is an Early Error" {
+  assert_eq(eval_t262("for ([x = yield] of [[]]) ;"), "THROW:SyntaxError:parse")
+}
+
+///|
+test "grammar-family: for-in LHS yield identifier is an Early Error" {
+  assert_eq(
+    eval_t262("for ({ x = yield } in [{}]) ;"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "grammar-family: for-of LHS nested yield identifier is an Early Error" {
+  assert_eq(
+    eval_t262("for ([{ x = yield }] of [[{}]]) ;"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "grammar-family: generator body yield shorthand in for-of LHS is an Early Error" {
+  assert_eq(
+    eval_t262("(function*(){ for ({ yield } of [{}]) ; }); 1===1"),
+    "THROW:SyntaxError:parse",
+  )
+}

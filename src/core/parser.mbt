@@ -1036,6 +1036,73 @@ fn parse_do(p : Parser) -> Result[Stmt, String] {
 }
 
 ///|
+
+///|
+/// 14.6.4 / 14.6.5 Early Error: `for ( LeftHandSideExpression of/in
+/// AssignmentExpression )` reparses the LHS as an |AssignmentPattern| under
+/// the head's [~Yield, ~Await] parameters. `yield` is therefore a
+/// YieldExpression, never an IdentifierReference / BindingIdentifier in
+/// that position. The spec's own test262 templates:
+///   test/language/statements/for-in/dstr/*yield-ident-invalid.js
+///   test/language/statements/for-of/dstr/*yield-ident-invalid.js
+///   test/language/statements/for-of/dstr/obj-id-identifier-yield-expr.js
+/// all carry `negative: phase: parse, type: SyntaxError`. Before R4 these
+/// files only "passed" because the whole LHS failed to parse — a false pass;
+/// once R4 made the LHS legal they reached $DONOTEVALUATE() at runtime.
+fn pat_expr_has_yield(e : Expr) -> Bool {
+  match e {
+    EYield(_) => true
+    EIdent(n) => n == "yield"
+    _ => {
+      let cs = spec_expr_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if pat_expr_has_yield(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+fn pat_has_yield(pat : Pat) -> Bool {
+  match pat {
+    PatIdent(n) => n == "yield"
+    PatDefault(p, d) => pat_has_yield(p) || pat_expr_has_yield(d)
+    PatArray(items, rest) => {
+      let mut i = 0
+      while i < items.length() {
+        if pat_has_yield(items[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      match rest {
+        Some(p) => pat_has_yield(p)
+        None => false
+      }
+    }
+    PatObject(fields, rest) => {
+      let mut i = 0
+      while i < fields.length() {
+        let (k, p) = fields[i]
+        if k == "yield" || pat_has_yield(p) {
+          return true
+        }
+        i = i + 1
+      }
+      match rest {
+        Some(p) => pat_has_yield(p)
+        None => false
+      }
+    }
+  }
+}
+
+///|
 fn parse_for(p : Parser) -> Result[Stmt, String] {
   next(p)
   let _ = match expect_p(p, "(") {
@@ -1146,7 +1213,15 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     let save_pat = p.pos
     match parse_pattern(p) {
       Ok(pat) =>
-        if is_kw(p, "of") || is_kw(p, "in") {
+        // 14.6.4/5 Early Error: a `yield` IdentifierReference is not a
+        // valid AssignmentPattern in the for-in/of head. Check BEFORE
+        // accepting `of`/`in` so negative-parse templates are rejected at
+        // parse time, not by $DONOTEVALUATE() at runtime.
+        if pat_has_yield(pat) {
+          return Err(
+            "SyntaxError: yield is not a valid IdentifierReference in a for-in/of head",
+          )
+        } else if is_kw(p, "of") || is_kw(p, "in") {
           let is_of = is_kw(p, "of")
           next(p)
           let rhs = match parse_expr(p) {
