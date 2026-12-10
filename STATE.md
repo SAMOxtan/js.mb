@@ -377,7 +377,7 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R5b CI 复核与对账**：读取本轮 push 的 `Full test262` run，
+1. **R5c CI 复核与对账**：读取本轮 push 的 `Full test262` run，
    用 `close_issue.py ci_failures_48588518440.json.gz <新清单>` 对账；
    完成条件：`newly failed` 归零、分母 89,403、
    `excluded_batches: 0`、其它聚类零回归，再更新 21 个 ID 的 still 计数。
@@ -884,3 +884,20 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   **2090/2090**；新回归 25/25；六门禁全绿；
   **499 条固定 regression 500/500 passed**、**904 条转绿 905/905**。
 - **R5b CI 复核前不更新最终基线、不销账、不标 DONE、不合 main。**
+
+## R5c 记录（Step 6 复核后第三次迭代）
+
+- R5b CI run `48608952883`：**36,098 / 89,403 = 40.38%**，
+  75/75 batch、`excluded_batches: 0`、`integrity: []`。
+- R5 的 499 条 regression **残留 0/499**、904 条转绿 **保住 904/904**；
+  但相对 R4b 基线仍有 **18 条 newly failed**，全部是 `expected: OK`
+  正例被 R5b 的 3 条 EE 误伤（空对象解构、computed-key/条件分支里的
+  `in`、`new (import(''))`）。按 Step 2 优先级 ① 继续清零。
+- 三处精确修正均有 node/V8 语义对照：`{} = vals` 合法 vs
+  `({}) = 1` 非法只差括号（AST 丢弃括号，改在箭头 ExpressionBody
+  边界拒）；for-init 只拒顶层 `in`；`new import` 判定移入
+  `parse_new` 用源码级括号 lookahead。详见 `ISSUES.md` R5c 段。
+- Step 5：干净 `moon test` **2091/2091**、六门禁全绿、
+  **18 条误伤 19/19 恢复**、499 条 500/500、904 条 905/905。
+- **R5c CI 复核前不更新最终基线、不销账、不标 DONE、不合 main。**
+  `48608952883`（R5b 中间态）仅作 regression 诊断，不作销账基线。

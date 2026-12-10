@@ -94,3 +94,21 @@ SyntaxError / OK 再落地，避免把合法程序误判为 EE。
 - RegExp Unicode 属性表、module `_FIXTURE` goal、解构形参
   computed key 仍是开放语法缺口，见 `docs/ROADMAP-to-95.md`。
 - 本轮不销账任何 ID、不标 DONE、不合 main。
+
+## 追加：R5c 的三条括号/作用域精度修正
+
+R5b CI（`48608952883`）证明 499 条 R5 regression 已清零、904 条转绿
+全部保住，但相对 R4b 基线又冒出 **18 条 newly failed** —— 全是
+`expected: OK` 的正例被 R5b 的三条 EE 误伤。原因是 AST 丢弃括号、
+以及 `in` 的递归检查过宽：
+
+| 误伤 | 正确语义（node 对照） | 精确修法 |
+| --- | --- | --- |
+| `result = {} = vals;`（10 条） | `{}` 作 ObjectAssignmentPattern 合法；`({}) = 1` 非法只差括号 | 恢复 `spec_assignment_pattern(EObject([])) = true`，改在 `spec_ee_arrow_empty_object_target` 只拒「箭头 ExpressionBody 直接是 `EAssign(EObject([]), _)`」 |
+| `for (C = class { get ['x' in o]() {} }; ; )`（6 条） | computed key / 条件分支里的 `in` 合法 | `spec_ee_for_init_bad` 只拒 for init **顶层** `in`，或递归含 YieldExpression |
+| `new (import(''))`（2 条） | 括号包裹合法（运行时 TypeError），无括号 `new import('')` 才 SyntaxError | 判定移入 `parse_new`，用 `new_callee_paren` 源码级 lookahead |
+
+**教训（第七次）**：AST 丢弃括号后，凡是靠「括号有无」区分合法/非法的
+规则，必须在 parser 层用源码级 lookahead 决定，不能放到静态语义层靠
+AST 形状猜。三处修正后：干净 `moon test` 2091/2091、
+18 条误伤 19/19 恢复、499 条 500/500、904 条 905/905。

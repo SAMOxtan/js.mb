@@ -398,14 +398,14 @@ fn spec_check_async_private_ee(e : Expr) -> Result[Unit, String] {
       "SyntaxError: private name reference outside a private environment",
     )
   }
-  if spec_ee_new_import(e) {
-    return Err("SyntaxError: new import() is not allowed")
-  }
   if spec_ee_heritage_arrow(e) {
     return Err("SyntaxError: ClassHeritage may not be an ArrowFunction")
   }
   if spec_ee_yield_as_arith_operand(e) {
     return Err("SyntaxError: YieldExpression is not a valid arithmetic operand")
+  }
+  if spec_ee_arrow_empty_object_target(e) {
+    return Err("SyntaxError: invalid assignment target in arrow ExpressionBody")
   }
   // 15.8 AsyncArrowFunction: a SuperCall has no grammar production inside
   // an arrow body (arrows have no [[HomeObject]]).
@@ -419,32 +419,6 @@ fn spec_check_async_private_ee(e : Expr) -> Result[Unit, String] {
     _ => ()
   }
   Ok(())
-}
-
-///|
-/// 13.3.10: `new import('')` has no grammar production — ImportCall is a
-/// CallExpression, not a MemberExpression / NewExpression callee.
-fn spec_ee_new_import(e : Expr) -> Bool {
-  match e {
-    ENew(callee, _) =>
-      match callee {
-        EImportCall(_) => true
-        // `new import('').prop` parses with the property access inside the
-        // NewExpression callee; still no grammar production for ImportCall.
-        EMember(base, _) =>
-          match base {
-            EImportCall(_) => true
-            _ => false
-          }
-        EIndex(base, _) =>
-          match base {
-            EImportCall(_) => true
-            _ => false
-          }
-        _ => false
-      }
-    _ => false
-  }
 }
 
 ///|
@@ -492,16 +466,15 @@ fn spec_ee_yield_as_arith_operand(e : Expr) -> Bool {
 }
 
 ///|
-fn spec_ee_has_yield_or_in(e : Expr) -> Bool {
+fn spec_ee_has_yield(e : Expr) -> Bool {
   match e {
     EYield(_) => true
     EYieldStar(_) => true
-    EBinary(op, _, _) if op == "in" => true
     _ => {
       let cs = spec_ee_children(e)
       let mut i = 0
       while i < cs.length() {
-        if spec_ee_has_yield_or_in(cs[i]) {
+        if spec_ee_has_yield(cs[i]) {
           return true
         }
         i = i + 1
@@ -512,11 +485,42 @@ fn spec_ee_has_yield_or_in(e : Expr) -> Bool {
 }
 
 ///|
+/// Only a TOP-LEVEL `in` binary is invalid in a for initializer. `in` inside
+/// a computed class key or a conditional branch
+/// (`for (C = class { get ['x' in o]() {} }; ; )`) is perfectly legal.
+fn spec_ee_for_init_bad(e : Expr) -> Bool {
+  match e {
+    EBinary(op, _, _) if op == "in" => true
+    _ => spec_ee_has_yield(e)
+  }
+}
+
+///|
+/// 8.6.4: `async () => ({}) = 1` — the parenthesised empty ObjectLiteral
+/// is a PrimaryExpression with an invalid AssignmentTargetType. The bare
+/// `{} = vals` used by obj-empty-* is a valid ObjectAssignmentPattern and
+/// is NOT matched here (it is not an arrow ExpressionBody).
+fn spec_ee_arrow_empty_object_target(e : Expr) -> Bool {
+  match e {
+    EArrow(_, ABExpr(body), _) =>
+      match body {
+        EAssign(_, left, _) =>
+          match left {
+            EObject(props) => props.length() == 0
+            _ => false
+          }
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 /// 14.6.1: the init of a plain `for` is `Expression[~In]` and cannot be a
 /// YieldExpression (`for (yield * '' in {}; ; ) ;` in a generator body is a
 /// SyntaxError). Called from spec_check_stmt's SFor arm.
 fn spec_check_for_init_ee(e : Expr) -> Result[Unit, String] {
-  if spec_ee_has_yield_or_in(e) {
+  if spec_ee_for_init_bad(e) {
     return Err(
       "SyntaxError: invalid for-loop initializer (in / YieldExpression)",
     )

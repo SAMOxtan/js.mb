@@ -1321,3 +1321,39 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
 
 本轮**不销账任何 ID**：R5/R5b 只让 4 个聚类部分转绿，没有一个清零。
 更新 21 个 ID 的 still 计数与账本余额；不标 DONE、不合 main。
+
+## R5c 记录：R5b CI 的 18 条 newly failed（Step 2 优先级 ① 续）
+
+### Step 6 复核（R5b CI run 48608952883）
+
+- 全量 CI：75/75 batch、77/77 jobs success，`excluded_batches: 0`，
+  `integrity: []`，measured = charter denominator = **89,403**；
+  **36,098 passed / 53,305 failed（40.38%）**；Wall clock 182.0 s。
+- R5 的 **499 条 regression 残留 0/499**、**904 条转绿保住 904/904**，
+  R5b 的本地验证全部兑现。
+- 但 `close_issue.py ci_failures_48588518440.json.gz
+  ci_failures_48608952883.json.gz` = **1,064 转绿 / 18 新失败**。
+  18 条全是 `expected: OK` 的正例被 R5b 的 3 条 EE **误伤**，
+  按 Step 2 优先级 ① 仍不得更新基线。
+
+### 18 条根因与修正（均经 node/V8 语义对照）
+
+| 误伤族 | 条数 | 源码 | 错在哪 | 修正 |
+| --- | ---: | --- | --- | --- |
+| `obj-empty-*.js` | 10 | `result = {} = vals;` | `{}` 作 ObjectAssignmentPattern **合法**；非法的 `({}) = 1` 只差一对括号，而 AST 丢弃括号 | 恢复 `spec_assignment_pattern(EObject([])) = true`；改在 `spec_ee_arrow_empty_object_target` 只拒「箭头 ExpressionBody 直接是 `EAssign(EObject([]), _)`」这一精确形态（`direct-asyncarrowfunction-1.js` 仍拒） |
+| `accessor-name-*-computed-in.js` / `in-branch-1.js` | 6 | `for (C = class { get ['x' in o]() {} }; ; )` / `for (true ? '' in f() : g(); false; )` | `spec_ee_has_yield_or_in` **递归**找 `in`，把 computed key 与条件分支里的合法 `in` 也拒了 | 改成 `spec_ee_for_init_bad`：仅拒 for init **顶层** `EBinary("in")`，或递归含 YieldExpression（仍拒 `for (yield * '' in {}; ;)`） |
+| `new-covered-expression-is-valid.js` | 2 | `new (import(''))` | 括号包裹的 ImportCall 作 `new` callee **合法**（运行时 TypeError，不是 SyntaxError）；无括号 `new import('')` 才非法 | 把 `new import` 判定从静态 EE 移到 `parse_new`，用源码级 `new_callee_paren` lookahead 区分；删除静态规则 |
+
+回归用例同步更新：`src/host/r5b_early_errors_wbtest.mbt` 把
+`({}) = 1` 改为 `async () => ({}) = 1`（仍锁 SyntaxError），
+新增 `var r; r = {} = 1;`（锁合法），共 26 条。
+
+### Step 5 本地验证（R5c，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test`
+  **2091/2091**；六道门禁全绿（conformance snapshot 16 fields OK）。
+- **18 条固定误伤 id 19/19 passed**（含 harness smoke），全部恢复；
+  **499 条 R5 regression 500/500**、**904 条 R5 转绿 905/905**，零回退。
+- 待 R5c CI 出来后以 `close_issue.py
+  ci_failures_48588518440.json.gz <新清单>` 对账；
+  `newly failed` 归零才更新最终基线。

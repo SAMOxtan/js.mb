@@ -2477,6 +2477,12 @@ fn parse_template_expr(raw : String) -> Result[Expr, String] {
 ///|
 fn parse_new(p : Parser) -> Result[Expr, String] {
   next(p)
+  // 13.3.10: `new import('')` has NO grammar production, but
+  // `new (import(''))` IS a valid NewExpression (the parens make it a
+  // PrimaryExpression; it then throws TypeError at runtime). The AST drops
+  // parens, so decide here, at the source level. `new import('').prop`
+  // is rejected the same way; `new (function(){}, import(''))` stays legal.
+  let new_callee_paren = is_p(p, "(")
   let callee = match parse_member_only(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -2486,6 +2492,25 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
     args = match parse_args(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+  }
+  if new_callee_paren == false {
+    let bad = match callee {
+      EImportCall(_) => true
+      EMember(base, _) =>
+        match base {
+          EImportCall(_) => true
+          _ => false
+        }
+      EIndex(base, _) =>
+        match base {
+          EImportCall(_) => true
+          _ => false
+        }
+      _ => false
+    }
+    if bad {
+      return Err("SyntaxError: new import() is not allowed")
     }
   }
   Ok(ENew(callee, args))

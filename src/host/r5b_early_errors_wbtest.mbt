@@ -115,8 +115,13 @@ test "r5b-ee: super property in async arrow is an EE" {
 }
 
 ///|
-test "r5b-ee: empty object destructuring target is invalid" {
-  assert_eq(eval_t262("({}) = 1; 1===1"), "THROW:SyntaxError:parse")
+test "r5b-ee: empty object target in arrow ExpressionBody is invalid" {
+  assert_eq(eval_t262("async () => ({}) = 1; 1===1"), "THROW:SyntaxError:parse")
+}
+
+///|
+test "r5b-ee: bare empty object assignment pattern is valid" {
+  assert_eq(eval_t262("var r; r = {} = 1; r === 1"), "OK")
 }
 
 ///|

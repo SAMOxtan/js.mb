@@ -75,12 +75,10 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
       true
     }
     EObject(props) => {
-      // 8.6.4: `({}) = 1` is a SyntaxError — an empty
-      // ObjectAssignmentPattern has no AssignmentProperty / CoverInitializedName
-      // and therefore no valid AssignmentTargetType. `({a} = 1)` stays legal.
-      if props.length() == 0 {
-        return false
-      }
+      // 8.6.4: `{} = vals` IS a valid ObjectAssignmentPattern (test262
+      // obj-empty-*). The INVALID `({}) = 1` differs only by the parens,
+      // which the AST drops; spec_early.mbt rejects that shape at the
+      // AsyncArrowFunction ExpressionBody boundary instead.
       let mut i = 0
       while i < props.length() {
         match props[i] {
