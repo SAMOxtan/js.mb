@@ -132,20 +132,26 @@ jobs:
           # Checking only for the LABEL accepted zero executions as a pass;
           # each batch then reported 1200/1200 with moon_test_totals.total=0.
           # Require at least one executed test (the real run is 1201+).
+          #
+          # The old two-layer fallback ("run the WHOLE 3148-test package, then
+          # retry in debug") was a 3x420s = 21-minute time bomb on top of a
+          # 20-minute job timeout. Run 48516771149 batch 68 took that path:
+          # the job was cancelled with no result and no `Active test` line.
+          # A fallback to the whole package is ALSO a wrong measurement — it
+          # is not this batch's 1201 cases. Fail fast and let collect() record
+          # an honest integrity_problem instead of burning the whole job.
           if ! grep -Eq 'Total tests: [1-9][0-9]*' /tmp/attempt.log; then
-            echo "narrow selection ran 0 tests, falling back to full moon test"
-            timeout 420 moon test --release -j "$(nproc)" \
-              > /tmp/attempt.log 2>&1 || true
-          fi
-          if ! grep -Eq 'Total tests: [1-9][0-9]*' /tmp/attempt.log; then
-            echo "release build unavailable, falling back to debug moon test"
-            timeout 420 moon test -j "$(nproc)" > /tmp/attempt.log 2>&1 || true
+            echo "BATCH FAILED: no executed tests; tail of moon test log follows"
+            tail -30 /tmp/attempt.log
+            cp /tmp/attempt.log /tmp/jsmb-moon-test.log
+            exit 1
           fi
           cp /tmp/attempt.log /tmp/jsmb-moon-test.log
           tail -2 /tmp/jsmb-moon-test.log
 
       - name: Collect this batch's real result
         id: collect
+        if: always()
         working-directory: src
         run: |
           end=$(date +%s)

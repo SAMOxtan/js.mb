@@ -184,11 +184,15 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
     if old_sha:
         payload["sha"] = old_sha
     url_put = "https://api.github.com/repos/%s/contents/%s" % (repo, remote_path)
-    # 25 matrix jobs publish to the SAME branch concurrently. Contents API
+    # 75 matrix jobs publish to the SAME branch concurrently. Contents API
     # PUTs are commits: a 409 means another job moved the branch head, so the
     # stale `sha` in the payload must be refreshed before retrying. Reusing
     # one immutable Request made every retry fail with the same stale sha.
-    for attempt in range(8):
+    # Run 48516771149 batch 48 exhausted 8 attempts during the 75-job write
+    # burst and left a hole in the aggregate. Widen the window and add jitter
+    # so simultaneous retries do not re-collide in lockstep.
+    jitter = (hash(remote_path) & 0xff) / 255.0
+    for attempt in range(16):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
                 cur = json.load(r)
@@ -210,7 +214,7 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
             return 0
         except Exception as e:
             print("  PUT %s attempt %d: %s" % (remote_path, attempt + 1, e))
-            time.sleep(0.4 * (attempt + 1))
+            time.sleep(min(4.0, 0.3 * (attempt + 1)) + jitter)
     return 1
 
 

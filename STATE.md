@@ -184,10 +184,12 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **无符合章程的 CI 成绩。** 第一次 75 批 run `48508680499` 因 batch 42
-   （WASM 栈溢出）/ 49（sort OOM）与 run 51 / 68 卡住而未能产出 report；
-   本轮已本地修复前两者并推送新 CI。解除条件：新 CI 75/75 job success、
-   `excluded_batches: 0`、`charter_denominator: 89403` 且分项齐全。
+1. **无符合章程的 CI 成绩。** `48508680499` 因 batch 42（WASM 栈溢出）/
+   49（sort OOM）失败；`48516771149` 已由 CI 证明这两类崩溃消除
+   （73/73 落盘批次 integrity 干净），但 batch 48 publish 409 与 batch 68
+   的 21 分钟 fallback 链仍让 report 缺席。两者已加固（16 次带抖动重试、
+   删除 fallback 并让 collect 在失败时也落盘）。解除条件：新 CI 75/75
+   job success、`excluded_batches: 0`、`charter_denominator: 89403`。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
@@ -372,7 +374,15 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 - 本地章程索引的三批 release 抽样（旧代码，仅说明新分母可编译）：
   batch 0 1201/622/579 (85 s)、37 1201/299/902 (70 s)、
   74 604/225/379 (78 s)，生成文件最大 12.6 MB，零 SIGTRAP。
-- 待回填：本轮 push 后的 CI run id / 75 批结论 / 章程分项数字。
+- **CI 已验证（`48516771149`，sha `f612588`）**：76 个 job 中 **74 success**，
+  73 份已落盘 `batch-*.json` 全部 `integrity_problems: []`、零 SIGTRAP —— 本轮
+  的栈保护 / 归并排序 / 稀疏上界修复在 CI 上确实消除了 42 / 49 两类进程崩溃。
+  常规 CI `48516771054` = **success**（含 charter gate、moon check/build/test）。
+  剩余两个工程故障：`run (48)` 的 publish PUT 在 75 job 并发写 `ci-status`
+  时 8 次重试全部撞 409，产物缺失；`run (68)` 触发 step 7 的
+  3×420s fallback 链，烧满 20 分钟 job 超时被 cancelled。
+  **report 未产出，故仍无可引用的完整章程成绩。**
+- 待回填：下一次 push 后的 CI run id / 75 批结论 / 章程分项数字。
 
 ## 本轮任务与完成定义（覆盖）
 

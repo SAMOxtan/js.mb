@@ -429,3 +429,28 @@ batch 49 = `test/built-ins/Array/prototype/sort/stability-2048-elements.js`。
   并如实计 failed，不是排除项。
 - CI 75/75 结论与章程分项数字在本轮 push 触发的 run 产出后回填
   `STATE.md`。
+
+## 10. 第二次 CI：崩溃已消除，剩下两个工程故障
+
+CI run `48516771149`（sha `f612588`，75 批）在 GitHub Actions 上复核了第 9 节
+的修复：76 个 job 中 74 success，73 份 `ci-status:gap/run-48516771149/batch-*.json`
+全部 `integrity_problems: []`，零 SIGTRAP / 零 `Active test at executable exit`。
+常规 `MoonBit CI` `48516771054` = success。**但 report job 仍未产出**，原因是
+两处与引擎语义无关的工程故障：
+
+1. `run (48)`：step 9 `publish_batch` 的 Contents API PUT 在 75 个 job 并发
+   提交 `ci-status` 分支时，8 次重试全部撞上 409（分支头被其它 job 移动），
+   `batch-48.json` 缺失 → aggregate 会报 missing batch。
+   修法：重试 8 → 16 次，退避上限 4 s，并按 remote_path 加抖动，避免
+   同步重撞。
+2. `run (68)`：step 7 的**三层 fallback**（`-f 'full-gap: *'` → 整包 release
+   → 整包 debug，各 `timeout 420`）合计最多 21 分钟，超过 job 的 20 分钟
+   上限；该 job 被 cancelled，且回退到整包 3148 测试本身就不是这一批的
+   1201 条结果。修法：删除两层 fallback，第一层没有 `Total tests: [1-9]`
+   就打印日志尾部并 `exit 1`；`Collect` 步骤改为 `if: always()`，保证失败
+   批次也写出带 `integrity_problems` 的结果，report 能明确报 FAILED 而不是
+   静默缺一份。
+
+这两个改动不改测试、不改分母、不降低任何超时阈值（内层仍为 420 s）。
+下一轮 CI 若仍有批次跑不完，会**在 7 分钟内**给出带用例名的诊断，
+而不是烧掉整个晚上。
