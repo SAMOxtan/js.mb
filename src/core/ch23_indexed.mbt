@@ -1402,11 +1402,24 @@ fn new_ch23(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
   if name == "Array" {
     if args.length() == 1 {
       match args[0] {
-        VNum(_) => {
-          let n = to_integer(args[0], rt)
+        VNum(d) => {
+          // 23.1.1.1 Array(len): the length is a value, NOT a request to
+          // allocate `len` slots. `new Array(4294967295)` used to loop four
+          // billion times inside a constructor that never calls `tick`,
+          // hanging the whole batch. Out-of-range lengths are RangeError.
+          if is_nan(d) || d < 0.0 || d != floor_d(d) || d >= 4294967296.0 {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "Invalid array length")),
+            )
+          }
+          let a = make_array(rt, [])
+          if d > max_dense_elems().to_double() {
+            set_prop(rt, obj_id_of(a), "length", VNum(d))
+            return Ok(a)
+          }
           let elems : Array[Value] = []
           let mut i = 0
-          while i < n {
+          while i < d.to_int() {
             elems.push(VUndefined)
             i = i + 1
           }

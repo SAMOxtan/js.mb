@@ -435,6 +435,22 @@ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
 }
 
 ///|
+/// Host memory budget for string concatenation. `s = s + s` doubles the
+/// string on every step, so the step counter (`tick`) cannot prevent the wasm
+/// heap from reaching ~1.4 GB and killing the entire `moon test` process with
+/// SIGTRAP — which discards every other result in the batch. Both caps are
+/// host policy, not ECMAScript semantics (COMPAT.md); exceeding them yields a
+/// reportable InternalError completion, one failing case, and a live batch.
+fn budget_concat(rt : RT, a : String, b : String) -> Result[String, Flow] {
+  let n = a.length() + b.length()
+  if n > 8388608 || rt.str_bytes[0] + n > 67108864 {
+    return Err(FError("host string memory budget exceeded"))
+  }
+  rt.str_bytes[0] = rt.str_bytes[0] + n
+  Ok(a + b)
+}
+
+///|
 fn apply_binop(
   rt : RT,
   op : String,
@@ -454,8 +470,20 @@ fn apply_binop(
       Err(e) => return Err(e)
     }
     match (av, bv) {
-      (VStr(x), _) => return Ok(VStr(x + to_string(bv, rt)))
-      (_, VStr(y)) => return Ok(VStr(to_string(av, rt) + y))
+      (VStr(x), _) => {
+        let s = match budget_concat(rt, x, to_string(bv, rt)) {
+          Ok(v) => v
+          Err(f) => return Err(f)
+        }
+        return Ok(VStr(s))
+      }
+      (_, VStr(y)) => {
+        let s = match budget_concat(rt, to_string(av, rt), y) {
+          Ok(v) => v
+          Err(f) => return Err(f)
+        }
+        return Ok(VStr(s))
+      }
       _ => ()
     }
     return Ok(VNum(to_number(av, rt) + to_number(bv, rt)))

@@ -135,12 +135,19 @@ pub(all) struct RT {
   /// of growing the wasm heap until the host process dies with SIGTRAP.
   /// This is host policy, not ECMAScript semantics — see COMPAT.md.
   exec_steps : Array[Int32]
+  /// Cumulative string bytes allocated by `+` in this Realm. A step-count
+  /// budget alone cannot stop `s = s + s`: each step only ticks once but
+  /// doubles the allocation, so ~30 steps reach a 1 GB wasm heap. This is
+  /// the memory half of the same host policy.
+  str_bytes : Array[Int32]
 }
 
 ///|
 /// One evaluation step. Returns false once the budget is exhausted.
 fn tick(rt : RT) -> Bool {
-  if rt.exec_steps[0] <= 0 {
+  // Both budgets are checked at the same point: a doubling string can exhaust
+  // memory in ~30 steps, far before the 8M-step budget is reached.
+  if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 67108864 {
     false
   } else {
     rt.exec_steps[0] = rt.exec_steps[0] - 1
@@ -238,7 +245,15 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     throw_type_error: [-1],
+    // 8M is the measured value with zero regressions in batch 0 (282 real
+    // failures, 0 InternalError). Lowering it to 1M / 200K manufactured
+    // 28 / 38 fake InternalError failures in the decodeURI stress cases.
+    // Do NOT use this cap to make runaway scripts finish faster: the 850 s
+    // batch timeouts came from constructor / built-in loops that never call
+    // `tick` at all, so a smaller cap cannot stop them. Those loops are
+    // fixed at their source instead.
     exec_steps: [8000000],
+    str_bytes: [0],
   }
 }
 
@@ -368,6 +383,41 @@ fn is_indexed_kind(kind : String) -> Bool {
 }
 
 ///|
+/// 10.4.2.2 ArraySetLength: `length` is an own data property whose value can
+/// be as large as 2^32-1; it is NOT the size of the dense element store.
+/// Materialising `arr.length = 4294967295` as four billion VUndefined slots
+/// grew the wasm heap until SIGTRAP killed the whole `moon test` process and
+/// discarded the other 1199 results in that batch. Past this ceiling only the
+/// logical length is recorded (in a hidden slot filtered out of
+/// OwnPropertyKeys); indexed reads above the dense region stay undefined.
+fn hidden_len_key() -> String {
+  char_of(0) + "len"
+}
+
+///|
+fn max_dense_elems() -> Int32 {
+  100000
+}
+
+///|
+/// The effective length is the larger of the physical dense store (which
+/// Array.prototype.push et al. grow directly) and any sparse logical length
+/// set through the `length` property.
+fn array_length_of(rt : RT, id : Int32) -> Double {
+  let o = rt.objs[id]
+  let phys = o.elems.length().to_double()
+  let lk = hidden_len_key()
+  if o.props.contains(lk) {
+    match o.props[lk] {
+      VNum(d) => if d > phys { d } else { phys }
+      _ => phys
+    }
+  } else {
+    phys
+  }
+}
+
+///|
 fn get_prop(rt : RT, id : Int32, key : String) -> Value {
   // 10.4.6.5 [[Get]]: a module namespace ignores Receiver and resolves the
   // binding live on every read. The Result-carrying path is
@@ -382,12 +432,15 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
     let o = rt.objs[cur]
     if is_indexed_kind(o.kind) {
       if key == "length" {
-        return VNum(o.elems.length().to_double())
+        return VNum(array_length_of(rt, cur))
       }
       let idx = is_index_key(key)
       if idx >= 0 {
         if idx < o.elems.length() {
           return o.elems[idx]
+        }
+        if o.props.contains(key) {
+          return o.props[key]
         }
         return VUndefined
       }
@@ -426,7 +479,18 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
       if is_nan(n) || n < 0.0 || n != floor_d(n) || n >= 4294967296.0 {
         return
       }
+      let lk = hidden_len_key()
+      // Compare in the Double domain BEFORE ToInt: 4294967295 is a legal
+      // array length but overflows Int32 to -1, which would skip the sparse
+      // path and leave `length` reporting -1.
+      if n > max_dense_elems().to_double() {
+        // Sparse length: record it, never materialise it.
+        o.props[lk] = VNum(n)
+        return
+      }
       let target = n.to_int()
+      // Back in the dense region: the physical store is authoritative again.
+      o.props[lk] = VNum(target.to_double())
       while o.elems.length() > target {
         let _ = o.elems.pop()
       }
@@ -439,6 +503,21 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
     if idx >= 0 {
       // 10.1.4: a non-extensible object cannot gain new index properties.
       if o.extensible[0] == false && idx >= o.elems.length() {
+        return
+      }
+      // `a[4294967294] = 1` must not push four billion VUndefined slots.
+      // That while-loop never calls `tick`, so no execution/string budget can
+      // stop it — it was the real reason nine batches ran past their timeout
+      // with no `Total tests:` line. Beyond the dense ceiling the index lives
+      // as an ordinary own property (still visible to OwnPropertyKeys).
+      if idx >= max_dense_elems() {
+        if o.props.contains(key) == false {
+          if o.extensible[0] == false {
+            return
+          }
+          o.keys.push(key)
+        }
+        o.props[key] = v
         return
       }
       while o.elems.length() <= idx {
@@ -472,9 +551,11 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
         return true
       }
       let idx = is_index_key(key)
-      if idx >= 0 {
-        return idx < o.elems.length()
+      if idx >= 0 && idx < o.elems.length() {
+        return true
       }
+      // A sparse index past the dense ceiling is an ordinary own property;
+      // do not return false here or the prototype chain is never consulted.
     }
     if o.props.contains(key) {
       return true
@@ -615,6 +696,13 @@ fn to_string(v : Value, rt : RT) -> String {
         let mut out = ""
         let mut i = 0
         while i < o.elems.length() {
+          // Host memory guard. This path does not go through budget_concat,
+          // so a million-element join could otherwise grow the wasm heap to
+          // SIGTRAP. A truncated string is one failing case, not a dead host.
+          if out.length() > 8388608 {
+            rt.str_bytes[0] = 67108865
+            return out
+          }
           if i > 0 {
             out = out + ","
           }

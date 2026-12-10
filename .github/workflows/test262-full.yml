@@ -108,13 +108,16 @@ jobs:
         run: |
           export PATH="$HOME/.moon/bin:$PATH"
           timeout 180 moon fmt || true
-          # -p/-f are documented in moon commands.html: run only the generated
-          # file instead of re-running all 1948 unrelated tests in every job.
+          # `-f` is a TEST-NAME glob, not a file name (moon test --help).
+          # The generated cases are all named `full-gap: ...`, so this runs
+          # exactly 1201 tests per batch. Passing the .mbt filename previously
+          # matched nothing and silently fell back to the full 3148-test suite
+          # in EVERY one of the 25 jobs — 1948 unrelated tests each time.
           # `timeout` guarantees wasm-opt -O2 on a 3.8 MB literal-heavy module
           # can never stall a matrix job; each layer falls back deterministically.
           timeout 420 moon test --release -j "$(nproc)" \
-            -p host -f full_t262_gap_wbtest.mbt > /tmp/attempt.log 2>&1 || true
-          # `moon test -p/-f` with a mismatched filter prints
+            -p host -f 'full-gap: *' > /tmp/attempt.log 2>&1 || true
+          # A test-name glob that matches nothing prints
           # "Warning: no test entry found." AND "Total tests: 0, ...".
           # Checking only for the LABEL accepted zero executions as a pass;
           # each batch then reported 1200/1200 with moon_test_totals.total=0.

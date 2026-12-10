@@ -672,10 +672,22 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
 ///|
 fn parse_prop_key(p : Parser) -> Result[String, String] {
   let k = kind(p, 0)
+  // 12.2.6 PropertyDefinition / 7.1.19 ToPropertyKey: when a PropertyName
+  // is a NumericLiteral, the key is ToString(MV) — the canonical
+  // Number::toString form, NOT the source spelling. The lexer keeps only
+  // the parsed value in Token.Num and returns "" from token_text, so the
+  // old `text(p, 0)` turned `{0: 9}` into a property named "" (H1/H2/H3
+  // probes: `0 in o` false, `o[0]` undefined, Object.keys -> ",length").
+  // That in turn let a generic Array.prototype.every loop over a
+  // 2147483647 LengthOfArrayLike never match index 0 and never terminate.
+  if k == "num" {
+    let s = format_num(num_at(p, 0))
+    next(p)
+    return Ok(s)
+  }
   if k == "ident" ||
     k == "keyword" ||
     k == "str" ||
-    k == "num" ||
     k == "bigint" ||
     k == "bool" ||
     k == "null" {

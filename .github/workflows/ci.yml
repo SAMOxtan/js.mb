@@ -92,12 +92,13 @@ jobs:
           python3 tools/t262/run.py --report-from-log /tmp/jsmb-moon-test.log \
             --write-report tools/t262/REPORT.md
 
-      # ONE job, ALL 29,750 engine_exec executions, IN ORDER. No matrix, no
-      # 25 separate workflow runs, no locally baked result. Each batch:
-      #   emit generated tests -> moon test -> append log.
-      # The tarball was already downloaded by the provenance step above.
-      # A single OOM-trapped batch is recorded as truncated, not hidden.
+      # The whole-suite run lives in test262-full.yml: 25 parallel matrix jobs,
+      # ~15 minutes wall clock, with a per-batch integrity record. Re-running
+      # all 25 batches serially on EVERY push duplicated that work and pinned
+      # ordinary CI for over an hour. Keep it only as an on-demand escape
+      # hatch so a push-triggered build stays a fast compile/unit/gate signal.
       - name: Full test262 — ALL batches, one sequential job
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 300
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

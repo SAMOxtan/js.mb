@@ -202,17 +202,24 @@ Two gaps were fixed as a direct result of the first full runs:
   the Double domain before `ToInteger` so a 7-PiB request cannot wrap into a
   small `Int32` and actually allocate. Previously such a test killed the host
   with an OOM trap.
-- Every evaluation now carries a **host execution budget** (`RT.exec_steps`,
-  8,000,000 `eval_expr` / `eval_stmt_comp` steps). Test262 stress cases such
-  as `decodeURI/S15.1.3.1_A2.5_T1.js` perform over a million nested iterations;
-  on a tree-walking interpreter their intermediate strings used to grow the
-  wasm heap to ~1.4 GB and take the whole test process down with SIGTRAP,
-  discarding the other 1,199 results in that batch. A script that exhausts the
-  budget now ends with an explicit `InternalError` completion, is recorded as
-  one failing case, and the batch continues. This is host policy rather than
-  ECMAScript semantics: ordinary programs (including loops of a few million
-  steps) are unaffected, but a deliberately unbounded program is no longer
-  allowed to kill its embedding host.
+- Every evaluation now carries two **host resource budgets**. Neither is
+  ECMAScript semantics; both are guard rails so a deliberately unbounded
+  program cannot kill its embedding host and discard the other 1,199 results
+  in the same batch. Exceeding either yields a reportable `InternalError`
+  completion, i.e. exactly one failing case.
+  - `RT.exec_steps` caps `eval_expr` / `eval_stmt_comp` steps at 8,000,000.
+    This is the measured value with zero regressions: batch 0 then has 282
+    real failures and no `InternalError`. Lowering it to 1,000,000 / 200,000
+    manufactured 28 / 38 fake `InternalError` failures in the decodeURI and
+    decodeURIComponent stress cases. The 850 s batch timeouts were NOT caused
+    by this cap — they came from constructor / built-in loops that never call
+    `tick` at all, so a smaller cap cannot stop them. Those loops are fixed
+    at their source instead; ordinary programs are unaffected.
+  - `RT.str_bytes` caps `+` concatenation at 8 MiB per result and 64 MiB
+    cumulative per Realm. A step counter alone cannot stop `s = s + s`:
+    ~30 steps double a string into a ~1.4 GB wasm heap and kill the whole
+    `moon test` process with SIGTRAP. This is the memory half of the same
+    policy and is what made batches 10/12/14 uncollectable.
 
 A second pass closed six spec-level root causes found by clustering the
 batch-0 failures (94 cases turned green, zero new failures):
@@ -241,6 +248,36 @@ batch-0 failures (94 cases turned green, zero new failures):
 - `23.1.3`: generic Array.prototype receivers now take a separate array-like
   path (`src/core/array_like.mbt`) using LengthOfArrayLike / HasProperty /
   Get / Set, leaving the dense-Array fast path byte-for-byte untouched.
+
+The nine batches that previously died with `Fatal JavaScript out of memory`
+(or ran past their timeout with no `Total tests:` line) were traced to three engineering faults, not nine missing features:
+
+- `new Array(4294967295)` and `a[4294967294] = 1` each entered a `while` loop
+  that pushed one `VUndefined` per index. Those loops live inside constructors
+  and `set_prop`, so they never call `tick` — no execution or string budget
+  could stop them. Both now store sparse indices as ordinary own properties
+  and compare lengths in the Double domain before `ToInt` (4294967295
+  overflows Int32 to -1). `new Array(4294967296)` is a RangeError.
+- The parallel workflow passed the generated `.mbt` **file name** to
+  `moon test -f`, but `-f` is a glob over TEST NAMES. It matched nothing, so
+  every one of the 25 jobs silently fell back to the full 3148-test suite and
+  re-ran 1948 unrelated tests. The filter is now `full-gap: *` (1201 tests).
+
+10.4.2.2 ArraySetLength materialised `arr.length = 4294967295` as a dense
+`Array[Value]` of four billion slots. `length` is now a logical own-data
+property: above a 100,000-element dense ceiling only the value is recorded
+in a hidden slot (excluded from `[[OwnPropertyKeys]]`), and indexed reads past
+the dense region return *undefined*. The memory budget is also checked in
+`tick` (a doubling `s = s + s` exhausts memory in ~30 steps, long before the
+step budget), and the array branch of `ToString` is guarded. A runaway case is
+now one reportable `InternalError` completion instead of a SIGTRAP that
+discarded the other 1,199 results in its batch.
+
+The push-triggered `ci.yml` no longer re-runs all 25 batches serially; that
+duplicated `test262-full.yml` (25 matrix jobs) and pinned ordinary CI for over
+an hour. The whole-suite run is the parallel workflow's single responsibility.
+The aggregator also excludes any batch with an integrity problem from the
+headline pass rate instead of counting its `failures=0` as a 100% pass.
 
 Runner capabilities still required before further tiers can be promoted:
 `raw` goal (no harness injection), `async` / `$DONE` / `print`, `$262`

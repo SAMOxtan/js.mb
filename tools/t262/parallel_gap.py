@@ -222,9 +222,17 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
             problems.append("batch %d: %s" %
                             (d["batch"], "; ".join(d["integrity_problems"])))
 
-    total_cases = sum(d["cases"] for d in docs)
-    total_pass = sum(d["passed"] for d in docs)
-    total_fail = sum(d["failures"] for d in docs)
+    # Only batches with a clean integrity record are measured evidence. An
+    # OOM-trapped batch has failures=0 and passed=case_count; counting it
+    # would fabricate a 100% pass in the headline numbers. Report both the
+    # measured subset and the excluded denominator explicitly.
+    measured = [d for d in docs if not d.get("integrity_problems")]
+    excluded = len(docs) - len(measured)
+    excluded_cases = sum(
+        d["cases"] for d in docs if d.get("integrity_problems"))
+    total_cases = sum(d["cases"] for d in measured)
+    total_pass = sum(d["passed"] for d in measured)
+    total_fail = sum(d["failures"] for d in measured)
     by_group = collections.Counter()
     by_actual = collections.Counter()
     by_expected = collections.Counter()
@@ -256,6 +264,8 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "by_actual": dict(by_actual.most_common()),
         "by_expected": dict(by_expected.most_common()),
         "integrity_problems": problems,
+        "excluded_batches": excluded,
+        "excluded_cases": excluded_cases,
         "failed_cases": all_cases,
     }
     with open(failures_out, "w", encoding="utf-8") as f:
@@ -266,8 +276,11 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "- Official commit: `%s` (whole tree, path-level index, nothing dropped)" % fg.SHA,
         "- Batches executed: **%d / %d** in one workflow run" %
         (len(docs), expected_batches),
-        "- Executed: **%d** cases; passed **%d**, failed **%d** (%.2f%%)" %
+        "- Measured: **%d** cases; passed **%d**, failed **%d** (%.2f%%)" %
         (total_cases, total_pass, total_fail, pct),
+        "- Excluded by integrity gate: **%d** batches / **%d** cases "
+        "(OOM or truncated — never counted as passes)" %
+        (excluded, excluded_cases),
         "- Wall clock: **%.1f s** → **%.1f cases/s**" % (wall, throughput),
         "- Old single-batch baseline: **%.1f cases/s** → **%.1f× throughput**" %
         (BASELINE_CASES_PER_SEC, speedup),
