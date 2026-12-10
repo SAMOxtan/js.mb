@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +97,16 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED):
                         (gap_failed, totals["failed"]))
     if totals and totals["failed"] > case_count:
         problems.append("more failures than cases")
+    # A filter mismatch yields "Total tests: 0" while parse_failures still
+    # returns zero failures; without this check the batch is recorded as
+    # `passed = case_count - 0`, i.e. a completely fabricated 100% pass.
+    # The generated file contributes case_count gap tests plus one smoke test
+    # (plus the frozen snapshot when the full package is run), so any number
+    # below case_count + 1 means the engines never saw the batch at all.
+    if totals and totals.get("total", 0) < case_count + 1:
+        problems.append(
+            "moon test executed only %d tests; expected >= %d (batch + smoke)"
+            % (totals.get("total", 0), case_count + 1))
     if case_count <= 0:
         problems.append("generated batch has no cases")
 
@@ -158,18 +169,34 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
                "branch": branch}
     if old_sha:
         payload["sha"] = old_sha
-    req = urllib.request.Request(
-        "https://api.github.com/repos/%s/contents/%s" % (repo, remote_path),
-        data=json.dumps(payload).encode("utf-8"),
-        headers={**hdr, "Content-Type": "application/json"}, method="PUT")
-    for attempt in range(4):
+    url_put = "https://api.github.com/repos/%s/contents/%s" % (repo, remote_path)
+    # 25 matrix jobs publish to the SAME branch concurrently. Contents API
+    # PUTs are commits: a 409 means another job moved the branch head, so the
+    # stale `sha` in the payload must be refreshed before retrying. Reusing
+    # one immutable Request made every retry fail with the same stale sha.
+    for attempt in range(8):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
+                cur = json.load(r)
+            fresh = cur.get("sha", "")
+            if fresh:
+                payload["sha"] = fresh
+            else:
+                payload.pop("sha", None)
+        except Exception:
+            pass
+        req = urllib.request.Request(
+            url_put,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={**hdr, "Content-Type": "application/json"}, method="PUT")
         try:
             with urllib.request.urlopen(req) as r:
                 json.load(r)
-            print("  %s published" % remote_path)
+            print("  %s published (attempt %d)" % (remote_path, attempt + 1))
             return 0
         except Exception as e:
             print("  PUT %s attempt %d: %s" % (remote_path, attempt + 1, e))
+            time.sleep(0.4 * (attempt + 1))
     return 1
 
 
