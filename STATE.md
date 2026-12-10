@@ -376,14 +376,15 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **下一轮按 Step 2 选债**：Step 0 读账本，Step 1 用
-   `issue_map.py` 对账 `ci_failures_48551024217.json.gz`，
-   按 regression(0) > blocked 解除 > 最大聚类 > 最老 ID 选债。
-   当前最大聚类：I-002 Temporal（9,252）、I-004 for-of/解构（8,347）、
-   I-016 核心内建细化（7,182）、I-008 TypedArray（4,936）、
-   I-019 其它语言语法（6,827）、I-001 成员语法（4,959）。
-   完成条件：每轮至少一个 ID 从 open 变 fixed，且分母保持 89,403、
-   `excluded_batches: 0`、其它聚类零回归。
+1. **R3 CI 复核与销账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48551024217.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零、I-023 改 `fixed`、
+   `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
+2. **下一轮（R4）专门啃 I-002 Temporal（9,252）**：step 0/1 后按
+   类目拆成可验收子目标（Instant / PlainDate / PlainDateTime /
+   ZonedDateTime / Duration / Now），每轮至少让一个子聚类清零；
+   不再靠"细分大簇再销账"维持 open 数，要让 open 总数真正下降。
+   备选 ③：I-004 for-of/解构运行时（8,347）、I-016 核心内建（7,182）。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
@@ -649,3 +650,38 @@ R2b 只清 50 条 regression，不预期再大幅提分。
 方法/普通函数/生成器/async/arrow/SuperCall/SuperProperty/私有名
 多个变体，每漏一个 CI 就用几条 negative-parse 回归精确指出来；
 逐轮对账比"凭印象改一处"慢，但这是唯一不制造新债的走法。
+
+## 本轮（R3）Step 0-5 记录
+
+- Step 0/1：读账本与 R2 复盘；`issue_map.py` 复核最新 CI
+  `48551024217`（55,650 条 / 21 ID / ORPHANS 0）；抽查 fixed 的
+  I-022 370 条残留 0/370 无复发；无新出现的失败聚类；
+  下钻 15,043 条 parse 期失败，登记细分根因 I-023（open）。
+- Step 2：regression 0 / blocked 0；③ 严格指向 I-002（9,252），
+  但它是完整内建子系统、单轮无法闭环销账（Step 7 要求所选问题能改
+  fixed）。**偏离理由（章程要求记录）**：本轮改处理从最大 parse
+  失败簇下钻出的单一语法根因 I-023，一次改动可闭环、收益可逐条复核；
+  I-002 不跳过不搁置，排为 R4 第一位并改为按类目拆子目标，
+  让 open 总数真正下降。未挑 I-020（53）等小型软柿子。
+- Step 3/4：根因是 `parse_paren` 手写箭头参数循环只认裸标识符，
+  漏掉 R2 已修的 BindingPattern 变体；规范依据为
+  `ArrowFormalParameters : ( UniqueFormalParameters )`、
+  "must cover an ArrowFormalParameters"、
+  `ArrowParameters [no LineTerminator here] => ConciseBody`
+  （官方 main spec.html 原文，见 `ISSUES.md` R3 段）。修法为
+  `parse_paren` 复用 `parse_params(p, true)` 并在失败时复位 p.pos
+  走括号表达式回退，仅改 1 个文件。
+- Step 5（本地，仅参考）：`moon fmt/check/build` rc=0、0 warning；
+  干净 `moon test` **2014/2014**；新回归
+  `src/host/arrow_params_wbtest.mbt` **16/16**；六道门禁全绿；
+  **I-023 固定 2,440 条定向批 113/2441 passed（112 条 case 转绿）**，
+  parse 期错误 2,239 → 1,729。
+- Step 6/7：CI 结果出来后回填本文件并把 I-023 按差集销账。
+
+### open 总数持平说明与策略调整（账本铁律）
+
+R2c 收尾 21 open → R3 登记 I-023 后 22 → 销账后 21，**连续两轮持平**。
+原因：每轮把大聚类细分成可闭环子根因，销账数与新入库数相抵。
+策略调整（R4 起）：不再细分，直接对 I-002 的 9,252 条按类目做整块
+实现与验收，目标让 open 总数下降；若 R4 后仍持平，将在汇报中逐条
+列出未下降原因与下一轮具体取舍。

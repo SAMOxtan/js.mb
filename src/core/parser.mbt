@@ -1943,43 +1943,31 @@ fn parse_arrow_body(p : Parser) -> Result[ArrowBody, String] {
 fn parse_paren(p : Parser) -> Result[Expr, String] {
   let save = p.pos
   if is_p(p, "(") {
-    next(p)
-    let params : Array[Param] = []
-    let mut ok = true
-    while is_p(p, ")") == false && kind(p, 0) != "eof" {
-      if eat_p(p, "...") {
-        let n = text(p, 0)
-        next(p)
-        params.push(PRest(n))
-        break
-      }
-      if kind(p, 0) == "ident" || kind(p, 0) == "keyword" {
-        let n = text(p, 0)
-        next(p)
-        if eat_p(p, "=") {
-          let d = match parse_assign(p) {
+    // 15.2 ArrowFunction / 8.2.4 CoverParenthesizedExpressionAndArrowParameterList:
+    // a parenthesized head is initially parsed as an expression (which covers
+    // Object/ArrayAssignmentPattern). Once `=>` is seen it MUST be reparsed as
+    // ArrowFormalParameters : ( UniqueFormalParameters? ), i.e. the SAME
+    // BindingElement grammar as method/formal parameters. The old code
+    // hand-rolled a params loop that accepted only BindingIdentifier, so
+    // `([a]) => a`, `({a}) => a`, `([a] = [1]) => a` and
+    // `(...[a, b]) => a` all fell through to the paren-expression path and
+    // died at `=>`. R2 fixed FormalParameters for methods/functions but left
+    // this second parser of the same production family untouched.
+    // If the reparse fails, or no `=>` follows, we restore p.pos and take the
+    // ordinary parenthesized-expression path — the cover grammar guarantees
+    // both readings are legal source text.
+    match parse_params(p, true) {
+      Ok(params) =>
+        // 15.2: [no LineTerminator here] between ArrowParameters and `=>`.
+        if is_p(p, "=>") && nl_before(p, 0) == false {
+          next(p)
+          let body = match parse_arrow_body(p) {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
-          params.push(PDefault(n, d))
-        } else {
-          params.push(PSimple(n))
+          return Ok(EArrow(params, body, false))
         }
-      } else {
-        ok = false
-        break
-      }
-      if eat_p(p, ",") == false {
-        break
-      }
-    }
-    if ok && eat_p(p, ")") && is_p(p, "=>") {
-      next(p)
-      let body = match parse_arrow_body(p) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-      return Ok(EArrow(params, body, false))
+      Err(_) => ()
     }
     p.pos = save
   }

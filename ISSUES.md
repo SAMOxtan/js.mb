@@ -33,11 +33,16 @@
 
 | 项 | 数量 |
 | --- | ---: |
-| open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
+| open（静态聚类） | **22**（I-001 ~ I-021 + 本轮细分登记 I-023） |
 | blocked | 0 |
 | regression 追踪 | **0**（I-022 已 fixed，370 条全清） |
 | fixed | **1**（I-022） |
-| 失败用例总数 | **55,650**（run 48551024217，全部有归属） |
+| 失败用例总数 | **55,650**（run 48551024217，全部有归属，ORPHANS 0） |
+
+> R3 Step 1 对账：I-022 固定 370 条在 run `48551024217` 清单中残留
+> **0/370**（无复发）；`issue_map.py ci_failures_48551024217.json.gz`
+> = 55,650 条 / 21 个既有 ID / ORPHANS 0；无新出现的失败聚类。
+> 本轮从最大 parse 失败簇细分出 I-023 并登记为 open，待 CI 复核后销账。
 
 > 余额更新于 Step 7：CI run `48551024217`，
 > `close_issue.py ci_failures_48549226384.json.gz ci_failures_48551024217.json.gz`
@@ -72,6 +77,7 @@
 | I-020 | open | 53 | harness 自检 / $262 host API / raw / async $DONE | — |
 | I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
+| I-023 | open | 2440（疑似聚类，2,239 条修前为 parse 期 SyntaxError） | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT） | 待 CI 复核 |
 
 ### 当前 CI 逐 ID 余额（run 48551024217，`close_issue.py` still 列）
 
@@ -714,3 +720,125 @@ R2b/R2c 逐轮清掉自己引入的 54 条边界回归，最终 **+1,847 且全�
 剩余 55,650 条主要是 Temporal（9,252）、TypedArray 共享 buffer（4,936）、
 RegExp Unicode 属性转义（1,278）等全新内建与运行时能力，
 不属于"改改语法就提分"的范畴，按账本逐簇还债。
+
+## R3 修复记录（Step 0-5，CI 复核前）
+
+### Step 0/1：对账
+
+- 读 `ISSUES.md`（余额：open 21 / blocked 0 / regression 0 / fixed 1 /
+  失败 55,650）、`STATE.md`（当前阻塞 21 个 open、37.75%）、
+  `docs/M7-R2-formal-parameters.md`（R2/R2b/R2c 三轮复盘）。
+- Step 1a：CI run `48551024217` 的 `ci_failures_48551024217.json.gz`
+  与账本逐条比对；`issue_map.py` 复核 55,650 条 / 21 个 ID /
+  ORPHANS 0；`close_issue.py R1前基线 R2c` = 1,847 转绿 / 0 新失败。
+- Step 1b：**抽查 fixed** —— I-022 的 370 条精确 id
+  （`regression_I022_48535324909.json`）在最终失败清单中残留
+  **0/370**，无复发，无 regression 条目。
+- Step 1c：无新出现的失败；按根因细分登记 **I-023**。
+- Step 1d：按观测下钻，当前 55,650 条里 `THROW:SyntaxError:parse`
+  共 **15,043 条**（language/statements 4,792、language/expressions 4,158、
+  built-ins/Temporal 3,256、RegExp 1,538 等）。240 条分层探针显示
+  parse 错误最大公约数是 `expected ')' but found ...` /
+  `expected ':' but found '('` / `unexpected token '=>'`。
+- 当前聚类计数（Step 1d）：I-002 9,252 / I-004 8,347 / I-016 7,182 /
+  I-019 6,827 / I-001 4,959 / I-008 4,936 / I-007 1,953 / I-012 1,554 /
+  I-006 1,384 / I-005 1,278 / I-003 1,143 / I-009 1,009 / I-018 954 /
+  I-015 808 / I-017 782 / I-013 782 / I-010 709 / I-011 610 /
+  I-021 603 / I-014 525 / I-020 53。
+
+### Step 2：选债与偏离说明
+
+- regression **0**、blocked **0**，优先级 ①② 均不适用。
+- ③ 的严格指向是 I-002（Temporal，9,252）—— 它是**完整内建子系统**
+  （7 个类 + 时区/日历/CLDR 级语义），单轮无法修完，而 Step 7 要求
+  本轮所选问题必须能改为 `fixed`。按章程"如确有必要偏离优先级，必须
+  在汇报中写明理由并记入 STATE.md"，本轮改为处理**从最大 parse 失败簇
+  下钻出的单一语法根因 I-023**：一次改动可闭环、收益可由 CI 差集逐条
+  复核。I-002 不跳过、不搁置，列为 `next_actions` 第一位。
+- 未挑选小型软柿子：I-020（53）等小聚类仍留在账本，未绕开老问题。
+
+### Step 3：复现与根因
+
+复现（本地最小场景，修前全部 parse 期失败）：
+
+```js
+var f = ([a, b]) => a + b;          // unexpected token '=>'
+var f = ({a, b}) => a + b;          // unexpected token '=>'
+var f = ([a] = [7]) => a;           // unexpected token '=>'
+var f = (...[a, b]) => a + b;       // unexpected token '...'
+var f = ([[a], {b}]) => a + b;      // unexpected token '=>'
+var f = (a, a) => a;                // 反而被错误地接受
+```
+
+最新 CI 清单里静态匹配到 **2,440 条**含"带 `[`/`{` 的括号箭头"的失败
+用例，其中 **2,239 条**当前观测为 `THROW:SyntaxError:parse`；
+`test/language/expressions/arrow-function/` 目录单独有 594 条失败
+（496 条为 parse 期）。
+
+规范依据（`tc39/ecma262 main` 官方 `spec.html` 原文，重新下载核对）：
+
+> **Supplemental Syntax**: "When processing an instance of the production
+> `ArrowParameters : CoverParenthesizedExpressionAndArrowParameterList`
+> the interpretation of |CoverParenthesizedExpressionAndArrowParameterList|
+> is refined using the following grammar:
+> `ArrowFormalParameters : ( UniqueFormalParameters )`."
+
+> `ArrowParameters : CoverParenthesizedExpressionAndArrowParameterList` —
+> "|CoverParenthesizedExpressionAndArrowParameterList| **must cover** an
+> |ArrowFormalParameters|."
+
+> `ArrowFunction : ArrowParameters [no LineTerminator here] => ConciseBody`
+
+> **Early Errors**: "It is a Syntax Error if ConciseBodyContainsUseStrict of
+> |ConciseBody| is *true* and IsSimpleParameterList of |ArrowParameters|
+> is *false*."；"It is a Syntax Error if any element of the BoundNames of
+> |ArrowParameters| also occurs in the LexicallyDeclaredNames of
+> |ConciseBody|."；`UniqueFormalParameters` 的 BoundNames 不得重复。
+
+**根因**：R2 重写了 `parse_params(p, unique)` 让方法/函数形参支持
+BindingPattern，但**箭头函数头是另一段手写的参数循环**（`parse_paren`），
+只认裸 `ident` / `keyword`，遇到 `[` / `{` 就置 `ok=false` 回退到
+普通括号表达式，于是 `=>` 变成 `unexpected token '=>'`。
+这是 R2 同一条 `FormalParameters` 产生式家族漏掉的第三个变体
+（方法 → 普通函数 → 箭头），与 R2b/R2c 的教训完全一致。
+同时手写循环没做 `UniqueFormalParameters` 判重，也没做
+`[no LineTerminator here]` 检查。
+
+### Step 4：修法（最小改动）
+
+只改 `src/core/parser.mbt::parse_paren` 一处：删掉手写 params 循环，
+改为先尝试 `parse_params(p, true)`（ArrowFormalParameters =
+UniqueFormalParameters）把括号头重解析为 BindingElement 列表；
+当且仅当紧随其后是 `=>` **且前面无 LineTerminator** 时生成 `EArrow`，
+否则把 `p.pos` 复位走原来的括号表达式路径（cover grammar 保证两种读法
+都是合法源码，`([a,b])`、`({a:1})`、`(a=3)` 等不因本改动改变语义）。
+`bind_params` / `bind_pattern` 与 R2 完全一致，求值器零改动；
+`UniqueFormalParameters` 判重、`strict directive` 与 BoundNames vs
+LexicallyDeclaredNames 检查复用 `spec_check_expr` 里已有的
+`param_check` / `spec_check_strict_directive`（EArrow 分支已覆盖）。
+
+### Step 5：本地验证（章程规则 1，仅参考）
+
+- `moon fmt` / `check` / `build` rc=0、0 warning；干净 `moon test`
+  **2014/2014**（1998 基线 + 16 条新回归）；六道门禁全绿。
+- 新增 `src/host/arrow_params_wbtest.mbt` **16/16**：6 个解构/默认值/
+  rest/嵌套箭头正例、3 个 cover grammar 回退正例、plain arrow 正例、
+  duplicate 参数与 pattern+name 重复的 SyntaxError、
+  `[no LineTerminator here]`、strict directive、BoundNames 冲突。
+- **I-023 固定 2,440 条定向批**：`emit_ids.py --ids
+  /tmp/arrow_cluster_ids.json` → `2441` 条中 **113 passed**
+  （含 1 条 harness smoke，即 **112 条 case 转绿**）；
+  parse 期错误 2,239 → 1,729（约 510 条从 parse 前进到运行期）。
+  其余 1,729 条 parse 错误来自 private fields / `yield*` / RegExp `\p` /
+  module `import` 等**其它语法缺口**，如实计 failed，不剔除分母。
+- 遗留风险：`async ([a]) => a` 仍失败 —— **async arrow 头尚未实现**
+  （`AsyncArrowFunction` 的 `CoverCallExpressionAndAsyncArrowHead`），
+  属独立根因，不并入本轮；CI 全量差集是最终判据，尤其是
+  `UniqueFormalParameters` 收紧后是否让原本通过的 AnnexB 用例转红。
+
+### 待 CI 复核后销账
+
+按红线 4，I-023 在 CI 差集确认前保持 open。销账条件：
+`close_issue.py ci_failures_48551024217.json.gz <新清单>` 的
+`newly failed` 归零且 I-023 聚类转绿、分母保持 89,403、
+`excluded_batches: 0`、其它聚类零回归。
