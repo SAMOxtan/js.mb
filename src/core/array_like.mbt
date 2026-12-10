@@ -16,12 +16,87 @@
 /// separate translation unit so the dense Array path stays untouched.
 
 ///|
-fn array_like_len(rt : RT, ov : Value) -> Result[Int32, Flow] {
+/// 7.3.22 LengthOfArrayLike(O): the specification Number, clamped by
+/// 7.1.20 ToLength to 2^53-1 but NOT to Int32. Keeping the full value matters
+/// twice: 23.1.3.20 `Array.prototype.map` must throw RangeError through
+/// 7.3.20 ArraySpeciesCreate when len > 2^32-1, and silently clamping to
+/// 2147483647 used to make every generic `while k < len` loop scan two
+/// billion absent properties. `length` is read exactly once here, preserving
+/// getter side-effect order for all 23.1.3 methods.
+fn array_like_len_full(rt : RT, ov : Value) -> Result[Double, Flow] {
   let lv = match get_prop_accessor(rt, ov, "length") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(to_len_int(lv, rt))
+  Ok(to_length(lv, rt))
+}
+
+///|
+/// 7.1.20 clamp to the engine's Int32 index domain. Only for methods whose
+/// result depends on the numeric length itself (push/pop/shift/unshift/slice/
+/// concat write at index `len`).
+fn array_like_clamped_len(full : Double) -> Int32 {
+  if full > 2147483647.0 {
+    2147483647
+  } else {
+    full.to_int()
+  }
+}
+
+///|
+/// Largest canonical array index for which `HasProperty(O, ToString(k))` can
+/// be true on this receiver, covering own keys, dense elements and the
+/// ordinary prototype chain (same 64-hop traversal as `has_prop`). This
+/// engine has no Proxy and no indexed accessor on built-in prototypes, so the
+/// set is exhaustive. Every k beyond the result is an absent hole in each
+/// 23.1.3 loop and can be skipped without changing observable behaviour:
+/// no Get, no callback, no Set would have happened there.
+fn array_like_max_index(rt : RT, ov : Value, cap : Double) -> Int32 {
+  let mut max = -1
+  // Boxed / primitive String receivers expose their characters as indices.
+  match ov {
+    VStr(s) => {
+      let n = s.length() - 1
+      if n >= 0 && n.to_double() < cap {
+        max = n
+      }
+    }
+    _ => ()
+  }
+  let mut cur = obj_id_of(ov)
+  if cur < 0 {
+    // Function / built-in receivers have no object id; array_like_has starts
+    // their lookup at %Function.prototype%, so must we.
+    match ov {
+      VFunc(_) | VNative(_) => cur = proto_of(rt, "Function")
+      _ => ()
+    }
+  }
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+    let o = rt.objs[cur]
+    if is_indexed_kind(o.kind) && o.elems.length() > 0 {
+      let n = o.elems.length() - 1
+      if n > max && n.to_double() < cap {
+        max = n
+      }
+    }
+    let mut i = 0
+    while i < o.keys.length() {
+      let idx = is_index_key(o.keys[i])
+      if idx >= 0 && idx > max && idx.to_double() < cap {
+        max = idx
+      }
+      i = i + 1
+    }
+    if o.proto.length() > 0 {
+      cur = o.proto[0]
+    } else {
+      cur = -1
+    }
+    hops = hops + 1
+  }
+  max
 }
 
 ///|
@@ -591,9 +666,37 @@ fn call_array_like_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  let len = match array_like_len(rt, ov) {
+  let full = match array_like_len_full(rt, ov) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 23.1.3.20 / 7.3.20 ArraySpeciesCreate(O, len): a result array longer
+  // than 2^32-1 is impossible. test/built-ins/Array/prototype/map/
+  // 15.4.4.19-3-14.js asserts exactly this RangeError for "Infinity".
+  if m == "map" && full > 4294967295.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+  }
+  // Element-wise loops only need to visit indices that can be present. A
+  // plain object like `{length: "Infinity", 0: 9}` otherwise made map,
+  // reduceRight, indexOf, lastIndexOf and forEach run 2^31 iterations in a
+  // loop that never calls `tick` — the CI timeouts of batches 17 / 18 / 21.
+  // Methods that write at index `len` keep the clamped numeric length.
+  let writes_at_len = m == "push" ||
+    m == "pop" ||
+    m == "shift" ||
+    m == "unshift" ||
+    m == "slice" ||
+    m == "concat"
+  let clamped = array_like_clamped_len(full)
+  let len = if writes_at_len {
+    clamped
+  } else {
+    let span = array_like_max_index(rt, ov, full) + 1
+    if span < clamped {
+      span
+    } else {
+      clamped
+    }
   }
   if m == "every" ||
     m == "some" ||

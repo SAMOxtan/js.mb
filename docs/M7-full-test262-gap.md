@@ -142,8 +142,10 @@ core 不认识 test262 协议，host 不含 core 语义；零第三方依赖、�
 
 1. **runner 口径违反章程**：`STATE.md::exclusions` 列出 59,653 条被非法排除
    （含 annexB 1,376）。章程分母应为 89,403。这是 P0，不能拿 29,750 分母报成绩。
-2. `array_like.mbt` 六个 `while k < len` 循环仍不调用 `tick`；本轮靠修对属性键
-   消除了 21 亿次循环，但下一个"无 index 0 + 巨大 length"的用例仍可能拖垮宿主。
+2. `array_like.mbt` 的只读循环仍不调用 `tick`；第 2 节修对属性键只解决了
+   `every` 这类会早退的方法，第 7 节用稀疏上界覆盖了 `map` / `reduceRight` /
+   `indexOf` / `lastIndexOf` / `forEach`。若将来引入 Proxy 或带副作用的原型
+   getter，"最大存在索引"的等价性需要重新论证。
 3. `BigIntLiteral` 属性名（`{1n:x}`）未规范化，见 backlog#6。
 4. 宿主预算是**策略不是语义**：`exec_steps=8M` / 8 MiB 字符串 / 100K 稠密上限
    会让极少数合法的 stress 用例变成 `InternalError`。章程规则 2 禁止"降低超时
@@ -249,3 +251,92 @@ core 不认识 test262 协议，host 不含 core 语义；零第三方依赖、�
 5. `full_gap.py --verify` 仍报 `not all batches completed: [2,10,12,14,18,22]`
    （上一轮失败 CI 留在 `full_failures.json` 的真实记录），按红线 1 不改资产
    凑绿；常规 push CI 不调用该 gate。
+
+## 7. 后续：batch 17 / 18 / 21 的第二次超时（本轮修复）
+
+### 现象
+
+CI run `48495543394`（sha `188f6b3`）与 `48489469838`（sha `df2fcc9`）
+**连续两次 cancelled**：25 个 matrix job 里 23 个 success，
+`run (17)` / `run (18)` / `run (21)` 从 06:42 跑到 07:02 被取消，
+report job 因缺 3 份结果而 failure。第 2 节的修复让 6 个批次转绿，
+但这三个仍在卡。
+
+### 定位（用户指出：不该二分，应逐条打印）
+
+`moon test` 对通过的用例静默，且**缓冲测试进程的 wasm stdout 到该进程结束**——
+实测给生成器加 `--trace-cases`（1201 对 `BEGIN`/`END` println）后，
+35 s 超时日志里 `BEGIN=0`。所以"在测试内部打印"看不到实时进度。
+把打印放在**父进程**即可：`tools/t262/localize_hang.py` 每跑一块先
+`START lo-hi`（flush=True）再启动 `moon test -i lo-hi`，卡住时最后一行
+就是答案，无需二分。实测：
+
+```
+batch 17: 1201 indexed tests, step=100, timeout=120s
+START 0-100   → END 0-100 rc=2 Total tests: 100, passed: 81, failed: 19.
+START 100-200 → HANG 100-200
+START 100-101 full-gap: test/built-ins/Object/defineProperty/...
+```
+
+（batch 8 完整线性扫描 25 行，结论 `NO HANG: all 1201 tests completed`。）
+静态扫描三批用例源码，共同模式是 Array.prototype 泛型方法配
+`Infinity` / `4294967295` / `Number.MAX_SAFE_INTEGER` 的 `length`：
+
+| 用例 | 期望 |
+| --- | --- |
+| `test/built-ins/Array/prototype/map/15.4.4.19-3-14.js` | `length:"Infinity"` → **RangeError** |
+| `test/built-ins/Array/prototype/reduceRight/length-near-integer-limit.js` | 只处理实际存在的索引 |
+| `test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-14.js` | `length:"-Infinity"` → -1 |
+| `test/built-ins/Array/prototype/{every,indexOf,forEach}` 同族 | 快速返回 |
+
+### 根因
+
+`array_like_len` 把 7.3.22 `LengthOfArrayLike(O)` 的结果经 `to_len_int`
+钳到 **2147483647**，随后 23.1.3 的每个只读循环 `while k < len` 逐 k 做
+`HasProperty(O, ToString(k))`。对 `{length:"Infinity", 0: 9}` 这种对象，
+21 亿次查找全是空洞，而循环位于内建方法内部、**不经过 `tick`**，
+执行步数与字符串预算都拦不住。第 2 节修好 NumericLiteral 属性键后，
+`every` 因 k=0 命中并回调返回 false 而早退；`map` / `reduceRight` /
+`indexOf` / `lastIndexOf` / `forEach` 不会早退，于是仍跑满 21 亿次。
+
+另外 `to_len_int` 的钳位还掩盖了规范错误：23.1.3.20 `map` 的
+`ArraySpeciesCreate(O, len)`（7.3.20）在 len > 2^32-1 时必须抛
+**RangeError**，钳到 2^31-1 后既不抛错又试图构造巨型数组。
+
+### 修法（只动 `src/core/array_like.mbt` 一处模块）
+
+- `array_like_len_full`：保留规范 ToLength 的 **Double 全值**（上限 2^53-1），
+  `length` 只读一次，getter 副作用顺序不变。
+- `array_like_max_index`：沿 `has_prop` 同样的 64-hop 原型链，收集自身
+  `keys` / 稠密 `elems` / 字符串接收者中小于 `full` 的最大 canonical
+  array index。本引擎无 Proxy、内置原型无索引访问器，故该集合是穷尽的。
+- `call_array_like_method`：
+  - `map` 且 `full > 4294967295` → `RangeError`（23.1.3.20 / 7.3.20）；
+  - `push/pop/shift/unshift/slice/concat` 保留钳位长度（它们写入 index `len`）；
+  - 其余只读循环用 `min(full, max_index + 1)` 作上界。规范循环对不存在的
+    k 只做 HasProperty 且无 Get / 回调 / Set，故截断等价。
+
+高内聚：三个新函数都在 `array_like.mbt`；稠密 Array 快路径
+（`ch23_indexed.mbt`）与 core 其它模块零改动；未改任何测试或 harness。
+
+### 验证
+
+- Step 3 最小失败探针 6 条：修复前 `moon test` 90 s 超时（rc=124、零输出），
+  修复后 **6/6 通过、24 s**（`map` → RangeError、`reduceRight` → 3、
+  `indexOf` → 0、`lastIndexOf` → -1、`every` → false、`forEach` → 1 次回调）。
+- 边界 10 条全通过、21 s：正常长度、hole 跳过、**原型链索引属性**
+  （`Object.prototype[7]` → indexOf 7）、**length getter 只读一次**（n=1）、
+  字符串接收者、稀疏 2^32-2 索引、lastIndexOf/findIndex 巨大 length。
+- `moon check` 0 error / 0 warning；batch 17/18/21/0 的 release 验证见本轮
+  STATE.md 与 CI 产物。
+- 已知边界（不在本轮修）：`is_index_key` 用 Int32 累加，`"4294967294"`
+  溢出，故该索引的 `indexOf` 返回 -1；登记在 STATE.md。
+
+### 方法论沉淀
+
+- 卡点定位固定用 `tools/t262/localize_hang.py`（父进程逐行打印），
+  **不再二分**；`--trace-cases` 只用于跑完后核对 1201 对 BEGIN/END 齐全。
+- 连续两次同类 CI cancelled 时，"再触发一次"是惯性；先读 job 级
+  耗时与最后一行日志定位根因。
+- 上一轮的教训仍然成立：全局压 `exec_steps` 治不了不调用 `tick` 的内建循环，
+  只会制造 decodeURI 的假 `InternalError`。修循环结构，不调阈值。

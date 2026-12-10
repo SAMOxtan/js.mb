@@ -17,11 +17,11 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 `feat/full-test262-gap`
 
-- 远端 HEAD（本轮开始时）：`df2fcc9`（上一轮 M7 修复，已推送；常规 CI
-  `48489469595` = **success**）
-- 本轮改动：`tools/t262/full_gap.py` 的 `--trace-cases`、新增
-  `tools/t262/localize_hang.py`、`.github/workflows/test262-full.yml` 的
-  push 触发路径（补入生成器与定位工具）；另更新 STATE.md / docs 落盘。
+- 远端 HEAD（本轮开始时）：`188f6b3`（可观测性工具提交，已推送；常规 CI
+  `48495543538` = **success**；并行全量 `48495543394` = **cancelled**，
+  batch 17/18/21 仍卡住）
+- 本轮改动：`src/core/array_like.mbt`（23.1.3 稀疏上界 + map RangeError）、
+  `STATE.md`、`docs/M7-full-test262-gap.md`。不改测试、不动无关模块。
 - `main` 受保护，只允许 PR + CI 全绿后 squash merge；本分支不合 main。
 - `ci-status` 是 `[skip ci]` 报告回写分支，不放代码。
 
@@ -130,10 +130,10 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
    把 `feature_gate`、`runner_contract`、`annexB`、`fixture`、`engineering` 全部
    计入 89,403 分母并如实计 failed。完成条件：CI 输出按章程口径的
    `passed / 89403`，分项给出 language / built-ins / annexB。
-2. **[P0, M] 定位并修掉 batch 17 / 18 / 21 的剩余卡点。** 完成条件：
-   `python3 tools/t262/localize_hang.py --batch N --step 50` 对三个批次都输出
-   `NO HANG`；随后 `test262-full.yml` 25/25 matrix job success、
-   `excluded_batches: 0`、每批 `Total tests: 1201`、`ci.yml` 前 13 步零回归。
+2. **[P0, M] batch 17 / 18 / 21 卡点 —— 本轮已定位并本地修复，CI 待确认。**
+   完成条件不变：`localize_hang.py --batch N --step 50` 三批均 `NO HANG`；
+   `test262-full.yml` 25/25 matrix success、`excluded_batches: 0`、
+   每批 `Total tests: 1201`、`ci.yml` 前 13 步零回归。
 3. **[P1, L] 剩余 6,463 条（旧子集口径）按目录聚类批量修复。** 密集区：
    `test/language/statements` 417、`test/built-ins/DataView` 328、
    `Number` 206、`Math` 206、`Promise` 198、`Function` 162、`eval-code` 156、
@@ -144,9 +144,9 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 5. **[P1, M] Proxy / Reflect、迭代器协议、generator/async 栈式协程。**
 6. **[P2, S] BigIntLiteral 属性名规范化**（`{1n: x}` 应得键 `"1"`）；
    本轮只修了 NumericLiteral，见 `src/core/parser.mbt::parse_prop_key`。
-7. **[P2, M] 宿主护栏完备化：** `src/core/array_like.mbt` 六个 `while k < len`
-   循环仍不调用 `tick`（本轮 15.4.4.16-3-14.js 的 21 亿次循环即由此放大），
-   需在不改变正常用例行为的前提下接入执行预算。
+7. **[P2, M] 宿主护栏完备化：** `src/core/array_like.mbt` 的只读循环仍不调用
+   `tick`；本轮用稀疏上界回避了 21 亿次空查找，但未接入执行预算。若将来
+   出现 Proxy 或带副作用的原型 getter，仍需一层显式的预算检查。
 8. **[P3, M] 性能：** 单文件 ≤800 行拆分、避免 O(n²) 查找、release + TLSF Allocator
    已在 CI 使用，继续减少重复分配。
 
@@ -154,9 +154,14 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 1. **无符合章程的 CI 成绩。** 解除条件：runner 按 backlog#1 改造，CI 产出
    89,403 分母的完整逐条日志。
-2. **9 个批次的 OOM / 超时已部分解除**：6 个批次在 CI run `48489469838`
-   上跑完且 integrity 干净；**batch 17 / 18 / 21 仍卡住**，该 run 被 cancelled。
-   解除条件：25/25 matrix success 且 `excluded_batches: 0`。
+2. **batch 17 / 18 / 21 卡点已定位并本地修复，待 CI 确认**。
+   CI run `48489469838` 与 `48495543394` 两次都因这三个 job 跑满 20 分钟被
+   cancelled。根因：`src/core/array_like.mbt` 的只读循环把
+   `LengthOfArrayLike` 钳到 2147483647 后逐 k 扫描，而 `{length:"Infinity"}`
+   这类接收者只有极少数索引，循环不经过 `tick`，于是跑 21 亿次空查找。
+   本轮改用「最大存在索引 + 1」作为等价上界，并让 `map` 对
+   len > 2^32-1 抛 RangeError。解除条件：25/25 matrix success 且
+   `excluded_batches: 0`。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
 4. **已解除**：`tools/t262/full_manifest.json` 的本地 `--emit-batch` 改写已
    `git checkout --` 还原；gitignored 的 `src/host/full_t262_gap_wbtest.mbt`
@@ -225,24 +230,84 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
   已恢复到有实测依据的 8M，batch 0 回到 282 真实失败 / 0 InternalError。
   850 s 超时的真因是不经 `tick` 的内建循环，与步数上限无关。
 
+### 本轮（M7 稀疏上界）Step 1 / Step 4 本地验证记录
+
+章程规则 1：以下数字仅为本地参考，不是汇报口径。
+
+- 工具链 `moon 0.1.20261207 (454d7df)` / `moonc v1.0.0-rc2+ca74ebe6d`；
+  `moon check` rc=0、0 warning。
+- **Step 3 最小失败用例**：`src/host/probe_hang_wbtest.mbt`（临时探针，
+  验证后已删除）6 条，对应
+  `test/built-ins/Array/prototype/map/15.4.4.19-3-14.js`、
+  `.../reduceRight/length-near-integer-limit.js`、
+  `.../lastIndexOf/15.4.4.15-3-14.js` 等。修复前 `moon test` 90 s 超时
+  （rc=124，零输出）；修复后 **6/6 通过，24 s**：
+  `map("Infinity") => RangeError`、`reduceRight(MAX_SAFE_INTEGER) => 3`、
+  `indexOf("Infinity") => 0`、`lastIndexOf("-Infinity") => -1`、
+  `every("Infinity") => false`、`forEach(MAX_SAFE_INTEGER) => 1` 次回调。
+- **边界用例 10 条全通过（21 s）**：正常长度 every/map/reduceRight、
+  hole 跳过（4 长度 2 个键 → 2 次回调）、**原型链索引属性**（`Object.prototype[7]`
+  → indexOf 返回 7）、**length getter 只读一次**（n=1）、字符串接收者、
+  稀疏 2^32-2 索引、lastIndexOf/findIndex 巨大 length。
+- 卡点定位：`tools/t262/localize_hang.py --batch 17 --step 100 --timeout 120`
+  输出 `START 0-100` → `END 0-100 rc=2` → `START 100-200` → `HANG 100-200`
+  → 自动细分；父进程逐行打印，**不再二分**。静态扫描三批用例的共同模式为
+  Array.prototype 泛型方法配 `Infinity` / `4294967295` / `Number.MAX_SAFE_INTEGER`
+  的 `length`。
+- 卡点定位：`tools/t262/localize_hang.py --batch 17 --step 100 --timeout 120`
+  输出 `START 0-100` → `END 0-100 rc=2` → `START 100-200` → `HANG 100-200`
+  → 自动细分；父进程逐行打印，**不再二分**。静态扫描三批用例的共同模式为
+  Array.prototype 泛型方法配 `Infinity` / `4294967295` / `Number.MAX_SAFE_INTEGER`
+  的 `length`。
+- **四批 release 验证**（CI 同款 `moon test --release -j $(nproc) -p host -f 'full-gap: *'`，
+  `MOON_WASM_NEW_ALLOCATOR=1`），此前这三个批次跑满 20 分钟被取消：
+
+  | batch | 结果 | 耗时 | crash |
+  | --- | --- | ---: | --- |
+  | 17 | 1201 / 854 passed / 347 failed | 29 s | 0 |
+  | 18 | 1201 / 797 passed / 404 failed | 28 s | 0 |
+  | 21 | 1201 / 700 passed / 501 failed | 81 s | 0 |
+  | 0（回归基线） | 1201 / 919 passed / **282 failed** | 96 s | 0 |
+
+  batch 0 与上一轮 **282 完全一致，零回归**；四批均输出 `Total tests: 1201`，
+  无 SIGTRAP / `no Total tests line`。
+- `moon fmt`（仅 `array_like.mbt`）/ `moon check` / `moon build` rc=0、0 warning。
+  **干净 checkout 形态**（已删 gitignored 生成文件）：`moon test` =
+  **1947 / 1947，failed 0，55 s**，满足章程 Step 1 字面要求。
+- 四道门禁 `run.py --verify` / `p2/verify.py` / `module/verify.py` /
+  `full_gap.py --verify-index` 全 rc=0；5 个工具 `py_compile` 全过。
+  `full_gap.py --verify` 仍报诚实的
+  `not all batches completed: [2, 10, 12, 14, 18, 22]`（上一轮顺序 CI 遗留），
+  按红线 1 不改资产凑绿，等本轮 workflow 刷新。
+
+
 ## next_actions
 
-1. 读取本轮 push 触发的 `Full test262 (parallel, whole suite)` run 结论；
-   若 17/18/21 仍卡，用 `localize_hang.py --batch N --step 50` 分别打印最后
-   一行 `START`，把确切用例路径写进 STATE.md 与 docs（一轮一件事，本轮不修）。
-2. 按 backlog#2 修掉三个批次的剩余卡点，再触发一次 25/25 全量验收；
-   完成条件见 backlog#2。
-3. 按 backlog#1 起一个独立 PR 改造 runner 契约（不与其它任务混做）。
+1. 读取本轮 push 触发的两个 CI run 结论；把 `Full test262 (parallel)`
+   的 25/25 结果与 `excluded_batches: 0` 写进本文件 test262 段。
+2. 若仍有批次卡住，用 `localize_hang.py --batch N --step 50` 打印最后一行
+   `START` 定位，按同一根因模式修，不二分。
+3. 按 backlog#1 起一个独立 PR 改造 runner 契约，使分母符合章程 89,403；
+   不与其它任务混做。
 
 ## 本轮任务与完成定义
 
-**本轮唯一任务**（用户指定，章程 Step 2）：把两个可观测性工具
-（`full_gap.py --trace-cases`、`tools/t262/localize_hang.py`）提交推送，
-并重新触发一次并行全量 CI。不修引擎、不改测试、不动无关模块。
+**本轮唯一任务**（章程 Step 2，取 backlog#2）：定位并修掉 batch 17 / 18 /
+21 的卡点，让 25 个 matrix job 能全部产出结果。两次 CI 连续 cancelled 说明
+"再触发一次看结果"是惯性，不是解法；本轮先定位根因再改实现。
 
-配套的一处必要改动：`test262-full.yml` 的 `on.push.paths` 补入这两个工具，
-否则本轮 push 根本不会触发全量重跑（见 blockers#7）。
+最小失败用例：`test/built-ins/Array/prototype/map/15.4.4.19-3-14.js`
+（`length:"Infinity"` 应抛 RangeError）、
+`test/built-ins/Array/prototype/reduceRight/length-near-integer-limit.js`、
+`test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-14.js`；
+探针见上方 Step 1/4 记录。
 
-完成条件：commit 落到 `feat/full-test262-gap` 并 push；GitHub Actions 真实
-产生一个新的 `Full test262 (parallel, whole suite)` run；本轮 STATE.md 记录
-该 run 的 id / 状态 / 已落盘批次产物；工作树干净、任何人可接着干。
+规范依据：7.3.22 LengthOfArrayLike（ToLength 上限 2^53-1，不应钳到 Int32）、
+23.1.3.20 map → 7.3.20 ArraySpeciesCreate（len > 2^32-1 抛 RangeError）、
+23.1.3.x 各循环对不存在的 k 只做 HasProperty 且无副作用，因此可按
+「最大存在索引 + 1」等价截断上界。
+
+完成条件：6 条最小失败用例 + 10 条边界用例全通过；batch 17/18/21/0 用
+`moon test --release -p host -f 'full-gap: *'` 均输出 `Total tests: 1201`；
+`moon fmt/check/build` 与四道门禁全绿；commit 推送后读取真实 CI 结论并
+写回本文件；工作树干净、任何人可接着干。
