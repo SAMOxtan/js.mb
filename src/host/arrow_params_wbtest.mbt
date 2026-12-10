@@ -2,7 +2,9 @@
 // ArrowFormalParameters : ( UniqueFormalParameters? ). Every case maps to
 // a real test262 template from ci_failures_48551024217.json.gz.
 // Normative source: tc39/ecma262 main spec.html, sec-arrow-function-definitions
-// (Supplemental Syntax + Static Semantics: Early Errors).
+// (Supplemental Syntax + Static Semantics: Early Errors) and 12.7.1
+// `Identifier : IdentifierName but not ReservedWord`.
+// R3b additions lock the two regression classes found by CI run 48558110855.
 
 ///|
 test "arrow-params: array binding pattern in arrow head" {
@@ -88,4 +90,72 @@ test "arrow-params: BoundNames vs ConciseBody lexical names is EE" {
 ///|
 test "arrow-params: object pattern with computed-ish key" {
   assert_eq(eval_t262("var f=({x:y})=>y; f({x:4})===4"), "OK")
+}
+
+///|
+test "arrow-params: escaped ReservedWord is not a BindingIdentifier" {
+  assert_eq(
+    eval_t262("var x = ({ bre\\u0061k }) => {};"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "arrow-params: unescaped ReservedWord shorthand in arrow head" {
+  assert_eq(
+    eval_t262("var x = ({ default }) => {};"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "arrow-params: escaped ReservedWord in array pattern" {
+  assert_eq(
+    eval_t262("var x = ([bre\\u0061k]) => {};"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "arrow-params: ReservedWord as ordinary formal parameter" {
+  assert_eq(eval_t262("function f(break){}"), "THROW:SyntaxError:parse")
+}
+
+///|
+test "arrow-params: literal is not a formal parameter" {
+  assert_eq(eval_t262("function f(1){}"), "THROW:SyntaxError:parse")
+}
+
+///|
+test "arrow-params: parenthesized arrow called immediately" {
+  assert_eq(eval_t262("(() => 1)() === 1"), "OK")
+}
+
+///|
+test "arrow-params: multi-arg parenthesized arrow called immediately" {
+  assert_eq(eval_t262("((a,b)=>a+b)(1,4)===5"), "OK")
+}
+
+///|
+test "arrow-params: await shorthand inside static block arrow" {
+  assert_eq(
+    eval_t262("class C { static { (() => ({ await })); } }; 1===1"),
+    "OK",
+  )
+}
+
+///|
+test "arrow-params: await binding inside static block arrow" {
+  assert_eq(
+    eval_t262("class C { static { (() => { const await = 0; }); } }; 1===1"),
+    "OK",
+  )
+}
+
+///|
+test "arrow-params: contextual keywords remain legal bindings" {
+  assert_eq(
+    eval_t262("var f=({get, set, of, async})=>get; f({get:1})===1"),
+    "OK",
+  )
 }

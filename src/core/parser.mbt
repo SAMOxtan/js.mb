@@ -663,6 +663,48 @@ fn is_strict_reserved(t : String) -> Bool {
 }
 
 ///|
+
+///|
+/// 12.7.1 `Identifier : IdentifierName but not ReservedWord`. The lexer
+/// decodes `\u0062reak` into the String value `break` and tags it `ident`
+/// (it was spelled with an escape, not as the reserved terminal), so every
+/// BindingIdentifier must be re-checked against the ReservedWord list AFTER
+/// decoding: `({ bre\u0061k }) => {}` is a Syntax Error even though no
+/// reserved terminal symbol appears in the source. `await`, `yield`, `get`,
+/// `set`, `of`, `async`, `from` are contextual keywords and stay legal
+/// (test262 `static-init-await-binding-valid.js`).
+fn check_binding_id(p : Parser, n : String) -> Result[Unit, String] {
+  if is_reserved_word(n) {
+    return Err("reserved word '" + n + "' may not be bound")
+  }
+  if p.strict && is_strict_reserved(n) {
+    return Err("strict mode: '" + n + "' is a reserved identifier")
+  }
+  if p.strict && (n == "eval" || n == "arguments") {
+    return Err("strict mode: '" + n + "' may not be bound")
+  }
+  Ok(())
+}
+
+///|
+/// A BindingIdentifier token must be an `ident` or a contextual `keyword`.
+/// Punctuation / literals are not binding names; without this check
+/// `parse_params` used to swallow `(()` in `(() => 1)()` as a parameter,
+/// which made the OUTER paren look like an arrow head.
+fn check_binding_token(p : Parser) -> Result[String, String] {
+  let k = kind(p, 0)
+  if k != "ident" && k != "keyword" {
+    return Err("invalid binding pattern at '" + text(p, 0) + "'")
+  }
+  let n = text(p, 0)
+  let _ = match check_binding_id(p, n) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(n)
+}
+
+///|
 fn parse_var(p : Parser) -> Result[Stmt, String] {
   let vk = var_kind_of(text(p, 0))
   next(p)
@@ -867,6 +909,13 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+      } else {
+        // Shorthand `{ x }` is a BindingIdentifier, not merely a
+        // PropertyName: a decoded ReservedWord is still not an Identifier.
+        let _ = match check_binding_id(p, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
       }
       if eat_p(p, "=") {
         let d = match parse_assign(p) {
@@ -886,19 +935,12 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
     }
     return Ok(PatObject(fields, rest))
   }
-  if kind(p, 0) == "ident" ||
-    (kind(p, 0) == "keyword" && is_reserved_word(text(p, 0)) == false) {
-    let name = text(p, 0)
-    if p.strict && is_strict_reserved(name) {
-      return Err("strict mode: '" + name + "' is a reserved identifier")
-    }
-    if p.strict && (name == "eval" || name == "arguments") {
-      return Err("strict mode: '" + name + "' may not be bound")
-    }
-    next(p)
-    return Ok(PatIdent(name))
+  let name = match check_binding_token(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Err("invalid binding pattern at '" + text(p, 0) + "'")
+  next(p)
+  return Ok(PatIdent(name))
 }
 
 ///|
@@ -1392,13 +1434,11 @@ fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
         collect_param_names(names, seen)
         out.push(PRestPattern(pat))
       } else {
-        let n = text(p, 0)
-        next(p)
-        if p.strict {
-          if is_strict_reserved(n) || n == "eval" || n == "arguments" {
-            return Err("strict mode: '" + n + "' may not be a parameter name")
-          }
+        let n = match check_binding_token(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        next(p)
         let names = [n]
         collect_param_names(names, seen)
         out.push(PRest(n))
@@ -1425,11 +1465,9 @@ fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
         out.push(PPattern(pat))
       }
     } else {
-      let n = text(p, 0)
-      if p.strict {
-        if is_strict_reserved(n) || n == "eval" || n == "arguments" {
-          return Err("strict mode: '" + n + "' may not be a parameter name")
-        }
+      let n = match check_binding_token(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
       }
       let names = [n]
       collect_param_names(names, seen)

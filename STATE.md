@@ -376,10 +376,12 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R3 CI 复核与销账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48551024217.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零、I-023 改 `fixed`、
-   `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
+1. **R3b CI 复核与销账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48551024217.json.gz <新清单>` 对账
+   （**以 R2c 为唯一有效基线**，R3 中间 run `48558110855` 只作
+   regression 诊断、不作销账基线）；完成条件：`newly failed` 归零、
+   I-023 改 `fixed`、`charter_denominator == measured == 89,403`、
+   `excluded_batches: 0`。
 2. **下一轮（R4）专门啃 I-002 Temporal（9,252）**：step 0/1 后按
    类目拆成可验收子目标（Instant / PlainDate / PlainDateTime /
    ZonedDateTime / Duration / Now），每轮至少让一个子聚类清零；
@@ -685,3 +687,30 @@ R2c 收尾 21 open → R3 登记 I-023 后 22 → 销账后 21，**连续两轮�
 策略调整（R4 起）：不再细分，直接对 I-002 的 9,252 条按类目做整块
 实现与验收，目标让 open 总数下降；若 R4 后仍持平，将在汇报中逐条
 列出未下降原因与下一轮具体取舍。
+
+## 本轮（R3b）Step 0-5 记录
+
+- Step 0/1：读 R3 记录；取 CI run `48558110855` 清单，对账 R2c → R3
+  = **169 转绿 / 100 新失败**，33,822 passed / 55,581 failed（37.83%），
+  分母 89,403 完整、`excluded_batches: 0`。抽查 fixed：I-022 370 条
+  在该清单仍为 0/370；新登记 0（100 条 regression 归 I-023 修复链，
+  16 条假通过纠正归 I-001，均不新增 ID）。
+- Step 2：按优先级 ① 处理这 100 条 regression，不碰其它聚类。
+- Step 3/4：两类根因（解码后 ReservedWord 未复查、`parse_params` 吞掉
+  非标识符 token）都是 R3 自身引入；规范依据 12.7.1
+  `Identifier : IdentifierName but not ReservedWord`，原文与修法见
+  `ISSUES.md` R3b 段。仅改 `src/core/parser.mbt` 的 2 个 helper +
+  4 个调用点。
+- Step 5（本地）：`moon fmt/check/build` rc=0、0 warning；干净
+  `moon test` **2024/2024**；回归 26/26；**100 条固定 id 101/101**；
+  **169 条 R3 转绿 id 154/170**（16 条为 R3 假通过纠正，在 R2c 基线
+  本就 failed）；六道门禁全绿。
+- Step 6/7：CI 结果出来后回填本文件并把 I-023 按 R2c 基线差集销账。
+
+### 基线口径（重要，防止下轮接手者误判）
+
+R3 中间 run `48558110855` 的 100 条新失败已由 R3b 清零，但该 run
+**不是有效基线**：它包含 16 条因 parse 误报而假性通过的用例。
+后续所有 `close_issue.py` 对账一律以
+`tools/t262/ci_failures_48551024217.json.gz`（run 48551024217，
+R2c 收尾、33,753 passed）为基线，再叠加本轮最终 CI 清单。

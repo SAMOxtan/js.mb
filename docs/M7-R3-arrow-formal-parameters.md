@@ -116,3 +116,58 @@ R2 → R2b → R2c → R3 都在做同一件事：**规范里一条产生式的�
 `super.#private` 语法边界；R3 补箭头头的 BindingPattern 重解析。
 每漏一个变体，CI 就用一批 negative-parse 或 `unexpected token`
 精确指出来。逐轮对账比"凭印象改一处"麻烦，但这是唯一不制造新债的走法。
+
+## R3b 复盘：CI 复核发现的 100 条 regression
+
+R3 CI run `48558110855`：33,822 passed / 55,581 failed（37.83%），
+对账 R2c → R3 = **169 转绿 / 100 新失败**。按章程 Step 2 优先级 ①，
+100 条 regression 必须先清零才能销账 I-023。两类根因都是 R3 自己引入：
+
+**82 条 `arrow-function/dstr/syntax-error-ident-ref-*.js`。**
+`var x = ({ bre\u0061k }) => {};` 期望 parse 期 SyntaxError。规范
+12.7.1 `Identifier : IdentifierName but not ReservedWord` —— lexer 把
+`\u0062reak` 解码成 String value `break` 却标为 `ident`（它是转义拼出的，
+不是保留字终端符），所以 binding 位置必须在**解码后**复查 ReservedWord。
+R3 之前这些用例走括号表达式路径恰好报 parse 错误而"通过"，R3 放开
+解构形参后被接受，`$DONOTEVALUATE()` 在运行期抛错。
+
+**18 条 expected=OK 变 parse 错误。** `(() => 1)()` 报
+`unexpected token ')'`：R2 重写的 `parse_params` else 分支接受**任意
+token**作为参数名，`(` 被吞成 `PSimple("(")`，外层括号看到 `=>` 就被
+误判成箭头头。`prototype-rules.js`、static block 里的 `await` 合法绑定
+用例全部因此转红。
+
+修法：`check_binding_id`（ReservedWord + strict 保留字 + eval/arguments）
+与 `check_binding_token`（先要求 `kind == ident || keyword`），替换
+`parse_pattern` 对象简写分支 / PatIdent 分支与 `parse_params` rest /
+else 分支的散落检查。`await`、`yield`、`get`、`set`、`of`、`async` 是
+上下文关键字，不在 ReservedWord 表，保持合法。错误消息沿用
+`invalid binding pattern at '...'`，不破坏既有断言。
+
+### 16 条"假通过"与基线口径
+
+R3 的 169 条转绿里有 16 条
+`class/elements/.../field-init-*-call-expression-*.js`
+（如 `f = (() => {})().#x`）是**假通过**：R3 的 parse 误报恰好撞上
+`negative: SyntaxError / parse`，并非真的实现了 15.7 私有名有效性
+Early Error。R3b 纠正误报后它们回到运行期错误。核对 R2c 基线可确认
+这 16 条在 R2c 本来就是 failed，因此**从未真正销账**：
+归属 I-001、不新增 ID、不剔除分母；且规定后续对账一律以 R2c
+`ci_failures_48551024217.json.gz` 为唯一有效基线，R3 中间 run 只作诊断。
+
+### R3b 验证
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test` **2024/2024**；
+  `arrow_params_wbtest.mbt` **26/26**；六道门禁全绿。
+- **100 条固定 id 定向批 101/101**（修前 0/100）。
+- **169 条 R3 转绿 id 154/170**（16 条为假通过纠正，其余 153 条零回退）。
+
+### 第四次的同一条教训
+
+R1 只补方法修饰符 → 370 条 regression；R2 补 FormalParameters 语法 +
+15.6/15.7 EE → 50 条；R2b 补全函数形式 strict directive 与
+SuperCall/SuperProperty → 4 条；R2c 补 `super.#private` 语法边界 → 0；
+R3 补箭头头的 BindingPattern 重解析 → 100 条；R3b 补解码后
+ReservedWord 复查与 token kind 边界 → 待 CI 终判。
+**每一次"放宽语法"都必须同步补齐该产生式的 Early Error 与 token 边界**，
+否则 CI 会用一批 negative-parse / `unexpected token` 精确指出来。

@@ -842,3 +842,71 @@ LexicallyDeclaredNames 检查复用 `spec_check_expr` 里已有的
 `close_issue.py ci_failures_48551024217.json.gz <新清单>` 的
 `newly failed` 归零且 I-023 聚类转绿、分母保持 89,403、
 `excluded_batches: 0`、其它聚类零回归。
+
+## R3b 修复记录（R3 CI 复核后的 100 条 regression）
+
+### Step 6 复核（run 48558110855）
+
+- 全量 CI：75/75 batch，`excluded_batches: 0`，`integrity: []`，
+  measured = charter denominator = **89,403**；
+  **33,822 passed / 55,581 failed（37.83%）**。
+  `close_issue.py ci_failures_48551024217.json.gz
+  ci_failures_48558110855.json.gz` = **169 转绿 / 100 新失败**。
+- **100 条新失败 = regression，按 Step 2 优先级 ① 必须先清零，I-023
+  不能带着它销账。** 两类根因都是 R3 自身引入的边界错误。
+
+| 类别 | 数量 | 观测 | 根因 |
+| --- | ---: | --- | --- |
+| `arrow-function/dstr/syntax-error-ident-ref-*.js`（escaped / unescaped ReservedWord） | 82 | `expected=THROW:SyntaxError:parse, actual=THROW:Error:runtime` | 12.7.1 `Identifier : IdentifierName but not ReservedWord`。lexer 把 `\u0062reak` 解码成 String value `break` 但标为 `ident`；`parse_pattern` 的对象简写分支与 `parse_params` 未对**解码后**的名字复查 ReservedWord 表，于是 `({ bre\u0061k }) => {}` 被接受，`$DONOTEVALUATE()` 在运行期抛错。修前它们走括号表达式路径、恰好报 parse 错误而"通过"。 |
+| `prototype-rules.js`、`syntax/variations.js`、`static-init-await-*-valid.js`、`variable/dstr/*-static-init-await-valid.js` | 18 | `expected=OK, actual=THROW:SyntaxError:parse` | R2 重写的 `parse_params` else 分支**接受任意 token**作为参数名（不检查 `kind`）。`(() => 1)()` 的外层 `(` 之后是内层 `(`（punct），被吞成 `PSimple("(")`，随后看到 `=>` 就把外层括号误判成箭头头，报 `unexpected token ')'`。 |
+
+### 16 条"R3 假通过"的说明（不新增 ID、不剔除分母）
+
+`close_issue.py R2c → R3` 的 169 条转绿里，有 **16 条**
+`class/elements/syntax/early-errors/invalid-names/field-init-*-call-expression-*.js`
+（如 `f = (() => {})().#x`）在 R3 是**假通过**：R3 的 `parse_paren`
+误报 parse 错误，恰好撞上它们 `negative: SyntaxError / parse` 的期望，
+并非真的实现了 15.7 私有名有效性 Early Error。R3b 修掉误报后它们回到
+运行期错误。核对 R2c 基线清单可确认：**这 16 条在 R2c 本来就是 failed**，
+从未真正销账，因此：
+- 归属 **I-001**（对象/类成员语法变体与 Early Error），不新增 ID；
+- 不从分母剔除，如实计 failed；
+- **本轮唯一有效销账基线是 R2c `ci_failures_48551024217.json.gz`**，
+  R3 中间 run `48558110855` 仅用于 regression 诊断，不作销账基线。
+
+### 修法
+
+`src/core/parser.mbt` 新增两个 helper，替换 4 处散落的检查：
+
+- `check_binding_id(p, n)`：`is_reserved_word(n)`（解码后复查）+ 严格模式
+  保留字 + `eval`/`arguments`。`await` / `yield` / `get` / `set` / `of` /
+  `async` 等上下文关键字不在 ReservedWord 表，保持合法
+  （`static-init-await-binding-valid.js` 要求）。
+- `check_binding_token(p) -> String`：先要求 `kind == ident || keyword`
+  （修掉 `parse_params` 吞掉 `(` / 字面量的漏洞），再调 `check_binding_id`。
+  错误消息沿用既有的 `invalid binding pattern at '...'`，避免破坏
+  `ch20_fundamental_wbtest.mbt` 的断言。
+
+调用点：`parse_pattern` 的对象简写分支（无 `:` 时）与末尾 `PatIdent`
+分支；`parse_params` 的 rest 分支与 else 分支。求值器 / AST / 静态语义
+零改动，未顺手重构无关模块。
+
+### Step 5 本地验证（R3b，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test` **2024/2024**
+  （1998 基线 + 16 条 R3 回归 + 10 条 R3b 回归）；六道门禁全绿。
+- `src/host/arrow_params_wbtest.mbt` **26/26**，新增 10 条锁住：
+  3 种 escaped/unescaped ReservedWord 拒绝、普通形参里保留字/字面量拒绝、
+  `(() => 1)()` 与 `((a,b)=>a+b)(1,4)` 嵌套调用、static block 内 3 种
+  `await` 合法绑定、上下文关键字合法绑定。
+- **100 条固定 id 定向批 101/101**（修前 0/100）。
+- **169 条 R3 转绿固定 id 定向批 154/170**：16 条为上述"假通过纠正"，
+  其余 153 条保持转绿、零回退。
+- I-022 370 条 / R2 50 条 / R2b·R2c 4 条历史 fixed 抽查：本轮改动仅
+  收紧 BindingIdentifier，未触碰这些聚类的语法路径，待 CI 差集终判。
+
+### 待 CI 复核后销账
+
+R3b run 出来后用 `close_issue.py ci_failures_48551024217.json.gz
+<新清单>` 对账（以 R2c 为唯一有效基线）：`newly failed` 必须归零、
+I-023 聚类转绿、分母 89,403、`excluded_batches: 0`，才把 I-023 销账。
