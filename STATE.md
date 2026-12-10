@@ -57,8 +57,8 @@ run [48535324909](https://github.com/SAMOxtan/js.mb/actions/runs/48535324909)
 | 项 | 数值 |
 | --- | ---: |
 | **passed / total** | **31,654 / 89,403 = 35.41%**，failed **57,749** |
-| `language` | 15,233 / 40,984 |
-| `built-ins` | 15,667 / 46,826 |
+| `language` | 15,243 / 40,984 |
+| `built-ins` | 15,675 / 46,826 |
 | `annexB` | 572 / 1,376 |
 | `harness/` | 164 / 217 |
 | 对比 run 48525241131 | passed **−252**、failed **+252** |
