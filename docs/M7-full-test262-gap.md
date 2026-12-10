@@ -340,3 +340,26 @@ START 100-101 full-gap: test/built-ins/Object/defineProperty/...
   耗时与最后一行日志定位根因。
 - 上一轮的教训仍然成立：全局压 `exec_steps` 治不了不调用 `tick` 的内建循环，
   只会制造 decodeURI 的假 `InternalError`。修循环结构，不调阈值。
+
+## 8. 本轮 CI 验收（run 48503695004）
+
+- workflow `Full test262 (parallel, whole suite)`，sha `66e0c52`：
+  **success，27 / 27 job success**；常规 `MoonBit CI` run `48503694896`
+  同样 success。
+- **25 / 25 批次全部产出结果**，`excluded_batches: 0`、
+  `excluded_cases: 0`。这是连续两次 cancelled 之后的第一次完整运行。
+- `Measured: 29750 cases; passed 19334, failed 10416 (64.99%)`；
+  wall clock **193.7 s**（153.6 cases/s，11.6× 旧单批基线）。
+  分项（engine_exec 口径）：`language` 7,730/10,231、
+  `built-ins` 11,604/19,519、`annexB` 0/1,376（非法排除，未执行）。
+- 三批解锁后的耗时：17 → 29 s、18 → 28 s、21 → 81 s（此前均跑满
+  20 分钟被取消）；batch 0 维持 282 失败，零回归。
+- 25 份 `ci-status:gap/run-48503695004/batch-*.json` 的
+  `integrity_problems` 全空；batch 24 的 `Total tests: 951` 是最后一批
+  950 条 + smoke 的正常值，不是截断。
+- **章程口径仍不达标**：分母应为 89,403，当前 29,750；
+  59,653 条被 runner 非法排除。64.99% 是「engine_exec 子集」成绩，
+  不是验收成绩。旧报告 78.28% 已确认为伪造成绩。
+- 触发路径修正：commit `66e0c52` 把 `src/**` 补入
+  `test262-full.yml` 的 `on.push.paths`；否则 `7c49aa3` 只改
+  `array_like.mbt` 时根本不会跑全量，修复将「未经测量」。

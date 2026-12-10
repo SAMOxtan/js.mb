@@ -17,9 +17,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 `feat/full-test262-gap`
 
-- 远端 HEAD（本轮开始时）：`188f6b3`（可观测性工具提交，已推送；常规 CI
-  `48495543538` = **success**；并行全量 `48495543394` = **cancelled**，
-  batch 17/18/21 仍卡住）
+- 远端 HEAD（本轮结束）：`66e0c52`（3 次提交：引擎修复 `7c49aa3`、
+  workflow 触发路径修正 `66e0c52`、状态落盘）。本轮开始时为 `188f6b3`。
 - 本轮改动：`src/core/array_like.mbt`（23.1.3 稀疏上界 + map RangeError）、
   `STATE.md`、`docs/M7-full-test262-gap.md`。不改测试、不动无关模块。
 - `main` 受保护，只允许 PR + CI 全绿后 squash merge；本分支不合 main。
@@ -78,6 +77,34 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 （16/25 干净批次、12,487/18,950）仍是 `be157d9` 的旧成绩，不是当前代码的
 全量结果。当前代码已由 22 份 `48489469838` 产物部分验证，见上。
 
+### 本轮 CI 实测（run `48503695004`，sha `66e0c52`）
+
+**这是第一次 25/25 批次全部产出可信结果的完整运行**，无 integrity 排除：
+
+| 项 | 数值 |
+| --- | ---: |
+| workflow 结论 | **success**，27 / 27 job success |
+| 执行分母（`engine_exec` 子集） | **29,750** |
+| passed / failed | **19,334 / 10,416 = 64.99%** |
+| 分项 `language`（engine_exec） | **7,730 / 10,231** |
+| 分项 `built-ins`（engine_exec） | **11,604 / 19,519** |
+| 分项 `annexB` | **0 / 1,376**（全部被 runner 非法排除，见 exclusions） |
+| 完整性门禁排除 | **0 批 / 0 条** |
+| Wall clock | **193.7 s**（153.6 cases/s，11.6× 旧单批基线） |
+| 常规 CI run `48503694896` | **success**（前 13 步 + CLI smoke） |
+
+`ci-status:gap/run-48503695004/` 的 25 份 `batch-*.json` 逐份复核：
+`integrity_problems` 全空、`moon_test_totals.total` 为 1201（batch 24 为
+951，因最后一批只有 950 条 + smoke，属正常）、无 SIGTRAP。
+失败按观测：`Test262Error` 7,967、`TypeError` 845、`SyntaxError:parse` 731、
+`Error` 576、`ReferenceError` 242 等。
+
+**章程口径仍未达标**：分母应为 **89,403**（99,014 − staging 2,769 −
+intl402 6,842），当前只跑 29,750；59,653 条被 runner 非法排除，其中
+annexB 1,376 条按章程规则 3 必须计入 failed。因此
+`CI 结果：passed 19334 / total 29750` **不是验收成绩**，只是
+"engine_exec 子集"的完整可复核测量。分子分母不得相加到其它口径。
+
 ### 其它可信基线（口径不同，不可与上面相加）
 
 - 冻结快照 `tools/t262/REPORT.md`：**1437 / 1437**（1436 Script + 1 Module-goal），
@@ -130,10 +157,9 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
    把 `feature_gate`、`runner_contract`、`annexB`、`fixture`、`engineering` 全部
    计入 89,403 分母并如实计 failed。完成条件：CI 输出按章程口径的
    `passed / 89403`，分项给出 language / built-ins / annexB。
-2. **[P0, M] batch 17 / 18 / 21 卡点 —— 本轮已定位并本地修复，CI 待确认。**
-   完成条件不变：`localize_hang.py --batch N --step 50` 三批均 `NO HANG`；
-   `test262-full.yml` 25/25 matrix success、`excluded_batches: 0`、
-   每批 `Total tests: 1201`、`ci.yml` 前 13 步零回归。
+2. **[P0, M] batch 17 / 18 / 21 卡点 —— 已完结，run `48503695004` 验收。**
+   25/25 matrix success、`excluded_batches: 0`、三批分别 29 s / 28 s / 81 s
+   产出 `Total tests: 1201`、常规 CI success、batch 0 零回归。
 3. **[P1, L] 剩余 6,463 条（旧子集口径）按目录聚类批量修复。** 密集区：
    `test/language/statements` 417、`test/built-ins/DataView` 328、
    `Number` 206、`Math` 206、`Promise` 198、`Function` 162、`eval-code` 156、
@@ -154,14 +180,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 1. **无符合章程的 CI 成绩。** 解除条件：runner 按 backlog#1 改造，CI 产出
    89,403 分母的完整逐条日志。
-2. **batch 17 / 18 / 21 卡点已定位并本地修复，待 CI 确认**。
-   CI run `48489469838` 与 `48495543394` 两次都因这三个 job 跑满 20 分钟被
-   cancelled。根因：`src/core/array_like.mbt` 的只读循环把
-   `LengthOfArrayLike` 钳到 2147483647 后逐 k 扫描，而 `{length:"Infinity"}`
-   这类接收者只有极少数索引，循环不经过 `tick`，于是跑 21 亿次空查找。
-   本轮改用「最大存在索引 + 1」作为等价上界，并让 `map` 对
-   len > 2^32-1 抛 RangeError。解除条件：25/25 matrix success 且
-   `excluded_batches: 0`。
+2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
+   `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
 4. **已解除**：`tools/t262/full_manifest.json` 的本地 `--emit-batch` 改写已
    `git checkout --` 还原；gitignored 的 `src/host/full_t262_gap_wbtest.mbt`
@@ -283,12 +303,13 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 ## next_actions
 
-1. 读取本轮 push 触发的两个 CI run 结论；把 `Full test262 (parallel)`
-   的 25/25 结果与 `excluded_batches: 0` 写进本文件 test262 段。
-2. 若仍有批次卡住，用 `localize_hang.py --batch N --step 50` 打印最后一行
-   `START` 定位，按同一根因模式修，不二分。
-3. 按 backlog#1 起一个独立 PR 改造 runner 契约，使分母符合章程 89,403；
-   不与其它任务混做。
+1. **按 backlog#1 起独立 PR 改造 runner 契约**：实现 `raw` / `async`+`$DONE` /
+   `$262` / `includes` / `features`，把 59,653 条非法排除（含 annexB 1,376）
+   计入 89,403 分母并如实计 failed。完成条件：CI 输出章程口径分项。
+2. 按 10,416 条失败按目录聚类批量修复，优先 `Test262Error`(7,967) 与
+   `SyntaxError:parse`(731)。每轮一件事，batch 0 的 282 失败为零回归基线。
+3. 卡点定位固定用 `localize_hang.py`，不再二分；`--trace-cases` 只用于
+   跑完后核对 BEGIN/END 对数。
 
 ## 本轮任务与完成定义
 
@@ -311,3 +332,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 `moon test --release -p host -f 'full-gap: *'` 均输出 `Total tests: 1201`；
 `moon fmt/check/build` 与四道门禁全绿；commit 推送后读取真实 CI 结论并
 写回本文件；工作树干净、任何人可接着干。
+
+**本轮结论：完结。** CI run `48503695004` = success，27/27 job，
+`19,334 / 29,750`（64.99%），`excluded_batches: 0`，wall 193.7 s；
+常规 CI `48503694896` = success；干净 checkout `moon test` 1947/1947。
+**阶段未 DONE**：章程分母 89,403 与 100% 通过率尚未达成。
