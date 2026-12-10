@@ -248,10 +248,11 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **已解除：无符合章程的 CI 成绩。** 完整分母成绩已连续两轮产出。
-   **当前阻塞：R1 引入 370 条 regression（I-022），通过率 35.41% ≠ 100%，
-   21 个 open + 1 个 regression 追踪。** 解除条件：I-022 清零、
-   passed 回升并持续收敛到 89,403、`ISSUES.md` 无 open、
+1. **已解除：R1 引入的 370 条 regression（I-022）。**
+   run `48551024217` 精确清单残留 0/370，I-022 已按 Step 7 销账为 fixed，
+   全局 `newly failed = 0`（相对 R1 前基线 1,847 转绿）。
+   **当前阻塞：21 个 open 聚类、55,650 条失败，通过率 37.75% ≠ 100%。**
+   解除条件：`ISSUES.md` 无 open、passed 持续收敛到 89,403、
    `STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
@@ -375,11 +376,14 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R2c CI 复核与销账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48549226384.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零（最后 4 条 regression 全清）、
-   I-022 改 `fixed`、I-001 按差集更新、
-   `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
+1. **下一轮按 Step 2 选债**：Step 0 读账本，Step 1 用
+   `issue_map.py` 对账 `ci_failures_48551024217.json.gz`，
+   按 regression(0) > blocked 解除 > 最大聚类 > 最老 ID 选债。
+   当前最大聚类：I-002 Temporal（9,252）、I-004 for-of/解构（8,347）、
+   I-016 核心内建细化（7,182）、I-008 TypedArray（4,936）、
+   I-019 其它语言语法（6,827）、I-001 成员语法（4,959）。
+   完成条件：每轮至少一个 ID 从 open 变 fixed，且分母保持 89,403、
+   `excluded_batches: 0`、其它聚类零回归。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
@@ -616,3 +620,32 @@ R2b 只清 50 条 regression，不预期再大幅提分。
   干净 `moon test` **1998/1998**；回归 41/41；**4 条固定 id 5/5**；
   **50 条 51/51** 与 **I-022 370 条 371/371** 均不回退；六道门禁全绿。
 - Step 6/7：CI 结果出来后回填本文件并销账。
+
+## Step 6/7 终局（R2c CI run 48551024217）
+
+- 常规 `MoonBit CI` success；`Full test262` 77/77 jobs success、
+  75/75 batch、分母 89,403 == charter denominator、
+  `excluded_batches: 0`、`integrity: []`。
+- **33,753 passed / 55,650 failed（37.75%）**；
+  `close_issue.py R2b R2c` = **4 转绿 / 0 新失败**；
+  `close_issue.py R1前基线 R2c` = **1,847 转绿 / 0 新失败**。
+- I-022 精确 370 条残留 **0/370** → 已销账为 `fixed`。
+  I-001 保持 open（11,075 → 4,959，部分修复）。
+- 余额：open 21 / blocked 0 / regression 追踪 0 / fixed 1 /
+  失败 55,650，全部有归属、零无主。
+- 本地：干净 `moon test` 1998/1998、`moon check/build` rc=0、
+  六道门禁全绿；I-022 370 条 371/371、R2 50 条 51/51、
+  R2b/R2c 4 条 5/5 均保持转绿。
+- **未 DONE**：通过率 37.75% ≠ 100%，21 个聚类仍 open。
+  本轮不标 DONE，符合章程"只有全绿才 DONE"。
+
+### 回答用户的质疑
+
+「是不是没改到根因，成绩这么差，应该很容易改改就提高分数」——
+数据确认质疑成立：R1 只补方法修饰符，净退 252；R2 改到
+`FormalParameters` BindingPattern 语法 + 15.6/15.7 Early Error 全集，
+单次净提 1,759；R2b/R2c 逐轮清掉自己引入的 54 条边界回归，
+最终 +1,847 且全局零回归。麻烦在于规范同一条产生式有
+方法/普通函数/生成器/async/arrow/SuperCall/SuperProperty/私有名
+多个变体，每漏一个 CI 就用几条 negative-parse 回归精确指出来；
+逐轮对账比"凭印象改一处"慢，但这是唯一不制造新债的走法。
