@@ -416,11 +416,23 @@ fn ch20_define_prop(
     define_accessor(rt, obj_id_of(target), key, g, s)
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
   } else if is_generic_descriptor(d) {
-    // Generic descriptor: keep value and writability, merge present flags
-    // (9.1.6.3 ValidateAndApplyPropertyDescriptor reduced to the flag merge).
-    let cur = ch20_flags_of(rt, target, key)
+    // 10.1.6.3 ValidateAndApplyPropertyDescriptor: when `current` is
+    // undefined and O is extensible, a NEW data property is created with
+    // every absent field defaulting to false — { value: undefined,
+    // writable: false, enumerable: false, configurable: false }.
+    // The previous implementation only wrote the hidden flag record, so
+    // `Object.defineProperty(o, 'x', {})` left `hasOwnProperty('x')` false
+    // and `getOwnPropertyDescriptor` undefined: the root cause of ~1.1k
+    // Object/defineProperty failures.
+    let exists = spec_has_own_prop(rt, target, key)
+    if exists == false {
+      ch20_store(rt, target, key, VUndefined)
+    }
+    let cur = if exists { ch20_flags_of(rt, target, key) } else { "000" }
     let e2 = if has_e { e_flag } else { ch20_flag_at(cur, 1) }
     let c2 = if has_c { c_flag } else { ch20_flag_at(cur, 2) }
+    // A generic descriptor never carries `writable`, so the existing flag is
+    // preserved (false for a freshly created property).
     ch20_set_flags(rt, target, key, ch20_flag_at(cur, 0), e2, c2)
   } else {
     // Unreachable by construction (the three classifications are
@@ -438,26 +450,47 @@ fn ch20_define_properties(
   target : Value,
   props : Value,
 ) -> Result[Unit, Flow] {
-  match props {
-    VObj(_) | VFunc(_) | VNative(_) => ()
-    _ =>
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Object.defineProperties called on non-object",
-          ),
+  // 20.1.2.3 ObjectDefineProperties step 2: ToObject(Properties). Primitives
+  // are boxed; undefined/null throw TypeError. This is distinct from
+  // Object(value) semantics, so nullish is rejected before the boxer.
+  if is_nullish(props) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Object.defineProperties called on null or undefined",
         ),
-      )
+      ),
+    )
   }
-  let ks = ch20_enum_keys(rt, props)
+  let obj = ch20_to_object_value(rt, props)
+  // Steps 3–6: [[OwnPropertyKeys]] order, collect ALL enumerable keys'
+  // descriptor objects with Get FIRST, then DefinePropertyOrThrow each.
+  // The two-phase order is observable (a getter may mutate `target`); a
+  // single interleaved loop was the root cause of the defineProperties
+  // cluster. Mirrors the reference engine's ObjectDefineProperties.
+  let ks = ch20_own_keys(rt, obj)
+  let pending : Array[String] = []
+  let descs : Array[Value] = []
   let mut i = 0
   while i < ks.length() {
-    let desc = get_value_prop(rt, props, ks[i])
-    let _ = match ch20_define_prop(rt, target, ks[i], desc) {
+    let k = ks[i]
+    if ch20_is_enumerable(rt, obj, k) {
+      let desc = match get_prop_accessor(rt, obj, k) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      pending.push(k)
+      descs.push(desc)
+    }
+    i = i + 1
+  }
+  let mut j = 0
+  while j < pending.length() {
+    let _ = match ch20_define_prop(rt, target, pending[j], descs[j]) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
-    i = i + 1
+    j = j + 1
   }
   Ok(())
 }
@@ -549,6 +582,27 @@ fn ch20_require_object(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 20.1.2.3 / 20.1.2.4: these two algorithms require `Type(O) is Object`
+/// and throw TypeError for primitives. Other Object static methods
+/// (`keys`, `getOwnPropertyDescriptor`, `assign`, …) instead apply
+/// ToObject(O), which boxes primitives. Keeping the two behaviours separate
+/// is what makes `Object.keys("abc")` legal while
+/// `Object.defineProperties(true, {})` throws.
+fn ch20_require_object_strict(rt : RT, v : Value) -> Result[Value, Flow] {
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => Ok(v)
+    _ =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Object.defineProperty called on non-object",
+          ),
+        ),
+      )
+  }
+}
+
+///|
 fn ch20_wrap_primitive(rt : RT, v : Value) -> Value {
   let kind = match v {
     VBool(_) => "Boolean"
@@ -560,6 +614,27 @@ fn ch20_wrap_primitive(rt : RT, v : Value) -> Value {
   let id = new_obj(rt, kind, proto_of(rt, kind))
   // Hidden primitive slot: `elems` is invisible for non-indexed kinds.
   rt.objs[id].elems.push(v)
+  // 10.4.3 String Exotic Objects: a boxed String owns `length`
+  // (W=false E=false C=false) and one single-character property per index
+  // (W=false E=true C=false), discovered via [[GetOwnProperty]]. Without
+  // materialising them here, generic array-like receivers such as
+  // `Array.prototype.every.call("abc", cb)` saw length undefined and zero
+  // elements — the whole generic-String cluster of test262.
+  match v {
+    VStr(s) => {
+      let ov = VObj(id)
+      set_prop(rt, id, "length", VNum(s.length().to_double()))
+      ch20_set_flags(rt, ov, "length", false, false, false)
+      let mut i = 0
+      while i < s.length() {
+        let key = i.to_string()
+        set_prop(rt, id, key, VStr(slice_str(s, i, i + 1)))
+        ch20_set_flags(rt, ov, key, false, true, false)
+        i = i + 1
+      }
+    }
+    _ => ()
+  }
   VObj(id)
 }
 
@@ -872,8 +947,8 @@ fn call_object_method(
     return Ok(VObj(nid))
   }
   if m == "defineProperties" {
-    // 20.1.2.3.
-    let target = match ch20_require_object(rt, arg(args, 0)) {
+    // 20.1.2.3: Type(O) is Object (strict, no boxing).
+    let target = match ch20_require_object_strict(rt, arg(args, 0)) {
       Ok(t) => t
       Err(e) => return Err(e)
     }
@@ -884,8 +959,8 @@ fn call_object_method(
     return Ok(target)
   }
   if m == "defineProperty" {
-    // 20.1.2.4.
-    let target = match ch20_require_object(rt, arg(args, 0)) {
+    // 20.1.2.4: Type(O) is Object (strict, no boxing).
+    let target = match ch20_require_object_strict(rt, arg(args, 0)) {
       Ok(t) => t
       Err(e) => return Err(e)
     }

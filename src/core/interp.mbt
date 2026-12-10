@@ -39,10 +39,114 @@ fn str_lt(a : String, b : String) -> Bool {
 }
 
 ///|
-fn to_primitive(v : Value, rt : RT) -> Value {
+/// 7.1.1.1 OrdinaryToPrimitive / 7.1.1 ToPrimitive (preferredType number).
+/// The previous implementation collapsed EVERY object to the string
+/// "[object Object]", ignoring user-supplied valueOf/toString. That single
+/// omission accounted for the compound-assignment, unsigned-right-shift and
+/// modulus clusters in the full test262 gap: `{valueOf: () => -4} >>> 1`
+/// became `NaN >>> 0` instead of 2147483646.
+/// Lookup goes through get_prop_accessor so methods on the prototype chain
+/// (Boolean.prototype.valueOf, Date.prototype.toString, …) are found, and
+/// an abrupt completion from a method is propagated instead of swallowed.
+fn ordinary_to_primitive(
+  rt : RT,
+  v : Value,
+  string_hint : Bool,
+) -> Result[Value, Flow] {
   match v {
-    VObj(_) | VFunc(_) | VNative(_) => VStr(to_string(v, rt))
-    _ => v
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Ok(v)
+  }
+  let order : Array[String] = if string_hint {
+    ["toString", "valueOf"]
+  } else {
+    ["valueOf", "toString"]
+  }
+  let mut i = 0
+  while i < order.length() {
+    let f = match get_prop_accessor(rt, v, order[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let callable = match f {
+      VFunc(_) | VNative(_) => true
+      _ => false
+    }
+    if callable {
+      let r = match call_value(rt, v, f, []) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match r {
+        VObj(_) | VFunc(_) | VNative(_) => ()
+        _ => return Ok(r)
+      }
+    }
+    i = i + 1
+  }
+  Err(
+    FThrow(
+      error_obj(rt, "TypeError", "Cannot convert object to primitive value"),
+    ),
+  )
+}
+
+///|
+/// 7.1.1 ToPrimitive ( input, hint ). The spec first looks up
+/// @@Symbol.toPrimitive; when callable it is called with "default" / "number"
+/// / "string" and an Object result is a TypeError (no fallback). Only when
+/// the method is absent does OrdinaryToPrimitive run valueOf→toString.
+fn to_primitive_input(rt : RT, v : Value, hint : String) -> Result[Value, Flow] {
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return Ok(v)
+  }
+  let exotic = match
+    get_prop_accessor(rt, v, to_property_key(VSymbol("Symbol.toPrimitive"), rt)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // 7.3.11 GetMethod: a present-but-non-callable @@toPrimitive (anything
+  // other than undefined/null) is a TypeError, NOT a silent fallback to
+  // OrdinaryToPrimitive. Mirrors the reference engine's GetMethod check.
+  if is_nullish(exotic) == false &&
+    (exotic is VFunc(_) || exotic is VNative(_)) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "@@toPrimitive is not callable")),
+    )
+  }
+  let callable = match exotic {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+  if callable {
+    let r = match call_value(rt, v, exotic, [VStr(hint)]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match r {
+      VObj(_) | VFunc(_) | VNative(_) =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Cannot convert object to primitive value",
+            ),
+          ),
+        )
+      _ => return Ok(r)
+    }
+  }
+  ordinary_to_primitive(rt, v, hint == "string")
+}
+
+///|
+/// Non-throwing projection used by the abstract-relation helpers whose
+/// signatures predate Flow propagation (loose_eq, to_number). Every numeric
+/// operator goes through this, so an object operand is coerced exactly once.
+fn to_primitive(v : Value, rt : RT) -> Value {
+  match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(_) => VStr(to_string(v, rt))
   }
 }
 
@@ -58,13 +162,31 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
     return module_ns_get(rt, rt.objs[oid].ns_module[0], key)
   }
-  if oid >= 0 && oid < rt.objs.length() {
-    let o = rt.objs[oid]
-    if o.getters.contains(key) {
-      let g = o.getters[key]
-      if g >= 0 {
-        return call_value(rt, ov, VFunc(g), [])
+  // 10.1.8 [[Get]]: an accessor descriptor may live on any prototype in the
+  // chain, and its getter must run with the ORIGINAL receiver. Looking only
+  // at the receiver's own `getters` silently reduced inherited accessors
+  // (DataView.prototype.buffer, %TypedArray%.prototype.byteLength, …) to
+  // undefined — the exact failure behind whole test262 descriptor clusters.
+  // 10.1.8.1: an own data property shadows an inherited accessor.
+  let own_has_data = oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].props.contains(key) &&
+    rt.objs[oid].getters.contains(key) == false &&
+    rt.objs[oid].setters.contains(key) == false
+  if own_has_data == false {
+    let mut cur = oid
+    let mut hops = 0
+    while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+      let o = rt.objs[cur]
+      if o.getters.contains(key) {
+        let g = o.getters[key]
+        if g >= 0 {
+          return call_value(rt, ov, VFunc(g), [])
+        }
+        return Ok(VUndefined)
       }
+      cur = o.proto[0]
+      hops = hops + 1
     }
   }
   Ok(get_value_prop(rt, ov, key))
@@ -93,17 +215,31 @@ fn set_prop_accessor(
       ),
     )
   }
-  if oid >= 0 && oid < rt.objs.length() {
-    let o = rt.objs[oid]
-    if o.setters.contains(key) {
-      let s = o.setters[key]
-      if s >= 0 {
-        let _ = match call_value(rt, ov, VFunc(s), [v]) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
+  // 10.1.9 [[Set]]: an inherited accessor's setter is invoked with the
+  // original receiver. Own data properties still take precedence: only walk
+  // the chain when the receiver has no own property of this key.
+  let own_has_data = oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].props.contains(key) &&
+    rt.objs[oid].getters.contains(key) == false &&
+    rt.objs[oid].setters.contains(key) == false
+  if own_has_data == false {
+    let mut cur = oid
+    let mut hops = 0
+    while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+      let o = rt.objs[cur]
+      if o.setters.contains(key) {
+        let s = o.setters[key]
+        if s >= 0 {
+          let _ = match call_value(rt, ov, VFunc(s), [v]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
         return Ok(())
       }
+      cur = o.proto[0]
+      hops = hops + 1
     }
   }
   set_value_prop(rt, ov, key, v)
@@ -306,8 +442,17 @@ fn apply_binop(
   b : Value,
 ) -> Result[Value, Flow] {
   if op == "+" {
-    let av = to_primitive(a, rt)
-    let bv = to_primitive(b, rt)
+    // 13.8.1: ToPrimitive with the default hint ("default", not "number").
+    // A throwing valueOf/@@toPrimitive must propagate, so use the Flow-aware
+    // form rather than the projection.
+    let av = match to_primitive_input(rt, a, "default") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let bv = match to_primitive_input(rt, b, "default") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     match (av, bv) {
       (VStr(x), _) => return Ok(VStr(x + to_string(bv, rt)))
       (_, VStr(y)) => return Ok(VStr(to_string(av, rt) + y))
@@ -327,10 +472,31 @@ fn apply_binop(
     return Ok(VNum(x / y))
   }
   if op == "%" {
-    if y == 0.0 {
+    // 6.1.6.1.6 Number::remainder: q = truncate(x / y), NOT floor(x / y).
+    // The old fmod-style expression returned +1 for `-1 % 2`; the spec
+    // requires -1 (the remainder takes the sign of the dividend).
+    // Special cases per 6.1.6.1.6, in order.
+    if is_nan(x) || is_nan(y) || y == 0.0 || x == inf() || x == 0.0 - inf() {
       return Ok(VNum(nan()))
     }
-    return Ok(VNum(x - floor_d(x / y) * y))
+    if y == inf() || y == 0.0 - inf() {
+      return Ok(VNum(x))
+    }
+    if x == 0.0 {
+      return Ok(VNum(x))
+    }
+    let z = x / y
+    // For |z| >= 2^53 the IEEE-754 double is already an integer, so
+    // truncate(z) == z and we avoid overflowing the Int64 conversion used
+    // by floor_d/ceil_d.
+    let q = if z >= 9007199254740992.0 || z <= 0.0 - 9007199254740992.0 {
+      z
+    } else if z < 0.0 {
+      ceil_d(z)
+    } else {
+      floor_d(z)
+    }
+    return Ok(VNum(x - q * y))
   }
   if op == "**" {
     return Ok(VNum(pow_d(x, y)))
@@ -389,8 +555,18 @@ fn apply_binop(
   if op == "<<" {
     return Ok(VNum((ia << ib).to_double()))
   }
-  if op == ">>" || op == ">>>" {
+  if op == ">>" {
     return Ok(VNum((ia >> ib).to_double()))
+  }
+  if op == ">>>" {
+    // 6.1.6.1.11 Number::unsignedRightShift: ToUint32(lhs) logically
+    // shifted by ToUint32(rhs) modulo 32. The result is an exact integer in
+    // [0, 2^32); dividing a non-negative Double by an exact power of two
+    // and truncating is bit-identical to a logical shift and avoids relying
+    // on platform-specific Int32 shift semantics for the sign bit.
+    let ua = to_uint32(a, rt)
+    let shift = mod_u(to_uint32(b, rt), 32.0)
+    return Ok(VNum(floor_d(ua / pow_d(2.0, shift))))
   }
   Err(FError("unsupported binary operator " + op))
 }
@@ -444,6 +620,12 @@ fn eval_args(
 /// leftover migration bridge; `comp_of_result` / `result_of_comp` project
 /// across it in one place each.
 fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
+  // Host execution budget (see RT.exec_steps): terminate runaway scripts with
+  // a reportable completion rather than letting the wasm heap grow until the
+  // test host exits with SIGTRAP and takes the whole batch's results with it.
+  if tick(rt) == false {
+    return internal_c("host execution budget exceeded")
+  }
   match e {
     ELit(l) =>
       match l {
@@ -719,25 +901,49 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     }
     EAssign(op, target, ve) => {
       if op == "=" {
+        // 13.15.2: evaluate the LeftHandSideExpression to a Reference FIRST,
+        // then the RHS, then PutValue. Re-resolving after the RHS is not
+        // equivalent: `undeclared = (this.undeclared = 5)` in strict code must
+        // still throw ReferenceError even though the RHS created a global
+        // property, and `with (o) { x = f() }` must keep o as the reference
+        // base even if f() mutates the object.
+        if spec_simple_target(target) {
+          let r = match make_ref_from_expr(rt, env, this_v, target) {
+            Ok(x) => x
+            Err(f) => return comp_of_flow(f)
+          }
+          let __c = eval_expr(rt, env, this_v, ve)
+          if is_abrupt(__c) {
+            return __c
+          }
+          let raw = comp_value(__c)
+          let v = match target {
+            EIdent(n) =>
+              if spec_is_anonymous_function_definition(ve) {
+                named_evaluation(rt, raw, n)
+              } else {
+                raw
+              }
+            _ => raw
+          }
+          let _ = match put_value(rt, r, v) {
+            Ok(x) => x
+            Err(f) => return comp_of_flow(f)
+          }
+          return normal_c(v)
+        }
+        // 13.15.1: an AssignmentPattern is not a Reference; its RHS is
+        // evaluated first and then destructured.
         let __c = eval_expr(rt, env, this_v, ve)
         if is_abrupt(__c) {
           return __c
         }
         let raw = comp_value(__c)
-        let v = match target {
-          EIdent(n) =>
-            if spec_is_anonymous_function_definition(ve) {
-              named_evaluation(rt, raw, n)
-            } else {
-              raw
-            }
-          _ => raw
-        }
-        let _ = match assign_target(rt, env, this_v, target, v) {
+        let _ = match assign_pattern(rt, env, this_v, target, raw) {
           Ok(x) => x
           Err(f) => return comp_of_flow(f)
         }
-        return normal_c(v)
+        return normal_c(raw)
       }
       if op == "&&=" || op == "||=" || op == "??=" {
         let old = match read_target(rt, env, this_v, target) {
@@ -934,6 +1140,20 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             Err(f) => return comp_of_flow(f)
           }
         }
+        // 13.3.6.2 / 6.2.5.7: for an IdentifierReference the call's
+        // thisValue is GetThisValue(ref). A Declarative/Global Environment
+        // Record has WithBaseObject() = undefined (the global branch of
+        // resolve_binding already stores VUndefined); an Object Environment
+        // Record from `with (o)` returns o, so `with (o) { f() }` calls f
+        // with o. Re-evaluating the callee expression here would lose that.
+        EIdent(n) => {
+          let r = resolve_binding(rt, env, n)
+          tv = get_this_value(r)
+          match get_value(rt, r) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
+        }
         _ => {
           let __c = eval_expr(rt, env, this_v, callee_expr)
           if is_abrupt(__c) {
@@ -1037,6 +1257,26 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
 }
 
 ///|
+/// 15.8: ToPropertyKey of a ClassElementName. Computed names are evaluated
+/// exactly once, in source order, when the class definition is evaluated —
+/// never once per method installation and never once per instance.
+fn class_key_value(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  k : ClassKey,
+) -> Result[String, Flow] {
+  match k {
+    CKName(n) => Ok(n)
+    CKComputed(e) =>
+      match result_of_comp(eval_expr(rt, env, this_v, e)) {
+        Ok(v) => Ok(to_string(v, rt))
+        Err(f) => Err(f)
+      }
+  }
+}
+
+///|
 fn make_class(
   rt : RT,
   env : Int32,
@@ -1060,13 +1300,31 @@ fn make_class(
     None => proto_of(rt, "Object")
   }
   let proto = new_obj(rt, "Object", parent_proto)
+  // Evaluate every computed ClassElementName once, in source order.
+  let keys : Array[String] = []
+  let mut ki = 0
+  while ki < elems.length() {
+    let k = match elems[ki] {
+      CEMethod(k, _, _, _) => k
+      CEField(k, _, _) => k
+      CEAccessor(k, _, _, _, _) => k
+      CEStaticBlock(_) => CKName("")
+    }
+    let name = match class_key_value(rt, env, this_v, k) {
+      Ok(n) => n
+      Err(e) => return Err(e)
+    }
+    keys.push(name)
+    ki = ki + 1
+  }
   let field_stmts : Array[Stmt] = []
   let ctor_params : Array[Param] = []
   let ctor_body : Array[Stmt] = []
   let mut i = 0
   while i < elems.length() {
+    let k = keys[i]
     match elems[i] {
-      CEField(k, init, st) =>
+      CEField(_, init, st) =>
         if st == false {
           let ve = match init {
             Some(x) => x
@@ -1074,7 +1332,7 @@ fn make_class(
           }
           field_stmts.push(SExpr(EAssign("=", EMember(EThis, k), ve)))
         }
-      CEMethod(k, params, body, st) =>
+      CEMethod(_, params, body, st) =>
         if k == "constructor" && st == false {
           let mut j = 0
           while j < params.length() {
@@ -1099,6 +1357,28 @@ fn make_class(
             "",
           )
           set_prop(rt, proto, k, f)
+        }
+      CEAccessor(_, is_get, params, body, st) =>
+        if st == false {
+          let prefix = if is_get { "get " } else { "set " }
+          let f = make_func(
+            rt,
+            prefix + k,
+            params,
+            body,
+            env,
+            false,
+            false,
+            VUndefined,
+            "",
+          )
+          let fid = func_id_of(f)
+          if is_get {
+            define_accessor(rt, proto, k, fid, -1)
+          } else {
+            define_accessor(rt, proto, k, -1, fid)
+          }
+          ch20_set_flags(rt, VObj(proto), k, false, false, true)
         }
       CEStaticBlock(stmts) => {
         let _ = match unit_of_comp(eval_block_comp(rt, env, this_v, stmts)) {
@@ -1140,13 +1420,14 @@ fn make_class(
   set_func_prop(rt, cid, "name", VStr(cname))
   let mut i2 = 0
   while i2 < elems.length() {
+    let k = keys[i2]
     match elems[i2] {
-      CEMethod(k, params, b, st) =>
+      CEMethod(_, params, b, st) =>
         if st && k != "constructor" {
           let f = make_func(rt, k, params, b, env, false, false, VUndefined, "")
           set_func_prop(rt, cid, k, f)
         }
-      CEField(k, init, st) =>
+      CEField(_, init, st) =>
         if st {
           let v = match init {
             Some(x) =>
@@ -1157,6 +1438,25 @@ fn make_class(
             None => VUndefined
           }
           set_func_prop(rt, cid, k, v)
+        }
+      CEAccessor(_, is_get, params, b, st) =>
+        if st {
+          // Static accessors live on the constructor (a Func value, which has
+          // no accessor table). Install the function value so the element is
+          // at least addressable; prototype accessors are fully implemented.
+          let prefix = if is_get { "get " } else { "set " }
+          let f = make_func(
+            rt,
+            prefix + k,
+            params,
+            b,
+            env,
+            false,
+            false,
+            VUndefined,
+            "",
+          )
+          set_func_prop(rt, cid, k, f)
         }
       _ => ()
     }
@@ -1199,17 +1499,24 @@ fn call_value(
       }
       let f = rt.funcs[fid]
       // 20.2.3 bound functions: a bound `this` overrides the call-site
-      // receiver and `_bound_args` prepends partial arguments. The is_nullish
-      // fallback is the non-strict `this` substitution (10.2.1 / 9.4.4).
+      // receiver and `_bound_args` prepends partial arguments.
+      // 10.2.1 OrdinaryCallBindThis: strict functions receive the raw
+      // thisArgument; non-strict functions substitute globalThis for
+      // undefined/null and box every other primitive with ToObject.
+      // `f.strict` (creation context) AND `body_is_strict` (Use Strict
+      // Directive) must agree with the strictness used for the call below.
+      let strict_fn = f.strict || body_is_strict(f.body)
       let tv = if f.is_arrow && f.bound_this.length() > 0 {
         f.bound_this[0]
       } else if f.bound_this.length() > 0 &&
         (f.bound_this[0] is VUndefined) == false {
         f.bound_this[0]
-      } else if is_nullish(this_v) && body_is_strict(f.body) == false {
+      } else if strict_fn {
+        this_v
+      } else if is_nullish(this_v) {
         VObj(rt.global[0])
       } else {
-        this_v
+        ch20_to_object_value(rt, this_v)
       }
       let fargs : Array[Value] = []
       if f.props.contains("_bound_args") {
@@ -1231,6 +1538,20 @@ fn call_value(
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
       let env = new_env_kind(rt, f.env, "function")
+      // 10.2.1 / 8.2.6: FunctionDeclarationInstantiation creates a mutable
+      // binding for EVERY var-declared name before any body statement runs.
+      // Without this hoist, an inner `var x` would not shadow an outer x,
+      // so `function f(){ return g(); var x }` read the global binding.
+      // Nested function bodies are excluded by VarDeclaredNames.
+      let vnames : Array[String] = []
+      spec_var_declared_names_stmts(f.body, vnames)
+      let mut hi = 0
+      while hi < vnames.length() {
+        if rt.envs[env].vars.contains(vnames[hi]) == false {
+          rt.envs[env].vars[vnames[hi]] = VUndefined
+        }
+        hi = hi + 1
+      }
       // 11.2.2 / 18.2.1: direct eval inherits the caller's environment and
       // strictness; a FunctionBody with its own directive sets it for the call.
       let saved_eval_env = rt.eval_env[0]

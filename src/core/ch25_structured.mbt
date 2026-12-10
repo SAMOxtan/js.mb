@@ -1092,6 +1092,17 @@ fn call_dataview(
     VNum(d) => d.to_int()
     _ => 0
   }
+  // 25.4.4.1–25.4.4.3: get buffer / byteOffset / byteLength. These are
+  // accessor getters on DataView.prototype, not own data properties.
+  if m == "buffer" {
+    return Ok(VObj(bufid))
+  }
+  if m == "byteOffset" {
+    return Ok(VNum(base.to_double()))
+  }
+  if m == "byteLength" {
+    return Ok(VNum(len.to_double()))
+  }
   let nbytes = dv_byte_size(m)
   let rel = to_integer(arg(args, 0), rt)
   if rel < 0 || rel + nbytes > len {
@@ -1379,8 +1390,6 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     set_prop(rt, id, "_buf", VNum(bid.to_double()))
     set_prop(rt, id, "_offset", VNum(off.to_double()))
     set_prop(rt, id, "_len", VNum(len.to_double()))
-    set_prop(rt, id, "byteOffset", VNum(off.to_double()))
-    set_prop(rt, id, "byteLength", VNum(len.to_double()))
     return Ok(VObj(id))
   }
   not_impl(rt, name)
@@ -1433,6 +1442,11 @@ fn init_ch25(rt : RT) -> Unit {
     def(rt, dvp, dvm[di], "DataView.prototype." + dvm[di])
     di = di + 1
   }
+  // 25.4.4: the three view fields are inherited accessor properties. The
+  // constructor stores the view state in hidden slots only.
+  def_getter(rt, dvp, "buffer", "DataView.prototype.buffer")
+  def_getter(rt, dvp, "byteOffset", "DataView.prototype.byteOffset")
+  def_getter(rt, dvp, "byteLength", "DataView.prototype.byteLength")
 
   // Atomics.
   let atomics = new_obj(rt, "Atomics", proto_of(rt, "Object"))

@@ -89,6 +89,14 @@ fn make_native_func(
     // 9.3.3 / clause 17: a built-in constructor's prototype property is
     // non-writable, non-enumerable, non-configurable.
     ch20_set_flags(rt, v, "prototype", false, false, false)
+    // 20.x / 17: the prototype's own `constructor` points back at the
+    // constructor and is writable, non-enumerable, configurable. Installing
+    // it here (rather than in each chapter's init) is the single point that
+    // makes Object.getOwnPropertyDescriptor(Date.prototype, "constructor"),
+    // Array.prototype.constructor === Array, String.prototype.constructor…
+    // all agree with the spec.
+    set_prop(rt, pid, "constructor", v)
+    ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
   }
   v
 }
@@ -99,6 +107,28 @@ fn def(rt : RT, id : Int32, key : String, native : String) -> Unit {
   // Clause 17: a built-in method installed on an intrinsic object is
   // writable, non-enumerable, configurable.
   ch20_set_flags(rt, VObj(id), key, true, false, true)
+}
+
+///|
+/// Install a non-enumerable, configurable accessor getter on an intrinsic
+/// prototype. Getters are real built-in function objects (9.3.3): their
+/// dispatch name routes through `call_native` with the original receiver,
+/// so `Object.getOwnPropertyDescriptor(Proto, key).get` is callable and
+/// `instance.key` runs the getter with `this` bound to the instance.
+fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
+  let f = make_func(
+    rt,
+    "get " + key,
+    [],
+    [],
+    0,
+    false,
+    false,
+    VUndefined,
+    native,
+  )
+  define_accessor(rt, owner, key, func_id_of(f), -1)
+  ch20_set_flags(rt, VObj(owner), key, false, false, true)
 }
 
 ///|

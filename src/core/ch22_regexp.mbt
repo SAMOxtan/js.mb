@@ -94,6 +94,21 @@ fn ch22r_set_meta(
   set_prop(rt, id, "sticky", VBool(str_contains(flags, "y")))
   set_prop(rt, id, "unicode", VBool(str_contains(flags, "u")))
   set_prop(rt, id, "hasIndices", VBool(str_contains(flags, "d")))
+  // 22.2.4 / clause 17: intrinsic own properties are NOT enumerable.
+  // Without this, `Object.defineProperties(obj, new RegExp())` treated
+  // "source"/"flags"/"lastIndex" as descriptor objects and threw TypeError;
+  // `Object.keys(/x/)` also falsely listed them.
+  let meta : Array[String] = [
+    "_pattern", "_flags", "lastIndex", "source", "flags", "global", "ignoreCase",
+    "multiline", "dotAll", "sticky", "unicode", "hasIndices",
+  ]
+  let ov = VObj(id)
+  let mut mi = 0
+  while mi < meta.length() {
+    // lastIndex is writable; every other intrinsic field is read-only.
+    ch20_set_flags(rt, ov, meta[mi], meta[mi] == "lastIndex", false, false)
+    mi = mi + 1
+  }
 }
 
 ///|
@@ -454,6 +469,23 @@ fn init_ch22_regexp(rt : RT) -> Unit {
   set_prop(rt, rp, "unicode", VBool(false))
   set_prop(rt, rp, "hasIndices", VBool(false))
   set_prop(rt, rp, "lastIndex", VNum(0.0))
+  // Clause 17: intrinsic prototype fields are non-enumerable.
+  let proto_meta : Array[String] = [
+    "source", "flags", "global", "ignoreCase", "multiline", "dotAll", "sticky", "unicode",
+    "hasIndices", "lastIndex",
+  ]
+  let mut pi = 0
+  while pi < proto_meta.length() {
+    ch20_set_flags(
+      rt,
+      VObj(rp),
+      proto_meta[pi],
+      proto_meta[pi] == "lastIndex",
+      false,
+      false,
+    )
+    pi = pi + 1
+  }
   let ctor = make_native_func(rt, "RegExp", "RegExp", "RegExp")
   set_func_prop(rt, func_id_of(ctor), "length", VNum(2.0))
   set_prop(rt, rp, "constructor", ctor)

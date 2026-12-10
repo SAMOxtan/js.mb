@@ -195,11 +195,52 @@ inventory) back to the branch. The frozen 1437/1437 snapshot in
 `tools/t262/REPORT.md` remains a separate regression baseline and is not
 superseded by this programme.
 
-One gap was fixed as a direct result of the first full run: `ArrayBuffer` /
-`SharedArrayBuffer` now reject requests above the arena's real ceiling with a
-`RangeError` (6.2.9.1 `CreateByteDataBlock`), checked in the Double domain
-before `ToInteger` so a 7-PiB request cannot wrap into a small `Int32` and
-actually allocate. Previously such a test killed the host with an OOM trap.
+Two gaps were fixed as a direct result of the first full runs:
+
+- `ArrayBuffer` / `SharedArrayBuffer` now reject requests above the arena's
+  real ceiling with a `RangeError` (6.2.9.1 `CreateByteDataBlock`), checked in
+  the Double domain before `ToInteger` so a 7-PiB request cannot wrap into a
+  small `Int32` and actually allocate. Previously such a test killed the host
+  with an OOM trap.
+- Every evaluation now carries a **host execution budget** (`RT.exec_steps`,
+  8,000,000 `eval_expr` / `eval_stmt_comp` steps). Test262 stress cases such
+  as `decodeURI/S15.1.3.1_A2.5_T1.js` perform over a million nested iterations;
+  on a tree-walking interpreter their intermediate strings used to grow the
+  wasm heap to ~1.4 GB and take the whole test process down with SIGTRAP,
+  discarding the other 1,199 results in that batch. A script that exhausts the
+  budget now ends with an explicit `InternalError` completion, is recorded as
+  one failing case, and the batch continues. This is host policy rather than
+  ECMAScript semantics: ordinary programs (including loops of a few million
+  steps) are unaffected, but a deliberately unbounded program is no longer
+  allowed to kill its embedding host.
+
+A second pass closed six spec-level root causes found by clustering the
+batch-0 failures (94 cases turned green, zero new failures):
+
+- `10.1.6.3 ValidateAndApplyPropertyDescriptor`: a generic descriptor on a
+  missing key now creates a real data property instead of only writing the
+  hidden flag record; `Object.defineProperty`/`defineProperties` now require
+  `Type(O) is Object` (20.1.2.3/4) while the other static methods keep
+  ToObject. `Object.defineProperties` reads descriptor values with
+  `Get` over `[[OwnPropertyKeys]]`, so getter-installed descriptors work.
+- `7.1.1 ToPrimitive` / `7.1.1.1 OrdinaryToPrimitive`: full
+  `@@toPrimitive` + valueOf→toString order with abrupt propagation, and
+  ToNumber does ToPrimitive(Object) once. This fixed the compound-assignment,
+  modulus and unsigned-right-shift clusters; `6.1.6.1.6` remainder now
+  truncates (not floors) and `6.1.6.1.11` uses a true logical shift.
+- `14.11 with`: a real Object Environment Record (HasBinding / WithBaseObject),
+  `7.1.18` TypeError for nullish, `var` initializers going through
+  ResolveBinding→PutValue, and `GetThisValue` for identifier calls.
+- `13.15.2`: a simple assignment resolves the left Reference BEFORE the RHS.
+- `10.2.1`: FunctionDeclarationInstantiation hoists every VarDeclaredName;
+  `22.2.3.16` calls a function replacement instead of stringifying it.
+- `9.3.3` / clause 17: built-in prototypes get their `constructor` backlink;
+  `10.4.3` boxed Strings materialise length + index characters; intrinsic
+  RegExp metadata is non-enumerable and internal slots are excluded from
+  `[[OwnPropertyKeys]]`; `Object.defineProperties.length` is 2.
+- `23.1.3`: generic Array.prototype receivers now take a separate array-like
+  path (`src/core/array_like.mbt`) using LengthOfArrayLike / HasProperty /
+  Get / Set, leaving the dense-Array fast path byte-for-byte untouched.
 
 Runner capabilities still required before further tiers can be promoted:
 `raw` goal (no harness injection), `async` / `$DONE` / `print`, `$262`

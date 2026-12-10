@@ -485,6 +485,9 @@ fn eval_switch_comp(
 /// Statement evaluation. Every arm produces a Completion Record; there is no
 /// delegation to a second statement evaluator.
 fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
+  if tick(rt) == false {
+    return internal_c("host execution budget exceeded")
+  }
   match s {
     SEmpty | SDebugger => empty_c(CNormal, "")
     SExpr(e) => eval_expr(rt, env, this_v, e)
@@ -495,32 +498,68 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       let mut i = 0
       while i < decls.length() {
         let (pat, init) = decls[i]
-        let v = match init {
-          Some(x) => {
-            let raw = match expr_comp(rt, env, this_v, x) {
-              Ok(y) => y
-              Err(out) => return out
-            }
-            // 8.4.5 NamedEvaluation for `let/const/var f = function(){}`.
-            if spec_is_anonymous_function_definition(x) {
-              let nm = match pat {
-                PatIdent(n) => n
-                _ => ""
-              }
-              named_evaluation(rt, raw, nm)
-            } else {
-              raw
-            }
+        // 14.11 with: `var x = v` creates the binding in the function/global
+        // record, but the ASSIGNMENT is a PutValue on an IdentifierReference
+        // resolved from the CURRENT environment. Inside `with (o)` that
+        // reference resolves to o.x, so o receives the value. Binding the
+        // initializer directly into `target` (the old behaviour) skipped
+        // the object environment entirely and failed the whole with cluster.
+        let ident_name = match pat {
+          PatIdent(n) => n
+          _ => ""
+        }
+        if k is KVar && ident_name != "" && ident_name != "_hole" {
+          let _ = match bind_pattern(rt, target, pat, VUndefined) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(f) => return comp_of_flow(f)
           }
-          None => VUndefined
-        }
-        match bind_pattern(rt, target, pat, v) {
-          Ok(_) => ()
-          Err(f) => return comp_of_flow(f)
-        }
-        // 8.2.3 IsConstantDeclaration / 9.1.1.1.3 CreateImmutableBinding.
-        if spec_is_constant_declaration(s) {
-          spec_mark_const(rt, target, pat)
+          match init {
+            Some(x) => {
+              let raw = match expr_comp(rt, env, this_v, x) {
+                Ok(y) => y
+                Err(out) => return out
+              }
+              let v = if spec_is_anonymous_function_definition(x) {
+                named_evaluation(rt, raw, ident_name)
+              } else {
+                raw
+              }
+              let r = resolve_binding(rt, env, ident_name)
+              let _ = match put_value(rt, r, v) {
+                Ok(__jsmb_v) => __jsmb_v
+                Err(f) => return comp_of_flow(f)
+              }
+            }
+            None => ()
+          }
+        } else {
+          let v = match init {
+            Some(x) => {
+              let raw = match expr_comp(rt, env, this_v, x) {
+                Ok(y) => y
+                Err(out) => return out
+              }
+              // 8.4.5 NamedEvaluation for `let/const f = function(){}`.
+              if spec_is_anonymous_function_definition(x) {
+                let nm = match pat {
+                  PatIdent(n) => n
+                  _ => ""
+                }
+                named_evaluation(rt, raw, nm)
+              } else {
+                raw
+              }
+            }
+            None => VUndefined
+          }
+          match bind_pattern(rt, target, pat, v) {
+            Ok(_) => ()
+            Err(f) => return comp_of_flow(f)
+          }
+          // 8.2.3 IsConstantDeclaration / 9.1.1.1.3 CreateImmutableBinding.
+          if spec_is_constant_declaration(s) {
+            spec_mark_const(rt, target, pat)
+          }
         }
         i = i + 1
       }
@@ -576,6 +615,37 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       match expr_comp(rt, env, this_v, e) {
         Ok(v) => throw_c(v)
         Err(out) => out
+      }
+    // 14.11 with Statement: ToObject(expr) becomes a fresh Object
+    // Environment Record. The body keeps its own lexical `this` (a with
+    // environment has no this binding), and `var` declarations still target
+    // the nearest function/global record via var_target_env.
+    SWith(obj_expr, body) =>
+      match expr_comp(rt, env, this_v, obj_expr) {
+        Err(out) => out
+        Ok(ov0) => {
+          // 7.1.18 ToObject(undefined|null) throws TypeError. This is NOT
+          // Object(value) (20.1.1.1), which would create a fresh object.
+          if is_nullish(ov0) {
+            return throw_c(
+              error_obj(
+                rt, "TypeError", "Cannot convert undefined or null to object",
+              ),
+            )
+          }
+          let ov = ch20_to_object_value(rt, ov0)
+          let oid = obj_id_of(ov)
+          if oid < 0 {
+            throw_c(
+              error_obj(
+                rt, "TypeError", "with: cannot convert object expression",
+              ),
+            )
+          } else {
+            let with_env = new_object_env(rt, env, oid)
+            eval_stmt_comp(rt, with_env, this_v, body)
+          }
+        }
       }
     STry(body, cc, fin) => eval_try_comp(rt, env, this_v, body, cc, fin)
     SSwitch(disc, cases) => eval_switch_comp(rt, env, this_v, disc, cases, "")

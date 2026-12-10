@@ -296,6 +296,8 @@ fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
         None => false
       }
     SThrow(e) => ms_expr_has_await_ident(e)
+    SWith(obj, body) =>
+      ms_expr_has_await_ident(obj) || ms_stmt_has_await_ident(body)
     SSwitch(disc, cases) => {
       if ms_expr_has_await_ident(disc) {
         return true
@@ -493,6 +495,7 @@ fn ms_stmt_has_tla(s : Stmt) -> Bool {
     }
     SReturn(x) => ms_opt_expr_has_tla(x)
     SThrow(x) => ms_expr_has_tla(x)
+    SWith(obj, body) => ms_expr_has_tla(obj) || ms_stmt_has_tla(body)
     SSwitch(disc, cases) => {
       if ms_expr_has_tla(disc) {
         return true

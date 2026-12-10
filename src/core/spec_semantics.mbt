@@ -168,6 +168,12 @@ fn spec_collect_labels_expr(
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
           }
+          CEAccessor(_, _, _, body, _) => {
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
           CEField(_, init, _) =>
             match init {
               Some(x) => {
@@ -326,6 +332,13 @@ fn spec_collect_labels_stmt(
         None => Ok(())
       }
     SThrow(x) => spec_collect_labels_expr(x, labels, iters)
+    SWith(obj, body) => {
+      let _ = match spec_collect_labels_expr(obj, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      spec_collect_labels_stmt(body, labels, iters)
+    }
     STry(body, catch_clause, fin) => {
       let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
         Ok(__jsmb_v) => __jsmb_v
@@ -385,6 +398,12 @@ fn spec_collect_labels_stmt(
       while i < elems.length() {
         match elems[i] {
           CEMethod(_, _, body, _) => {
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
+          CEAccessor(_, _, _, body, _) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
@@ -477,6 +496,9 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
     }
     SWhile(_, b) => spec_var_declared_names_stmt(b, out)
     SDoWhile(b, _) => spec_var_declared_names_stmt(b, out)
+    // 8.2.6: `with ( Expression ) Statement` contributes the Statement's
+    // VarDeclaredNames; the object expression declares nothing.
+    SWith(_, b) => spec_var_declared_names_stmt(b, out)
     SFor(init, _, _, b) => {
       match init {
         Some(x) => spec_var_declared_names_stmt(x, out)

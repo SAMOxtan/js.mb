@@ -204,12 +204,15 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
       let mut i = 0
       while i < elems.length() {
         match elems[i] {
-          CEMethod(_, _, _, _) => ()
-          CEField(_, init, _) =>
+          CEMethod(k, _, _, _) => spec_class_key_exprs(k, out)
+          CEField(k, init, _) => {
+            spec_class_key_exprs(k, out)
             match init {
               Some(x) => out.push(x)
               None => ()
             }
+          }
+          CEAccessor(k, _, _, _, _) => spec_class_key_exprs(k, out)
           CEStaticBlock(_) => ()
         }
         i = i + 1
@@ -279,6 +282,7 @@ fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
       while i < elems.length() {
         match elems[i] {
           CEMethod(_, _, body, _) => out.push(body)
+          CEAccessor(_, _, _, body, _) => out.push(body)
           CEStaticBlock(body) => out.push(body)
           _ => ()
         }
@@ -635,6 +639,21 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
+      // 14.11: the object expression and the body keep the enclosing
+      // break/continue context; a with statement is not an iteration
+      // statement and does not introduce a label set.
+      SWith(obj, body) => {
+        let _ = match
+          spec_check_expr(obj, break_depth, continue_depth, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match
+          spec_check_stmts([body], break_depth, continue_depth, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
       SBreak(label) => {
         let _ = match
           spec_check_label(
@@ -799,6 +818,16 @@ fn spec_check_stmts(
     i = i + 1
   }
   Ok(())
+}
+
+///|
+/// Computed ClassElementNames are AssignmentExpressions and therefore take
+/// part in clause 8 early-error checks just like object-literal keys.
+fn spec_class_key_exprs(k : ClassKey, out : Array[Expr]) -> Unit {
+  match k {
+    CKName(_) => ()
+    CKComputed(x) => out.push(x)
+  }
 }
 
 ///|

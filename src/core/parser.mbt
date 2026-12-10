@@ -444,6 +444,32 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     if t == "throw" {
       return parse_throw(p)
     }
+    if t == "with" {
+      // 14.11 Early Error: strict mode code must not contain a with
+      // statement. `p.strict` is set by the directive prologue / function
+      // body before statements are parsed.
+      if p.strict {
+        return Err("strict mode: with statement is not allowed")
+      }
+      next(p)
+      let _ = match expect_p(p, "(") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let obj = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, ")") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let body = match parse_stmt(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      return Ok(SWith(obj, body))
+    }
     if t == "try" {
       return parse_try(p)
     }
@@ -569,6 +595,47 @@ fn is_future_reserved_name(t : String) -> Bool {
 ///|
 /// 12.7.2: `enum` is reserved in every mode; the rest are FutureReservedWords
 /// only in strict mode code.
+/// 12.7.2 ReservedWord vs IdentifierName. The lexer tags `get`, `set`,
+/// `of`, `async`, `from`, `as`, `target`, … as keywords because the grammar
+/// uses them as contextual markers, but they are legal BindingIdentifiers.
+/// Only the syntactic ReservedWords below may never be bound.
+fn is_reserved_word(t : String) -> Bool {
+  t == "break" ||
+  t == "case" ||
+  t == "catch" ||
+  t == "class" ||
+  t == "const" ||
+  t == "continue" ||
+  t == "debugger" ||
+  t == "default" ||
+  t == "delete" ||
+  t == "do" ||
+  t == "else" ||
+  t == "enum" ||
+  t == "export" ||
+  t == "extends" ||
+  t == "finally" ||
+  t == "for" ||
+  t == "function" ||
+  t == "if" ||
+  t == "import" ||
+  t == "in" ||
+  t == "instanceof" ||
+  t == "new" ||
+  t == "return" ||
+  t == "super" ||
+  t == "switch" ||
+  t == "this" ||
+  t == "throw" ||
+  t == "try" ||
+  t == "typeof" ||
+  t == "var" ||
+  t == "void" ||
+  t == "while" ||
+  t == "with"
+}
+
+///|
 fn is_strict_reserved(t : String) -> Bool {
   // `await` is reserved only in Module code and async function bodies; in
   // Script code it remains a legal identifier even in strict mode.
@@ -705,7 +772,7 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
     return Ok(PatObject(fields, rest))
   }
   if kind(p, 0) == "ident" ||
-    (kind(p, 0) == "keyword" && is_future_reserved_name(text(p, 0))) {
+    (kind(p, 0) == "keyword" && is_reserved_word(text(p, 0)) == false) {
     let name = text(p, 0)
     if p.strict && is_strict_reserved(name) {
       return Err("strict mode: '" + name + "' is a reserved identifier")
@@ -1209,6 +1276,28 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
 }
 
 ///|
+/// 15.8 ClassElementName: PropertyName or `[ AssignmentExpression ]`.
+fn parse_class_key(p : Parser) -> Result[ClassKey, String] {
+  if is_p(p, "[") {
+    next(p)
+    let e = match parse_expr(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let _ = match expect_p(p, "]") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(CKComputed(e))
+  }
+  let s = match parse_prop_key(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(CKName(s))
+}
+
+///|
 fn parse_class_tail(
   p : Parser,
 ) -> Result[(String?, Expr?, Array[ClassElem]), String] {
@@ -1248,11 +1337,26 @@ fn parse_class_tail(
       elems.push(CEStaticBlock(block_stmts(b)))
       continue
     }
-    if (is_kw(p, "get") || is_kw(p, "set")) &&
-      (kind(p, 1) == "punct" && text(p, 1) == "(") == false {
+    // 15.7: `get`/`set` introduce an accessor unless the element is itself
+    // named `get`/`set` (`get() {}`, `get = 1`, `get;`). Computed names are
+    // parsed by the same helper as method/field names.
+    let is_get = is_kw(p, "get")
+    let is_set = is_kw(p, "set")
+    let acc = (is_get || is_set) &&
+      (
+        kind(p, 1) == "punct" &&
+        (
+          text(p, 1) == "(" ||
+          text(p, 1) == "=" ||
+          text(p, 1) == ";" ||
+          text(p, 1) == ","
+        )
+      ) ==
+      false
+    if acc {
       next(p)
     }
-    let key = match parse_prop_key(p) {
+    let key = match parse_class_key(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1265,8 +1369,15 @@ fn parse_class_tail(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      elems.push(CEMethod(key, params, block_stmts(b), st))
+      if acc {
+        elems.push(CEAccessor(key, is_get, params, block_stmts(b), st))
+      } else {
+        elems.push(CEMethod(key, params, block_stmts(b), st))
+      }
     } else {
+      if acc {
+        return Err("accessor must be followed by a parameter list")
+      }
       let mut init : Expr? = None
       if eat_p(p, "=") {
         init = Some(
@@ -2004,7 +2115,10 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       next(p)
       return Ok(EIdent("super"))
     }
-    if is_future_reserved_name(t) {
+    // 12.7.2: every keyword that is not a ReservedWord is a legal
+    // IdentifierReference (`set`, `get`, `of`, `async`, `from`, …). The
+    // strict-mode future-reserved words are still rejected above.
+    if is_reserved_word(t) == false {
       if p.strict && is_strict_reserved(t) {
         return Err("strict mode: '" + t + "' is a reserved identifier")
       }

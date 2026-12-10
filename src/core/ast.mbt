@@ -44,9 +44,22 @@ pub(all) enum ArrowBody {
 }
 
 ///|
+/// 15.8 ClassElementName: a literal PropertyName or a computed
+/// `[ AssignmentExpression ]`. Keeping the expression (rather than a
+/// pre-stringified key) preserves per-class-evaluation ToPropertyKey
+/// semantics and lets clause 8 walk the key expression for early errors.
+pub(all) enum ClassKey {
+  CKName(String)
+  CKComputed(Expr)
+}
+
+///|
 pub(all) enum ClassElem {
-  CEMethod(String, Array[Param], Array[Stmt], Bool)
-  CEField(String, Expr?, Bool)
+  CEMethod(ClassKey, Array[Param], Array[Stmt], Bool)
+  CEField(ClassKey, Expr?, Bool)
+  /// CEAccessor(key, is_get, params, body, is_static). 15.7: getters and
+  /// setters are accessor descriptors on the prototype, not methods.
+  CEAccessor(ClassKey, Bool, Array[Param], Array[Stmt], Bool)
   CEStaticBlock(Array[Stmt])
 }
 
@@ -163,6 +176,10 @@ pub(all) enum Stmt {
   SBreak(String?)
   SContinue(String?)
   SThrow(Expr)
+  /// 14.11 with Statement (non-strict only). The object expression is
+  /// evaluated once and becomes an Object Environment Record's binding
+  /// object for the body's identifier resolution.
+  SWith(Expr, Stmt)
   STry(Array[Stmt], (Pat, Array[Stmt])?, Array[Stmt]?)
   SSwitch(Expr, Array[(Expr?, Array[Stmt])])
   SFunc(String, Array[Param], Array[Stmt], Bool)

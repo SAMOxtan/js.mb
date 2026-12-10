@@ -238,7 +238,37 @@ fn call_array_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  let elems = array_elems(rt, this_v)
+  // 22.1.3 Array.prototype.* are generic: a nullish this throws TypeError
+  // (RequireObjectCoercible), while a primitive this is boxed by ToObject.
+  // O — the object passed as the third callback argument and returned by
+  // fill/copyWithin/reverse/sort/splice — must be that wrapper, not the
+  // original primitive (22.1.3.x note). One conversion at the entry keeps
+  // every method below free of duplicated boxing logic.
+  if is_nullish(this_v) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "TypeError",
+          "Array.prototype." + m + " called on null or undefined",
+        ),
+      ),
+    )
+  }
+  let eff_this = ch20_to_object_value(rt, this_v)
+  // 23.1.3: only a genuine Array uses the dense `elems` fast path. Every
+  // other ToObject'd receiver (Math, Date, boxed primitives, plain objects
+  // with a length) is an array-like and must go through LengthOfArrayLike +
+  // HasProperty/Get/Set instead. See array_like.mbt; keeping the split at the
+  // single entry point leaves the dense path byte-for-byte unchanged.
+  let is_dense_array = match eff_this {
+    VObj(id) => id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
+    _ => false
+  }
+  if is_dense_array == false {
+    return call_array_like_method(rt, eff_this, m, args)
+  }
+  let elems = array_elems(rt, eff_this)
   if m == "push" {
     let mut i = 0
     while i < args.length() {
@@ -432,7 +462,7 @@ fn call_array_method(
       elems[j] = t
       i = i + 1
     }
-    return Ok(this_v)
+    return Ok(eff_this)
   }
   if m == "at" {
     let mut i = to_integer(arg(args, 0), rt)
@@ -458,7 +488,7 @@ fn call_array_method(
       elems[i] = v
       i = i + 1
     }
-    return Ok(this_v)
+    return Ok(eff_this)
   }
   if m == "copyWithin" {
     let n = elems.length()
@@ -484,7 +514,7 @@ fn call_array_method(
       elems[to + j] = tmp[j]
       j = j + 1
     }
-    return Ok(this_v)
+    return Ok(eff_this)
   }
   if m == "splice" {
     let removed = c23_do_splice(rt, elems, args)
@@ -547,7 +577,11 @@ fn call_array_method(
     while i < elems.length() {
       let e = if m == "flatMap" {
         match
-          call_value(rt, VUndefined, cb, [elems[i], VNum(i.to_double()), this_v]) {
+          call_value(rt, VUndefined, cb, [
+            elems[i],
+            VNum(i.to_double()),
+            eff_this,
+          ]) {
           Ok(v) => v
           Err(er) => return Err(er)
         }
@@ -587,7 +621,11 @@ fn call_array_method(
       let mut r = elems.length() - 1
       while r >= 0 {
         let res = match
-          call_value(rt, VUndefined, cb, [elems[r], VNum(r.to_double()), this_v]) {
+          call_value(rt, VUndefined, cb, [
+            elems[r],
+            VNum(r.to_double()),
+            eff_this,
+          ]) {
           Ok(v) => v
           Err(er) => return Err(er)
         }
@@ -608,7 +646,7 @@ fn call_array_method(
     while i < elems.length() {
       let e = elems[i]
       let res = match
-        call_value(rt, VUndefined, cb, [e, VNum(i.to_double()), this_v]) {
+        call_value(rt, VUndefined, cb, [e, VNum(i.to_double()), eff_this]) {
         Ok(v) => v
         Err(er) => return Err(er)
       }
@@ -683,7 +721,7 @@ fn call_array_method(
             acc,
             elems[i],
             VNum(i.to_double()),
-            this_v,
+            eff_this,
           ]) {
           Ok(v) => v
           Err(er) => return Err(er)
@@ -714,7 +752,7 @@ fn call_array_method(
             acc,
             elems[i],
             VNum(i.to_double()),
-            this_v,
+            eff_this,
           ]) {
           Ok(v) => v
           Err(er) => return Err(er)
@@ -730,7 +768,7 @@ fn call_array_method(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    return Ok(this_v)
+    return Ok(eff_this)
   }
   if m == "keys" || m == "values" || m == "entries" {
     let out : Array[Value] = []
@@ -916,8 +954,8 @@ fn ta_make(rt : RT, kind : String, vals : Array[Value]) -> Value {
     rt.objs[id].elems.push(ta_convert(rt, kind, vals[i]))
     i = i + 1
   }
-  set_prop(rt, id, "byteLength", VNum((vals.length() * bpe).to_double()))
-  set_prop(rt, id, "byteOffset", VNum(0.0))
+  set_prop(rt, id, "_byteLength", VNum((vals.length() * bpe).to_double()))
+  set_prop(rt, id, "_byteOffset", VNum(0.0))
   VObj(id)
 }
 
@@ -970,10 +1008,9 @@ fn ta_from_buffer(
   }
   let v = ta_make(rt, kind, vals)
   let vid = obj_id_of(v)
-  set_prop(rt, vid, "byteOffset", VNum(byteoff.to_double()))
-  set_prop(rt, vid, "byteLength", VNum((length * bpe).to_double()))
-  set_prop(rt, vid, "_buf", VNum(bid.to_double()))
   set_prop(rt, vid, "_byteOffset", VNum(byteoff.to_double()))
+  set_prop(rt, vid, "_byteLength", VNum((length * bpe).to_double()))
+  set_prop(rt, vid, "_buf", VNum(bid.to_double()))
   v
 }
 
@@ -1072,6 +1109,36 @@ fn call_ta_method(
   let kind = rt.objs[tid].kind
   let elems = rt.objs[tid].elems
   let n = elems.length()
+  // 23.2.5 getters on %TypedArray%.prototype. View state lives in hidden
+  // slots on the instance; these are inherited accessors, not own data
+  // properties (propertyHelper.js requires `.get` to be callable).
+  if m == "byteLength" {
+    return Ok(
+      match get_prop(rt, tid, "_byteLength") {
+        VNum(d) => VNum(d)
+        _ => VNum((n * ta_bpe(kind)).to_double())
+      },
+    )
+  }
+  if m == "byteOffset" {
+    return Ok(
+      match get_prop(rt, tid, "_byteOffset") {
+        VNum(d) => VNum(d)
+        _ => VNum(0.0)
+      },
+    )
+  }
+  if m == "length" {
+    return Ok(VNum(n.to_double()))
+  }
+  if m == "buffer" {
+    return Ok(
+      match get_prop(rt, tid, "_buf") {
+        VNum(d) => VObj(d.to_int())
+        _ => VUndefined
+      },
+    )
+  }
   if m == "subarray" || m == "slice" {
     let start = c23_norm(to_integer(arg(args, 0), rt), n)
     let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
@@ -1399,6 +1466,10 @@ fn init_ch23(rt : RT) -> Unit {
     def(rt, tp, tm[mi], "TypedArray.prototype." + tm[mi])
     mi = mi + 1
   }
+  def_getter(rt, tp, "buffer", "TypedArray.prototype.buffer")
+  def_getter(rt, tp, "byteLength", "TypedArray.prototype.byteLength")
+  def_getter(rt, tp, "byteOffset", "TypedArray.prototype.byteOffset")
+  def_getter(rt, tp, "length", "TypedArray.prototype.length")
 
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",

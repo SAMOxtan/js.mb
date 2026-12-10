@@ -76,6 +76,12 @@ pub(all) struct Env {
   /// SetMutableBinding rejects the write (immutable binding).
   import_mod : Map[String, Int32]
   import_name : Map[String, String]
+  /// 9.1.1.2 Object Environment Record: the binding object of a `with`
+  /// statement. `kind == "object"` and obj_env[0] >= 0 means HasBinding(N)
+  /// is delegated to HasProperty(obj, N) on EVERY lookup (including the
+  /// prototype chain), and WithBaseObject() is obj. Non-object records hold
+  /// -1. Kept as a one-element Array (like parent) for in-place updates.
+  obj_env : Array[Int32]
 }
 
 ///|
@@ -123,6 +129,23 @@ pub(all) struct RT {
   /// `caller` / `callee` properties. Held as a func id so every Realm has its
   /// own identity and no global mutable state leaks between evaluations.
   throw_type_error : Array[Int32]
+  /// Host execution budget. Every evaluation gets a fresh Realm and a fresh
+  /// budget; an unbounded script (or a test262 stress case with millions of
+  /// iterations) terminates with an explicit InternalError completion instead
+  /// of growing the wasm heap until the host process dies with SIGTRAP.
+  /// This is host policy, not ECMAScript semantics — see COMPAT.md.
+  exec_steps : Array[Int32]
+}
+
+///|
+/// One evaluation step. Returns false once the budget is exhausted.
+fn tick(rt : RT) -> Bool {
+  if rt.exec_steps[0] <= 0 {
+    false
+  } else {
+    rt.exec_steps[0] = rt.exec_steps[0] - 1
+    true
+  }
 }
 
 ///|
@@ -215,6 +238,7 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     throw_type_error: [-1],
+    exec_steps: [8000000],
   }
 }
 
@@ -279,9 +303,20 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
     uninit,
     import_mod,
     import_name,
+    obj_env: [-1],
   }
   rt.envs.push(e)
   rt.envs.length() - 1
+}
+
+///|
+/// 9.1.1.2 / 14.11: NewObjectEnvironment(O, E, true). `with` needs a
+/// withEnvironment whose HasBinding consults the object on every read, so a
+/// property added to the object inside the body is visible immediately.
+fn new_object_env(rt : RT, parent : Int32, obj_id : Int32) -> Int32 {
+  let id = new_env_kind(rt, parent, "object")
+  rt.envs[id].obj_env[0] = obj_id
+  id
 }
 
 ///|
@@ -499,13 +534,64 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
     // 10.4.2: array-exotic objects expose a non-enumerable "length" key.
     out.push("length")
   }
+  // 10.1.11.1 OrdinaryOwnPropertyKeys: array-index keys in ascending
+  // numeric order, then the remaining string keys in creation order, then
+  // symbol keys in creation order. `o.keys` holds creation order only; the
+  // rest is a projection computed here so every enumeration API sees the
+  // same ordering without duplicating the rule at each call site.
+  let int_keys : Array[String] = []
+  let str_keys : Array[String] = []
+  let sym_keys : Array[String] = []
   let mut j = 0
   while j < o.keys.length() {
     let k = o.keys[j]
     if o.props.contains(k) {
-      out.push(k)
+      // Internal-state slots are not ECMAScript own properties. Keeping
+      // them out of [[OwnPropertyKeys]] makes Object.keys(/x/g) === [] and
+      // prevents Object.defineProperties(obj, regexp) from treating them as
+      // property descriptors. Only the RegExp arena uses these two names.
+      let hidden = o.kind == "RegExp" && (k == "_pattern" || k == "_flags")
+      if hidden == false {
+        if ch20_is_symbol_key(k) {
+          sym_keys.push(k)
+        } else if is_index_key(k) >= 0 {
+          int_keys.push(k)
+        } else {
+          str_keys.push(k)
+        }
+      }
     }
     j = j + 1
+  }
+  // Insertion sort by numeric index. Ordinary objects carry few index keys
+  // (dense ones live in `elems` above), so this is both O(k²) with a tiny k
+  // and allocation-free.
+  let mut a = 1
+  while a < int_keys.length() {
+    let key = int_keys[a]
+    let n = is_index_key(key)
+    let mut b = a - 1
+    while b >= 0 && is_index_key(int_keys[b]) > n {
+      int_keys[b + 1] = int_keys[b]
+      b = b - 1
+    }
+    int_keys[b + 1] = key
+    a = a + 1
+  }
+  let mut m = 0
+  while m < int_keys.length() {
+    out.push(int_keys[m])
+    m = m + 1
+  }
+  let mut s = 0
+  while s < str_keys.length() {
+    out.push(str_keys[s])
+    s = s + 1
+  }
+  let mut y = 0
+  while y < sym_keys.length() {
+    out.push(sym_keys[y])
+    y = y + 1
   }
   out
 }
@@ -561,8 +647,14 @@ fn to_string(v : Value, rt : RT) -> String {
 }
 
 ///|
-fn to_number(v : Value, _rt : RT) -> Double {
-  match v {
+fn to_number(v : Value, rt : RT) -> Double {
+  // 7.1.3 ToNumber applied to the Object type: first ToPrimitive(number),
+  // then ToNumber of the result. Doing the coercion here (instead of at
+  // each operator) gives every numeric abstract operation — ToInteger,
+  // ToUint32/ToInt32, Math.*, Date.*, bit operators, relational operators —
+  // the same spec behaviour with a single code path.
+  let p = to_primitive(v, rt)
+  match p {
     VUndefined => nan()
     VNull => 0.0
     VBool(b) => if b { 1.0 } else { 0.0 }

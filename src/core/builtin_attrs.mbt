@@ -43,9 +43,15 @@ fn builtin_length_of(dispatch : String) -> Double {
   if dispatch == "JSON.stringify" {
     return 3.0
   }
-  if dispatch == "Object.defineProperty" ||
-    dispatch == "Object.defineProperties" {
+  // 20.1.2.3 defineProperties ( O, Properties ) has length 2;
+  // 20.1.2.4 defineProperty ( O, P, Attributes ) has length 3. The two
+  // were previously conflated to 3, which failed the intrinsic `.length`
+  // assertions in test/built-ins/Object/defineProperties.
+  if dispatch == "Object.defineProperty" {
     return 3.0
+  }
+  if dispatch == "Object.defineProperties" {
+    return 2.0
   }
   if dispatch == "Function.prototype.bind" {
     return 1.0
@@ -55,6 +61,26 @@ fn builtin_length_of(dispatch : String) -> Double {
   }
   if dispatch == "Function.prototype.call" {
     return 1.0
+  }
+  // Clause 17 constructor headings. A constructor dispatch name has no ".",
+  // so this short table is consulted before the method-name table; every
+  // other constructor defaults to 1 (one required parameter).
+  let ctors : Array[(String, Double)] = [
+    ("Map", 0.0),
+    ("Set", 0.0),
+    ("WeakMap", 0.0),
+    ("WeakSet", 0.0),
+    ("Symbol", 0.0),
+    ("RegExp", 2.0),
+    ("Date", 7.0),
+    ("AggregateError", 2.0),
+  ]
+  let mut ci = 0
+  while ci < ctors.length() {
+    if ctors[ci].0 == dispatch {
+      return ctors[ci].1
+    }
+    ci = ci + 1
   }
   // Method-name table. Kept as a flat array of pairs: it is consulted once at
   // install time (the value is cached in the owner's hidden attribute record)

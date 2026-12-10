@@ -144,10 +144,28 @@ fn call_string_method(
   }
   if m == "replace" || m == "replaceAll" {
     let needle = to_string(arg(args, 0), rt)
-    let rep = to_string(arg(args, 1), rt)
     let pos = str_index_of(s, needle, 0)
     if pos < 0 {
       return Ok(VStr(s))
+    }
+    // 22.2.3.16: a callable replacement is invoked with
+    // (matched, offset, string) and thisArgument undefined; its result is
+    // ToString'ed. Coercing the function itself to a string (the old
+    // behaviour) never called it, which broke every strict-mode `this`
+    // assertion that passes a function to String.prototype.replace.
+    let rep_value = arg(args, 1)
+    let rep = match rep_value {
+      VFunc(_) | VNative(_) =>
+        match
+          call_value(rt, VUndefined, rep_value, [
+            VStr(needle),
+            VNum(pos.to_double()),
+            VStr(s),
+          ]) {
+          Ok(v) => to_string(v, rt)
+          Err(e) => return Err(e)
+        }
+      _ => to_string(rep_value, rt)
     }
     return Ok(
       VStr(

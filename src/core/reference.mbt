@@ -196,6 +196,16 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
       e.import_mod.contains(name) {
       return ref_env(cur, name, strict)
     }
+    // 9.1.1.2.1 HasBinding / 9.1.1.2.11 WithBaseObject: a with
+    // environment delegates to HasProperty on its binding object. The
+    // resulting property Reference carries that object as [[ThisValue]], so
+    // `with (o) { f() }` calls f with o — not the outer this.
+    if e.kind == "object" && e.obj_env[0] >= 0 {
+      let oid = e.obj_env[0]
+      if has_prop(rt, oid, name) {
+        return ref_prop(VObj(oid), name, strict)
+      }
+    }
     cur = e.parent[0]
     hops = hops + 1
   }

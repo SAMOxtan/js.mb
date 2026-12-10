@@ -799,11 +799,42 @@ fn call_promise_method(
 }
 
 ///|
+/// 27.2.4.1 / 27.2.4.2 / 27.2.4.3 / 27.2.4.5: NewPromiseCapability(C)
+/// requires C to be a constructor whose `resolve` is callable. A plain
+/// function (or undefined) therefore makes Promise.all/race/any/allSettled
+/// throw TypeError before any iterable is consumed.
+fn ch27_require_capability(rt : RT, c : Value) -> Result[Unit, Flow] {
+  let ctor = match c {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+  let resolve = match get_value_prop(rt, c, "resolve") {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+  if ctor == false || resolve == false {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Promise capability receiver incompatible"),
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
 fn call_promise_static(
   rt : RT,
+  this_v : Value,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if m == "all" || m == "allSettled" || m == "race" || m == "any" {
+    let _ = match ch27_require_capability(rt, this_v) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+  }
   if m == "resolve" {
     let v = arg(args, 0)
     if ch27_is_promise(rt, v) {
@@ -877,7 +908,12 @@ fn call_ch27(
     )
   }
   if slice_str(name, 0, 8) == "Promise." {
-    return call_promise_static(rt, slice_str(name, 8, name.length()), args)
+    return call_promise_static(
+      rt,
+      this_v,
+      slice_str(name, 8, name.length()),
+      args,
+    )
   }
   if name == "Iterator.from" {
     return ch27_iterator_from(rt, args)

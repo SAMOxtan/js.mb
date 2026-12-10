@@ -1,0 +1,628 @@
+///|
+/// ECMA-262 17th edition, 23.1.3: the generic (array-like) receiver path for
+/// Array.prototype methods.
+///
+/// A real Array keeps the dense `elems` fast path in ch23_indexed.mbt. Every
+/// OTHER receiver — a boxed primitive, Math, a Date, a String object, or a
+/// plain object carrying a `length` — is an array-like: LengthOfArrayLike(O)
+/// reads the `length` PROPERTY, HasProperty decides whether index k exists
+/// (holes are skipped), Get reads the element (inherited getters included),
+/// and Set-with-Throw writes it. The old implementation returned an empty
+/// `elems` array for every non-Array receiver, which is the root cause of the
+/// ~2k test/built-ins/Array/prototype failures on generic receivers.
+///
+/// Algorithm shape mirrors the reference engine's `arr_to_object` +
+/// `to_length` + `js_has_property` / `get_member` / `set_throw` loop. It is a
+/// separate translation unit so the dense Array path stays untouched.
+
+///|
+fn array_like_len(rt : RT, ov : Value) -> Result[Int32, Flow] {
+  let lv = match get_prop_accessor(rt, ov, "length") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(to_len_int(lv, rt))
+}
+
+///|
+/// 7.3.11 HasProperty(O, P): own property on every receiver kind plus the
+/// ordinary prototype chain. `has_prop` only takes an object id, so a
+/// function / built-in receiver (obj_id_of == -1) needs the Value-level
+/// own-property predicate first; otherwise every index reads as a hole and
+/// `Array.prototype.every.call(function(){}, cb)` silently vacuously passes.
+fn array_like_has(rt : RT, ov : Value, key : String) -> Bool {
+  if spec_has_own_prop(rt, ov, key) {
+    return true
+  }
+  match ov {
+    VFunc(_) | VNative(_) => has_prop(rt, proto_of(rt, "Function"), key)
+    _ => has_prop(rt, obj_id_of(ov), key)
+  }
+}
+
+///|
+fn array_like_get(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  get_prop_accessor(rt, ov, key)
+}
+
+///|
+fn array_like_set(
+  rt : RT,
+  ov : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  set_prop_accessor(rt, ov, key, v)
+}
+
+///|
+fn array_like_type_error(rt : RT, msg : String) -> Flow {
+  FThrow(error_obj(rt, "TypeError", msg))
+}
+
+///|
+fn array_like_callback(args : Array[Value], rt : RT) -> Result[Value, Flow] {
+  let cb = arg(args, 0)
+  if is_callable(cb) == false {
+    return Err(
+      array_like_type_error(rt, "Array.prototype callback is not callable"),
+    )
+  }
+  Ok(cb)
+}
+
+///|
+/// 23.1.3.x: iterate k from 0 to len-1, skipping holes. The third callback
+/// argument is O itself (the ToObject'd receiver), not the original
+/// primitive, matching 23.1.3's `O` and the reference implementation.
+fn array_like_iterate(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  let cb = match array_like_callback(args, rt) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let this_arg = arg(args, 1)
+  let out : Array[Value] = []
+  let mut k = 0
+  while k < len {
+    let key = k.to_string()
+    if array_like_has(rt, ov, key) {
+      let v = match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let r = match call_value(rt, this_arg, cb, [v, VNum(k.to_double()), ov]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let truth = to_boolean(r, rt)
+      if m == "every" && truth == false {
+        return Ok(VBool(false))
+      }
+      if m == "some" && truth {
+        return Ok(VBool(true))
+      }
+      if m == "filter" && truth {
+        out.push(v)
+      }
+      if m == "map" {
+        out.push(r)
+      }
+      if m == "find" && truth {
+        return Ok(v)
+      }
+      if m == "findIndex" && truth {
+        return Ok(VNum(k.to_double()))
+      }
+    }
+    k = k + 1
+  }
+  if m == "every" {
+    return Ok(VBool(true))
+  }
+  if m == "some" {
+    return Ok(VBool(false))
+  }
+  if m == "forEach" {
+    return Ok(VUndefined)
+  }
+  if m == "filter" || m == "map" {
+    return Ok(make_array(rt, out))
+  }
+  if m == "find" {
+    return Ok(VUndefined)
+  }
+  Ok(VNum(-1.0))
+}
+
+///|
+/// 23.1.3.14 indexOf / 23.1.3.17 lastIndexOf: strict equality, holes skipped,
+/// length read once before the loop (23.1.3.x step order).
+fn array_like_index_of(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  if len == 0 {
+    return Ok(VNum(-1.0))
+  }
+  let target = arg(args, 0)
+  let from_d = to_number(arg(args, 1), rt)
+  let mut from = 0
+  if m == "indexOf" {
+    let n = if is_nan(from_d) { 0.0 } else { floor_d(from_d) }
+    from = if n < 0.0 {
+      let t = n + len.to_double()
+      if t < 0.0 {
+        0
+      } else {
+        t.to_int()
+      }
+    } else {
+      n.to_int()
+    }
+  } else {
+    let n = if is_nan(from_d) { len.to_double() } else { floor_d(from_d) }
+    from = if n < 0.0 {
+      let t = n + len.to_double()
+      if t < 0.0 {
+        -1
+      } else {
+        t.to_int()
+      }
+    } else if n >= len.to_double() {
+      len - 1
+    } else {
+      n.to_int()
+    }
+  }
+  if m == "indexOf" {
+    let mut k = from
+    while k < len {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if strict_eq(v, target) {
+          return Ok(VNum(k.to_double()))
+        }
+      }
+      k = k + 1
+    }
+  } else {
+    let mut k = from
+    while k >= 0 {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if strict_eq(v, target) {
+          return Ok(VNum(k.to_double()))
+        }
+      }
+      k = k - 1
+    }
+  }
+  Ok(VNum(-1.0))
+}
+
+///|
+/// 23.1.3.21 reduce / 23.1.3.22 reduceRight. A missing accumulator with no
+/// elements is a TypeError; holes are skipped when seeding the accumulator.
+fn array_like_reduce(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  let cb = match array_like_callback(args, rt) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut acc = arg(args, 1)
+  let mut has_acc = args.length() > 1
+  let mut k = 0
+  if m == "reduce" {
+    while k < len {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if has_acc == false {
+          acc = v
+          has_acc = true
+        } else {
+          acc = match
+            call_value(rt, VUndefined, cb, [acc, v, VNum(k.to_double()), ov]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+      }
+      k = k + 1
+    }
+  } else {
+    let mut r = len - 1
+    while r >= 0 {
+      let key = r.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if has_acc == false {
+          acc = v
+          has_acc = true
+        } else {
+          acc = match
+            call_value(rt, VUndefined, cb, [acc, v, VNum(r.to_double()), ov]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+      }
+      r = r - 1
+    }
+  }
+  if has_acc == false {
+    return Err(
+      array_like_type_error(rt, "Reduce of empty array with no initial value"),
+    )
+  }
+  Ok(acc)
+}
+
+///|
+/// 23.1.3.x mutators that only write elements: fill, copyWithin, reverse.
+fn array_like_mutate(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  if m == "fill" {
+    let v = arg(args, 0)
+    let start = c23_norm(to_integer(arg(args, 1), rt), len)
+    let end = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+      c23_norm(to_integer(args[2], rt), len)
+    } else {
+      len
+    }
+    let mut i = start
+    while i < end {
+      let _ = match array_like_set(rt, ov, i.to_string(), v) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      i = i + 1
+    }
+    return Ok(ov)
+  }
+  if m == "copyWithin" {
+    let to = c23_norm(to_integer(arg(args, 0), rt), len)
+    let from = c23_norm(to_integer(arg(args, 1), rt), len)
+    let finish = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+      c23_norm(to_integer(args[2], rt), len)
+    } else {
+      len
+    }
+    let count = if finish - from < len - to { finish - from } else { len - to }
+    // Copy into a buffer first so overlapping ranges keep the original values.
+    let buf : Array[Value] = []
+    let mut j = 0
+    while j < count {
+      let key = (from + j).to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        buf.push(v)
+      } else {
+        buf.push(VUndefined)
+      }
+      j = j + 1
+    }
+    let mut t = 0
+    while t < count {
+      let key = (to + t).to_string()
+      if buf[t] is VUndefined &&
+        array_like_has(rt, ov, (from + t).to_string()) == false {
+        // A hole in the source deletes the destination element when possible.
+        let _ = match array_like_set(rt, ov, key, VUndefined) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        let _ = match array_like_set(rt, ov, key, buf[t]) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      t = t + 1
+    }
+    return Ok(ov)
+  }
+  // reverse: swap present elements k <-> len-1-k.
+  let mut lo = 0
+  let hi = len / 2
+  while lo < hi {
+    let a = lo.to_string()
+    let b = (len - 1 - lo).to_string()
+    let ha = array_like_has(rt, ov, a)
+    let hb = array_like_has(rt, ov, b)
+    if ha || hb {
+      let va = if ha {
+        match array_like_get(rt, ov, a) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        VUndefined
+      }
+      let vb = if hb {
+        match array_like_get(rt, ov, b) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        VUndefined
+      }
+      let _ = match array_like_set(rt, ov, a, vb) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match array_like_set(rt, ov, b, va) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    }
+    lo = lo + 1
+  }
+  Ok(ov)
+}
+
+///|
+/// 23.1.3.15 join / 23.1.3.30 toString: holes and undefined become "".
+fn array_like_join(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  let sep = if m == "join" &&
+    args.length() > 0 &&
+    is_nullish(arg(args, 0)) == false {
+    to_string(arg(args, 0), rt)
+  } else {
+    ","
+  }
+  let mut out = ""
+  let mut k = 0
+  while k < len {
+    if k > 0 {
+      out = out + sep
+    }
+    let key = k.to_string()
+    if array_like_has(rt, ov, key) {
+      let v = match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if is_nullish(v) == false {
+        out = out + to_string(v, rt)
+      }
+    }
+    k = k + 1
+  }
+  Ok(VStr(out))
+}
+
+///|
+/// 23.1.3.x stack/queue methods and slice/concat/splice on array-likes.
+fn array_like_stack(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Int32,
+) -> Result[Value, Flow] {
+  if m == "push" {
+    let mut k = 0
+    while k < args.length() {
+      let _ = match array_like_set(rt, ov, (len + k).to_string(), args[k]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      k = k + 1
+    }
+    let nl = len + args.length()
+    let _ = match array_like_set(rt, ov, "length", VNum(nl.to_double())) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(VNum(nl.to_double()))
+  }
+  if m == "pop" {
+    if len == 0 {
+      return Ok(VUndefined)
+    }
+    let key = (len - 1).to_string()
+    let v = match array_like_get(rt, ov, key) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let _ = match
+      array_like_set(rt, ov, "length", VNum((len - 1).to_double())) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(v)
+  }
+  if m == "shift" {
+    if len == 0 {
+      return Ok(VUndefined)
+    }
+    let first = match array_like_get(rt, ov, "0") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let mut k = 1
+    while k < len {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match array_like_set(rt, ov, (k - 1).to_string(), v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      k = k + 1
+    }
+    let _ = match
+      array_like_set(rt, ov, "length", VNum((len - 1).to_double())) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(first)
+  }
+  if m == "unshift" {
+    let mut k = len - 1
+    while k >= 0 {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match
+          array_like_set(rt, ov, (k + args.length()).to_string(), v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      k = k - 1
+    }
+    let mut j = 0
+    while j < args.length() {
+      let _ = match array_like_set(rt, ov, j.to_string(), args[j]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      j = j + 1
+    }
+    let nl = len + args.length()
+    let _ = match array_like_set(rt, ov, "length", VNum(nl.to_double())) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(VNum(nl.to_double()))
+  }
+  // slice / concat: build a fresh dense Array from present indices.
+  let out : Array[Value] = []
+  if m == "slice" {
+    let start = c23_norm(to_integer(arg(args, 0), rt), len)
+    let end = if args.length() > 1 && is_nullish(arg(args, 1)) == false {
+      c23_norm(to_integer(args[1], rt), len)
+    } else {
+      len
+    }
+    let mut k = start
+    while k < end {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        out.push(v)
+      } else {
+        out.push(VUndefined)
+      }
+      k = k + 1
+    }
+  } else {
+    let mut k = 0
+    while k < len {
+      let key = k.to_string()
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        out.push(v)
+      } else {
+        out.push(VUndefined)
+      }
+      k = k + 1
+    }
+    let mut a = 0
+    while a < args.length() {
+      out.push(args[a])
+      a = a + 1
+    }
+  }
+  Ok(make_array(rt, out))
+}
+
+///|
+fn call_array_like_method(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let len = match array_like_len(rt, ov) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if m == "every" ||
+    m == "some" ||
+    m == "forEach" ||
+    m == "filter" ||
+    m == "map" ||
+    m == "find" ||
+    m == "findIndex" {
+    return array_like_iterate(rt, ov, m, args, len)
+  }
+  if m == "indexOf" || m == "lastIndexOf" {
+    return array_like_index_of(rt, ov, m, args, len)
+  }
+  if m == "reduce" || m == "reduceRight" {
+    return array_like_reduce(rt, ov, m, args, len)
+  }
+  if m == "fill" || m == "copyWithin" || m == "reverse" {
+    return array_like_mutate(rt, ov, m, args, len)
+  }
+  if m == "join" || m == "toString" {
+    return array_like_join(rt, ov, m, args, len)
+  }
+  if m == "push" ||
+    m == "pop" ||
+    m == "shift" ||
+    m == "unshift" ||
+    m == "slice" ||
+    m == "concat" {
+    return array_like_stack(rt, ov, m, args, len)
+  }
+  not_impl(rt, "Array.prototype." + m + " (array-like receiver)")
+}
