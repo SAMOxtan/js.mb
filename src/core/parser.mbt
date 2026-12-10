@@ -1052,6 +1052,7 @@ fn parse_do(p : Parser) -> Result[Stmt, String] {
 fn pat_expr_has_yield(e : Expr) -> Bool {
   match e {
     EYield(_) => true
+    EYieldStar(_) => true
     EIdent(n) => n == "yield"
     _ => {
       let cs = spec_expr_children(e)
@@ -1932,6 +1933,14 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
   }
   if k == "keyword" && t == "yield" {
     next(p)
+    // 15.5 YieldExpression : `yield` `*` AssignmentExpression
+    if eat_p(p, "*") {
+      let e = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      return Ok(EYieldStar(e))
+    }
     if is_end_of_expr(p) {
       return Ok(EYield(None))
     }
@@ -1984,8 +1993,26 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
   }
   while true {
     if eat_p(p, ".") {
-      let n = text(p, 0)
-      next(p)
+      // 13.3.7 MemberExpression : MemberExpression . PrivateIdentifier.
+      // The lexer emits `#` as its own punct token, so `this.#$` used to
+      // become `EMember(this, "#")` and left `$` / `$_` as the NEXT token,
+      // which then tripped the ASI check ("unexpected token '$_'").
+      // Since R4b every same-line class-elements template with a private
+      // field read failed at parse time for this reason.
+      let n = if is_p(p, "#") {
+        // 15.7: no whitespace or comment between `#` and the IdentifierName.
+        if start_at(p, 1) != start_at(p, 0) + 1 {
+          return Err("whitespace not allowed in private name")
+        }
+        next(p)
+        let s = "#" + text(p, 0)
+        next(p)
+        s
+      } else {
+        let t = text(p, 0)
+        next(p)
+        t
+      }
       e = EMember(e, n)
       continue
     }
@@ -2056,8 +2083,26 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
   }
   while true {
     if eat_p(p, ".") {
-      let n = text(p, 0)
-      next(p)
+      // 13.3.7 MemberExpression : MemberExpression . PrivateIdentifier.
+      // The lexer emits `#` as its own punct token, so `this.#$` used to
+      // become `EMember(this, "#")` and left `$` / `$_` as the NEXT token,
+      // which then tripped the ASI check ("unexpected token '$_'").
+      // Since R4b every same-line class-elements template with a private
+      // field read failed at parse time for this reason.
+      let n = if is_p(p, "#") {
+        // 15.7: no whitespace or comment between `#` and the IdentifierName.
+        if start_at(p, 1) != start_at(p, 0) + 1 {
+          return Err("whitespace not allowed in private name")
+        }
+        next(p)
+        let s = "#" + text(p, 0)
+        next(p)
+        s
+      } else {
+        let t = text(p, 0)
+        next(p)
+        t
+      }
       e = EMember(e, n)
       continue
     }
@@ -2433,6 +2478,46 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   let t = text(p, 0)
   if k == "eof" {
     return Err("unexpected end of input")
+  }
+  // 15.8 AsyncArrowFunction (cover grammar):
+  //   async [no LineTerminator here] AsyncArrowBindingIdentifier => AsyncConciseBody
+  //   CoverCallExpressionAndAsyncArrowHead => AsyncConciseBody
+  // `async(1)` is a normal CallExpression and `async` alone is an
+  // IdentifierReference, so both readings MUST speculatively parse and
+  // restore p.pos on failure. `\u0061sync` is not the modifier terminal.
+  if k == "keyword" &&
+    t == "async" &&
+    raw_has_no_escape(raw_at(p, 0)) &&
+    nl_before(p, 1) == false {
+    if kind(p, 1) == "punct" && text(p, 1) == "(" {
+      let save_async = p.pos
+      next(p)
+      match parse_params(p, true) {
+        Ok(params) =>
+          if is_p(p, "=>") && nl_before(p, 0) == false {
+            next(p)
+            let body = match parse_arrow_body(p) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+            return Ok(EArrow(params, body, true))
+          }
+        Err(_) => ()
+      }
+      p.pos = save_async
+    } else if kind(p, 1) == "ident" &&
+      kind(p, 2) == "punct" &&
+      text(p, 2) == "=>" {
+      let n = text(p, 1)
+      next(p)
+      next(p)
+      next(p)
+      let body = match parse_arrow_body(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      return Ok(EArrow([PSimple(n)], body, true))
+    }
   }
   // 13.3.10 ImportCall — legal in Script AND Module goals.
   if k == "keyword" &&

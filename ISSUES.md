@@ -1164,3 +1164,95 @@ R4/R4b 单次净 **+1,142**、全局零回归，是迄今**单轮最大跃升**�
 失败的 92%）。这不是"改几处语法就能提分"，而是要把 21 个能力域
 几乎全部实现；逐项量化与四阶段计划见 `docs/ROADMAP-to-95.md`。
 本轮不标 DONE、不合 main、不虚报进度。
+
+## R5 记录：async/generator/private 语法家族（4 个根因，一次闭环）
+
+### Step 0/1 对账
+
+- 读 `ISSUES.md`（open 21 / fixed 2 / 失败 54,351）、`STATE.md`
+  （39.21% 基线、P-A 计划）、`docs/M7-R3-arrow-formal-parameters.md`
+  与 `docs/ROADMAP-to-95.md`。
+- Step 1a：`issue_map.py ci_failures_48588518440.json.gz` =
+  54,351 条 / 21 ID / ORPHANS 0；清单逐条复核无新聚类。
+- Step 1b：抽查 **fixed** —— I-022 精确 370 条在最新清单残留
+  **0/370**；I-023 修复链无复发。regression 追踪 0。
+- Step 1c：新登记 **0**（无新出现的失败聚类）。
+- Step 1d：当前余额 I-004 9,271 > I-002 9,252 > I-016 7,176 >
+  I-019 6,828 > I-008 4,936 > I-001 2,744，其余见 `STATE.md`。
+- **根因普查（本轮最重要的一步）**：对 run 48588518440 的
+  **10,763 条 parse 期失败**做两次真实引擎探针：
+  - 2,000 条分层普查（裸源码）→ 发现 Temporal 的 331 条其实是
+    `ReferenceError`，说明 includes 注入会造成观测假象；
+  - 2,000 条**与 CI 完全一致的分层探针**（`harness + includes + src`，
+    完整路径映射）→ 精确消息分布：
+    `unexpected token '*'` 404、`expected '(' but found 'await'` 220、
+    `unterminated string literal` 304（temporalHelpers.js 模板字符串）、
+    `unexpected character '\'` 300（RegExp Unicode 属性表）、
+    `ASI: unexpected token '$_'` 等 211、
+    `import/export declarations only allowed in module code` 205、
+    `unexpected token '=>'` 23 + `expected ')' but found '=>'` 36、
+    `invalid yield/await/super in method body` 47、
+    `invalid property name '['` 21。
+  - 另验证：**10,734 / 10,763 条 parse 失败是 `expected=OK` 正例**，
+    即"语法或能力缺失"而非 negative-parse；这是最大的杠杆区。
+
+### Step 2 选债与偏离理由（章程要求写入 STATE.md）
+
+regression 0 / blocked 0；③ 严格指向 I-004（9,271）与 I-002（9,252），
+两者都是完整运行时子系统，单轮无法闭环销账。按上一轮已落盘的
+P-A 计划，本轮继续"整块补齐 async/generator 语法家族"，并**一次处理
+同一产生式家族的 4 个根因**（I-019 / I-004 / I-001 交叉）：
+它们共用 `parser` 的 `.` / `yield` / `async` 分支与
+`spec_method` 的 EarlyCtx，合并改动比拆四轮更少回归面。
+I-002 不跳过不搁置，仍在 `next_actions` 第一位。
+
+### 四个根因与规范依据
+
+| 根因 | 现象 | 规范 | 此前错在哪 |
+| --- | --- | --- | --- |
+| **Early Error 方向反了** | `class C { static async m(v){ return await v } }` 报 `invalid yield/await/super in method body` | 15.6 / 15.8 Static Semantics: Early Errors；AsyncFunctionBody 里 AwaitExpression 合法，GeneratorBody 里 YieldExpression 合法 | `spec_expr_violation` 写的是 `EYield(_) => ctx.want_yield` / `EAwait(_) => ctx.want_await`，把"该上下文允许该表达式"当成"违规"，**完全颠倒**；`forbid` 只该管标识符拼写 |
+| **`yield*` 无语法** | `function* g(){ yield * [1,2] }` 报 `unexpected token '*'`（404 条样本） | 15.5 `YieldExpression : yield * AssignmentExpression` | `parse_unary` 的 yield 分支只处理 `yield [expr]`，没有 `*` 分支 |
+| **async arrow 未实现** | `async () => await 1` 报 `expected ')' but found '=>`（59 条样本） | 15.8 AsyncArrowFunction（含 `CoverCallExpressionAndAsyncArrowHead`、单 BindingIdentifier 形式、`[no LineTerminator here]`） | R3 只修了普通箭头头；`parse_primary` 没有 `async` 前缀的投机解析，R3 复盘已把「async arrow 头」列为独立遗留风险 |
+| **私有成员访问未合并 `#`** | `this.#$` / `this.#$ _` 触发 `ASI: unexpected token '$_'`（211 条样本） | 13.3.7 `MemberExpression . PrivateIdentifier`；15.7 PrivateIdentifier | lexer 把 `#` 发成独立 punct，`parse_prop_key` 有合并逻辑，但 `parse_member` / `parse_member_only` 的 `.` 分支没有，生成 `EMember(e,"#")` 后把 `$_` 留给 ASI 检查 |
+
+### 修法（6 个 core 文件 + 1 个回归文件，模块边界不变）
+
+- `ast.mbt`：新增 `EYieldStar(Expr)`，保留 delegate 语义不下沉为普通 yield。
+- `parser.mbt`：`parse_unary` 加 `yield *` 分支；`parse_primary` 加
+  `async (...)=>` / `async x =>` 投机解析（含 `raw_has_no_escape`、
+  `nl_before` 检查，失败复位 `p.pos` 保证 `async(1)` 仍是调用）；
+  `parse_member` 与 `parse_member_only` 的 `.` 分支合并 `#` + IdentifierName
+  为 `"#name"`（含 15.7 的 no-whitespace 检查）。
+- `interp.mbt`：`EYieldStar(_) => normal_c(VUndefined)`（generator 迭代
+  是 I-003/I-019 的开放能力，本轮只承诺语法与静态语义）。
+- `spec_check.mbt` / `spec_semantics.mbt`：补齐 `EYieldStar` 的
+  child 表达式与 label 遍历分支。
+- `spec_method.mbt`：**核心修复** —— `EYield/EYieldStar => !want_yield`、
+  `EAwait => !want_await`，并写明 `want_*` 的语义（该 body 是
+  GeneratorBody / AsyncFunctionBody）。
+- `super.#x` 仍由 R2c 的静态检查拒绝（回归用例已锁住），未破坏。
+
+### Step 5 本地验证（章程规则 1，仅参考）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test`
+  **2065/2065**（2048 基线 + 17 条新回归）；六道门禁全绿。
+- `src/host/r5_family_wbtest.mbt` **17/17**：async 方法体 await 正例、
+  普通方法里 await/yield 的 EE、`yield*` 正例、async arrow 三种形式、
+  `async(3)` 调用回退、escaped async、私有字段读写 / getter / setter、
+  普通成员不变、`super.#x` 仍拒绝。
+- **宽口径定向批 3,313 条**（`yield*` / async arrow / async-await /
+  私有名静态特征）：**138/3314 passed（137 条转绿）**。
+  其余 3,176 条如实计 failed：1,380 条仍是其它 parse 缺口
+  （Temporal harness、RegExp 属性表、module goal 等），
+  1,338 条已从 parse 前进到 runtime 断言失败（async/generator
+  运行时语义未实现）。**没有缩小分母、没有改期望、没有假断言**。
+- 首轮窄口径定向批 2,547 条仅 16 条转绿，说明单纯放行语法
+  收益有限；私有成员合并后宽口径才到 137 条。全量 CI 是最终判据。
+
+### 待 CI 复核后销账
+
+按红线 4，CI 差集出来前不销账任何 ID。销账条件：
+`close_issue.py ci_failures_48588518440.json.gz <新清单>` 的
+`newly failed` 归零、分母 89,403、`excluded_batches: 0`；
+若出现 regression，按 Step 2 优先级 ① 先清再更新基线。
+本轮**大概率不销账任何 ID**（四个聚类都不会清零），不标 DONE。

@@ -236,6 +236,7 @@ fn spec_collect_labels_expr(
     EOptIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
     EImportCall(x) => spec_collect_labels_expr(x, labels, iters)
     EImportMeta => Ok(())
+    EYieldStar(x) => spec_collect_labels_expr(x, labels, iters)
     EYield(x) =>
       match x {
         Some(v) => spec_collect_labels_expr(v, labels, iters)

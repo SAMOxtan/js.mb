@@ -190,8 +190,15 @@ fn spec_expr_violation(e : Expr, ctx : EarlyCtx) -> Bool {
   }
   match e {
     EIdent(n) => array_has(ctx.forbid, n)
-    EYield(_) => ctx.want_yield
-    EAwait(_) => ctx.want_await
+    // `want_yield` / `want_await` say the enclosing body IS a
+    // GeneratorBody / AsyncFunctionBody, so the corresponding expression is
+    // LEGAL there and ILLEGAL everywhere else. The old code returned
+    // `ctx.want_yield` / `ctx.want_await` directly, i.e. it rejected every
+    // `await` inside an async method and accepted them in plain methods --
+    // exactly backwards. `forbid` still rejects the *identifier* spellings.
+    EYield(_) => ctx.want_yield == false
+    EYieldStar(_) => ctx.want_yield == false
+    EAwait(_) => ctx.want_await == false
     EUnary(op, x) =>
       if op == "delete" && ctx.want_delete_private && spec_expr_private_key(x) {
         true

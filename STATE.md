@@ -377,13 +377,16 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **下一轮（R5）按 P-A 继续**：整块补齐 async/generator/for-await-of
-   语法家族（约 5,000 条 parse 期失败）或 I-002 Temporal 的
-   Instant 子类。完成条件：至少一个 ID 从 open 变 fixed，
-   open 总数真正下降，不再靠细分维持持平。
-2. **基线口径**：所有 `close_issue.py` 以
-   `ci_failures_48588518440.json.gz` 为新基线；
-   `48586481062`（R4 中间态）仅作 regression 诊断，不作销账基线。
+1. **R5 CI 复核与对账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48588518440.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零、分母 89,403、
+   `excluded_batches: 0`、其它聚类零回归。若出现 regression，
+   按 Step 2 优先级 ① 先清再更新基线。
+2. **下一轮（R6）**：P-B 运行时协议 —— 优先 I-009 Promise 微任务 /
+   I-003 异步迭代 / I-004 迭代器协议，让 R5 已放行的
+   async/generator 语法真正执行；或整块实现 I-002 Temporal
+   的 Instant 子类。完成条件：至少一个 ID 从 open 变 fixed，
+   open 总数真正下降。
 2. **基线口径**：所有 `close_issue.py` 以
    `ci_failures_48561916087.json.gz` 为新基线；
    `48558110855`（R3 中间态）仅作诊断，不得作销账基线。
@@ -826,3 +829,38 @@ Temporal 9,252、for-of/解构 9,271、核心内建 7,176、其它语法 6,828�
 TypedArray 4,936、成员语法 2,744、Unicode 属性表、Proxy internal
 methods、微任务与模块图等。逐项量化与四阶段计划见
 `docs/ROADMAP-to-95.md`。不降低验收标准、不缩小分母、不改测试凑通过率。
+
+## 本轮（R5）Step 0-5 记录
+
+- Step 0/1：读账本与 R4 复盘；复核 run `48588518440` 基线
+  （54,351 条 / 21 ID / ORPHANS 0）；抽查 I-022 370 条残留 0/370，
+  无复发；新登记 0；识别最大聚类 I-004 9,271 / I-002 9,252。
+- **对 10,763 条 parse 期失败做两次真实引擎普查**（2,000 条分层 +
+  2,000 条与 CI 完全一致注入），确认 10,734 条为 `expected=OK` 正例，
+  精确消息分布见 `ISSUES.md` R5 段。
+- Step 2：regression 0 / blocked 0；③ 为 I-004 / I-002 两个完整
+  子系统，单轮无法闭环。按 P-A 计划一次处理同一
+  async/generator/private 产生式家族的 4 个根因（I-019 / I-004 /
+  I-001 交叉），偏离理由：共用 parser 分支与 EarlyCtx，合并改动
+  回归面更小；I-002 不跳过不搁置，仍在路线图 P-C。
+- Step 3/4：四个根因 —— `spec_expr_violation` 的 await/yield
+  **Early Error 方向反了**、`yield*` 无语法、async arrow 未实现、
+  私有成员访问未合并 `#`。规范依据 15.5 / 15.6 / 15.7 / 15.8 /
+  13.3.7，原文与修法见 `ISSUES.md` 与
+  `docs/M7-R5-async-generator-family.md`。仅改 6 个 core 文件 +
+  1 个回归文件。
+- Step 5（本地，仅参考）：`moon fmt/check/build` rc=0、0 warning；
+  干净 `moon test` **2065/2065**；新回归 17/17；六道门禁全绿；
+  **宽口径定向批 3,313 条 138/3314 passed（137 条转绿）**，
+  其余如实计 failed、未缩小分母。
+- Step 6/7：CI 结果出来后回填本文件；本轮大概率不销账任何 ID、
+  不标 DONE、不合 main。
+
+### 诚实口径（承上一轮）
+
+39.21% → 本轮提升由 CI 差集给出；95% = 84,933/89,403，
+仍差约 49,881 条。R5 主要修的是**静态语义方向反了**这一真实 bug
+与三个语法缺口，为后续 async/generator 运行时能力铺路；
+单纯放行语法的收益有限（定向批 137/3313），因为
+`is_generator: false`、Promise/异步迭代语义尚未完整实现。
+逐项量化见 `docs/ROADMAP-to-95.md`。

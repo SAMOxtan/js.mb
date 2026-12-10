@@ -1344,6 +1344,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
     }
     EYield(_) => normal_c(VUndefined)
+    EYieldStar(_) => normal_c(VUndefined)
     EAwait(x) => {
       let __c = eval_expr(rt, env, this_v, x)
       if is_abrupt(__c) {

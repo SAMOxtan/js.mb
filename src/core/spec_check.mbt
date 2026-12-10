@@ -255,6 +255,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
         Some(v) => [v]
         None => []
       }
+    EYieldStar(x) => [x]
     EAwait(x) => [x]
     ESeq(xs) => xs
   }

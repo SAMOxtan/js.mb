@@ -122,6 +122,11 @@ pub(all) enum Expr {
   EOptMember(Expr, String)
   EOptIndex(Expr, Expr)
   EYield(Expr?)
+  /// 15.5 `yield * AssignmentExpression` (YieldExpression with delegate).
+  /// Kept distinct from EYield so the evaluator / early-error walker can
+  /// tell delegation apart; generator iteration is an open capability but
+  /// the syntax must parse and be statically checked.
+  EYieldStar(Expr)
   EAwait(Expr)
   /// 13.3.10 ImportCall: `import ( AssignmentExpression )`. Legal in BOTH
   /// Script and Module goals; the second (options) argument is not part of
