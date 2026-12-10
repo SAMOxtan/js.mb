@@ -1,6 +1,7 @@
-// Regression guard for R2 (FormalParameters BindingPattern + 15.6/15.7
+// Regression guard for R2 / R2b (FormalParameters BindingPattern + 15.6/15.7
 // MethodDefinition / ClassElement Early Errors). Every case maps to a real
-// test262 template from ci_failures_48535324909.json.gz / I-022.
+// test262 template from ci_failures_48535324909.json.gz / I-022 /
+// ci_failures_48545220700.json.gz (the 50 R2 regressions).
 // Normative source: tc39/ecma262 main spec.html.
 
 ///|
@@ -150,6 +151,111 @@ test "method-params: whitespace in private name is EE" {
 test "method-params: delete of private member is EE" {
   assert_eq(
     eval_t262("class C{#x; x=delete this.#m; *#m(){}}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict directive with simple params is legal" {
+  assert_eq(eval_t262("function f(a){'use strict';return a} f(3)===3"), "OK")
+}
+
+///|
+test "method-params: stray 'use strict' is not a directive" {
+  assert_eq(
+    eval_t262("function f([a]){var s='use strict';return a} f([4])===4"),
+    "OK",
+  )
+}
+
+///|
+test "method-params: strict + default param is EE (function expr)" {
+  assert_eq(
+    eval_t262("function f(a=1){'use strict';return a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + array pattern is EE (function expr)" {
+  assert_eq(
+    eval_t262("function f([a]){'use strict';return a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + object pattern is EE (function expr)" {
+  assert_eq(
+    eval_t262("0,function({a}){'use strict';return a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + rest param is EE (function expr)" {
+  assert_eq(
+    eval_t262("function f(...a){'use strict';return a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + pattern is EE (function declaration)" {
+  assert_eq(
+    eval_t262("function f([a]){'use strict'}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + pattern is EE (async generator)" {
+  assert_eq(
+    eval_t262("0,async function*([a]){'use strict';yield a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: strict + pattern is EE (arrow)" {
+  assert_eq(
+    eval_t262("var f=([a])=>{'use strict';return a}"),
+    "THROW:SyntaxError:parse",
+  )
+}
+
+///|
+test "method-params: super[index] in object method is SuperProperty, not SuperCall" {
+  assert_eq(
+    eval_t262(
+      "var o={m(){var c;try{super[zzz]}catch(e){c=e}return c instanceof ReferenceError}}; o.m()===true",
+    ),
+    "OK",
+  )
+}
+
+///|
+test "method-params: delete super.x in class method is SuperProperty" {
+  assert_eq(
+    eval_t262(
+      "class B{} class C extends B{m(){try{return delete super.x}catch(e){return e instanceof ReferenceError}}}; new C().m()===true",
+    ),
+    "OK",
+  )
+}
+
+///|
+test "method-params: static super property is not a parse error" {
+  let r = eval_t262(
+    "class B{static x(){return 7}} class C extends B{static m(){return super.x()}} C.m()===7",
+  )
+  assert_eq(r == "THROW:SyntaxError:parse", false)
+}
+
+///|
+test "method-params: super() in non-constructor method stays an EE" {
+  assert_eq(
+    eval_t262("class C extends Object{m(){super()}}"),
     "THROW:SyntaxError:parse",
   )
 }

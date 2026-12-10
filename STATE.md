@@ -375,9 +375,10 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R2 CI 复核与销账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48535324909.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零、I-022 改 `fixed`、I-001 按差集销账、
+1. **R2b CI 复核与销账**：读取本轮 push 的 `Full test262` run，
+   用 `close_issue.py ci_failures_48545220700.json.gz <新清单>` 对账；
+   完成条件：`newly failed` 归零（R2 的 50 条 regression 全清）、
+   I-022 改 `fixed`、I-001 按差集销账、
    `charter_denominator == measured == 89,403`、`excluded_batches: 0`。
 2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
@@ -566,3 +567,35 @@ I-001 是「疑似聚类」（11,075 条按路径+观测归集），内部含多
 把"解构形参语法"与"方法 Early Error"合并为一轮，是因为二者共享
 同一个 AST 字段（`Array[Param]`）与同一条规范产生式，分开改会两次
 触碰同一处并再次制造"放宽一半"的回归（R1 教训）。
+
+## 本轮（R2b）Step 0-5 记录
+
+- Step 0/1：读 `ISSUES.md` R2 记录与 `STATE.md`；取 R2 CI run
+  `48545220700` 的 `ci_failures_48545220700.json.gz`，与 R1 最新清单
+  对账：**2,061 转绿 / 50 新失败**，R1 的 370 条 regression 全部恢复；
+  33,665 passed / 55,738 failed，分母 89,403 完整、`excluded_batches: 0`。
+  抽查 fixed：R2 转绿的 2,061 条里没有回到失败列表的（差集已验证）。
+  新登记：50 条 regression 作为本轮唯一目标（Step 2 优先级 ①）。
+- Step 2：选这 50 条（regression 优先），不碰其它聚类。
+- Step 3/4：两类根因均为 R2 自身边界错误 —— 普通函数/生成器/async/
+  arrow 的 `FunctionBodyContainsUseStrict + IsSimpleParameterList` EE 漏实现（40 条）；
+  HasDirectSuper 只针对 SuperCall 却把 SuperProperty 一并拒绝（10 条）。
+  规范原文见 `ISSUES.md` R2b 段。修法集中在 `spec_method.mbt` 与
+  `spec_check.mbt` 的 strict-directive 调用点，未改无关模块。
+- Step 5（本地，章程规则 1 仅参考）：`moon fmt/check/build` rc=0、
+  0 warning；干净 `moon test` **1996/1996**；回归 39/39；
+  **50 条固定 id 定向批 51/51**（修前 0/50）；
+  **I-022 370 条 371/371 不回退**；六道门禁全绿。
+- Step 6/7：CI 结果出来后回填本文件，按差集销账。
+
+### R2 净效果（CI 实测，非本地）
+
+| run | passed | failed | 通过率 | 相对 R1 前基线 |
+| --- | ---: | ---: | ---: | ---: |
+| 48525241131（R1 前） | 31,906 | 57,497 | 35.69% | — |
+| 48535324909（R1） | 31,654 | 57,749 | 35.41% | −252 |
+| 48545220700（R2） | **33,665** | 55,738 | **37.66%** | **+1,759** |
+
+R1 净退步、R2 净提升 2,011（相对 R1）/ 1,759（相对 R1 前基线），
+证明"没改到根因"的质疑成立、且本轮确实改到了根因。
+R2b 只清 50 条 regression，不预期再大幅提分。

@@ -163,9 +163,33 @@ fn spec_expr_private_key(e : Expr) -> Bool {
 }
 
 ///|
-fn spec_expr_violation(e : Expr, ctx : EarlyCtx) -> Bool {
+
+///|
+/// 12.2.6 / 15.7 HasDirectSuper is defined over |SuperCall| ONLY:
+/// `super()` is a SuperCall; `super.x`, `super[x]`, `delete super.x` and
+/// `super.method()` are |SuperProperty| and remain legal in a method (the
+/// object literal / class supplies the home object). R2's first pass treated
+/// ANY `EIdent("super")` as a violation and wrongly rejected 10 real test262
+/// cases (super-property-method.js, prop-expr-*-unresolvable.js,
+/// in-static-setter.js).
+fn spec_is_super_call(e : Expr) -> Bool {
   match e {
-    EIdent(n) => array_has(ctx.forbid, n) || (ctx.want_super && n == "super")
+    ECall(callee, _, _) =>
+      match callee {
+        EIdent(n) => n == "super"
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+fn spec_expr_violation(e : Expr, ctx : EarlyCtx) -> Bool {
+  if ctx.want_super && spec_is_super_call(e) {
+    return true
+  }
+  match e {
+    EIdent(n) => array_has(ctx.forbid, n)
     EYield(_) => ctx.want_yield
     EAwait(_) => ctx.want_await
     EUnary(op, x) =>
@@ -273,15 +297,36 @@ fn spec_params_violation(params : Array[Param], ctx : EarlyCtx) -> Bool {
 
 ///|
 fn spec_body_has_use_strict(body : Array[Stmt]) -> Bool {
+  // 11.2.1 Directive Prologue = the LONGEST leading sequence of
+  // ExpressionStatement(StringLiteral). A stray "use strict" later in the
+  // body is an ordinary expression, not a directive.
   let mut i = 0
   while i < body.length() {
     match body[i] {
       SExpr(ELit(LStr(s))) => if s == "use strict" { return true }
-      _ => ()
+      _ => return false
     }
     i = i + 1
   }
   false
+}
+
+///|
+/// 15.x FunctionDeclaration / FunctionExpression / GeneratorDeclaration /
+/// GeneratorExpression / AsyncFunction / AsyncGenerator / ArrowFunction all
+/// carry: "It is a Syntax Error if FunctionBodyContainsUseStrict of
+/// |FunctionBody| is true and IsSimpleParameterList of |FormalParameters|
+/// is false." R2 implemented this only for methods, leaving 40
+/// `*-destructuring-param-strict-body.js` negative-parse cases accepted at
+/// parse time (they then threw at runtime via $DONOTEVALUATE).
+pub fn spec_check_strict_directive(
+  params : Array[Param],
+  body : Array[Stmt],
+) -> Result[Unit, String] {
+  if spec_body_has_use_strict(body) && spec_params_simple(params) == false {
+    return Err("SyntaxError: illegal 'use strict' with non-simple parameters")
+  }
+  Ok(())
 }
 
 ///|

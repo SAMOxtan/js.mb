@@ -113,3 +113,57 @@ BindingPattern 语法，也要有 BoundNames 与保留字的静态语义。R1 �
   不属于"改改就提高"的范畴；本轮只解决 parser / clause 8 这一层。
 - CI run 结论、逐条差集与销账在本轮 push 产出后回填 `STATE.md`
   与 `ISSUES.md`。
+
+## R2b 复盘：CI 复核发现的 50 条 regression
+
+R2 push 后 CI run `48545220700`：75/75 batch、`excluded_batches: 0`、
+分母 89,403 完整，**33,665 passed / 55,738 failed（37.66%）**。
+对账 R1 → R2：**2,061 转绿 / 50 新失败**；R1 的 370 条 regression 全清。
+相对 R1 前基线（31,906）净 **+1,759**，相对 R1（31,654）净 **+2,011**。
+数字上"改到根因"已成立，但按章程红线不能带着 50 条新 regression 销账。
+
+### 两类根因（都是 R2 自己引入的边界错误）
+
+**40 条 `*-destructuring-param-strict-body.js`。** 规范对普通函数、
+generator、async function、async generator、arrow 都写了同一条：
+
+> *It is a Syntax Error if FunctionBodyContainsUseStrict of |FunctionBody|
+> is true and IsSimpleParameterList of |FormalParameters| is false.*
+
+R2 只在 `spec_check_one_form`（方法）里实现了它，漏了 `EFunc` /
+`SFunc` / `EArrow`。于是 `0, function([element]) { "use strict"; }`
+这类 negative-parse 用例被放行到运行期，`$DONOTEVALUATE()` 抛出，
+观测从 `SyntaxError:parse` 变成 `Error:runtime`。补法：新增
+`spec_check_strict_directive(params, body)`，在 `spec_check_expr` 的
+`EFunc` / `EArrow` 与 `spec_check_stmts` 的 `SFunc` 各调一次。
+顺带把 `spec_body_has_use_strict` 修正为 **Directive Prologue** 语义
+（最长前缀），避免函数体中后段一个普通字符串误判为 directive。
+
+**10 条 SuperProperty 误伤。** 12.2.6 / 15.7 的 HasDirectSuper 只统计
+|SuperCall| —— 即 `super()`。`super.x`、`super[x]`、`delete super.x`、
+`super.method()` 都是 |SuperProperty|，在对象字面量方法或类方法里合法
+（home object 由方法所在对象/类提供）。R2 的第一版在 `EIdent("super")`
+上直接判违规，把 `delete/super-property-method.js`、
+`super/prop-expr-cls-unresolvable.js`、`prop-expr-obj-unresolvable.js`、
+`class/super/in-static-setter.js` 全拦在 parse 期。补法：
+`spec_is_super_call` 只匹配 `ECall(EIdent("super"), ...)`；
+`super.method()` 的 callee 是 `EMember(EIdent("super"), "method")`，
+不匹配，保持合法；非 constructor 方法里的 `super()` 仍被拒绝。
+
+### 教训
+
+R2 一次放开 `FormalParameters` 语法后，"同一条产生式的 Early Error"
+必须**同时覆盖所有产生式变体**（方法 / 普通函数 / 生成器 / async /
+arrow）。只补方法那半边，就会在另外半边制造新的 negative 回归。
+同理，静态语义里的 `SuperCall` 与 `SuperProperty` 是规范里明确区分的
+两个语法非终结符，不能用"看到 super 就拒绝"来近似。
+
+### R2b 验证
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test` **1996/1996**；
+  六道门禁全绿（`core_public_symbols` 41 → 42，仅名称清单）。
+- `src/host/method_params_wbtest.mbt` **39/39**（R2 26 + R2b 13）。
+- **50 条固定 id 定向批 51/51**（修前 0/50）。
+- **I-022 370 条 371/371 不回退**。
+- 遗留：运行时 static 方法里的 `super.x()` 仍抛 ReferenceError，
+  属 I-019 独立能力缺口；回归用"不是 parse 错误"的鲁棒断言锁住不误拒。

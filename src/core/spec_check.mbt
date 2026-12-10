@@ -342,6 +342,19 @@ fn spec_check_expr(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 15.x: FunctionBodyContainsUseStrict + non-simple FormalParameters is an
+  // Early Error for ordinary function expressions and arrow functions too.
+  // Function DECLARATIONS are checked in spec_check_stmts (SFunc arm).
+  let strict_check = match e {
+    EFunc(_, params, body, _) => spec_check_strict_directive(params, body)
+    EArrow(params, ABBlock(body), _) =>
+      spec_check_strict_directive(params, body)
+    _ => Ok(())
+  }
+  let _ = match strict_check {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 15.6 / 15.7 method-level Early Errors (reserved yield/await, strict
   // directive with non-simple params, HasDirectSuper, constructor /
   // prototype / private-name rules). See spec_method.mbt.
@@ -785,6 +798,10 @@ fn spec_check_stmts(
         let pn : Array[String] = []
         spec_param_names(params, pn)
         let _ = match spec_check_bound_vs_lexical(pn, body) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match spec_check_strict_directive(params, body) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }

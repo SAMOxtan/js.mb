@@ -508,3 +508,70 @@ match 分支，不改无关语义。
 按红线 4，I-022 与 I-001 在 CI 差集确认前保持原状态。
 销账条件：`close_issue.py` 的 `newly failed` 归零、
 I-001 定向转绿、同口径分母保持 89,403、`excluded_batches: 0`。
+
+## R2b 修复记录（R2 CI 复核后的 50 条 regression）
+
+### Step 6 复核（run 48545220700）
+
+- 全量 CI：75/75 batch，`excluded_batches: 0`，`integrity: []`，
+  measured = charter denominator = **89,403**；
+  **33,665 passed / 55,738 failed（37.66%）**。
+  对比 R1（48535324909，31,654 passed）净 **+2,011**；
+  对比 R1 前基线（48525241131，31,906 passed）净 **+1,759**。
+- `close_issue.py ci_failures_48535324909.json.gz
+  ci_failures_48545220700.json.gz`：**2,061 转绿 / 50 新失败**。
+  I-022 的 370 条 regression 全部恢复（R1 前基线 → R2 对账的
+  `newly failed` 只剩这 50 条）；I-001 转绿 920 条、
+  I-004 转绿 304 条、I-019 转绿 834 条。
+- **但 50 条新失败 = 新 regression，按 Step 2 优先级 ① 必须先清零，
+  不能带着它销账。**
+
+### 50 条根因（两类，都是 R2 自己引入的边界错误）
+
+| 类别 | 数量 | 观测 | 根因 |
+| --- | ---: | --- | --- |
+| `*-destructuring-param-strict-body.js`（function / async-function / generators / async-generator / 声明 / 表达式 / named / nameless） | 40 | `expected=THROW:SyntaxError:parse, actual=THROW:Error:runtime` | 规范对**普通函数、generator、async、async generator、arrow** 同样有 "FunctionBodyContainsUseStrict + IsSimpleParameterList=false 是 Syntax Error"。R2 只在 `spec_check_one_form`（方法）里实现，没覆盖 `EFunc` / `SFunc` / `EArrow`，于是 `"use strict";` + 解构形参被放行到运行期。 |
+| `delete/super-property-method.js`、`super/prop-expr-*-unresolvable.js`、`class/super/in-static-setter.js` | 10 | `expected=OK, actual=THROW:SyntaxError:parse` | **HasDirectSuper 只针对 SuperCall（`super()`）**。R2 把任何 `EIdent("super")` 都当违规，误伤 `super.x` / `super[x]` / `delete super.x` / `super.method()` 这些 **SuperProperty**（在方法里合法，home object 由对象字面量/类提供）。 |
+
+规范核对（同一份官方 `spec.html`）：
+> 12.2.6 `PropertyDefinition : MethodDefinition` — "It is a Syntax Error if
+> HasDirectSuper of |MethodDefinition| is *true*."；HasDirectSuper 定义里
+> 检查的是 `|UniqueFormalParameters| Contains |SuperCall|` 与
+> `|FunctionBody| Contains |SuperCall|`，**不是 SuperProperty**。
+> 15.x 各函数产生式均有 "It is a Syntax Error if
+> FunctionBodyContainsUseStrict of |FunctionBody| is *true* and
+> IsSimpleParameterList of |FormalParameters| is *false*."
+
+### 修法
+
+- `spec_method.mbt`：新增 `spec_is_super_call` 只匹配
+  `ECall(EIdent("super"), ...)`；`spec_expr_violation` 改为函数顶部判
+  SuperCall，EIdent 分支不再拦截 `super`。`super.x()` 的 callee 是
+  `EMember(EIdent("super"), "x")`，不匹配，保持合法。
+- `spec_body_has_use_strict` 改为 **Directive Prologue** 语义（最长前缀），
+  避免把函数体中后段一个普通字符串字面量误判为 directive。
+- 新增 `pub fn spec_check_strict_directive(params, body)`，
+  `spec_check_expr` 的 `EFunc` / `EArrow` 分支与 `spec_check_stmts` 的
+  `SFunc` 分支各调用一次，覆盖全部普通函数/生成器/async/arrow 形式。
+- `conformance.json core_public_symbols` 41 → 42（仅名称清单）。
+
+### Step 5 本地验证（R2b）
+
+- `moon fmt/check/build` rc=0、0 warning；干净 `moon test` **1996/1996**
+  （1957 基线 + 26 条 R2 回归 + 13 条 R2b 回归）；六道门禁全绿。
+- `src/host/method_params_wbtest.mbt` **39/39**，新增 13 条分别锁住
+  strict directive 正负例（含函数声明/表达式/async gen/arrow）、
+  stray string 非 directive、SuperProperty 三种形态合法、
+  static super property 不被 parse 期误拒、SuperCall 仍为 EE。
+- **50 条固定 id 定向批**：`emit_ids.py --ids /tmp/r2_new50_ids.json`
+  → `51/51 passed`（修前 0/50）。
+- **I-022 固定 370 条定向批**：`371/371 passed`，确认 R2 成果不回退。
+- 遗留风险：引擎运行时对 static 方法里的 `super.x()` 仍抛
+  ReferenceError（独立能力缺口，归 I-019，不属本轮 parse 层修复范围）；
+  回归里用"不是 parse 错误"的鲁棒断言锁住不误拒，不锁具体运行时值。
+
+### 待 CI 复核后销账
+
+R2b run 出来后用 `close_issue.py ci_failures_48545220700.json.gz
+<新清单>` 对账：`newly failed` 必须归零、分母保持 89,403、
+`excluded_batches: 0`、其它聚类零回归，才把 I-022 / I-001 按差集销账。
