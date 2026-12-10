@@ -11,11 +11,17 @@ things that a conformance programme actually needs:
   3. Emit stratified execution batches and turn real `moon test` failures into
      a capability-clustered gap report that drives the implementation backlog.
 
-The tiers are deliberately conservative. Anything that INTERPRETING.md requires
-but the harness cannot yet provide (raw, async, $262, module fixtures, feature
-gates, agent blocking) is parked in `runner_contract`, NOT executed. Only
-`engine_exec` cases are run, so every failing line in the gap report is an
-observable engine result rather than a broken test setup.
+CHARTER DENOMINATOR (see STATE.md / verify_charter.py): exactly two
+exclusions are permitted — `test/staging/` (unfinished proposals) and
+`test/intl402/` (ECMA-402, outside this project's scope). Every other
+execution is `engine_exec` and MUST be run and counted. `capability` is a
+BACKLOG LABEL for clustering failures; it is NEVER a reason to remove a case
+from the denominator. An unimplemented runner capability (raw goal, async
+$DONE, $262 host API, module fixtures, feature detection) produces a real
+failing assertion in CI — charter rule 5 requires counting it as `failed`,
+not silently dropping it. The old conservative tiering (runner_contract /
+feature_gate / fixture / engineering / annexB out_of_scope) made 59,653 cases
+invisible and is the measurement defect this version fixes.
 
 The source archive is never committed. CI re-downloads the same public tarball
 with curl (zero third-party Actions) and re-derives the index; --verify checks
@@ -60,9 +66,13 @@ RESULT_DIR = os.environ.get("FULL_GAP_DIR", "/tmp/full_gap")
 BATCH_SIZE = 1200
 MAX_SOURCE_CHARS = 8000
 
-# INTERPRETING.md: these areas require ECMA-402 / legacy host facilities that
-# COMPAT.md declares architectural non-goals for js.mb (zero deps, no FFI).
-OUT_OF_SCOPE_PREFIXES = ("test/intl402/", "test/annexB/", "test/staging/")
+# Charter rule 3: ONLY these two exclusions are allowed. `test/intl` is named
+# `test/intl402/` upstream; `test/staging/` holds unfinished proposals.
+# `test/annexB/` and `test/harness/` are NOT excluded — annexB is part of
+# ES conformance, and harness self-tests are files in the suite, so both must
+# be executed and counted (as failures where the engine/runner cannot cope).
+# Keep this tuple as the single source of truth; verify_charter.py asserts it.
+CHARTER_EXCLUSION_PREFIXES = ("test/intl402/", "test/staging/")
 
 # Features whose absence is a known ENGINE gap (not a runner contract issue).
 # Everything else with a `features` list is parked until feature detection is
@@ -203,50 +213,61 @@ def expected_of(fm):
 # ---------------------------------------------------------------------------
 
 def classify(path, src, fm, mode, harness_names):
+    """Return (tier, capability).
+
+    `tier` is a two-valued DENOMINATOR decision: `out_of_scope` only for the
+    charter's two approved exclusions, `engine_exec` for everything else.
+    `capability` is a diagnosis label for the gap report / backlog; it never
+    removes a case. This separation is deliberate — the previous version
+    conflated them and dropped 59,653 executions from the denominator.
+    """
+    # Exclusion FIRST: a `_FIXTURE` or a `features:` case living under
+    # staging/intl402 is still excluded, and must not leak into the denominator
+    # through an earlier capability branch.
+    if path.startswith(CHARTER_EXCLUSION_PREFIXES):
+        return "out_of_scope", "charter-exclusion:staging-or-intl402"
+
     flags = set(fm.get("flags", []))
 
+    # Everything below is a CAPABILITY LABEL only. The case is executed and
+    # counted regardless; an unavailable capability shows up as a real failed
+    # assertion, exactly as charter rule 5 requires.
     if "_FIXTURE" in os.path.basename(path):
-        return "fixture", "module-fixture"
-    if path.startswith(OUT_OF_SCOPE_PREFIXES):
-        return "out_of_scope", "intl402-or-annexB-or-staging"
-    # test/harness/* are self-tests of the harness itself, not language or
-    # built-in semantics. Running them against an engine produces failures
-    # about the harness implementation, not about ECMAScript conformance.
+        return "engine_exec", "module-fixture"
     if path.startswith("test/harness/"):
-        return "out_of_scope", "harness-selftest"
-
+        return "engine_exec", "harness-selftest"
     if "raw" in flags:
-        return "runner_contract", "raw-goal"
+        return "engine_exec", "raw-goal"
     if "async" in flags:
-        return "runner_contract", "async-DONE"
+        return "engine_exec", "async-DONE"
     if flags & {"CanBlockIsTrue", "CanBlockIsFalse"}:
-        return "runner_contract", "agent-blocking"
+        return "engine_exec", "agent-blocking"
     if "$262" in src or "$DONE" in src or re.search(r"\bprint\s*\(", src):
-        return "runner_contract", "host-api-262"
+        return "engine_exec", "host-api-262"
 
     feats = fm.get("features", [])
     if feats:
         missing = [f for f in feats if f in KNOWN_ENGINE_FEATURES]
-        return "feature_gate", ("engine:" + ",".join(sorted(missing))
-                               if missing else "runner:feature-detection")
+        return "engine_exec", ("engine:" + ",".join(sorted(missing))
+                              if missing else "runner:feature-detection")
 
     neg = fm.get("negative", {})
     if neg.get("phase") == "resolution":
-        return "runner_contract", "module-resolution-phase"
+        return "engine_exec", "module-resolution-phase"
 
     if "module" in flags:
         # A module with ./ specifiers needs HostResolveImportedModule over a
-        # real fixture registry. Self-contained modules can already run.
+        # real fixture registry; self-contained modules can already run.
         if re.search(r"""(?:from|import)\s*["']\./""", src):
-            return "runner_contract", "module-fixture-registry"
+            return "engine_exec", "module-fixture-registry"
         return "engine_exec", "module-goal"
 
     for inc in fm.get("includes", []):
         if "harness/" + inc not in harness_names:
-            return "runner_contract", "missing-include"
+            return "engine_exec", "missing-include"
 
     if len(src) > MAX_SOURCE_CHARS:
-        return "engineering", "moonc-string-literal-limit"
+        return "engine_exec", "long-source"
 
     return "engine_exec", "script"
 
@@ -296,6 +317,15 @@ def stats_of(cases, files):
         by_group["/".join(parts[:3])] += 1
     exec_cases = [c for c in cases if c["tier"] == "engine_exec"]
     exec_groups = collections.Counter("/".join(c["path"].split("/")[:3]) for c in exec_cases)
+    # Charter per-area denominator. `charter_by_area` counts EXECUTABLE cases
+    # only; for language / built-ins / annexB it equals by_area because the
+    # two approved exclusions live under staging / intl402 instead.
+    charter_by_area = collections.Counter(
+        c["path"].split("/")[1] if c["path"].startswith("test/") else "?"
+        for c in exec_cases)
+    exclusions = collections.Counter(
+        "staging" if c["path"].startswith("test/staging/") else "intl402"
+        for c in cases if c["tier"] == "out_of_scope")
     return {
         "sha": SHA,
         "archive_url": ARCHIVE_URL,
@@ -308,6 +338,14 @@ def stats_of(cases, files):
         "by_area": dict(sorted(by_area.items())),
         "executable": len(exec_cases),
         "executable_groups": dict(exec_groups.most_common(40)),
+        "charter_denominator": len(exec_cases),
+        "charter_by_area": dict(sorted(charter_by_area.items())),
+        "charter_exclusions": dict(sorted(exclusions.items())),
+        # A freshly-built manifest must be self-consistent for --verify even
+        # before any --emit-batch has run. The emit path overwrites these.
+        "batch": 0,
+        "batch_cases": BATCH_SIZE,
+        "batch_digest": "",
         "batch_size": BATCH_SIZE,
         "batches": (len(exec_cases) + BATCH_SIZE - 1) // BATCH_SIZE,
         "index_digest": index_digest(cases),
@@ -321,6 +359,46 @@ def write_assets(cases, stats):
     with gzip.open(INDEX, "wt", encoding="utf-8") as f:
         json.dump({"sha": SHA, "digest": stats["index_digest"], "cases": cases}, f,
                   ensure_ascii=False)
+    # The committed gap report is KEYED to the denominator. Rebuilding the
+    # index under the charter rules invalidates the old 29,750-denominator
+    # result (it described only the `engine_exec` subset). Leave an explicit
+    # AWAITING baseline with NO pass/fail numbers instead of a stale figure
+    # that could be mistaken for a measurement. The parallel workflow writes
+    # its real result to ci-status:gap/run-<id>/; refreshing this committed
+    # asset from that run is a separate, reviewable step.
+    awaiting = {
+        "sha": SHA,
+        "mode": "charter_index_rebuilt_awaiting_ci",
+        "engine_exec_total": stats["charter_denominator"],
+        "charter_denominator": stats["charter_denominator"],
+        "charter_by_area": stats["charter_by_area"],
+        "charter_exclusions": stats["charter_exclusions"],
+        "batches_total": stats["batches"],
+        "batches_completed": 0,
+        "failures": None,
+        "passed": None,
+        "note": ("No charter-denominator CI result has been published yet. "
+                 "This asset is a denominator baseline, NOT a pass rate."),
+    }
+    with open(FAILURES, "w", encoding="utf-8") as f:
+        json.dump(awaiting, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    with open(REPORT, "w", encoding="utf-8") as f:
+        f.write("\n".join([
+            "# Full test262 — AWAITING charter-denominator CI result", "",
+            "- Official commit: `%s` (whole tree)" % SHA,
+            "- Charter denominator: **%d** executions across **%d** batches" %
+            (stats["charter_denominator"], stats["batches"]),
+            "- Allowed exclusions (charter rule 3): %s" %
+            ", ".join("%s %d" % (k, v) for k, v in
+                      sorted(stats["charter_exclusions"].items())),
+            "", "## Status", "",
+            "PENDING. No pass/fail number is reported here. The index was "
+            "rebuilt under the charter rules and is verified by "
+            "`tools/t262/verify_charter.py`; the measured result of the "
+            "parallel workflow is published to `ci-status:gap/run-<id>/`.",
+            "This committed report is refreshed from that CI run only.", "",
+        ]))
 
 
 # ---------------------------------------------------------------------------
@@ -635,7 +713,8 @@ def verify_index(archive):
     stats = stats_of(cases, files)
     committed = json.load(open(MANIFEST, encoding="utf-8"))
     for key in ("sha", "js_files", "test_files", "harness_files", "expanded",
-                "executable", "index_digest", "by_tier", "by_area"):
+                "executable", "index_digest", "by_tier", "by_area",
+                "charter_denominator", "charter_by_area", "charter_exclusions"):
         if committed.get(key) != stats[key]:
             fail("%s: committed %r != recomputed %r" %
                  (key, committed.get(key), stats[key]))
@@ -842,26 +921,39 @@ def verify():
         doc = json.load(open(FAILURES, encoding="utf-8"))
         if doc.get("sha") != SHA:
             fail("full_failures.json SHA drift")
-        full_mode = stats.get("run_all") or doc.get(
-            "mode") == "single_ci_job_all_batches_sequential"
-        if full_mode:
-            if doc.get("mode") != "single_ci_job_all_batches_sequential":
-                fail("failure report is not a full sequential run")
-            if doc.get("engine_exec_total") != stats["executable"]:
-                fail("full-run denominator drift")
-            if doc.get("batches_completed") != stats["batches"]:
-                fail("not all batches completed: %r" % doc.get("batches_truncated"))
-            if doc.get("failures", 0) > stats["executable"]:
-                fail("more failures than executable cases")
+        if doc.get("mode") == "charter_index_rebuilt_awaiting_ci":
+            # An index rebuild invalidates the previous denominator's result.
+            # Keep the asset self-consistent and explicitly PENDING: no pass
+            # rate is claimed until the parallel CI run publishes one.
+            if doc.get("charter_denominator") != stats.get("charter_denominator"):
+                fail("awaiting baseline denominator drift")
+            if doc.get("batches_total") != stats.get("batches"):
+                fail("awaiting baseline batch count drift")
+            if doc.get("passed") is not None or doc.get("failures") is not None:
+                fail("awaiting baseline must not carry a pass/fail number")
+            print("  PENDING: charter index verified; no full-suite CI result "
+                  "for this denominator yet (see ci-status gap/run-*)")
         else:
-            if doc.get("engine_exec_in_batch") != batch_cases:
-                fail("failure report batch size != generated batch")
-            if not doc.get("harness_smoke_passed"):
-                fail("harness smoke test failed — gap results are unreliable")
-            if doc.get("failures", -1) < 0:
-                fail("failure count missing")
-            if doc.get("failures", 0) > batch_cases:
-                fail("more failures than executed cases")
+            full_mode = stats.get("run_all") or doc.get(
+                "mode") == "single_ci_job_all_batches_sequential"
+            if full_mode:
+                if doc.get("mode") != "single_ci_job_all_batches_sequential":
+                    fail("failure report is not a full sequential run")
+                if doc.get("engine_exec_total") != stats["executable"]:
+                    fail("full-run denominator drift")
+                if doc.get("batches_completed") != stats["batches"]:
+                    fail("not all batches completed: %r" % doc.get("batches_truncated"))
+                if doc.get("failures", 0) > stats["executable"]:
+                    fail("more failures than executable cases")
+            else:
+                if doc.get("engine_exec_in_batch") != batch_cases:
+                    fail("failure report batch size != generated batch")
+                if not doc.get("harness_smoke_passed"):
+                    fail("harness smoke test failed — gap results are unreliable")
+                if doc.get("failures", -1) < 0:
+                    fail("failure count missing")
+                if doc.get("failures", 0) > batch_cases:
+                    fail("more failures than executed cases")
 
     if not os.path.exists(REPORT):
         fail("MISSING " + REPORT)

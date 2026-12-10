@@ -69,6 +69,9 @@ jobs:
           curl -fsSL https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f -o /tmp/t262-full.tar.gz
           python3 tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --verify-index
 
+      - name: Charter denominator gate (no illegal exclusions)
+        run: python3 tools/t262/verify_charter.py
+
       - name: Type check
         run: moon check
 

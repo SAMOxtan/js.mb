@@ -119,6 +119,18 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED):
         by_expected[f["expected"]] += 1
         by_actual[f["actual"] or "(no FAILED line)"] += 1
 
+    # Charter rule 4 requires per-area numerators/denominators. Derive them
+    # from THIS batch's generated test names (not from a global manifest), so
+    # every batch result can be audited against its own `moon test` log.
+    def area_of(test_id):
+        path = test_id.split(" [")[0].replace("full-gap: ", "")
+        return path.split("/")[1] if path.startswith("test/") else "?"
+
+    area_cases = collections.Counter(
+        area_of(t) for t in re.findall(r'test "(full-gap: [^"]+)"', src)
+        if t != "full-gap: harness smoke")
+    area_failed = collections.Counter(area_of(f["id"]) for f in failures)
+
     doc = {
         "sha": fg.SHA,
         "batch": batch,
@@ -132,6 +144,8 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED):
         "by_group": dict(by_group.most_common()),
         "by_expected": dict(by_expected.most_common()),
         "by_actual": dict(by_actual.most_common()),
+        "by_area_cases": dict(sorted(area_cases.items())),
+        "by_area_failed": dict(sorted(area_failed.items())),
         # Full list, never truncated: this is the implementation backlog.
         "failed_cases": failures,
         "digest": sha_digest([f["id"] for f in failures]),
@@ -248,6 +262,26 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
     speedup = throughput / BASELINE_CASES_PER_SEC if throughput else 0.0
     pct = 100.0 * total_pass / total_cases if total_cases else 0.0
 
+    # Charter rule 4: per-area numerators and denominators, summed from each
+    # batch's own generated test names. `annexB` MUST appear here (rule 3/5) —
+    # its absence would mean cases were silently dropped.
+    area_cases = collections.Counter()
+    area_failed = collections.Counter()
+    for d in docs:
+        area_cases.update(d.get("by_area_cases", {}))
+        area_failed.update(d.get("by_area_failed", {}))
+    charter_areas = {}
+    for area in sorted(set(area_cases) | set(area_failed)):
+        t = area_cases.get(area, 0)
+        f = area_failed.get(area, 0)
+        charter_areas[area] = {"total": t, "passed": t - f, "failed": f}
+    try:
+        manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    charter_den = manifest.get("charter_denominator")
+    charter_excl = manifest.get("charter_exclusions", {})
+
     doc = {
         "sha": fg.SHA,
         "batches": len(docs),
@@ -266,6 +300,10 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "integrity_problems": problems,
         "excluded_batches": excluded,
         "excluded_cases": excluded_cases,
+        "charter_denominator": charter_den,
+        "charter_exclusions": charter_excl,
+        "charter_measured": total_cases,
+        "charter_by_area": charter_areas,
         "failed_cases": all_cases,
     }
     with open(failures_out, "w", encoding="utf-8") as f:
@@ -278,6 +316,13 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         (len(docs), expected_batches),
         "- Measured: **%d** cases; passed **%d**, failed **%d** (%.2f%%)" %
         (total_cases, total_pass, total_fail, pct),
+        "- Charter denominator: **%s**; measured **%d** (%s)" %
+        (charter_den if charter_den is not None else "n/a", total_cases,
+         "COMPLETE" if charter_den is not None and total_cases == charter_den
+         else "INCOMPLETE — integrity exclusions or missing batches"),
+        "- Charter exclusions (rule 3, the ONLY two allowed): %s" %
+        (", ".join("%s %d" % (k, v) for k, v in sorted(charter_excl.items()))
+         or "n/a"),
         "- Excluded by integrity gate: **%d** batches / **%d** cases "
         "(OOM or truncated — never counted as passes)" %
         (excluded, excluded_cases),
@@ -285,11 +330,28 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "- Old single-batch baseline: **%.1f cases/s** → **%.1f× throughput**" %
         (BASELINE_CASES_PER_SEC, speedup),
         "",
+        "## Charter per-area result (rule 4 / rule 5)", "",
+        "| Area | Passed | Total | Failed |", "| --- | ---: | ---: | ---: |",
+    ]
+    for area in ("language", "built-ins", "annexB", "harness"):
+        a = charter_areas.get(area)
+        if a:
+            L.append("| `%s` | %d | %d | %d |" %
+                     (area, a["passed"], a["total"], a["failed"]))
+    if not charter_areas.get("annexB"):
+        L.append("| `annexB` | **MISSING — cases were dropped** | — | — |")
+    L += [
+        "",
+        "`annexB` is counted, never excluded. A missing runner capability "
+        "(raw goal, async `$DONE`, `$262`, module fixtures) is a real failed "
+        "assertion here, per charter rule 5.",
+        "",
         "Speed comes from four measured changes, not from a smaller suite:",
         "",
         "| Lever | Source |",
         "| --- | --- |",
-        "| 25 batches in one matrix run | GitHub Actions matrix, 256-job limit |",
+        "| %d batches in one matrix run | GitHub Actions matrix, 256-job limit |" %
+        expected_batches,
         "| `moon test --release` + wasm-opt -O2 | MoonBit commands.html / wasm build docs |",
         "| `MOON_WASM_NEW_ALLOCATOR=1` (TLSF) | MoonBit wasm build docs |",
         "| 1 codeload tarball instead of 108 per-blob API calls | workflow step 2 |",
