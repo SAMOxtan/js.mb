@@ -651,6 +651,22 @@ fn eval_args(
 /// That is a type boundary between 6.2.4 and the other spec types, not a
 /// leftover migration bridge; `comp_of_result` / `result_of_comp` project
 /// across it in one place each.
+
+///|
+/// 15.6: AsyncMethod / AsyncGeneratorMethod create an AsyncFunction (27.5)
+/// whose call returns a promise. GeneratorMethod / AsyncGeneratorMethod need a
+/// stackful coroutine (27.4) which this tree-walking evaluator does not yet
+/// provide; the MethodKind is kept in the AST so that tier can be wired in
+/// without re-parsing. Plain methods stay synchronous functions.
+fn method_is_async(kind : MethodKind) -> Bool {
+  match kind {
+    MKAsync => true
+    MKAsyncGenerator => true
+    _ => false
+  }
+}
+
+///|
 fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
   // Host execution budget (see RT.exec_steps): terminate runaway scripts with
   // a reportable completion rather than letting the wasm heap grow until the
@@ -749,7 +765,21 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             }
             set_prop(rt, id, to_string(comp_value(__kc), rt), comp_value(__c))
           }
-          PropMethod(k, params, body) => {
+          PropMethod(k, params, body, kind) => {
+            let f = make_func(
+              rt,
+              k,
+              params,
+              body,
+              env,
+              false,
+              method_is_async(kind),
+              VUndefined,
+              "",
+            )
+            set_prop(rt, id, k, f)
+          }
+          PropAccessor(k, is_get, params, body) => {
             let f = make_func(
               rt,
               k,
@@ -761,9 +791,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               VUndefined,
               "",
             )
-            set_prop(rt, id, k, f)
+            let fid = func_id_of(f)
+            if is_get {
+              define_accessor(rt, id, k, fid, -1)
+            } else {
+              define_accessor(rt, id, k, -1, fid)
+            }
           }
-          PropAccessor(k, is_get, params, body) => {
+          PropComputedAccessor(ke, is_get, params, body) => {
+            let __kc = eval_expr(rt, env, this_v, ke)
+            if is_abrupt(__kc) {
+              return __kc
+            }
+            let k = to_string(comp_value(__kc), rt)
             let f = make_func(
               rt,
               k,
@@ -1337,7 +1377,7 @@ fn make_class(
   let mut ki = 0
   while ki < elems.length() {
     let k = match elems[ki] {
-      CEMethod(k, _, _, _) => k
+      CEMethod(k, _, _, _, _) => k
       CEField(k, _, _) => k
       CEAccessor(k, _, _, _, _) => k
       CEStaticBlock(_) => CKName("")
@@ -1364,7 +1404,7 @@ fn make_class(
           }
           field_stmts.push(SExpr(EAssign("=", EMember(EThis, k), ve)))
         }
-      CEMethod(_, params, body, st) =>
+      CEMethod(_, params, body, st, kind) =>
         if k == "constructor" && st == false {
           let mut j = 0
           while j < params.length() {
@@ -1384,7 +1424,7 @@ fn make_class(
             body,
             env,
             false,
-            false,
+            method_is_async(kind),
             VUndefined,
             "",
           )
@@ -1454,9 +1494,19 @@ fn make_class(
   while i2 < elems.length() {
     let k = keys[i2]
     match elems[i2] {
-      CEMethod(_, params, b, st) =>
+      CEMethod(_, params, b, st, kind) =>
         if st && k != "constructor" {
-          let f = make_func(rt, k, params, b, env, false, false, VUndefined, "")
+          let f = make_func(
+            rt,
+            k,
+            params,
+            b,
+            env,
+            false,
+            method_is_async(kind),
+            VUndefined,
+            "",
+          )
           set_func_prop(rt, cid, k, f)
         }
       CEField(_, init, st) =>

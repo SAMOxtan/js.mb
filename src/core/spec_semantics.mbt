@@ -120,13 +120,19 @@ fn spec_collect_labels_expr(
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
           }
-          PropMethod(_, _, body) => {
+          PropMethod(_, _, body, _) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
           }
           PropAccessor(_, _, _, body) => {
+            let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
+          PropComputedAccessor(_, _, _, body) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
@@ -162,7 +168,7 @@ fn spec_collect_labels_expr(
       let mut i = 0
       while i < elems.length() {
         match elems[i] {
-          CEMethod(_, _, body, _) => {
+          CEMethod(_, _, body, _, _) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
@@ -397,7 +403,7 @@ fn spec_collect_labels_stmt(
       let mut i = 0
       while i < elems.length() {
         match elems[i] {
-          CEMethod(_, _, body, _) => {
+          CEMethod(_, _, body, _, _) => {
             let _ = match spec_collect_labels_from_stmts(body, labels, iters) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)

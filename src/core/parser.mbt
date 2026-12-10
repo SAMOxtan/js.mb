@@ -670,6 +670,54 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
 }
 
 ///|
+/// 15.6 Method Definitions / 12.2.6 PropertyDefinition — the three prefixed
+/// forms share one parsing helper for BOTH object literals and class bodies:
+///   GeneratorMethod      : * ClassElementName ( UniqueFormalParameters ) { ... }
+///   AsyncMethod          : async [no LineTerminator here] ClassElementName ( ... )
+///   AsyncGeneratorMethod : async [no LineTerminator here] * ClassElementName ( ... )
+/// `async` is a modifier only when it is followed (without a LineTerminator)
+/// by `*` or a PropertyName start; `async() {}`, `async: 1`, `async,` and
+/// `async = 1` all name a property instead. `get`/`set` stay with the
+/// accessor path (15.7), they never combine with `async`/`*`.
+/// Returns the MethodKind so the caller carries it into the AST instead of
+/// silently dropping the distinction.
+fn eat_method_modifiers(p : Parser) -> MethodKind {
+  let mut is_async = false
+  let mut is_gen = false
+  if is_kw(p, "async") {
+    let t1 = text(p, 1)
+    let k1 = kind(p, 1)
+    let name_start = k1 == "ident" ||
+      k1 == "keyword" ||
+      k1 == "str" ||
+      k1 == "num" ||
+      k1 == "bigint" ||
+      t1 == "[" ||
+      t1 == "#"
+    if t1 == "*" ||
+      (name_start && t1 != ":" && t1 != "," && t1 != "(" && t1 != "=") {
+      is_async = true
+      next(p)
+    }
+  }
+  if is_p(p, "*") {
+    is_gen = true
+    next(p)
+  }
+  if is_async {
+    if is_gen {
+      MKAsyncGenerator
+    } else {
+      MKAsync
+    }
+  } else if is_gen {
+    MKGenerator
+  } else {
+    MKPlain
+  }
+}
+
+///|
 fn parse_prop_key(p : Parser) -> Result[String, String] {
   let k = kind(p, 0)
   // 12.2.6 PropertyDefinition / 7.1.19 ToPropertyKey: when a PropertyName
@@ -1349,6 +1397,10 @@ fn parse_class_tail(
       elems.push(CEStaticBlock(block_stmts(b)))
       continue
     }
+    // 15.6: `async` / `*` / `async *` method prefixes (after `static`).
+    // Must precede the get/set lookahead: `async get(){}` is an async method
+    // named `get`, not an accessor.
+    let mk = eat_method_modifiers(p)
     // 15.7: `get`/`set` introduce an accessor unless the element is itself
     // named `get`/`set` (`get() {}`, `get = 1`, `get;`). Computed names are
     // parsed by the same helper as method/field names.
@@ -1384,7 +1436,7 @@ fn parse_class_tail(
       if acc {
         elems.push(CEAccessor(key, is_get, params, block_stmts(b), st))
       } else {
-        elems.push(CEMethod(key, params, block_stmts(b), st))
+        elems.push(CEMethod(key, params, block_stmts(b), st, mk))
       }
     } else {
       if acc {
@@ -1825,6 +1877,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
   }
   let props : Array[Prop] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
+    // 15.6 MethodDefinition prefixes, shared with class bodies. Spread and
+    // computed keys are unaffected: a modifier is only consumed on a name
+    // start, never on `...` or `[`.
+    let mk = eat_method_modifiers(p)
     if eat_p(p, "...") {
       let e = match parse_assign(p) {
         Ok(__jsmb_v) => __jsmb_v
@@ -1850,6 +1906,27 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       props.push(PropComputed(ke, v))
+    } else if (is_kw(p, "get") || is_kw(p, "set")) && text(p, 1) == "[" {
+      // 12.2.6 computed accessor: `get [expr]() {}`, `set [expr](v) {}`.
+      // Must precede the plain accessor branch, whose lookahead expects a
+      // literal PropertyName at offset 1 and `(` at offset 2.
+      let is_get = text(p, 0) == "get"
+      next(p)
+      let _ = expect_p(p, "[")
+      let ke = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = expect_p(p, "]")
+      let params = match parse_params(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let b = match parse_fn_block(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      props.push(PropComputedAccessor(ke, is_get, params, block_stmts(b)))
     } else if (is_kw(p, "get") || is_kw(p, "set")) &&
       kind(p, 2) == "punct" &&
       text(p, 2) == "(" {
@@ -1891,7 +1968,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        props.push(PropMethod(key, params, block_stmts(b)))
+        props.push(PropMethod(key, params, block_stmts(b), mk))
       } else {
         // 12.2.6 PropertyDefinition : IdentifierReference — literal spellings
         // such as `false`, `null`, `true` are PropertyName but not identifiers.

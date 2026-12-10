@@ -184,8 +184,9 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
             out.push(k)
             out.push(v)
           }
-          PropMethod(_, _, _) => ()
+          PropMethod(_, _, _, _) => ()
           PropAccessor(_, _, _, _) => ()
+          PropComputedAccessor(ke, _, _, _) => out.push(ke)
           PropSpread(x) => out.push(x)
         }
         i = i + 1
@@ -204,7 +205,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
       let mut i = 0
       while i < elems.length() {
         match elems[i] {
-          CEMethod(k, _, _, _) => spec_class_key_exprs(k, out)
+          CEMethod(k, _, _, _, _) => spec_class_key_exprs(k, out)
           CEField(k, init, _) => {
             spec_class_key_exprs(k, out)
             match init {
@@ -268,8 +269,9 @@ fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
       let mut i = 0
       while i < props.length() {
         match props[i] {
-          PropMethod(_, _, body) => out.push(body)
+          PropMethod(_, _, body, _) => out.push(body)
           PropAccessor(_, _, _, body) => out.push(body)
+          PropComputedAccessor(_, _, _, body) => out.push(body)
           _ => ()
         }
         i = i + 1
@@ -281,7 +283,7 @@ fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
       let mut i = 0
       while i < elems.length() {
         match elems[i] {
-          CEMethod(_, _, body, _) => out.push(body)
+          CEMethod(_, _, body, _, _) => out.push(body)
           CEAccessor(_, _, _, body, _) => out.push(body)
           CEStaticBlock(body) => out.push(body)
           _ => ()

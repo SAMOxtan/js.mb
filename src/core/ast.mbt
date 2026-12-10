@@ -27,13 +27,31 @@ pub(all) enum Pat {
 }
 
 ///|
+
+///|
+/// 15.6 Method Definitions. The four productions differ in the function
+/// object they create (10.2 / 27.4 / 27.5); the parser records the kind here
+/// instead of silently dropping `async` / `*` prefixes, so the evaluator can
+/// supply the right creation algorithm as each tier is implemented.
+pub(all) enum MethodKind {
+  MKPlain
+  MKGenerator
+  MKAsync
+  MKAsyncGenerator
+}
+
+///|
 pub(all) enum Prop {
   PropKV(String, Expr)
   PropComputed(Expr, Expr)
-  PropMethod(String, Array[Param], Array[Stmt])
+  PropMethod(String, Array[Param], Array[Stmt], MethodKind)
   /// 12.2.6 PropertyDefinition :: get/set PropertyName ( FormalParameters ) { FunctionBody }
   /// Bool is true for a getter, false for a setter.
   PropAccessor(String, Bool, Array[Param], Array[Stmt])
+  /// 12.2.6: `get [ AssignmentExpression ] ( ... ) { ... }`. The key is an
+  /// expression, not a string, because ToPropertyKey happens once at object
+  /// creation (and the expression may have side effects / throw).
+  PropComputedAccessor(Expr, Bool, Array[Param], Array[Stmt])
   PropSpread(Expr)
 }
 
@@ -55,7 +73,8 @@ pub(all) enum ClassKey {
 
 ///|
 pub(all) enum ClassElem {
-  CEMethod(ClassKey, Array[Param], Array[Stmt], Bool)
+  /// CEMethod(key, params, body, is_static, method_kind)
+  CEMethod(ClassKey, Array[Param], Array[Stmt], Bool, MethodKind)
   CEField(ClassKey, Expr?, Bool)
   /// CEAccessor(key, is_get, params, body, is_static). 15.7: getters and
   /// setters are accessor descriptors on the prototype, not methods.

@@ -6,7 +6,12 @@
 
 ## current_stage
 
-`M7-收尾冲 100%（全量 test262 无水分验收）`
+`M7-收尾冲 100%（全量 test262 无水分验收 / 还债循环）`
+
+跨轮记忆的唯一载体已切换为仓库根 `ISSUES.md`（21 个 ID，机器可验证
+57,497 条失败全覆盖、零无主）。每轮按章程 Step 0→8 执行「还债循环」：
+对账 → 选债 → 复现根因 → 修复+回归 → CI 复核 → 销账落盘。
+本轮所修：`I-001`（15.6/12.2.6/15.7 成员语法变体解析）。**未 DONE。**
 
 P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运行时语义、16.2 模块图）已在
 `feat/p1-p3-core-semantics`（HEAD `8c295bc`）完成并推送；18–27 已融合进 `main`
@@ -17,8 +22,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 `feat/full-test262-gap`
 
-- 本轮开始时 HEAD：`5526446`（章程分母合规提交，已推送）。本轮提交为
-  `fix(core): crash-proof 75-batch run`（message 标题；hash 见 git log）。
+- 账本初始化基线 HEAD：`03b58da`（首次完整分母 CI 成绩回填）。
+  本轮提交：`fix(parser): method-definition forms (I-001)` 与账本落盘提交。
 - 本轮改动：`src/core/array_like.mbt`（23.1.3 稀疏 stack/slice/concat 上界）、
   `src/core/ch23_indexed.mbt`（23.1.3.30 稳定归并排序）、
   `src/core/interp.mbt` + `src/core/value.mbt`（9.4 调用栈深度保护）、
@@ -222,8 +227,9 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 1. **已解除：无符合章程的 CI 成绩。** run `48525241131` 给出
    75/75、`excluded_batches: 0`、measured == `charter_denominator` == 89,403
    的完整逐条可复核成绩（31,906/89,403）。
-   **当前阻塞改为：通过率 35.69% ≠ 100%，57,497 条失败待收敛。**
-   解除条件：同一口径下 passed == 89,403 且分项齐全、`STATE.md` 标记 DONE。
+   **当前阻塞：通过率 35.69% ≠ 100%，57,497 条失败、21 个 open issue。**
+   解除条件：同一口径下 passed == 89,403、`ISSUES.md` 无 open、
+   `STATE.md` 标记 DONE。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
@@ -346,11 +352,12 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **按失败目录聚类收敛 57,497 条**（P0）。以
-   `ci-status:gap/run-48525241131/full_parallel_failures.json` 的
-   `by_group` / `by_actual` 为输入，按优先级 1→7 每轮只修一簇；
-   完成条件：下一份 CI report 中该簇 failed 数下降、其它簇零回归、
-   `excluded_batches` 保持 0、measured 保持 89,403。
+1. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
+   Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
+   regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
+   > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI 复核；Step 7 销账。
+   完成条件：每轮至少一个 ID 从 open 变 fixed，且 CI 分母保持 89,403、
+   `excluded_batches` 保持 0、其它聚类零回归。
 2. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
    `$262` / `includes` / `features` / module fixture），每轮一件事；
    完成条件：对应簇的 CI 失败数下降且其它簇零回归。
@@ -452,3 +459,40 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 GitHub Actions 真实产生 **77/77 success** 的 run `48525241131`；
 STATE.md / docs 记录现象、根因、修法、遗留风险与精确分项数字；
 工作树干净、任何人可接着干。阶段仍为 M7 进行中（35.69% ≠ 100%）。
+
+## 本轮（还债循环 R1）Step 0-5 记录
+
+- Step 0：`ISSUES.md` 不存在 → 已初始化（21 个 ID、影响面计数、
+  逐条复现用例/规范依据/验证方式/遗留风险）。`STATE.md`、`docs/` 已读。
+- Step 1：拉取 run `48525241131` 失败清单 57,497 条落盘为
+  `tools/t262/ci_failures_48525241131.json.gz`；`issue_map.py` 断言
+  total=57,497、ORPHANS=0、21 个 ID。无历史 fixed 可抽查（账本首轮），
+  故 regression=0、新入库=21。最大聚类 **I-001 = 11,075 条**。
+- Step 2：按优先级 ③ 选 **I-001**（11,075 > I-002 Temporal 9,252）；
+  无 regression / blocked 待解除，未偏离优先级，无需写明理由。
+- Step 3：探针复现 `test/language/statements/class/async-gen-method-static/
+  dflt-params-abrupt.js` → `SyntaxError: invalid property name '*'`；
+  `test/language/computed-property-names/object/accessor/getter.js` →
+  `expected '}' but found '['`。规范 15.6 / 12.2.6 / 15.7。
+- Step 4：`src/core/ast.mbt` 新增 `MethodKind` 与 `PropComputedAccessor`；
+  `parser.mbt` 新增 `eat_method_modifiers`（`async` / `*` / `async *`，含
+  `async()` / `async: 1` 歧义判定）与 computed get/set 分支；
+  `interp.mbt` 接 `method_is_async` 并求值 computed accessor；
+  `spec_check.mbt` / `spec_semantics.mbt` 补齐 match。
+  新增回归 `src/host/method_forms_wbtest.mbt`（10 条，10/10 绿）。
+- Step 5（本地，章程规则 1 仅参考）：`moon fmt/check/build` rc=0、
+  0 warning；干净 `moon test` **1947/1947**；`verify_charter.py`、
+  `full_gap.py --verify`、`run.py --verify`、`p2/verify.py`、
+  `module/verify.py` 全绿。I-001 定向批（`emit_issue.py --issue I-001
+  --limit 60`）：修前 **0/60** 通过、修后 **25/60** 通过，
+  零新增失败；剩余 35 条为 async-generator 运行时、解构形参等**其它根因**，
+  按账本规则在 CI 复核后重新归属，不从分母剔除。
+- Step 6/7：CI 结果出来后回填本文件并把 I-001 标 fixed（CI 差集即销账清单）。
+
+### 选债与聚类口径说明
+
+I-001 是「疑似聚类」（11,075 条按路径+观测归集），内部含多个相邻根因。
+本轮修掉的只是「方法修饰符前缀 + computed accessor name」根因，
+销账依据是：回归用例全绿 + CI 差集中该签名的失败消失；
+剩余失败在 Step 1 重新对账时细分归属到已有/新建 ID，
+**open 总数若因细分上升，属于精确归因而不是搁置**，须在汇报中说明。

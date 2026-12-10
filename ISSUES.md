@@ -1,0 +1,338 @@
+# ISSUES.md — 问题账本（跨轮记忆的唯一载体）
+
+章程：CI 上每一个失败用例必须归属于一个已存在的 issue ID 或聚类；问题只有三种出路
+（修掉并验证后 fixed / 写明解除条件 blocked / 说明规范依据证明不该修），禁止用「已知问题」搁置。
+
+## 账本基线
+
+- 来源 CI run [48525241131](https://github.com/SAMOxtan/js.mb/actions/runs/48525241131)
+  （sha `78fa27a`，31,906 / 89,403 = 35.69%，failed **57,497**，`excluded_batches: 0`）。
+- 原始失败清单（gzip，逐条可复核）：`tools/t262/ci_failures_48525241131.json.gz`。
+- 归属映射（机器可验证）：`tools/t262/issue_map.py`。运行
+  `python3 tools/t262/issue_map.py tools/t262/ci_failures_48525241131.json.gz`
+  断言「total == 57,497、ORPHANS: 0、21 个 ID」。I-021 是 total fallback，保证无主失败为 0。
+- 定向验证工具：`tools/t262/emit_issue.py --issue I-xxx --failures <清单> --limit N`，
+  用与全量 runner 完全相同的 harness/断言格式生成该聚类的 MoonBit 验证批。
+
+## 账本余额（本轮初始化）
+
+| 项 | 数量 |
+| --- | ---: |
+| open | **21** |
+| blocked | 0 |
+| regression | 0 |
+| fixed | 0 |
+| 失败用例总数 | 57,497（全部有归属） |
+
+## 总表
+
+| ID | 状态 | 影响面 | 根因摘要 | 修复 commit |
+| --- | --- | ---: | --- | --- |
+| I-001 | open | 11075 | 对象/类成员语法变体解析（方法修饰符 / computed accessor） | — |
+| I-002 | open | 9252 | Temporal 全局对象未实现 | — |
+| I-003 | open | 1143 | for-await-of / 异步迭代 | — |
+| I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
+| I-005 | open | 1278 | RegExp Unicode 属性转义与修饰符 | — |
+| I-006 | open | 1384 | dynamic import / module goal / import.meta | — |
+| I-007 | open | 1953 | 属性描述符与 defineProperty 家族 | — |
+| I-008 | open | 4936 | TypedArray / DataView / ArrayBuffer 共享 buffer | — |
+| I-009 | open | 1009 | Promise / AsyncFunction / await 运行时 | — |
+| I-010 | open | 709 | Proxy / Reflect | — |
+| I-011 | open | 610 | Symbol well-known / @@toStringTag / @@species | — |
+| I-012 | open | 1554 | Iterator helpers / Iterator 原型 / DisposableStack | — |
+| I-013 | open | 782 | Atomics / SharedArrayBuffer / ShadowRealm / $262 agent | — |
+| I-014 | open | 525 | Date 系统时钟与时区 | — |
+| I-015 | open | 808 | Map / Set / WeakMap / WeakSet 细化 | — |
+| I-016 | open | 7184 | 核心内建细化（Array/String/Number/Math/JSON/Object/Function/Error/BigInt/RegExp） | — |
+| I-017 | open | 782 | Annex B 语法与内建 | — |
+| I-018 | open | 957 | 严格模式 / this / arguments / eval / 作用域细化 | — |
+| I-019 | open | 6709 | 其它语言语法（解构 / 箭头 / 模板 / 运算符 / 字面量 / class 语义） | — |
+| I-020 | open | 53 | harness 自检 / $262 host API / raw / async $DONE | — |
+| I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
+
+> 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
+> 同一个聚类可能含多个相邻根因，随每轮 Step 3 复现逐条细分并重新归属，
+> 不得因此把失败从分母剔除。
+
+## 逐条详情
+
+### I-001 — 对象/类成员语法变体解析（方法修饰符 / computed accessor）
+
+- 状态：`open`　影响面：**11075** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/language/computed-property-names/class/method/constructor-can-be-generator.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/computed-property-names/class/method/constructor-can-be-generator.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/computed-property-names/class/method/generator.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：15.6 Method Definitions / 12.2.6 PropertyDefinition / 15.7 ClassElement
+- 根因假设：parser 的 parse_object / parse_class_tail 只识别 get/set 与无前缀方法；`*`、`async`、`async *` 前缀落到 parse_prop_key 报 `invalid property name '*'`，`get [expr]() {}` 因 lookahead 只认字面量而报 `expected '}' but found '['`。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-001` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-002 — Temporal 全局对象未实现
+
+- 状态：`open`　影响面：**9252** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/Temporal/Duration/basic.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/built-ins/Temporal/Duration/basic.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/built-ins/Temporal/Duration/builtin.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：ECMA-262 Temporal (Stage 4)；test/built-ins/Temporal 不在章程允许排除项
+- 根因假设：引擎无 Temporal/PlainDate/Duration/ZonedDateTime 等内建，用例整体 ReferenceError 或 parse 失败；属功能开发，按章程须在账本清零后才开新阶段。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-002` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-003 — for-await-of / 异步迭代
+
+- 状态：`open`　影响面：**1143** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/annexB/language/statements/for-await-of/iterator-close-return-emulates-undefined-throws-when-called.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/statements/for-await-of/async-from-sync-iterator-continuation-abrupt-completion-get-constructor.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/statements/for-await-of/async-func-decl-dstr-array-elem-init-assignment.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：14.7.5.7 ForIn/OfHeadEvaluation (async) / 25.1.4 AsyncFromSyncIterator
+- 根因假设：parser 不支持 `for await (... of ...)`, 报 `expected '(' but found 'await'`；运行时异步迭代器协议亦缺。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-003` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-004 — for-of / for-in 左值解构与迭代器协议
+
+- 状态：`open`　影响面：**4191** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/language/block-scope/syntax/for-in/acquire-properties-from-array.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/language/block-scope/syntax/for-in/acquire-properties-from-array.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/language/block-scope/syntax/for-in/mixed-values-in-iteration.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：14.7.5 / 8.6.2 BindingInitialization / 7.4 GetIterator
+- 根因假设：`for ([x] of ...)` / `for (p in obj)` 左值解构报 `expected ';' but found 'of'`；Symbol.iterator 协议未接。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-004` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-005 — RegExp Unicode 属性转义与修饰符
+
+- 状态：`open`　影响面：**1278** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/annexB/built-ins/RegExp/incomplete_hex_unicode_escape.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/annexB/built-ins/RegExp/incomplete_hex_unicode_escape.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/annexB/built-ins/RegExp/named-groups/non-unicode-malformed-lookbehind.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：22.2.1 Patterns / UnicodeMatchProperty
+- 根因假设：自含回溯正则引擎不识别 `\p{...}` / `\P{...}`，报 `unexpected character '\'`；inline modifiers 亦缺。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-005` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-006 — dynamic import / module goal / import.meta
+
+- 状态：`open`　影响面：**1384** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/language/module-code/ambiguous-export-bindings/error-export-from-named-1_FIXTURE.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/module-code/ambiguous-export-bindings/error-export-from-named-1_FIXTURE.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/module-code/ambiguous-export-bindings/error-export-from-named-2_FIXTURE.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：13.3.10 Import Calls / 16.2 Modules
+- 根因假设：`import()` 在部分表达式上下文、`import.meta`、module fixture 磁盘解析未完整覆盖。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-006` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-007 — 属性描述符与 defineProperty 家族
+
+- 状态：`open`　影响面：**1953** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/Reflect/defineProperty/define-properties.js` → actual `THROW:TypeError:runtime`, expected `OK`
+  - `test/built-ins/Reflect/defineProperty/define-properties.js` → actual `THROW:TypeError:runtime`, expected `OK`
+  - `test/built-ins/Reflect/defineProperty/define-symbol-properties.js` → actual `THROW:TypeError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：7.3.8 / 20.1.2 / 10.1.6.3 ValidateAndApplyPropertyDescriptor
+- 根因假设：描述符标志、访问器、不变量检查尚未完全对齐规范，Object.defineProperty / getOwnPropertyDescriptor 用例成片失败。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-007` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-008 — TypedArray / DataView / ArrayBuffer 共享 buffer
+
+- 状态：`open`　影响面：**4936** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/ArrayBuffer/Symbol.species/length.js` → actual `THROW:TypeError:runtime`, expected `OK`
+  - `test/built-ins/DataView/buffer-does-not-have-arraybuffer-data-throws-sab.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/TypedArray/Symbol.species/length.js` → actual `THROW:TypeError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：23.2 TypedArray / 25.1 ArrayBuffer
+- 根因假设：元素以对象 elems 为真相源，多视图非实时别名，写入不回写 buffer（COMPAT.md 已登记）。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-008` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-009 — Promise / AsyncFunction / await 运行时
+
+- 状态：`open`　影响面：**1009** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/AsyncFromSyncIteratorPrototype/next/absent-value-not-passed.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/built-ins/AsyncFunction/AsyncFunction-construct.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/AsyncGeneratorPrototype/Symbol.toStringTag.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：27.1 Promise / 27.5 AsyncFunction / 6.2.3
+- 根因假设：真三态 + 微任务已实现，但 async 函数与 await 的栈式协程、Promise 组合器细节未完整覆盖。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-009` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-010 — Proxy / Reflect
+
+- 状态：`open`　影响面：**709** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/Proxy/apply/arguments-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/built-ins/Reflect/Symbol.toStringTag.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/Proxy/apply/arguments-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：28 Proxy / 28.1 Reflect / 10.5
+- 根因假设：Proxy invariant、陷阱转发与 Reflect 家族尚未实现，createRealm 相关用例亦依赖 $262。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-010` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-011 — Symbol well-known / @@toStringTag / @@species
+
+- 状态：`open`　影响面：**610** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/property-descriptor.js` → actual `THROW:TypeError:runtime`, expected `OK`
+  - `test/built-ins/Atomics/Symbol.toStringTag.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/GeneratorPrototype/Symbol.toStringTag.js` → actual `THROW:TypeError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：20.4 Symbol / 7.3.20 GetSpeciesConstructor
+- 根因假设：Symbol 键以字符串编码近似，@@toStringTag / @@species 属性描述符用例失败。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-011` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-012 — Iterator helpers / Iterator 原型 / DisposableStack
+
+- 状态：`open`　影响面：**1554** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/AsyncDisposableStack/constructor.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/DisposableStack/constructor.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/Iterator/concat/arguments-checked-in-order.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：27.1 Iterator Helpers / 25.1 / 27.3
+- 根因假设：Iterator.from / prototype 方法、DisposableStack / AsyncDisposableStack 未实现。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-012` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-013 — Atomics / SharedArrayBuffer / ShadowRealm / $262 agent
+
+- 状态：`open`　影响面：**782** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/AbstractModuleSource/length.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/built-ins/AggregateError/cause-property.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/ShadowRealm/WrappedFunction/length-throws-typeerror.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：25.4 / 29 / INTERPRETING.md $262.agent
+- 根因假设：agent 多线程、Atomics.wait、ShadowRealm、AbstractModuleSource 等 host 能力缺失，如实计 failed。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-013` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-014 — Date 系统时钟与时区
+
+- 状态：`open`　影响面：**525** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/Date/15.9.1.15-1.js` → actual `THROW:RangeError:runtime`, expected `OK`
+  - `test/built-ins/Date/15.9.1.15-1.js` → actual `THROW:RangeError:runtime`, expected `OK`
+  - `test/built-ins/Date/S15.9.3.1_A4_T0.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：21.4 Date
+- 根因假设：无系统时钟，固定基准 1700000000000（本地=UTC），时间/时区用例失败。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-014` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-015 — Map / Set / WeakMap / WeakSet 细化
+
+- 状态：`open`　影响面：**808** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/WeakSet/add-not-callable-throws.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/WeakSet/add-not-callable-throws.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/FinalizationRegistry/is-a-constructor.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：24 Keyed Collections
+- 根因假设：SameValueZero 键标识已实现，但迭代顺序、子类化、边界条件未完全对齐。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-015` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-016 — 核心内建细化（Array/String/Number/Math/JSON/Object/Function/Error/BigInt/RegExp）
+
+- 状态：`open`　影响面：**7184** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/BigInt/asIntN/arithmetic.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/built-ins/Error/cause_abrupt.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/built-ins/Function/15.3.2.1-10-6gs.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：21-24 章
+- 根因假设：内建方法族的边界条件、属性描述符、@@species、错误对象 cause 等细节未对齐。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-016` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-017 — Annex B 语法与内建
+
+- 状态：`open`　影响面：**782** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/annexB/built-ins/Array/from/iterator-method-emulates-undefined.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/annexB/language/comments/multi-line-html-close.js` → actual `THROW:SyntaxError:parse`, expected `THROW:Test262Error:runtime`
+  - `test/annexB/built-ins/Array/from/iterator-method-emulates-undefined.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：B.2 / B.3 Annex B
+- 根因假设：HTML-like comments、legacy octal、`__proto__` 重复、String HTML 方法等 Annex B 特性未完整覆盖。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-017` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-018 — 严格模式 / this / arguments / eval / 作用域细化
+
+- 状态：`open`　影响面：**957** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/language/arguments-object/10.5-1-s.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js` → actual `THROW:Test262Error:runtime`, expected `OK`
+  - `test/language/arguments-object/10.5-1gs.js` → actual `THROW:Error:runtime`, expected `THROW:SyntaxError:parse`
+- 规范依据（疑似，待 Step 3 复现确认）：10.2 / 9.4 / 18.2 / 8.3
+- 根因假设：严格模式 this、arguments 受限属性、direct eval 作用域、var 提升边界等细节。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-018` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-019 — 其它语言语法（解构 / 箭头 / 模板 / 运算符 / 字面量 / class 语义）
+
+- 状态：`open`　影响面：**6709** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/language/destructuring/binding/initialization-requires-object-coercible-null.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+  - `test/language/export/escaped-as-export-specifier.js` → actual `THROW:TypeError:resolution`, expected `THROW:SyntaxError:parse`
+  - `test/language/rest-parameters/array-pattern.js` → actual `THROW:SyntaxError:parse`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：12-15 章
+- 根因假设：程序化生成的 function-forms / dstr 用例、class 语义、复合赋值、运算符类型转换等；含 async-generator 运行时。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-019` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-020 — harness 自检 / $262 host API / raw / async $DONE
+
+- 状态：`open`　影响面：**53** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/harness/assert-throws-same-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/harness/asyncHelpers-asyncTest-returns-undefined.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/harness/asyncHelpers-asyncTest-then-rejects.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：INTERPRETING.md
+- 根因假设：harness 自检文件作为独立用例执行时依赖同套件 helper；$262.createRealm / gc / agent、raw goal、async $DONE 未实现。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-020` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+### I-021 — 其它 built-ins 剩余（兜底聚类）
+
+- 状态：`open`　影响面：**603** 条
+- 复现用例（精确路径，来自基线失败清单）：
+  - `test/built-ins/Symbol/asyncDispose/cross-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/built-ins/ThrowTypeError/distinct-cross-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
+  - `test/built-ins/Uint8Array/fromBase64/alphabet.js` → actual `THROW:TypeError:runtime`, expected `OK`
+- 规范依据（疑似，待 Step 3 复现确认）：混合
+- 根因假设：未被上述规则命中的 built-ins 失败；每条保证有归属，不设无主失败。
+- 修复 commit：—（未修）
+- 验证方式：`emit_issue.py --issue I-021` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
+- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+
+## 清点规则（每轮 Step 1 必须执行）
+
+1. 拉最新 CI `full_parallel_failures.json`，用 `issue_map.py` 重新计算每个 ID 的计数。
+2. 标 `fixed` 的问题抽查原复现用例：仍失败即改 `regression`，本轮最高优先级。
+3. 新出现的失败按根因聚类登记新 ID；`open` 总数连续 3 轮不下降必须在汇报中解释并调整策略。
+4. 销账条件：回归用例全绿 + CI 差集证明该聚类的失败已消失 + commit 与验证方式写入本文件。
+
