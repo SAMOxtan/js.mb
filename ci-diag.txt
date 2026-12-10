@@ -1,26 +1,7 @@
 
-=== standard build diagnostics (run_id=48474428282 sha=49aff62a5a8c1a242ce5e1983e9f8276d541f16399039cd576927f6778be2a59) ===
-run_id=48474428282 sha=49aff62a5a8c1a242ce5e1983e9f8276d541f16399039cd576927f6778be2a59
+=== standard build diagnostics (run_id=48489469595 sha=df2fcc90c17b6eb9241bc318476bfa5af8979b0f624cf74de0e909e9e56d9fbb) ===
+run_id=48489469595 sha=df2fcc90c17b6eb9241bc318476bfa5af8979b0f624cf74de0e909e9e56d9fbb
 === full-suite batch status ===
-batch	emit_rc	test_rc	seconds	tests	failed
-0	0	2	55	3148	282
-1	0	2	24	3148	269
-2	0	2	26	3148	345
-3	0	2	9	3148	379
-4	0	2	9	3148	440
-5	0	2	12	3148	405
-6	0	2	9	3148	521
-7	0	2	8	3148	621
-8	0	124	602	-	-
-9	0	2	8	3148	499
-10	0	255	63	-	-
-11	0	2	8	3148	530
-12	0	255	19	-	-
-13	0	2	8	3148	420
-14	0	255	21	-	-
-15	0	124	602	-	-
-16	0	2	8	3148	385
-17	0	124	602	-	-
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -65,7 +46,7 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Finished. moon: ran 1 task, now up to date
+Finished. moon: no work to do
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
