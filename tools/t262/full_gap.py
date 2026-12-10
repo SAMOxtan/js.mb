@@ -52,6 +52,11 @@ INDEX = os.path.join(HERE, "full_index.json.gz")       # committed, compressed
 REPORT = os.path.join(HERE, "FULL_GAP_REPORT.md")     # committed
 GENERATED = os.path.join(ROOT, "src", "host", "full_t262_gap_wbtest.mbt")
 FAILURES = os.path.join(HERE, "full_failures.json")    # committed
+# The complete failing-case inventory is kept compressed: a full run can
+# produce ~10k failures, and the Contents API / per-blob source fetch in CI
+# should stay small. FAILURES holds the statistics + a 200-case sample.
+CASES_GZ = os.path.join(HERE, "full_failures_cases.json.gz")
+RESULT_DIR = os.environ.get("FULL_GAP_DIR", "/tmp/full_gap")
 BATCH_SIZE = 1200
 MAX_SOURCE_CHARS = 8000
 

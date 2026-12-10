@@ -1,0 +1,282 @@
+name: Full test262 (parallel, whole suite)
+
+# One workflow run executes ALL engine_exec cases of the whole official tree.
+# No third-party Actions, no PAT: codeload tarballs + Python stdlib + the
+# official MoonBit installer + the workflow's own GITHUB_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      max_parallel:
+        description: "Concurrent matrix jobs (GitHub Free caps at 20)"
+        required: false
+        default: "20"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      batches: ${{ steps.plan.outputs.batches }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - name: Fetch js.mb tree in ONE HTTP request
+        run: |
+          curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" \
+            -o /tmp/jsmb.tar.gz
+          mkdir -p src
+          tar -xzf /tmp/jsmb.tar.gz -C src --strip-components=1
+          echo "fetched $(find src -type f | wc -l) files in one tarball"
+
+      - name: Fetch whole official test262 tree and re-derive the index
+        run: |
+          curl -fsSL "https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f" \
+            -o /tmp/t262-full.tar.gz
+          python3 src/tools/t262/full_gap.py --archive /tmp/t262-full.tar.gz --verify-index
+
+      - name: Plan matrix
+        id: plan
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          d = json.load(open("src/tools/t262/full_manifest.json", encoding="utf-8"))
+          n = d["batches"]
+          print("batches=" + json.dumps(list(range(n)), separators=(",", ":")))
+          print("count=" + str(n))
+          print("planned %d batches, %d engine_exec cases" % (n, d["executable"]))
+          PY
+
+  run:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(github.event.inputs.max_parallel || '20') }}
+      matrix:
+        batch: ${{ fromJSON(needs.prepare.outputs.batches) }}
+    steps:
+      - name: Start timer
+        id: timer
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch js.mb tree in ONE HTTP request (not 108 blob API calls)
+        run: |
+          curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" \
+            -o /tmp/jsmb.tar.gz
+          mkdir -p src
+          tar -xzf /tmp/jsmb.tar.gz -C src --strip-components=1
+          cd src
+          echo "fetched $(find . -type f | wc -l) files"
+
+      - name: Fetch official test262 tarball at the pinned SHA
+        run: |
+          curl -fsSL "https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f" \
+            -o /tmp/t262-full.tar.gz
+          ls -lh /tmp/t262-full.tar.gz
+
+      - name: Install MoonBit toolchain (official installer)
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Emit batch ${{ matrix.batch }} (same generator as the frozen path)
+        working-directory: src
+        run: |
+          python3 tools/t262/parallel_gap.py emit \
+            --archive /tmp/t262-full.tar.gz --batch ${{ matrix.batch }}
+
+      - name: Run the batch with release optimization + TLSF allocator
+        working-directory: src
+        env:
+          # MoonBit wasm build docs: TLSF allocator for wasm backends.
+          MOON_WASM_NEW_ALLOCATOR: "1"
+        run: |
+          export PATH="$HOME/.moon/bin:$PATH"
+          timeout 180 moon fmt || true
+          # -p/-f are documented in moon commands.html: run only the generated
+          # file instead of re-running all 1948 unrelated tests in every job.
+          # `timeout` guarantees wasm-opt -O2 on a 3.8 MB literal-heavy module
+          # can never stall a matrix job; each layer falls back deterministically.
+          timeout 420 moon test --release -j "$(nproc)" \
+            -p host -f full_t262_gap_wbtest.mbt > /tmp/attempt.log 2>&1 || true
+          if ! grep -q 'Total tests:' /tmp/attempt.log; then
+            echo "narrow selection unavailable, falling back to full moon test"
+            timeout 420 moon test --release -j "$(nproc)" \
+              > /tmp/attempt.log 2>&1 || true
+          fi
+          if ! grep -q 'Total tests:' /tmp/attempt.log; then
+            echo "release build unavailable, falling back to debug moon test"
+            timeout 420 moon test -j "$(nproc)" > /tmp/attempt.log 2>&1 || true
+          fi
+          cp /tmp/attempt.log /tmp/jsmb-moon-test.log
+          tail -2 /tmp/jsmb-moon-test.log
+
+      - name: Collect this batch's real result
+        id: collect
+        working-directory: src
+        run: |
+          end=$(date +%s)
+          start=${{ steps.timer.outputs.start }}
+          python3 tools/t262/parallel_gap.py collect \
+            --log /tmp/jsmb-moon-test.log --batch ${{ matrix.batch }} \
+            --elapsed "$((end-start))" --out /tmp/result.json
+
+      - name: Publish batch result (non-triggering branch, unique path per run)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, "src/tools/t262")
+          import parallel_gap
+          rc = parallel_gap.publish_batch(
+              "/tmp/result.json", "ci-status",
+              "gap/run-%s/batch-%s.json" % (
+                  os.environ["GITHUB_RUN_ID"], "${{ matrix.batch }}"),
+              os.environ.get("GH_TOKEN", ""),
+              os.environ.get("GITHUB_REPOSITORY", ""),
+              os.environ.get("GITHUB_RUN_ID", "local"))
+          sys.exit(rc)
+          PY
+
+      - name: Batch summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          d = json.load(open("/tmp/result.json", encoding="utf-8"))
+          print("## Batch %d" % d["batch"])
+          print("")
+          print("- %d / %d passed, %d failing" %
+                (d["passed"], d["cases"], d["failures"]))
+          print("- elapsed: %.1f s" % d["elapsed_seconds"])
+          print("- harness smoke: %s" % ("PASS" if d["harness_smoke_passed"] else "FAIL"))
+          print("")
+          print("| Observed | Count |")
+          print("| --- | ---: |")
+          for k, v in d["by_actual"].items():
+              print("| `%s` | %d |" % (k, v))
+          PY
+
+  report:
+    needs: [prepare, run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch js.mb tree in ONE HTTP request
+        run: |
+          curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" \
+            -o /tmp/jsmb.tar.gz
+          mkdir -p src
+          tar -xzf /tmp/jsmb.tar.gz -C src --strip-components=1
+
+      - name: Download all batch results
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/results
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          token = os.environ["GH_TOKEN"]
+          hdr = {"Authorization": "Bearer " + token,
+                 "Accept": "application/vnd.github+json"}
+          url = ("https://api.github.com/repos/%s/contents/gap/run-%s?ref=ci-status"
+                 % (repo, run_id))
+          with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
+              entries = json.load(r)
+          for e in entries:
+              if not e["name"].startswith("batch-"):
+                  continue
+              with urllib.request.urlopen(
+                      urllib.request.Request(e["download_url"], headers=hdr)) as r:
+                  data = r.read()
+              open(os.path.join("/tmp/results", e["name"]), "wb").write(data)
+          print("downloaded %d batch results" % len(entries))
+          PY
+
+      - name: Compute wall clock and aggregate into ONE report
+        id: agg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, urllib.request
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = "https://api.github.com/repos/%s/actions/runs/%s" % (
+              repo, os.environ["GITHUB_RUN_ID"])
+          req = urllib.request.Request(url, headers={
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json"})
+          with urllib.request.urlopen(req) as r:
+              d = json.load(r)
+          t = d.get("run_started_at") or d.get("created_at")
+          dt = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
+          now = datetime.datetime.now(datetime.timezone.utc)
+          secs = max(1.0, (now - dt).total_seconds())
+          print("wall_seconds=%.1f" % secs)
+          open("/tmp/wall_seconds", "w").write(str(secs))
+          PY
+          wall=$(cat /tmp/wall_seconds)
+          python3 src/tools/t262/parallel_gap.py aggregate \
+            --dir /tmp/results \
+            --report src/tools/t262/FULL_PARALLEL_REPORT.md \
+            --failures-out src/tools/t262/full_parallel_failures.json \
+            --run-seconds "$wall" \
+            --expected-batches ${{ needs.prepare.outputs.count }}
+
+      - name: Publish aggregated report to a non-triggering branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          hdr = {"Authorization": "Bearer " + token,
+                 "Accept": "application/vnd.github+json"}
+          for local, remote in [
+              ("src/tools/t262/FULL_PARALLEL_REPORT.md",
+               "gap/run-%s/FULL_PARALLEL_REPORT.md" % os.environ["GITHUB_RUN_ID"]),
+              ("src/tools/t262/full_parallel_failures.json",
+               "gap/run-%s/full_parallel_failures.json" % os.environ["GITHUB_RUN_ID"]),
+          ]:
+              if not os.path.exists(local):
+                  continue
+              data = open(local, "rb").read()
+              payload = {
+                  "message": "ci(test262): parallel full-suite report [ci skip]",
+                  "content": base64.b64encode(data).decode("ascii"),
+                  "branch": "ci-status",
+              }
+              req = urllib.request.Request(
+                  "https://api.github.com/repos/%s/contents/%s" % (repo, remote),
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={**hdr, "Content-Type": "application/json"}, method="PUT")
+              for attempt in range(4):
+                  try:
+                      with urllib.request.urlopen(req) as r:
+                          json.load(r)
+                      print("published", remote)
+                      break
+                  except Exception as e:
+                      print("attempt", attempt + 1, e)
+          PY
+
+      - name: Job Summary (the actual answer)
+        if: always()
+        run: |
+          {
+            echo "# Full test262 — whole official tree, one workflow run"
+            echo ""
+            cat src/tools/t262/FULL_PARALLEL_REPORT.md
+          } >> "$GITHUB_STEP_SUMMARY"

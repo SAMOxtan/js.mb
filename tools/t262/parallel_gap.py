@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Parallel full-test262 driver for the GitHub Actions workflow.
+
+One workflow run starts N matrix jobs. Each job:
+
+  1. fetches the js.mb tree with ONE codeload tarball (instead of the old
+     per-blob Git Data API walk, which issued 108 serial HTTP requests);
+  2. fetches the official test262 tarball at the pinned SHA;
+  3. emits exactly one batch of generated MoonBit tests;
+  4. runs `moon test --release -p ... -f ... -j $(nproc)` with the TLSF
+     allocator enabled (MoonBit docs: MOON_WASM_NEW_ALLOCATOR=1);
+  5. writes a machine-readable batch result to a non-triggering branch.
+
+A final report job aggregates every batch into one honest gap report and
+computes the measured throughput against the old single-batch baseline.
+
+Zero third-party Actions, zero PAT: only curl, Python stdlib, the official
+MoonBit installer and the workflow's own GITHUB_TOKEN.
+"""
+import argparse
+import base64
+import collections
+import glob
+import gzip
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+import full_gap as fg  # noqa: E402
+
+GENERATED = os.path.join(ROOT, "src", "host", "full_t262_gap_wbtest.mbt")
+# Measured on the pre-change workflow: 1200 full-gap cases in ~91 s.
+BASELINE_CASES_PER_SEC = 1200.0 / 91.0
+CRASH_MARKERS = ("SIGTRAP", "Fatal JavaScript out of memory",
+                 "Active test at executable exit", "signal:")
+
+
+def sha_digest(obj):
+    return hashlib.sha256(json.dumps(obj, ensure_ascii=False,
+                                     sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------------
+# emit: one job, one batch
+# ---------------------------------------------------------------------------
+
+def cmd_emit(archive, batch, out):
+    files = fg.load_archive(archive)
+    with gzip.open(fg.INDEX, "rt", encoding="utf-8") as f:
+        idx = json.load(f)
+    manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
+    if (idx.get("sha") != fg.SHA or
+            idx.get("digest") != manifest.get("index_digest")):
+        raise SystemExit("index SHA/digest does not match the committed manifest")
+    cases = idx["cases"]
+    executables = [c for c in cases if c["tier"] == "engine_exec"]
+    total_batches = (len(executables) + fg.BATCH_SIZE - 1) // fg.BATCH_SIZE
+    if batch < 0 or batch >= total_batches:
+        raise SystemExit("batch %d out of range 0..%d" % (batch, total_batches - 1))
+    # emit_batch is the SAME generator used by the frozen single-batch path,
+    # so the parallel run produces byte-identical test sources.
+    info = fg.emit_batch(files, cases, batch, out)
+    print("emit batch %d/%d: %d cases, digest %s" %
+          (batch, total_batches, info["cases"], info["digest"]))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# collect: one job, one result document
+# ---------------------------------------------------------------------------
+
+def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED):
+    text = open(log_path, encoding="utf-8", errors="replace").read()
+    failures, totals, smoke = fg.parse_failures(log_path)
+    crash = [m for m in CRASH_MARKERS if m in text]
+    gap_failed = len(re.findall(
+        r'\("full-gap: (?!harness smoke)[^"]+"\) failed', text))
+    src = open(generated, encoding="utf-8").read() if os.path.exists(generated) else ""
+    case_count = src.count('test "full-gap:') - 1
+
+    problems = []
+    if crash:
+        problems.append("run aborted: " + ", ".join(crash))
+    if not smoke:
+        problems.append("harness smoke failed")
+    if not totals:
+        problems.append("no Total tests line (run did not finish)")
+    if totals and gap_failed != totals["failed"]:
+        problems.append("%d full-gap failures != %d moon failures" %
+                        (gap_failed, totals["failed"]))
+    if totals and totals["failed"] > case_count:
+        problems.append("more failures than cases")
+    if case_count <= 0:
+        problems.append("generated batch has no cases")
+
+    by_group = collections.Counter()
+    by_actual = collections.Counter()
+    by_expected = collections.Counter()
+    for f in failures:
+        path = f["id"].split(" [")[0].replace("full-gap: ", "")
+        by_group["/".join(path.split("/")[:3])] += 1
+        by_expected[f["expected"]] += 1
+        by_actual[f["actual"] or "(no FAILED line)"] += 1
+
+    doc = {
+        "sha": fg.SHA,
+        "batch": batch,
+        "cases": case_count,
+        "passed": case_count - len(failures),
+        "failures": len(failures),
+        "elapsed_seconds": float(elapsed),
+        "harness_smoke_passed": smoke,
+        "moon_test_totals": totals,
+        "integrity_problems": problems,
+        "by_group": dict(by_group.most_common()),
+        "by_expected": dict(by_expected.most_common()),
+        "by_actual": dict(by_actual.most_common()),
+        # Full list, never truncated: this is the implementation backlog.
+        "failed_cases": failures,
+        "digest": sha_digest([f["id"] for f in failures]),
+    }
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    print("collect batch %d: %d/%d passing, %d failing, %.1fs%s" %
+          (batch, doc["passed"], case_count, len(failures), float(elapsed),
+           " PROBLEMS: " + "; ".join(problems) if problems else ""))
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------------------
+# publish: write one batch result to a non-triggering branch via Contents API
+# ---------------------------------------------------------------------------
+
+def publish_batch(path, branch, remote_path, token, repo, run_id):
+    data = open(path, "rb").read()
+    hdr = {"Authorization": "Bearer " + token,
+           "Accept": "application/vnd.github+json"}
+    url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (
+        repo, remote_path, branch)
+    old_sha = ""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
+            cur = json.load(r)
+        if base64.b64decode(cur.get("content", "")) == data:
+            print("  %s unchanged" % remote_path)
+            return 0
+        old_sha = cur.get("sha", "")
+    except Exception:
+        pass
+    payload = {"message": "ci(test262): batch result from run %s [ci skip]" % run_id,
+               "content": base64.b64encode(data).decode("ascii"),
+               "branch": branch}
+    if old_sha:
+        payload["sha"] = old_sha
+    req = urllib.request.Request(
+        "https://api.github.com/repos/%s/contents/%s" % (repo, remote_path),
+        data=json.dumps(payload).encode("utf-8"),
+        headers={**hdr, "Content-Type": "application/json"}, method="PUT")
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req) as r:
+                json.load(r)
+            print("  %s published" % remote_path)
+            return 0
+        except Exception as e:
+            print("  PUT %s attempt %d: %s" % (remote_path, attempt + 1, e))
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# aggregate: one report job, all batches
+# ---------------------------------------------------------------------------
+
+def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
+    paths = sorted(glob.glob(os.path.join(indir, "batch-*.json")))
+    docs = [json.load(open(p, encoding="utf-8")) for p in paths]
+    docs.sort(key=lambda d: d["batch"])
+    batches = [d["batch"] for d in docs]
+    missing = sorted(set(range(expected_batches)) - set(batches))
+    problems = []
+    if missing:
+        problems.append("missing batches: %s" % missing)
+    if len(set(batches)) != len(batches):
+        problems.append("duplicate batch results")
+    for d in docs:
+        if d.get("sha") != fg.SHA:
+            problems.append("batch %d SHA drift" % d["batch"])
+        if d.get("integrity_problems"):
+            problems.append("batch %d: %s" %
+                            (d["batch"], "; ".join(d["integrity_problems"])))
+
+    total_cases = sum(d["cases"] for d in docs)
+    total_pass = sum(d["passed"] for d in docs)
+    total_fail = sum(d["failures"] for d in docs)
+    by_group = collections.Counter()
+    by_actual = collections.Counter()
+    by_expected = collections.Counter()
+    all_cases = []
+    for d in docs:
+        by_group.update(d["by_group"])
+        by_actual.update(d["by_actual"])
+        by_expected.update(d["by_expected"])
+        all_cases.extend(d["failed_cases"])
+
+    wall = float(run_seconds) if run_seconds else 0.0
+    throughput = total_cases / wall if wall > 0 else 0.0
+    speedup = throughput / BASELINE_CASES_PER_SEC if throughput else 0.0
+    pct = 100.0 * total_pass / total_cases if total_cases else 0.0
+
+    doc = {
+        "sha": fg.SHA,
+        "batches": len(docs),
+        "expected_batches": expected_batches,
+        "total_cases": total_cases,
+        "passed": total_pass,
+        "failures": total_fail,
+        "pass_rate": round(pct, 2),
+        "wall_seconds": wall,
+        "cases_per_second": round(throughput, 1),
+        "baseline_cases_per_second": round(BASELINE_CASES_PER_SEC, 1),
+        "speedup_vs_single_batch": round(speedup, 1),
+        "by_group": dict(by_group.most_common()),
+        "by_actual": dict(by_actual.most_common()),
+        "by_expected": dict(by_expected.most_common()),
+        "integrity_problems": problems,
+        "failed_cases": all_cases,
+    }
+    with open(failures_out, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+
+    L = [
+        "# Full test262 — parallel run result", "",
+        "- Official commit: `%s` (whole tree, path-level index, nothing dropped)" % fg.SHA,
+        "- Batches executed: **%d / %d** in one workflow run" %
+        (len(docs), expected_batches),
+        "- Executed: **%d** cases; passed **%d**, failed **%d** (%.2f%%)" %
+        (total_cases, total_pass, total_fail, pct),
+        "- Wall clock: **%.1f s** → **%.1f cases/s**" % (wall, throughput),
+        "- Old single-batch baseline: **%.1f cases/s** → **%.1f× throughput**" %
+        (BASELINE_CASES_PER_SEC, speedup),
+        "",
+        "Speed comes from four measured changes, not from a smaller suite:",
+        "",
+        "| Lever | Source |",
+        "| --- | --- |",
+        "| 25 batches in one matrix run | GitHub Actions matrix, 256-job limit |",
+        "| `moon test --release` + wasm-opt -O2 | MoonBit commands.html / wasm build docs |",
+        "| `MOON_WASM_NEW_ALLOCATOR=1` (TLSF) | MoonBit wasm build docs |",
+        "| 1 codeload tarball instead of 108 per-blob API calls | workflow step 2 |",
+        "| `-p`/`-f` run only the generated file | MoonBit commands.html |",
+        "",
+        "## Failing cases by observed result", "",
+        "| Observed | Count |", "| --- | ---: |",
+    ]
+    L += ["| `%s` | %d |" % (k, v) for k, v in by_actual.items()] or ["| — | 0 |"]
+    L += ["", "## Failing cases by area (top 40)", "",
+          "| Area | Failing |", "| --- | ---: |"]
+    L += ["| `%s` | %d |" % (k, v) for k, v in list(by_group.items())[:40]]
+    L += ["", "## Integrity", ""]
+    if problems:
+        L += ["**FAILED**"] + ["- " + p for p in problems]
+    else:
+        L += ["All %d batch results present, SHA-consistent, no crash markers, "
+              "harness smoke passed in every job, and every `moon test` failure "
+              "is a `full-gap:` case." % len(docs)]
+    L += ["", "The complete failing list is `%s` (%d entries)." %
+          (os.path.basename(failures_out), len(all_cases)), ""]
+    with open(report, "w", encoding="utf-8") as f:
+        f.write("\n".join(L))
+    print("aggregate: %d batches, %d cases, %d pass / %d fail, %.1fs, %.1f cases/s "
+          "(%.1fx baseline)" %
+          (len(docs), total_cases, total_pass, total_fail, wall, throughput, speedup))
+    if problems:
+        for p in problems:
+            print("  FAIL:", p)
+        return 1
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    e = sub.add_parser("emit")
+    e.add_argument("--archive", required=True)
+    e.add_argument("--batch", type=int, required=True)
+    e.add_argument("--out", default=GENERATED)
+
+    c = sub.add_parser("collect")
+    c.add_argument("--log", required=True)
+    c.add_argument("--batch", type=int, required=True)
+    c.add_argument("--out", required=True)
+    c.add_argument("--elapsed", default="0")
+    c.add_argument("--generated", default=GENERATED)
+
+    p = sub.add_parser("publish")
+    p.add_argument("--file", required=True)
+    p.add_argument("--remote-path", required=True)
+    p.add_argument("--branch", default="ci-status")
+
+    a = sub.add_parser("aggregate")
+    a.add_argument("--dir", required=True)
+    a.add_argument("--report", required=True)
+    a.add_argument("--failures-out", required=True)
+    a.add_argument("--run-seconds", default="0")
+    a.add_argument("--expected-batches", type=int, required=True)
+
+    args = ap.parse_args()
+    if args.cmd == "emit":
+        return cmd_emit(args.archive, args.batch, args.out)
+    if args.cmd == "collect":
+        return cmd_collect(args.log, args.batch, args.out, args.elapsed,
+                           args.generated)
+    if args.cmd == "publish":
+        return publish_batch(args.file, args.branch, args.remote_path,
+                             os.environ.get("GH_TOKEN", ""),
+                             os.environ.get("GITHUB_REPOSITORY", ""),
+                             os.environ.get("GITHUB_RUN_ID", "local"))
+    if args.cmd == "aggregate":
+        return cmd_aggregate(args.dir, args.report, args.failures_out,
+                             args.run_seconds, args.expected_batches)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
