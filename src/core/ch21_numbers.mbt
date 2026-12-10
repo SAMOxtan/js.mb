@@ -387,24 +387,54 @@ fn ch21_cbrt(x : Double) -> Double {
 
 ///|
 fn ch21_pow(a : Double, b : Double) -> Double {
+  // 6.1.6.1.3 Number::exponentiate — resolve EVERY non-finite row BEFORE any
+  // loop or exp/ln call. Letting ±Infinity reach pow_d()'s loop is what hung
+  // batch 68 of CI run 48521640333. This function is the single semantic
+  // entry point: both Math.pow and the `**` operator route here.
   if is_nan(a) || is_nan(b) {
     return nan()
   }
   if b == 0.0 {
     return 1.0
   }
-  if a == 0.0 {
-    if b > 0.0 {
-      return 0.0
-    } else {
-      return inf()
+  let pinf = inf()
+  let ninf = 0.0 - inf()
+  let neg_zero = 1.0 / ninf
+  let a_abs = abs_d(a)
+  // exponent is +Infinity / -Infinity
+  if b == pinf || b == ninf {
+    if a_abs > 1.0 {
+      return if b == pinf { pinf } else { 0.0 }
     }
+    if a_abs < 1.0 {
+      return if b == pinf { 0.0 } else { pinf }
+    }
+    return nan() // |base| == 1
+  }
+  // An odd integral exponent flips the sign of an infinite / zero base.
+  let odd = b == floor_d(b) && mod_u(b, 2.0) != 0.0
+  if a == pinf {
+    return if b > 0.0 { pinf } else { 0.0 }
+  }
+  if a == ninf {
+    if odd {
+      return if b > 0.0 { ninf } else { neg_zero }
+    }
+    return if b > 0.0 { pinf } else { 0.0 }
+  }
+  if a == 0.0 {
+    let minus = 1.0 / a == ninf && odd // -0 with an odd exponent
+    if b < 0.0 {
+      return if minus { ninf } else { pinf }
+    }
+    return if minus { neg_zero } else { 0.0 }
+  }
+  // A finite negative base with a non-integral exponent has no real result.
+  if a < 0.0 && b != floor_d(b) {
+    return nan()
   }
   if b == floor_d(b) && abs_d(b) < 1.0e18 {
     return pow_d(a, b)
-  }
-  if a < 0.0 {
-    return nan()
   }
   ch21_exp(b * ch21_ln(a))
 }

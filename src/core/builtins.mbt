@@ -410,16 +410,36 @@ fn pow_d(a : Double, b : Double) -> Double {
   if b == 0.0 {
     return 1.0
   }
-  if b < 0.0 {
-    return 1.0 / pow_d(a, -b)
+  // 6.1.6.1.3: non-finite operands are resolved by ch21_pow(), the single
+  // semantic entry point. Returning NaN here keeps this low-level helper
+  // total: the old `while e >= 1.0 { e = e - 1.0 }` never terminated for
+  // e = +Infinity, which killed CI run 48521640333 batch 68 (431 s, no
+  // `Total tests:` line) on
+  // test/language/expressions/exponentiation/applying-the-exp-operator_A10.js.
+  if a == inf() || a == 0.0 - inf() || b == inf() || b == 0.0 - inf() {
+    return nan()
   }
+  // Exponentiation by squaring: O(log |b|) instead of the old O(|b|) loop,
+  // which also iterated 1e17 times for a large finite integer exponent.
+  // `e` stays in the Double domain (exact for integers below 2^53), so no
+  // Int32 overflow appears. Fractional exponents are handled by ch21_pow's
+  // exp/ln path; keeping the same truncation here preserves behaviour for
+  // internal callers such as ch25_structured.mbt.
+  let mut base = a
+  let mut e = abs_d(b)
   let mut r = 1.0
-  let mut e = b
   while e >= 1.0 {
-    r = r * a
-    e = e - 1.0
+    if mod_u(e, 2.0) == 1.0 {
+      r = r * base
+    }
+    base = base * base
+    e = floor_d(e / 2.0)
   }
-  r
+  if b < 0.0 {
+    1.0 / r
+  } else {
+    r
+  }
 }
 
 ///|

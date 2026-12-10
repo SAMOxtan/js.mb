@@ -527,7 +527,11 @@ fn apply_binop(
     return Ok(VNum(x - q * y))
   }
   if op == "**" {
-    return Ok(VNum(pow_d(x, y)))
+    // 6.1.6.1.3 / 13.4: `**` and Math.pow share the SAME abstract operation.
+    // Routing through ch21_pow() keeps the non-finite special cases in one
+    // place; calling pow_d() directly used to truncate fractional exponents
+    // and hang on an infinite one.
+    return Ok(VNum(ch21_pow(x, y)))
   }
   if op == "==" {
     return Ok(VBool(loose_eq(a, b, rt)))

@@ -454,3 +454,69 @@ CI run `48516771149`（sha `f612588`，75 批）在 GitHub Actions 上复核了�
 这两个改动不改测试、不改分母、不降低任何超时阈值（内层仍为 420 s）。
 下一轮 CI 若仍有批次跑不完，会**在 7 分钟内**给出带用例名的诊断，
 而不是烧掉整个晚上。
+
+## 11. batch 68 死循环：`pow_d` 对非有限指数（6.1.6.1.3）
+
+### 现象与定位（由 CI 产物反推，不做长等待）
+
+run `48521640333` 是第一次产出 report 的 75 批运行：75/75 批次有产物，
+74 批 integrity 干净，**31,508 / 88,203 = 35.72%**，但
+`ci-status:gap/run-48521640333/batch-68.json` 记
+`elapsed_seconds = 431`、`moon_test_totals = {}`、
+`integrity_problems = ["no Total tests line (run did not finish)"]`。
+本地 `moon test --release` 整批复核为 900 s 超时且零输出。
+batch 68 的用例清单显示它集中在
+`test/language/expressions/exponentiation/applying-the-exp-operator_*.js`
+（`Math.pow(0.999999999999999, -Infinity)` 等）与
+`test/language/expressions/equals/S11.9.1_A4.*`。
+
+### 根因
+
+`src/core/builtins.mbt::pow_d` 的旧实现：
+
+```
+if b < 0.0 { return 1.0 / pow_d(a, -b) }
+let mut e = b
+while e >= 1.0 { r = r * a; e = e - 1.0 }
+```
+
+`Math.pow(x, -Infinity)` → `1.0 / pow_d(x, +Infinity)` →
+`while Infinity >= 1.0` 里 `Infinity - 1.0 === Infinity`，**永不退出**。
+`**` 运算符（`src/core/interp.mbt::apply_binop`）也直接裸调 `pow_d`，
+所以 `2 ** Infinity` 同样卡死。这个循环在内建函数内部，**不经过 `tick`**，
+8M 步执行预算与 64 MiB 字符串预算都拦不住；整批 `moon test` 进程因此
+拿不到 `Total tests:` 行，同批其余 1199 条全部无结果。
+
+规范依据：**ECMA-262 6.1.6.1.3 Number::exponentiate** 对
+`exponent = ±∞`、`base = ±∞ / ±0`、`|base| = 1` 等组合给出了确定的
+结果表，根本不需要迭代。此外旧循环对有限但巨大的整数指数（如 `1e17`）
+是 O(b) 次乘法，生产级实现不可接受。
+
+### 修法（三处，单一语义入口）
+
+- `builtins.mbt::pow_d`：改为**平方求幂**（`while e >= 1.0` 内
+  `base *= base; e = floor(e/2)`，O(log b)）；非有限输入直接返回 NaN，
+  保证低层 helper 全函数化，任何新调用者都不会再次进入死循环。
+- `ch21_numbers.mbt::ch21_pow`：按 6.1.6.1.3 补全所有非有限特例
+  （`±∞` 指数 / `±∞` 底数 / `±0` 底数的奇偶符号 / 负底数非整数指数 → NaN），
+  并明确它是 `Math.pow` 与 `**` **共用**的唯一语义入口。
+- `interp.mbt::apply_binop` 的 `**`：由 `pow_d(x, y)` 改调 `ch21_pow(x, y)`，
+  顺带修掉分数指数被截断的错误（`9 ** 0.5` 现在得 3）。
+
+模块边界不变：`builtins.mbt` 只提供数值 helper，
+`ch21_numbers.mbt` 持有规范语义，`interp.mbt` 只做分派。
+
+### 验证与遗留
+
+- 最小失败用例 8 条：修复前 12 s 超时无输出；修复后 8/8 通过（18 s），
+  `Math.pow(0.999…, -Inf) = Infinity`、`2 ** Infinity = Infinity`、
+  `0.5 ** Infinity = 0`、`2 ** -Infinity = 0`、`2 ** 10 = 1024`、
+  `9 ** 0.5 = 3`、`(-2) ** 3 = -8`、`0 ** -1 = Infinity`。
+- `moon fmt/check/build` 0 warning，干净 `moon test` 1947/1947，
+  六道门禁全绿。
+- **遗留**：46 条 batch 68 之外的真实语义差距（generator 状态机、
+  Proxy/Reflect、`$262`、async `$DONE`、raw goal、module fixture 等）
+  仍按 capability 标签如实计 failed；本轮只消除「整批无结果」这一
+  测量故障，未宣称任何通过率提升。
+- CI 结论（75/75、`excluded_batches`、章程分项）在本轮 push 的 run
+  产出后回填 `STATE.md`。

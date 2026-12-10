@@ -44,12 +44,25 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-**CI 结果：passed = null / total = 89,403（无百分比）。**
-第一次按章程分母执行的 CI run `48508680499`（sha `5526446`，75 个 matrix
-batch）中 72 个 job success、2 个 job failure（batch 42 / 49 崩溃）、
-2 个 job 卡住（run 51 / 68），**report job 未产出，故无可引用的完整成绩**。
-本轮已修复这两类崩溃并推送新 CI，结果待回填。任何
-"78.28%""65.89%""64.99%"都**不是**验收成绩，只是旧分母子集参考值。
+**最近一次按章程分母执行、且 report 已产出的 CI**：run
+[48521640333](https://github.com/SAMOxtan/js.mb/actions/runs/48521640333)
+（sha `bfc9770`，75 批）：
+
+| 项 | 数值 |
+| --- | ---: |
+| passed / measured | **31,508 / 88,203 = 35.72%**，failed 56,695 |
+| `language` | 15,115 / 39,784 |
+| `built-ins` | 15,657 / 46,826 |
+| `annexB` | 572 / 1,376 |
+| `harness/` | 164 / 217 |
+| integrity 排除 | **1 批 / 1,200 条**（batch 68 未跑完，`no Total tests line`） |
+| Charter denominator | 89,403（measured 88,203 = INCOMPLETE） |
+| Wall clock | **565.0 s**（156.1 cases/s） |
+
+**这不是验收成绩**：章程分母 89,403 中有 1,200 条因 batch 68 卡住未被测量，
+按规则 5 不得剔除、也不得冒充通过。本轮已定位并修掉 batch 68 的死循环，
+新 CI 结果待回填。任何"78.28%""65.89%""64.99%"都**不是**验收成绩，
+只是更旧分母子集的参考值。
 
 ### 最近一次全量 CI（真实读取）
 
@@ -184,12 +197,11 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **无符合章程的 CI 成绩。** `48508680499` 因 batch 42（WASM 栈溢出）/
-   49（sort OOM）失败；`48516771149` 已由 CI 证明这两类崩溃消除
-   （73/73 落盘批次 integrity 干净），但 batch 48 publish 409 与 batch 68
-   的 21 分钟 fallback 链仍让 report 缺席。两者已加固（16 次带抖动重试、
-   删除 fallback 并让 collect 在失败时也落盘）。解除条件：新 CI 75/75
-   job success、`excluded_batches: 0`、`charter_denominator: 89403`。
+1. **无符合章程的 CI 成绩。** `48521640333` 是第一次产出 report 的 75 批
+   运行（31,508/88,203），但 batch 68 因 `pow_d` 对 `±Infinity` 指数死循环
+   被 integrity 排除 1,200 条。本轮已按 6.1.6.1.3 修掉（详见 docs 第 11 节）
+   并推送新 CI。解除条件：新 CI 75/75 job success、`excluded_batches: 0`、
+   measured == `charter_denominator` == 89,403 且分项齐全。
 2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
    `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
 3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
@@ -314,8 +326,8 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 1. 读取本轮 push 触发的 `Full test262 (parallel, whole suite)` 与
    `MoonBit CI` 真实结论，把 75/75、`charter_denominator`、`charter_by_area`
-   回填到本文件 test262 段；若仍有崩溃批次，用
-   `localize_hang.py --batch N --step 50` 打印最后一行 `START` 定位。
+   回填到本文件 test262 段；确认 `excluded_batches: 0`。若仍有崩溃批次，
+   用 `localize_hang.py --batch N --step 50` 打印最后一行 `START` 定位。
 2. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
    `$262` / `includes` / `features` / module fixture），每轮一件事；
    完成条件：对应簇的 CI 失败数下降且其它簇零回归。
@@ -382,12 +394,30 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
   时 8 次重试全部撞 409，产物缺失；`run (68)` 触发 step 7 的
   3×420s fallback 链，烧满 20 分钟 job 超时被 cancelled。
   **report 未产出，故仍无可引用的完整章程成绩。**
-- 待回填：下一次 push 后的 CI run id / 75 批结论 / 章程分项数字。
+### 本轮（batch 68 死循环）Step 1 / Step 4 本地验证记录
+
+章程规则 1：以下数字仅为本地参考，不是汇报口径。
+
+- 根因定位由 CI 产物反推，未做长等待：`ci-status:gap/run-48521640333/batch-68.json`
+  记 `elapsed_seconds=431`、`moon_test_totals={}`、
+  `integrity_problems=['no Total tests line (run did not finish)']`。
+  本地 `moon test --release` 整批 batch 68 复核为 900 s 超时（零输出）。
+- **最小失败用例**（对应
+  `test/language/expressions/exponentiation/applying-the-exp-operator_A10.js`、
+  `..._A1.js` 等）：`Math.pow(0.999999999999999, -Infinity)`、
+  `2 ** Infinity`、`0.5 ** Infinity`、`2 ** -Infinity`，加上 4 条有限边界。
+  修复前 12 s timeout 内无输出（死循环）；修复后 8/8 通过、18 s。
+- `moon fmt` / `moon check` / `moon build` rc=0、0 warning；干净 checkout
+  `moon test` = **1947 / 1947，failed 0**（26 s）；`verify_charter.py`、
+  `full_gap.py --verify`、`run.py --verify`、`p2/verify.py`、
+  `module/verify.py` 全绿。
+- 待回填：本轮 push 后的 CI run id / 75 批结论 / 章程分项数字。
 
 ## 本轮任务与完成定义（覆盖）
 
-**本轮唯一任务**：修掉第一次 75 批章程口径 CI 暴露的两类进程级崩溃，
-并把修复交给 CI 编译与全量验证，不在本地反复跑分。
+**本轮唯一任务**：修掉 75 批章程口径 CI 最后一个未跑完的 batch 68
+（`pow_d` 对非有限指数的死循环），并把修复交给 CI 编译与全量验证，
+不在本地反复跑分、不用长等待。
 
 完成条件：崩溃探针转绿、干净 checkout 全绿、代码提交并推送、
 GitHub Actions 真实产生新 run；STATE.md / docs 记录现象、根因、修法与
