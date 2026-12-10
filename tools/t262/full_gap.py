@@ -371,7 +371,7 @@ def mb_wrapped(s, width=1200, indent="  "):
     return (" +\n" + indent).join(parts)
 
 
-def emit_batch(files, cases, batch_index, out_path=GENERATED):
+def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
     exec_cases = [c for c in cases if c["tier"] == "engine_exec"]
     chosen = stratified(exec_cases, BATCH_SIZE, batch_index * BATCH_SIZE)
     harness = full_harness(files)
@@ -395,7 +395,9 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED):
         "// Harness compatibility smoke test: if the pinned harness itself does",
         "// not parse, every gap result below would be a false failure.",
         'test "full-gap: harness smoke" {',
+    ] + (['  println("BEGIN full-gap: harness smoke")'] if trace else []) + [
         '  assert_eq(eval_t262(full_t262_harness() + "1"), "OK")',
+    ] + (['  println("END full-gap: harness smoke")'] if trace else []) + [
         "}",
         "",
     ]
@@ -423,16 +425,31 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED):
         # or not the generated file was formatted. This was the root cause of
         # the failed sequential full-suite run (hundreds of false
         # "expected value drift" errors on the unformatted last batch).
+        marker = "BEGIN " + name.replace("\\", "\\\\")
+        endmark = "END " + name.replace("\\", "\\\\")
         lines += [
             "///|",
             'test "' + name + '" {',
+        ]
+        if trace:
+            # One line per case. NOTE: moon test buffers a test's wasm stdout
+            # until that test executable finishes (measured: a 35s timeout of
+            # a traced batch produced ZERO BEGIN lines). So this is useful for
+            # auditing a COMPLETED run — every case must have a matching
+            # BEGIN/END pair — but it cannot localise a hang. For that use
+            # tools/t262/localize_hang.py, which prints progress at the shell
+            # level where output is unbuffered. Default OFF keeps the committed
+            # generated file byte-identical, so digests and gates are intact.
+            lines.append('  println("' + marker + '")')
+        lines += [
             "  assert_eq(",
             "    " + call + ",",
             '    "' + c["expected"] + '",',
             "  )",
-            "}",
-            "",
         ]
+        if trace:
+            lines.append('  println("' + endmark + '")')
+        lines += ["}", ""]
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     digest = hashlib.sha256(
@@ -866,6 +883,9 @@ def main():
     ap.add_argument("--archive")
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--emit-batch", type=int, default=None)
+    ap.add_argument("--trace-cases", action="store_true",
+                    help="emit one BEGIN/END println per generated test; the "
+                         "last BEGIN without an END localises a hanging case")
     ap.add_argument("--failures-from-log")
     ap.add_argument("--check-log")
     ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
@@ -934,7 +954,7 @@ def main():
             cases = json.load(f)["cases"]
 
     if a.emit_batch is not None:
-        b = emit_batch(files, cases, a.emit_batch)
+        b = emit_batch(files, cases, a.emit_batch, trace=a.trace_cases)
         stats = json.load(open(MANIFEST, encoding="utf-8"))
         stats["batch"] = a.emit_batch
         stats["batch_cases"] = b["cases"]

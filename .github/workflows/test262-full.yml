@@ -12,12 +12,16 @@ on:
         default: "20"
   # The dispatch API requires the workflow file on the default branch; this
   # path filter lets a feature branch trigger its own full run without
-  # turning every routine commit into 25 jobs.
+  # turning every routine commit into 25 jobs. The generator and the hang
+  # localiser belong here too: a change to either changes what the 25 jobs
+  # execute, so the whole suite must be re-run for the result to mean anything.
   push:
     branches: ["feat/full-test262-gap"]
     paths:
       - ".github/workflows/test262-full.yml"
       - "tools/t262/parallel_gap.py"
+      - "tools/t262/full_gap.py"
+      - "tools/t262/localize_hang.py"
 
 permissions:
   contents: write

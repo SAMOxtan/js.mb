@@ -152,3 +152,100 @@ core 不认识 test262 协议，host 不含 core 语义；零第三方依赖、�
 5. `-f 'full-gap: *'` 只选 1201 条生成用例；若生成器命名变化，门禁的
    `case_count + 1` 下界会立刻报红（已验证负控）。
 6. CI job 日志下载被 403 策略挡住，复核依赖 `ci-status` 产物与 Job Summary。
+
+---
+
+# 追加：卡点可观测性（本轮）
+
+日期：2026-12-10 · 分支：`feat/full-test262-gap`
+任务：提交两个可观测性工具并重新触发并行全量 CI（用户指定，一轮一件事）。
+
+## 1. 问题现象
+
+上一轮为定位 batch 8 的超时用例，对 `moon test -i lo-hi` 做了**二分**。
+用户质疑："每完成一个就打印一行日志，卡在哪行不知道吗？"
+
+这是对的——二分是惯性，不是必需。但本轮做了实测，发现"打印"必须选对层：
+
+1. `moon test` 对**通过**的用例静默，只在失败时打印；
+2. 给生成器加 `--trace-cases`（1201 对 `BEGIN`/`END` println）后，用
+   `timeout 35 moon test --release -j 1 -p host -f 'full-gap: *'` 验证，
+   结果 **`BEGIN=0` / `END=0`**。moon test 把测试进程的 wasm stdout 缓冲到
+   该进程结束才吐出；卡住的进程永远不结束，于是内部打印一行也看不到。
+3. 但**父进程/shell 层不带缓冲**：先 `echo START i-j` 再启动
+   `moon test -i i-j`，超时日志的最后一行就是答案，一次线性扫描即可，
+   不需要折半。
+
+顺带纠正上一轮的状态误报：`/tmp/bisect.txt` 里其实已有
+`STUCK_INDEX=775`（`15.4.4.16-3-14.js [default]`），我却说"被中断未拿到"；
+且 `STATE.md` / 本文件已由 `df2fcc9` 创建、修复也已提交，不是"还在本地"。
+
+## 2. 根因（工具层，非规范层）
+
+- **可观测性边界**：测试进程的 stdout 由 `moon test` 缓冲，测试内部
+  `println` 不是实时日志；父进程 stdout 才是。
+- **CI 触发路径缺项**：`.github/workflows/test262-full.yml` 的
+  `on.push.paths` 原本只有 `parallel_gap.py` 与 workflow 自身。改生成器
+  `full_gap.py` 或新增 `localize_hang.py` 不会触发全量重跑——若不修，本轮
+  "提交并重新触发"会静默失效。
+
+## 3. 修法
+
+| 位置 | 改动 |
+| --- | --- |
+| `tools/t262/full_gap.py` | `emit_batch(..., trace=False)` + CLI `--trace-cases`；每条用例首尾各一行 `println`。**默认关闭**，产物字节与 digest 不变（实测 plain sha `9fbcf6d2c0b0a0b7` / 3,961,268 字节、无 println；trace 版恰 1201 对）。用途限定为**跑完后**核对 1201 对 BEGIN/END 齐全，不声称能定位卡住，注释已写死该限制 |
+| `tools/t262/localize_hang.py`（新增） | 父进程 `flush=True` 线性扫：每块先 `START lo-hi` 再 `moon test -i lo-hi`，输出 `END lo-hi rc=… Total tests: …`；超时即 `HANG lo-hi`，随后逐条打印 `START i-(i+1) <用例名>` 直到 `STUCK index=N`。索引→用例名取自 `moon test --outline`。仅用 Python stdlib，不编辑生成文件 |
+| `.github/workflows/test262-full.yml` | `on.push.paths` 补入 `tools/t262/full_gap.py`、`tools/t262/localize_hang.py`，并注明理由：改动会改变 25 个 job 执行的内容，必须全量重跑 |
+
+代码整洁：删掉 `localize_hang.py` 里未使用的 `json` import、
+`OUTLINE_CACHE` 常量和 `--archive` 参数；`--trace-cases` 的开关只经过
+`emit_batch` 一个参数，不扩散到 `build_index` / `write_assets` / digest 计算。
+
+## 4. 验证记录（本地，章程规则 1：仅参考）
+
+- `python3 -m py_compile` 三个工具 rc=0。
+- 默认产物不变 + trace 1201 对 BEGIN/END（见上）。
+- **卡点识别路径最小失败用例**（人为注入超时，非真实引擎卡住）：
+  `localize_hang.py --batch 8 --step 1201 --timeout 1` →
+  `START 0-1201` → `HANG 0-1201` →
+  `START 0-1 full-gap: harness smoke` → `STUCK index=0 …`，rc=1。
+- **完整线性扫描**（`--batch 8 --step 50 --timeout 60`）：25 行
+  `START`/`END`，末尾 `NO HANG: all 1201 tests completed`。这同时复核了
+  `df2fcc9` 的 NumericLiteral 属性键修复确实消除了 21 亿次循环。
+- `moon check` rc=0（0 warning）、`moon build` rc=0；干净 checkout 形态
+  （生成文件已删）`moon test` = **1947 / 1947 / failed 0 / 97 s**。
+- `run.py --verify`、`tools/p2/verify.py`、`tools/module/verify.py`、
+  `full_gap.py --verify-index` 全部 rc=0。
+
+## 5. 参考依据
+
+- **ecma262**（用户本轮提供的 `https://github.com/tc39/ecma262`）：确认该仓库
+  是 ECMA-262 当前草案源码，`npm run build` 产出 `out/` 可读 HTML。本轮改动
+  全在**测试宿主 / runner 层**，不触及语言语义，因此没有需要核对的规范条款；
+  不声称逐字核对了规范原文。
+- **lumen**（用户本轮提供的 README）：借鉴的是**验证纪律**，不是组件：
+  其三 tier 差分 fuzzer 要求每个生成程序在 completion value / thrown errors /
+  observable side-effect trace / final global state 四元上一致，分歧
+  delta-minimize 后写进回归语料、每次运行回放。对应到 js.mb：把"每一行
+  `START`/`END` + 每批 `integrity_problems` + `excluded_batches`"当作可回放的
+  观测证据，宁可少报通过，也不把没跑完算成满分（ARES-6 非零退出纪律）。
+  **明确不照搬**：ARM64 JIT / mmap / N-API dlopen / Intl+CLDR / `node:` /
+  WinterTC / Vite / 53,400 这个含 annexB+intl402+staging 的数字。
+
+## 6. 遗留风险
+
+1. CI run `48489469838` 被 **cancelled**：26 job 中 23 success，`run (17)` /
+   `(18)` / `(21)` 卡在第 7 步，未产出 `FULL_PARALLEL_REPORT.md`。已落盘的
+   22 份产物里，原先 9 个失败批次中的 **6 个**（8/10/12/14/15/22）首次在 CI
+   上跑完且 `integrity_problems: []`，证实 `df2fcc9` 生效；3 个仍卡住。
+2. 本轮重跑若 17/18/21 仍卡，用 `localize_hang.py --batch N --step 50` 读最后
+   一行 `START` 即可拿到确切用例路径，写进 STATE.md 留待下一轮修（本轮不修，
+   章程 Step 2 一轮一件事）。
+3. `--trace-cases` 的缓冲限制已写进生成器注释；误用它会得到"零行日志"的
+   假安全感。
+4. runner 口径仍违反章程：`feature_gate` / `runner_contract` / annexB 等
+   59,653 条被排除在 29,750 分母外，章程分母应为 89,403。见
+   `STATE.md::exclusions`，P0 未解除。
+5. `full_gap.py --verify` 仍报 `not all batches completed: [2,10,12,14,18,22]`
+   （上一轮失败 CI 留在 `full_failures.json` 的真实记录），按红线 1 不改资产
+   凑绿；常规 push CI 不调用该 gate。
