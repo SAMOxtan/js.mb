@@ -40,14 +40,25 @@
 | blocked | 0 |
 | regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条均已清零） |
 | fixed | **2**（I-022、I-023） |
-| 失败用例总数 | **54,351**（run 48588518440，全部有归属，ORPHANS 0） |
+| 失败用例总数 | **53,293**（run 48611846024，全部有归属，ORPHANS 0） |
 
-> Step 7 更新于 CI run `48588518440`（R4b 终局）：
-> `close_issue.py ci_failures_48561916087.json.gz
-> ci_failures_48588518440.json.gz` = **1,142 转绿 / 0 新失败**；
-> 分母 89,403 == charter denominator，`excluded_batches: 0`，
-> `integrity: []`；R4 中间态 16 条 regression 残留 **0/16**；
-> I-022 / I-023 两条 fixed 无复发。
+> **Step 7 终局更新于 CI run `48611846024`（R5c）**：
+> `close_issue.py ci_failures_48588518440.json.gz
+> ci_failures_48611846024.json.gz` = **1,058 转绿 / 0 新失败**；
+> 36,110 / 89,403 = **40.39%**；分母 89,403 == charter denominator，
+> `excluded_batches: 0`、`integrity: []`；
+> R5 中间态 499 条 regression 残留 **0/499**，R5b 中间态 18 条
+> 误伤残留 **0/18**，R5 的 904 条转绿保住 **904/904**；
+> I-022 pinned 370 条残留 **0/370**，I-023 无复发。
+> `issue_map.py ci_failures_48611846024.json.gz` = 53,293 条 /
+> 21 ID / ORPHANS 0。
+>
+> 有效基线已切换为 `tools/t262/ci_failures_48611846024.json.gz`。
+> `48594862166`（R5）与 `48608952883`（R5b）仅作中间态诊断，
+> 不得作销账基线。
+>
+> 上一轮 Step 7 曾更新于 CI run `48588518440`（R4b 终局）：
+> **1,142 转绿 / 0 新失败**、39.21%。
 
 > 余额更新于 Step 7：CI run `48551024217`，
 > `close_issue.py ci_failures_48549226384.json.gz ci_failures_48551024217.json.gz`
@@ -84,23 +95,25 @@
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
 | I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
 
-### 当前 CI 逐 ID 余额（run 48588518440，`close_issue.py` still 列）
+### 当前 CI 逐 ID 余额（run 48611846024，`close_issue.py` still 列）
 
 | ID | still | ID | still | ID | still |
 | --- | ---: | --- | ---: | --- | ---: |
-| I-001 | 2744 | I-008 | 4936 | I-015 | 808 |
-| I-002 | 9252 | I-009 | 1009 | I-016 | 7176 |
+| I-001 | 371 | I-008 | 4936 | I-015 | 808 |
+| I-002 | 9252 | I-009 | 1009 | I-016 | 7174 |
 | I-003 | 1143 | I-010 | 709 | I-017 | 782 |
-| I-004 | 9271 | I-011 | 610 | I-018 | 954 |
-| I-005 | 1278 | I-012 | 1554 | I-019 | 6828 |
-| I-006 | 1383 | I-013 | 782 | I-020 | 51 |
+| I-004 | 8935 | I-011 | 610 | I-018 | 934 |
+| I-005 | 1278 | I-012 | 1554 | I-019 | 8589 |
+| I-006 | 1295 | I-013 | 782 | I-020 | 51 |
 | I-007 | 1953 | I-014 | 525 | I-021 | 603 |
 
-> 说明：总表「影响面」保留**基线聚类计数**不改（历史可复核）；上表是
-> `close_issue.py` 按最新失败观测重新归属后的当前余额。I-004 从 8,215
-> 变为 9,271 不是新增失败，而是 R4 放开语法后大批用例从
-> `SyntaxError:parse` 前进到运行期错误被重新归到「for-of/解构」聚类；
-> 全局 `newly failed = 0`，分母始终 89,403，没有任何失败被剔除。
+> 合计 **53,293** = 新清单失败总数。说明：总表「影响面」保留
+> **基线聚类计数**不改（历史可复核）；上表是 `close_issue.py` 按最新
+> 失败观测重新归属后的当前余额。R5 放行 async/generator/private 语法后，
+> 大批用例从 `SyntaxError:parse` 前进到运行期断言失败，聚类重新归属：
+> I-001 2,744 → 371、I-019 6,828 → 8,589、I-004 9,271 → 8,935，
+> **不是新增失败**；全局 `newly failed = 0`，分母始终 89,403，
+> 没有任何失败被剔除。
 
 > 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
 > I-022 是**横切 regression 标签**（由 `close_issue.py` 基线差集精确定义，
@@ -1357,3 +1370,20 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
 - 待 R5c CI 出来后以 `close_issue.py
   ci_failures_48588518440.json.gz <新清单>` 对账；
   `newly failed` 归零才更新最终基线。
+
+## R5 系列终局（Step 7 销账结论）
+
+- CI run `48611846024`（HEAD `33eb3b0`）：**36,110 / 89,403 = 40.39%**，
+  75/75 batch、77/77 jobs success，`excluded_batches: 0`、
+  `integrity: []`、measured = charter denominator。
+- 相对有效基线 `48588518440`：**1,058 转绿 / 0 新失败**，
+  失败总数 54,351 → **53,293**（-1,058），全部有归属、ORPHANS 0。
+- **本轮不销账任何 ID**：21 个 open 逐条 still 均 > 0（最小 I-020 = 51），
+  没有一个聚类清零。R5 定的「至少一个 ID 从 open 变 fixed、
+  open 总数真正下降」**未达成**，open 仍 21、fixed 仍 2、regression 0。
+  未标 DONE、未合 main。
+- 真实收益是**失败总数下降 1,058 条**与 4 个根因（含一个写反的
+  Early Error）+ 12 项 EE 静态语义，不是聚类数变化；不靠细分维持持平，
+  也没有把失败从分母剔除。
+- 下一步（R6）硬目标仍是让某个 ID 真正清零：优先 I-009 / I-003 /
+  I-004 运行时协议，或 I-002 Temporal 的 Instant 子类。

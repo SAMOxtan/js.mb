@@ -9,12 +9,13 @@
 `M7-收尾冲 100%（全量 test262 无水分验收 / 还债循环）`
 
 跨轮记忆的唯一载体已切换为仓库根 `ISSUES.md`（21 个 ID，机器可验证
-57,749 条失败全覆盖、零无主）。每轮按章程 Step 0→8 执行「还债循环」：
+53,293 条失败全覆盖、零无主）。每轮按章程 Step 0→8 执行「还债循环」：
 对账 → 选债 → 复现根因 → 修复+回归 → CI 复核 → 销账落盘。
-R1 所修：`I-001` 方法修饰符语法（CI 出现 370 条 regression，未销账）。
-**R2（本轮）**：按 Step 2 优先级 ① 修 `I-022`，并补齐同一规范家族的
-FormalParameters BindingPattern 语法与 15.6/15.7 Early Error 全集。
-**未 DONE。**
+**R5 系列（R5 → R5b → R5c）终局**：一次修 async/generator/private
+语法家族 4 个根因，再补齐 12 项 Early Error 与 3 处括号/作用域精度，
+清掉中间态 499 + 18 条 regression；CI run `48611846024` =
+**36,110 / 89,403 = 40.39%**，1,058 转绿 / 0 新失败。
+**未销账任何 ID、open 仍 21、未 DONE。**
 
 P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运行时语义、16.2 模块图）已在
 `feat/p1-p3-core-semantics`（HEAD `8c295bc`）完成并推送；18–27 已融合进 `main`
@@ -377,28 +378,26 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R5c CI 复核与对账**：读取本轮 push 的 `Full test262` run，
-   用 `close_issue.py ci_failures_48588518440.json.gz <新清单>` 对账；
-   完成条件：`newly failed` 归零、分母 89,403、
-   `excluded_batches: 0`、其它聚类零回归，再更新 21 个 ID 的 still 计数。
-2. **下一轮（R6）**：P-B 运行时协议 —— 优先 I-009 Promise 微任务 /
-   I-003 异步迭代 / I-004 迭代器协议，让 R5 已放行的
-   async/generator 语法真正执行；或整块实现 I-002 Temporal
-   的 Instant 子类。完成条件：至少一个 ID 从 open 变 fixed，
-   open 总数真正下降。
+1. **R6 硬目标：让至少一个 ID 真正清零（open → fixed）**。
+   P-B 运行时协议优先 I-009 Promise 微任务 / I-003 异步迭代 /
+   I-004 迭代器协议，让 R5 已放行的 async/generator 语法真正执行；
+   或整块实现 I-002 Temporal 的 Instant 子类。R5 系列只让聚类部分
+   转绿、失败总数降 1,058，但没有任何 ID 清零，此条件仍未达成。
 2. **基线口径**：所有 `close_issue.py` 以
-   `ci_failures_48561916087.json.gz` 为新基线；
-   `48558110855`（R3 中间态）仅作诊断，不得作销账基线。
-2. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
+   `ci_failures_48611846024.json.gz`（R5c 终局，
+   36,110 passed / 53,293 failed）为唯一有效基线；
+   `48594862166`（R5）与 `48608952883`（R5b）仅作中间态诊断，
+   不得作销账基线。分母 89,403、`excluded_batches: 0`。
+3. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
    > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI 复核；Step 7 销账。
    完成条件：每轮至少一个 ID 从 open 变 fixed，且 CI 分母保持 89,403、
    `excluded_batches` 保持 0、其它聚类零回归。
-2. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
+4. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
    `$262` / `includes` / `features` / module fixture），每轮一件事；
    完成条件：对应簇的 CI 失败数下降且其它簇零回归。
-3. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
+5. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
    失败；对照 `ci-status:gap/run-48525241131/` 的 `by_actual`，若
    `RangeError` / `Test262Error` 在数值簇异常上升，在不重新引入崩溃的
    前提下调整。
@@ -713,9 +712,10 @@ R2c 收尾 21 open → R3 登记 I-023 后 22 → 销账后 21，**连续两轮�
 
 R3 中间 run `48558110855` 的 100 条新失败已由 R3b 清零，但该 run
 **不是有效基线**：它包含 16 条因 parse 误报而假性通过的用例。
-后续所有 `close_issue.py` 对账一律以
-`tools/t262/ci_failures_48551024217.json.gz`（run 48551024217，
-R2c 收尾、33,753 passed）为基线，再叠加本轮最终 CI 清单。
+R5 系列中间 run `48594862166`（499 regression）与 `48608952883`
+（18 条误伤）同样**不是有效基线**。后续所有 `close_issue.py` 对账
+一律以 `tools/t262/ci_failures_48611846024.json.gz`
+（run 48611846024，R5c 终局、36,110 passed / 53,293 failed）为基线。
 
 ## Step 6/7 终局（R3b CI run 48561916087）
 
@@ -901,3 +901,32 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   **18 条误伤 19/19 恢复**、499 条 500/500、904 条 905/905。
 - **R5c CI 复核前不更新最终基线、不销账、不标 DONE、不合 main。**
   `48608952883`（R5b 中间态）仅作 regression 诊断，不作销账基线。
+
+## Step 7 终局（R5 系列，CI run 48611846024）
+
+- R5（`21c4cc8`）：async/generator/private 语法家族 4 个根因 ——
+  `spec_expr_violation` 的 await/yield Early Error **方向写反**、
+  `yield*` 无语法、15.8 AsyncArrowFunction 未实现、私有成员访问未合并 `#`。
+  CI `48594862166` = 35,457/89,403（39.66%），**904 转绿 / 499 新失败**。
+- R5b（`3edd3e0`）：按 Step 2 优先级 ① 补齐 12 项 Early Error
+  （私有名环境栈、delete private、yield 操作数、async 箭头 await/super、
+  形参作用域、空解构目标、`new import`、heritage 箭头、算术 yield、
+  for-init 等）。CI `48608952883` = 36,098/89,403（40.38%），
+  499 条 regression 清零但出现 **18 条误伤正例**。
+- R5c（`33eb3b0`）：三处括号/作用域精度修正（空对象解构恢复、
+  for-init 只拒顶层 `in`、`new import` 判定移入 parser 括号 lookahead）。
+- **终局 CI `48611846024`：36,110 / 89,403 = 40.39%**，
+  相对 `48588518440` = **1,058 转绿 / 0 新失败**，分母完整、
+  `excluded_batches: 0`、`integrity: []`、ORPHANS 0；
+  499 + 18 条中间态 regression 残留 0，904 条转绿全保住，
+  I-022 pinned 370 残留 0/370。
+- 本地：`moon check/build` rc=0、0 warning；干净 `moon test`
+  **2091/2091**（2048 + 17 R5 + 26 R5b/c 回归）；六道门禁全绿。
+- **销账结论：0 个 ID 变 fixed**，21 个 open 的 still 全部 > 0；
+  失败总数 54,351 → 53,293（-1,058）。open 21 / blocked 0 /
+  regression 0 / fixed 2。未标 DONE、未合 main。
+- 诚实口径：本轮最大价值是修掉一个写反的静态语义检查并铺好
+  async/generator 语法，但 `is_generator` 仍硬编码 false、
+  Promise/异步迭代运行时语义未实现，所以 1,338+ 条用例只是从
+  parse 前进到 runtime 断言失败，无法让任何聚类清零。
+  95% = 84,933/89,403，还差 **48,823 条净转绿**。
