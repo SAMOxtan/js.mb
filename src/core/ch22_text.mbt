@@ -5,6 +5,9 @@ fn call_string_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if m == "@@iterator" {
+    return Ok(iter_string_code_points(rt, to_string(this_v, rt)))
+  }
   let s = to_string(this_v, rt)
   if m == "toString" || m == "valueOf" {
     return Ok(VStr(s))

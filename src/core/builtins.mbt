@@ -527,7 +527,8 @@ fn bootstrap_protos(rt : RT) -> Unit {
   // %Iterator% specializations chain to Iterator.prototype.
   let ip = proto_of(rt, "Iterator")
   let its : Array[String] = [
-    "ArrayIterator", "StringIterator", "MapIterator", "SetIterator",
+    "ArrayIterator", "StringIterator", "MapIterator", "SetIterator", "Generator",
+    "AsyncGenerator",
   ]
   let mut ii = 0
   while ii < its.length() {
@@ -550,6 +551,14 @@ fn bootstrap_protos(rt : RT) -> Unit {
     set_proto(rt, tas[ti], p)
     ti = ti + 1
   }
+}
+
+///|
+/// 25.2.1.3 IsDetachedBuffer / 25.2.2.9 DetachArrayBuffer. The hidden
+/// `_detached` slot is written by the $262 host shim's detachArrayBuffer;
+/// ValidateTypedArray (23.2.5.1.1) and the view getters consult it.
+fn ab_is_detached(rt : RT, id : Int32) -> Bool {
+  id >= 0 && id < rt.objs.length() && rt.objs[id].props.contains("_detached")
 }
 
 ///|
@@ -645,6 +654,7 @@ fn init_runtime(rt : RT) -> Unit {
   init_ch25(rt)
   init_ch26(rt)
   init_ch27(rt)
+  init_gen(rt)
   init_ch28_temporal(rt)
 
   // Host console facility (not ECMA-262).
@@ -665,6 +675,10 @@ fn init_runtime(rt : RT) -> Unit {
     ri = ri + 1
   }
   set_global(rt, "Reflect", VObj(reflect))
+  // INTERPRETING.md: $262.detachArrayBuffer is a host hook. The runner shim
+  // delegates to this non-enumerable-free, engine-owned native so a detached
+  // Data Block is a real state change instead of a no-op.
+  set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
   set_global(rt, "globalThis", VObj(g))
 }
 

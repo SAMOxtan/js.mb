@@ -35,6 +35,103 @@ fn call_native(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 13.3.7.1 SuperCall: Construct(GetSuperConstructor(), argList, newTarget)
+  // and bind the resulting object as `this` of the derived constructor's
+  // function environment. The environment chain (not a global) carries the
+  // parent constructor and the receiver, so nested arrows and iterator
+  // close hooks see exactly the same super binding.
+  if name == "super.constructor" {
+    let mut cur = rt.eval_env[0]
+    let mut sc : Value = VUndefined
+    let mut hops = 0
+    while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+      let e = rt.envs[cur]
+      if e.vars.contains("_super_ctor") {
+        sc = e.vars["_super_ctor"]
+        break
+      }
+      cur = e.parent[0]
+      hops = hops + 1
+    }
+    if sc is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "ReferenceError", "super is not defined")),
+      )
+    }
+    // 13.3.7.1: result = Construct(GetSuperConstructor(), argList,
+    // newTarget); then BindThisValue(F, result) clears the `uninitialized`
+    // this-binding status and installs the resulting object.
+    // 27.1.1.1: %Iterator% rejects a direct NewTarget but accepts a
+    // derived one, so the SuperCall path creates the object here rather
+    // than going through the guarded `call_native_new`.
+    // %Iterator% is registered as a native-backed VFunc (make_native_func),
+    // not a bare VNative token, so both shapes must be recognised.
+    let is_iterator_ctor = if sc is VNative("Iterator") {
+      true
+    } else {
+      match sc {
+        VFunc(f) =>
+          f >= 0 && f < rt.funcs.length() && rt.funcs[f].native == "Iterator"
+        _ => false
+      }
+    }
+    let result = if is_iterator_ctor {
+      VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
+    } else {
+      match construct(rt, sc, args) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+    }
+    let mut cur2 = rt.eval_env[0]
+    let mut hops2 = 0
+    while cur2 >= 0 && cur2 < rt.envs.length() && hops2 < 64 {
+      let e = rt.envs[cur2]
+      if e.vars.contains("_this_uninit") {
+        // 15.7.14 / 27.1.1.1: GetPrototypeFromConstructor(newTarget,
+        // %Iterator.prototype%) — the derived constructor's prototype is
+        // the new object's [[Prototype]].
+        if is_iterator_ctor && e.vars.contains("_derived_ctor") {
+          let dv = e.vars["_derived_ctor"]
+          let did = func_id_of(dv)
+          if did >= 0 && did < rt.funcs.length() {
+            let pp = get_func_prop(rt, did, "prototype")
+            let rid = obj_id_of(result)
+            match pp {
+              VObj(x) =>
+                if rid >= 0 && rid < rt.objs.length() {
+                  rt.objs[rid].proto[0] = x
+                }
+              _ => ()
+            }
+          }
+        }
+        rt.envs[cur2].vars["_this_uninit"] = VBool(false)
+        rt.envs[cur2].vars["_this_binding"] = result
+        break
+      }
+      cur2 = e.parent[0]
+      hops2 = hops2 + 1
+    }
+    return Ok(VUndefined)
+  }
+  // INTERPRETING.md host hook, used by harness/detachArrayBuffer.js.
+  if name == "host.detachArrayBuffer" {
+    let bid = obj_id_of(arg(args, 0))
+    if bid >= 0 &&
+      bid < rt.objs.length() &&
+      (
+        rt.objs[bid].kind == "ArrayBuffer" ||
+        rt.objs[bid].kind == "SharedArrayBuffer"
+      ) {
+      set_prop(rt, bid, "_detached", VBool(true))
+      let e = rt.objs[bid].elems
+      while e.length() > 0 {
+        let _ = e.pop()
+      }
+    }
+    return Ok(VUndefined)
+  }
   let head = native_head(name)
   // 10.2.4 %ThrowTypeError% (): always throws a TypeError. Every strict
   // `arguments.caller` / `.callee` access routes here through the accessor
@@ -121,6 +218,15 @@ fn call_native(
   // Clause 26: Managing Memory.
   if head == "WeakRef" || head == "FinalizationRegistry" {
     return call_ch26(rt, this_v, name, args)
+  }
+  // 27.4 Generator objects: next / return / throw / @@iterator.
+  // The "Generator.prototype." prefix is exactly 20 characters; using 22
+  // truncated "@@iterator" to "erator", which fell through to the `next`
+  // action and returned an IteratorResult INSTEAD of the generator itself.
+  // GetIterator then saw a plain object with no `next` and threw
+  // "iterator.next is not callable" for every generator-backed iterable.
+  if head == "Generator" {
+    return call_generator(rt, this_v, slice_str(name, 20, name.length()), args)
   }
   // Clause 27: Control Abstraction Objects.
   if head == "Promise" ||

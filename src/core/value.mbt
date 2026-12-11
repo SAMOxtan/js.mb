@@ -145,6 +145,10 @@ pub(all) struct RT {
   /// iteration TCO self-tests into RangeError).
   tail_fn : Array[Int32]
   tail_pos : Array[Bool]
+  /// 27.4.1: reified [[GeneratorContext]] per Generator object id. The CEK
+  /// machine's continuation stack is DATA owned by the Realm, so a suspended
+  /// generator does not keep a MoonBit/wasm stack frame alive.
+  gen_frames : Map[Int32, Array[GK]]
   /// 9.3.3 CreateBuiltinFunction: a `VNative` is a dispatch token with no
   /// per-instance property storage, so its derived own `length`/`name`
   /// cannot be removed from a Map. [[Delete]] records the deleted
@@ -297,6 +301,7 @@ fn new_rt() -> RT {
     sym_counter: [0],
     tail_fn: [-1],
     tail_pos: [false],
+    gen_frames: Map::from_array([]),
     native_deleted: Map::from_array([]),
     // 8M is the measured value with zero regressions in batch 0 (282 real
     // failures, 0 InternalError). Lowering it to 1M / 200K manufactured

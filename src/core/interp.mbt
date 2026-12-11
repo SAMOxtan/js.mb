@@ -411,31 +411,50 @@ fn bind_pattern(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        bind_pattern(rt, env, p, dv)
+        // 8.4.5 NamedEvaluation: `let [fn = function(){}] = []` gives the
+        // anonymous function the binding's name ("fn", "gen", "arrow",
+        // "cover", …). test262's dstr name-inference cluster checks exactly
+        // this via assert.sameValue(fn.name, "fn").
+        let nm = match p {
+          PatIdent(n) => n
+          _ => ""
+        }
+        let out = if spec_is_anonymous_function_definition(d) {
+          named_evaluation(rt, dv, nm)
+        } else {
+          dv
+        }
+        bind_pattern(rt, env, p, out)
       } else {
         bind_pattern(rt, env, p, v)
       }
     PatArray(items, rest) => {
-      let elems = array_elems(rt, v)
+      // 8.6.2.2 IteratorBindingInitialization: GetIterator, IteratorStep
+      // per element, collect the rest, and IteratorClose on abrupt binding
+      // initializers. A nullish RHS is a TypeError (never a silent []).
+      let has_rest = match rest {
+        Some(_) => true
+        None => false
+      }
+      let c = match iter_collect(rt, v, items.length(), has_rest) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       let mut i = 0
       while i < items.length() {
-        let x = if i < elems.length() { elems[i] } else { VUndefined }
-        let _ = match bind_pattern(rt, env, items[i], x) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
+        match bind_pattern(rt, env, items[i], c.items[i]) {
+          Ok(_) => ()
+          Err(e) => {
+            if c.needs_close {
+              let _ = iter_close(rt, c.iterator)
+            }
+            return Err(e)
+          }
         }
         i = i + 1
       }
       match rest {
-        Some(r) => {
-          let tail : Array[Value] = []
-          let mut j = items.length()
-          while j < elems.length() {
-            tail.push(elems[j])
-            j = j + 1
-          }
-          bind_pattern(rt, env, r, make_array(rt, tail))
-        }
+        Some(r) => bind_pattern(rt, env, r, make_array(rt, c.rest))
         None => Ok(())
       }
     }
@@ -715,7 +734,13 @@ fn eval_args(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let ae = array_elems(rt, v)
+        // 13.3.6 / 7.4.1: SpreadElement uses GetIterator, not dense
+        // array elements. A generator or user iterable must be stepped
+        // (and its abrupt `next` propagated) here.
+        let ae = match ch20_collect_iterable(rt, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
         let mut j = 0
         while j < ae.length() {
           out.push(ae[j])
@@ -759,6 +784,34 @@ fn method_is_async(kind : MethodKind) -> Bool {
     MKAsync => true
     MKAsyncGenerator => true
     _ => false
+  }
+}
+
+///|
+/// 15.5: a GeneratorMethod's [[Call]] returns a generator object WITHOUT
+/// evaluating the body (27.4.1.1), so the MethodKind must be projected onto
+/// the function object that `call_value` inspects. Otherwise
+/// `*method([pattern]) {}` behaved as an ordinary method and `.next()`
+/// failed on undefined. AsyncGeneratorMethod (15.6 / 27.6) is deliberately
+/// NOT marked: its `next` returns a promise and its resume machinery is a
+/// separate capability, so projecting it onto the synchronous generator
+/// object would be a half-implementation with wrong observable behaviour.
+fn method_is_generator(kind : MethodKind) -> Bool {
+  match kind {
+    MKGenerator => true
+    _ => false
+  }
+}
+
+///|
+fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
+  if method_is_generator(kind) {
+    let fid = func_id_of(f)
+    if fid >= 0 && fid < rt.funcs.length() {
+      // `Func.is_generator` is immutable, so the runtime flag lives in
+      // the function's hidden props map, exactly like the EFunc/SFunc path.
+      rt.funcs[fid].props["_is_generator"] = VBool(true)
+    }
   }
 }
 
@@ -854,7 +907,42 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
       comp_of_result(get_value(rt, resolve_binding(rt, env, n)))
     }
-    EThis => normal_c(this_v)
+    EThis => {
+      // 9.1.1.3.4: reading `this` before SuperCall in a derived class
+      // constructor throws ReferenceError (private field resolution order
+      // self-tests rely on this happening before any getter runs).
+      // 9.1.1.3.4: find the nearest function environment's this-binding
+      // status. A derived constructor's own env (or a block/arrow env
+      // chained to it) is `uninitialized` until SuperCall; once the
+      // implicit/explicit super has run the flag is false, so ordinary
+      // methods called later are unaffected.
+      let mut cur = env
+      let mut hops = 0
+      let mut uninit = false
+      while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+        let e = rt.envs[cur]
+        if e.vars.contains("_this_uninit") {
+          match e.vars["_this_uninit"] {
+            VBool(b) => uninit = b
+            _ => ()
+          }
+          if uninit == false && e.vars.contains("_this_binding") {
+            return normal_c(e.vars["_this_binding"])
+          }
+          break
+        }
+        cur = e.parent[0]
+        hops = hops + 1
+      }
+      if uninit {
+        return throw_c(
+          error_obj(
+            rt, "ReferenceError", "Must call super() before accessing this",
+          ),
+        )
+      }
+      normal_c(this_v)
+    }
     ETemplate(quasis, exprs) => {
       let mut out = ""
       let mut i = 0
@@ -887,7 +975,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
-            let ae = array_elems(rt, comp_value(__c))
+            let ae = match ch20_collect_iterable(rt, comp_value(__c)) {
+              Ok(x) => x
+              Err(e) => return comp_of_flow(e)
+            }
             let mut j = 0
             while j < ae.length() {
               rt.objs[id].elems.push(ae[j])
@@ -951,6 +1042,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               VUndefined,
               "",
             )
+            mark_gen_method(rt, f, kind)
             set_prop(rt, id, k, f)
           }
           PropMethod(k, params, body, kind) => {
@@ -965,6 +1057,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               VUndefined,
               "",
             )
+            mark_gen_method(rt, f, kind)
             set_prop(rt, id, k, f)
           }
           PropAccessor(k, is_get, params, body) => {
@@ -1582,12 +1675,17 @@ fn make_class(
   parent : Expr?,
   elems : Array[ClassElem],
 ) -> Result[Value, Flow] {
+  // 15.7.14 / 8.1.1.3.3: a derived class constructor's function
+  // environment exposes GetSuperConstructor(). Keep the parent constructor
+  // value on the function object so SuperCall can delegate to it.
+  let mut super_ctor : Value = VUndefined
   let parent_proto = match parent {
     Some(pe) => {
       let pv = match result_of_comp(eval_expr(rt, env, this_v, pe)) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
+      super_ctor = pv
       let pp = get_value_prop(rt, pv, "prototype")
       match pp {
         VObj(i) => i
@@ -1617,6 +1715,7 @@ fn make_class(
   let field_stmts : Array[Stmt] = []
   let ctor_params : Array[Param] = []
   let ctor_body : Array[Stmt] = []
+  let mut has_explicit_ctor = false
   let mut i = 0
   while i < elems.length() {
     let k = keys[i]
@@ -1631,6 +1730,7 @@ fn make_class(
         }
       CEMethod(_, params, body, st, kind) =>
         if k == "constructor" && st == false {
+          has_explicit_ctor = true
           let mut j = 0
           while j < params.length() {
             ctor_params.push(params[j])
@@ -1653,6 +1753,7 @@ fn make_class(
             VUndefined,
             "",
           )
+          mark_gen_method(rt, f, kind)
           set_prop(rt, proto, k, f)
           // 15.7 ClassElement: methods are W=true E=false C=true.
           ch20_set_flags(rt, VObj(proto), k, true, false, true)
@@ -1715,6 +1816,15 @@ fn make_class(
     "",
   )
   let cid = func_id_of(ctor)
+  if (super_ctor is VUndefined) == false {
+    rt.funcs[cid].props["_super_ctor"] = super_ctor
+    // 15.7.14: a derived class WITHOUT an explicit constructor gets the
+    // implicit `constructor(...args) { super(...args); }`. Field
+    // initializers then run on an initialized `this`.
+    if has_explicit_ctor == false {
+      rt.funcs[cid].props["_implicit_super"] = VBool(true)
+    }
+  }
   set_func_prop(rt, cid, "prototype", VObj(proto))
   // 15.7.14: a class constructor's `prototype` is W=false E=false C=false.
   ch20_set_flags(rt, VFunc(cid), "prototype", false, false, false)
@@ -1736,6 +1846,7 @@ fn make_class(
             VUndefined,
             "",
           )
+          mark_gen_method(rt, f, kind)
           set_func_prop(rt, cid, k, f)
           ch20_set_flags(rt, VFunc(cid), k, true, false, true)
         }
@@ -1892,6 +2003,12 @@ fn call_value(
       if f.native.length() > 0 {
         return call_native(rt, tv, f.native, fargs)
       }
+      // 27.4.1.1: calling a GeneratorFunction does NOT execute the body;
+      // it creates a Generator object whose context is started lazily by
+      // the first `next` (gen_start in gen_runtime.mbt).
+      if f.props.contains("_is_generator") || gen_stmts_has_yield(f.body) {
+        return gen_create(rt, fid, tv, fargs)
+      }
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
       let env = new_env_kind(rt, f.env, "function")
@@ -1902,6 +2019,29 @@ fn call_value(
       // 11.2.2 / 18.2.1: direct eval inherits the caller's environment.
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = env
+      // 8.1.1.3.3 GetSuperConstructor: only derived (class) constructors
+      // expose a `super` binding. Arrows created inside the constructor
+      // resolve it lexically through this function environment, which is
+      // what makes `() => super()` callable from an iterator return hook.
+      if f.props.contains("_super_ctor") {
+        rt.envs[env].vars["super"] = VNative("super.constructor")
+        rt.envs[env].vars["_super_ctor"] = f.props["_super_ctor"]
+        rt.envs[env].vars["_super_this"] = tv
+        rt.envs[env].vars["_derived_ctor"] = VFunc(fid)
+        // 9.1.1.3.4 GetThisBinding: a derived constructor's
+        // [[ThisBindingStatus]] is `uninitialized` until SuperCall runs.
+        rt.envs[env].vars["_this_uninit"] = VBool(true)
+        if f.props.contains("_implicit_super") {
+          // 15.7.14: `constructor(...args) { super(...args); }`. This is a
+          // SuperCall (Construct), NOT an ordinary [[Call]] of the parent
+          // constructor — subclassing builtins depends on the distinction.
+          let r = call_native(rt, tv, "super.constructor", fargs)
+          match r {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+      }
       // 10.2.1 / 9.2.7: an ArrowFunction has NO own `arguments` binding;
       // it resolves lexically to the nearest non-arrow function.
       let arguments_obj = if f.is_arrow {

@@ -468,7 +468,7 @@ var $262 = {
     return { global: { TypeError: RealmTypeError, Error: RealmError } };
   },
   gc: function () {},
-  detachArrayBuffer: function () {}
+  detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); }
 };
 """
 

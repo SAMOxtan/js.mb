@@ -787,10 +787,21 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if to_boolean(get_value_prop(rt, res, "done"), rt) {
+    // 7.4.2 / 7.4.3: `done` and `value` may be throwing accessors; a
+    // plain Value-returning read swallowed the abrupt completion and
+    // could turn a poisoned iterator into an infinite loop.
+    let done_v = match get_prop_accessor(rt, res, "done") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if to_boolean(done_v, rt) {
       break
     }
-    out.push(get_value_prop(rt, res, "value"))
+    let val = match get_prop_accessor(rt, res, "value") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    out.push(val)
     hops = hops + 1
   }
   Ok(out)

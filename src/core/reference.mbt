@@ -7,14 +7,18 @@
 /// and [[ThisValue]]. Keeping this as a real type (instead of pattern-matching
 /// Expr nodes ad hoc) is what makes the 6.2.5 algorithms shareable between
 /// identifier reads, member reads, assignments, calls and destructuring.
-priv enum RefBase {
+/// 6.2.5 [[Base]] of a Reference Record: Environment Record, property
+/// base ECMAScript value, or `unresolvable`.
+pub(all) enum RefBase {
   RBEnv(Int32)
   RBProp(Value)
   RBUnresolvable
 }
 
 ///|
-priv struct Ref {
+/// 6.2.5 The Reference Record Specification Type. Public because the
+/// generator CEK machine reifies continuations containing References.
+pub(all) struct Ref {
   base : RefBase
   name : String
   strict : Bool

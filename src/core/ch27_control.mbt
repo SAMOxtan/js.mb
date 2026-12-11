@@ -830,14 +830,36 @@ fn call_iterator_method(
       id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Iterator"
     _ => false
   }
+  // 27.1.2: the receiver may be a snapshot Iterator (created by
+  // ch27_make_iterator) OR a generic iterator whose `next` comes from a
+  // subclass of %Iterator%. Only the latter must be stepped through the
+  // real IteratorStepValue / IteratorClose protocol.
+  let mut src : Array[Value] = []
   if is_iter == false {
-    return Err(
-      FThrow(
-        error_obj(
-          rt, "TypeError", "Iterator helper called on incompatible receiver",
+    let next_m = get_value_prop(rt, this_v, "next")
+    if ch27_callable(next_m) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Iterator helper called on incompatible receiver",
+          ),
         ),
-      ),
-    )
+      )
+    }
+    let vals = match ch27_generic_collect(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mut gi = 0
+    while gi < vals.length() {
+      src.push(vals[gi])
+      gi = gi + 1
+    }
+  }
+  if is_iter == false && m == "next" {
+    // A generic iterator's own `next` is resolved by ordinary [[Get]];
+    // it is never the snapshot helper installed below.
+    return call_value(rt, this_v, get_value_prop(rt, this_v, "next"), [])
   }
   // 27.1.2.1 IteratorResult: { value, done }. This MUST run before
   // ch27_iter_snapshot(), which consumes the WHOLE list and advances the
@@ -857,7 +879,9 @@ fn call_iterator_method(
     }
     return Ok(VObj(res))
   }
-  let src = ch27_iter_snapshot(rt, this_v)
+  if is_iter {
+    src = ch27_iter_snapshot(rt, this_v)
+  }
   if m == "toArray" {
     return Ok(make_array(rt, src))
   }
@@ -1027,6 +1051,61 @@ fn call_iterator_method(
     }
     return Ok(VUndefined)
   }
+  if m == "includes" {
+    // 27.1.2.12 Iterator.prototype.includes: SameValueZero against every
+    // remaining value; the search element's coercions must NOT run (the
+    // object-identity / symbol-identity self-tests define throwing getters).
+    let target = arg(args, 0)
+    // 27.1.2.12: skippedElements defaults to 0; ToIntegerOrInfinity of a
+    // negative value or +Infinity throws RangeError. The snapshot already
+    // consumed the underlying iterator, so searching from `skipped` is the
+    // observable equivalent of stepping-and-discarding.
+    let mut skipped = 0
+    if args.length() > 1 {
+      let d = to_number(arg(args, 1), rt)
+      if is_nan(d) {
+        skipped = 0
+      } else if d == inf() || d == 0.0 - inf() {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
+        )
+      } else {
+        let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+        if t < 0.0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
+          )
+        }
+        skipped = t.to_int()
+      }
+    }
+    let mut i = skipped
+    while i < src.length() {
+      if spec_same_value_zero(src[i], target) {
+        return Ok(VBool(true))
+      }
+      i = i + 1
+    }
+    return Ok(VBool(false))
+  }
+  if m == "join" {
+    // 27.1.2.13: separator defaults to ","; undefined/null stringify as "".
+    let sep = arg(args, 0)
+    let sp = if sep is VUndefined { "," } else { to_string(sep, rt) }
+    let mut out = ""
+    let mut i = 0
+    while i < src.length() {
+      if i > 0 {
+        out = out + sp
+      }
+      match src[i] {
+        VUndefined | VNull => ()
+        x => out = out + to_string(x, rt)
+      }
+      i = i + 1
+    }
+    return Ok(VStr(out))
+  }
   not_impl(rt, "Iterator.prototype." + m)
 }
 
@@ -1114,6 +1193,15 @@ fn call_ch27(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 27.1.1.1: %Iterator% is not callable without a derived NewTarget.
+  if name == "Iterator" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Iterator is not directly callable")),
+    )
+  }
+  if name == "Iterator.prototype.@@iterator" {
+    return Ok(this_v)
+  }
   if name == "Promise" {
     return new_ch27(rt, name, args)
   }
@@ -1252,6 +1340,17 @@ fn new_ch27(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     }
     return Ok(p)
   }
+  if name == "Iterator" {
+    // 27.1.1.1: "If NewTarget is undefined or the active function object,
+    // throw a TypeError". A direct `new Iterator()` reaches here; a
+    // derived `super()` is handled by the SuperCall path in
+    // native_dispatch.mbt, which supplies the derived newTarget.
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Iterator is not directly constructable"),
+      ),
+    )
+  }
   not_impl(rt, name)
 }
 
@@ -1290,5 +1389,7 @@ fn init_ch27(rt : RT) -> Unit {
   def(rt, ip, "some", "Iterator.prototype.some")
   def(rt, ip, "every", "Iterator.prototype.every")
   def(rt, ip, "find", "Iterator.prototype.find")
+  def(rt, ip, "includes", "Iterator.prototype.includes")
+  def(rt, ip, "join", "Iterator.prototype.join")
   set_global(rt, "Iterator", iterator_ctor)
 }

@@ -404,6 +404,23 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
       if rt.func_prototypes.contains(fid) {
         return rt.func_prototypes[fid]
       }
+      // 27.4.2: a GeneratorFunction's [[Prototype]] is
+      // %GeneratorFunction.prototype%, never %Function.prototype%.
+      // 27.6: an AsyncGeneratorFunction's [[Prototype]] is
+      // %AsyncGeneratorFunction.prototype%, NOT %GeneratorFunction.prototype%.
+      // Until that intrinsic is registered, projecting it onto the synchronous
+      // generator prototype mis-resolves `.constructor` and broke
+      // AsyncGeneratorFunction/instance-name.js. Keep the R10 behaviour for
+      // async functions so no observed contract changes.
+      if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].is_async == false &&
+        (
+          rt.funcs[fid].props.contains("_is_generator") ||
+          gen_stmts_has_yield(rt.funcs[fid].body)
+        ) {
+        return spec_proto_value(rt, "GeneratorFunction")
+      }
       spec_proto_value(rt, "Function")
     }
     VNative(_) => spec_proto_value(rt, "Function")

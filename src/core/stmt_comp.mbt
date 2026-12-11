@@ -374,47 +374,96 @@ fn eval_for_in_comp(
     Ok(x) => x
     Err(out) => return out
   }
-  let keys : Array[Value] = []
-  if is_of {
-    if is_array(rt, rv) {
-      let ae = array_elems(rt, rv)
-      let mut i = 0
-      while i < ae.length() {
-        keys.push(ae[i])
-        i = i + 1
-      }
-    } else {
-      let s = to_string(rv, rt)
-      let mut i = 0
-      while i < s.length() {
-        keys.push(VStr(slice_str(s, i, i + 1)))
-        i = i + 1
-      }
-    }
-  } else {
+  if is_of == false {
+    let keys : Array[Value] = []
     let ks = own_keys(rt, obj_id_of(rv))
     let mut i = 0
     while i < ks.length() {
       keys.push(VStr(ks[i]))
       i = i + 1
     }
+    let loop_env = new_env(rt, env)
+    let mut v = VUndefined
+    let mut j = 0
+    while j < keys.length() {
+      match bind_pattern(rt, loop_env, pat, keys[j]) {
+        Ok(_) => ()
+        Err(f) => return comp_of_flow(f)
+      }
+      let s = eval_stmt_comp(rt, loop_env, this_v, body)
+      match loop_iter(s, v, label) {
+        Ok(nv) => v = nv
+        Err(out) => return out
+      }
+      j = j + 1
+    }
+    return normal_c(v)
+  }
+  // 14.7.5.4 ForIn/OfBodyEvaluation: GetIterator once, then IteratorStep
+  // per turn. No snapshot: side effects, exhaustion and IteratorClose are
+  // observable by the loop body (test262's iter-close / iter-step-err set).
+  let it = match iter_get(rt, rv) {
+    Ok(x) => x
+    Err(f) => return comp_of_flow(f)
   }
   let loop_env = new_env(rt, env)
   let mut v = VUndefined
-  let mut j = 0
-  while j < keys.length() {
-    match bind_pattern(rt, loop_env, pat, keys[j]) {
-      Ok(_) => ()
-      Err(f) => return comp_of_flow(f)
+  let mut result = normal_c(VUndefined)
+  let mut running = true
+  while running {
+    running = false
+    match iter_step_value(rt, it) {
+      Ok(None) => result = normal_c(v)
+      Ok(Some(kv)) =>
+        match bind_pattern(rt, loop_env, pat, kv) {
+          Ok(_) => {
+            let s = eval_stmt_comp(rt, loop_env, this_v, body)
+            match loop_iter(s, v, label) {
+              Ok(nv) => {
+                v = nv
+                running = true
+              }
+              Err(out) =>
+                // 7.4.6 IteratorClose steps 6-7: when the completion is a
+                // THROW, an abrupt GetMethod(iterator, "return") (including
+                // a non-callable `return` value) is suppressed; only a
+                // break/return/normal completion is replaced by the close
+                // error. `iterator-close-throw-get-method-non-callable.js`
+                // asserts the original Test262Error survives.
+                match iter_close(rt, it) {
+                  Err(f) =>
+                    result = match out.kind {
+                      CThrow => out
+                      _ => comp_of_flow(f)
+                    }
+                  Ok(_) => result = out
+                }
+            }
+          }
+          Err(f) =>
+            match iter_close(rt, it) {
+              Err(e) =>
+                result = if f is FThrow(_) {
+                  comp_of_flow(f)
+                } else {
+                  comp_of_flow(e)
+                }
+              Ok(_) => result = comp_of_flow(f)
+            }
+        }
+      Err(f) =>
+        match iter_close(rt, it) {
+          Err(e) =>
+            result = if f is FThrow(_) {
+              comp_of_flow(f)
+            } else {
+              comp_of_flow(e)
+            }
+          Ok(_) => result = comp_of_flow(f)
+        }
     }
-    let s = eval_stmt_comp(rt, loop_env, this_v, body)
-    match loop_iter(s, v, label) {
-      Ok(nv) => v = nv
-      Err(out) => return out
-    }
-    j = j + 1
   }
-  normal_c(v)
+  result
 }
 
 ///|

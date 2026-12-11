@@ -42,34 +42,50 @@ fn assign_pattern(
   }
   match t {
     EArray(items) => {
-      // 8.6.3 IteratorBindingInitialization is simplified to Array/String
-      // element access (see README); the full iterator protocol is a
-      // documented limitation.
-      let elems = array_elems(rt, v)
-      let mut i = 0
-      let mut j = 0
-      while i < items.length() {
-        match items[i] {
-          EHole => if j < elems.length() { j = j + 1 }
-          ESpread(x) => {
-            let tail : Array[Value] = []
-            while j < elems.length() {
-              tail.push(elems[j])
-              j = j + 1
-            }
-            let arr = make_array(rt, tail)
-            let _ = match assign_pattern(rt, env, this_v, x, arr) {
-              Ok(__jsmb_v) => __jsmb_v
-              Err(__jsmb_e) => return Err(__jsmb_e)
-            }
+      // 8.6.3 / 13.15.1: the assignment pattern uses the SAME iterator
+      // protocol as binding patterns (GetIterator / IteratorStep /
+      // IteratorClose), not array element access.
+      // 13.15.1 / 8.6.2.2: the AssignmentRestElement does NOT consume an
+      // IteratorStep of its own. `count` is the number of elements BEFORE
+      // the rest; counting the spread itself stole one value from the rest
+      // array (`[a, ...b] = [1,2,3]` produced b=[3] instead of [2,3]).
+      let mut has_rest = false
+      let mut count = items.length()
+      let mut k = 0
+      while k < items.length() {
+        match items[k] {
+          ESpread(_) if has_rest == false => {
+            has_rest = true
+            count = k
           }
-          x => {
-            let xval = if j < elems.length() { elems[j] } else { VUndefined }
-            j = j + 1
-            let _ = match assign_pattern(rt, env, this_v, x, xval) {
-              Ok(__jsmb_v) => __jsmb_v
-              Err(__jsmb_e) => return Err(__jsmb_e)
+          _ => ()
+        }
+        k = k + 1
+      }
+      let c = match iter_collect(rt, v, count, has_rest) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let mut i = 0
+      while i < items.length() {
+        let r = match items[i] {
+          EHole => Ok(())
+          ESpread(x) =>
+            assign_pattern(rt, env, this_v, x, make_array(rt, c.rest))
+          x =>
+            if i < c.items.length() {
+              assign_pattern(rt, env, this_v, x, c.items[i])
+            } else {
+              assign_pattern(rt, env, this_v, x, VUndefined)
             }
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => {
+            if c.needs_close {
+              let _ = iter_close(rt, c.iterator)
+            }
+            return Err(e)
           }
         }
         i = i + 1

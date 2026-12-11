@@ -1,0 +1,931 @@
+///|
+/// ECMA-262 17th edition (ES2026) 27.4 Generator Functions.
+///
+/// Zero FFI / stackful coroutines are available under the wasm-gc target, so
+/// [[GeneratorContext]] is reified as a DATA stack of `GK` continuation
+/// frames owned by the Realm (`rt.gen_frames`). `gen_resume` is a CEK machine
+/// (Control / Environment / Continuation): each iteration performs exactly one
+/// semantic step, and `CYield` stores the live stack back on the generator
+/// object before returning an IteratorResult. This is the MoonBit re-design of
+/// lumen's "async bodies suspend on the VM itself" idea, NOT a translation of
+/// its Rust coroutine or bytecode crates.
+///
+/// Layering: expression and statement subtrees that cannot contain `yield` are
+/// delegated to the ordinary tree-walking evaluator (`eval_expr` /
+/// `eval_stmt_comp`), so generator and non-generator code share ONE semantic
+/// implementation for every operator. Only the control skeleton around a
+/// `yield` is reified here. Nested function bodies are never descended into.
+
+///|
+/// A continuation frame: "the evaluation is waiting for one Value, then do
+/// this". Keeping it as plain data (no closures capturing the MoonBit stack)
+/// is what makes suspension and resumption possible.
+pub(all) enum GK {
+  KSeq(Array[Stmt], Int32, Int32, Value)
+  KBinA(String, Expr, Int32, Value)
+  KBinB(String, Value)
+  KUnary(String)
+  KCond(Expr, Expr, Int32, Value)
+  KCallCallee(Expr, Array[Expr], Bool, Int32, Value)
+  KCallArg(Value, Value, Array[Expr], Int32, Array[Value], Bool, Int32, Value)
+  KNewArg(Value, Array[Expr], Int32, Array[Value], Int32, Value)
+  KNewCallee(Array[Expr], Int32, Value)
+  KCallSpread(
+    Value,
+    Value,
+    Array[Expr],
+    Int32,
+    Array[Value],
+    Bool,
+    Int32,
+    Value,
+  )
+  KArrayItem(Array[Expr], Int32, Array[Value], Int32, Value)
+  KReturnVal
+  KThrowVal
+  KIf(Stmt, Stmt?, Int32, Value)
+  KWhileCond(Expr, Stmt, Int32, Value)
+  KWhileTest(Expr, Stmt, Int32, Value)
+  KVarNext(VarKind, Array[(Pat, Expr?)], Int32, Int32, Value)
+  KVarInit(VarKind, Pat, Array[(Pat, Expr?)], Int32, Int32, Value)
+  KTry((Pat, Array[Stmt])?, Array[Stmt]?, Int32, Value)
+  KFinally(Array[Stmt], Int32, Value, String, Value, String)
+  KCatchDone(Array[Stmt]?, Int32, Value)
+  KYieldVal
+  KYieldStarOperand(Int32, Value)
+  KYieldStar(Value, Value)
+  KAssignPut(Ref, Expr, Int32, Value)
+  KLabel(String)
+}
+
+///|
+/// Control of one CEK step.
+priv enum GC {
+  CNext(Array[Stmt], Int32, Int32, Value)
+  CExec(Stmt, Int32, Value)
+  CEval(Expr, Int32, Value)
+  CValue(Value)
+  CYield(Value)
+  CYieldStar(Value, Value)
+  CReturn(Value)
+  CThrow(Value)
+  CBreak(String)
+  CContinue(String)
+}
+
+///|
+/// 15.5 / 27.4: does this expression contain a YieldExpression in ITS OWN
+/// evaluation (not inside a nested function/class body)?
+fn gen_expr_has_yield(e : Expr) -> Bool {
+  match e {
+    ELit(_) | EIdent(_) | EThis | EHole | EImportMeta => false
+    EYield(_) | EYieldStar(_) => true
+    ETemplate(_, xs) | ESeq(xs) | EArray(xs) => gen_exprs_has_yield(xs)
+    ETaggedTemplate(t, _, _, xs) =>
+      gen_expr_has_yield(t) || gen_exprs_has_yield(xs)
+    EFunc(_, _, _, _, _) | EArrow(_, _, _) | EClass(_, _, _) => false
+    EObject(ps) => gen_props_has_yield(ps)
+    EUnary(_, x)
+    | EUpdate(_, x, _)
+    | ESpread(x)
+    | EAwait(x)
+    | EImportCall(x)
+    | EMember(x, _)
+    | EOptMember(x, _) => gen_expr_has_yield(x)
+    EBinary(_, a, b) | EAssign(_, a, b) | EIndex(a, b) | EOptIndex(a, b) =>
+      gen_expr_has_yield(a) || gen_expr_has_yield(b)
+    ECond(c, a, b) =>
+      gen_expr_has_yield(c) || gen_expr_has_yield(a) || gen_expr_has_yield(b)
+    ECall(c, xs, _) | ENew(c, xs) =>
+      gen_expr_has_yield(c) || gen_exprs_has_yield(xs)
+  }
+}
+
+///|
+fn gen_exprs_has_yield(xs : Array[Expr]) -> Bool {
+  let mut i = 0
+  while i < xs.length() {
+    if gen_expr_has_yield(xs[i]) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn gen_props_has_yield(ps : Array[Prop]) -> Bool {
+  let mut i = 0
+  while i < ps.length() {
+    let hit = match ps[i] {
+      PropKV(_, x) | PropComputedMethod(x, _, _, _) => gen_expr_has_yield(x)
+      PropComputed(k, v) => gen_expr_has_yield(k) || gen_expr_has_yield(v)
+      PropSpread(k) => gen_expr_has_yield(k)
+      PropMethod(_, _, _, _) | PropAccessor(_, _, _, _) => false
+      PropComputedAccessor(k, _, _, _) => gen_expr_has_yield(k)
+    }
+    if hit {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn gen_stmt_has_yield(s : Stmt) -> Bool {
+  match s {
+    SEmpty | SDebugger | SFunc(_, _, _, _, _) | SClass(_, _, _) => false
+    SExpr(e) | SReturn(Some(e)) | SThrow(e) | SWith(e, _) =>
+      gen_expr_has_yield(e)
+    SReturn(None) | SBreak(_) | SContinue(_) => false
+    SVar(_, ds) => {
+      let mut i = 0
+      while i < ds.length() {
+        match ds[i] {
+          (_, Some(e)) => if gen_expr_has_yield(e) { return true }
+          _ => ()
+        }
+        i = i + 1
+      }
+      false
+    }
+    SBlock(ss) | STry(ss, _, _) => gen_stmts_has_yield(ss)
+    SIf(c, t, f) => {
+      if gen_expr_has_yield(c) || gen_stmt_has_yield(t) {
+        return true
+      }
+      match f {
+        Some(x) => gen_stmt_has_yield(x)
+        None => false
+      }
+    }
+    SWhile(c, b) | SDoWhile(b, c) =>
+      gen_expr_has_yield(c) || gen_stmt_has_yield(b)
+    SFor(init, cond, upd, body) => {
+      let h = match init {
+        Some(x) => gen_stmt_has_yield(x)
+        None => false
+      }
+      if h {
+        return true
+      }
+      let t = match cond {
+        Some(x) => gen_expr_has_yield(x)
+        None => false
+      }
+      let u = match upd {
+        Some(x) => gen_expr_has_yield(x)
+        None => false
+      }
+      t || u || gen_stmt_has_yield(body)
+    }
+    SForIn(_, _, rhs, body, _) =>
+      gen_expr_has_yield(rhs) || gen_stmt_has_yield(body)
+    SSwitch(d, cs) => {
+      if gen_expr_has_yield(d) {
+        return true
+      }
+      let mut i = 0
+      while i < cs.length() {
+        match cs[i] {
+          (Some(x), ss) =>
+            if gen_expr_has_yield(x) || gen_stmts_has_yield(ss) {
+              return true
+            }
+          (None, ss) => if gen_stmts_has_yield(ss) { return true }
+        }
+        i = i + 1
+      }
+      false
+    }
+    SLabel(_, b) => gen_stmt_has_yield(b)
+  }
+}
+
+///|
+fn gen_stmts_has_yield(ss : Array[Stmt]) -> Bool {
+  let mut i = 0
+  while i < ss.length() {
+    if gen_stmt_has_yield(ss[i]) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// Map an ordinary Completion Record into CEK control. Single boundary where
+/// the shared tree-walking evaluator hands a value back to the reified
+/// continuation, so no completion kind/value/target is lost.
+fn gen_ctrl_of_comp(rt : RT, c : Comp) -> GC {
+  match c.kind {
+    CNormal => CValue(comp_value(c))
+    CThrow => CThrow(comp_value(c))
+    CReturn => CReturn(comp_value(c))
+    CBreak => CBreak(c.target)
+    CContinue => CContinue(c.target)
+    CInternal => {
+      let m = match comp_value(c) {
+        VStr(s) => s
+        _ => "internal error"
+      }
+      CThrow(error_obj(rt, "InternalError", m))
+    }
+  }
+}
+
+///|
+fn gen_unary(rt : RT, op : String, v : Value) -> Value {
+  if op == "typeof" {
+    return VStr(js_typeof(v, rt))
+  }
+  if op == "void" {
+    return VUndefined
+  }
+  if op == "!" {
+    return VBool(to_boolean(v, rt) == false)
+  }
+  if op == "+" {
+    return VNum(to_number(v, rt))
+  }
+  if op == "-" {
+    return VNum(-to_number(v, rt))
+  }
+  if op == "~" {
+    return VNum((-to_integer(v, rt) - 1).to_double())
+  }
+  VUndefined
+}
+
+///|
+/// 10.1.6.6 CreateIterResultObject (shared iterator layer).
+fn gen_iter_result(rt : RT, value : Value, done : Bool) -> Value {
+  iter_result(rt, value, done)
+}
+
+///|
+/// 27.4.1.4: mark a generator completed and drop its context.
+fn gen_complete(rt : RT, gid : Int32) -> Unit {
+  set_prop(rt, gid, "_state", VStr("completed"))
+  rt.gen_frames[gid] = []
+}
+
+///|
+/// 7.4.2 IteratorStepValue for `yield*`.
+fn gen_next_call(rt : RT, iter : Value, arg : Value) -> Result[Value, Flow] {
+  let f = get_value_prop(rt, iter, "next")
+  if ch27_callable(f) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
+    )
+  }
+  call_value(rt, iter, f, [arg])
+}
+
+///|
+/// 7.4.3 / 27.4.3.2: bind the caught value to the catch pattern.
+fn gen_bind_catch(
+  rt : RT,
+  pat : Pat,
+  v : Value,
+  env : Int32,
+  ss : Array[Stmt],
+  tv : Value,
+) -> GC {
+  let cenv = new_env_kind(rt, env, "declarative")
+  match bind_pattern(rt, cenv, pat, v) {
+    Ok(_) => CNext(ss, 0, cenv, tv)
+    Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+  }
+}
+
+///|
+/// One CEK step. `stack` is the live continuation; the function returns the
+/// next control. Suspension/termination is handled by the driver.
+fn gen_step_expr(
+  rt : RT,
+  e : Expr,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  if gen_expr_has_yield(e) == false {
+    return gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+  }
+  match e {
+    EYield(None) => CYield(VUndefined)
+    EYield(Some(x)) => {
+      stack.push(KYieldVal)
+      CEval(x, env, tv)
+    }
+    EYieldStar(x) => {
+      stack.push(KYieldStarOperand(env, tv))
+      CEval(x, env, tv)
+    }
+    EBinary(op, a, b) => {
+      stack.push(KBinA(op, b, env, tv))
+      CEval(a, env, tv)
+    }
+    EUnary(op, x) => {
+      stack.push(KUnary(op))
+      CEval(x, env, tv)
+    }
+    ECond(c, a, b) => {
+      stack.push(KCond(a, b, env, tv))
+      CEval(c, env, tv)
+    }
+    ECall(ce, xs, opt) => {
+      stack.push(KCallCallee(ce, xs, opt, env, tv))
+      CEval(ce, env, tv)
+    }
+    ENew(ce, xs) => {
+      stack.push(KNewCallee(xs, env, tv))
+      CEval(ce, env, tv)
+    }
+    EArray(xs) => {
+      stack.push(KArrayItem(xs, 0, [], env, tv))
+      if xs.length() == 0 {
+        CValue(make_array(rt, []))
+      } else {
+        CEval(xs[0], env, tv)
+      }
+    }
+    ESeq(xs) =>
+      if xs.length() == 0 {
+        CValue(VUndefined)
+      } else {
+        CValue(VUndefined)
+      }
+    EAssign(op, target, ve) =>
+      if op == "=" &&
+        spec_simple_target(target) &&
+        gen_expr_has_yield(target) == false {
+        match make_ref_from_expr(rt, env, tv, target) {
+          Ok(r) => {
+            stack.push(KAssignPut(r, ve, env, tv))
+            CEval(ve, env, tv)
+          }
+          Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+      } else {
+        gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+      }
+    _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+  }
+}
+
+///|
+fn gen_step_stmt(
+  rt : RT,
+  s : Stmt,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  if gen_stmt_has_yield(s) == false {
+    return gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
+  }
+  match s {
+    SExpr(e) => CEval(e, env, tv)
+    SReturn(Some(e)) => {
+      stack.push(KReturnVal)
+      CEval(e, env, tv)
+    }
+    SThrow(e) => {
+      stack.push(KThrowVal)
+      CEval(e, env, tv)
+    }
+    SVar(k, ds) => {
+      stack.push(KVarNext(k, ds, 0, env, tv))
+      CValue(VUndefined)
+    }
+    SBlock(ss) => CNext(ss, 0, env, tv)
+    SIf(c, a, b) => {
+      stack.push(KIf(a, b, env, tv))
+      CEval(c, env, tv)
+    }
+    SWhile(c, b) => {
+      stack.push(KWhileTest(c, b, env, tv))
+      CEval(c, env, tv)
+    }
+    STry(body, cc, fin) => {
+      stack.push(KTry(cc, fin, env, tv))
+      CNext(body, 0, env, tv)
+    }
+    SLabel(n, b) => {
+      stack.push(KLabel(n))
+      CExec(b, env, tv)
+    }
+    _ => gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
+  }
+}
+
+///|
+/// Apply a Value to the top continuation frame (already popped).
+fn gen_apply_frame(rt : RT, k : GK, v : Value, stack : Array[GK]) -> GC {
+  match k {
+    KSeq(ss, pc, env, tv) => CNext(ss, pc, env, tv)
+    KBinA(op, b, env, tv) => {
+      if op == "&&" && to_boolean(v, rt) == false {
+        return CValue(v)
+      }
+      if op == "||" && to_boolean(v, rt) {
+        return CValue(v)
+      }
+      if op == "??" && is_nullish(v) == false {
+        return CValue(v)
+      }
+      if op == "&&" || op == "||" || op == "??" {
+        return CEval(b, env, tv)
+      }
+      stack.push(KBinB(op, v))
+      CEval(b, env, tv)
+    }
+    KBinB(op, av) =>
+      gen_ctrl_of_comp(rt, comp_of_result(apply_binop(rt, op, av, v)))
+    KUnary(op) => CValue(gen_unary(rt, op, v))
+    KCond(a, b, env, tv) =>
+      CEval(if to_boolean(v, rt) { a } else { b }, env, tv)
+    KYieldVal => CYield(v)
+    KReturnVal => CReturn(v)
+    KThrowVal => CThrow(v)
+    KCallCallee(ce, xs, opt, env, tv) => {
+      if opt && is_nullish(v) {
+        return CValue(VUndefined)
+      }
+      // 13.3.6.2: GetThisValue(ref) of the callee Reference. The callee
+      // expression cannot contain yield here (the frame carries it), so
+      // resolving it again is side-effect free and preserves `with` bases.
+      let ta = match make_ref_from_expr(rt, env, tv, ce) {
+        Ok(r) => get_this_value(r)
+        Err(_) => VUndefined
+      }
+      gen_call_args(rt, v, ta, xs, 0, [], opt, env, tv, stack)
+    }
+    KCallArg(callee, ta, xs, idx, acc, opt, env, tv) => {
+      acc.push(v)
+      gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+    }
+    KNewCallee(xs, env, tv) => gen_new_args(rt, v, xs, 0, [], env, tv, stack)
+    KNewArg(callee, xs, idx, acc, env, tv) => {
+      acc.push(v)
+      gen_new_args(rt, callee, xs, idx + 1, acc, env, tv, stack)
+    }
+    KCallSpread(callee, ta, xs, idx, acc, opt, env, tv) => {
+      let vals = match ch20_collect_iterable(rt, v) {
+        Ok(x) => x
+        Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+      }
+      let mut j = 0
+      while j < vals.length() {
+        acc.push(vals[j])
+        j = j + 1
+      }
+      gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+    }
+    KArrayItem(xs, idx, acc, env, tv) => {
+      acc.push(v)
+      if idx + 1 < xs.length() {
+        stack.push(KArrayItem(xs, idx + 1, acc, env, tv))
+        CEval(xs[idx + 1], env, tv)
+      } else {
+        CValue(make_array(rt, acc))
+      }
+    }
+    KIf(a, b, env, tv) =>
+      if to_boolean(v, rt) {
+        CExec(a, env, tv)
+      } else {
+        match b {
+          Some(x) => CExec(x, env, tv)
+          None => CValue(VUndefined)
+        }
+      }
+    KWhileTest(c, b, env, tv) =>
+      if to_boolean(v, rt) {
+        stack.push(KWhileCond(c, b, env, tv))
+        CExec(b, env, tv)
+      } else {
+        CValue(VUndefined)
+      }
+    KWhileCond(c, b, env, tv) => {
+      stack.push(KWhileTest(c, b, env, tv))
+      CEval(c, env, tv)
+    }
+    KVarNext(k, ds, i, env, tv) => gen_var_step(rt, k, ds, i, env, tv, stack)
+    KVarInit(k, pat, ds, i, env, tv) => {
+      let _ = (ds, i, tv)
+      match bind_pattern(rt, gen_var_target(rt, env, k), pat, v) {
+        Ok(_) => CValue(VUndefined)
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+    }
+    KTry(_, fin, env, tv) =>
+      gen_after_try(rt, fin, env, tv, "normal", v, "", stack)
+    KCatchDone(fin, env, tv) =>
+      gen_after_try(rt, fin, env, tv, "normal", v, "", stack)
+    KFinally(ss, env, tv, kind, val, target) => {
+      let _ = (ss, env, tv)
+      if kind == "throw" {
+        CThrow(val)
+      } else if kind == "return" {
+        CReturn(val)
+      } else if kind == "break" {
+        CBreak(target)
+      } else if kind == "continue" {
+        CContinue(target)
+      } else {
+        CValue(val)
+      }
+    }
+    KYieldStarOperand(env, tv) => {
+      let _ = (env, tv)
+      CYieldStar(v, VUndefined)
+    }
+    KYieldStar(iter, rval) => {
+      let _ = rval
+      match gen_next_call(rt, iter, v) {
+        Ok(res) => {
+          let dv = get_value_prop(rt, res, "done")
+          if to_boolean(dv, rt) {
+            CValue(get_value_prop(rt, res, "value"))
+          } else {
+            stack.push(KYieldStar(iter, VUndefined))
+            CYield(get_value_prop(rt, res, "value"))
+          }
+        }
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+    }
+    KLabel(_) => CValue(v)
+    KAssignPut(r, x, env, tv) => {
+      let _ = (env, tv)
+      let out = if spec_is_anonymous_function_definition(x) {
+        match r.name {
+          "" => v
+          n => named_evaluation(rt, v, n)
+        }
+      } else {
+        v
+      }
+      match put_value(rt, r, out) {
+        Ok(_) => CValue(out)
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+    }
+  }
+}
+
+///|
+fn gen_var_target(rt : RT, env : Int32, k : VarKind) -> Int32 {
+  match k {
+    KVar => var_target_env(rt, env)
+    _ => env
+  }
+}
+
+///|
+/// 8.2.6 VariableDeclarationInstantiation for one declarator at a time.
+fn gen_var_step(
+  rt : RT,
+  k : VarKind,
+  ds : Array[(Pat, Expr?)],
+  i : Int32,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  if i >= ds.length() {
+    return CValue(VUndefined)
+  }
+  let (pat, init) = ds[i]
+  match init {
+    Some(x) =>
+      if gen_expr_has_yield(x) {
+        stack.push(KVarInit(k, pat, ds, i + 1, env, tv))
+        CEval(x, env, tv)
+      } else {
+        let c = eval_expr(rt, env, tv, x)
+        if is_abrupt(c) {
+          gen_ctrl_of_comp(rt, c)
+        } else {
+          let raw = comp_value(c)
+          let nm = match pat {
+            PatIdent(n) => n
+            _ => ""
+          }
+          let v = if spec_is_anonymous_function_definition(x) {
+            named_evaluation(rt, raw, nm)
+          } else {
+            raw
+          }
+          match bind_pattern(rt, gen_var_target(rt, env, k), pat, v) {
+            Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+            Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+          }
+        }
+      }
+    None =>
+      match bind_pattern(rt, gen_var_target(rt, env, k), pat, VUndefined) {
+        Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+  }
+}
+
+///|
+/// Evaluate ECall's argument list one value at a time.
+fn gen_call_args(
+  rt : RT,
+  callee : Value,
+  ta : Value,
+  xs : Array[Expr],
+  idx : Int32,
+  acc : Array[Value],
+  opt : Bool,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  if idx < xs.length() {
+    match xs[idx] {
+      ESpread(y) =>
+        if gen_expr_has_yield(y) == false {
+          let c = eval_expr(rt, env, tv, y)
+          if is_abrupt(c) {
+            return gen_ctrl_of_comp(rt, c)
+          }
+          let vals = match ch20_collect_iterable(rt, comp_value(c)) {
+            Ok(x) => x
+            Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+          }
+          let mut j = 0
+          while j < vals.length() {
+            acc.push(vals[j])
+            j = j + 1
+          }
+          gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+        } else {
+          stack.push(KCallSpread(callee, ta, xs, idx, acc, opt, env, tv))
+          CEval(y, env, tv)
+        }
+      x => {
+        stack.push(KCallArg(callee, ta, xs, idx, acc, opt, env, tv))
+        CEval(x, env, tv)
+      }
+    }
+  } else {
+    let saved_eval_env = rt.eval_env[0]
+    rt.eval_env[0] = env
+    let c = comp_of_result(call_value(rt, ta, callee, acc))
+    rt.eval_env[0] = saved_eval_env
+    gen_ctrl_of_comp(rt, c)
+  }
+}
+
+///|
+fn gen_new_args(
+  rt : RT,
+  callee : Value,
+  xs : Array[Expr],
+  idx : Int32,
+  acc : Array[Value],
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  if idx < xs.length() {
+    stack.push(KNewArg(callee, xs, idx, acc, env, tv))
+    CEval(xs[idx], env, tv)
+  } else {
+    gen_ctrl_of_comp(rt, comp_of_result(construct(rt, callee, acc)))
+  }
+}
+
+///|
+/// Install `finally` as the current continuation while preserving the pending
+/// abrupt completion (14.15.3 / 27.4.3.4).
+fn gen_after_try(
+  rt : RT,
+  fin : Array[Stmt]?,
+  env : Int32,
+  tv : Value,
+  kind : String,
+  val : Value,
+  target : String,
+  stack : Array[GK],
+) -> GC {
+  let _ = rt
+  match fin {
+    Some(ss) => {
+      stack.push(KFinally(ss, env, tv, kind, val, target))
+      CNext(ss, 0, env, tv)
+    }
+    None =>
+      if kind == "throw" {
+        CThrow(val)
+      } else if kind == "return" {
+        CReturn(val)
+      } else if kind == "break" {
+        CBreak(target)
+      } else if kind == "continue" {
+        CContinue(target)
+      } else {
+        CValue(val)
+      }
+  }
+}
+
+///|
+/// 14.15.3 / 27.4.3.4: unwind the continuation stack for an abrupt
+/// completion, executing `catch` / `finally` clauses and honouring loop and
+/// label boundaries. `None` means no boundary remains: the driver terminates
+/// the generator with the pending completion.
+fn gen_unwind(
+  rt : RT,
+  stack : Array[GK],
+  kind : String,
+  val : Value,
+  target : String,
+) -> GC? {
+  let mut searching = true
+  let mut out : GC? = None
+  while searching {
+    let mut idx = stack.length() - 1
+    let mut barrier = -1
+    while idx >= 0 {
+      match stack[idx] {
+        KTry(_, _, _, _) | KWhileCond(_, _, _, _) | KLabel(_) =>
+          if barrier < 0 {
+            barrier = idx
+          }
+        _ => ()
+      }
+      idx = idx - 1
+    }
+    if barrier < 0 {
+      searching = false
+    } else {
+      let frame = stack[barrier]
+      while stack.length() > barrier {
+        let _ = stack.pop()
+      }
+      match frame {
+        KTry(cc, fin, env, tv) =>
+          if kind == "throw" {
+            match cc {
+              Some((pat, ss)) => {
+                match fin {
+                  Some(fs) => stack.push(KCatchDone(Some(fs), env, tv))
+                  None => ()
+                }
+                out = Some(gen_bind_catch(rt, pat, val, env, ss, tv))
+                searching = false
+              }
+              None =>
+                match fin {
+                  Some(fs) => {
+                    out = Some(
+                      gen_after_try(
+                        rt,
+                        Some(fs),
+                        env,
+                        tv,
+                        "throw",
+                        val,
+                        "",
+                        stack,
+                      ),
+                    )
+                    searching = false
+                  }
+                  None => ()
+                }
+            }
+          } else {
+            match fin {
+              Some(fs) => {
+                out = Some(
+                  gen_after_try(rt, Some(fs), env, tv, kind, val, target, stack),
+                )
+                searching = false
+              }
+              None => ()
+            }
+          }
+        KWhileCond(_, _, _, _) | KLabel(_) => {
+          let lbl = match frame {
+            KLabel(n) => n
+            _ => ""
+          }
+          let matches = target == "" || (lbl != "" && target == lbl)
+          if kind == "break" && matches {
+            out = Some(CValue(VUndefined))
+            searching = false
+          } else if kind == "continue" && matches {
+            // Keep the boundary frame: its apply step re-checks the loop
+            // condition (KWhileCond) or resumes the labelled statement.
+            out = Some(CValue(VUndefined))
+            searching = false
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  out
+}
+
+///|
+/// 27.4.1.3 GeneratorStart / 27.4.1.4 GeneratorResume: run the CEK machine
+/// until the next suspension, a return, or an uncaught throw. The returned
+/// Value is a fresh IteratorResult object (10.1.6.6).
+fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
+  let stack : Array[GK] = if rt.gen_frames.contains(gid) {
+    rt.gen_frames[gid]
+  } else {
+    []
+  }
+  let mut ctrl = initial
+  let mut out : Result[Value, Flow] = Ok(VUndefined)
+  let mut running = true
+  while running {
+    if tick(rt) == false {
+      gen_complete(rt, gid)
+      out = Err(
+        FThrow(error_obj(rt, "InternalError", "host execution budget exceeded")),
+      )
+      running = false
+    } else {
+      match ctrl {
+        CNext(ss, pc, env, tv) =>
+          if pc >= ss.length() {
+            ctrl = CValue(VUndefined)
+          } else {
+            stack.push(KSeq(ss, pc + 1, env, tv))
+            ctrl = CExec(ss[pc], env, tv)
+          }
+        CExec(s, env, tv) => ctrl = gen_step_stmt(rt, s, env, tv, stack)
+        CEval(e, env, tv) => ctrl = gen_step_expr(rt, e, env, tv, stack)
+        CValue(v) =>
+          match stack.pop() {
+            Some(k) => ctrl = gen_apply_frame(rt, k, v, stack)
+            None => {
+              gen_complete(rt, gid)
+              out = Ok(gen_iter_result(rt, VUndefined, true))
+              running = false
+            }
+          }
+        CYield(v) => {
+          rt.gen_frames[gid] = stack
+          set_prop(rt, gid, "_state", VStr("suspendedYield"))
+          out = Ok(gen_iter_result(rt, v, false))
+          running = false
+        }
+        CYieldStar(iv, rval) => {
+          stack.push(KYieldStar(iv, VUndefined))
+          ctrl = CValue(rval)
+        }
+        CReturn(v) =>
+          match gen_unwind(rt, stack, "return", v, "") {
+            Some(c) => ctrl = c
+            None => {
+              gen_complete(rt, gid)
+              out = Ok(gen_iter_result(rt, v, true))
+              running = false
+            }
+          }
+        CThrow(v) =>
+          match gen_unwind(rt, stack, "throw", v, "") {
+            Some(c) => ctrl = c
+            None => {
+              gen_complete(rt, gid)
+              out = Err(FThrow(v))
+              running = false
+            }
+          }
+        CBreak(t) =>
+          match gen_unwind(rt, stack, "break", VUndefined, t) {
+            Some(c) => ctrl = c
+            None => {
+              gen_complete(rt, gid)
+              out = Ok(gen_iter_result(rt, VUndefined, true))
+              running = false
+            }
+          }
+        CContinue(t) =>
+          match gen_unwind(rt, stack, "continue", VUndefined, t) {
+            Some(c) => ctrl = c
+            None => {
+              gen_complete(rt, gid)
+              out = Ok(gen_iter_result(rt, VUndefined, true))
+              running = false
+            }
+          }
+      }
+    }
+  }
+  out
+}

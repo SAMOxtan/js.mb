@@ -859,7 +859,7 @@ fn call_array_method(
       }
       i = i + 1
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   not_impl(rt, "Array.prototype." + m)
 }
@@ -1041,6 +1041,17 @@ fn ta_read_elem(rt : RT, kind : String, bufid : Int32, off : Int32) -> Value {
     VNum(dv_read_f32(rt, bufid, off, true))
   } else if kind == "Float64Array" {
     VNum(dv_read_f64(rt, bufid, off, true))
+  } else if kind == "BigInt64Array" || kind == "BigUint64Array" {
+    // 23.2.6: GetValueFromBuffer with type BigInt64/BigUint64 yields a
+    // BigInt, not a Number. Reading it back as VNum made
+    // filter/BigInt/values-are-not-cached.js compare 42 against 42n.
+    let mut iv : Int64 = 0L
+    let mut j = 0
+    while j < 8 {
+      iv = iv | (ab_get_byte(rt, bufid, off + j).to_int64() << (j * 8))
+      j = j + 1
+    }
+    VBigInt(ch21_int64_to_radix(iv, 10))
   } else {
     let bpe = ta_bpe(kind)
     let u = dv_read_uint(rt, bufid, off, bpe, true)
@@ -1136,6 +1147,20 @@ fn new_typed_array(
       if bk == "ArrayBuffer" || bk == "SharedArrayBuffer" {
         Ok(ta_from_buffer(rt, kind, bid, args))
       } else {
+        // 23.2.5.1.3 / 7.4.1: an iterable source uses GetIterator +
+        // IteratorStepValue (IterableToList); only a non-iterable object
+        // falls back to LengthOfArrayLike. The array-like-only path made
+        // `new TA(iterable)` a zero-length view and broke the whole
+        // `makeIterable` argument-factory family.
+        let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+        let iter_method = get_value_prop(rt, a0, it_key)
+        if c23_is_callable(iter_method) {
+          let items = match ch20_collect_iterable(rt, a0) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          return Ok(ta_make(rt, kind, items))
+        }
         if c23_object_arg_len_too_large(rt, a0) {
           return Err(
             FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
@@ -1188,6 +1213,45 @@ fn call_ta_static(
     return Ok(ta_make(rt, kind, out))
   }
   not_impl(rt, kind + "." + m)
+}
+
+///|
+/// 23.2.5.1.2 / 24.1.1.5: encode the current integer-indexed elements into
+/// their Data Block in little-endian order. A view created from an iterable
+/// or a length owns a real ArrayBuffer; materialising it lazily is only
+/// correct if `.buffer` observes the element bits (NaN payload preservation
+/// in `set/bit-precision.js`, `makeArrayBuffer` constructor arguments, …).
+fn ta_sync_buffer(
+  rt : RT,
+  kind : String,
+  bid : Int32,
+  elems : Array[Value],
+) -> Unit {
+  let bpe = ta_bpe(kind)
+  let mut i = 0
+  while i < elems.length() {
+    let off = i * bpe
+    let v = elems[i]
+    if kind == "Float32Array" {
+      dv_write_f32(rt, bid, off, true, to_number(v, rt))
+    } else if kind == "Float64Array" {
+      dv_write_f64(rt, bid, off, true, to_number(v, rt))
+    } else if kind == "BigInt64Array" || kind == "BigUint64Array" {
+      let iv = match v {
+        VBigInt(t) => ch21_int64_of_str(t)
+        x => to_number(x, rt).to_int64()
+      }
+      let mut j = 0
+      while j < 8 {
+        let b = ((iv >> (j * 8)) & (255).to_int64()).to_int()
+        ab_set_byte(rt, bid, off + j, b)
+        j = j + 1
+      }
+    } else {
+      dv_write_uint(rt, bid, off, bpe, true, to_number(v, rt))
+    }
+    i = i + 1
+  }
 }
 
 ///|
@@ -1245,12 +1309,59 @@ fn call_ta_method(
     return Ok(VNum(n.to_double()))
   }
   if m == "buffer" {
-    return Ok(
-      match get_prop(rt, tid, "_buf") {
-        VNum(d) => VObj(d.to_int())
-        _ => VUndefined
-      },
-    )
+    // 23.2.5.1.2 get buffer: a view created from an iterable/length still
+    // owns a real Data Block. Materialise it lazily so ordinary typed arrays
+    // pay no allocation; `$DETACHBUFFER(sample.buffer)` then observes the
+    // same object the view validates against.
+    match get_prop(rt, tid, "_buf") {
+      VNum(d) => return Ok(VObj(d.to_int()))
+      _ => ()
+    }
+    let bid = ab_new(rt, n * ta_bpe(kind))
+    ta_sync_buffer(rt, kind, bid, elems)
+    set_prop(rt, tid, "_buf", VNum(bid.to_double()))
+    return Ok(VObj(bid))
+  }
+  if m == "keys" || m == "values" || m == "entries" {
+    // 23.2.5.1.1 / 22.2.3.5.1 ValidateTypedArray: the receiver must own
+    // a [[TypedArrayName]] slot AND its [[ViewedArrayBuffer]] must not be
+    // detached. Registering these three methods without the brand check
+    // turned six previously-green `this-is-not-typedarray-instance` /
+    // `detached-buffer` self-tests into false passes.
+    if is_ta_kind(kind) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "TypedArray method called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    match get_prop(rt, tid, "_buf") {
+      VNum(d) =>
+        if ab_is_detached(rt, d.to_int()) {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot operate on a detached buffer"),
+            ),
+          )
+        }
+      _ => ()
+    }
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < n {
+      if m == "keys" {
+        out.push(VNum(i.to_double()))
+      } else if m == "values" {
+        out.push(elems[i])
+      } else {
+        let pair : Array[Value] = [VNum(i.to_double()), elems[i]]
+        out.push(make_array(rt, pair))
+      }
+      i = i + 1
+    }
+    return Ok(ch27_make_iterator(rt, out))
   }
   if m == "subarray" || m == "slice" {
     let start = c23_norm(to_integer(arg(args, 0), rt), n)
@@ -1430,6 +1541,14 @@ fn call_ta_method(
         from = 0
       }
     }
+    // 23.2.5.1.1 / align-detached-buffer-semantics-with-web-reality:
+    // ValidateTypedArray runs BEFORE ToIntegerOrInfinity(fromIndex), so the
+    // coercion hook may detach the buffer mid-call. Every subsequent
+    // Get(O, ToString(k)) then yields undefined, hence `false`.
+    match get_prop(rt, tid, "_buf") {
+      VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VBool(false)) }
+      _ => ()
+    }
     let mut hit = false
     let mut i = from
     while i < n {
@@ -1585,7 +1704,8 @@ fn init_ch23(rt : RT) -> Unit {
   let tp = proto_of(rt, "TypedArray")
   let tm : Array[String] = [
     "subarray", "slice", "set", "fill", "forEach", "map", "filter", "reduce", "join",
-    "toString", "indexOf", "includes", "reverse", "sort", "at",
+    "toString", "indexOf", "includes", "reverse", "sort", "at", "keys", "values",
+    "entries",
   ]
   let mut mi = 0
   while mi < tm.length() {

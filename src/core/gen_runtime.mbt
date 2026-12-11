@@ -1,0 +1,275 @@
+///|
+/// ECMA-262 17th edition (ES2026) 27.4.1 / 27.4.2 / 27.4.3: Generator
+/// objects, GeneratorStart, GeneratorResume and GeneratorValidate.
+///
+/// The generator's execution context lives in `gen_machine.mbt` as a data
+/// stack (`rt.gen_frames`). This file owns the object-level contract only:
+/// [[GeneratorState]], the `next` / `return` / `throw` built-ins, the
+/// @@iterator self-returning method, and the [[Prototype]] chain. This keeps
+/// the CEK machine, the evaluator and the built-in dispatch layer separated
+/// by public interfaces.
+
+///|
+/// 27.4.1.1 GeneratorStart: create the Generator object WITHOUT executing
+/// the body. Its function environment is created lazily on the first `next`
+/// (`gen_start`), as required by 27.4.1.3.
+fn gen_create(
+  rt : RT,
+  fid : Int32,
+  this_v : Value,
+  fargs : Array[Value],
+) -> Result[Value, Flow] {
+  if fid < 0 || fid >= rt.funcs.length() {
+    return Err(FThrow(error_obj(rt, "TypeError", "invalid generator function")))
+  }
+  let f = rt.funcs[fid]
+  // 15.5 EvaluateGeneratorBody / 9.2.12: FunctionDeclarationInstantiation
+  // (var hoisting, arguments object and parameter binding initialization)
+  // runs WHEN THE GENERATOR FUNCTION IS CALLED, not on the first `next`.
+  // GeneratorStart only suspends the BODY. test262's dflt-params-abrupt /
+  // *-init-throws / *-init-unresolvable clusters assert.throws around the
+  // call itself, so an abrupt default-value expression must propagate here.
+  let env = new_env_kind(rt, f.env, "function")
+  let vnames : Array[String] = []
+  spec_var_declared_names_stmts(f.body, vnames)
+  let mut hi = 0
+  while hi < vnames.length() {
+    rt.envs[env].vars[vnames[hi]] = VUndefined
+    hi = hi + 1
+  }
+  let arguments_obj = make_array(rt, fargs)
+  rt.envs[env].vars["arguments"] = arguments_obj
+  let saved_eval_env = rt.eval_env[0]
+  let saved_strict = rt.strict[0]
+  rt.eval_env[0] = env
+  rt.strict[0] = f.strict || body_is_strict(f.body)
+  // 10.4.4.2: strict arguments objects install %ThrowTypeError% accessors.
+  if rt.strict[0] && rt.throw_type_error[0] >= 0 {
+    let aid = obj_id_of(arguments_obj)
+    define_accessor(
+      rt,
+      aid,
+      "callee",
+      rt.throw_type_error[0],
+      rt.throw_type_error[0],
+    )
+    define_accessor(
+      rt,
+      aid,
+      "caller",
+      rt.throw_type_error[0],
+      rt.throw_type_error[0],
+    )
+    ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
+    ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
+  }
+  let r0 = bind_params(rt, env, f.params, fargs)
+  rt.strict[0] = saved_strict
+  rt.eval_env[0] = saved_eval_env
+  match r0 {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let id = new_obj(rt, "Generator", proto_of(rt, "Generator"))
+  set_prop(rt, id, "_fid", VNum(fid.to_double()))
+  set_prop(rt, id, "_this", this_v)
+  set_prop(rt, id, "_args", make_array(rt, fargs))
+  set_prop(rt, id, "_state", VStr("suspendedStart"))
+  set_prop(rt, id, "_active_env", VNum(env.to_double()))
+  set_prop(rt, id, "_strict", VBool(f.strict || body_is_strict(f.body)))
+  rt.gen_frames[id] = []
+  Ok(VObj(id))
+}
+
+///|
+/// 27.4.3.1 GeneratorValidate: a non-generator receiver is a TypeError.
+fn gen_validate(rt : RT, v : Value) -> Result[Int32, Flow] {
+  let id = obj_id_of(v)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Generator" {
+    return Ok(id)
+  }
+  Err(
+    FThrow(
+      error_obj(
+        rt, "TypeError", "Generator method called on incompatible receiver",
+      ),
+    ),
+  )
+}
+
+///|
+fn gen_num_prop(rt : RT, gid : Int32, key : String) -> Int32 {
+  match get_prop(rt, gid, key) {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+}
+
+///|
+
+///|
+/// 27.4.1.3: first resume creates the function environment, hoists var
+/// declarations, binds parameters/arguments, then starts the CEK machine.
+/// The first `next(value)` argument is deliberately ignored.
+fn gen_start(
+  rt : RT,
+  gid : Int32,
+  action : String,
+  arg : Value,
+) -> Result[Value, Flow] {
+  let fid = gen_num_prop(rt, gid, "_fid")
+  if fid < 0 || fid >= rt.funcs.length() {
+    gen_complete(rt, gid)
+    return Err(FThrow(error_obj(rt, "TypeError", "invalid generator function")))
+  }
+  let f = rt.funcs[fid]
+  // The function environment was created and its parameters bound by
+  // gen_create at call time (15.5 EvaluateGeneratorBody); only the BODY is
+  // suspended. Re-binding here would re-run every default initializer.
+  let env = gen_num_prop(rt, gid, "_active_env")
+  let saved_eval_env = rt.eval_env[0]
+  let saved_strict = rt.strict[0]
+  rt.eval_env[0] = env
+  match get_prop(rt, gid, "_strict") {
+    VBool(b) => rt.strict[0] = b
+    _ => ()
+  }
+  if rt.call_depth[0] >= max_call_depth() {
+    rt.strict[0] = saved_strict
+    rt.eval_env[0] = saved_eval_env
+    let e = Err(
+      FThrow(error_obj(rt, "RangeError", "Maximum call stack size exceeded")),
+    )
+    gen_complete(rt, gid)
+    return e
+  }
+  rt.call_depth[0] = rt.call_depth[0] + 1
+  let tv = get_prop(rt, gid, "_this")
+  let ctrl = if action == "throw" {
+    GC::CThrow(arg)
+  } else if action == "return" {
+    GC::CReturn(arg)
+  } else {
+    GC::CNext(f.body, 0, env, tv)
+  }
+  let r = gen_resume(rt, gid, ctrl)
+  rt.call_depth[0] = rt.call_depth[0] - 1
+  rt.strict[0] = saved_strict
+  rt.eval_env[0] = saved_eval_env
+  r
+}
+
+///|
+/// 27.4.1.4 GeneratorResume / 27.4.3.2 GeneratorResumeAbrupt.
+fn gen_next(
+  rt : RT,
+  gid : Int32,
+  action : String,
+  arg : Value,
+) -> Result[Value, Flow] {
+  let state = match get_prop(rt, gid, "_state") {
+    VStr(s) => s
+    _ => "completed"
+  }
+  if state == "completed" {
+    if action == "throw" {
+      return Err(FThrow(arg))
+    }
+    return Ok(gen_iter_result(rt, VUndefined, true))
+  }
+  if state == "suspendedStart" {
+    set_prop(rt, gid, "_state", VStr("suspendedYield"))
+    return gen_start(rt, gid, action, arg)
+  }
+  if state != "suspendedYield" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "generator is already running")),
+    )
+  }
+  set_prop(rt, gid, "_state", VStr("executing"))
+  let saved_eval_env = rt.eval_env[0]
+  let saved_strict = rt.strict[0]
+  rt.eval_env[0] = gen_num_prop(rt, gid, "_active_env")
+  match get_prop(rt, gid, "_strict") {
+    VBool(b) => rt.strict[0] = b
+    _ => ()
+  }
+  rt.call_depth[0] = rt.call_depth[0] + 1
+  let ctrl = if action == "throw" {
+    GC::CThrow(arg)
+  } else if action == "return" {
+    GC::CReturn(arg)
+  } else {
+    CValue(arg)
+  }
+  let r = gen_resume(rt, gid, ctrl)
+  rt.call_depth[0] = rt.call_depth[0] - 1
+  rt.strict[0] = saved_strict
+  rt.eval_env[0] = saved_eval_env
+  r
+}
+
+///|
+/// Dispatch for %Generator.prototype%.next / return / throw / @@iterator.
+fn call_generator(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let gid = match gen_validate(rt, this_v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if m == "@@iterator" {
+    return Ok(this_v)
+  }
+  let action = if m == "return" {
+    "return"
+  } else if m == "throw" {
+    "throw"
+  } else {
+    "next"
+  }
+  gen_next(rt, gid, action, arg(args, 0))
+}
+
+///|
+/// Install the %Generator.prototype% methods (27.4.1.2) and the
+/// @@iterator self-returning method (27.4.1.3).
+fn init_gen(rt : RT) -> Unit {
+  let gp = proto_of(rt, "Generator")
+  if gp < 0 {
+    return
+  }
+  def(rt, gp, "next", "Generator.prototype.next")
+  def(rt, gp, "return", "Generator.prototype.return")
+  def(rt, gp, "throw", "Generator.prototype.throw")
+  let iter_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  set_prop(rt, gp, iter_key, VNative("Generator.prototype.@@iterator"))
+  ch20_set_flags(rt, VObj(gp), iter_key, true, false, true)
+  // 27.4.1.2: %Generator.prototype%.constructor is
+  // %GeneratorFunction.prototype%, whose .prototype is %Generator.prototype%.
+  let gfp = proto_of(rt, "GeneratorFunction")
+  if gfp >= 0 {
+    set_prop(rt, gp, "constructor", VObj(gfp))
+    ch20_set_flags(rt, VObj(gp), "constructor", true, false, true)
+    set_prop(rt, gfp, "prototype", VObj(gp))
+    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+  }
+  // 7.4.1: the @@iterator method of every intrinsic iterable prototype.
+  // Strings iterate by code point; arrays / typed arrays delegate to their
+  // values() iterator; %Iterator.prototype%[@@iterator] returns this.
+  let ap = proto_of(rt, "Array")
+  set_prop(rt, ap, iter_key, VNative("Array.prototype.values"))
+  ch20_set_flags(rt, VObj(ap), iter_key, true, false, true)
+  let sp = proto_of(rt, "String")
+  set_prop(rt, sp, iter_key, VNative("String.prototype.@@iterator"))
+  ch20_set_flags(rt, VObj(sp), iter_key, true, false, true)
+  let tp = proto_of(rt, "TypedArray")
+  set_prop(rt, tp, iter_key, VNative("TypedArray.prototype.values"))
+  ch20_set_flags(rt, VObj(tp), iter_key, true, false, true)
+  let ip = proto_of(rt, "Iterator")
+  set_prop(rt, ip, iter_key, VNative("Iterator.prototype.@@iterator"))
+  ch20_set_flags(rt, VObj(ip), iter_key, true, false, true)
+}
