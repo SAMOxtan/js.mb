@@ -315,6 +315,14 @@ fn is_native_own_key(key : String) -> Bool {
 }
 
 ///|
+/// Realm-scoped key for a deleted derived property of a `VNative` token.
+/// NUL cannot appear in a fully-qualified built-in dispatch name, so the
+/// concatenation is unambiguous without a nested map.
+fn native_deleted_key(dispatch : String, key : String) -> String {
+  dispatch + char_of(0) + key
+}
+
+///|
 fn native_own_value(dispatch : String, key : String) -> Value {
   if key == "length" {
     VNum(builtin_length_of(dispatch))

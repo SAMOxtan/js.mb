@@ -52,6 +52,15 @@ fn desc_type_error(rt : RT, msg : String) -> Flow {
 }
 
 ///|
+/// 6.2.6.5 reads each field with Get(Obj, key), not a raw own-property
+/// lookup: the field may be an inherited data property or an accessor whose
+/// getter must run (and whose abrupt completion must propagate). Reusing the
+/// evaluator's [[Get]] keeps one implementation of OrdinaryGet.
+fn descriptor_get(rt : RT, obj : Value, key : String) -> Result[Value, Flow] {
+  get_prop_accessor(rt, obj, key)
+}
+
+///|
 /// 6.2.6.5 ToPropertyDescriptor ( Obj ). All six fields are optional; a
 /// present getter/setter must be callable or `undefined`. A Descriptor that
 /// is both a data and an accessor descriptor is invalid (6.2.6.5 step 9).
@@ -75,43 +84,53 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
     has_configurable: false,
     configurable: false,
   }
-  if spec_has_own_prop(rt, obj, "value") {
-    d = { ..d, has_value: true, value: get_value_prop(rt, obj, "value"), }
-  }
-  if spec_has_own_prop(rt, obj, "writable") {
-    d = {
-      ..d,
-      has_writable: true,
-      writable: to_boolean(get_value_prop(rt, obj, "writable"), rt),
+  if spec_has_prop(rt, obj, "value") {
+    let v = match descriptor_get(rt, obj, "value") {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
+    d = { ..d, has_value: true, value: v, }
   }
-  if spec_has_own_prop(rt, obj, "get") {
-    let g = get_value_prop(rt, obj, "get")
+  if spec_has_prop(rt, obj, "writable") {
+    let v = match descriptor_get(rt, obj, "writable") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    d = { ..d, has_writable: true, writable: to_boolean(v, rt), }
+  }
+  if spec_has_prop(rt, obj, "get") {
+    let g = match descriptor_get(rt, obj, "get") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if is_callable(g) == false && (g is VUndefined) == false {
       return Err(desc_type_error(rt, "Getter must be a function"))
     }
     d = { ..d, has_get: true, get: g, }
   }
-  if spec_has_own_prop(rt, obj, "set") {
-    let s = get_value_prop(rt, obj, "set")
+  if spec_has_prop(rt, obj, "set") {
+    let s = match descriptor_get(rt, obj, "set") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if is_callable(s) == false && (s is VUndefined) == false {
       return Err(desc_type_error(rt, "Setter must be a function"))
     }
     d = { ..d, has_set: true, set: s, }
   }
-  if spec_has_own_prop(rt, obj, "enumerable") {
-    d = {
-      ..d,
-      has_enumerable: true,
-      enumerable: to_boolean(get_value_prop(rt, obj, "enumerable"), rt),
+  if spec_has_prop(rt, obj, "enumerable") {
+    let v = match descriptor_get(rt, obj, "enumerable") {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
+    d = { ..d, has_enumerable: true, enumerable: to_boolean(v, rt), }
   }
-  if spec_has_own_prop(rt, obj, "configurable") {
-    d = {
-      ..d,
-      has_configurable: true,
-      configurable: to_boolean(get_value_prop(rt, obj, "configurable"), rt),
+  if spec_has_prop(rt, obj, "configurable") {
+    let v = match descriptor_get(rt, obj, "configurable") {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
+    d = { ..d, has_configurable: true, configurable: to_boolean(v, rt), }
   }
   // 6.2.6.5 step 9: a Descriptor may not be both data and accessor.
   if is_data_descriptor(d) && is_accessor_descriptor(d) {

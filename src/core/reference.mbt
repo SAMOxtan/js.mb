@@ -154,7 +154,19 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, false))
       }
-      Ok(VBool(delete_prop(rt, obj_id_of(v), r.name)))
+      let ok = spec_delete_prop(rt, v, r.name)
+      if ok == false && r.strict {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "TypeError",
+              "Cannot delete property '" + r.name + "'",
+            ),
+          ),
+        )
+      }
+      Ok(VBool(ok))
     }
     _ => Ok(VBool(true))
   }

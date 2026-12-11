@@ -129,6 +129,13 @@ pub(all) struct RT {
   /// `caller` / `callee` properties. Held as a func id so every Realm has its
   /// own identity and no global mutable state leaks between evaluations.
   throw_type_error : Array[Int32]
+  /// 9.3.3 CreateBuiltinFunction: a `VNative` is a dispatch token with no
+  /// per-instance property storage, so its derived own `length`/`name`
+  /// cannot be removed from a Map. [[Delete]] records the deleted
+  /// (dispatch, key) pair here instead; [[HasOwnProperty]], [[Get]] and
+  /// [[OwnPropertyKeys]] all consult it. Kept on the Realm so two
+  /// evaluations never share deletion state.
+  native_deleted : Map[String, Bool]
   /// Host execution budget. Every evaluation gets a fresh Realm and a fresh
   /// budget; an unbounded script (or a test262 stress case with millions of
   /// iterations) terminates with an explicit InternalError completion instead
@@ -270,6 +277,7 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     throw_type_error: [-1],
+    native_deleted: Map::from_array([]),
     // 8M is the measured value with zero regressions in batch 0 (282 real
     // failures, 0 InternalError). Lowering it to 1M / 200K manufactured
     // 28 / 38 fake InternalError failures in the decodeURI stress cases.
@@ -902,8 +910,11 @@ fn get_value_prop(rt : RT, v : Value, key : String) -> Value {
     VFunc(fid) => get_func_prop(rt, fid, key)
     VNative(name) =>
       // 9.3.3: a built-in function owns `length` and `name`; other keys fall
-      // through to Function.prototype.
-      if is_native_own_key(key) {
+      // through to Function.prototype. After [[Delete]] the derived key is
+      // gone, so the lookup must continue on the prototype like an ordinary
+      // missing own property.
+      if is_native_own_key(key) &&
+        rt.native_deleted.contains(native_deleted_key(name, key)) == false {
         native_own_value(name, key)
       } else {
         get_prop(rt, proto_of(rt, "Function"), key)

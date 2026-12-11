@@ -309,6 +309,31 @@ fn spec_to_integer_or_infinity(v : Value, rt : RT) -> Double {
 // 7.3.12 HasOwnProperty: own properties only, never the prototype chain.
 
 ///|
+/// 7.3.11 HasProperty ( O, P ): unlike [[HasOwnProperty]] this walks the
+/// prototype chain. 6.2.6.5 ToPropertyDescriptor uses HasProperty for all
+/// six descriptor fields, so `Object.prototype.writable = true` and a
+/// descriptor object inheriting `configurable` from its prototype MUST be
+/// honoured (test/built-ins/Object/defineProperty/15.2.3.6-3-*.js).
+fn spec_has_prop(rt : RT, v : Value, key : String) -> Bool {
+  let oid = obj_id_of(v)
+  if oid >= 0 {
+    return has_prop(rt, oid, key)
+  }
+  if spec_has_own_prop(rt, v, key) {
+    return true
+  }
+  match v {
+    VFunc(_) | VNative(_) => has_prop(rt, proto_of(rt, "Function"), key)
+    VStr(_) => has_prop(rt, proto_of(rt, "String"), key)
+    VNum(_) => has_prop(rt, proto_of(rt, "Number"), key)
+    VBool(_) => has_prop(rt, proto_of(rt, "Boolean"), key)
+    VBigInt(_) => has_prop(rt, proto_of(rt, "BigInt"), key)
+    VSymbol(_) => has_prop(rt, proto_of(rt, "Symbol"), key)
+    _ => false
+  }
+}
+
+///|
 fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
   match v {
     VObj(id) => {
@@ -340,7 +365,9 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
       let idx = is_index_key(key)
       idx >= 0 && idx < s.length()
     }
-    VNative(_) => is_native_own_key(key)
+    VNative(dispatch) =>
+      is_native_own_key(key) &&
+      rt.native_deleted.contains(native_deleted_key(dispatch, key)) == false
     _ => false
   }
 }
@@ -458,7 +485,18 @@ fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
       }
       own_keys(rt, id)
     }
-    VNative(_) => ["length", "name"]
+    VNative(dispatch) => {
+      let out : Array[String] = []
+      if rt.native_deleted.contains(native_deleted_key(dispatch, "length")) ==
+        false {
+        out.push("length")
+      }
+      if rt.native_deleted.contains(native_deleted_key(dispatch, "name")) ==
+        false {
+        out.push("name")
+      }
+      out
+    }
     _ => []
   }
 }
@@ -600,5 +638,63 @@ fn to_uint8_clamp(v : Value, rt : RT) -> Int32 {
     fi
   } else {
     fi + 1
+  }
+}
+
+///|
+/// 10.1.10 / 9.3.3 / 10.4: unified [[Delete]] for every Value shape.
+///
+/// `delete_prop(rt, id, key)` only ever saw `obj_id_of(v)`; for a VFunc or
+/// VNative that is -1, so `delete f.length` was a silent no-op and
+/// `verifyProperty`'s destructive `isConfigurable()` helper always reported
+/// "descriptor should be configurable" — 6,960 CI failures shared this one
+/// root cause. A non-configurable property returns false (the strict caller
+/// turns that into a TypeError); a configurable one is removed together with
+/// its hidden attribute record so a later defineProperty starts clean.
+fn spec_delete_prop(rt : RT, v : Value, key : String) -> Bool {
+  if spec_has_own_prop(rt, v, key) == false {
+    return true
+  }
+  if ch20_flag_at(ch20_flags_of(rt, v, key), 2) == false {
+    return false
+  }
+  match v {
+    VNative(dispatch) => {
+      rt.native_deleted[native_deleted_key(dispatch, key)] = true
+      true
+    }
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.props.contains(key) {
+          let _ = f.props.remove(key)
+        }
+        let dk = ch20_desc_key(key)
+        if f.props.contains(dk) {
+          let _ = f.props.remove(dk)
+        }
+        true
+      } else {
+        true
+      }
+    VObj(id) => {
+      let ok = delete_prop(rt, id, key)
+      if ok && id >= 0 && id < rt.objs.length() {
+        let o = rt.objs[id]
+        let dk = ch20_desc_key(key)
+        if o.props.contains(dk) {
+          let _ = o.props.remove(dk)
+        }
+        if o.getters.contains(key) {
+          let _ = o.getters.remove(key)
+        }
+        if o.setters.contains(key) {
+          let _ = o.setters.remove(key)
+        }
+      }
+      ok
+    }
+    VStr(_) => false
+    _ => true
   }
 }

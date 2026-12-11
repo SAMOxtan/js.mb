@@ -168,11 +168,27 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // (DataView.prototype.buffer, %TypedArray%.prototype.byteLength, …) to
   // undefined — the exact failure behind whole test262 descriptor clusters.
   // 10.1.8.1: an own data property shadows an inherited accessor.
+  // 10.1.8.1: an OWN accessor descriptor shadows every inherited
+  // property. A setter-only own accessor makes Get return undefined; it
+  // must NOT fall through to a getter on the prototype chain (that would
+  // turn `Object.defineProperty(child, "value", {set(){}})` into a value
+  // descriptor when the prototype happens to define a `value` getter).
+  let own_is_accessor = oid >= 0 &&
+    oid < rt.objs.length() &&
+    (rt.objs[oid].getters.contains(key) || rt.objs[oid].setters.contains(key))
+  if own_is_accessor {
+    let o = rt.objs[oid]
+    if o.getters.contains(key) {
+      let g = o.getters[key]
+      if g >= 0 {
+        return call_value(rt, ov, VFunc(g), [])
+      }
+    }
+    return Ok(VUndefined)
+  }
   let own_has_data = oid >= 0 &&
     oid < rt.objs.length() &&
-    rt.objs[oid].props.contains(key) &&
-    rt.objs[oid].getters.contains(key) == false &&
-    rt.objs[oid].setters.contains(key) == false
+    rt.objs[oid].props.contains(key)
   if own_has_data == false {
     let mut cur = oid
     let mut hops = 0
@@ -241,6 +257,47 @@ fn set_prop_accessor(
       cur = o.proto[0]
       hops = hops + 1
     }
+  }
+  // 10.1.9 [[Set]]: a non-writable data property on the receiver or on
+  // its prototype chain rejects the write. Strict code raises TypeError,
+  // sloppy PutValue silently ignores it. propertyHelper.js isWritable()
+  // deliberately probes this with an assignment and a revert, so the old
+  // unconditional `set_value_prop` invalidated every descriptor assertion
+  // on a built-in function's `length` / `name`.
+  let mut non_writable = false
+  if spec_has_own_prop(rt, ov, key) {
+    non_writable = ch20_flag_at(ch20_flags_of(rt, ov, key), 0) == false
+  } else {
+    let mut cur2 = oid
+    let mut hops2 = 0
+    while cur2 >= 0 &&
+          cur2 < rt.objs.length() &&
+          hops2 < 64 &&
+          non_writable == false {
+      let o2 = rt.objs[cur2]
+      if o2.props.contains(key) &&
+        o2.getters.contains(key) == false &&
+        o2.setters.contains(key) == false {
+        non_writable = ch20_flag_at(ch20_flags_of(rt, VObj(cur2), key), 0) ==
+          false
+      }
+      cur2 = o2.proto[0]
+      hops2 = hops2 + 1
+    }
+  }
+  if non_writable {
+    if is_strict(rt) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            "Cannot assign to read only property '" + key + "'",
+          ),
+        ),
+      )
+    }
+    return Ok(())
   }
   set_value_prop(rt, ov, key, v)
   Ok(())

@@ -476,13 +476,17 @@ fn init_ch22_regexp(rt : RT) -> Unit {
   ]
   let mut pi = 0
   while pi < proto_meta.length() {
+    // 22.2.6: the RegExp.prototype accessors (source/flags/global/...)
+    // are enumerable=false, configurable=TRUE; only `lastIndex` is a
+    // non-configurable own data property. `delete RegExp.prototype.global`
+    // must therefore return true.
     ch20_set_flags(
       rt,
       VObj(rp),
       proto_meta[pi],
       proto_meta[pi] == "lastIndex",
       false,
-      false,
+      proto_meta[pi] != "lastIndex",
     )
     pi = pi + 1
   }

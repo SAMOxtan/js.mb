@@ -82,6 +82,12 @@ fn c23_to_list(rt : RT, src : Value) -> Array[Value] {
   if is_nan(len_d) || len_d <= 0.0 {
     return out
   }
+  // 23.2.5.1.3: a Length beyond Int32 cannot be materialised. Returning
+  // an empty list keeps every other caller safe; the TypedArray constructor
+  // checks the same bound and raises RangeError first.
+  if len_d > 2147483647.0 {
+    return out
+  }
   let n = len_d.to_int()
   let mut i = 0
   while i < n {
@@ -89,6 +95,14 @@ fn c23_to_list(rt : RT, src : Value) -> Array[Value] {
     i = i + 1
   }
   out
+}
+
+///|
+/// 23.2.5.1.3: `new TA({ length: 2**53 })` must fail with RangeError, not
+/// overflow an Int32 index and trap in WASM while materialising the list.
+fn c23_object_arg_len_too_large(rt : RT, v : Value) -> Bool {
+  let n = to_number(get_value_prop(rt, v, "length"), rt)
+  is_nan(n) == false && n > 2147483647.0
 }
 
 ///|
@@ -1106,10 +1120,20 @@ fn new_typed_array(
       if bk == "ArrayBuffer" || bk == "SharedArrayBuffer" {
         Ok(ta_from_buffer(rt, kind, bid, args))
       } else {
+        if c23_object_arg_len_too_large(rt, a0) {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
+          )
+        }
         Ok(ta_make(rt, kind, c23_to_list(rt, a0)))
       }
     }
-    _ => Ok(ta_make(rt, kind, c23_to_list(rt, a0)))
+    _ =>
+      if c23_object_arg_len_too_large(rt, a0) {
+        Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array length")))
+      } else {
+        Ok(ta_make(rt, kind, c23_to_list(rt, a0)))
+      }
   }
 }
 

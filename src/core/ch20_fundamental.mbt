@@ -405,21 +405,45 @@ fn ch20_define_prop(
   let has_set = d.has_set
   let has_e = d.has_enumerable
   let has_c = d.has_configurable
-  let e_flag = has_e && d.enumerable
-  let c_flag = has_c && d.configurable
+  // 10.1.6.3 ValidateAndApplyPropertyDescriptor: for an EXISTING property,
+  // every field absent from Desc keeps `current`'s value. Only a NEW
+  // property defaults all absent fields to false. The old code forced
+  // `has_x && d.x`, which silently made `Object.defineProperty(arr,"length",
+  // {value:1})` non-writable and dropped unrelated attributes.
+  let exists = spec_has_own_prop(rt, target, key)
+  let cur = if exists { ch20_flags_of(rt, target, key) } else { "000" }
+  let w_flag = if has_w { d.writable } else { ch20_flag_at(cur, 0) }
+  let e_flag = if has_e { d.enumerable } else { ch20_flag_at(cur, 1) }
+  let c_flag = if has_c { d.configurable } else { ch20_flag_at(cur, 2) }
   if has_value || has_w {
-    let v = if has_value { d.value } else { VUndefined }
+    let v = if has_value {
+      d.value
+    } else if exists {
+      get_value_prop(rt, target, key)
+    } else {
+      VUndefined
+    }
     ch20_store(rt, target, key, v)
-    let w_flag = has_w && d.writable
     ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
   } else if has_get || has_set {
     // 6.2.6 / 10.1.5: register a real accessor descriptor. The evaluator's
     // get_prop_accessor / set_prop_accessor dispatch the getter/setter and
     // propagate abrupt completions as a Flow; storing the function as a plain
     // value would silently skip the call.
-    let g = if has_get { func_id_of(d.get) } else { -1 }
-    let s = if has_set { func_id_of(d.set) } else { -1 }
-    define_accessor(rt, obj_id_of(target), key, g, s)
+    let oid = obj_id_of(target)
+    let mut g = if has_get { func_id_of(d.get) } else { -1 }
+    let mut s = if has_set { func_id_of(d.set) } else { -1 }
+    // An absent get/set field keeps the existing accessor half.
+    if exists && oid >= 0 && oid < rt.objs.length() {
+      let o = rt.objs[oid]
+      if has_get == false && o.getters.contains(key) {
+        g = o.getters[key]
+      }
+      if has_set == false && o.setters.contains(key) {
+        s = o.setters[key]
+      }
+    }
+    define_accessor(rt, oid, key, g, s)
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
   } else if is_generic_descriptor(d) {
     // 10.1.6.3 ValidateAndApplyPropertyDescriptor: when `current` is
@@ -430,16 +454,12 @@ fn ch20_define_prop(
     // `Object.defineProperty(o, 'x', {})` left `hasOwnProperty('x')` false
     // and `getOwnPropertyDescriptor` undefined: the root cause of ~1.1k
     // Object/defineProperty failures.
-    let exists = spec_has_own_prop(rt, target, key)
     if exists == false {
       ch20_store(rt, target, key, VUndefined)
     }
-    let cur = if exists { ch20_flags_of(rt, target, key) } else { "000" }
-    let e2 = if has_e { e_flag } else { ch20_flag_at(cur, 1) }
-    let c2 = if has_c { c_flag } else { ch20_flag_at(cur, 2) }
-    // A generic descriptor never carries `writable`, so the existing flag is
-    // preserved (false for a freshly created property).
-    ch20_set_flags(rt, target, key, ch20_flag_at(cur, 0), e2, c2)
+    // A generic descriptor never carries `writable`, so the existing flag
+    // is preserved (false for a freshly created property).
+    ch20_set_flags(rt, target, key, ch20_flag_at(cur, 0), e_flag, c_flag)
   } else {
     // Unreachable by construction (the three classifications are
     // exhaustive), but a total function must not swallow an impossible

@@ -232,7 +232,7 @@ fn call_reflect(
     return Ok(VBool(has_prop(rt, obj_id_of(target), key)))
   }
   if m == "deleteProperty" {
-    return Ok(VBool(delete_prop(rt, obj_id_of(target), key)))
+    return Ok(VBool(spec_delete_prop(rt, target, key)))
   }
   if m == "ownKeys" {
     let id = obj_id_of(target)
