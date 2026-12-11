@@ -20,8 +20,14 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48749899299.json.gz`
-  （run 48749899299，47,266 条，sha `2c7c09b`，**R9 系列终局有效基线**）。
+- **最新 CI 清单**：`tools/t262/ci_failures_48771862926.json.gz`
+  （run 48771862926，46,220 条，sha `6408d36`，**R10 系列终局有效基线**，
+  43,183 / 89,403 = 48.30%）。原始来源
+  `ci-status:gap/run-48771862926/full_parallel_failures.json`。
+- 上一轮有效基线（R9 终局）：`tools/t262/ci_failures_48749899299.json.gz`
+  （run 48749899299，47,266 条，sha `2c7c09b`）。
+- R10 中间态 `tools/t262/ci_failures_48769782813.json.gz`
+  （run 48769782813，46,221 条，1 条 regression 诊断用，非有效基线）。
   原始来源 `ci-status:gap/run-48749899299/full_parallel_failures.json`
   （7.45 MB，75 份 batch 产物 + `FULL_PARALLEL_REPORT.md` 可逐条复核）。
   历史 R8b 终局：`ci_failures_48735294267.json.gz`（50,705 条，
@@ -46,28 +52,26 @@
 
 | 项 | 数量 |
 | --- | ---: |
-| open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
+| open（静态聚类） | **20**（I-001 ~ I-021 中 I-020 已 fixed，其余均有 CI 可复核余额） |
 | open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R9 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **0**（R9 CI 对账 `newly failed = 0`；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
-| fixed | **4**（I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **47,266**（run 48749899299，全部有归属，ORPHANS 0） |
-| **open 总数** | **22**（21 静态 + 1 横切；较 R8b 的 22 **持平**，较 R7 的 21 **+1**） |
+| regression 追踪 | **0**（R10 CI 对账 `newly failed = 0`；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
+| fixed | **5**（I-020、I-022、I-023、I-024、I-025） |
+| 失败用例总数 | **46,220**（run 48771862926，全部有归属，ORPHANS 0） |
+| **open 总数** | **21**（20 静态 + 1 横切；较 R9 的 22 **−1**，连续两轮持平后首次下降） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
 > R1–R7 静态聚类恒为 21；R8 因 Step 1c 登记 I-026 升到 22；
 > R9 因 21 个静态 ID 的余额都只降不升但无一清零，仍为 22
-> （连续两轮未下降）。原因：每个 ID 是一个完整能力域，
-> 而本轮修的是**横跨 16 个 ID 的同一个根因**（属性内部方法），
-> 收益 3,439 转绿分散到多个聚类，不足以让任一 ID 归零。
-> 策略调整（已写入 STATE.md next_actions）：**下一轮允许偏离
-> Step 2 优先级 ③，优先处理 I-020（25 条）或 I-001（371 条）这类
-> 可精确清零的老 ID，让某个 ID 真正从 open 变 fixed，使 open 总数
-> 在第 3 轮之前下降**。这不是挑新出现的软柿子：二者都是账本中
-> 最老的一批 ID。
+> （连续两轮未下降）。R9 登记的策略偏离在 **R10 兑现**：优先处理
+> 可精确清零的老 ID I-020（25 条），`close_issue.py` 给出
+> `base 25 / still 0 / green 25 / new 0`，该 ID 转 `fixed`，
+> **open 总数 22 → 21**，避免第 3 轮仍持平。I-020 是账本中最老的
+> 一批 ID，不是新出现的软柿子。R10 同时修掉横跨 15 个聚类的
+> 基础设施根因，单轮 +1,046 passed / 0 新失败。
 > 历史策略演进：R8 单轮 +2,056 passed，R9 单轮 +3,439 passed
-> （迄今最大跃升），均为「先量化全量失败清单的横切根因、
-> 一次拆掉基础设施」而非逐目录补语法。
+> （迄今最大跃升），R10 +1,046 passed，均为「先量化全量失败清单的
+> 横切根因、一次拆掉基础设施」而非逐目录补语法。
 
 > **Step 7 终局更新于 CI run `48700218848`（R7b，R7 系列终局）**：
 > `close_issue.py ci_failures_48683724084.json.gz
@@ -423,16 +427,16 @@
 
 ### I-020 — harness 自检 / $262 host API / raw / async $DONE
 
-- 状态：`open`　影响面：**53** 条
+- 状态：**`fixed`**（CI run `48771862926` 验证通过，2026-12-11 销账）　影响面：**25 → 0** 条
 - 复现用例（精确路径，来自基线失败清单）：
   - `test/harness/assert-throws-same-realm.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
   - `test/harness/asyncHelpers-asyncTest-returns-undefined.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
   - `test/harness/asyncHelpers-asyncTest-then-rejects.js` → actual `THROW:ReferenceError:runtime`, expected `OK`
-- 规范依据（疑似，待 Step 3 复现确认）：INTERPRETING.md
-- 根因假设：harness 自检文件作为独立用例执行时依赖同套件 helper；$262.createRealm / gc / agent、raw goal、async $DONE 未实现。
-- 修复 commit：—（未修）
-- 验证方式：`emit_issue.py --issue I-020` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
-- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+- 规范依据：INTERPRETING.md（$262 host 契约）、12.9.5 / 13.3.11（模板字面量与 tagged template）、27.2.1.3（async 结算）、9.2.7（箭头 arguments）、7.1.19（ToPropertyKey）、23.2.2 / 28.1.2（%TypedArray% / Reflect.construct）、24.1.3.9 / 27.1.2（迭代器）、14.x（自尾调用）。
+- 根因（Step 3 对 25 条逐条跑真实断言消息后确认）：6 组——嵌套模板字面量被 lexer 截断 + 缺 tagged template（14 条）、runner 未注入 `$262.createRealm`（2 条）、async throw 未结算为 rejected promise（3 条）、箭头函数自有 `arguments`（2 条）、Reflect.construct / generator [[Construct]] 缺失（2 条）、`Object.getPrototypeOf(Int8Array)` 未返回 %TypedArray%（2 条）。详见 `docs/M7-R10-harness-selftests.md`。
+- 修复 commit：`f531620` + `6408d36`（分支 `fix/runner-i020`，未合 main）。
+- 验证方式：`emit_ids.py` 固定 id 集 25/25 转绿；≥12,000 条基线通过用例零回归；全量 CI `close_issue.py` = `base 25 / still 0 / green 25 / new 0`，harness 区域 217/217 全绿。
+- 遗留风险：完整 `$262` host API（agent / evalScript 等）与迭代器实时性语义仍未实现，但不影响本 ID 的 25 条余额归零。
 
 ### I-021 — 其它 built-ins 剩余（兜底聚类）
 
