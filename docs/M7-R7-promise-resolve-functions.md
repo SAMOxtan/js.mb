@@ -124,6 +124,51 @@ R7b 收尾（同根因、同分支，避免多次返工）：`ch27_make_resolvin
 `length=2` / `name=""`；新增 2 条白盒回归。验证结果见本文件末节与
 `STATE.md` / `ISSUES.md` 的 R7b 终局记录。
 
-## 5. R7b 终局（CI 回填后追加）
+## 5. R7b 终局（CI run 48700218848）
 
-见 `ISSUES.md`「I-025 逐条详情」与 `STATE.md`「Step 7 终局（R7 系列）」。
+R7b（commit `2f003e3`）在同分支补上 `CreateResolvingFunctions` 与
+`NewPromiseCapability` executor 的 `[[Length]]` / `name`，新增 2 条
+白盒回归。CI run `48700218848`（sha `2f003e3`，77/77 job success，
+75/75 batch，`excluded_batches: 0`、`integrity: []`、
+measured 89,403 = charter denominator）：
+
+| 项 | R7 `48698284251` | R7b `48700218848` | 变化 |
+| --- | ---: | ---: | ---: |
+| passed / total | 36,630 / 89,403 | **36,642 / 89,403** | **+12** |
+| 通过率 | 40.97% | **40.99%** | +0.02pp |
+| failed | 52,773 | **52,761** | −12 |
+| 转绿 / 新失败 | — | **12 / 0** | — |
+| I-009 余额 | 738 | **726** | −12 |
+
+分项：language 19,929/40,984、built-ins 15,961/46,826、
+annexB 572/1,376、harness 180/217。
+`close_issue.py` 相对 R7 基线 = **12 转绿 / 0 新失败**；
+I-022 pinned 370 残留 0/370，I-023 / I-024 无复发，ORPHANS 0。
+
+12 条转绿全部可归因于 R7b 的内置函数属性修复：
+`create-resolving-functions-{resolve,reject}.js [async]`（I-025 的 2 条）、
+`exec-args.js`（default/strict）、
+`{resolve,reject,executor}-function-property-order.js`（各 default/strict）、
+`race/invoke-then.js`（default/strict）。
+另 2 条同名 `yield-thenable-create-resolving-functions-*.js` 在 R7
+基线即失败（async generator 的 yield 语义，属 I-009 其它根因），
+R7b 未让它们变红，零附带损伤。
+
+**I-025 → fixed**；有效基线切换为
+`tools/t262/ci_failures_48700218848.json.gz`。逐条详情见
+`ISSUES.md`「I-025 逐条详情」，终局结论见 `STATE.md`
+「Step 7 终局（R7 系列）」。
+
+## 6. 复盘结论（第一性原理）
+
+- 旧实现的错误不是「少了几个特例」，而是**把 4 个不同的规范抽象操作
+  压成一条内部 reaction 链**：一旦按条款重建边界（resolve 函数 /
+  capability / PromiseResolve / Invoke），thenable、SpeciesConstructor、
+  自定义 `then`、内置函数属性这些看似无关的断言会同时转绿。
+- 「假通过」比「失败」更危险：R6 的 runner 契约修复让 35 条断言第一次
+  真正执行，R7 的引擎修复让 `Promise.prototype.then` 的 override
+  第一次真正执行，两次都暴露了此前不可观测的缺口。每一轮都按章程
+  如实计入 failed、登记 ID、CI 复核后再销账，没有从分母里拿掉任何东西。
+- 相邻模块的 3 个规范偏差是在**大规模零回归验证**（2,000 条已通过
+  抽样 + 全量 async + 965 条 I-009）中暴露的，不是顺手改的；
+  修完后再用同一批固定 id 复跑，确认没有新失败。

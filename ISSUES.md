@@ -20,9 +20,11 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48698284251.json.gz`
-  （run 48698284251，52,773 条，sha `a55b755`，R7 有效基线）。
-  历史清单：`ci_failures_48588518440.json.gz`（run 48588518440，
+- **最新 CI 清单**：`tools/t262/ci_failures_48700218848.json.gz`
+  （run 48700218848，52,761 条，sha `2f003e3`，R7 系列终局有效基线）。
+  历史清单：`ci_failures_48698284251.json.gz`（run 48698284251，
+  52,773 条，sha `a55b755`，R7 中间态）、
+  `ci_failures_48588518440.json.gz`（run 48588518440，
   54,351 条，sha `f1f7f22`）、
   历史清单：`ci_failures_48525241131.json.gz`（R1 前基线）、
   `ci_failures_48535324909.json.gz`（R1）、
@@ -39,36 +41,37 @@
 | 项 | 数量 |
 | --- | ---: |
 | open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
-| open（横切子问题） | **1**（I-025，CI `48698284251` 新登记，2 条） |
+| open（横切子问题） | **0**（I-025 已销账） |
 | blocked | 0 |
-| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条、R6 中间态 10 条、R7 中间态 0 条均已清零） |
-| fixed | **3**（I-022、I-023、I-024） |
-| 失败用例总数 | **52,773**（run 48698284251，全部有归属，ORPHANS 0） |
+| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条、R6 中间态 10 条、R7 2 条均已清零） |
+| fixed | **4**（I-022、I-023、I-024、**I-025**） |
+| 失败用例总数 | **52,761**（run 48700218848，全部有归属，ORPHANS 0） |
 
-> **Step 7 落盘于 CI run `48698284251`（R7）**：
+> **Step 7 终局更新于 CI run `48700218848`（R7b，R7 系列终局）**：
 > `close_issue.py ci_failures_48683724084.json.gz
-> ci_failures_48698284251.json.gz` = **252 转绿 / 2 新失败**；
-> 36,630 / 89,403 = **40.97%**；分母 89,403 == charter denominator，
+> ci_failures_48700218848.json.gz` = **262 转绿 / 0 新失败**；
+> 36,642 / 89,403 = **40.99%**；分母 89,403 == charter denominator，
 > `excluded_batches: 0`、`integrity: []`；
 > I-022 pinned 370 条残留 **0/370**，I-023 / I-024 无复发；
-> `issue_map.py` = 52,773 条 / 21 静态 ID + I-025 / ORPHANS 0。
+> `issue_map.py` = 52,761 条 / 21 静态 ID / ORPHANS 0。
 >
-> **252 条转绿**：229 条 I-009（27.2.1.3 / 27.2.1.5 / 27.2.4.1
-> Promise 解析语义重写，见 `docs/M7-R7-promise-resolve-functions.md`）
-> + 23 条 I-019（15.2.5 NamedEvaluation 的 immutable name binding）。
-> I-009 余额 965 → **738**，I-019 8,428 → **8,405**。
+> 分解：R7（`48698284251`）= 252 转绿 / 2 新失败（I-025 登记），
+> R7b（`48700218848`）= **12 转绿 / 0 新失败**（I-025 销账）。
+> 262 条转绿 = **239 条 I-009 + 23 条 I-019**；
+> I-009 余额 965 → **726**，I-019 8,428 → **8,405**。
+> 分解：R7 的 252 转绿里有 2 条在 R7b 又短暂变红（I-025），
+> 相对 R6c 它们两端都通过，故终局对账不计入 green/new；
+> 净 262 = 229 − 2 + 12 (I-009) + 23 (I-019)。
+> **CI 上不存在未登记的失败**。
 >
-> **2 条 newly failed 已登记 I-025（open）**：
-> `test/built-ins/Promise/create-resolving-functions-resolve.js [async]`
-> 与 `-reject.js [async]`。性质与 R6 的 35 条相同——R7 让
-> `Promise.prototype.then` 的 override 第一次真正执行，暴露出
-> CreateResolvingFunctions 的内置函数属性缺失。**不是已修问题复发**，
-> 按章程无水分规则第 5 条如实计入 failed。逐条详情见下方 I-025 条目，
-> 解除条件：R7b 的 CI run 中这两条转绿且 `newly failed = 0`。
+> **销账 I-025 → fixed**（fixed 3 → 4）：复现用例、根因、
+> 修复 commit、CI 验证结果见下方 I-025 逐条详情。
+> 21 个静态聚类 open 仍 21、未 DONE、未合 main。
 >
-> 有效基线已切换为 `tools/t262/ci_failures_48698284251.json.gz`
-> （R7）。`48683724084`（R6c）为上一轮有效基线；
-> `48681249162` / `48682457078` / `48611846024` 等仅作历史诊断。
+> 有效基线已切换为 `tools/t262/ci_failures_48700218848.json.gz`。
+> `48698284251`（R7）为中间态基线；`48683724084`（R6c）为上一轮
+> 有效基线；`48681249162` / `48682457078` / `48611846024` 等仅作
+> 历史诊断，不得作销账基线。
 >
 > 历史 Step 7：R6c `48683724084` = 305 转绿 / 35 新失败、40.69%；
 > R5c `48611846024` = 1,058 转绿 / 0 新失败、40.39%；
@@ -1507,10 +1510,40 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
 | 字段 | 内容 |
 | --- | --- |
 | ID | **I-025** |
-| 状态 | **open**（解除条件见下） |
+| 状态 | **fixed**（CI run `48700218848` 验证通过，2026-12-11 销账） |
 | 现象 | R7 让 `Promise.prototype.then` 的 override 第一次真正执行后，两条用例断言 `resolve`/`reject` 是匿名内置函数：`isConstructor(fn) === false`、`new fn()` 抛 TypeError、`fn.length === 1`、`fn.name === ""`。引擎里 `make_func` 对 native-backed 函数不写 `length`/`name`，两者从 Function.prototype 继承 0，导致 `assert.sameValue(resolve.length, 1)` 失败并 `$DONE` 收到错误。 |
 | 复现用例（test262 路径） | `test/built-ins/Promise/create-resolving-functions-resolve.js [async]`；`test/built-ins/Promise/create-resolving-functions-reject.js [async]`（CI `48698284251` 的 2 条 newly failed；本地 `emit_ids.py` 固定集修复前 1/3、修复后 3/3） |
 | 根因 | 27.2.1.3.2 steps 3/7：`resolve` / `reject` 是 `CreateBuiltinFunction(steps, « [[Promise]], [[AlreadyResolved]] »)`，规范给定 `[[Length]] = 1`、无 `[[Construct]]`、name 为 `""`；27.2.1.5 step 3 的 capability `executor` 是 `[[Length]] = 2` 的匿名内置函数。`make_func` 只在非 native 分支写 `length`，native 分支漏写。 |
-| 修复 commit | R7b（同分支 `fix(core): R7b — CreateResolvingFunctions built-in function properties`；`ch27_make_resolving_functions` 补 length=1/name=""，`ch27_new_promise_capability` 的 executor 补 length=2/name=""；新增 2 条白盒回归） |
-| 验证结果 | 本地：2 条固定用例 3/3 通过；干净 `moon test` 2123/2123；35 条 R7 固定集 36/36；2,000 条抽样 2001/2001；六门禁 + shim 门禁全绿。**CI 复核 pending**：R7b run 出来后以 `close_issue.py ci_failures_48698284251.json.gz ci_failures_<R7b>.json.gz` 的 `green=2 / new=0` 为销账依据。 |
-| 解除条件 | R7b 的 GitHub Actions 全量 run 结论 success、`passed` 相对 `48698284251` 净 +2、`newly failed = 0`、I-022 pinned 残留 0/370、`excluded_batches: 0`；满足后 I-025 → fixed，并切换有效基线。 |
+| 修复 commit | **`2f003e3`**（R7b，同分支 `fix(core): R7b — CreateResolvingFunctions built-in function properties`；`ch27_make_resolving_functions` 补 length=1/name=""，`ch27_new_promise_capability` 的 executor 补 length=2/name=""；新增 2 条白盒回归） |
+| 验证结果 | **CI run `48700218848`（sha `2f003e3`）= success**，77/77 job、75/75 batch、`excluded_batches: 0`、`integrity: []`、measured 89,403；`close_issue.py ci_failures_48698284251.json.gz ci_failures_48700218848.json.gz` = **12 转绿 / 0 新失败**，两条 I-025 用例精确转绿，passed 36,630 → **36,642**；I-022 pinned 370 残留 0/370、I-023 / I-024 无复发、ORPHANS 0。本地：2 条固定用例 3/3；干净 `moon test` 2123/2123；35 条 R7 固定集 36/36；2,000 条抽样 2001/2001；六门禁 + shim 门禁全绿。12 条转绿全部可归因于内置函数属性修复（`create-resolving-functions-*` 2 条 + `exec-args` / `*-property-order` / `race/invoke-then` 各 default+strict 共 10 条）。 |
+| 解除条件 | **已解除**：R7b CI 满足全部条件，I-025 → fixed，有效基线切换为 `ci_failures_48700218848.json.gz`。 |
+
+## R7 系列终局（Step 7 销账结论，CI run 48700218848）
+
+- R7（`a55b755`）：I-009 的「27.2.1.3 / 27.2.1.5 / 27.2.4.1」横切
+  前置簇按 ecma262 main 重写 + 3 处相邻模块规范偏差 +
+  runner `onlyStrict` 严格模式注入。CI `48698284251` =
+  **36,630 / 89,403 = 40.97%**，252 转绿 / 2 新失败
+  （登记 I-025 open）。
+- R7b（`2f003e3`）：同分支收尾 CreateResolvingFunctions /
+  capability executor 的匿名内置函数属性（`length=1/2`、`name=""`），
+  + 2 条白盒回归。CI `48700218848` =
+  **36,642 / 89,403 = 40.99%**，相对 R7 **12 转绿 / 0 新失败**。
+- **终局对账 R6c → R7b**：`close_issue.py ci_failures_48683724084.json.gz
+  ci_failures_48700218848.json.gz` = **262 转绿 / 0 新失败**，
+  失败总数 53,023 → **52,761**（-262），分母完整、
+  `excluded_batches: 0`、`integrity: []`、ORPHANS 0；
+  I-022 pinned 370 残留 0/370，I-023 / I-024 无复发。
+  262 条转绿 = 239 条 I-009 + 23 条 I-019，
+  I-009 余额 965 → **726**，I-019 8,428 → **8,405**。
+- **销账 I-025 → fixed**（fixed 3 → **4**）；21 个静态聚类
+  open 仍 **21**、blocked 0、regression 0。
+  R1–R7 连续 7 轮静态聚类未清零，根因是 21 个 ID 都是完整
+  能力域；策略不变：横切前置依赖拆成可独立精确验证的子问题
+  （I-024、I-025 已各销账一次），同时让静态聚类余额逐轮
+  下降（R7 系列 -262）。
+- **未标 DONE、未合 main**。95% = 84,933/89,403，
+  还差 **48,291 条净转绿**。
+- 终局 docs commit 只改 `STATE.md` / `ISSUES.md` /
+  `docs/`，不改任何 `.mbt` 或 runner 代码，故 CI 成绩以
+  sha `2f003e3` 的 run `48700218848` 为唯一有效口径。
