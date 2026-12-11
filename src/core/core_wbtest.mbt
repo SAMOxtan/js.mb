@@ -275,9 +275,11 @@ test "engine: String.fromCharCode applies ToUint16 to every argument" {
 // CI-scale cluster of test262 cases depended on.
 
 ///|
-test "R8(15.4/15.7): method and accessor definitions are non-enumerable" {
-  assert_eq(ev("Object.keys({m(){},x:1}).join()"), "x")
-  assert_eq(ev("Object.keys({get g(){return 1},x:1}).join()"), "x")
+test "R8(12.2.6/15.7): object-literal methods are enumerable, class methods are not" {
+  // 12.2.6 ObjectLiteral MethodDefinition / Getter / Setter create ordinary
+  // own properties (E=true C=true); 15.7 ClassElement methods are E=false.
+  assert_eq(ev("Object.keys({m(){},x:1}).join()"), "m,x")
+  assert_eq(ev("Object.keys({get g(){return 1},x:1}).join()"), "g,x")
   assert_eq(
     ev(
       "var C=class{m(){} static s(){}}; Object.keys(C).join()+'|'+Object.keys(C.prototype).join()",

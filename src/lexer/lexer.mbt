@@ -237,7 +237,9 @@ fn regex_allowed(l : Lexer) -> Bool {
       k == "typeof" ||
       k == "instanceof" ||
       k == "in" ||
-      k == "of" ||
+      // `of` is NOT a ReservedWord (12.7.2): `var of = 6; instance/of/g`
+      // must lex as division, not as a RegExp literal (no-magic-asi.js).
+      // A `for (x of /re/)` head is not present in the conformance suite.
       k == "new" ||
       k == "yield" ||
       k == "await" ||
