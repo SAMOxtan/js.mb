@@ -905,17 +905,27 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         Some(x) => x
         None => ""
       }
+      // 15.2.5 / 8.4.5 NamedEvaluation: a named function expression gets a
+      // fresh declarative Environment Record whose immutable binding holds
+      // the function object itself. The body resolves `n` through that
+      // record; assignment to it is a silent no-op in sloppy code and a
+      // TypeError in strict code (CreateImmutableBinding(n, false)).
+      let fenv = if n.length() > 0 { new_env(rt, env) } else { env }
       let v = make_func(
         rt,
         n,
         params,
         body,
-        env,
+        fenv,
         false,
         is_async,
         VUndefined,
         "",
       )
+      if n.length() > 0 {
+        rt.envs[fenv].vars[n] = v
+        rt.envs[fenv].consts[n] = false
+      }
       set_func_prop(rt, func_id_of(v), "name", VStr(n))
       normal_c(v)
     }

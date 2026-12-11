@@ -214,3 +214,57 @@ test "engine: syntax errors are reported" {
 test "engine: version" {
   assert_eq(version().length() > 0, true)
 }
+
+///|
+test "engine: named function expression has an immutable self binding" {
+  assert_eq(
+    ev(
+      "var f = function self() { return typeof self; };\n" +
+      "f() + ',' + f.name",
+    ),
+    "function,self",
+  )
+}
+
+///|
+test "engine: sloppy assignment to a function name is a silent no-op" {
+  assert_eq(
+    ev("var f = function self() { self = 1; return self; }; typeof f()"),
+    "function",
+  )
+}
+
+///|
+test "engine: strict assignment to a function name throws TypeError" {
+  assert_eq(
+    ev(
+      "\"use strict\";\n" +
+      "var f = function self() { self = 1; };\n" +
+      "try { f(); 'no error' } catch (e) { e.constructor.name }",
+    ),
+    "TypeError",
+  )
+}
+
+///|
+test "engine: const assignment still throws TypeError in sloppy code" {
+  assert_eq(
+    ev(
+      "const c = 1; try { c = 2; 'no error' } catch (e) { e.constructor.name }",
+    ),
+    "TypeError",
+  )
+}
+
+///|
+test "engine: String.fromCharCode applies ToUint16 to every argument" {
+  assert_eq(ev("String.fromCharCode(-1).charCodeAt(0)"), "65535")
+  assert_eq(ev("String.fromCharCode(65536).charCodeAt(0)"), "0")
+  assert_eq(ev("String.fromCharCode(4294967295).charCodeAt(0)"), "65535")
+  assert_eq(ev("String.fromCharCode(4294967294).charCodeAt(0)"), "65534")
+  assert_eq(ev("String.fromCharCode(4294967296).charCodeAt(0)"), "0")
+  assert_eq(
+    ev("String.fromCharCode(65, 66, 67) + String.fromCharCode(65535).length"),
+    "ABC1",
+  )
+}

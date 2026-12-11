@@ -738,8 +738,15 @@ fn call_array_method(
   }
   if m == "reduce" || m == "reduceRight" {
     let cb = arg(args, 0)
-    let n = elems.length()
     let mut acc = VUndefined
+    // 23.1.3.19 / 23.1.3.20: `len` is LengthOfArrayLike(O), read ONCE
+    // before the loop. Each iteration then performs HasProperty(O, Pk):
+    // a callback that truncates the array removes those indices, so they
+    // are skipped — but the loop still walks the ORIGINAL index range, so a
+    // callback that grows the array may expose the new properties. Reading
+    // `elems[i]` without that check caused a wasm out-of-bounds trap on
+    // test/built-ins/Array/prototype/reduce/15.4.4.21-9-4.js.
+    let n = elems.length()
     if m == "reduce" {
       let mut i = 0
       if args.length() > 1 {
@@ -758,17 +765,19 @@ fn call_array_method(
         i = 1
       }
       while i < n {
-        let r = match
-          call_value(rt, VUndefined, cb, [
-            acc,
-            elems[i],
-            VNum(i.to_double()),
-            eff_this,
-          ]) {
-          Ok(v) => v
-          Err(er) => return Err(er)
+        if i < elems.length() {
+          let r = match
+            call_value(rt, VUndefined, cb, [
+              acc,
+              elems[i],
+              VNum(i.to_double()),
+              eff_this,
+            ]) {
+            Ok(v) => v
+            Err(er) => return Err(er)
+          }
+          acc = r
         }
-        acc = r
         i = i + 1
       }
     } else {
@@ -789,17 +798,19 @@ fn call_array_method(
         i = n - 2
       }
       while i >= 0 {
-        let r = match
-          call_value(rt, VUndefined, cb, [
-            acc,
-            elems[i],
-            VNum(i.to_double()),
-            eff_this,
-          ]) {
-          Ok(v) => v
-          Err(er) => return Err(er)
+        if i < elems.length() {
+          let r = match
+            call_value(rt, VUndefined, cb, [
+              acc,
+              elems[i],
+              VNum(i.to_double()),
+              eff_this,
+            ]) {
+            Ok(v) => v
+            Err(er) => return Err(er)
+          }
+          acc = r
         }
-        acc = r
         i = i - 1
       }
     }

@@ -115,14 +115,220 @@ fn ch27_attach_to(rt : RT, pid : Int32, reaction : Value) -> Unit {
 }
 
 ///|
-/// Attach a reaction to a then-able candidate. Plain (non-Promise) values are
-/// treated as an already-fulfilled source (queued as a microtask).
-fn ch27_attach(rt : RT, v : Value, reaction : Value) -> Unit {
-  if ch27_is_promise(rt, v) {
-    ch27_attach_to(rt, obj_id_of(v), reaction)
-  } else {
-    ch27_enqueue_reaction(rt, reaction, "fulfilled", v)
+fn ch27_is_object(v : Value) -> Bool {
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => true
+    _ => false
   }
+}
+
+///|
+fn ch27_is_constructor(v : Value) -> Bool {
+  match v {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+}
+
+///|
+/// 27.2.1.3.1 / 27.2.1.3.2 CreateResolvingFunctions. The resolve/reject pair
+/// shares one `alreadyResolved` record; every NewPromiseResolveThenableJob
+/// creates a FRESH pair, which is why the guard lives on a record object and
+/// not on the promise itself.
+fn ch27_make_resolving_functions(rt : RT, pid : Int32) -> (Value, Value, Int32) {
+  let rec = new_obj(rt, "PromiseResolvingRecord", -1)
+  set_prop(rt, rec, "_promise", VObj(pid))
+  set_prop(rt, rec, "_used", VBool(false))
+  let resolve = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(rec),
+    "Promise.resolve.fn",
+  )
+  let reject = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(rec),
+    "Promise.reject.fn",
+  )
+  (resolve, reject, rec)
+}
+
+///|
+/// 7.3.20 SpeciesConstructor(O, defaultConstructor) with %Promise% as the
+/// fallback. `Get(O, "constructor")` must go through get_prop_accessor so a
+/// user-defined accessor is observed exactly once (test262 ctor-access-count).
+fn ch27_species_constructor(rt : RT, o : Value) -> Result[Value, Flow] {
+  let fallback = get_prop(rt, rt.global[0], "Promise")
+  let c = match get_prop_accessor(rt, o, "constructor") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if is_nullish(c) {
+    return Ok(fallback)
+  }
+  if ch27_is_object(c) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "constructor is not an object")),
+    )
+  }
+  let species = match get_prop_accessor(rt, c, "Symbol.species") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if is_nullish(species) {
+    return Ok(fallback)
+  }
+  if ch27_is_constructor(species) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "@@species is not a constructor")),
+    )
+  }
+  Ok(species)
+}
+
+///|
+/// 27.2.1.5 NewPromiseCapability(C). `Construct(C, « executor »)` is the
+/// load-bearing step: a subclass that returns its own promise, or an executor
+/// that replaces resolve/reject, determines the observable behaviour.
+fn ch27_new_promise_capability(rt : RT, c : Value) -> Result[Value, Flow] {
+  if ch27_is_constructor(c) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Promise capability receiver is not a constructor",
+        ),
+      ),
+    )
+  }
+  let cap = new_obj(rt, "PromiseCapability", -1)
+  set_prop(rt, cap, "_called", VBool(false))
+  set_prop(rt, cap, "_resolve", VUndefined)
+  set_prop(rt, cap, "_reject", VUndefined)
+  set_prop(rt, cap, "_promise", VUndefined)
+  let executor = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(cap),
+    "Promise.capability.executor",
+  )
+  let promise = match construct(rt, c, [executor]) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  set_prop(rt, cap, "_promise", promise)
+  if ch27_callable(get_prop(rt, cap, "_resolve")) == false ||
+    ch27_callable(get_prop(rt, cap, "_reject")) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Promise resolve or reject function is not callable",
+        ),
+      ),
+    )
+  }
+  Ok(VObj(cap))
+}
+
+///|
+/// 27.2.4.1.1 GetPromiseResolve / 27.2.1.4 PromiseResolve(C, x).
+fn ch27_promise_resolve(rt : RT, c : Value, x : Value) -> Result[Value, Flow] {
+  if ch27_is_promise(rt, x) {
+    let xc = match get_prop_accessor(rt, x, "constructor") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if strict_eq(xc, c) {
+      return Ok(x)
+    }
+  }
+  let cap = match ch27_new_promise_capability(rt, c) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let cid = obj_id_of(cap)
+  let resolve_fn = get_prop(rt, cid, "_resolve")
+  match call_value(rt, VUndefined, resolve_fn, [x]) {
+    Ok(_) => ()
+    Err(FThrow(e)) => {
+      let _ = ch27_cap_direct(rt, cap, "rejected", e)
+    }
+    Err(f) => return Err(f)
+  }
+  Ok(get_prop(rt, cid, "_promise"))
+}
+
+///|
+/// Call one of a PromiseCapability's resolving functions. An abrupt call is
+/// converted into a rejection through the other function (IfAbruptRejectPromise),
+/// never propagated out of an abstract operation's job.
+fn ch27_cap_direct(rt : RT, cap : Value, state : String, v : Value) -> Unit {
+  let cid = obj_id_of(cap)
+  if cid >= 0 &&
+    cid < rt.objs.length() &&
+    rt.objs[cid].kind == "PromiseCapability" {
+    let key = if state == "fulfilled" { "_resolve" } else { "_reject" }
+    let other = if state == "fulfilled" { "_reject" } else { "_resolve" }
+    let resolve_fn = get_prop(rt, cid, key)
+    let ofn = get_prop(rt, cid, other)
+    match call_value(rt, VUndefined, resolve_fn, [v]) {
+      Ok(_) => ()
+      Err(FThrow(e)) => {
+        let _ = call_value(rt, VUndefined, ofn, [e])
+      }
+      Err(_) => ()
+    }
+    return
+  }
+  // Internal reactions created without a capability settle the built-in
+  // result promise directly (kept for the combine fast paths).
+  let pid = obj_id_of(cap)
+  if state == "fulfilled" {
+    ch27_resolve(rt, pid, v)
+  } else {
+    ch27_reject(rt, pid, v)
+  }
+}
+
+///|
+fn ch27_cap_settle(rt : RT, rid : Int32, state : String, v : Value) -> Unit {
+  ch27_cap_direct(rt, get_prop(rt, rid, "_cap"), state, v)
+}
+
+///|
+/// 27.2.4.1.2 / 27.2.4.2.1 / 27.2.4.3.1 / 27.2.4.5.1: the per-element
+/// `onFulfilled` / `onRejected` built-in function records for Promise.all /
+/// allSettled / any. Each owns [[AlreadyCalled]], [[Index]], and a reference
+/// to the shared element-state record. These functions are passed to
+/// `Invoke(nextPromise, "then", ...)`, so a user-overridden `then` is
+/// observable — an internal reaction list would bypass it.
+fn ch27_make_step_fn(
+  rt : RT,
+  st_id : Int32,
+  idx : Int32,
+  mode : String,
+) -> Value {
+  let step = new_obj(rt, "PromiseStep", -1)
+  set_prop(rt, step, "_state", VObj(st_id))
+  set_prop(rt, step, "_index", VNum(idx.to_double()))
+  set_prop(rt, step, "_mode", VStr(mode))
+  set_prop(rt, step, "_used", VBool(false))
+  make_func(rt, "", [], [], 0, false, false, VObj(step), "Promise.step.fn")
 }
 
 ///|
@@ -154,41 +360,51 @@ fn ch27_reject(rt : RT, pid : Int32, reason : Value) -> Unit {
 }
 
 ///|
-/// 27.2.1.3 Promise Resolve Functions. Handles promise adoption and the
-/// self-resolution cycle check; falls back to fulfilling with the value.
+/// 27.2.1.3.2 Promise Resolve Functions (steps 2-12).
+///   * SameValue(resolution, promise) -> RejectPromise(TypeError).
+///   * non-Object resolution -> FulfillPromise.
+///   * Get(resolution, "then") abrupt -> RejectPromise with the thrown value.
+///   * "then" not callable -> FulfillPromise(resolution).
+///   * otherwise -> HostEnqueuePromiseJob(NewPromiseResolveThenableJob).
+/// The `alreadyResolved` guard lives on the built-in resolve/reject functions
+/// (call_ch27), not here; internal callers invoke this exactly once per job.
 fn ch27_resolve(rt : RT, pid : Int32, v : Value) -> Unit {
   if ch27_promise_state(rt, pid) != "pending" {
     return
   }
-  if ch27_is_promise(rt, v) {
-    let vid = obj_id_of(v)
-    if vid == pid {
-      ch27_reject(
-        rt,
-        pid,
-        error_obj(rt, "TypeError", "Chaining cycle detected for promise"),
-      )
+  if obj_id_of(v) == pid {
+    ch27_reject(
+      rt,
+      pid,
+      error_obj(rt, "TypeError", "Chaining cycle detected for promise"),
+    )
+    return
+  }
+  if ch27_is_object(v) == false {
+    ch27_settle(rt, pid, "fulfilled", v)
+    return
+  }
+  let then = match get_prop_accessor(rt, v, "then") {
+    Ok(t) => t
+    Err(FThrow(e)) => {
+      ch27_reject(rt, pid, e)
       return
     }
-    let st = ch27_promise_state(rt, vid)
-    if st == "fulfilled" {
-      ch27_settle(rt, pid, "fulfilled", get_prop(rt, vid, "_value"))
-    } else if st == "rejected" {
-      ch27_settle(rt, pid, "rejected", get_prop(rt, vid, "_reason"))
-    } else {
-      // Forward vid's eventual settlement into pid (no handlers => pass-through).
-      let reaction = ch27_make_reaction(
-        rt,
-        "then",
-        VUndefined,
-        VUndefined,
-        VObj(pid),
-      )
-      ch27_attach_to(rt, vid, VObj(reaction))
-    }
-  } else {
-    ch27_settle(rt, pid, "fulfilled", v)
+    Err(_) => return
   }
+  if ch27_callable(then) == false {
+    ch27_settle(rt, pid, "fulfilled", v)
+    return
+  }
+  let (resolve_fn, reject_fn, rec) = ch27_make_resolving_functions(rt, pid)
+  let job = new_obj(rt, "PromiseJob", -1)
+  set_prop(rt, job, "_kind", VStr("thenable"))
+  set_prop(rt, job, "_then", then)
+  set_prop(rt, job, "_resolution", v)
+  set_prop(rt, job, "_resolve", resolve_fn)
+  set_prop(rt, job, "_reject", reject_fn)
+  set_prop(rt, job, "_record", VObj(rec))
+  rt.jobs.push(VObj(job))
 }
 
 // ---------------------------------------------------------------------------
@@ -199,15 +415,17 @@ fn ch27_resolve(rt : RT, pid : Int32, v : Value) -> Unit {
 /// Run every queued Promise job (27.2.1.2 Promise EnqueueJob). The engine
 /// facade calls this at microtask checkpoints (after each program evaluation).
 pub fn run_pending_jobs(rt : RT) -> Unit {
-  while rt.jobs.length() > 0 {
-    let job = rt.jobs[0]
-    let mut i = 0
-    while i < rt.jobs.length() - 1 {
-      rt.jobs[i] = rt.jobs[i + 1]
-      i = i + 1
-    }
-    let _ = rt.jobs.pop()
+  // FIFO without shifting the backing array: jobs enqueued by a job are
+  // appended and consumed in the same drain pass (27.2.1.2). The old
+  // copy-left loop was O(n^2) on deep promise chains.
+  let mut head = 0
+  while head < rt.jobs.length() {
+    let job = rt.jobs[head]
+    head = head + 1
     let _ = ch27_run_job(rt, job)
+  }
+  while rt.jobs.length() > 0 {
+    let _ = rt.jobs.pop()
   }
 }
 
@@ -215,6 +433,13 @@ pub fn run_pending_jobs(rt : RT) -> Unit {
 fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
   let id = obj_id_of(job)
   if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "PromiseJob" {
+    let job_kind = match get_prop(rt, id, "_kind") {
+      VStr(x) => x
+      _ => ""
+    }
+    if job_kind == "thenable" {
+      return ch27_run_thenable_job(rt, id)
+    }
     let reaction = get_prop(rt, id, "_reaction")
     let mode = match get_prop(rt, id, "_mode") {
       VStr(s) => s
@@ -222,6 +447,33 @@ fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
     }
     let argv = get_prop(rt, id, "_arg")
     return ch27_run_reaction(rt, reaction, mode, argv)
+  }
+  Ok(VUndefined)
+}
+
+///|
+/// 27.2.1.3.3 NewPromiseResolveThenableJob: call `then` with a fresh pair of
+/// resolving functions. If the call is abrupt and neither function was
+/// invoked, reject with the thrown value; otherwise the alreadyResolved guard
+/// makes the original settlement win.
+fn ch27_run_thenable_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
+  let then = get_prop(rt, jid, "_then")
+  let resolution = get_prop(rt, jid, "_resolution")
+  let resolve_fn = get_prop(rt, jid, "_resolve")
+  let reject_fn = get_prop(rt, jid, "_reject")
+  let rec = obj_id_of(get_prop(rt, jid, "_record"))
+  match call_value(rt, resolution, then, [resolve_fn, reject_fn]) {
+    Ok(_) => ()
+    Err(FThrow(e)) => {
+      let used = match get_prop(rt, rec, "_used") {
+        VBool(b) => b
+        _ => false
+      }
+      if used == false {
+        let _ = call_value(rt, VUndefined, reject_fn, [e])
+      }
+    }
+    Err(_) => ()
   }
   Ok(VUndefined)
 }
@@ -243,43 +495,22 @@ fn ch27_run_reaction(
     VStr(s) => s
     _ => "then"
   }
-  let result = get_prop(rt, rid, "_result")
-  let res_id = obj_id_of(result)
-  if kind == "all_step" {
-    let st_id = obj_id_of(get_prop(rt, rid, "_state"))
-    let idx = to_integer(get_prop(rt, rid, "_index"), rt)
-    return ch27_all_step(rt, st_id, idx, mode, argv)
-  }
-  if kind == "allsettled_step" {
-    let st_id = obj_id_of(get_prop(rt, rid, "_state"))
-    let idx = to_integer(get_prop(rt, rid, "_index"), rt)
-    return ch27_allsettled_step(rt, st_id, idx, mode, argv)
-  }
-  if kind == "race_step" {
-    let st_id = obj_id_of(get_prop(rt, rid, "_state"))
-    return ch27_race_step(rt, st_id, mode, argv)
-  }
-  if kind == "any_step" {
-    let st_id = obj_id_of(get_prop(rt, rid, "_state"))
-    let idx = to_integer(get_prop(rt, rid, "_index"), rt)
-    return ch27_any_step(rt, st_id, idx, mode, argv)
-  }
   if kind == "finally" {
     let cb = get_prop(rt, rid, "_cb")
     if ch27_callable(cb) {
       match call_value(rt, VUndefined, cb, []) {
         Ok(_) => ()
         Err(FThrow(e)) => {
-          ch27_reject(rt, res_id, e)
+          ch27_cap_settle(rt, rid, "rejected", e)
           return Ok(VUndefined)
         }
         Err(flow) => return Err(flow)
       }
     }
     if mode == "fulfilled" {
-      ch27_resolve(rt, res_id, argv)
+      ch27_cap_settle(rt, rid, "fulfilled", argv)
     } else {
-      ch27_reject(rt, res_id, argv)
+      ch27_cap_settle(rt, rid, "rejected", argv)
     }
     return Ok(VUndefined)
   }
@@ -291,14 +522,14 @@ fn ch27_run_reaction(
   }
   if ch27_callable(on) {
     match call_value(rt, VUndefined, on, [argv]) {
-      Ok(r) => ch27_resolve(rt, res_id, r)
-      Err(FThrow(e)) => ch27_reject(rt, res_id, e)
+      Ok(r) => ch27_cap_settle(rt, rid, "fulfilled", r)
+      Err(FThrow(e)) => ch27_cap_settle(rt, rid, "rejected", e)
       Err(flow) => return Err(flow)
     }
   } else if mode == "fulfilled" {
-    ch27_resolve(rt, res_id, argv)
+    ch27_cap_settle(rt, rid, "fulfilled", argv)
   } else {
-    ch27_reject(rt, res_id, argv)
+    ch27_cap_settle(rt, rid, "rejected", argv)
   }
   Ok(VUndefined)
 }
@@ -321,10 +552,10 @@ fn ch27_all_step(
   if settled {
     return Ok(VUndefined)
   }
-  let result = get_prop(rt, st_id, "_result")
+  let cap = get_prop(rt, st_id, "_cap")
   if mode == "rejected" {
     set_prop(rt, st_id, "_settled", VBool(true))
-    ch27_reject(rt, obj_id_of(result), argv)
+    ch27_cap_direct(rt, cap, "rejected", argv)
     return Ok(VUndefined)
   }
   let results = get_prop(rt, st_id, "_results")
@@ -338,7 +569,7 @@ fn ch27_all_step(
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
   if rem == 0 {
-    ch27_resolve(rt, obj_id_of(result), results)
+    ch27_cap_direct(rt, cap, "fulfilled", results)
   }
   Ok(VUndefined)
 }
@@ -351,7 +582,7 @@ fn ch27_allsettled_step(
   mode : String,
   argv : Value,
 ) -> Result[Value, Flow] {
-  let result = get_prop(rt, st_id, "_result")
+  let cap = get_prop(rt, st_id, "_cap")
   let results = get_prop(rt, st_id, "_results")
   let rid = obj_id_of(results)
   let rec = new_obj(rt, "Object", proto_of(rt, "Object"))
@@ -371,34 +602,12 @@ fn ch27_allsettled_step(
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
   if rem == 0 {
-    ch27_resolve(rt, obj_id_of(result), results)
+    ch27_cap_direct(rt, cap, "fulfilled", results)
   }
   Ok(VUndefined)
 }
 
 ///|
-fn ch27_race_step(
-  rt : RT,
-  st_id : Int32,
-  mode : String,
-  argv : Value,
-) -> Result[Value, Flow] {
-  let settled = match get_prop(rt, st_id, "_settled") {
-    VBool(b) => b
-    _ => false
-  }
-  if settled {
-    return Ok(VUndefined)
-  }
-  set_prop(rt, st_id, "_settled", VBool(true))
-  let result = get_prop(rt, st_id, "_result")
-  if mode == "fulfilled" {
-    ch27_resolve(rt, obj_id_of(result), argv)
-  } else {
-    ch27_reject(rt, obj_id_of(result), argv)
-  }
-  Ok(VUndefined)
-}
 
 ///|
 fn ch27_any_step(
@@ -415,10 +624,10 @@ fn ch27_any_step(
   if settled {
     return Ok(VUndefined)
   }
-  let result = get_prop(rt, st_id, "_result")
+  let cap = get_prop(rt, st_id, "_cap")
   if mode == "fulfilled" {
     set_prop(rt, st_id, "_settled", VBool(true))
-    ch27_resolve(rt, obj_id_of(result), argv)
+    ch27_cap_direct(rt, cap, "fulfilled", argv)
     return Ok(VUndefined)
   }
   let errors = get_prop(rt, st_id, "_results")
@@ -435,7 +644,7 @@ fn ch27_any_step(
     set_prop(rt, st_id, "_settled", VBool(true))
     let agg = error_obj(rt, "AggregateError", "All promises were rejected")
     set_prop(rt, obj_id_of(agg), "errors", errors)
-    ch27_reject(rt, obj_id_of(result), agg)
+    ch27_cap_direct(rt, cap, "rejected", agg)
   }
   Ok(VUndefined)
 }
@@ -443,50 +652,91 @@ fn ch27_any_step(
 ///|
 fn ch27_promise_combine(
   rt : RT,
+  c : Value,
   iterable : Value,
   kind : String,
 ) -> Result[Value, Flow] {
+  // 27.2.4.1 step 2: NewPromiseCapability(C) BEFORE touching the iterable.
+  let cap = match ch27_new_promise_capability(rt, c) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let cid = obj_id_of(cap)
+  let result = get_prop(rt, cid, "_promise")
+  let cap_resolve = get_prop(rt, cid, "_resolve")
+  let cap_reject = get_prop(rt, cid, "_reject")
+  // 27.2.4.1.1 GetPromiseResolve: an abrupt Get(C, "resolve") rejects the
+  // result capability instead of throwing out of Promise.all/race/any.
+  let promise_resolve = match get_prop_accessor(rt, c, "resolve") {
+    Ok(v) => if ch27_callable(v) { v } else { VNative("Promise.resolve") }
+    Err(FThrow(e)) => {
+      ch27_cap_direct(rt, cap, "rejected", e)
+      return Ok(result)
+    }
+    Err(f) => return Err(f)
+  }
   let values = ch27_iter_snapshot(rt, iterable)
-  let result = ch27_new_pending_promise(rt)
-  let rid = obj_id_of(result)
   let n = values.length()
   let results = make_array(rt, [])
   let st_id = new_obj(rt, "PromiseState", -1)
-  set_prop(rt, st_id, "_result", result)
+  set_prop(rt, st_id, "_cap", cap)
   set_prop(rt, st_id, "_results", results)
   set_prop(rt, st_id, "_remaining", VNum(n.to_double()))
   set_prop(rt, st_id, "_settled", VBool(false))
+  set_prop(rt, st_id, "_kind", VStr(kind))
   if n == 0 {
     if kind == "any" {
       let agg = error_obj(rt, "AggregateError", "All promises were rejected")
       set_prop(rt, obj_id_of(agg), "errors", results)
-      ch27_reject(rt, rid, agg)
+      ch27_cap_direct(rt, cap, "rejected", agg)
     } else {
-      ch27_resolve(rt, rid, results)
+      ch27_cap_direct(rt, cap, "fulfilled", results)
     }
     return Ok(result)
   }
-  let step_kind = if kind == "all" {
-    "all_step"
-  } else if kind == "allSettled" {
-    "allsettled_step"
-  } else if kind == "race" {
-    "race_step"
-  } else {
-    "any_step"
-  }
   let mut i = 0
   while i < n {
-    let reaction = ch27_make_reaction(
-      rt,
-      step_kind,
-      VUndefined,
-      VUndefined,
-      VUndefined,
-    )
-    set_prop(rt, reaction, "_state", VObj(st_id))
-    set_prop(rt, reaction, "_index", VNum(i.to_double()))
-    ch27_attach(rt, values[i], VObj(reaction))
+    // 27.2.4.1: `Call(promiseResolve, C, « nextValue »)` turns every
+    // element (including thenables and foreign promises) into a promise.
+    let next = match call_value(rt, c, promise_resolve, [values[i]]) {
+      Ok(v) => v
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    // 27.2.4.1 / 27.2.4.2 / 27.2.4.3 / 27.2.4.5 all use
+    // `Invoke(nextPromise, "then", « onFulfilled, onRejected »)` rather
+    // than PerformPromiseThen: an own `then` on a promise instance must be
+    // called (test/built-ins/Promise/race/resolve-prms-cstm-then.js).
+    let on_fulfilled = if kind == "race" {
+      cap_resolve
+    } else {
+      ch27_make_step_fn(rt, st_id, i, "fulfilled")
+    }
+    let on_rejected = if kind == "all" || kind == "race" {
+      cap_reject
+    } else {
+      ch27_make_step_fn(rt, st_id, i, "rejected")
+    }
+    let then = match get_prop_accessor(rt, next, "then") {
+      Ok(v) => v
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    match call_value(rt, next, then, [on_fulfilled, on_rejected]) {
+      Ok(_) => ()
+      Err(FThrow(e)) => {
+        // IfAbruptRejectPromise: the result capability, not a raw throw.
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
     i = i + 1
   }
   Ok(result)
@@ -766,60 +1016,29 @@ fn call_promise_method(
     )
   }
   let pid = obj_id_of(this_v)
-  if m == "then" {
-    let onF = arg(args, 0)
-    let onR = arg(args, 1)
-    let result = ch27_new_pending_promise(rt)
-    let reaction = ch27_make_reaction(rt, "then", onF, onR, result)
-    ch27_attach_to(rt, pid, VObj(reaction))
-    return Ok(result)
+  // 27.2.5.4: SpeciesConstructor(promise, %Promise%) then
+  // NewPromiseCapability(C). PerformPromiseThen is driven through that
+  // capability, so a subclass that supplies its own resolve/reject is
+  // observable exactly as the specification requires.
+  let c = match ch27_species_constructor(rt, this_v) {
+    Ok(v) => v
+    Err(e) => return Err(e)
   }
-  if m == "catch" {
-    let onR = arg(args, 0)
-    let result = ch27_new_pending_promise(rt)
-    let reaction = ch27_make_reaction(rt, "then", VUndefined, onR, result)
-    ch27_attach_to(rt, pid, VObj(reaction))
-    return Ok(result)
+  let cap = match ch27_new_promise_capability(rt, c) {
+    Ok(v) => v
+    Err(e) => return Err(e)
   }
+  let result = get_prop(rt, obj_id_of(cap), "_promise")
+  let kind = if m == "then" || m == "catch" { "then" } else { "finally" }
+  let onF = if m == "then" { arg(args, 0) } else { VUndefined }
+  let onR = if m == "then" { arg(args, 1) } else { arg(args, 0) }
+  let reaction = ch27_make_reaction(rt, kind, onF, onR, result)
+  set_prop(rt, reaction, "_cap", cap)
   if m == "finally" {
-    let cb = arg(args, 0)
-    let result = ch27_new_pending_promise(rt)
-    let reaction = ch27_make_reaction(
-      rt,
-      "finally",
-      VUndefined,
-      VUndefined,
-      result,
-    )
-    set_prop(rt, reaction, "_cb", cb)
-    ch27_attach_to(rt, pid, VObj(reaction))
-    return Ok(result)
+    set_prop(rt, reaction, "_cb", arg(args, 0))
   }
-  not_impl(rt, "Promise.prototype." + m)
-}
-
-///|
-/// 27.2.4.1 / 27.2.4.2 / 27.2.4.3 / 27.2.4.5: NewPromiseCapability(C)
-/// requires C to be a constructor whose `resolve` is callable. A plain
-/// function (or undefined) therefore makes Promise.all/race/any/allSettled
-/// throw TypeError before any iterable is consumed.
-fn ch27_require_capability(rt : RT, c : Value) -> Result[Unit, Flow] {
-  let ctor = match c {
-    VFunc(_) | VNative(_) => true
-    _ => false
-  }
-  let resolve = match get_value_prop(rt, c, "resolve") {
-    VFunc(_) | VNative(_) => true
-    _ => false
-  }
-  if ctor == false || resolve == false {
-    return Err(
-      FThrow(
-        error_obj(rt, "TypeError", "Promise capability receiver incompatible"),
-      ),
-    )
-  }
-  Ok(())
+  ch27_attach_to(rt, pid, VObj(reaction))
+  return Ok(result)
 }
 
 ///|
@@ -829,37 +1048,20 @@ fn call_promise_static(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  if m == "all" || m == "allSettled" || m == "race" || m == "any" {
-    let _ = match ch27_require_capability(rt, this_v) {
-      Ok(u) => u
-      Err(e) => return Err(e)
-    }
-  }
   if m == "resolve" {
-    let v = arg(args, 0)
-    if ch27_is_promise(rt, v) {
-      return Ok(v)
-    }
-    let p = ch27_new_pending_promise(rt)
-    ch27_resolve(rt, obj_id_of(p), v)
-    return Ok(p)
+    // 27.2.4.5: PromiseResolve(C, x), not "return x if IsPromise(x)".
+    return ch27_promise_resolve(rt, this_v, arg(args, 0))
   }
   if m == "reject" {
-    let p = ch27_new_pending_promise(rt)
-    ch27_reject(rt, obj_id_of(p), arg(args, 0))
-    return Ok(p)
+    let cap = match ch27_new_promise_capability(rt, this_v) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    ch27_cap_direct(rt, cap, "rejected", arg(args, 0))
+    return Ok(get_prop(rt, obj_id_of(cap), "_promise"))
   }
-  if m == "all" {
-    return ch27_promise_combine(rt, arg(args, 0), "all")
-  }
-  if m == "allSettled" {
-    return ch27_promise_combine(rt, arg(args, 0), "allSettled")
-  }
-  if m == "race" {
-    return ch27_promise_combine(rt, arg(args, 0), "race")
-  }
-  if m == "any" {
-    return ch27_promise_combine(rt, arg(args, 0), "any")
+  if m == "all" || m == "allSettled" || m == "race" || m == "any" {
+    return ch27_promise_combine(rt, this_v, arg(args, 0), m)
   }
   not_impl(rt, "Promise." + m)
 }
@@ -868,12 +1070,6 @@ fn call_promise_static(
 // Constructors and clause entry points.
 
 ///|
-fn ch27_make_resolver(rt : RT, pid : Int32, is_reject : Bool) -> Value {
-  let nm = if is_reject { "Promise.reject.fn" } else { "Promise.resolve.fn" }
-  // A native function bound (via bound_this) to its promise, so the resolving
-  // capability knows which promise it settles even when detached.
-  make_func(rt, "", [], [], 0, false, false, VObj(pid), nm)
-}
 
 ///|
 fn call_ch27(
@@ -885,17 +1081,89 @@ fn call_ch27(
   if name == "Promise" {
     return new_ch27(rt, name, args)
   }
-  if name == "Promise.resolve.fn" {
-    let pid = obj_id_of(this_v)
-    if pid >= 0 {
-      ch27_resolve(rt, pid, arg(args, 0))
+  if name == "Promise.step.fn" {
+    let step = obj_id_of(this_v)
+    if step < 0 || step >= rt.objs.length() {
+      return Ok(VUndefined)
+    }
+    // [[AlreadyCalled]]: a hostile thenable may invoke the per-element
+    // handler twice; only the first call may decrement [[RemainingElements]].
+    let used = match get_prop(rt, step, "_used") {
+      VBool(b) => b
+      _ => false
+    }
+    if used {
+      return Ok(VUndefined)
+    }
+    set_prop(rt, step, "_used", VBool(true))
+    let st = obj_id_of(get_prop(rt, step, "_state"))
+    let idx = to_integer(get_prop(rt, step, "_index"), rt)
+    let mode = match get_prop(rt, step, "_mode") {
+      VStr(x) => x
+      _ => "fulfilled"
+    }
+    let kind = match get_prop(rt, st, "_kind") {
+      VStr(x) => x
+      _ => "all"
+    }
+    let v = arg(args, 0)
+    if kind == "all" {
+      return ch27_all_step(rt, st, idx, mode, v)
+    }
+    if kind == "allSettled" {
+      return ch27_allsettled_step(rt, st, idx, mode, v)
+    }
+    if kind == "any" {
+      return ch27_any_step(rt, st, idx, mode, v)
     }
     return Ok(VUndefined)
   }
-  if name == "Promise.reject.fn" {
-    let pid = obj_id_of(this_v)
+  if name == "Promise.capability.executor" {
+    // 27.2.1.5 step 4: the capability executor may be called only once.
+    let cap = obj_id_of(this_v)
+    if cap < 0 || cap >= rt.objs.length() {
+      return Ok(VUndefined)
+    }
+    let called = match get_prop(rt, cap, "_called") {
+      VBool(b) => b
+      _ => false
+    }
+    if called {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Promise capability executor called twice"),
+        ),
+      )
+    }
+    set_prop(rt, cap, "_called", VBool(true))
+    set_prop(rt, cap, "_resolve", arg(args, 0))
+    set_prop(rt, cap, "_reject", arg(args, 1))
+    return Ok(VUndefined)
+  }
+  if name == "Promise.resolve.fn" || name == "Promise.reject.fn" {
+    let rec = obj_id_of(this_v)
+    let pid = if rec >= 0 &&
+      rec < rt.objs.length() &&
+      rt.objs[rec].kind == "PromiseResolvingRecord" {
+      // 27.2.1.3.1 / 27.2.1.3.2 step 1: one-shot alreadyResolved guard.
+      let used = match get_prop(rt, rec, "_used") {
+        VBool(b) => b
+        _ => false
+      }
+      if used {
+        return Ok(VUndefined)
+      }
+      set_prop(rt, rec, "_used", VBool(true))
+      obj_id_of(get_prop(rt, rec, "_promise"))
+    } else {
+      rec
+    }
     if pid >= 0 {
-      ch27_reject(rt, pid, arg(args, 0))
+      if name == "Promise.resolve.fn" {
+        ch27_resolve(rt, pid, arg(args, 0))
+      } else {
+        ch27_reject(rt, pid, arg(args, 0))
+      }
     }
     return Ok(VUndefined)
   }
@@ -940,8 +1208,7 @@ fn new_ch27(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     }
     let p = ch27_new_pending_promise(rt)
     let pid = obj_id_of(p)
-    let resolve_fn = ch27_make_resolver(rt, pid, false)
-    let reject_fn = ch27_make_resolver(rt, pid, true)
+    let (resolve_fn, reject_fn, _) = ch27_make_resolving_functions(rt, pid)
     match call_value(rt, VUndefined, executor, [resolve_fn, reject_fn]) {
       Ok(_) => ()
       Err(FThrow(e)) => ch27_reject(rt, pid, e)

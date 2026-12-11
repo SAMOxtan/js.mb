@@ -166,10 +166,21 @@ fn env_set_mutable_binding(
   if e.uninit.contains(name) {
     return Err(tdz_error(rt, name))
   }
-  if e.consts.contains(name) {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")),
-    )
+  // `consts[N]` records whether the immutable binding is a STRICT binding.
+  // A `const` declaration creates one with S=true (9.1.1.1.5 step 2 forces
+  // S to true even in sloppy code). A named function expression's own name
+  // is CreateImmutableBinding(name, false): assignment is a silent no-op in
+  // sloppy code and a TypeError in strict code (15.2.5 / 9.2.10).
+  match e.consts.get(name) {
+    Some(is_strict_binding) =>
+      if is_strict_binding || strict {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")),
+        )
+      } else {
+        return Ok(())
+      }
+    None => ()
   }
   if e.vars.contains(name) {
     e.vars[name] = v

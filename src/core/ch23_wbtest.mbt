@@ -222,3 +222,25 @@ test "ch23t: buffer-backed construction read" {
     "123456",
   )
 }
+
+///|
+test "ch23a: reduce re-reads length when a callback truncates the array" {
+  assert_eq(
+    ev(
+      "var arr = [1,2,3,4,5];\n" +
+      "arr.reduce(function(prev, cur) { arr.length = 2; return prev + cur; })",
+    ),
+    "3",
+  )
+}
+
+///|
+test "ch23a: reduceRight skips indices removed by a truncating callback" {
+  assert_eq(
+    ev(
+      "var arr = [1,2,3,4,5];\n" +
+      "arr.reduceRight(function(prev, cur) { arr.length = 2; return prev + cur; })",
+    ),
+    "12",
+  )
+}

@@ -492,10 +492,19 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
     # `harness-selftest` yet still need $DONE; module+async cases are
     # labelled `module-fixture`/`async-DONE` yet must keep the Module goal).
     async_ids = set()
+    strict_ids = set()
     for c in chosen:
         fm = parse_frontmatter(by_path[c["path"]])
-        if "async" in (fm.get("flags") or []):
+        flags = fm.get("flags") or []
+        if "async" in flags:
             async_ids.add(c["id"])
+        # INTERPRETING.md: `onlyStrict` is independent of `async`. modes_of()
+        # must return ["async"] for the goal, but that MUST NOT discard the
+        # strictness of the source: Promise reaction handlers are called with
+        # `undefined` as thisArgument and the test asserts it. Without the
+        # directive a non-strict function substitutes globalThis.
+        if "onlyStrict" in flags:
+            strict_ids.add(c["id"])
     needs_async_harness = bool(async_ids)
 
     lines = [
@@ -535,7 +544,9 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
         inc = ""
         for name in fm.get("includes", []):
             inc += files.get("harness/" + name, "") + "\n"
-        prefix = '"use strict";\n' if c["mode"] == "strict" else ""
+        prefix = '"use strict";\n' if c["mode"] == "strict" or c[
+            "id"
+        ] in strict_ids else ""
         body = mb_wrapped(inc + src)
         is_async = c["id"] in async_ids
         # Module ParseGoal always wins over the async observer: top-level

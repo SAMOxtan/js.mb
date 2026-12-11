@@ -188,10 +188,24 @@ fn call_string_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "fromCharCode" {
+    // 22.1.2.2 / 7.1.10 ToUint16: ToNumber, trunc toward zero, then math
+    // modulo 2^16 (always a NON-NEGATIVE integer). Doing this through
+    // `to_integer` is wrong twice: it narrows to Int32 (4294967294 saturates
+    // to 2147483647 -> 65535) and it can pass an out-of-range Char to
+    // char_of, trapping wasm. Both are observable in
+    // test/built-ins/String/fromCharCode/S9.7_A2.1.js.
     let mut out = ""
     let mut i = 0
     while i < args.length() {
-      out = out + char_of(to_integer(args[i], rt))
+      let d = to_number(args[i], rt)
+      let u = if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
+        0
+      } else {
+        let t = if d < 0.0 { -floor_d(-d) } else { floor_d(d) }
+        let m = t % 65536.0
+        (if m < 0.0 { m + 65536.0 } else { m }).to_int()
+      }
+      out = out + char_of(u)
       i = i + 1
     }
     return Ok(VStr(out))

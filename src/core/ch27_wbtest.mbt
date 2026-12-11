@@ -238,3 +238,171 @@ test "ch27(Iterator.some/every/find): predicates and lookup" {
 test "ch27(Iterator.from): accepts a string source" {
   assert_eq(ev27("Iterator.from('abc').toArray().join('-')"), "a-b-c")
 }
+
+// ---------------------------------------------------------------------------
+// R7: 27.2.1.3 Promise Resolve Functions, 27.2.1.5 NewPromiseCapability,
+// 27.2.4.1 Invoke(nextPromise, "then") and SpeciesConstructor. These guard
+// the test262 cases that were vacuously "passing" before the async runner
+// drained the microtask queue (I-009).
+
+///|
+test "ch27(27.2.1.3): thenable assimilation resolves through \"then\"" {
+  assert_eq(
+    evout27(
+      "var t = { then: function(r) { r(7); } };\n" +
+      "Promise.resolve(t).then(function(v) { console.log(v); }); 0",
+    ),
+    "7\n0",
+  )
+}
+
+///|
+test "ch27(27.2.1.3): abrupt Get(resolution, \"then\") rejects with thrown value" {
+  assert_eq(
+    evout27(
+      "var v = {}; var bad = {};\n" +
+      "Object.defineProperty(bad, 'then', { get: function() { throw v; } });\n" +
+      "Promise.resolve(bad).catch(function(e) { console.log(e === v); }); 0",
+    ),
+    "true\n0",
+  )
+}
+
+///|
+test "ch27(27.2.1.3): self-resolution rejects with TypeError" {
+  assert_eq(
+    evout27(
+      "var rs, rj;\n" +
+      "var p = new Promise(function(a, b) { rs = a; rj = b; });\n" +
+      "var P = function(e) { e(rs, rj); return p; };\n" +
+      "P.resolve = Promise.resolve;\n" +
+      "Promise.resolve.call(P, p).catch(function(e) {\n" +
+      "  console.log(e instanceof TypeError);\n" +
+      "}); 0",
+    ),
+    "true\n0",
+  )
+}
+
+///|
+test "ch27(27.2.1.3): alreadyResolved makes the resolve pair one-shot" {
+  assert_eq(
+    evout27(
+      "var rs, rj;\n" +
+      "var p = new Promise(function(a, b) { rs = a; rj = b; });\n" +
+      "rs(1); rs(2);\n" +
+      "p.then(function(v) { console.log(v); }); 0",
+    ),
+    "1\n0",
+  )
+}
+
+///|
+test "ch27(27.2.5.4): SpeciesConstructor reads \"constructor\" exactly once" {
+  assert_eq(
+    evout27(
+      "var n = 0; var p = Promise.resolve(1);\n" +
+      "Object.defineProperty(p, 'constructor', {\n" +
+      "  get: function() { n += 1; return Promise; }\n" +
+      "});\n" +
+      "p.then(function() { console.log(n); }); 0",
+    ),
+    "1\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.1): Promise.race invokes an own \"then\" on a promise" {
+  assert_eq(
+    evout27(
+      "var value = 7;\n" +
+      "var tv = { then: function(r) { r(value); } };\n" +
+      "var p = Promise.resolve(0);\n" +
+      "p.then = function(r) { r(tv); };\n" +
+      "Promise.race([p]).then(function(v) { console.log(v); }); 0",
+    ),
+    "7\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.1): Promise.all assimilates a thenable element" {
+  assert_eq(
+    evout27(
+      "var t = { then: function(r) { r(4); } };\n" +
+      "Promise.all([t, 5]).then(function(a) { console.log(a.join(',')); }); 0",
+    ),
+    "4,5\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.1): poisoned element \"then\" rejects Promise.all" {
+  assert_eq(
+    evout27(
+      "var v = {}; var bad = {};\n" +
+      "Object.defineProperty(bad, 'then', { get: function() { throw v; } });\n" +
+      "Promise.all([bad]).catch(function(e) { console.log(e === v); }); 0",
+    ),
+    "true\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.2): allSettled records rejected status and reason" {
+  assert_eq(
+    evout27(
+      "Promise.allSettled([Promise.reject('x')]).then(function(a) {\n" +
+      "  console.log(a[0].status + ':' + a[0].reason);\n" +
+      "}); 0",
+    ),
+    "rejected:x\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.3): Promise.any rejects with AggregateError" {
+  assert_eq(
+    evout27(
+      "Promise.any([Promise.reject('a'), Promise.reject('b')])\n" +
+      "  .catch(function(e) { console.log(e instanceof AggregateError); }); 0",
+    ),
+    "true\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.1.1): GetPromiseResolve uses C.resolve for every element" {
+  assert_eq(
+    evout27(
+      "var hits = 0;\n" +
+      "function C(e) { e(function() {}, function() {}); }\n" +
+      "C.resolve = function(x) { hits += 1; return Promise.resolve(x); };\n" +
+      "Promise.all.call(C, [1, 2]); console.log(hits); 0",
+    ),
+    "2\n0",
+  )
+}
+
+///|
+test "ch27(27.2.4.4): Promise.reject calls the capability of C" {
+  assert_eq(
+    evout27(
+      "var seen;\n" +
+      "function C(e) { e(function() {}, function(x) { seen = x; }); }\n" +
+      "Promise.reject.call(C, 9); console.log(seen); 0",
+    ),
+    "9\n0",
+  )
+}
+
+///|
+test "ch27(27.2.5.4): strict reaction handler has undefined thisArgument" {
+  assert_eq(
+    evout27(
+      "\"use strict\";\n" +
+      "Promise.resolve(1).then(function() { console.log(this === undefined); }); 0",
+    ),
+    "true\n0",
+  )
+}
