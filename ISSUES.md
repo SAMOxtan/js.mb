@@ -20,8 +20,10 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48588518440.json.gz`
-  （run 48588518440，54,351 条，sha `f1f7f22`）。
+- **最新 CI 清单**：`tools/t262/ci_failures_48698284251.json.gz`
+  （run 48698284251，52,773 条，sha `a55b755`，R7 有效基线）。
+  历史清单：`ci_failures_48588518440.json.gz`（run 48588518440，
+  54,351 条，sha `f1f7f22`）、
   历史清单：`ci_failures_48525241131.json.gz`（R1 前基线）、
   `ci_failures_48535324909.json.gz`（R1）、
   `ci_failures_48545220700.json.gz`（R2）、
@@ -37,31 +39,39 @@
 | 项 | 数量 |
 | --- | ---: |
 | open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
+| open（横切子问题） | **1**（I-025，CI `48698284251` 新登记，2 条） |
 | blocked | 0 |
-| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条、R6 中间态 10 条均已清零） |
-| fixed | **3**（I-022、I-023、**I-024**） |
-| 失败用例总数 | **53,023**（run 48683724084，全部有归属，ORPHANS 0） |
+| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条、R6 中间态 10 条、R7 中间态 0 条均已清零） |
+| fixed | **3**（I-022、I-023、I-024） |
+| 失败用例总数 | **52,773**（run 48698284251，全部有归属，ORPHANS 0） |
 
-> **Step 7 终局更新于 CI run `48683724084`（R6c）**：
-> `close_issue.py ci_failures_48611846024.json.gz
-> ci_failures_48683724084.json.gz` = **305 转绿 / 35 新失败**；
-> 36,380 / 89,403 = **40.69%**；分母 89,403 == charter denominator，
+> **Step 7 落盘于 CI run `48698284251`（R7）**：
+> `close_issue.py ci_failures_48683724084.json.gz
+> ci_failures_48698284251.json.gz` = **252 转绿 / 2 新失败**；
+> 36,630 / 89,403 = **40.97%**；分母 89,403 == charter denominator，
 > `excluded_batches: 0`、`integrity: []`；
-> I-022 pinned 370 条残留 **0/370**，I-023 无复发；
-> `issue_map.py` = 53,023 条 / 21 ID / ORPHANS 0。
+> I-022 pinned 370 条残留 **0/370**，I-023 / I-024 无复发；
+> `issue_map.py` = 52,773 条 / 21 静态 ID + I-025 / ORPHANS 0。
 >
-> **35 条 newly failed 的性质**：全部归属已有 I-009
-> （`test/built-ins/Promise/*` thenable / NewPromiseCapability 语义），
-> 是 R6 把 `checkpoint` 从 false 改为 true 后**原本假通过**的用例
-> 被正确暴露——它们的断言以前从未执行过。**不是已修问题复发**，
-> 按章程无水分规则第 5 条如实计入 failed，不属 Step 2 优先级 ①。
-> 详见 I-024 条目「遗留风险」与 docs/M7-R6-async-done-runner.md。
+> **252 条转绿**：229 条 I-009（27.2.1.3 / 27.2.1.5 / 27.2.4.1
+> Promise 解析语义重写，见 `docs/M7-R7-promise-resolve-functions.md`）
+> + 23 条 I-019（15.2.5 NamedEvaluation 的 immutable name binding）。
+> I-009 余额 965 → **738**，I-019 8,428 → **8,405**。
 >
-> 有效基线已切换为 `tools/t262/ci_failures_48683724084.json.gz`。
-> `48681249162`（R6）、`48682457078`（R6b）仅作中间态诊断，
-> 不得作销账基线；`48611846024`（R5c）为上一轮有效基线。
+> **2 条 newly failed 已登记 I-025（open）**：
+> `test/built-ins/Promise/create-resolving-functions-resolve.js [async]`
+> 与 `-reject.js [async]`。性质与 R6 的 35 条相同——R7 让
+> `Promise.prototype.then` 的 override 第一次真正执行，暴露出
+> CreateResolvingFunctions 的内置函数属性缺失。**不是已修问题复发**，
+> 按章程无水分规则第 5 条如实计入 failed。逐条详情见下方 I-025 条目，
+> 解除条件：R7b 的 CI run 中这两条转绿且 `newly failed = 0`。
 >
-> 历史 Step 7：R5c `48611846024` = 1,058 转绿 / 0 新失败、40.39%；
+> 有效基线已切换为 `tools/t262/ci_failures_48698284251.json.gz`
+> （R7）。`48683724084`（R6c）为上一轮有效基线；
+> `48681249162` / `48682457078` / `48611846024` 等仅作历史诊断。
+>
+> 历史 Step 7：R6c `48683724084` = 305 转绿 / 35 新失败、40.69%；
+> R5c `48611846024` = 1,058 转绿 / 0 新失败、40.39%；
 > R4b `48588518440` = 1,142 转绿 / 0 新失败、39.21%。
 
 > 余额更新于 Step 7：CI run `48551024217`，
@@ -1460,3 +1470,47 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
   `eval_t262_module`（checkpoint=false），top-level-await 的微任务
   顺序未被新观测覆盖，属 I-006 遗留；（4）`$262` host API、
   `raw` goal、module fixture registry 仍是其它 runner 契约缺口。
+
+## R7 系列（Step 7 中间态，CI run 48698284251）
+
+- **Step 1 对账**：R6c 基线 `48683724084` 的 53,023 条失败全部有归属，
+  ORPHANS 0；I-022 pinned 370 条残留 0/370，I-023 / I-024 无复发。
+- **Step 2 选债**：无复发、无 blocked 解除；按 ③「同一根因、关联失败
+  用例最多」选 I-009 的横切前置簇「27.2.1.3 Promise Resolve Functions
+  / 27.2.1.5 NewPromiseCapability」，固定复现集 35 条（R6 暴露的
+  假通过用例）。偏离说明：I-009 是完整能力域，单轮无法整体销账，
+  按 R6 已确立的策略把横切根因拆成可独立精确验证的子问题；
+  本轮子问题的验收条件 = 35 条固定集全部转绿且 CI 无真 regression。
+- **Step 4 修复**：`src/core/ch27_control.mbt` 按 ecma262 main 重写
+  Promise 解析/能力/组合器/then 的完整抽象操作；相邻模块三处真实
+  规范偏差（NamedEvaluation、reduce/reduceRight 动态 HasProperty、
+  String.fromCharCode 的 ToUint16）与 runner 的 `onlyStrict` 严格模式
+  注入一并修正。详见 `docs/M7-R7-promise-resolve-functions.md`。
+- **Step 5 本地**（章程规则 1：仅参考）：`moon fmt/check/build` rc=0、
+  0 warning；干净 `moon test` **2121/2121**；35 条固定集 36/36；
+  2,000 条已通过 script 抽样 2001/2001；965 条 I-009 全聚类
+  230/966（229 条真转绿）；5,568 条 async 全量 462/5569；
+  六道门禁 + `verify_async_shim.py` 全绿。
+- **Step 6 CI**：run `48698284251` = **36,630 / 89,403 = 40.97%**，
+  77/77 job、75/75 batch、`excluded_batches: 0`、`integrity: []`、
+  measured = charter denominator；相对 R6c 基线 **252 转绿 / 2 新失败**，
+  失败总数 53,023 → **52,773**（-250）。
+- **销账结论（R7 中间态）**：21 个静态聚类仍 open（I-009 余额 738、
+  I-019 余额 8,405），无聚类清零；**新增 I-025（open，2 条）**，
+  fixed 仍 3。按章程 Step 2 ①/②/③ 与「不要多次返工」要求，
+  I-025 是 R7 同一根因（27.2.1.3.2 CreateResolvingFunctions）的
+  直接产物，R7b 在同分支收尾，**偏离记录写入 STATE.md**；
+  R7b 的 CI 复核前不销账、不更新最终基线、不标 DONE、不合 main。
+
+### I-025 逐条详情
+
+| 字段 | 内容 |
+| --- | --- |
+| ID | **I-025** |
+| 状态 | **open**（解除条件见下） |
+| 现象 | R7 让 `Promise.prototype.then` 的 override 第一次真正执行后，两条用例断言 `resolve`/`reject` 是匿名内置函数：`isConstructor(fn) === false`、`new fn()` 抛 TypeError、`fn.length === 1`、`fn.name === ""`。引擎里 `make_func` 对 native-backed 函数不写 `length`/`name`，两者从 Function.prototype 继承 0，导致 `assert.sameValue(resolve.length, 1)` 失败并 `$DONE` 收到错误。 |
+| 复现用例（test262 路径） | `test/built-ins/Promise/create-resolving-functions-resolve.js [async]`；`test/built-ins/Promise/create-resolving-functions-reject.js [async]`（CI `48698284251` 的 2 条 newly failed；本地 `emit_ids.py` 固定集修复前 1/3、修复后 3/3） |
+| 根因 | 27.2.1.3.2 steps 3/7：`resolve` / `reject` 是 `CreateBuiltinFunction(steps, « [[Promise]], [[AlreadyResolved]] »)`，规范给定 `[[Length]] = 1`、无 `[[Construct]]`、name 为 `""`；27.2.1.5 step 3 的 capability `executor` 是 `[[Length]] = 2` 的匿名内置函数。`make_func` 只在非 native 分支写 `length`，native 分支漏写。 |
+| 修复 commit | R7b（同分支 `fix(core): R7b — CreateResolvingFunctions built-in function properties`；`ch27_make_resolving_functions` 补 length=1/name=""，`ch27_new_promise_capability` 的 executor 补 length=2/name=""；新增 2 条白盒回归） |
+| 验证结果 | 本地：2 条固定用例 3/3 通过；干净 `moon test` 2123/2123；35 条 R7 固定集 36/36；2,000 条抽样 2001/2001；六门禁 + shim 门禁全绿。**CI 复核 pending**：R7b run 出来后以 `close_issue.py ci_failures_48698284251.json.gz ci_failures_<R7b>.json.gz` 的 `green=2 / new=0` 为销账依据。 |
+| 解除条件 | R7b 的 GitHub Actions 全量 run 结论 success、`passed` 相对 `48698284251` 净 +2、`newly failed = 0`、I-022 pinned 残留 0/370、`excluded_batches: 0`；满足后 I-025 → fixed，并切换有效基线。 |

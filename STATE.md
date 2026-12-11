@@ -2,23 +2,36 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-10；本文件为本轮首次创建（此前缺失，已按 Step 0 初始化）。
+> 上一次更新：2026-12-11（R7 / R7b 系列）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
 `M7-收尾冲 100%（全量 test262 无水分验收 / 还债循环）`
 
-跨轮记忆的唯一载体已切换为仓库根 `ISSUES.md`（21 个静态聚类 +
-3 条 fixed，机器可验证 53,023 条失败全覆盖、零无主）。
-每轮按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
+按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
-**R6 系列（R6 → R6b → R6c）终局**：修 `flags: [async]` 的
-`$DONE` runner 完成契约（runner 注入 shim + host 排空微任务观测 +
-按 frontmatter flags 分流），CI run `48683724084` =
-**36,380 / 89,403 = 40.69%**，305 转绿 / 35 新失败（全为
-I-009 假通过暴露，非 regression）。
-**销账 I-024 → fixed**（fixed 2 → 3）；21 个静态聚类 open 仍 21、
-未 DONE、未合 main。
+
+**R7（本轮主修复，CI run `48698284251`，HEAD `a55b755`）**：
+重写 `src/core/ch27_control.mbt` 的 Promise 解析/能力/组合器/then，
+按 ecma262 main 的 27.2.1.3 / 27.2.1.4 / 27.2.1.5 / 27.2.4.1 /
+27.2.5.4 实现 CreateResolvingFunctions、NewPromiseCapability、
+PromiseResolve、SpeciesConstructor、`Invoke(next,"then")`，并顺带修掉
+15.2.5 NamedEvaluation、23.1.3.19/20 动态 HasProperty、22.1.2.2
+ToUint16 与 runner 的 `onlyStrict` 严格模式注入。
+CI = **36,630 / 89,403 = 40.97%**，相对 R6c **252 转绿 / 2 新失败**，
+失败总数 53,023 → **52,773**（-250）。I-009 余额 965 → 738、
+I-019 8,428 → 8,405；21 个静态聚类仍 open，fixed 仍 3。
+
+**R7b（同分支收尾）**：CI 的 2 条新失败已按 Step 2 登记为
+**I-025（open）**——`CreateResolvingFunctions` 产出的 resolve/reject
+应是匿名内置函数（`length=1`、`name=""`、不可构造），R7 让
+`Promise.prototype.then` 的 override 第一次真正执行后暴露该缺口。
+按用户「不要多次返工」要求与章程 Step 3 偏离记录：I-025 与 R7
+是同一根因（27.2.1.3.2）的直接产物，不另开分支、不跨轮返工，
+在同分支补 `length`/`name` + 2 条白盒回归后一次性推送复核。
+R7b 的 CI 结果出来前：有效基线仍为 `48698284251`，I-025 保持 open，
+不标 DONE、不合 main。详见 `ISSUES.md` I-025 条目与
+`docs/M7-R7-promise-resolve-functions.md`。
 
 P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运行时语义、16.2 模块图）已在
 `feat/p1-p3-core-semantics`（HEAD `8c295bc`）完成并推送；18–27 已融合进 `main`
@@ -381,43 +394,47 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **R7 首选 I-009（Promise / 异步运行时，965 条）**：本轮
-   runner 契约变诚实后暴露的 35 条 `test/built-ins/Promise/*`
-   （thenable assimilation / NewPromiseCapability / SpeciesConstructor）
-   是唯一 newly failed 来源，必须优先按 Step 2 ① 处理。
-   可验证完成条件：`close_issue.py` 相对 `48683724084` 的
-   `newly failed` 归零，且 I-009 的 still 明显下降。
-2. **I-003（1143） / I-004（8935）**：for-await-of 语法与通用
+1. **R7b → I-025（2 条）**：本轮唯一待销账问题。验收条件：R7b 的
+   GitHub Actions 全量 run 结论 success、`close_issue.py` 相对
+   `ci_failures_48698284251.json.gz` 给出 `green=2 / newly failed=0`、
+   分母 89,403、`excluded_batches: 0`；满足后 I-025 → fixed、
+   fixed 3 → 4、切换有效基线并写回本文件。
+2. **I-009（余额 738）**：Promise / 异步运行时仍是最大可精确归因簇。
+   R7 已拆掉 27.2.1.3/27.2.1.5/27.2.4.1 这一层；下一轮继续按
+   同一根因拆子问题（`Promise.prototype.finally` 的
+   thenFinally/catchFinally、`async` 函数 await 语义、async generator）。
+   验收条件：`close_issue.py` 相对 R7b 基线 `newly failed=0`
+   且 I-009 的 still 明显下降，35 条 R7 固定集 36/36 保持全绿。
+3. **I-003（1143） / I-004（8935）**：for-await-of 语法与通用
    迭代器协议（`eval_for_in_comp` 目前只支持数组/字符串，
    未走 GetIterator / IteratorStep / IteratorClose）。
-   可验证完成条件：`test/language/statements/for-await-of/`
+   验收条件：`test/language/statements/for-await-of/`
    与 `test/language/statements/for-of/` 的 SyntaxError:parse
    用例成批转绿，且其它聚类零回归。
-3. **基线口径**：所有 `close_issue.py` 以
-   `ci_failures_48683724084.json.gz`（R6c 终局，
-   36,380 passed / 53,023 failed）为唯一有效基线；
-   `48681249162`（R6）、`48682457078`（R6b）仅作中间态诊断，
-   不得作销账基线。分母 89,403、`excluded_batches: 0`。
-4. **门禁清单新增**：`python3 tools/t262/verify_async_shim.py`
-   保证 `full_gap.py` 的 `$DONE` shim 与 host 回归用例字节一致。
-5. **硬目标仍为让某个静态聚类真正清零**：R1–R6 连续 6 轮
-   open=21，原因是 21 个 ID 都是完整能力域。调整后的策略是
-   把横切前置依赖拆成可独立精确验证的子问题（I-024 是第一例），
-   同时保持 21 个静态聚类余额逐轮下降（R6 为 -270）。
-6. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
-   Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
-   regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
-   > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI 复核；Step 7 销账。
-   完成条件：每轮至少一个 ID 从 open 变 fixed，且 CI 分母保持 89,403、
-   `excluded_batches` 保持 0、其它聚类零回归。
-7. 按 capability 标签逐簇实现剩余 runner 能力（`raw` /
+4. **基线口径**：所有 `close_issue.py` 以
+   `tools/t262/ci_failures_48698284251.json.gz`（R7，
+   36,630 passed / 52,773 failed）为唯一有效基线，直到 R7b 的 CI
+   报告落盘后再切换；`48683724084`（R6c）为上一轮有效基线，
+   `48681249162` / `48682457078` / `48611846024` 仅作历史诊断。
+   分母 89,403、`excluded_batches: 0`、`integrity: []`。
+5. **门禁清单**：`python3 tools/t262/verify_async_shim.py`
+   保证 `full_gap.py` 的 `$DONE` shim 与 host 回归用例字节一致；
+   `verify_charter.py` / `full_gap.py --verify` / `run.py --verify` /
+   `p2/verify.py` / `module/verify.py` / `py_compile` 每轮全绿。
+6. **硬目标仍为让某个静态聚类真正清零**：R1–R7 连续 7 轮
+   open=21，原因是 21 个 ID 都是完整能力域。保持既有策略：把横切
+   前置依赖拆成可独立精确验证的子问题（I-024、I-025），
+   同时让 21 个静态聚类余额逐轮下降（R7 为 -250）。
+7. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
+   Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed
+   是否 regression、登记新失败；Step 2 按 recurrence > blocked 解除 >
+   最大同根因 > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI
+   复核；Step 7 销账。完成条件：每轮至少一个 ID 从 open 变 fixed，
+   且 CI 分母保持 89,403、`excluded_batches` 保持 0、其它聚类零回归。
+8. 按 capability 标签逐簇实现剩余 runner 能力（`raw` /
    `$262` / `includes` / `features` / module fixture；`async`+`$DONE`
    已由 R6 销账），每轮一件事；完成条件：对应簇的 CI 失败数
    下降且其它簇零回归。
-8. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
-   失败；对照 `ci-status:gap/run-48525241131/` 的 `by_actual`，若
-   `RangeError` / `Test262Error` 在数值簇异常上升，在不重新引入崩溃的
-   前提下调整。
 
 ## 本轮任务与完成定义
 
@@ -978,3 +995,45 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   假通过**被 `checkpoint=true` 暴露，按章程无水分规则第 5 条
   如实计入 failed；它们不是已修问题复发，已归属已有 I-009，
   ORPHANS 0。95% = 84,933/89,403，还差 **48,553 条净转绿**。
+
+## Step 7 终局（R7 / R7b 系列，CI run 48698284251 及其后续复核）
+
+- **R7（`a55b755`）**：I-009 的横切前置簇「27.2.1.3 Promise Resolve
+  Functions / 27.2.1.5 NewPromiseCapability / 27.2.4.1 组合器」按
+  ecma262 main 重写；35 条固定复现集从 1/36 → 36/36。相邻模块三处
+  真实规范偏差（NamedEvaluation、reduce/reduceRight 动态
+  HasProperty、String.fromCharCode ToUint16）与 runner 的
+  `onlyStrict` 严格模式注入一并修正。规范依据、现象、根因、修法
+  见 `docs/M7-R7-promise-resolve-functions.md`。
+- **Step 6 CI `48698284251`**：77/77 job success、75/75 batch、
+  `excluded_batches: 0`、`integrity: []`、measured 89,403 =
+  charter denominator；**36,630 / 89,403 = 40.97%**（R6c 为
+  36,380 / 89,403 = 40.69%）。分项：language 19,929/40,984、
+  built-ins 15,949/46,826、annexB 572/1,376、harness 180/217。
+  对账 R6c → R7 = **252 转绿 / 2 新失败**，失败总数
+  53,023 → **52,773**（-250）。I-022 pinned 370 残留 0/370，
+  I-023 / I-024 无复发，ORPHANS 0。
+- **252 条转绿归因**：229 条 I-009（Promise 解析语义）、
+  23 条 I-019（15.2.5 命名函数表达式 immutable name binding）。
+  2 条新失败 = `create-resolving-functions-{resolve,reject}.js`，
+  按 Step 2 登记 **I-025（open）**，是 R7 同一根因的直接产物，
+  非已修问题复发。
+- **Step 3 偏离记录**：章程要求「每个分支只处理一个问题」。R7b
+  与 R7 属同一根因（27.2.1.3.2 CreateResolvingFunctions 的内置函数
+  属性），若留到下一轮另开分支会把同一处代码反复改动两次，违背
+  用户「不要多次返工、一次做到位」的硬约束。故在同分支以 R7b
+  commit 收尾，并在 `ISSUES.md` 逐条登记 I-025、写明解除条件；
+  21 个静态聚类的优先级顺序未跳过、未搁置。
+- **Step 5 本地**（章程规则 1：仅参考，非汇报口径）：
+  `moon fmt` / `moon check` / `moon build` rc=0、0 warning；
+  干净 `moon test` **2123/2123**（含 R7 的 20 条 + R7b 的 2 条
+  新增白盒回归）；35 条固定集 36/36；2,000 条已通过 script 抽样
+  2001/2001；965 条 I-009 全聚类 230/966；5,568 条 async 全量
+  462/5569；六道门禁 + `verify_async_shim.py` 全绿。
+- **销账结论（R7 中间态）**：21 个静态聚类仍 open（I-009 738、
+  I-019 8,405），fixed 3、blocked 0、regression 0，新增
+  I-025 open 2 条。**R7b CI 复核前不销账、不标 DONE、不合 main。**
+- 诚实口径：本轮净 +250 条转绿，40.69% → 40.97%；
+  95% = 84,933/89,403，还差 **48,303 条净转绿**。
+  Promise 能力域仍有 738 条失败，未清零；runner 的 `$262` /
+  `raw` / module fixture 能力缺口仍在分母内如实计 failed。
