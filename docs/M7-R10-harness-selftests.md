@@ -138,6 +138,10 @@ I-017 20 …），说明本轮修的仍是基础设施层，不是逐目录补�
 首次下降，账本铁律已满足；R9 登记的策略偏离在本轮兑现。
 **未 DONE、未合 `main`。**
 
+**常规 MoonBit CI run `48775046038` = success（77.0 s）**：干净 checkout
+上 charter denominator gate、`moon check` / `build` / `test`（2139/2139）、
+P2/S8、P3 module、conformance 与 CLI smoke 全绿。
+
 > 中途 CI run `48769782813`（43,182 / 46,221，`newly failed = 1`：
 > `test/language/statements/function/S13_A15_T4.js`）暴露尾调用循环
 > 每轮 var-hoist 覆盖了 `arguments` 绑定；按 10.2.1.1 修复后重跑，

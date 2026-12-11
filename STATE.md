@@ -36,6 +36,12 @@ Map/Set 迭代器、Symbol 唯一性等同层子根因。为守住零回归门�
 账本铁律满足。`excluded_batches: 0`、`integrity: []`、分母 89,403 保持。
 **未 DONE、未合 main。**
 有效基线：`tools/t262/ci_failures_48771862926.json.gz`。
+**常规 MoonBit CI run `48775046038` = success（77.0 s）**：干净 checkout 上
+`Verify official test262 snapshot` / P2/S8 gates / P3 module gates /
+index provenance / charter denominator gate / `moon check` / `moon build` /
+`moon test`（2139/2139）/ conformance gate / CLI smoke 全绿。
+（`48774464882` 为 workflow_dispatch 触发的顺序 75 批诊断，非章程口径、
+耗时上限 300 min，已主动 cancel；不影响有效结论。）
 规范条款、根因分解、门禁与遗留风险见
 `docs/M7-R10-harness-selftests.md`。
 
