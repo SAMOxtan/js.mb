@@ -2,13 +2,13 @@
 
 ## 目标是什么
 
-- 当前基线：CI run `48611846024`（R5 系列终局），
-  **36,110 / 89,403 = 40.39%**，failed 53,293。
-- 95% 门槛：**84,933 / 89,403**，需要净转绿 **48,823 条**。
+- 当前基线：CI run `48683724084`（R6 系列终局），
+  **36,380 / 89,403 = 40.69%**，failed 53,023。
+- 95% 门槛：**84,933 / 89,403**，需要净转绿 **48,553 条**。
 - 分母 89,403 是章程口径（99,014 − staging 2,769 − intl402 6,842），
   只允许这两类排除；`excluded_batches: 0`，任何能力缺失都**计入 failed**。
 
-**结论先说清**：48,823 条 ≈ 当前 53,293 条失败的 92%。这不是"改几处
+**结论先说清**：48,553 条 ≈ 当前 53,023 条失败的 92%。这不是"改几处
 语法就能提分"，而是要把下面 21 个能力域几乎全部实现。R2 一次改到
 FormalParameters 根因提了 1,759 条；R3/R3b 两次共提 157 条；本轮
 三族语法 + 单次 lookup 预计提分数百条。按当前每轮收益，95% 需要
@@ -25,8 +25,8 @@ FormalParameters 根因提了 1,759 条；R3/R3b 两次共提 157 条；本轮
 | `THROW:ReferenceError:runtime` | ≈8,500 | **全局对象未实现**：Temporal、Proxy、`$262`、`TemporalHelpers`、harness includes 等 |
 | `THROW:Error:runtime` | ≈1,600 | `$DONOTEVALUATE()` negative-parse 用例被放行（Early Error 缺失） |
 
-> 精确逐条分布现以 `tools/t262/ci_failures_48611846024.json.gz` 为准
-> （53,293 条 / 21 ID / ORPHANS 0）；上表是 R4 时期的近似构成，
+> 精确逐条分布现以 `tools/t262/ci_failures_48683724084.json.gz` 为准
+> （53,023 条 / 21 ID / ORPHANS 0）；上表是 R4 时期的近似构成，
 > 只用于判断杠杆大小，不作汇报口径。R5 系列又转绿 1,058 条，
 > 其中大批用例从 parse 期前进到 runtime 断言失败。
 
@@ -112,3 +112,23 @@ I-009 / I-003 / I-004 才有机会让某个聚类归零。
 以上每一条在 `ISSUES.md` 都有 ID、影响面与状态；每轮按
 「对账 → 选债 → 修复 → CI 复核 → 销账」推进，open 数不下降就必须在
 汇报里解释并调整策略（账本铁律 3）。
+
+## R6 系列在路线图里的位置
+
+R6 → R6b → R6c 三连提交修好 `flags: [async]` 的 `$DONE` runner
+完成契约（runner 注入全局 `$DONE`、host 排空 Promise job queue 后
+观测 settle、按用例 frontmatter flags 而非 clustering 标签分流）。
+终局 CI `48683724084` = **36,380 / 89,403 = 40.69%**，
+相对 R5c **305 转绿 / 35 新失败**。
+
+这轮的特殊性：35 条 newly failed 不是修坏导致的 regression，而是
+`checkpoint` 从 false 改为 true 后，35 条 `test/built-ins/Promise/*`
+用例**原本从未执行过断言的假通过**被正确暴露（thenable /
+NewPromiseCapability 语义是真实引擎缺陷）。按无水分规则如实计入
+failed 并归属已有 I-009。也就是说 R5c 的 36,110 里含 35 条水分，
+R6 的成绩更硬。
+
+销账 **I-024 → fixed**（横切 runner 前置依赖，历史 R2/R3 的
+I-022/I-023 同一模式），但 21 个静态聚类 open 仍 21 —— 它们都是
+完整能力域，单轮无法整体验证。R7 首选 I-009（35 条 newly failed
+来源），其次 I-003 / I-004 的迭代器协议。

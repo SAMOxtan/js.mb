@@ -38,27 +38,31 @@
 | --- | ---: |
 | open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
 | blocked | 0 |
-| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条均已清零） |
-| fixed | **2**（I-022、I-023） |
-| 失败用例总数 | **53,293**（run 48611846024，全部有归属，ORPHANS 0） |
+| regression 追踪 | **0**（I-022 370 条、R3 中间态 100 条、R6 中间态 10 条均已清零） |
+| fixed | **3**（I-022、I-023、**I-024**） |
+| 失败用例总数 | **53,023**（run 48683724084，全部有归属，ORPHANS 0） |
 
-> **Step 7 终局更新于 CI run `48611846024`（R5c）**：
-> `close_issue.py ci_failures_48588518440.json.gz
-> ci_failures_48611846024.json.gz` = **1,058 转绿 / 0 新失败**；
-> 36,110 / 89,403 = **40.39%**；分母 89,403 == charter denominator，
+> **Step 7 终局更新于 CI run `48683724084`（R6c）**：
+> `close_issue.py ci_failures_48611846024.json.gz
+> ci_failures_48683724084.json.gz` = **305 转绿 / 35 新失败**；
+> 36,380 / 89,403 = **40.69%**；分母 89,403 == charter denominator，
 > `excluded_batches: 0`、`integrity: []`；
-> R5 中间态 499 条 regression 残留 **0/499**，R5b 中间态 18 条
-> 误伤残留 **0/18**，R5 的 904 条转绿保住 **904/904**；
-> I-022 pinned 370 条残留 **0/370**，I-023 无复发。
-> `issue_map.py ci_failures_48611846024.json.gz` = 53,293 条 /
-> 21 ID / ORPHANS 0。
+> I-022 pinned 370 条残留 **0/370**，I-023 无复发；
+> `issue_map.py` = 53,023 条 / 21 ID / ORPHANS 0。
 >
-> 有效基线已切换为 `tools/t262/ci_failures_48611846024.json.gz`。
-> `48594862166`（R5）与 `48608952883`（R5b）仅作中间态诊断，
-> 不得作销账基线。
+> **35 条 newly failed 的性质**：全部归属已有 I-009
+> （`test/built-ins/Promise/*` thenable / NewPromiseCapability 语义），
+> 是 R6 把 `checkpoint` 从 false 改为 true 后**原本假通过**的用例
+> 被正确暴露——它们的断言以前从未执行过。**不是已修问题复发**，
+> 按章程无水分规则第 5 条如实计入 failed，不属 Step 2 优先级 ①。
+> 详见 I-024 条目「遗留风险」与 docs/M7-R6-async-done-runner.md。
 >
-> 上一轮 Step 7 曾更新于 CI run `48588518440`（R4b 终局）：
-> **1,142 转绿 / 0 新失败**、39.21%。
+> 有效基线已切换为 `tools/t262/ci_failures_48683724084.json.gz`。
+> `48681249162`（R6）、`48682457078`（R6b）仅作中间态诊断，
+> 不得作销账基线；`48611846024`（R5c）为上一轮有效基线。
+>
+> 历史 Step 7：R5c `48611846024` = 1,058 转绿 / 0 新失败、40.39%；
+> R4b `48588518440` = 1,142 转绿 / 0 新失败、39.21%。
 
 > 余额更新于 Step 7：CI run `48551024217`，
 > `close_issue.py ci_failures_48549226384.json.gz ci_failures_48551024217.json.gz`
@@ -94,26 +98,30 @@
 | I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
 | I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
+| I-024 | **fixed** | 横切 runner 契约：`flags: [async]` 5,568 条，R5c 基线失败 5,442 条 | test262 `async $DONE` 完成协议缺失：runner 未注入 `$DONE` 全局、`eval_t262` 用 checkpoint=false 不排空 Promise 微任务，导致异步断言从未执行（假通过 / ReferenceError） | `c15ba4d` + `8d3c50e` + `14dcb49`；run 48683724084 验收，305 转绿 |
 
-### 当前 CI 逐 ID 余额（run 48611846024，`close_issue.py` still 列）
+### 当前 CI 逐 ID 余额（run 48683724084，`close_issue.py` still 列）
 
 | ID | still | ID | still | ID | still |
 | --- | ---: | --- | ---: | --- | ---: |
 | I-001 | 371 | I-008 | 4936 | I-015 | 808 |
-| I-002 | 9252 | I-009 | 1009 | I-016 | 7174 |
+| I-002 | 9252 | I-009 | 965 | I-016 | 7174 |
 | I-003 | 1143 | I-010 | 709 | I-017 | 782 |
 | I-004 | 8935 | I-011 | 610 | I-018 | 934 |
-| I-005 | 1278 | I-012 | 1554 | I-019 | 8589 |
-| I-006 | 1295 | I-013 | 782 | I-020 | 51 |
+| I-005 | 1278 | I-012 | 1554 | I-019 | 8428 |
+| I-006 | 1244 | I-013 | 782 | I-020 | 37 |
 | I-007 | 1953 | I-014 | 525 | I-021 | 603 |
 
-> 合计 **53,293** = 新清单失败总数。说明：总表「影响面」保留
+> 合计 **53,023** = 新清单失败总数。说明：总表「影响面」保留
 > **基线聚类计数**不改（历史可复核）；上表是 `close_issue.py` 按最新
-> 失败观测重新归属后的当前余额。R5 放行 async/generator/private 语法后，
-> 大批用例从 `SyntaxError:parse` 前进到运行期断言失败，聚类重新归属：
-> I-001 2,744 → 371、I-019 6,828 → 8,589、I-004 9,271 → 8,935，
-> **不是新增失败**；全局 `newly failed = 0`，分母始终 89,403，
-> 没有任何失败被剔除。
+> 失败观测重新归属后的当前余额。本轮 R6 修好 async `$DONE` runner
+> 契约后：I-006 1,295 → 1,244、I-009 1,009 → 965、
+> I-019 8,589 → 8,428、I-020 51 → 37，共 **305 条转绿**；
+> 同时 35 条原本假通过的 Promise 用例被正确计入 I-009
+> （`still` 已含这 35 条，故 `965 = 1009 − 79 + 35`）。
+> 全局分母始终 89,403，没有任何失败被剔除。
+> 注意 `close_issue.py` 的 `still` 列语义是「**新清单里该 ID 的
+> 失败总数**」，不是「基线残留」；校验恒等式 `still = base − green + new`。
 
 > 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
 > I-022 是**横切 regression 标签**（由 `close_issue.py` 基线差集精确定义，
@@ -1387,3 +1395,68 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
   也没有把失败从分母剔除。
 - 下一步（R6）硬目标仍是让某个 ID 真正清零：优先 I-009 / I-003 /
   I-004 运行时协议，或 I-002 Temporal 的 Instant 子类。
+
+## R6 系列终局（Step 7 销账结论）
+
+- CI run `48683724084`（HEAD `14dcb49`）：**36,380 / 89,403 = 40.69%**，
+  75/75 batch、77/77 jobs success，`excluded_batches: 0`、
+  `integrity: []`、measured = charter denominator。
+- 相对有效基线 `48611846024`：**305 转绿 / 35 新失败**，
+  失败总数 53,293 → **53,023**（-270），全部有归属、ORPHANS 0。
+- **销账 I-024（async `$DONE` runner 契约）→ fixed**：这是本轮
+  Step 1 从 5,568 条 `flags: [async]` 用例里按根因聚类登记的新 ID，
+  现象、根因、影响面、修复 commit、验证方式、遗留风险见下节。
+  fixed 从 2 → **3**。
+- **21 个静态聚类 open 仍为 21**，没有一个清零：runner 契约是横切
+  前置能力，不是某个能力域本身。按账本铁律「open 连续 3 轮不下降
+  必须解释并调整策略」：R1–R6 已连续 6 轮 open=21，根因是 21 个 ID
+  都是完整能力域（Temporal 7 类 / 迭代器协议 / Unicode 属性表 /
+  Proxy 13 traps …），单轮无法整体验证销账；**调整后的策略**是
+  把「横切前置依赖」拆成可独立精确验证的子问题（I-024 即第一例），
+  同时保持 21 个静态聚类余额逐轮下降（本轮 -270）。
+- **未标 DONE、未合 main**。真实收益是 305 条转绿与去掉 35 条
+  假通过的水分，不是聚类数变化。
+
+### I-024 逐条详情
+
+- **现象与复现**：`flags: [async]` 的用例由 runner 提供全局 `$DONE`，
+  在 Promise reaction / async body 里调用它才算完成。R5c 基线里
+  5,568 条 async 用例有 5,442 条失败，其中 768 条是
+  `THROW:ReferenceError:runtime`（`$DONE` 未定义）；更严重的是
+  126 条「通过」的用例里有 43 条是**假通过**——
+  `test/built-ins/Promise/all/reject-immed.js` 等断言根本没执行。
+  精确复现用例：
+  `test/harness/asyncHelpers-asyncTest-returns-undefined.js`、`-then-resolves.js`、
+  `test/harness/asyncHelpers-throwsAsync-*.js`（17 条）、
+  `test/built-ins/Promise/all/S25.4.4.1_A2.2_T1.js`、
+  `test/built-ins/Promise/prototype/catch/S25.4.5.1_A3.1_T1.js`、
+  `test/language/module-code/top-level-await/await-awaits-thenables.js`。
+- **根因（规范依据）**：test262 INTERPRETING.md 的 async 完成协议与
+  ECMA-262 9.5 Jobs / 27.2.1.2 PromiseJobs：`$DONE` 是 **runner** 注入的
+  全局，test262 源文件从不定义它；异步断言必须等 Promise job queue
+  排空后才能观测。本仓库 `full_gap.py` 的 harness 只有
+  `sta.js + assert.js`，缺 `$DONE`；`eval_t262` 又用
+  `@jsmb.evaluate(src, false)`（checkpoint=false）**从不排空微任务**。
+  两层缺失叠加，async 用例既无法 settle 也无法被观测。
+- **影响面**：5,568 条 `flags: [async]` 用例（含 264 条 include
+  `asyncHelpers.js`、556 条 `propertyHelper.js`），是 I-003 /
+  I-004 / I-009 等所有异步能力域的**共同前置依赖**。
+- **修复 commit**：`c15ba4d`（runner 注入 shim + host 新增
+  `eval_t262_async`）、`8d3c50e`（R6b 修 10 条真 regression）、
+  `14dcb49`（R6c 按 frontmatter `flags` 而非 capability 标签分流）。
+- **验证方式**：CI run `48683724084` 305 条转绿 / 0 真 regression；
+  `src/host/host_wbtest.mbt` 10 条协议回归用例（同步 / Promise
+  reaction / await settle、`$DONE(undefined)`、`$DONE(err)`、
+  双 settle、未 settle、parse 错误、runtime throw）17/17；
+  `tools/t262/verify_async_shim.py` 门禁保证 full_gap.py 的 shim 与
+  wbtest 常量字节一致；28 条 R6/R6b 边界 id 26/28（3 条残余在
+  R5c 基线即失败）、126 条已通过 async id 92 稳定 + 35 正确暴露；
+  干净 `moon test` 2101/2101、六门禁全绿。
+- **遗留风险**：（1）35 条 I-009 Promise 用例现为真实失败
+  （thenable assimilation / NewPromiseCapability 语义），R7 首选；
+  （2）`eval_t262_async` 用 `THROW:Test262Error:runtime` 统一表示
+  `$DONE(err)` 失败，未区分原始构造器名，但 async 用例期望均为
+  `OK`，不影响判定；（3）module+async 仍走
+  `eval_t262_module`（checkpoint=false），top-level-await 的微任务
+  顺序未被新观测覆盖，属 I-006 遗留；（4）`$262` host API、
+  `raw` goal、module fixture registry 仍是其它 runner 契约缺口。
