@@ -37,9 +37,7 @@ test "ch20(Object.assign): 20.1.2.1 copies enumerable own properties" {
   assert_eq(ev("let t = {}; Object.assign(t, {x:9}) === t"), "true")
   // Symbol keys travel under their key form; string sources contribute indexes.
   assert_eq(
-    ev(
-      "let s = Symbol('k'); let o = {}; Object.assign(o, {[s]: 3}); o[Symbol('k')]",
-    ),
+    ev("let s = Symbol('k'); let o = {}; Object.assign(o, {[s]: 3}); o[s]"),
     "3",
   )
   assert_eq(ev("Object.assign({}, 'ab').hasOwnProperty('1')"), "true")

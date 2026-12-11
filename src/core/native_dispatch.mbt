@@ -220,7 +220,7 @@ fn call_reflect(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let target = arg(args, 0)
-  let key = to_string(arg(args, 1), rt)
+  let key = to_property_key(arg(args, 1), rt)
   if m == "get" {
     return Ok(get_value_prop(rt, target, key))
   }
@@ -245,5 +245,133 @@ fn call_reflect(
     }
     return Ok(make_array(rt, out))
   }
+  if m == "construct" {
+    return reflect_construct(rt, target, arg(args, 1), arg(args, 2))
+  }
   not_impl(rt, "Reflect." + m)
+}
+
+///|
+/// 7.3.13 / 10.1.14: a value has a [[Construct]] internal method only when
+/// it is a non-arrow, non-generator, non-async function. A fully-qualified
+/// native name (with a ".") denotes a prototype METHOD, never a constructor.
+fn native_is_constructor(name : String) -> Bool {
+  let mut i = 0
+  while i < name.length() {
+    if name[i].to_int() == 46 {
+      return false
+    }
+    i = i + 1
+  }
+  if name.length() == 0 {
+    return false
+  }
+  // 10.2.4: built-in function objects NOT identified as constructors do not
+  // implement [[Construct]]. These are exactly the test262
+  // `not-a-constructor.js` cluster, probed through Reflect.construct by
+  // harness/isConstructor.js.
+  let non_ctors : Array[String] = [
+    "%ThrowTypeError%", "Proxy", "Symbol", "BigInt", "eval", "parseInt", "parseFloat",
+    "isFinite", "isNaN", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent",
+    "escape", "unescape", "Iterator", "GeneratorFunction", "AsyncFunction", "AsyncGeneratorFunction",
+    "TypedArray",
+  ]
+  let mut k = 0
+  while k < non_ctors.length() {
+    if name == non_ctors[k] {
+      return false
+    }
+    k = k + 1
+  }
+  true
+}
+
+///|
+fn is_constructor_value(rt : RT, v : Value) -> Bool {
+  match v {
+    VFunc(fid) => {
+      if fid < 0 || fid >= rt.funcs.length() {
+        return false
+      }
+      let f = rt.funcs[fid]
+      if f.native.length() > 0 {
+        return native_is_constructor(f.native)
+      }
+      f.is_arrow == false &&
+      f.is_generator == false &&
+      f.is_async == false &&
+      f.props.contains("_is_generator") == false
+    }
+    VNative(n) => native_is_constructor(n)
+    _ => false
+  }
+}
+
+///|
+/// 28.1.2 Reflect.construct ( target, argumentsList [ , newTarget ] ).
+/// `arg(args, 2)` is VUndefined when omitted (arg() pads), so newTarget
+/// falls back to target. GetPrototypeFromConstructor uses newTarget.prototype.
+fn reflect_construct(
+  rt : RT,
+  target : Value,
+  arg_list : Value,
+  new_target_arg : Value,
+) -> Result[Value, Flow] {
+  let new_target = if new_target_arg is VUndefined {
+    target
+  } else {
+    new_target_arg
+  }
+  if is_constructor_value(rt, target) == false ||
+    is_constructor_value(rt, new_target) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Reflect.construct: not a constructor")),
+    )
+  }
+  // 7.3.19 CreateListFromArrayLike.
+  let argv : Array[Value] = []
+  let len = to_integer(get_value_prop(rt, arg_list, "length"), rt)
+  let mut i = 0
+  while i < len {
+    argv.push(get_value_prop(rt, arg_list, i.to_string()))
+    i = i + 1
+  }
+  // 23.2.5.1 / 7.1.22: argument processing (ToIndex) happens BEFORE
+  // GetPrototypeFromConstructor(NewTarget, "%...%"). Reading
+  // newTarget.prototype here triggered a user getter that threw
+  // Test262Error in throw-type-error-before-custom-proto-access.js.
+  // Native constructors compute their own prototype inside
+  // call_native_new, so only a plain user function needs the read.
+  let r = match target {
+    VFunc(fid) => {
+      let f = rt.funcs[fid]
+      if f.native.length() > 0 {
+        match call_native_new(rt, f.native, argv) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      } else {
+        let pv = get_value_prop(rt, new_target, "prototype")
+        let pid = match pv {
+          VObj(id) => id
+          _ => proto_of(rt, "Object")
+        }
+        let obj = new_obj(rt, "Object", pid)
+        match call_value(rt, VObj(obj), target, argv) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      }
+    }
+    VNative(n) =>
+      match call_native_new(rt, n, argv) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+    _ => VUndefined
+  }
+  match r {
+    VObj(_) | VFunc(_) | VNative(_) => Ok(r)
+    _ => Ok(VObj(new_obj(rt, "Object", proto_of(rt, "Object"))))
+  }
 }

@@ -1946,8 +1946,10 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
     next(p)
   }
   next(p)
+  let mut is_gen = false
   if is_p(p, "*") {
     next(p)
+    is_gen = true
   }
   let name = if kind(p, 0) == "ident" { text(p, 0) } else { "" }
   if name.length() > 0 {
@@ -1961,7 +1963,7 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(SFunc(name, params, block_stmts(body), is_async))
+  Ok(SFunc(name, params, block_stmts(body), is_async, is_gen))
 }
 
 ///|
@@ -2320,6 +2322,8 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 13.3.9 Early Errors: `OptionalChain TemplateLiteral` is a Syntax Error.
+  let mut in_opt_chain = false
   while true {
     if eat_p(p, ".") {
       // 13.3.7 MemberExpression : MemberExpression . PrivateIdentifier.
@@ -2346,6 +2350,7 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
       continue
     }
     if eat_p(p, "?.") {
+      in_opt_chain = true
       if is_p(p, "[") {
         next(p)
         let idx = match parse_expr(p) {
@@ -2388,6 +2393,22 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       e = ECall(e, args, false)
+      continue
+    }
+    // 13.3.11 TaggedTemplate: `tag\`...\`` and `obj.tag\`...\`` are
+    // MemberExpression-level postfix forms. The loop then still accepts a
+    // following CallExpression, e.g. `lazyResult\`...\`(join)`.
+    if kind(p, 0) == "template" {
+      if in_opt_chain {
+        return Err("OptionalChain TemplateLiteral is a Syntax Error")
+      }
+      let raw = text(p, 0)
+      next(p)
+      let (cooked, raws, parts) = match parse_template_parts(raw) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      e = ETaggedTemplate(e, cooked, raws, parts)
       continue
     }
     // 13.4.2 UpdateExpression: LeftHandSideExpression [no LineTerminator
@@ -2706,8 +2727,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
 ///|
 fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   next(p)
+  let mut is_gen = false
   if is_p(p, "*") {
     next(p)
+    is_gen = true
   }
   let mut name : String? = None
   if kind(p, 0) == "ident" {
@@ -2722,66 +2745,281 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(EFunc(name, params, block_stmts(b), is_async))
+  Ok(EFunc(name, params, block_stmts(b), is_async, is_gen))
 }
 
 ///|
-fn parse_template_expr(raw : String) -> Result[Expr, String] {
-  let quasis : Array[String] = []
+fn template_nl(c : Int32) -> Bool {
+  c == 10 || c == 13 || c == 8232 || c == 8233
+}
+
+///|
+fn template_space(c : Int32) -> Bool {
+  c == 32 || c == 9 || c == 11 || c == 12 || template_nl(c)
+}
+
+///|
+fn template_skip_string(raw : String, i : Int32, quote : Int32) -> Int32 {
+  let mut j = i + 1
+  while j < raw.length() {
+    let c = raw[j].to_int()
+    if c == 92 {
+      j = j + 2
+      continue
+    }
+    if c == quote {
+      return j + 1
+    }
+    j = j + 1
+  }
+  raw.length()
+}
+
+///|
+fn template_skip_line_comment(raw : String, i : Int32) -> Int32 {
+  let mut j = i + 2
+  while j < raw.length() && template_nl(raw[j].to_int()) == false {
+    j = j + 1
+  }
+  j
+}
+
+///|
+fn template_skip_block_comment(raw : String, i : Int32) -> Int32 {
+  let mut j = i + 2
+  while j + 1 < raw.length() {
+    if raw[j].to_int() == 42 && raw[j + 1].to_int() == 47 {
+      return j + 2
+    }
+    j = j + 1
+  }
+  raw.length()
+}
+
+///|
+fn template_regex_can_start(raw : String, i : Int32) -> Bool {
+  let mut j = i - 1
+  while j >= 0 {
+    let c = raw[j].to_int()
+    if template_space(c) {
+      j = j - 1
+      continue
+    }
+    return c == 40 ||
+      c == 91 ||
+      c == 123 ||
+      c == 44 ||
+      c == 61 ||
+      c == 58 ||
+      c == 59 ||
+      c == 33 ||
+      c == 63 ||
+      c == 38 ||
+      c == 124 ||
+      c == 43 ||
+      c == 45 ||
+      c == 42 ||
+      c == 37 ||
+      c == 94 ||
+      c == 126 ||
+      c == 60 ||
+      c == 62 ||
+      template_nl(c)
+  }
+  true
+}
+
+///|
+fn template_skip_regex(raw : String, i : Int32) -> Int32 {
+  let mut j = i + 1
+  let mut in_class = false
+  while j < raw.length() {
+    let c = raw[j].to_int()
+    if c == 92 {
+      j = j + 2
+      continue
+    }
+    if template_nl(c) {
+      return j
+    }
+    if c == 91 {
+      in_class = true
+      j = j + 1
+      continue
+    }
+    if c == 93 {
+      in_class = false
+      j = j + 1
+      continue
+    }
+    if c == 47 && in_class == false {
+      j = j + 1
+      while j < raw.length() {
+        let f = raw[j].to_int()
+        let ok = (f >= 48 && f <= 57) ||
+          (f >= 65 && f <= 90) ||
+          (f >= 97 && f <= 122) ||
+          f == 95 ||
+          f == 36
+        if ok == false {
+          break
+        }
+        j = j + 1
+      }
+      return j
+    }
+    j = j + 1
+  }
+  raw.length()
+}
+
+///|
+/// Index of the `}` closing the substitution that starts at `start` (the
+/// first code unit AFTER `${`). Braces inside strings, comments, regexps and
+/// nested template literals are ignored. Returns `raw.length()` on failure.
+fn template_sub_end(raw : String, start : Int32) -> Int32 {
+  let mut i = start
+  let mut depth = 1
+  while i < raw.length() {
+    let c = raw[i].to_int()
+    if c == 39 || c == 34 {
+      i = template_skip_string(raw, i, c)
+      continue
+    }
+    if c == 96 {
+      i = template_skip_template(raw, i)
+      continue
+    }
+    if c == 47 && i + 1 < raw.length() {
+      let n = raw[i + 1].to_int()
+      if n == 47 {
+        i = template_skip_line_comment(raw, i)
+        continue
+      }
+      if n == 42 {
+        i = template_skip_block_comment(raw, i)
+        continue
+      }
+      if template_regex_can_start(raw, i) {
+        i = template_skip_regex(raw, i)
+        continue
+      }
+    }
+    if c == 123 {
+      depth = depth + 1
+      i = i + 1
+      continue
+    }
+    if c == 125 {
+      depth = depth - 1
+      i = i + 1
+      if depth == 0 {
+        return i - 1
+      }
+      continue
+    }
+    if c == 92 {
+      i = i + 2
+      continue
+    }
+    i = i + 1
+  }
+  raw.length()
+}
+
+///|
+/// Skip a nested TemplateLiteral that appears INSIDE a substitution. `i` is
+/// the opening backtick; the return value is the index just after the
+/// closing backtick.
+fn template_skip_template(raw : String, i : Int32) -> Int32 {
+  let mut j = i + 1
+  while j < raw.length() {
+    let c = raw[j].to_int()
+    if c == 96 {
+      return j + 1
+    }
+    if c == 92 {
+      j = j + 2
+      continue
+    }
+    if c == 36 && j + 1 < raw.length() && raw[j + 1].to_int() == 123 {
+      let e = template_sub_end(raw, j + 2)
+      if e >= raw.length() {
+        return raw.length()
+      }
+      j = e + 1
+      continue
+    }
+    j = j + 1
+  }
+  raw.length()
+}
+
+///|
+/// Split one raw template body into (cooked quasis, raw quasis, substitution
+/// expressions). `cooked` decodes the escape subset used by the harness;
+/// `raw` preserves the exact source spelling for `TemplateStringsArray.raw`.
+fn parse_template_parts(
+  raw : String,
+) -> Result[(Array[String], Array[String], Array[Expr]), String] {
+  let cooked : Array[String] = []
+  let raws : Array[String] = []
   let exprs : Array[Expr] = []
   let mut i = 0
   let mut buf = ""
+  let mut rbuf = ""
   while i < raw.length() {
     let c = raw[i].to_int()
     if c == 36 && i + 1 < raw.length() && raw[i + 1].to_int() == 123 {
-      quasis.push(buf)
+      cooked.push(buf)
+      raws.push(rbuf)
       buf = ""
-      i = i + 2
-      let start = i
-      let mut depth = 1
-      while i < raw.length() && depth > 0 {
-        let ch = raw[i].to_int()
-        if ch == 123 {
-          depth = depth + 1
-        } else if ch == 125 {
-          depth = depth - 1
-        }
-        i = i + 1
+      rbuf = ""
+      let start = i + 2
+      let end = template_sub_end(raw, start)
+      if end >= raw.length() {
+        return Err("unterminated template substitution")
       }
-      let sub = slice_str(raw, start, i - 1)
+      let sub = slice_str(raw, start, end)
       let e = match parse_expression_source(sub) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       exprs.push(e)
+      i = end + 1
       continue
     }
     if c == 92 && i + 1 < raw.length() {
       let e2 = raw[i + 1].to_int()
+      rbuf = rbuf + char_of(c) + char_of(e2)
       if e2 == 110 {
         buf = buf + "\n"
-        i = i + 2
-        continue
-      }
-      if e2 == 116 {
+      } else if e2 == 116 {
         buf = buf + "\t"
-        i = i + 2
-        continue
-      }
-      if e2 == 114 {
+      } else if e2 == 114 {
         buf = buf + "\r"
-        i = i + 2
-        continue
+      } else {
+        buf = buf + char_of(e2)
       }
-      buf = buf + char_of(e2)
       i = i + 2
       continue
     }
+    rbuf = rbuf + char_of(c)
     buf = buf + char_of(c)
     i = i + 1
   }
-  quasis.push(buf)
-  Ok(ETemplate(quasis, exprs))
+  cooked.push(buf)
+  raws.push(rbuf)
+  Ok((cooked, raws, exprs))
+}
+
+///|
+fn parse_template_expr(raw : String) -> Result[Expr, String] {
+  let (cooked, _raws, exprs) = match parse_template_parts(raw) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(ETemplate(cooked, exprs))
 }
 
 ///|
@@ -3292,7 +3530,12 @@ fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] 
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     let ln = match st {
-      SFunc(name, _, _, _) => if name.length() > 0 { name } else { "*default*" }
+      SFunc(name, _, _, _, _) =>
+        if name.length() > 0 {
+          name
+        } else {
+          "*default*"
+        }
       _ => "*default*"
     }
     syn.body.push(st)
@@ -3454,7 +3697,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     match st {
-      SFunc(name, _, _, _) =>
+      SFunc(name, _, _, _, _) =>
         if name.length() > 0 {
           syn.local_export_entries.push({
             export_name: name,

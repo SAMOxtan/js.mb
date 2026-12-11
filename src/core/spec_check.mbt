@@ -213,6 +213,15 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
   match e {
     ELit(_) | EIdent(_) | EThis | EHole => []
     ETemplate(_, parts) => parts
+    ETaggedTemplate(tag, _, _, parts) => {
+      let out : Array[Expr] = [tag]
+      let mut i = 0
+      while i < parts.length() {
+        out.push(parts[i])
+        i = i + 1
+      }
+      out
+    }
     EArray(items) => items
     ESpread(x) => [x]
     EObject(props) => {
@@ -235,7 +244,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
       }
       out
     }
-    EFunc(_, _, _, _) => []
+    EFunc(_, _, _, _, _) => []
     EArrow(_, ABExpr(x), _) => [x]
     EArrow(_, ABBlock(_), _) => []
     EClass(_, super_e, elems) => {
@@ -305,7 +314,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
 ///|
 fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
   match e {
-    EFunc(_, _, body, _) => [body]
+    EFunc(_, _, body, _, _) => [body]
     EArrow(_, ABBlock(body), _) => [body]
     EObject(props) => {
       let out : Array[Array[Stmt]] = []
@@ -424,7 +433,7 @@ fn spec_check_expr_inner(
   }
   // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
   let param_check = match e {
-    EFunc(_, params, body, _) => {
+    EFunc(_, params, body, _, _) => {
       let pn : Array[String] = []
       spec_param_names(params, pn)
       spec_check_bound_vs_lexical(pn, body)
@@ -444,7 +453,7 @@ fn spec_check_expr_inner(
   // Early Error for ordinary function expressions and arrow functions too.
   // Function DECLARATIONS are checked in spec_check_stmts (SFunc arm).
   let strict_check = match e {
-    EFunc(_, params, body, _) => spec_check_strict_directive(params, body)
+    EFunc(_, params, body, _, _) => spec_check_strict_directive(params, body)
     EArrow(params, ABBlock(body), _) =>
       spec_check_strict_directive(params, body)
     _ => Ok(())
@@ -960,7 +969,7 @@ fn spec_check_stmts(
           c = c + 1
         }
       }
-      SFunc(_, params, body, _) => {
+      SFunc(_, params, body, _, _) => {
         let pn : Array[String] = []
         spec_param_names(params, pn)
         let _ = match spec_check_bound_vs_lexical(pn, body) {

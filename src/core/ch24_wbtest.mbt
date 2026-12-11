@@ -59,14 +59,18 @@ test "ch24: Map constructor and iteration helpers" {
     "3",
   )
   assert_eq(
-    ev("const m = new Map(); m.set('a',1); m.set('b',2); m.keys().length"),
+    ev(
+      "const m = new Map(); m.set('a',1); m.set('b',2); m.keys().toArray().length",
+    ),
     "2",
   )
   assert_eq(
-    ev("const m = new Map(); m.set('a',1); m.set('b',2); m.values().length"),
+    ev(
+      "const m = new Map(); m.set('a',1); m.set('b',2); m.values().toArray().length",
+    ),
     "2",
   )
-  assert_eq(ev("const m = new Map(); m.set('a',1); m.keys()[0]"), "a")
+  assert_eq(ev("const m = new Map(); m.set('a',1); m.keys().next().value"), "a")
   assert_eq(
     ev(
       "const m = new Map(); m.set('a',1); m.set('b',2); let s = 0; m.forEach(function(v){ s = s + v }); s",
@@ -85,7 +89,7 @@ test "ch24: Set dedup, size, iteration and forEach" {
   assert_eq(ev("const s = new Set(); s.add(1); s.has(2)"), "false")
   assert_eq(ev("const s = new Set(); s.add(1); s.delete(1); s.size"), "0")
   assert_eq(ev("const s = new Set([1,2,2,3]); s.size"), "3")
-  assert_eq(ev("const s = new Set([1,2,3]); s.values().length"), "3")
+  assert_eq(ev("const s = new Set([1,2,3]); s.values().toArray().length"), "3")
   assert_eq(
     ev(
       "const s = new Set([1,2,3]); let t = 0; s.forEach(function(v){ t = t + v }); t",

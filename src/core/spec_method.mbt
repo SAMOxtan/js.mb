@@ -137,7 +137,7 @@ fn spec_stmt_exprs(s : Stmt, out : Array[Expr]) -> Unit {
       }
     }
     SLabel(_, b) => spec_stmt_exprs(b, out)
-    SFunc(_, _, _, _) => ()
+    SFunc(_, _, _, _, _) => ()
     SClass(_, _, _) => ()
     SBreak(_) | SContinue(_) | SEmpty | SDebugger => ()
   }

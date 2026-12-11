@@ -617,6 +617,224 @@ fn read_string(l : Lexer, quote : Int32) -> Result[String, String] {
 }
 
 ///|
+fn template_regex_allowed(prev : Int32) -> Bool {
+  prev == 0 ||
+  prev == 40 ||
+  prev == 91 ||
+  prev == 123 ||
+  prev == 44 ||
+  prev == 61 ||
+  prev == 58 ||
+  prev == 59 ||
+  prev == 33 ||
+  prev == 63 ||
+  prev == 38 ||
+  prev == 124 ||
+  prev == 43 ||
+  prev == 45 ||
+  prev == 42 ||
+  prev == 37 ||
+  prev == 94 ||
+  prev == 126 ||
+  prev == 60 ||
+  prev == 62 ||
+  is_line_terminator(prev)
+}
+
+///|
+/// Skip a single- or double-quoted string that appears inside a template
+/// substitution. Braces inside a string must not move the substitution's
+/// brace depth.
+fn skip_sub_string(l : Lexer, quote : Int32) -> Result[Unit, String] {
+  advance(l)
+  let mut done = false
+  while peek(l, 0) >= 0 && done == false {
+    let c = peek(l, 0)
+    if c == 92 {
+      advance(l)
+      if peek(l, 0) >= 0 {
+        advance(l)
+      }
+      continue
+    }
+    if c == quote {
+      advance(l)
+      done = true
+      continue
+    }
+    if is_line_terminator(c) {
+      return Err("LineTerminator in string inside template substitution")
+    }
+    advance(l)
+  }
+  if done {
+    Ok(())
+  } else {
+    Err("unterminated string in template substitution")
+  }
+}
+
+///|
+/// Skip a RegularExpressionLiteral inside a template substitution. The
+/// previous significant code unit decides whether `/` starts a regex or is
+/// division, exactly like the main lexer's `regex_allowed()`.
+fn skip_sub_regex(l : Lexer) -> Result[Unit, String] {
+  advance(l)
+  let mut in_class = false
+  let mut closed = false
+  while peek(l, 0) >= 0 && closed == false {
+    let c = peek(l, 0)
+    if c == 92 {
+      advance(l)
+      if peek(l, 0) >= 0 {
+        advance(l)
+      }
+      continue
+    }
+    if is_line_terminator(c) {
+      return Err("LineTerminator in regexp inside template substitution")
+    }
+    if c == 91 {
+      in_class = true
+      advance(l)
+      continue
+    }
+    if c == 93 {
+      in_class = false
+      advance(l)
+      continue
+    }
+    if c == 47 && in_class == false {
+      advance(l)
+      closed = true
+      continue
+    }
+    advance(l)
+  }
+  if closed == false {
+    return Err("unterminated regexp in template substitution")
+  }
+  // IdentifierPart flags.
+  while peek(l, 0) >= 0 {
+    let c = peek(l, 0)
+    let ok = (c >= 48 && c <= 57) ||
+      (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) ||
+      c == 95 ||
+      c == 36
+    if ok == false {
+      break
+    }
+    advance(l)
+  }
+  Ok(())
+}
+
+///|
+/// Skip one `${ ... }` substitution. `l.pos` starts just after `${`; the
+/// matching `}` is consumed. Nested template literals recurse through
+/// `read_template`, so a backtick inside a substitution cannot terminate the
+/// OUTER template by mistake.
+fn skip_template_substitution(l : Lexer) -> Result[Unit, String] {
+  let mut depth = 1
+  let mut prev = 0
+  let mut done = false
+  while peek(l, 0) >= 0 && done == false {
+    let c = peek(l, 0)
+    if c == 39 || c == 34 {
+      match skip_sub_string(l, c) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      prev = c
+      continue
+    }
+    if c == 96 {
+      // Nested TemplateLiteral: consume it whole, including its own `${}`.
+      match read_template(l) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      prev = 96
+      continue
+    }
+    if c == 47 && peek(l, 1) == 47 {
+      advance(l)
+      advance(l)
+      while peek(l, 0) >= 0 && is_line_terminator(peek(l, 0)) == false {
+        advance(l)
+      }
+      continue
+    }
+    if c == 47 && peek(l, 1) == 42 {
+      advance(l)
+      advance(l)
+      let mut cdone = false
+      while peek(l, 0) >= 0 && cdone == false {
+        if peek(l, 0) == 42 && peek(l, 1) == 47 {
+          advance(l)
+          advance(l)
+          cdone = true
+        } else {
+          advance(l)
+        }
+      }
+      continue
+    }
+    if c == 47 && template_regex_allowed(prev) {
+      match skip_sub_regex(l) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      prev = 47
+      continue
+    }
+    if c == 123 {
+      depth = depth + 1
+      advance(l)
+      prev = 123
+      continue
+    }
+    if c == 125 {
+      depth = depth - 1
+      advance(l)
+      prev = 125
+      if depth == 0 {
+        done = true
+      }
+      continue
+    }
+    if c == 92 {
+      advance(l)
+      if peek(l, 0) >= 0 {
+        advance(l)
+      }
+      prev = 92
+      continue
+    }
+    if is_line_terminator(c) {
+      prev = c
+      advance(l)
+      continue
+    }
+    if is_whitespace(c) == false {
+      prev = c
+    }
+    advance(l)
+  }
+  if done {
+    Ok(())
+  } else {
+    Err("unterminated template substitution")
+  }
+}
+
+///|
+/// 12.9.5 TemplateLiteral. The lexer hands the WHOLE raw body (including
+/// `${ ... }` and nested template literals) to the parser in one token;
+/// `parse_template_parts` re-splits it. A naive "scan to next backtick"
+/// truncated `deepEqual.js` at `` `${`b`} `` and produced 14 false
+/// SyntaxError:parse failures in test/harness/deepEqual-*.
 fn read_template(l : Lexer) -> Result[String, String] {
   advance(l)
   let start = l.pos
@@ -635,9 +853,17 @@ fn read_template(l : Lexer) -> Result[String, String] {
       if peek(l, 0) != -1 {
         advance(l)
       }
-    } else {
-      advance(l)
+      continue
     }
+    if c == 36 && peek(l, 1) == 123 {
+      advance(l)
+      advance(l)
+      match skip_template_substitution(l) {
+        Ok(_) => continue
+        Err(e) => return Err(e)
+      }
+    }
+    advance(l)
   }
   Err("unreachable")
 }

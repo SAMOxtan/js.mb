@@ -129,6 +129,22 @@ pub(all) struct RT {
   /// `caller` / `callee` properties. Held as a func id so every Realm has its
   /// own identity and no global mutable state leaks between evaluations.
   throw_type_error : Array[Int32]
+  /// 23.2.2: %TypedArray% is the [[Prototype]] of every concrete TypedArray
+  /// constructor, not %Function.prototype%. Keyed by func id so the override
+  /// stays Realm-scoped and OrdinaryGetPrototypeOf needs no global state.
+  func_prototypes : Map[Int32, Value]
+  /// 20.4.1.1: each Symbol(description) call creates a globally UNIQUE
+  /// symbol. The counter is Realm-scoped; the unique tag is encoded in the
+  /// VSymbol identity string and stripped by symbol_description().
+  sym_counter : Array[Int32]
+  /// 14.x Proper Tail Calls: `tail_fn` is the func id of the user function
+  /// whose body `call_value` is currently executing; `tail_pos` is true only
+  /// while a `return` operand is being evaluated. A self-tail-call becomes
+  /// a sentinel Value that `call_value` loops on instead of nesting another
+  /// wasm frame (max_call_depth=64 would otherwise turn test262's 100000-
+  /// iteration TCO self-tests into RangeError).
+  tail_fn : Array[Int32]
+  tail_pos : Array[Bool]
   /// 9.3.3 CreateBuiltinFunction: a `VNative` is a dispatch token with no
   /// per-instance property storage, so its derived own `length`/`name`
   /// cannot be removed from a Map. [[Delete]] records the deleted
@@ -277,6 +293,10 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     throw_type_error: [-1],
+    func_prototypes: Map::from_array([]),
+    sym_counter: [0],
+    tail_fn: [-1],
+    tail_pos: [false],
     native_deleted: Map::from_array([]),
     // 8M is the measured value with zero regressions in batch 0 (282 real
     // failures, 0 InternalError). Lowering it to 1M / 200K manufactured
@@ -719,6 +739,21 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
 }
 
 ///|
+/// 20.4.1.1: a Symbol's identity string is `description NUL uniqueTag` for
+/// user-created symbols, and just `description` for well-known / registered
+/// ones. This projection recovers the human-readable description.
+fn symbol_description(s : String) -> String {
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 0 {
+      return slice_str(s, 0, i)
+    }
+    i = i + 1
+  }
+  s
+}
+
+///|
 fn to_string(v : Value, rt : RT) -> String {
   match v {
     VUndefined => "undefined"
@@ -727,12 +762,30 @@ fn to_string(v : Value, rt : RT) -> String {
     VNum(d) => format_num(d)
     VBigInt(s) => s
     VStr(s) => s
-    VSymbol(s) => "Symbol(" + s + ")"
+    // 7.1.12 ToString(Symbol) is the human-readable "Symbol(description)".
+    // PROPERTY KEYS do not use this path: every computed-key site goes
+    // through to_property_key(), which keeps the identity tag so
+    // Object.getOwnPropertySymbols can round-trip a user-created symbol.
+    VSymbol(s) => "Symbol(" + symbol_description(s) + ")"
     VObj(id) => {
       if id < 0 || id >= rt.objs.length() {
         return "[object Object]"
       }
       let o = rt.objs[id]
+      // 7.1.17 ToPrimitive(string) / 20.x wrapper toString: a boxed
+      // primitive stringifies to its [[*Data]] slot, NOT "[object Kind]".
+      // Object("a") must stringify as "a" for deepEqual's comparePrimitive-
+      // Equality (which unboxes via valueOf) and for String(Object("a")).
+      if (
+          o.kind == "String" ||
+          o.kind == "Number" ||
+          o.kind == "Boolean" ||
+          o.kind == "BigInt" ||
+          o.kind == "Symbol"
+        ) &&
+        o.elems.length() > 0 {
+        return to_string(o.elems[0], rt)
+      }
       if is_indexed_kind(o.kind) {
         let mut out = ""
         let mut i = 0

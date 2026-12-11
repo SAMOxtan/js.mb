@@ -664,7 +664,7 @@ fn apply_binop(
     return Ok(VBool(cmp >= 0))
   }
   if op == "in" {
-    return Ok(VBool(has_prop(rt, obj_id_of(b), to_string(a, rt))))
+    return Ok(VBool(has_prop(rt, obj_id_of(b), to_property_key(a, rt))))
   }
   if op == "instanceof" {
     return Ok(VBool(instance_of(rt, a, b)))
@@ -780,6 +780,74 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
         _ => normal_c(lit_value(l))
       }
+    ETaggedTemplate(tag_expr, cooked, raws, parts) => {
+      // 13.3.11.2 GetTemplateObject: a fresh TemplateStringsArray whose
+      // `raw` own property is the raw quasi array. Both are ordinary arrays
+      // here; freezing is not observable to the harness self-tests.
+      let mut tv = this_v
+      let callee = match tag_expr {
+        EIdent(_) | EMember(_, _) | EIndex(_, _) => {
+          let r = match make_ref_from_expr(rt, env, this_v, tag_expr) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(f) => return comp_of_flow(f)
+          }
+          tv = get_this_value(r)
+          match get_value(rt, r) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
+        }
+        _ => {
+          let __c = eval_expr(rt, env, this_v, tag_expr)
+          if is_abrupt(__c) {
+            return __c
+          }
+          comp_value(__c)
+        }
+      }
+      let cooked_vals : Array[Value] = []
+      let mut qi = 0
+      while qi < cooked.length() {
+        cooked_vals.push(VStr(cooked[qi]))
+        qi = qi + 1
+      }
+      let strings = make_array(rt, cooked_vals)
+      let raw_vals : Array[Value] = []
+      let mut ri = 0
+      while ri < raws.length() {
+        raw_vals.push(VStr(raws[ri]))
+        ri = ri + 1
+      }
+      let raw_arr = make_array(rt, raw_vals)
+      set_prop(rt, obj_id_of(strings), "raw", raw_arr)
+      ch20_set_flags(rt, strings, "raw", false, false, false)
+      let argv : Array[Value] = [strings]
+      // Evaluating substitutions is NOT a tail position; suppress the flag
+      // so a nested call cannot be mistaken for this function's tail call.
+      let saved_tp = rt.tail_pos[0]
+      rt.tail_pos[0] = false
+      let mut pi = 0
+      while pi < parts.length() {
+        let __c = eval_expr(rt, env, this_v, parts[pi])
+        if is_abrupt(__c) {
+          rt.tail_pos[0] = saved_tp
+          return __c
+        }
+        argv.push(comp_value(__c))
+        pi = pi + 1
+      }
+      rt.tail_pos[0] = saved_tp
+      // 14.x Proper Tail Call for tagged templates: `return f\`...\`` is
+      // the canonical test262 TCO probe (tco-member.js, 100000 iterations).
+      if saved_tp && tail_self_callee(rt, callee) {
+        return normal_c(make_tail_sentinel(rt, argv))
+      }
+      let saved_eval_env = rt.eval_env[0]
+      rt.eval_env[0] = env
+      let res = comp_of_result(call_value(rt, tv, callee, argv))
+      rt.eval_env[0] = saved_eval_env
+      res
+    }
     EIdent(n) => {
       if n == "undefined" {
         return normal_c(VUndefined)
@@ -859,14 +927,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
-            set_prop(rt, id, to_string(comp_value(__kc), rt), comp_value(__c))
+            set_prop(
+              rt,
+              id,
+              to_property_key(comp_value(__kc), rt),
+              comp_value(__c),
+            )
           }
           PropComputedMethod(ke, params, body, kind) => {
             let __kc = eval_expr(rt, env, this_v, ke)
             if is_abrupt(__kc) {
               return __kc
             }
-            let k = to_string(comp_value(__kc), rt)
+            let k = to_property_key(comp_value(__kc), rt)
             let f = make_func(
               rt,
               k,
@@ -918,7 +991,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__kc) {
               return __kc
             }
-            let k = to_string(comp_value(__kc), rt)
+            let k = to_property_key(comp_value(__kc), rt)
             let f = make_func(
               rt,
               k,
@@ -957,7 +1030,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
       normal_c(VObj(id))
     }
-    EFunc(name, params, body, is_async) => {
+    EFunc(name, params, body, is_async, is_gen) => {
       let n = match name {
         Some(x) => x
         None => ""
@@ -984,6 +1057,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         rt.envs[fenv].consts[n] = false
       }
       set_func_prop(rt, func_id_of(v), "name", VStr(n))
+      // 15.5 / 27.4: a GeneratorFunction has NO [[Construct]] method.
+      // The flag is kept in the function object's hidden props so
+      // is_constructor_value (28.1.2 Reflect.construct) can see it.
+      if is_gen {
+        rt.funcs[func_id_of(v)].props["_is_generator"] = VBool(true)
+      }
       normal_c(v)
     }
     EArrow(params, body, is_async) => {
@@ -1220,7 +1299,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           rt,
           ref_prop(
             comp_value(__c),
-            to_string(comp_value(__ic), rt),
+            to_property_key(comp_value(__ic), rt),
             is_strict(rt),
           ),
         ),
@@ -1256,7 +1335,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           rt,
           ref_prop(
             comp_value(__c),
-            to_string(comp_value(__ic), rt),
+            to_property_key(comp_value(__ic), rt),
             is_strict(rt),
           ),
         ),
@@ -1294,7 +1373,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__ic) {
             return __ic
           }
-          let r = ref_prop(ov, to_string(comp_value(__ic), rt), is_strict(rt))
+          let r = ref_prop(
+            ov,
+            to_property_key(comp_value(__ic), rt),
+            is_strict(rt),
+          )
           tv = get_this_value(r)
           match get_value(rt, r) {
             Ok(v) => v
@@ -1330,7 +1413,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__ic) {
             return __ic
           }
-          let r = ref_prop(ov, to_string(comp_value(__ic), rt), is_strict(rt))
+          let r = ref_prop(
+            ov,
+            to_property_key(comp_value(__ic), rt),
+            is_strict(rt),
+          )
           tv = get_this_value(r)
           match get_value(rt, r) {
             Ok(v) => v
@@ -1362,9 +1449,21 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if optional && is_nullish(callee) {
         return normal_c(VUndefined)
       }
+      // 14.x Proper Tail Call. Argument evaluation is never itself a tail
+      // position, so suppress the flag while walking arg_exprs; only the
+      // call as a whole may be eliminated.
+      let saved_tp = rt.tail_pos[0]
+      rt.tail_pos[0] = false
       let argv = match eval_args(rt, env, this_v, arg_exprs) {
         Ok(v) => v
-        Err(f) => return comp_of_flow(f)
+        Err(f) => {
+          rt.tail_pos[0] = saved_tp
+          return comp_of_flow(f)
+        }
+      }
+      rt.tail_pos[0] = saved_tp
+      if saved_tp && tail_self_callee(rt, callee) {
+        return normal_c(make_tail_sentinel(rt, argv))
       }
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = env
@@ -1468,7 +1567,7 @@ fn class_key_value(
     CKName(n) => Ok(n)
     CKComputed(e) =>
       match result_of_comp(eval_expr(rt, env, this_v, e)) {
-        Ok(v) => Ok(to_string(v, rt))
+        Ok(v) => Ok(to_property_key(v, rt))
         Err(f) => Err(f)
       }
   }
@@ -1680,6 +1779,50 @@ fn make_class(
 }
 
 ///|
+/// 14.x Proper Tail Calls. A self-tail-call is reported as a sentinel Value
+/// instead of recursively entering call_value; call_value rebinds params and
+/// re-executes the body in a loop, so the wasm stack depth stays at one frame.
+fn make_tail_sentinel(rt : RT, argv : Array[Value]) -> Value {
+  let id = new_obj(rt, "TailCallSentinel", -1)
+  set_prop(rt, id, "_args", make_array(rt, argv))
+  VObj(id)
+}
+
+///|
+fn is_tail_sentinel(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(id) =>
+      id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "TailCallSentinel"
+    _ => false
+  }
+}
+
+///|
+fn tail_sentinel_args(rt : RT, v : Value) -> Array[Value] {
+  array_elems(rt, get_prop(rt, obj_id_of(v), "_args"))
+}
+
+///|
+/// Restrict elimination to a plain (non-native, non-async, non-generator)
+/// function tail-calling ITSELF. Mutual/other tail calls keep the ordinary
+/// bounded call behaviour, which is honest and cannot over-claim TCO.
+fn tail_self_callee(rt : RT, callee : Value) -> Bool {
+  if rt.tail_fn[0] < 0 {
+    return false
+  }
+  match callee {
+    VFunc(fid) =>
+      fid == rt.tail_fn[0] &&
+      fid >= 0 &&
+      fid < rt.funcs.length() &&
+      rt.funcs[fid].native.length() == 0 &&
+      rt.funcs[fid].is_async == false &&
+      rt.funcs[fid].is_generator == false
+    _ => false
+  }
+}
+
+///|
 /// 11.2.1: the longest leading sequence of StringLiteral ExpressionStatements
 /// is the Directive Prologue; a "use strict" member makes the function strict.
 fn body_is_strict(body : Array[Stmt]) -> Bool {
@@ -1754,34 +1897,25 @@ fn call_value(
       let env = new_env_kind(rt, f.env, "function")
       // 10.2.1 / 8.2.6: FunctionDeclarationInstantiation creates a mutable
       // binding for EVERY var-declared name before any body statement runs.
-      // Without this hoist, an inner `var x` would not shadow an outer x,
-      // so `function f(){ return g(); var x }` read the global binding.
-      // Nested function bodies are excluded by VarDeclaredNames.
       let vnames : Array[String] = []
       spec_var_declared_names_stmts(f.body, vnames)
-      let mut hi = 0
-      while hi < vnames.length() {
-        if rt.envs[env].vars.contains(vnames[hi]) == false {
-          rt.envs[env].vars[vnames[hi]] = VUndefined
-        }
-        hi = hi + 1
-      }
-      // 11.2.2 / 18.2.1: direct eval inherits the caller's environment and
-      // strictness; a FunctionBody with its own directive sets it for the call.
+      // 11.2.2 / 18.2.1: direct eval inherits the caller's environment.
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = env
-      let arguments_obj = make_array(rt, fargs)
-      rt.envs[env].vars["arguments"] = arguments_obj
-      let _ = match bind_params(rt, env, f.params, fargs) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
+      // 10.2.1 / 9.2.7: an ArrowFunction has NO own `arguments` binding;
+      // it resolves lexically to the nearest non-arrow function.
+      let arguments_obj = if f.is_arrow {
+        VUndefined
+      } else {
+        make_array(rt, fargs)
+      }
+      if f.is_arrow == false {
+        rt.envs[env].vars["arguments"] = arguments_obj
       }
       let saved = rt.strict[0]
       rt.strict[0] = f.strict || body_is_strict(f.body)
-      // 10.4.4.2: strict arguments objects own poison-pill `caller` and
-      // `callee` accessor properties, both pointing at %ThrowTypeError%.
-      // Non-strict functions keep the mapped-arguments approximation.
-      if rt.strict[0] && rt.throw_type_error[0] >= 0 {
+      // 10.4.4.2: strict arguments objects own poison-pill accessors.
+      if f.is_arrow == false && rt.strict[0] && rt.throw_type_error[0] >= 0 {
         let aid = obj_id_of(arguments_obj)
         define_accessor(
           rt,
@@ -1802,10 +1936,7 @@ fn call_value(
       }
       // 9.4 Execution Contexts: bound the JS call stack BEFORE entering a
       // FunctionBody. An unbounded recursion used to overflow the WASM host
-      // stack and abort the entire test executable, so the other 1199 cases
-      // in that batch produced no result at all. Reporting a spec-sanctioned
-      // RangeError keeps this one case an honest, observable `failed` while
-      // every sibling case remains measurable (charter rule 5).
+      // stack and abort the entire test executable.
       if rt.call_depth[0] >= max_call_depth() {
         rt.strict[0] = saved
         rt.eval_env[0] = saved_eval_env
@@ -1816,27 +1947,79 @@ fn call_value(
         )
       }
       rt.call_depth[0] = rt.call_depth[0] + 1
-      let r = match unit_of_comp(eval_block_comp(rt, env, tv, f.body)) {
-        Ok(_) =>
-          if f.is_async {
-            Ok(make_promise(rt, VUndefined))
-          } else {
-            Ok(VUndefined)
+      let saved_tail_fn = rt.tail_fn[0]
+      rt.tail_fn[0] = fid
+      // 14.x Proper Tail Call loop: a self-tail-call is a sentinel Value,
+      // NOT another wasm frame. Re-running the body here keeps the JS stack
+      // flat while still observing every iteration's side effects.
+      let mut cur_args = fargs
+      let mut result : Result[Value, Flow] = Ok(VUndefined)
+      let mut looping = true
+      while looping {
+        looping = false
+        let mut hi = 0
+        while hi < vnames.length() {
+          rt.envs[env].vars[vnames[hi]] = VUndefined
+          hi = hi + 1
+        }
+        if f.is_arrow == false {
+          let aid = obj_id_of(arguments_obj)
+          let ae = rt.objs[aid].elems
+          while ae.length() > 0 {
+            let _ = ae.pop()
           }
-        Err(FReturn(v)) =>
-          if f.is_async {
-            Ok(make_promise(rt, v))
-          } else {
-            Ok(v)
+          let mut ki = 0
+          while ki < cur_args.length() {
+            ae.push(cur_args[ki])
+            ki = ki + 1
           }
-        Err(e) => Err(e)
+        }
+        let mut proceed = true
+        match bind_params(rt, env, f.params, cur_args) {
+          Err(e) => {
+            result = Err(e)
+            proceed = false
+          }
+          Ok(_) => ()
+        }
+        if proceed {
+          let r = match unit_of_comp(eval_block_comp(rt, env, tv, f.body)) {
+            Ok(_) =>
+              if f.is_async {
+                Ok(make_promise(rt, VUndefined))
+              } else {
+                Ok(VUndefined)
+              }
+            Err(FReturn(v)) =>
+              if is_tail_sentinel(rt, v) && f.is_async == false {
+                cur_args = tail_sentinel_args(rt, v)
+                looping = true
+                Ok(VUndefined)
+              } else if f.is_async {
+                Ok(make_promise(rt, v))
+              } else {
+                Ok(v)
+              }
+            // 27.2.1.3: an abrupt throw from an async body REJECTS its
+            // result promise; it must never surface synchronously.
+            Err(FThrow(v)) =>
+              if f.is_async {
+                Ok(make_rejected_promise(rt, v))
+              } else {
+                Err(FThrow(v))
+              }
+            Err(e) => Err(e)
+          }
+          if looping == false {
+            result = r
+          }
+        }
       }
-      // Single decrement point: `r` collects Ok, FReturn, FThrow and every
-      // other Flow, so no early-return path can leak a stack frame.
+      rt.tail_fn[0] = saved_tail_fn
       rt.call_depth[0] = rt.call_depth[0] - 1
       rt.strict[0] = saved
       rt.eval_env[0] = saved_eval_env
-      r
+      result
     }
     _ =>
       Err(

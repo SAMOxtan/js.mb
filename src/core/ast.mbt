@@ -100,14 +100,19 @@ pub(all) enum ClassElem {
 ///|
 pub(all) enum Expr {
   ELit(Lit)
+  /// Untagged TemplateLiteral: cooked quasis + substitution expressions.
   ETemplate(Array[String], Array[Expr])
+  /// 13.3.11 TaggedTemplate: tag expression, cooked quasis, raw quasis and
+  /// substitution expressions. The evaluator builds a TemplateStringsArray
+  /// (with its own `raw`) and calls the tag with it as the first argument.
+  ETaggedTemplate(Expr, Array[String], Array[String], Array[Expr])
   EIdent(String)
   EThis
   EArray(Array[Expr])
   EHole
   ESpread(Expr)
   EObject(Array[Prop])
-  EFunc(String?, Array[Param], Array[Stmt], Bool)
+  EFunc(String?, Array[Param], Array[Stmt], Bool, Bool)
   EArrow(Array[Param], ArrowBody, Bool)
   EClass(String?, Expr?, Array[ClassElem])
   EUnary(String, Expr)
@@ -221,7 +226,7 @@ pub(all) enum Stmt {
   SWith(Expr, Stmt)
   STry(Array[Stmt], (Pat, Array[Stmt])?, Array[Stmt]?)
   SSwitch(Expr, Array[(Expr?, Array[Stmt])])
-  SFunc(String, Array[Param], Array[Stmt], Bool)
+  SFunc(String, Array[Param], Array[Stmt], Bool, Bool)
   SClass(String, Expr?, Array[ClassElem])
   SLabel(String, Stmt)
   SEmpty

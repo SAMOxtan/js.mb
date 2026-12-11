@@ -1099,6 +1099,22 @@ fn new_typed_array(
     return Ok(ta_make(rt, kind, []))
   }
   let a0 = args[0]
+  // 7.1.4 ToNumber(Symbol) / ToNumber(BigInt) throws TypeError, and
+  // 23.2.5.1 step 6.c.ii applies ToIndex(firstArgument) BEFORE
+  // AllocateTypedArray / GetPrototypeFromConstructor. Without this check
+  // `Reflect.construct(Int8Array, [Symbol()], newTarget)` silently created
+  // a zero-length view instead of throwing.
+  match a0 {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => ()
+  }
   match a0 {
     VNum(_) => {
       let n = to_integer(a0, rt)
@@ -1197,6 +1213,18 @@ fn call_ta_method(
   // 23.2.5 getters on %TypedArray%.prototype. View state lives in hidden
   // slots on the instance; these are inherited accessors, not own data
   // properties (propertyHelper.js requires `.get` to be callable).
+  // 23.2.5.1.3: a receiver WITHOUT [[ViewedArrayBuffer]] — e.g. invoking
+  // the getter on %TypedArray%.prototype itself — MUST throw TypeError.
+  if (m == "byteLength" || m == "byteOffset" || m == "length" || m == "buffer") &&
+    kind == "TypedArray" {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "TypedArray.prototype getter requires a TypedArray receiver",
+        ),
+      ),
+    )
+  }
   if m == "byteLength" {
     return Ok(
       match get_prop(rt, tid, "_byteLength") {
@@ -1569,6 +1597,10 @@ fn init_ch23(rt : RT) -> Unit {
   def_getter(rt, tp, "byteOffset", "TypedArray.prototype.byteOffset")
   def_getter(rt, tp, "length", "TypedArray.prototype.length")
 
+  // 23.2.2: %TypedArray% is an intrinsic function object whose .prototype
+  // is tp and which is the [[Prototype]] of every concrete constructor.
+  // It is NOT installed as a global.
+  let ta_ctor = make_native_func(rt, "TypedArray", "TypedArray", "TypedArray")
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
     "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",
@@ -1588,6 +1620,7 @@ fn init_ch23(rt : RT) -> Unit {
       set_prop(rt, cproto, "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
     }
     set_global(rt, tn, ctor)
+    rt.func_prototypes[cfid] = ta_ctor
     ti = ti + 1
   }
 }

@@ -262,7 +262,7 @@ fn make_ref_from_expr(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      Ok(ref_prop(ov, to_string(kv, rt), is_strict(rt)))
+      Ok(ref_prop(ov, to_property_key(kv, rt), is_strict(rt)))
     }
     _ =>
       Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))

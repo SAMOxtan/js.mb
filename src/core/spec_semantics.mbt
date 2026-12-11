@@ -98,6 +98,13 @@ fn spec_collect_labels_expr(
   match e {
     ELit(_) | EIdent(_) | EThis | EHole => Ok(())
     ETemplate(_, parts) => spec_collect_labels_exprs(parts, labels, iters)
+    ETaggedTemplate(tag, _, _, parts) => {
+      let _ = match spec_collect_labels_expr(tag, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      spec_collect_labels_exprs(parts, labels, iters)
+    }
     EArray(items) => spec_collect_labels_exprs(items, labels, iters)
     ESpread(x) => spec_collect_labels_expr(x, labels, iters)
     EObject(props) => {
@@ -155,7 +162,8 @@ fn spec_collect_labels_expr(
       }
       Ok(())
     }
-    EFunc(_, _, body, _) => spec_collect_labels_from_stmts(body, labels, iters)
+    EFunc(_, _, body, _, _) =>
+      spec_collect_labels_from_stmts(body, labels, iters)
     EArrow(_, body, _) =>
       match body {
         ABExpr(x) => spec_collect_labels_expr(x, labels, iters)
@@ -396,7 +404,8 @@ fn spec_collect_labels_stmt(
       }
       Ok(())
     }
-    SFunc(_, _, body, _) => spec_collect_labels_from_stmts(body, labels, iters)
+    SFunc(_, _, body, _, _) =>
+      spec_collect_labels_from_stmts(body, labels, iters)
     SClass(_, super_e, elems) => {
       match super_e {
         Some(x) => {
@@ -576,7 +585,7 @@ fn spec_lexically_declared_names(
           }
         }
       SClass(name, _, _) => lex.push(name)
-      SFunc(name, _, _, _) => if funcs_are_lexical { func_names.push(name) }
+      SFunc(name, _, _, _, _) => if funcs_are_lexical { func_names.push(name) }
       _ => ()
     }
     i = i + 1
@@ -595,10 +604,10 @@ fn spec_top_level_var_declared_names(
   let mut i = 0
   while i < stmts.length() {
     match stmts[i] {
-      SFunc(name, _, _, _) => out.push(name)
+      SFunc(name, _, _, _, _) => out.push(name)
       SLabel(_, body) =>
         match body {
-          SFunc(name, _, _, _) => out.push(name)
+          SFunc(name, _, _, _, _) => out.push(name)
           _ => spec_var_declared_names_stmt(body, out)
         }
       _ => spec_var_declared_names_stmt(stmts[i], out)
@@ -623,7 +632,7 @@ fn spec_is_constant_declaration(s : Stmt) -> Bool {
 /// this parser, so no unwrapping is needed.
 fn spec_is_function_definition(e : Expr) -> Bool {
   match e {
-    EFunc(_, _, _, _) => true
+    EFunc(_, _, _, _, _) => true
     EArrow(_, _, _) => true
     EClass(_, _, _) => true
     _ => false
@@ -634,7 +643,7 @@ fn spec_is_function_definition(e : Expr) -> Bool {
 /// 8.4.1 SS: HasName.
 fn spec_has_name(e : Expr) -> Bool {
   match e {
-    EFunc(name, _, _, _) =>
+    EFunc(name, _, _, _, _) =>
       match name {
         Some(_) => true
         None => false

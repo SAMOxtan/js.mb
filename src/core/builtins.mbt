@@ -229,6 +229,19 @@ fn make_promise(rt : RT, v : Value) -> Value {
 }
 
 ///|
+/// 27.2.1.3: the promise returned by an async function whose body throws is
+/// already rejected. Unlike `ch27_reject` this needs no pending state or
+/// reaction queue — the promise is created settled, so any `.then` attached
+/// afterwards is enqueued by the normal reaction path.
+fn make_rejected_promise(rt : RT, reason : Value) -> Value {
+  let id = new_obj(rt, "Promise", proto_of(rt, "Promise"))
+  set_prop(rt, id, "_state", VStr("rejected"))
+  set_prop(rt, id, "_value", VUndefined)
+  set_prop(rt, id, "_reason", reason)
+  VObj(id)
+}
+
+///|
 fn promise_value(rt : RT, v : Value) -> Value {
   match v {
     VObj(id) => {
@@ -643,7 +656,9 @@ fn init_runtime(rt : RT) -> Unit {
 
   // Clause 28 Reflection shim (outside the 18-27 scope, kept as-is).
   let reflect = new_obj(rt, "Reflect", proto_of(rt, "Object"))
-  let rm : Array[String] = ["get", "set", "has", "deleteProperty", "ownKeys"]
+  let rm : Array[String] = [
+    "get", "set", "has", "deleteProperty", "ownKeys", "construct",
+  ]
   let mut ri = 0
   while ri < rm.length() {
     def(rt, reflect, rm[ri], "Reflect." + rm[ri])

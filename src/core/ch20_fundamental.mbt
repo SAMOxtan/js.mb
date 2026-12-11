@@ -19,9 +19,10 @@
 /// * Accessor descriptors are registered with `define_accessor` (6.2.6) and
 ///   dispatched by the evaluator's `[[Get]]`/`[[Set]]` paths (10.1.8/10.1.9),
 ///   so getters/setters really run; property-attribute bits remain approximate.
-/// * Value.VSymbol identifies a symbol by its descriptive String, so symbols
-///   with the same description share an identity (Symbol.for(k) and Symbol(k)
-///   collide; the description and toString are exactly spec-shaped).
+/// * Value.VSymbol stores `description NUL uniqueTag` for user-created
+///   symbols, so every Symbol(desc) call yields a distinct symbol while
+///   Symbol.for / well-known symbols stay singletons. symbol_description()
+///   in value.mbt recovers the spec-shaped description.
 /// * Symbol.prototype.description is registered as a zero-argument method
 ///   (`sym.description()`) rather than a value getter.
 /// * Object.prototype.toString reads @@toStringTag as a plain value property.
@@ -1522,14 +1523,15 @@ fn ch20_boolean_method(
 // 20.4 Symbol.
 
 ///|
-/// 20.4.1.1 Symbol ( [ description ] ). NOTE: Value.VSymbol carries the
-/// descriptive String as its identity, so equal descriptions share identity
-/// (a documented engine limitation, see the file header).
+/// 20.4.1.1 Symbol ( [ description ] ). Each call creates a UNIQUE symbol:
+/// the description is followed by a NUL separator and a Realm-wide monotonic
+/// counter. Well-known and Symbol.for-registered symbols keep a plain
+/// identity so they remain singletons. symbol_description() strips the tag.
 fn ch20_symbol_value(rt : RT, v : Value) -> Result[Value, Flow] {
-  if v is VUndefined {
-    return Ok(VSymbol(""))
-  }
-  Ok(VSymbol(to_string(v, rt)))
+  let desc = if v is VUndefined { "" } else { to_string(v, rt) }
+  rt.sym_counter[0] = rt.sym_counter[0] + 1
+  let id = desc + char_of(0) + rt.sym_counter[0].to_string()
+  Ok(VSymbol(id))
 }
 
 ///|
@@ -1597,17 +1599,33 @@ fn ch20_symbol_proto_method(
       "Symbol.prototype." + m + " requires a symbol receiver",
     ),
   )
+  // 20.4.3: accept both a primitive symbol and an Object(symbol) wrapper.
+  // The wrapper stores the primitive in its hidden elems slot (see
+  // ch20_wrap_primitive), which is what Object(s1) needs for valueOf().
+  let sym = match this_v {
+    VSymbol(_) => this_v
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Symbol" &&
+        rt.objs[id].elems.length() > 0 {
+        rt.objs[id].elems[0]
+      } else {
+        VUndefined
+      }
+    _ => VUndefined
+  }
   if m == "toString" {
     // 20.4.3.3 Symbol.prototype.toString.
-    match this_v {
-      VSymbol(s) => return Ok(VStr("Symbol(" + s + ")"))
+    match sym {
+      VSymbol(s) => return Ok(VStr("Symbol(" + symbol_description(s) + ")"))
       _ => return Err(bad)
     }
   }
   if m == "valueOf" {
     // 20.4.3.4 Symbol.prototype.valueOf.
-    match this_v {
-      VSymbol(_) => return Ok(this_v)
+    match sym {
+      VSymbol(_) => return Ok(sym)
       _ => return Err(bad)
     }
   }
@@ -1615,12 +1633,13 @@ fn ch20_symbol_proto_method(
     // 20.4.3.1 Symbol.prototype.description (getter in the spec; registered
     // as a method because the engine has no accessors). Symbol() with no
     // description shares Symbol("")'s identity and reports undefined here.
-    match this_v {
+    match sym {
       VSymbol(s) => {
-        if s.length() == 0 {
+        let d = symbol_description(s)
+        if d.length() == 0 {
           return Ok(VUndefined)
         }
-        return Ok(VStr(s))
+        return Ok(VStr(d))
       }
       _ => return Err(bad)
     }
@@ -1628,8 +1647,8 @@ fn ch20_symbol_proto_method(
   if m == "toPrimitive" {
     // 20.4.3.5 %Symbol.prototype% [ @@toPrimitive ] ( hint ): returns the
     // symbol itself whatever the hint is.
-    match this_v {
-      VSymbol(_) => return Ok(this_v)
+    match sym {
+      VSymbol(_) => return Ok(sym)
       _ => return Err(bad)
     }
   }

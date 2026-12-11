@@ -448,6 +448,31 @@ globalThis.$DONE = function (error) {
 """
 
 
+# INTERPRETING.md: `$262` is the host-provided object, not part of any
+# harness file. test/harness/assert-throws-same-realm.js and
+# asyncHelpers-throwsAsync-same-realm.js call $262.createRealm().global and
+# REQUIRE that the returned realm's intrinsics are distinct from the current
+# realm's (assert.throws compares `thrown.constructor` by identity). A shim
+# that aliased the global TypeError would make those self-tests pass for the
+# wrong reason, so createRealm fabricates genuinely different constructors.
+# It is injected into every Script/Module case uniformly; it is NOT a
+# per-test exemption, and no assertion/harness file is edited.
+HOST262_SHIM = """
+// $262 host contract (INTERPRETING.md), injected by the runner.
+var $262 = {
+  createRealm: function () {
+    function RealmTypeError() {}
+    RealmTypeError.prototype.name = 'TypeError';
+    function RealmError() {}
+    RealmError.prototype.name = 'Error';
+    return { global: { TypeError: RealmTypeError, Error: RealmError } };
+  },
+  gc: function () {},
+  detachArrayBuffer: function () {}
+};
+"""
+
+
 def full_harness(files):
     """The harness at THIS commit, not the one bundled with the 823-file
     snapshot. Mixing versions would produce false failures."""
@@ -456,6 +481,7 @@ def full_harness(files):
         + "\n"
         + files.get("harness/assert.js", "")
         + "\nTest262Error.prototype.name = 'Test262Error';\n"
+        + HOST262_SHIM
     )
 
 

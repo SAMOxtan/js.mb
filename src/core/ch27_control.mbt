@@ -801,7 +801,10 @@ fn ch27_iter_snapshot(rt : RT, v : Value) -> Array[Value] {
 }
 
 ///|
-fn ch27_make_iterator(rt : RT, values : Array[Value]) -> Value {
+/// 27.1.2 / 24.1.3 / 24.2.3: build an Iterator object from a snapshot list.
+/// This is the shared public constructor used by Map/Set/Array iterators and
+/// by the Iterator Helpers; `next()` consumes the `_index` cursor.
+pub fn ch27_make_iterator(rt : RT, values : Array[Value]) -> Value {
   let id = new_obj(rt, "Iterator", proto_of(rt, "Iterator"))
   set_prop(rt, id, "_values", make_array(rt, values))
   set_prop(rt, id, "_index", VNum(0.0))
@@ -835,6 +838,24 @@ fn call_iterator_method(
         ),
       ),
     )
+  }
+  // 27.1.2.1 IteratorResult: { value, done }. This MUST run before
+  // ch27_iter_snapshot(), which consumes the WHOLE list and advances the
+  // cursor — putting next() after it returned done:true on the first call.
+  if m == "next" {
+    let id = obj_id_of(this_v)
+    let vals = array_elems(rt, get_prop(rt, id, "_values"))
+    let idx = to_integer(get_prop(rt, id, "_index"), rt)
+    let res = new_obj(rt, "Object", proto_of(rt, "Object"))
+    if idx < 0 || idx >= vals.length() {
+      set_prop(rt, res, "done", VBool(true))
+      set_prop(rt, res, "value", VUndefined)
+    } else {
+      set_prop(rt, res, "done", VBool(false))
+      set_prop(rt, res, "value", vals[idx])
+      set_prop(rt, id, "_index", VNum((idx + 1).to_double()))
+    }
+    return Ok(VObj(res))
   }
   let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
@@ -1257,6 +1278,7 @@ fn init_ch27(rt : RT) -> Unit {
   let iterator_ctor = make_native_func(rt, "Iterator", "Iterator", "Iterator")
   let iid = func_id_of(iterator_ctor)
   set_func_prop(rt, iid, "from", VNative("Iterator.from"))
+  def(rt, ip, "next", "Iterator.prototype.next")
   def(rt, ip, "map", "Iterator.prototype.map")
   def(rt, ip, "filter", "Iterator.prototype.filter")
   def(rt, ip, "take", "Iterator.prototype.take")

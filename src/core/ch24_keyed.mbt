@@ -178,7 +178,7 @@ fn call_map_method(
       out.push(e[i])
       i = i + 2
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   if m == "values" {
     let e = rt.objs[id].elems
@@ -188,7 +188,7 @@ fn call_map_method(
       out.push(e[i + 1])
       i = i + 2
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -199,7 +199,7 @@ fn call_map_method(
       out.push(make_array(rt, pair))
       i = i + 2
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   not_impl(rt, "Map.prototype." + m)
 }
@@ -287,7 +287,7 @@ fn call_set_method(
       out.push(e[i])
       i = i + 1
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -298,7 +298,7 @@ fn call_set_method(
       out.push(make_array(rt, pair))
       i = i + 1
     }
-    return Ok(make_array(rt, out))
+    return Ok(ch27_make_iterator(rt, out))
   }
   not_impl(rt, "Set.prototype." + m)
 }
@@ -631,6 +631,10 @@ fn init_ch24(rt : RT) -> Unit {
     def(rt, mp, mm[mi], "Map.prototype." + mm[mi])
     mi = mi + 1
   }
+  // 24.1.3.9 / 24.2.3.10: @@iterator is the SAME function as entries/values.
+  let iter_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  set_prop(rt, mp, iter_key, VNative("Map.prototype.entries"))
+  ch20_set_flags(rt, VObj(mp), iter_key, true, false, true)
   set_global(rt, "Map", make_native_func(rt, "Map", "Map", "Map"))
 
   let stp = proto_of(rt, "Set")
@@ -642,6 +646,8 @@ fn init_ch24(rt : RT) -> Unit {
     def(rt, stp, stm[sti], "Set.prototype." + stm[sti])
     sti = sti + 1
   }
+  set_prop(rt, stp, iter_key, VNative("Set.prototype.values"))
+  ch20_set_flags(rt, VObj(stp), iter_key, true, false, true)
   set_global(rt, "Set", make_native_func(rt, "Set", "Set", "Set"))
 
   let wmp = proto_of(rt, "WeakMap")

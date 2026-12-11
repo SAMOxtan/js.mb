@@ -398,7 +398,14 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
         VObj(p)
       }
     }
-    VFunc(_) => spec_proto_value(rt, "Function")
+    VFunc(fid) => {
+      // 23.2.2: concrete TypedArray constructors inherit from %TypedArray%
+      // (a function object), not from %Function.prototype%.
+      if rt.func_prototypes.contains(fid) {
+        return rt.func_prototypes[fid]
+      }
+      spec_proto_value(rt, "Function")
+    }
     VNative(_) => spec_proto_value(rt, "Function")
     VStr(_) => spec_proto_value(rt, "String")
     VNum(_) => spec_proto_value(rt, "Number")

@@ -1137,6 +1137,18 @@ fn ch21_bigint_this(rt : RT, this_v : Value) -> Result[String, Flow] {
   )
   match this_v {
     VBigInt(s) => Ok(s)
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "BigInt" &&
+        rt.objs[id].elems.length() > 0 {
+        match rt.objs[id].elems[0] {
+          VBigInt(s) => Ok(s)
+          _ => Err(bad)
+        }
+      } else {
+        Err(bad)
+      }
     _ => Err(bad)
   }
 }

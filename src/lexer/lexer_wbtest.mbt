@@ -58,6 +58,15 @@ test "lexer: template literal keeps raw substitutions" {
 }
 
 ///|
+test "lexer: nested template literal stays one token" {
+  let ts = tokenize("`a${`b${1}c`}d`").unwrap()
+  match ts[0] {
+    Template(s) => assert_eq(s, "a${`b${1}c`}d")
+    _ => assert_eq(1, 0)
+  }
+}
+
+///|
 test "lexer: comments are skipped" {
   assert_eq(count("/* block */ let x=1 // line"), 5)
 }

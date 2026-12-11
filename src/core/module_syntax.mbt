@@ -320,7 +320,7 @@ fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
     // Function / class bodies are Function code, but `await` is still a
     // reserved word in a non-async nested function. Nested expressions are
     // checked; nested declaration names are covered by spec_static_check.
-    SFunc(_, _, body, _) => ms_stmts_have_await_ident(body)
+    SFunc(_, _, body, _, _) => ms_stmts_have_await_ident(body)
     SClass(_, _, _) => false
     SEmpty | SDebugger | SBreak(_) | SContinue(_) => false
   }
@@ -367,7 +367,7 @@ fn ms_check_module_reserved(syn : ModuleSyntax) -> Result[Unit, String] {
 fn ms_expr_has_tla(e : Expr) -> Bool {
   match e {
     EAwait(_) => true
-    EFunc(_, _, _, _) | EArrow(_, _, _) | EClass(_, _, _) => false
+    EFunc(_, _, _, _, _) | EArrow(_, _, _) | EClass(_, _, _) => false
     _ => {
       let kids = spec_expr_children(e)
       let mut i = 0
@@ -515,7 +515,7 @@ fn ms_stmt_has_tla(s : Stmt) -> Bool {
     }
     SLabel(_, body) => ms_stmt_has_tla(body)
     // Function / class bodies are NOT module top-level evaluation.
-    SFunc(_, _, _, _) => false
+    SFunc(_, _, _, _, _) => false
     SClass(_, _, _) => false
     SEmpty => false
     SDebugger => false

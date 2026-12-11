@@ -309,7 +309,7 @@ test "spec 8.2.1/8.2.3/8.2.6/8.2.10: SDO results on AST" {
   assert_eq(spec_is_constant_declaration(SVar(KVar, [])), false)
   let stmts : Array[Stmt] = [
     SBlock([SVar(KVar, [(PatIdent("inner"), None)])]),
-    SFunc("outer", [], [], false),
+    SFunc("outer", [], [], false, false),
   ]
   let top : Array[String] = []
   spec_top_level_var_declared_names(stmts, top)
@@ -330,8 +330,8 @@ test "spec 8.2.1/8.2.3/8.2.6/8.2.10: SDO results on AST" {
 
 ///|
 test "spec 8.4.1-8.4.3: function name inference" {
-  let anon = EFunc(None, [], [], false)
-  let named = EFunc(Some("f"), [], [], false)
+  let anon = EFunc(None, [], [], false, false)
+  let named = EFunc(Some("f"), [], [], false, false)
   let arrow = EArrow([], ABExpr(ELit(LNum(1.0))), false)
   let ident = EIdent("f")
   assert_eq(spec_has_name(anon), false)

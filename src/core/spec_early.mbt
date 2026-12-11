@@ -149,7 +149,7 @@ fn spec_ee_subtree_has_await(e : Expr, forbid_await_expr : Bool) -> Bool {
   // spec_expr_children(EArrow/EFunc); walk them explicitly so nested
   // `(await) => {}` / `async(a = (await) => {}) => {}` are caught.
   match e {
-    EArrow(params, _, _) | EFunc(_, params, _, _) => {
+    EArrow(params, _, _) | EFunc(_, params, _, _, _) => {
       let mut k = 0
       while k < spec_ee_param_names(params).length() {
         if spec_ee_param_names(params)[k] == "await" {
@@ -267,7 +267,7 @@ fn spec_ee_subtree_has_super_call(e : Expr) -> Bool {
     return true
   }
   match e {
-    EArrow(params, _, _) | EFunc(_, params, _, _) => {
+    EArrow(params, _, _) | EFunc(_, params, _, _, _) => {
       let pds = spec_ee_param_default_exprs(params)
       let mut k = 0
       while k < pds.length() {

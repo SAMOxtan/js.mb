@@ -15,7 +15,7 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
   let mut i = 0
   while i < stmts.length() {
     match stmts[i] {
-      SFunc(n, params, body, is_async) => {
+      SFunc(n, params, body, is_async, is_gen) => {
         let f = make_func(
           rt,
           n,
@@ -27,6 +27,9 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           VUndefined,
           "",
         )
+        if is_gen {
+          rt.funcs[func_id_of(f)].props["_is_generator"] = VBool(true)
+        }
         rt.envs[env].vars[n] = f
       }
       _ => ()
@@ -590,11 +593,26 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, "")
     SReturn(e) =>
       match e {
-        Some(x) =>
-          match expr_comp(rt, env, this_v, x) {
+        Some(x) => {
+          // 14.x: a call is in tail position ONLY when it IS the whole
+          // return operand. `return n * f(n-1)` must NOT tag f(n-1) as a
+          // tail call (fact(6) would become NaN); only `return f(...)` and
+          // `return f\`...\`` qualify. The flag is saved/restored so nested
+          // function bodies see their own.
+          let direct = match x {
+            ECall(_, _, opt) => opt == false
+            ETaggedTemplate(_, _, _, _) => true
+            _ => false
+          }
+          let saved_tp = rt.tail_pos[0]
+          rt.tail_pos[0] = direct
+          let c = expr_comp(rt, env, this_v, x)
+          rt.tail_pos[0] = saved_tp
+          match c {
             Ok(v) => return_c(v)
             Err(out) => out
           }
+        }
         None => return_c(VUndefined)
       }
     SBreak(l) =>
@@ -649,7 +667,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       }
     STry(body, cc, fin) => eval_try_comp(rt, env, this_v, body, cc, fin)
     SSwitch(disc, cases) => eval_switch_comp(rt, env, this_v, disc, cases, "")
-    SFunc(n, params, body, is_async) => {
+    SFunc(n, params, body, is_async, is_gen) => {
       let f = make_func(
         rt,
         n,
@@ -661,6 +679,9 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         VUndefined,
         "",
       )
+      if is_gen {
+        rt.funcs[func_id_of(f)].props["_is_generator"] = VBool(true)
+      }
       rt.envs[env].vars[n] = f
       empty_c(CNormal, "")
     }
