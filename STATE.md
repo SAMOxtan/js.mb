@@ -404,16 +404,17 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
    open=21，原因是 21 个 ID 都是完整能力域。调整后的策略是
    把横切前置依赖拆成可独立精确验证的子问题（I-024 是第一例），
    同时保持 21 个静态聚类余额逐轮下降（R6 为 -270）。
-3. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
+6. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
    Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed 是否
    regression、登记新失败；Step 2 按 regression > blocked 解除 > 最大聚类
    > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI 复核；Step 7 销账。
    完成条件：每轮至少一个 ID 从 open 变 fixed，且 CI 分母保持 89,403、
    `excluded_batches` 保持 0、其它聚类零回归。
-4. 按 capability 标签逐簇实现 runner 能力（`raw` / `async`+`$DONE` /
-   `$262` / `includes` / `features` / module fixture），每轮一件事；
-   完成条件：对应簇的 CI 失败数下降且其它簇零回归。
-5. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
+7. 按 capability 标签逐簇实现剩余 runner 能力（`raw` /
+   `$262` / `includes` / `features` / module fixture；`async`+`$DONE`
+   已由 R6 销账），每轮一件事；完成条件：对应簇的 CI 失败数
+   下降且其它簇零回归。
+8. 观察 64 层调用栈上限与 `ch21_pow` 平方求幂的浮点精度是否制造额外
    失败；对照 `ci-status:gap/run-48525241131/` 的 `by_actual`，若
    `RangeError` / `Test262Error` 在数值簇异常上升，在不重新引入崩溃的
    前提下调整。
