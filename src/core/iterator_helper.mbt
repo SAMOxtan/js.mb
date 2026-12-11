@@ -199,7 +199,13 @@ fn ch27_generic_helper(
   args : Array[Value],
 ) -> Result[Value?, Flow] {
   if m == "map" || m == "filter" || m == "flatMap" {
-    return Ok(Some(helper_new(rt, m, it, arg(args, 0), 0)))
+    // 27.1.2.x step 3: If IsCallable(mapper) is false, throw a
+    // TypeError BEFORE GetIterator / any iterator step.
+    let cb = arg(args, 0)
+    if ch27_callable(cb) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
+    }
+    return Ok(Some(helper_new(rt, m, it, cb, 0)))
   }
   if m == "take" || m == "drop" {
     let n = to_integer(arg(args, 0), rt)

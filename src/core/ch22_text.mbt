@@ -6,6 +6,17 @@ fn call_string_method(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "@@iterator" {
+    // 22.1.3.32 step 1: RequireObjectCoercible(this value) — null and
+    // undefined must throw TypeError instead of stringifying to text.
+    if is_nullish(this_v) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "String.prototype[Symbol.iterator] requires object-coercible this",
+          ),
+        ),
+      )
+    }
     return Ok(iter_string_code_points(rt, to_string(this_v, rt)))
   }
   let s = to_string(this_v, rt)

@@ -846,6 +846,35 @@ fn call_iterator_method(
       )
     }
     if m == "next" {
+      // 21.1.5.3 / 27.1.2.1: an object that merely INHERITS the intrinsic
+      // iterator's `next` does not own its internal slots. Re-entering the
+      // same native through call_value would recurse forever, so brand-check
+      // the receiver here and throw TypeError as the spec requires.
+      if next_m is VNative("Iterator.prototype.next") {
+        let oid = obj_id_of(this_v)
+        if oid >= 0 &&
+          oid < rt.objs.length() &&
+          rt.objs[oid].props.contains("_values") &&
+          rt.objs[oid].props.contains("_index") {
+          let vals = array_elems(rt, get_prop(rt, oid, "_values"))
+          let idx = to_integer(get_prop(rt, oid, "_index"), rt)
+          let res = new_obj(rt, "Object", proto_of(rt, "Object"))
+          if idx < 0 || idx >= vals.length() {
+            set_prop(rt, res, "done", VBool(true))
+            set_prop(rt, res, "value", VUndefined)
+          } else {
+            set_prop(rt, res, "done", VBool(false))
+            set_prop(rt, res, "value", vals[idx])
+            set_prop(rt, oid, "_index", VNum((idx + 1).to_double()))
+          }
+          return Ok(VObj(res))
+        }
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "next called on incompatible receiver"),
+          ),
+        )
+      }
       return call_value(rt, this_v, next_m, [])
     }
     let h = match ch27_generic_helper(rt, this_v, m, args) {
@@ -882,6 +911,9 @@ fn call_iterator_method(
   }
   if m == "map" {
     let cb = arg(args, 0)
+    if ch27_callable(cb) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
+    }
     let out : Array[Value] = []
     let mut i = 0
     while i < src.length() {
@@ -897,6 +929,9 @@ fn call_iterator_method(
   }
   if m == "filter" {
     let cb = arg(args, 0)
+    if ch27_callable(cb) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
+    }
     let out : Array[Value] = []
     let mut i = 0
     while i < src.length() {
@@ -936,6 +971,9 @@ fn call_iterator_method(
   }
   if m == "flatMap" {
     let cb = arg(args, 0)
+    if ch27_callable(cb) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
+    }
     let out : Array[Value] = []
     let mut i = 0
     while i < src.length() {
