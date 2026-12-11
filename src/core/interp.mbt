@@ -1435,6 +1435,17 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       )
     }
     ECall(callee_expr, arg_exprs, optional) => {
+      // 13.3.7.1 SuperCall. Recognised syntactically so `super.x` keeps
+      // resolving through the ordinary binding path.
+      if callee_expr is EIdent("super") {
+        let argv = match eval_args(rt, env, this_v, arg_exprs) {
+          Ok(v) => v
+          Err(f) => return comp_of_flow(f)
+        }
+        return comp_of_result(
+          call_native(rt, this_v, "super.constructor", argv),
+        )
+      }
       let mut tv = this_v
       let callee = match callee_expr {
         EMember(o, k) => {
@@ -2024,7 +2035,11 @@ fn call_value(
       // resolve it lexically through this function environment, which is
       // what makes `() => super()` callable from an iterator return hook.
       if f.props.contains("_super_ctor") {
-        rt.envs[env].vars["super"] = VNative("super.constructor")
+        // NOTE: no `super` binding is installed. Only SuperCall
+        // (`super(...)`) is recognised syntactically by eval_expr; a
+        // SuperProperty still resolves through the ordinary binding path,
+        // preserving the established behaviour without fabricating a
+        // [[HomeObject]]-less reference.
         rt.envs[env].vars["_super_ctor"] = f.props["_super_ctor"]
         rt.envs[env].vars["_super_this"] = tv
         rt.envs[env].vars["_derived_ctor"] = VFunc(fid)
@@ -2202,6 +2217,56 @@ fn construct(
       let r = match call_value(rt, VObj(obj), callee, args) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      match r {
+        VObj(_) | VFunc(_) => Ok(r)
+        _ => Ok(VObj(obj))
+      }
+    }
+    VNative(n) => call_native_new(rt, n, args)
+    _ =>
+      Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            to_string(callee, rt) + " is not a constructor",
+          ),
+        ),
+      )
+  }
+}
+
+///|
+/// 10.2.2 / 13.3.7.1: [[Construct]] with an explicit newTarget, so
+/// GetPrototypeFromConstructor(newTarget, ...) produces the DERIVED
+/// constructor's prototype instead of the parent's.
+fn construct_newtarget(
+  rt : RT,
+  callee : Value,
+  args : Array[Value],
+  new_target : Value,
+) -> Result[Value, Flow] {
+  match callee {
+    VFunc(fid) => {
+      let f = rt.funcs[fid]
+      if f.native.length() > 0 {
+        return call_native_new(rt, f.native, args)
+      }
+      let nid = func_id_of(new_target)
+      let pv = if nid >= 0 && nid < rt.funcs.length() {
+        get_func_prop(rt, nid, "prototype")
+      } else {
+        get_func_prop(rt, fid, "prototype")
+      }
+      let pid = match pv {
+        VObj(i) => i
+        _ => proto_of(rt, "Object")
+      }
+      let obj = new_obj(rt, "Object", pid)
+      let r = match call_value(rt, VObj(obj), callee, args) {
+        Ok(v) => v
+        Err(e) => return Err(e)
       }
       match r {
         VObj(_) | VFunc(_) => Ok(r)

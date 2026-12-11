@@ -256,6 +256,15 @@ fn init_gen(rt : RT) -> Unit {
     ch20_set_flags(rt, VObj(gp), "constructor", true, false, true)
     set_prop(rt, gfp, "prototype", VObj(gp))
     ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+    // 27.4.2: %GeneratorFunction% is a real constructor whose
+    // `.prototype` is %Generator.prototype% (an extensible ordinary
+    // object). %GeneratorFunction.prototype%.constructor points back.
+    let gf = make_native_func(
+      rt, "GeneratorFunction", "GeneratorFunction", "Generator",
+    )
+    set_prop(rt, gfp, "constructor", gf)
+    ch20_set_flags(rt, VObj(gfp), "constructor", true, false, true)
+    set_global(rt, "__GeneratorFunction", gf)
   }
   // 7.4.1: the @@iterator method of every intrinsic iterable prototype.
   // Strings iterate by code point; arrays / typed arrays delegate to their

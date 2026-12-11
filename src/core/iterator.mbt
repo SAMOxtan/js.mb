@@ -182,27 +182,6 @@ fn iter_close(rt : RT, it : Value) -> Result[Unit, Flow] {
 }
 
 ///|
-/// 27.1.2.x Iterator Helpers on a GENERIC iterator (e.g. `class I extends
-/// Iterator { next() { ... } }`). GetIteratorFromMethod / IteratorStepValue
-/// are used instead of draining a snapshot, so `next` returning a
-/// non-object, throwing accessors and IteratorClose are all observable.
-fn ch27_generic_collect(rt : RT, it : Value) -> Result[Array[Value], Flow] {
-  let out : Array[Value] = []
-  let mut stepping = true
-  while stepping {
-    match iter_step_value(rt, it) {
-      Ok(None) => stepping = false
-      Ok(Some(v)) => out.push(v)
-      Err(e) => {
-        let _ = iter_close(rt, it)
-        return Err(e)
-      }
-    }
-  }
-  Ok(out)
-}
-
-///|
 /// 8.6.2.2 IteratorBindingInitialization's iteration part: step the iterator
 /// `count` times (undefined for exhausted positions), then collect the rest
 /// until done when `has_rest` is true. On an abrupt step, IteratorClose runs

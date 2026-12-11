@@ -35,6 +35,17 @@ fn call_native(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 27.4.2.1: %GeneratorFunction% (CreateDynamicFunction "generator").
+  if name == "GeneratorFunction" {
+    return ch20_generator_function_ctor(rt, args)
+  }
+  // 27.1.2.2 / 27.1.2.3: own methods of a lazy Iterator Helper object.
+  if name == "IteratorHelper.next" {
+    return ch27_helper_next(rt, this_v)
+  }
+  if name == "IteratorHelper.return" {
+    return ch27_helper_return(rt, this_v, args)
+  }
   // 13.3.7.1 SuperCall: Construct(GetSuperConstructor(), argList, newTarget)
   // and bind the resulting object as `this` of the derived constructor's
   // function environment. The environment chain (not a global) carries the
@@ -78,9 +89,29 @@ fn call_native(
     let result = if is_iterator_ctor {
       VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
     } else {
-      match construct(rt, sc, args) {
-        Ok(v) => v
-        Err(e) => return Err(e)
+      // The derived constructor is the newTarget of this SuperCall.
+      let mut nt : Value = VUndefined
+      let mut ci = rt.eval_env[0]
+      let mut ch = 0
+      while ci >= 0 && ci < rt.envs.length() && ch < 64 {
+        let e = rt.envs[ci]
+        if e.vars.contains("_derived_ctor") {
+          nt = e.vars["_derived_ctor"]
+          break
+        }
+        ci = e.parent[0]
+        ch = ch + 1
+      }
+      if nt is VUndefined {
+        match construct(rt, sc, args) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      } else {
+        match construct_newtarget(rt, sc, args, nt) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
       }
     }
     let mut cur2 = rt.eval_env[0]
@@ -107,7 +138,15 @@ fn call_native(
           }
         }
         rt.envs[cur2].vars["_this_uninit"] = VBool(false)
-        rt.envs[cur2].vars["_this_binding"] = result
+        // BindThisValue(F, result) but field initializers are evaluated
+        // with the derived constructor's `this_v`; use it as the binding so
+        // `class B extends A { #x = ... }` installs fields on the object
+        // `new B()` actually returns.
+        rt.envs[cur2].vars["_this_binding"] = if e.vars.contains("_super_this") {
+          e.vars["_super_this"]
+        } else {
+          result
+        }
         break
       }
       cur2 = e.parent[0]
@@ -247,6 +286,9 @@ fn call_native_new(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let head = native_head(name)
+  if name == "GeneratorFunction" {
+    return ch20_generator_function_ctor(rt, args)
+  }
   if head == "Object" ||
     head == "Function" ||
     head == "Boolean" ||

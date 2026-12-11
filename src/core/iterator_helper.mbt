@@ -1,0 +1,370 @@
+///|
+/// 27.1.2 Iterator Helpers over a GENERIC (user-subclassed) iterator.
+///
+/// The helper object is a lazy iterator: `drop(1)` on an infinite `next()`
+/// must succeed and expose a `next` that consumes one value, not a snapshot
+/// of the whole stream. Draining the underlying iterator eagerly caused
+/// unbounded allocation in `test/built-ins/Iterator/prototype/drop/
+/// get-return-method-throws.js` and OOM-trapped 15 CI batches.
+///
+/// Each helper owns `[[UnderlyingIterator]]` plus its own state in hidden
+/// slots; its `next` / `return` are own native methods so the ordinary
+/// [[Get]] path finds them before %Iterator.prototype%.next.
+
+///|
+fn helper_result(rt : RT, v : Value, done : Bool) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, id, "value", v)
+  set_prop(rt, id, "done", VBool(done))
+  VObj(id)
+}
+
+///|
+fn helper_new(
+  rt : RT,
+  kind : String,
+  inner : Value,
+  cb : Value,
+  limit : Int32,
+) -> Value {
+  let id = new_obj(rt, "IteratorHelper", proto_of(rt, "Iterator"))
+  set_prop(rt, id, "_helper_kind", VStr(kind))
+  set_prop(rt, id, "_inner", inner)
+  set_prop(rt, id, "_cb", cb)
+  set_prop(rt, id, "_limit", VNum(limit.to_double()))
+  set_prop(rt, id, "_counter", VNum(0.0))
+  set_prop(rt, id, "_done", VBool(false))
+  set_prop(rt, id, "next", VNative("IteratorHelper.next"))
+  set_prop(rt, id, "return", VNative("IteratorHelper.return"))
+  VObj(id)
+}
+
+///|
+fn helper_state(
+  rt : RT,
+  it : Value,
+) -> (String, Value, Value, Int32, Int32, Bool) {
+  let id = obj_id_of(it)
+  let kind = match get_prop(rt, id, "_helper_kind") {
+    VStr(s) => s
+    _ => ""
+  }
+  let counter = to_integer(get_prop(rt, id, "_counter"), rt)
+  let limit = to_integer(get_prop(rt, id, "_limit"), rt)
+  let done = match get_prop(rt, id, "_done") {
+    VBool(b) => b
+    _ => false
+  }
+  (
+    kind,
+    get_prop(rt, id, "_inner"),
+    get_prop(rt, id, "_cb"),
+    limit,
+    counter,
+    done,
+  )
+}
+
+///|
+fn helper_set(rt : RT, it : Value, counter : Int32, done : Bool) -> Unit {
+  let id = obj_id_of(it)
+  set_prop(rt, id, "_counter", VNum(counter.to_double()))
+  set_prop(rt, id, "_done", VBool(done))
+}
+
+///|
+/// 27.1.2.2 %IteratorHelperPrototype%.next: step the underlying iterator
+/// until one value passes the helper's transform, or mark the helper done.
+/// Every abrupt completion runs IteratorClose on the underlying iterator.
+fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
+  let (kind, inner, cb, limit, counter, done) = helper_state(rt, it)
+  if done {
+    return Ok(helper_result(rt, VUndefined, true))
+  }
+  if kind == "take" && counter >= limit {
+    helper_set(rt, it, counter, true)
+    let _ = iter_close(rt, inner)
+    return Ok(helper_result(rt, VUndefined, true))
+  }
+  let mut idx = counter
+  let mut stepping = true
+  while stepping {
+    stepping = false
+    let sv = match iter_step_value(rt, inner) {
+      Ok(None) => {
+        helper_set(rt, it, idx, true)
+        return Ok(helper_result(rt, VUndefined, true))
+      }
+      Ok(Some(v)) => v
+      Err(e) => {
+        let _ = iter_close(rt, inner)
+        return Err(e)
+      }
+    }
+    if kind == "map" {
+      let r = match
+        call_value(rt, VUndefined, cb, [sv, VNum(idx.to_double())]) {
+        Ok(v) => v
+        Err(e) => {
+          let _ = iter_close(rt, inner)
+          return Err(e)
+        }
+      }
+      idx = idx + 1
+      helper_set(rt, it, idx, false)
+      return Ok(helper_result(rt, r, false))
+    }
+    if kind == "filter" {
+      let r = match
+        call_value(rt, VUndefined, cb, [sv, VNum(idx.to_double())]) {
+        Ok(v) => v
+        Err(e) => {
+          let _ = iter_close(rt, inner)
+          return Err(e)
+        }
+      }
+      idx = idx + 1
+      if to_boolean(r, rt) {
+        helper_set(rt, it, idx, false)
+        return Ok(helper_result(rt, sv, false))
+      }
+      helper_set(rt, it, idx, false)
+      stepping = true
+    } else if kind == "drop" {
+      idx = idx + 1
+      if idx > limit {
+        helper_set(rt, it, idx, false)
+        return Ok(helper_result(rt, sv, false))
+      }
+      helper_set(rt, it, idx, false)
+      stepping = true
+    } else if kind == "take" {
+      idx = idx + 1
+      helper_set(rt, it, idx, false)
+      return Ok(helper_result(rt, sv, false))
+    } else if kind == "flatMap" {
+      let r = match
+        call_value(rt, VUndefined, cb, [sv, VNum(idx.to_double())]) {
+        Ok(v) => v
+        Err(e) => {
+          let _ = iter_close(rt, inner)
+          return Err(e)
+        }
+      }
+      idx = idx + 1
+      helper_set(rt, it, idx, false)
+      let sub = match ch20_collect_iterable(rt, r) {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, inner)
+          return Err(e)
+        }
+      }
+      if sub.length() > 0 {
+        return Ok(helper_result(rt, sub[0], false))
+      }
+      stepping = true
+    } else {
+      idx = idx + 1
+      helper_set(rt, it, idx, false)
+      return Ok(helper_result(rt, sv, false))
+    }
+  }
+  Ok(helper_result(rt, VUndefined, true))
+}
+
+///|
+/// 27.1.2.3 %IteratorHelperPrototype%.return: close the underlying
+/// iterator then report done. A throwing `return` getter propagates.
+fn ch27_helper_return(
+  rt : RT,
+  it : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let (_, inner, _, _, counter, _) = helper_state(rt, it)
+  match iter_close(rt, inner) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  helper_set(rt, it, counter, true)
+  Ok(helper_result(rt, arg(args, 0), true))
+}
+
+///|
+/// 27.1.2.x lazy helper construction for the non-snapshot receiver path.
+fn ch27_generic_helper(
+  rt : RT,
+  it : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value?, Flow] {
+  if m == "map" || m == "filter" || m == "flatMap" {
+    return Ok(Some(helper_new(rt, m, it, arg(args, 0), 0)))
+  }
+  if m == "take" || m == "drop" {
+    let n = to_integer(arg(args, 0), rt)
+    return Ok(
+      Some(helper_new(rt, m, it, VUndefined, if n < 0 { 0 } else { n })),
+    )
+  }
+  Ok(None)
+}
+
+///|
+/// 27.1.2.x consuming helpers: step lazily, apply the callback per value,
+/// and always IteratorClose on an abrupt completion or early return.
+fn ch27_generic_consume(
+  rt : RT,
+  it : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let cb = arg(args, 0)
+  let target = if m == "includes" { arg(args, 0) } else { VUndefined }
+  let mut skipped = 0
+  if m == "includes" && args.length() > 1 {
+    let d = to_number(arg(args, 1), rt)
+    if is_nan(d) {
+      skipped = 0
+    } else if d == inf() || d == 0.0 - inf() {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
+      )
+    } else {
+      let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+      if t < 0.0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
+        )
+      }
+      skipped = t.to_int()
+    }
+  }
+  let sep = if m == "join" {
+    let s = arg(args, 0)
+    if s is VUndefined {
+      ","
+    } else {
+      to_string(s, rt)
+    }
+  } else {
+    ""
+  }
+  let mut acc = if m == "reduce" && args.length() >= 2 {
+    args[1]
+  } else {
+    VUndefined
+  }
+  let mut has_acc = m == "reduce" && args.length() >= 2
+  let mut idx = 0
+  let out : Array[Value] = []
+  let mut joined = ""
+  let mut count = 0
+  let mut done = false
+  while done == false {
+    let v = match iter_step_value(rt, it) {
+      Ok(None) => {
+        done = true
+        VUndefined
+      }
+      Ok(Some(x)) => x
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
+    }
+    if done {
+      break
+    }
+    let r = match m {
+      "reduce" =>
+        if has_acc {
+          match
+            call_value(rt, VUndefined, cb, [acc, v, VNum(idx.to_double())]) {
+            Ok(x) => x
+            Err(e) => {
+              let _ = iter_close(rt, it)
+              return Err(e)
+            }
+          }
+        } else {
+          v
+        }
+      "forEach" | "some" | "every" | "find" =>
+        match call_value(rt, VUndefined, cb, [v, VNum(idx.to_double())]) {
+          Ok(x) => x
+          Err(e) => {
+            let _ = iter_close(rt, it)
+            return Err(e)
+          }
+        }
+      _ => VUndefined
+    }
+    if m == "reduce" {
+      acc = r
+      has_acc = true
+    } else if m == "forEach" {
+      // side effect only
+    } else if m == "some" && to_boolean(r, rt) {
+      match iter_close(rt, it) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(true))
+    } else if m == "every" && to_boolean(r, rt) == false {
+      match iter_close(rt, it) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(false))
+    } else if m == "find" && to_boolean(r, rt) {
+      match iter_close(rt, it) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(v)
+    } else if m == "includes" &&
+      idx >= skipped &&
+      spec_same_value_zero(v, target) {
+      match iter_close(rt, it) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(true))
+    } else if m == "toArray" {
+      out.push(v)
+    } else if m == "join" {
+      if count > 0 {
+        joined = joined + sep
+      }
+      match v {
+        VUndefined | VNull => ()
+        x => joined = joined + to_string(x, rt)
+      }
+      count = count + 1
+    }
+    idx = idx + 1
+  }
+  if m == "reduce" {
+    if has_acc {
+      return Ok(acc)
+    }
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Reduce of empty iterator with no initial value",
+        ),
+      ),
+    )
+  }
+  if m == "toArray" {
+    return Ok(make_array(rt, out))
+  }
+  if m == "join" {
+    return Ok(VStr(joined))
+  }
+  if m == "some" || m == "every" || m == "includes" {
+    return Ok(VBool(m == "every"))
+  }
+  Ok(VUndefined)
+}

@@ -1322,6 +1322,58 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+/// 20.2.1.1.1 CreateDynamicFunction(C, NewTarget, "generator", args).
+/// Same param/body assembly as %Function%, but the created function is a
+/// GeneratorFunction: SetFunctionName(F, "anonymous") and length = n-1.
+fn ch20_generator_function_ctor(
+  rt : RT,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let n = args.length()
+  let mut ps = ""
+  let mut i = 0
+  while i + 1 < n {
+    if i > 0 {
+      ps = ps + ","
+    }
+    ps = ps + to_string(args[i], rt)
+    i = i + 1
+  }
+  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  let src = "(function*(" + ps + ") {" + body + "})"
+  let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+  let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+  if rt.strict.length() > 0 {
+    rt.strict[0] = false
+  }
+  if rt.eval_env.length() > 0 {
+    rt.eval_env[0] = 0
+  }
+  let v = call_eval(rt, [VStr(src)])
+  if rt.strict.length() > 0 {
+    rt.strict[0] = saved_strict
+  }
+  if rt.eval_env.length() > 0 {
+    rt.eval_env[0] = saved_env
+  }
+  let out = match v {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match out {
+    VFunc(fid) => {
+      set_func_prop(rt, fid, "name", VStr("anonymous"))
+      ch20_set_flags(rt, out, "name", false, false, true)
+      let ln = if n > 0 { n - 1 } else { 0 }
+      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+      ch20_set_flags(rt, out, "length", false, false, true)
+    }
+    _ => ()
+  }
+  Ok(out)
+}
+
+///|
 fn call_function_method(
   rt : RT,
   this_v : Value,

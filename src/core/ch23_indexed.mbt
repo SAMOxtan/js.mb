@@ -1298,6 +1298,12 @@ fn call_ta_method(
     )
   }
   if m == "byteOffset" {
+    // 23.2.5.1.3: IsDetachedBuffer(buffer) is true → return 0 (web-reality
+    // alignment). Must be checked before the cached offset slot.
+    match get_prop(rt, tid, "_buf") {
+      VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VNum(0.0)) }
+      _ => ()
+    }
     return Ok(
       match get_prop(rt, tid, "_byteOffset") {
         VNum(d) => VNum(d)
@@ -1520,6 +1526,12 @@ fn call_ta_method(
       if from < 0 {
         from = 0
       }
+    }
+    // align-detached-buffer-semantics-with-web-reality: after the
+    // fromIndex hook detaches, every HasProperty(O, k) is false → -1.
+    match get_prop(rt, tid, "_buf") {
+      VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VNum(-1.0)) }
+      _ => ()
     }
     let mut found = -1
     let mut i = from

@@ -830,11 +830,10 @@ fn call_iterator_method(
       id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Iterator"
     _ => false
   }
-  // 27.1.2: the receiver may be a snapshot Iterator (created by
-  // ch27_make_iterator) OR a generic iterator whose `next` comes from a
-  // subclass of %Iterator%. Only the latter must be stepped through the
-  // real IteratorStepValue / IteratorClose protocol.
-  let mut src : Array[Value] = []
+  // 27.1.2: a snapshot Iterator (created by ch27_make_iterator) uses its
+  // `_values` cursor. A GENERIC iterator (subclass of %Iterator%) must be
+  // driven by the real IteratorStepValue / IteratorClose protocol, and
+  // iterator-valued helpers are LAZY — never drained into an array.
   if is_iter == false {
     let next_m = get_value_prop(rt, this_v, "next")
     if ch27_callable(next_m) == false {
@@ -846,20 +845,18 @@ fn call_iterator_method(
         ),
       )
     }
-    let vals = match ch27_generic_collect(rt, this_v) {
+    if m == "next" {
+      return call_value(rt, this_v, next_m, [])
+    }
+    let h = match ch27_generic_helper(rt, this_v, m, args) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let mut gi = 0
-    while gi < vals.length() {
-      src.push(vals[gi])
-      gi = gi + 1
+    match h {
+      Some(v) => return Ok(v)
+      None => ()
     }
-  }
-  if is_iter == false && m == "next" {
-    // A generic iterator's own `next` is resolved by ordinary [[Get]];
-    // it is never the snapshot helper installed below.
-    return call_value(rt, this_v, get_value_prop(rt, this_v, "next"), [])
+    return ch27_generic_consume(rt, this_v, m, args)
   }
   // 27.1.2.1 IteratorResult: { value, done }. This MUST run before
   // ch27_iter_snapshot(), which consumes the WHOLE list and advances the
@@ -879,9 +876,7 @@ fn call_iterator_method(
     }
     return Ok(VObj(res))
   }
-  if is_iter {
-    src = ch27_iter_snapshot(rt, this_v)
-  }
+  let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
     return Ok(make_array(rt, src))
   }
