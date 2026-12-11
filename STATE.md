@@ -1189,7 +1189,13 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   优先级顺序未被跳过或搁置，全部余额只降不升。
 - **Step 3/4 根因与修法**：见 `docs/M7-R9-property-internal-methods.md`
   与 commit `2c7c09b`。规范依据：10.1.6.3 / 10.1.8 / 10.1.9 /
-  10.1.10 / 6.2.6.5 / 7.3.11 / 9.3.3 / 22.2.6 / 23.2.5.1.3。
+  10.1.10 / 6.2.6.5 / 7.3.11 / CreateBuiltinFunction /
+  22.2.6 / 23.2.5.1.3。条款号已用 tc39.es ES2026 多页版与
+  Ecma 官方 2026 PDF 目录复核；**历史代码注释里的 `9.3.3` 是
+  ES2017 编号，现行 main 为 `10.3.4 CreateBuiltinFunction`**
+  （章节重编号，算法未变），差异登记在复盘第 7 节，不批量改写
+  历史注释以免违反「一轮一件事」。GitHub raw `spec.html` 下载
+  超时，行为改由 harness 源码 + 用例期望 + 16 条白盒断言探针验证。
   lumen 对照：`value.rs::Property` 位标志、`embed` 模块的最小公开面；
   JIT / coroutines / FFI 明确不迁移。
 - **Step 5 本地（章程规则 1：仅参考）**：`moon fmt` / `check` /

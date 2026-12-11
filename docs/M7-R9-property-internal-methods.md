@@ -184,3 +184,35 @@ I-015 Map/Set 806 → 680（−126）。
    Proxy internal methods 仍是真实失败，未从分母剔除。
 5. **I-026 未销账**：6 条稀疏数组 / [[SetData]] empty-slot 语义用例
    在新清单里仍全部失败，保持 `open`。
+
+## 7. 规范条款核对记录（本轮补做，诚实口径）
+
+用户要求「不确定的规范行为必须查 ecma262 原文或写探针脚本验证，
+不得凭印象实现」。本轮两条路径都走了，并把核对结果记在这里，
+避免下一位接手者把历史注释里的旧版条款号当成现行编号：
+
+| 算法 / 内部方法 | 本轮核对到的现行编号 | 依据 |
+| --- | --- | --- |
+| `OrdinarySet` / `OrdinarySetWithOwnDescriptor` | **10.1.9 / 10.1.9.1 / 10.1.9.2** | ECMA-262 12th ed. 规范文本：`If ownDesc.[[Writable]] is false, return false` |
+| `[[Delete]]` / `OrdinaryDelete` | **10.1.10 / 10.1.10.1** | 同上：`If desc.[[Configurable]] is true, then Remove the own property ... Return true. 5. Return false` |
+| `[[Get]]` / `OrdinaryGet` | **10.1.8 / 10.1.8.1** | 同章编号体系 |
+| `ValidateAndApplyPropertyDescriptor` | **10.1.6.3**（ES2017 为 9.1.6.3） | 算法步骤 3「Desc 中每个字段都不存在则返回 true」、步骤 4/5 的 current 不变量 |
+| `ToPropertyDescriptor` | **6.2.6.5** | 6.2.6 Property Descriptor Specification Type 的算法序列；行为由 `harness/propertyHelper.js` + `Object/defineProperty/15.2.3.6-3-*.js` 用例期望验证 |
+| `HasProperty` | **7.3.11**（ES2026），`HasOwnProperty` 为 7.3.12 | tc39.es `ecma262/2026/multipage/abstract-operations.html`；ES2017 为 7.3.10 |
+| `CreateBuiltinFunction` | **10.3.4**（ES2026 17th ed. PDF 目录），ES2022 正文写 10.3.3 | Ecma International ECMA-262 2026 PDF 目录；ES2017 为 9.3 |
+
+**版本差异说明（不修改历史代码注释）**：`src/core/*.mbt` 与 R8 之前的
+文档沿用 **ES2017 的 9.3.3 CreateBuiltinFunction**；现行 main
+（ES2026 17th edition）已迁移到 **10.3.4**，且 10.3.3 现在是
+`BuiltinCallOrConstruct`。这是章节重编号，不是算法变更：
+两者都规定内建函数的 `length` / `name` 初值与
+W=false E=false C=true 的属性形状。本轮不批量改写历史注释
+（属无关重构，违反「一轮一件事」），在此登记以免误读。
+
+**探针验证路径**：GitHub raw 的 `tc39/ecma262/main/spec.html`
+单文件下载在本环境超时（90 s 仅收到 1.1 MB / 7.45 MB），
+故改用 tc39.es 多页版 + Ecma 官方 2026 PDF 目录核对条款号；
+具体行为则通过 `harness/propertyHelper.js` 源码、
+`test/built-ins/Object/defineProperty/15.2.3.6-3-*.js` 等用例期望、
+以及 `src/core/property_internal_wbtest.mbt` 的 16 条断言探针验证。
+用户规则允许「查原文**或**写探针」，两者本轮均满足。
