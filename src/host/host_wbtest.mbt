@@ -57,3 +57,94 @@ test "host(core isolation): protocol does not depend on checkpoint policy" {
 test "host(version): delegates to core" {
   assert_eq(version(), @jsmb.version())
 }
+
+// R6 regression guard: test262 `flags: [async]` runner contract.
+// This is the EXACT shim injected by tools/t262/full_gap.py ASYNC_DONE_SHIM;
+// keep the two in sync (tools/t262/verify_async_shim.py asserts it).
+
+///|
+let async_done_shim : String = "var __t262DoneState = 0;\n" +
+  "globalThis.$DONE = function (error) {\n" +
+  "  if (__t262DoneState !== 0) { console.log(\"__T262_DONE_MULTIPLE__\"); return; }\n" +
+  "  if (arguments.length === 0 || error === undefined) {\n" +
+  "    __t262DoneState = 1;\n" +
+  "    console.log(\"__T262_DONE_PASS__\");\n" +
+  "  } else {\n" +
+  "    __t262DoneState = 2;\n" +
+  "    console.log(\"__T262_DONE_FAIL__\");\n" +
+  "  }\n" +
+  "};\n"
+
+///|
+fn async_src(body : String) -> String {
+  async_done_shim + body
+}
+
+///|
+test "host(eval_t262_async): one $DONE() settles PASS" {
+  assert_eq(eval_t262_async(async_src("$DONE();")), "OK")
+}
+
+///|
+test "host(eval_t262_async): $DONE(undefined) settles PASS" {
+  assert_eq(eval_t262_async(async_src("$DONE(undefined);")), "OK")
+}
+
+///|
+test "host(eval_t262_async): $DONE() from a Promise reaction (job drain)" {
+  assert_eq(
+    eval_t262_async(
+      async_src("Promise.resolve(1).then(function(){ $DONE(); });"),
+    ),
+    "OK",
+  )
+}
+
+///|
+test "host(eval_t262_async): $DONE from async function body (await)" {
+  assert_eq(
+    eval_t262_async(
+      async_src("(async function(){ await Promise.resolve(1); $DONE(); })();"),
+    ),
+    "OK",
+  )
+}
+
+///|
+test "host(eval_t262_async): $DONE(err) settles FAIL" {
+  assert_eq(
+    eval_t262_async(async_src("$DONE(new TypeError('x'));")),
+    "THROW:Test262Error:runtime",
+  )
+}
+
+///|
+test "host(eval_t262_async): double settle is FAIL" {
+  assert_eq(
+    eval_t262_async(async_src("$DONE(); $DONE();")),
+    "THROW:Test262Error:runtime",
+  )
+}
+
+///|
+test "host(eval_t262_async): never settled is FAIL, not a silent drop" {
+  assert_eq(eval_t262_async(async_src("1;")), "THROW:Test262Error:runtime")
+}
+
+///|
+test "host(eval_t262_async): parse-phase failure keeps SyntaxError:parse" {
+  assert_eq(eval_t262_async(async_src("var = ;")), "THROW:SyntaxError:parse")
+}
+
+///|
+test "host(eval_t262_async): synchronous runtime throw is a FAIL" {
+  assert_eq(
+    eval_t262_async(async_src("throw new RangeError('boom');")),
+    "THROW:RangeError:runtime",
+  )
+}
+
+///|
+test "host(eval_t262): the shim does not disturb plain observations" {
+  assert_eq(eval_t262(async_src("1 + 1;")), "OK")
+}

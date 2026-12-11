@@ -426,6 +426,28 @@ def stratified(cases, limit, offset=0):
     return out[offset:offset + limit]
 
 
+# test262 `flags: [async]` runner contract. The official runner injects a
+# global `$DONE`; test262 sources NEVER define it themselves. It is a RUNNER
+# responsibility, not a test262 harness file — no test262 file is edited.
+# `$DONE()` (or `$DONE(undefined)`) settles the test as PASS; `$DONE(err)`
+# settles it as FAIL; a second call is a FAIL (double-settle). The markers go
+# through console.log so the host can observe them from EvalOutcome.output
+# after the Promise job queue has been drained (see eval_t262_async).
+ASYNC_DONE_SHIM = """
+var __t262DoneState = 0;
+globalThis.$DONE = function (error) {
+  if (__t262DoneState !== 0) { console.log("__T262_DONE_MULTIPLE__"); return; }
+  if (arguments.length === 0 || error === undefined) {
+    __t262DoneState = 1;
+    console.log("__T262_DONE_PASS__");
+  } else {
+    __t262DoneState = 2;
+    console.log("__T262_DONE_FAIL__");
+  }
+};
+"""
+
+
 def full_harness(files):
     """The harness at THIS commit, not the one bundled with the 823-file
     snapshot. Mixing versions would produce false failures."""
@@ -434,6 +456,7 @@ def full_harness(files):
         + "\n"
         + files.get("harness/assert.js", "")
         + "\nTest262Error.prototype.name = 'Test262Error';\n"
+        + ASYNC_DONE_SHIM
     )
 
 
@@ -487,7 +510,15 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
             inc += files.get("harness/" + name, "") + "\n"
         prefix = '"use strict";\n' if c["mode"] == "strict" else ""
         body = mb_wrapped(inc + src)
-        if c["mode"] == "module":
+        harness = "full_t262_harness()"
+        if c.get("capability") == "async-DONE":
+            # flags: [async] — drain the Promise job queue and observe the
+            # `$DONE` contract instead of the plain synchronous completion.
+            # Parse-phase failures are still reported as SyntaxError:parse by
+            # the async observer, so async negative templates are unaffected.
+            call = ("eval_t262_async(" + snapshot.mb_expr(prefix)
+                    + " + " + harness + " + " + body + ")")
+        elif c["mode"] == "module":
             # Module goals need the SAME harness as scripts: official module
             # negative tests call `$DONOTEVALUATE()` and assert helpers. Without
             # this injection every module case reported ReferenceError and the

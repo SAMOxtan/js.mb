@@ -46,6 +46,56 @@ pub fn eval_t262(src : String) -> String {
 }
 
 ///|
+/// test262 `flags: [async]` completion protocol (INTERPRETING.md).
+///
+/// The runner injects a global `$DONE` (see full_gap.py ASYNC_DONE_SHIM);
+/// async cases settle by calling it from a Promise reaction / async body,
+/// which only runs once the microtask queue is drained. Plain `eval_t262`
+/// deliberately uses checkpoint=false, so it cannot observe `$DONE` at all —
+/// that missing runner contract is a REAL failure per charter rule 5.
+///
+/// Observation, in priority order:
+///   * parse-phase throw stays `THROW:<name>:parse` (async negative templates
+///     must keep their SyntaxError expectation);
+///   * multiple settles / explicit `$DONE(err)` are failures;
+///   * a synchronous runtime throw is a failure even if `$DONE()` also ran;
+///   * exactly one `$DONE()` with a normal completion is `OK`;
+///   * never settled is a genuine failure (no silent drop).
+pub fn eval_t262_async(src : String) -> String {
+  let o = @jsmb.evaluate(src, true)
+  if o.kind == "throw" && o.phase == "parse" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  let mut pass = false
+  let mut multiple = false
+  let mut failed = false
+  let mut i = 0
+  while i < o.output.length() {
+    let line = o.output[i]
+    if line == "__T262_DONE_PASS__" {
+      pass = true
+    } else if line == "__T262_DONE_MULTIPLE__" {
+      multiple = true
+    } else if line == "__T262_DONE_FAIL__" {
+      failed = true
+    }
+    i = i + 1
+  }
+  if multiple || failed {
+    return "THROW:Test262Error:runtime"
+  }
+  if o.kind == "throw" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  if pass {
+    return "OK"
+  }
+  // `$DONE` never called: the async test did not settle. Count it as a
+  // failure, never as a pass and never as an exclusion from the denominator.
+  "THROW:Test262Error:runtime"
+}
+
+///|
 pub fn version() -> String {
   @jsmb.version()
 }
