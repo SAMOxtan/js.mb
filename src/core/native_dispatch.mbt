@@ -258,6 +258,15 @@ fn call_native(
   if head == "WeakRef" || head == "FinalizationRegistry" {
     return call_ch26(rt, this_v, name, args)
   }
+  // 27.6 AsyncGenerator objects: next / return / throw / @@asyncIterator.
+  if slice_str(name, 0, 24) == "AsyncGenerator.prototype" {
+    return call_async_generator(
+      rt,
+      this_v,
+      slice_str(name, 25, name.length()),
+      args,
+    )
+  }
   // 27.4 Generator objects: next / return / throw / @@iterator.
   // The "Generator.prototype." prefix is exactly 20 characters; using 22
   // truncated "@@iterator" to "erator", which fell through to the `next`

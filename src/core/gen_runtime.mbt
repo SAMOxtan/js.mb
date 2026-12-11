@@ -18,6 +18,7 @@ fn gen_create(
   fid : Int32,
   this_v : Value,
   fargs : Array[Value],
+  async_gen : Bool,
 ) -> Result[Value, Flow] {
   if fid < 0 || fid >= rt.funcs.length() {
     return Err(FThrow(error_obj(rt, "TypeError", "invalid generator function")))
@@ -70,7 +71,11 @@ fn gen_create(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let id = new_obj(rt, "Generator", proto_of(rt, "Generator"))
+  // 27.6.1.1: an AsyncGenerator is a distinct brand with its own
+  // [[Prototype]]; the suspended CEK state slots are identical, so the
+  // same object-level creation path serves both kinds.
+  let kind = if async_gen { "AsyncGenerator" } else { "Generator" }
+  let id = new_obj(rt, kind, proto_of(rt, kind))
   set_prop(rt, id, "_fid", VNum(fid.to_double()))
   set_prop(rt, id, "_this", this_v)
   set_prop(rt, id, "_args", make_array(rt, fargs))
@@ -238,6 +243,7 @@ fn call_generator(
 /// Install the %Generator.prototype% methods (27.4.1.2) and the
 /// @@iterator self-returning method (27.4.1.3).
 fn init_gen(rt : RT) -> Unit {
+  init_async_gen(rt)
   let gp = proto_of(rt, "Generator")
   if gp < 0 {
     return

@@ -792,10 +792,9 @@ fn method_is_async(kind : MethodKind) -> Bool {
 /// evaluating the body (27.4.1.1), so the MethodKind must be projected onto
 /// the function object that `call_value` inspects. Otherwise
 /// `*method([pattern]) {}` behaved as an ordinary method and `.next()`
-/// failed on undefined. AsyncGeneratorMethod (15.6 / 27.6) is deliberately
-/// NOT marked: its `next` returns a promise and its resume machinery is a
-/// separate capability, so projecting it onto the synchronous generator
-/// object would be a half-implementation with wrong observable behaviour.
+/// failed on undefined. AsyncGeneratorMethod (15.6 / 27.6) carries its own
+/// `_is_async_generator` brand installed by `mark_gen_method`, so it never
+/// reaches the synchronous Generator object path.
 fn method_is_generator(kind : MethodKind) -> Bool {
   match kind {
     MKGenerator => true
@@ -805,13 +804,17 @@ fn method_is_generator(kind : MethodKind) -> Bool {
 
 ///|
 fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
+  let fid = func_id_of(f)
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  // `Func.is_generator` is immutable, so the runtime flags live in the
+  // function's hidden props map, exactly like the EFunc/SFunc path. The two
+  // generator kinds are disjoint brands; only one is ever installed.
   if method_is_generator(kind) {
-    let fid = func_id_of(f)
-    if fid >= 0 && fid < rt.funcs.length() {
-      // `Func.is_generator` is immutable, so the runtime flag lives in
-      // the function's hidden props map, exactly like the EFunc/SFunc path.
-      rt.funcs[fid].props["_is_generator"] = VBool(true)
-    }
+    rt.funcs[fid].props["_is_generator"] = VBool(true)
+  } else if kind is MKAsyncGenerator {
+    rt.funcs[fid].props["_is_async_generator"] = VBool(true)
   }
 }
 
@@ -2017,8 +2020,14 @@ fn call_value(
       // 27.4.1.1: calling a GeneratorFunction does NOT execute the body;
       // it creates a Generator object whose context is started lazily by
       // the first `next` (gen_start in gen_runtime.mbt).
+      // 27.6.1.1 AsyncGeneratorMethod / async function*: distinct object
+      // brand, same suspended CEK state. Checked before the synchronous
+      // generator branch so `async *m()` never produces a plain IteratorResult.
+      if f.props.contains("_is_async_generator") {
+        return gen_create(rt, fid, tv, fargs, true)
+      }
       if f.props.contains("_is_generator") || gen_stmts_has_yield(f.body) {
-        return gen_create(rt, fid, tv, fargs)
+        return gen_create(rt, fid, tv, fargs, false)
       }
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.

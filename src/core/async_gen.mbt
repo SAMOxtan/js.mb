@@ -1,0 +1,122 @@
+///|
+/// ECMA-262 27.6 AsyncGenerator Objects.
+///
+/// An AsyncGeneratorMethod's [[Call]] returns an AsyncGenerator object (not a
+/// Promise of one); each `next` / `return` / `throw` returns a Promise for an
+/// IteratorResult. The body itself is still suspended by the same CEK machine
+/// used for synchronous generators (gen_machine.mbt), so this layer owns only
+/// the object brand, the promise-capability wrapper and the job that drives
+/// one resume step. Layer boundary: ch27_control.mbt owns `rt.jobs` and
+/// `ch27_settle`; gen_runtime.mbt owns the resume step; this file composes
+/// the two without reaching into either one's internals.
+
+///|
+/// 27.6.1.1: create the AsyncGenerator object. FunctionDeclaration-
+/// Instantiation and parameter binding already ran in gen_create, so the
+/// first `_state` is "suspendedStart" and no body code has executed.
+fn agen_validate(rt : RT, v : Value) -> Result[Int32, Flow] {
+  let id = obj_id_of(v)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "AsyncGenerator" {
+    return Ok(id)
+  }
+  Err(
+    FThrow(
+      error_obj(
+        rt, "TypeError", "AsyncGenerator method called on incompatible receiver",
+      ),
+    ),
+  )
+}
+
+///|
+/// 27.6.1.3 AsyncGeneratorEnqueue: enqueue one resume job and return the
+/// freshly created Promise (NewPromiseCapability(%Promise%) semantics). The
+/// job is a normal PromiseJob record so `run_pending_jobs` drains it in the
+/// same FIFO as every other microtask (9.5 / 27.2.1.2).
+fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
+  let p = ch27_new_pending_promise(rt)
+  let job = new_obj(rt, "PromiseJob", -1)
+  set_prop(rt, job, "_kind", VStr("async-generator"))
+  set_prop(rt, job, "_gid", VNum(gid.to_double()))
+  set_prop(rt, job, "_action", VStr(action))
+  set_prop(rt, job, "_arg", arg)
+  set_prop(rt, job, "_result", p)
+  rt.jobs.push(VObj(job))
+  p
+}
+
+///|
+/// The job body: resume the CEK machine exactly once, then settle the
+/// capability with the IteratorResult (or reject with the abrupt value).
+/// AsyncGeneratorResolve/Reject are modelled by ch27_settle because the
+/// IteratorResult is a plain object and cannot be a thenable.
+fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
+  let gid = match get_prop(rt, jid, "_gid") {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  let action = match get_prop(rt, jid, "_action") {
+    VStr(s) => s
+    _ => "next"
+  }
+  let arg = get_prop(rt, jid, "_arg")
+  let pid = obj_id_of(get_prop(rt, jid, "_result"))
+  if gid < 0 || pid < 0 {
+    return Ok(VUndefined)
+  }
+  match gen_next(rt, gid, action, arg) {
+    Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
+    Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
+    Err(_) => ()
+  }
+  Ok(VUndefined)
+}
+
+///|
+/// Dispatch for %AsyncGenerator.prototype%.next / return / throw /
+/// @@asyncIterator. `@@iterator` is absent on async generators by design
+/// (27.6.1.4); only @@asyncIterator returns the receiver.
+fn call_async_generator(
+  rt : RT,
+  this_v : Value,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let gid = match agen_validate(rt, this_v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if m == "@@asyncIterator" {
+    return Ok(this_v)
+  }
+  let action = if m == "return" {
+    "return"
+  } else if m == "throw" {
+    "throw"
+  } else {
+    "next"
+  }
+  Ok(agen_enqueue(rt, gid, action, arg(args, 0)))
+}
+
+///|
+/// Install %AsyncGenerator.prototype% (27.6.1.4) and its intrinsic
+/// constructor link. The prototype is an ordinary extensible object whose
+/// @@asyncIterator is the self-returning method required by 27.6.1.4.
+fn init_async_gen(rt : RT) -> Unit {
+  let ap = new_obj(rt, "AsyncGenerator.prototype", proto_of(rt, "Object"))
+  set_proto(rt, "AsyncGenerator", ap)
+  def(rt, ap, "next", "AsyncGenerator.prototype.next")
+  def(rt, ap, "return", "AsyncGenerator.prototype.return")
+  def(rt, ap, "throw", "AsyncGenerator.prototype.throw")
+  let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+  set_prop(rt, ap, key, VNative("AsyncGenerator.prototype.@@asyncIterator"))
+  ch20_set_flags(rt, VObj(ap), key, true, false, true)
+  let gfp = proto_of(rt, "AsyncGeneratorFunction")
+  if gfp >= 0 {
+    set_prop(rt, ap, "constructor", VObj(gfp))
+    ch20_set_flags(rt, VObj(ap), "constructor", true, false, true)
+    set_prop(rt, gfp, "prototype", VObj(ap))
+    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+  }
+}

@@ -455,6 +455,10 @@ fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
     if job_kind == "thenable" {
       return ch27_run_thenable_job(rt, id)
     }
+    // 27.6.1.3 AsyncGeneratorEnqueue: resume one CEK step as a microtask.
+    if job_kind == "async-generator" {
+      return agen_run_job(rt, id)
+    }
     let reaction = get_prop(rt, id, "_reaction")
     let mode = match get_prop(rt, id, "_mode") {
       VStr(s) => s
