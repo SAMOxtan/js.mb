@@ -31,6 +31,9 @@ continuation 数据），不迁移 JIT / FFI。
 blocked 0、regression 0、ORPHANS 0。
 **未 DONE、未合 main。**
 有效基线：`tools/t262/ci_failures_48839870522.json.gz`。
+**常规 MoonBit CI run `48840993633` = success**：干净 checkout 上
+P2/S8、P3 module、charter denominator、`moon check` / `build` /
+`test`（2139/2139）、conformance gate 与 CLI smoke 全绿。
 本地（仅参考）：`moon fmt/check/build` 0 warning，
 干净 `moon test` **2139/2139**，12,000 条基线通过用例
 **12001/12001**，六门禁 + async shim 全绿。
@@ -1309,7 +1312,7 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
 - **Step 6**：`fix/core-iterator-protocol` 三次真实 CI 复核，
   终局 `48839870522` success（49,373 / 89,403 = 55.23%，
   0 排除、0 新失败）。
-- **Step 7**：ISSUES.md（新基线、逐 ID 表、R11 清点）、
+- **Step 7**：常规 CI `48840993633` success 已回填；ISSUES.md（新基线、逐 ID 表、R11 清点）、
   STATE.md（本段 + 顶部 + next_actions）、
   `docs/M7-R11-iterator-protocol.md` 已提交推送。
 - **销账结论**：0 条销账、6,190 条转绿、open **21**、

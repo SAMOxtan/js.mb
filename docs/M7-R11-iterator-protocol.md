@@ -82,6 +82,8 @@ I-004（8,935 条）与 I-019（7,216 条）的失败不是「某个语法分支
 20 个静态 ID / **ORPHANS 0**；`close_issue.py` 相对 R10 =
 6,190 转绿 / 0 新失败，I-004 8,935 → **4,705**。
 
+**常规 MoonBit CI run `48840993633` = success**（干净 checkout）。
+
 ## 5. 本地验证（章程规则 1：仅参考）
 
 `moon fmt` / `check` / `build` 0 warning；干净 `moon test` **2139/2139**；
