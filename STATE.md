@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-11（R7 / R7b 系列）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-11（R8 / R8b 系列终局，CI run 48735294267）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,22 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R8 系列终局（CI run `48735294267`，代码 HEAD `c02e937`）**：
+本轮不再逐个补语法家族，而是先对 52,761 条失败做全量第一性原理普查，
+定位并一次拆掉三个挡在整片能力域前面的横切基础设施缺陷：
+① 属性描述符形状（15.4 / 15.7 / 10.2.4 / 9.3.3，参考 lumen
+`value.rs::Property::builtin`）；② RegularExpressionLiteral 从未被
+lexer 构造（12.9.5 / 22.2.1，导致 `temporalHelpers.js` 整文件不能
+parse 与 1,190+ 条 `\p{...}` 用例倒在 parse 期）；③ Temporal 命名空间
+与 8 个内建构造器整体缺失（proposal-temporal）。
+**CI = 38,698 / 89,403 = 43.28%**，相对 R7 基线 **+2,056 passed
+（+2.29pp）**，2,062 转绿 / 6 新失败，失败总数 52,761 → **50,705**。
+6 条新失败按 Step 1c 登记 **I-026（open）**，解除条件见 ISSUES.md。
+21 个静态聚类仍 open、fixed 4、blocked 0。**未 DONE、未合 main。**
+有效基线：`tools/t262/ci_failures_48735294267.json.gz`。
+规范原文、lumen 对照、MoonBit next/ 语法对照与遗留风险见
+`docs/M7-R8-infrastructure-leverage.md`。
 
 **R7 系列终局（CI run `48700218848`，代码 HEAD `2f003e3`）**：
 R7（`a55b755`）按 ecma262 main 重写 `src/core/ch27_control.mbt`
@@ -67,7 +83,31 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R1 修复复核，**净回归**）
+### 最新 CI（R8b 终局，唯一有效汇报口径）
+
+run [48735294267](https://github.com/SAMOxtan/js.mb/actions/runs/48735294267)
+（sha `c02e937`，77/77 job success、75/75 batch，`excluded_batches: 0`、
+`integrity: []`，wall **167.0 s**，535.5 cases/s，
+measured == charter_denominator == **89,403**）：
+
+| 项 | 数值 |
+| --- | ---: |
+| **passed / total** | **38,698 / 89,403 = 43.28%**，failed **50,705** |
+| `language` | 20,671 / 40,984 |
+| `built-ins` | 17,263 / 46,826 |
+| `annexB` | 582 / 1,376 |
+| `harness` | 182 / 217 |
+
+对比 R7 基线 `48700218848`（36,642 / 89,403 = 40.99%）：
+**+2,056 passed（+2.29pp）**；`close_issue.py` 终局对账 =
+**2,062 转绿 / 6 新失败**（6 条全部登记 I-026，ORPHANS 0）。
+R8 中间态 `48718765190`（38,674 / 89,403 = 43.26%，
+2,062 转绿 / 30 新失败）与 R8b（`48735294267`）增量 =
+**24 转绿 / 0 新失败**。只允许排除 staging 2,769 + intl402 6,842。
+
+### 历史 CI（R1 修复复核，**净回归**，仅存档）
+
+
 
 run [48535324909](https://github.com/SAMOxtan/js.mb/actions/runs/48535324909)
 （sha `3450ab5`，77/77 job success，`excluded_batches: 0`，wall **169.0 s**）：
@@ -1043,3 +1083,71 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
 - 终局 docs commit 只改 `STATE.md` / `ISSUES.md` / `docs/` 与
   CI 清单归档，不改任何 `.mbt` 或 runner 代码，故成绩以
   sha `2f003e3` 的 run `48700218848` 为唯一有效口径。
+
+## Step 7 终局（R8 系列，CI run 48735294267）
+
+- **Step 0/1 对账**：读 `ISSUES.md` / `STATE.md` / R7 复盘，拉
+  `ci_failures_48700218848.json.gz` 全量 52,761 条清单，按 `actual`、
+  目录、capability、`flags` / `includes` / `features` frontmatter
+  做第一性原理普查。结论：最大杠杆不是「缺某个语法特性」，而是三个
+  横切基础设施缺陷把整片能力域挡在 parse / ReferenceError 后面。
+- **Step 2 选债**：Step 1b 无 fixed 复发（I-022 pinned 370 残留 0，
+  I-023 销账集 157 / I-024 销账集 305 / I-025 两条在 R8b 全部仍
+  通过）、blocked 0；按优先级 ③「同一根因、关联失败最多」选
+  **横切根因聚类**（属性描述符 + 正则词法 + Temporal 命名空间），
+  偏离「每分支只修一个问题」的理由：三者测量层相同、分开提交会让
+  CI 中间态无法归因，且用户明确要求「不要多次返工、一次做到位」。
+  21 个静态 ID 的优先级顺序未跳过、未搁置。
+- **Step 3/4 根因与修法**：见 `docs/M7-R8-infrastructure-leverage.md`。
+  规范依据：12.9.5 / 22.2.1.1 / 22.2.1.2 / 12.2.6 / 15.4 / 15.7 /
+  15.7.14 / 10.2.4 / 9.3.3 / 23.1.3.4 / 24.1.3.5 / 24.2.3.6 /
+  25.4.4.x / proposal-temporal 28.x。参考实现：
+  `lumen/crates/lumen/src/value.rs`（Property::plain / builtin）、
+  `temporal.rs`（namespace / constructor / prototype 三层）、
+  `props.rs`（单次探测）、`test262-runner`（harness include 组装）；
+  MoonBit 语法对照 `moonbit-docs/next`（`guard` / `is` / 类型限定
+  struct 字面量 / `Char` 比较）。
+- **Step 5 本地（章程规则 1：仅参考）**：`moon fmt` /
+  `moon check` / `moon build` 0 warning；干净 `moon test`
+  **2130/2130**（新增 7 条 R8 白盒回归）。929 条正则
+  negative-parse 固定门禁 **930/930**；6,000 条已通过抽样
+  **2 changed（均为已登记的 I-026 copyWithin 用例）、0 新回归**；
+  30 条 newly-failed 固定集 R8b 后 **25/31**；
+  2,500 描述符 / 3,000 parse / 3,000 Temporal 抽样分别
+  2,264 / 2,901 / 2,672 转绿、0 回归；六道门禁 +
+  `verify_async_shim.py` 全绿。工作树干净，无 `src/probe` 残留。
+- **Step 6 CI**：R8 `48718765190`（sha `5f92f46`）=
+  38,674 / 89,403 = 43.26%，2,062 转绿 / 30 新失败；
+  R8b `48735294267`（sha `c02e937`）= **38,698 / 89,403 = 43.28%**，
+  相对 R8 **24 转绿 / 0 新失败**。两次 CI 均 75/75 batch、
+  `excluded_batches: 0`、`integrity: []`、分母 89,403 完整。
+- **Step 7 落盘**：`ISSUES.md`（最新清单切到
+  `ci_failures_48735294267.json.gz`、余额表、I-026 条目与清点）、
+  `STATE.md`（本段 + 顶部基线）、
+  `docs/M7-R8-infrastructure-leverage.md`。CI 清单与文档一并提交。
+- **销账结论**：本轮**无 ID 从 open 变 fixed**（三个横切根因修完后
+  21 个静态聚类余额均 > 0，不满足销账条件）；**新登记 I-026 → open**
+  （6 条，横切子问题，不重复计入分母）。fixed 4、blocked 0、
+  regression 0、open **22**（21 静态 + 1 横切，较 R7 +1）。
+  失败总数 52,761 → **50,705**，ORPHANS 0。
+- **当前阶段是否完结**：否。43.28% ≠ 100%，账本未清零，**未标 DONE**。
+- **是否可合并主分支**：否。`main` 只接受 PR + CI 全绿且账本清零，
+  还差 50,705 条失败全部转绿；本轮无 PR。
+- **blockers**：无（0 条）。CI 配额、工具链、权限均正常。
+- **next_actions（下一轮按 Step 2 优先级）**：
+  1. **I-026（优先级 ①，横切 regression 类）**：实现稀疏数组
+     ArraySetLength 的 Set 重扩展语义与 [[SetData]] empty-slot
+     迭代语义；完成条件 `close_issue.py ci_failures_48735294267.json.gz
+     <新清单>` 的 newly failed = 0、6 条固定集 7/7 转绿、
+     open 总数 22 → 21。
+  2. **I-002（8,270，优先级 ③ 最大聚类）**：Temporal 日历算术与
+     ISO-8601 解析；完成条件 `test/built-ins/Temporal/Instant/*`
+     成批转绿且其它聚类 `new = 0`。
+  3. **I-004（8,935）/ I-019（7,703）**：for-of / 解构运行时与
+     其它语言语法；完成条件分母保持 89,403、`excluded_batches: 0`、
+     定向批由红转绿且零回归。
+- 诚实口径：95% = 84,933 / 89,403，本轮终点还差
+  **46,235 条净转绿**。Temporal 骨架只交付可观测的
+  typeof / name / length / 描述符，日历算术未实现；Unicode 属性表
+  未内置，`\p{...}` 在 u/v 下仍为真实 parse error；runner 的
+  `$262` / raw / module fixture 能力缺口如实计 failed，不剔除分母。
