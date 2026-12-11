@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-11（R8 / R8b 系列终局，CI run 48735294267）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-11（R9 系列终局，CI run 48749899299）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,30 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R9 系列终局（CI run `48749899299`，代码 HEAD `2c7c09b`）**：
+对 50,705 条失败做 300 条分层「真实断言消息」普查，定位到一条横切根因：
+`delete_ref` 把属性内部方法路由到 `obj_id_of(v)`，而该函数对
+`VFunc` / `VNative` 一律返回 -1，`delete` 因此是静默 no-op；
+`propertyHelper.js` 的 `isConfigurable` / `isWritable` 恰恰是
+**破坏式探针**（先 delete 再看 hasOwn、先赋值再改回），于是
+6,960 条 `verifyProperty` 与 3,300 条 `length.js` / `name.js` /
+`prop-desc.js` 成片失败——属性描述符的四个静态字段本身是对的。
+按 10.1.6.3 / 10.1.8 / 10.1.9 / 10.1.10 / 6.2.6.5 / 7.3.11 /
+9.3.3 / 22.2.6 / 23.2.5.1.3，把 [[Get]] / [[Set]] / [[Delete]] /
+[[HasProperty]] 收敛到 `src/core/spec_ops.mbt` 单一层；架构上参考
+lumen README 的「curated embed API 不把解释器内部泄露到公开 API」
+原则，对照 `value.rs::Property` 的位标志模型，**不迁移** JIT /
+stackful coroutines / FFI（零依赖 wasm-gc 约束下不可行）。
+**CI = 42,137 / 89,403 = 47.13%**，相对 R8b 基线
+**+3,439 passed（+3.85pp）**，`close_issue.py` = **3,439 转绿 /
+0 新失败**，失败总数 50,705 → **47,266**。21 个静态聚类仍 open、
+fixed 4、blocked 0、**open 总数 22**（21 静态 + I-026，较 R8b 持平）。
+**未 DONE、未合 main。**
+有效基线：`tools/t262/ci_failures_48749899299.json.gz`。
+规范条款、lumen 对照、口径纠偏（此前 `grep '+"OK"'` 误把
+「期望 OK 的失败用例」当成转绿数）与遗留风险见
+`docs/M7-R9-property-internal-methods.md`。
 
 **R8 系列终局（CI run `48735294267`，代码 HEAD `c02e937`）**：
 本轮不再逐个补语法家族，而是先对 52,761 条失败做全量第一性原理普查，
@@ -83,27 +107,31 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R8b 终局，唯一有效汇报口径）
+### 最新 CI（R9 终局，唯一有效汇报口径）
 
-run [48735294267](https://github.com/SAMOxtan/js.mb/actions/runs/48735294267)
-（sha `c02e937`，77/77 job success、75/75 batch，`excluded_batches: 0`、
-`integrity: []`，wall **167.0 s**，535.5 cases/s，
+run [48749899299](https://github.com/SAMOxtan/js.mb/actions/runs/48749899299)
+（sha `2c7c09b`，75/75 batch、77/77 job success，`excluded_batches: 0`、
+`integrity: []`，wall **164.7 s**，542.8 cases/s，
 measured == charter_denominator == **89,403**）：
 
 | 项 | 数值 |
 | --- | ---: |
-| **passed / total** | **38,698 / 89,403 = 43.28%**，failed **50,705** |
-| `language` | 20,671 / 40,984 |
-| `built-ins` | 17,263 / 46,826 |
-| `annexB` | 582 / 1,376 |
-| `harness` | 182 / 217 |
+| **passed / total** | **42,137 / 89,403 = 47.13%**，failed **47,266** |
+| `language` | 21,011 / 40,984 |
+| `built-ins` | 20,330 / 46,826 |
+| `annexB` | 604 / 1,376 |
+| `harness` | 192 / 217 |
 
-对比 R7 基线 `48700218848`（36,642 / 89,403 = 40.99%）：
-**+2,056 passed（+2.29pp）**；`close_issue.py` 终局对账 =
-**2,062 转绿 / 6 新失败**（6 条全部登记 I-026，ORPHANS 0）。
-R8 中间态 `48718765190`（38,674 / 89,403 = 43.26%，
-2,062 转绿 / 30 新失败）与 R8b（`48735294267`）增量 =
-**24 转绿 / 0 新失败**。只允许排除 staging 2,769 + intl402 6,842。
+对比 R8b 基线 `48735294267`（38,698 / 89,403 = 43.28%）：
+**+3,439 passed（+3.85pp）**；`close_issue.py` 终局对账 =
+**3,439 转绿 / 0 新失败**。按 ID 分解前五：I-007 1,949→933
+（−1,016）、I-016 6,878→5,958（−920）、I-002 8,270→7,764
+（−506）、I-019 7,703→7,384（−319）、I-015 806→680（−126）；
+21 个静态 ID 的 `new` 列全为 0，`issue_map.py` ORPHANS 0。
+`ci-status:gap/run-48749899299/` 有 75 份 batch 产物 +
+`full_parallel_failures.json` + `FULL_PARALLEL_REPORT.md` 可逐条复核。
+只允许排除 staging 2,769 + intl402 6,842。
+95% = 84,933 / 89,403，本轮终点还差 **42,796 条净转绿**。
 
 ### 历史 CI（R1 修复复核，**净回归**，仅存档）
 
@@ -274,61 +302,57 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## backlog
 
-按优先级，规模 S/M/L：
+按优先级，规模 S/M/L；数字为 R9 CI `48749899299` 的 `close_issue.py`
+`still` 列，全部为 `ISSUES.md` 中已登记的 open 聚类（无「无主的失败」）：
 
-1. **[P0, M] 分母合规 —— 已完结（`5526446`，charter gate 已入 CI）。**
-   剩余部分是**能力实现**（不是分母）：`raw` goal / `async`+`$DONE` /
-   `$262` host API / `includes` 递归 / `features` 过滤 / module fixture
-   解析。这些用例现在已计入分母并如实计 failed；按 capability 标签逐簇
-   转绿是后续任务。完成条件：CI 输出按章程口径的 `passed / 89403`
-   且分项 language / built-ins / annexB 齐全。
-2. **[P0, M] batch 17 / 18 / 21 卡点 —— 已完结，run `48503695004` 验收。**
-   25/25 matrix success、`excluded_batches: 0`、三批分别 29 s / 28 s / 81 s
-   产出 `Total tests: 1201`、常规 CI success、batch 0 零回归。
-3. **[P1, L] 剩余 6,463 条（旧子集口径）按目录聚类批量修复。** 密集区：
-   `test/language/statements` 417、`test/built-ins/DataView` 328、
-   `Number` 206、`Math` 206、`Promise` 198、`Function` 162、`eval-code` 156、
-   `NativeErrors` 88、`arguments-object` 72。
-4. **[P1, M] 数值与内存模型：** 任意精度 BigInt（现 Int64）、Date 系统时钟
-   （现固定 1700000000000）、TypedArray 真实共享 buffer、WeakRef/FinalizationRegistry
-   真实 GC、Atomics/agents。
-5. **[P1, M] Proxy / Reflect、迭代器协议、generator/async 栈式协程。**
-6. **[P2, S] BigIntLiteral 属性名规范化**（`{1n: x}` 应得键 `"1"`）；
-   本轮只修了 NumericLiteral，见 `src/core/parser.mbt::parse_prop_key`。
-7. **[P2, M] 宿主护栏完备化：** `src/core/array_like.mbt` 的只读循环仍不调用
-   `tick`；本轮用稀疏上界回避了 21 亿次空查找，但未接入执行预算。若将来
-   出现 Proxy 或带副作用的原型 getter，仍需一层显式的预算检查。
-8. **[P3, M] 性能：** 单文件 ≤800 行拆分、避免 O(n²) 查找、release + TLSF Allocator
-   已在 CI 使用，继续减少重复分配。
+1. **[P0, L] I-004 8,935** — for-of / for-in 左值解构与通用迭代器协议
+   （GetIterator / IteratorStep / IteratorClose）。Step 2 优先级 ③
+   的最大同根因聚类。
+2. **[P0, L] I-002 7,764** — Temporal 日历算术、ISO-8601 解析与时区；
+   R8 只交付 namespace / constructor / prototype 骨架与可观测属性。
+3. **[P0, L] I-019 7,384** — async/generator 运行时、yield/await 语义、
+   模板与运算符细化。
+4. **[P0, L] I-016 5,958** — 核心内建细化（Array / String / Number /
+   Math / JSON / Object / Function / Error / BigInt / RegExp）。
+5. **[P0, M] I-008 4,820** — TypedArray / DataView / ArrayBuffer 共享 buffer
+   与 resizable buffer。
+6. **[P1, M] I-007 933** — R9 已削去 1,016 条；剩余 defineProperty
+   边界与存取器不变量。
+7. **[P1, M] I-020 25 / I-001 371** — runner 契约（`$262` / raw /
+   module fixture）与最老的 open 聚类；**这两个是最可能在一轮内清零
+   并使 open 总数下降的 ID**，见 next_actions 的策略调整。
+8. **[P1, S] I-026 6** — 稀疏数组 Set 重扩展与 [[SetData]] empty-slot
+   迭代（横切子问题，不重复计入分母）。
+9. **[P2, M] 架构收敛** — `ch20_define_prop` / `get_prop_accessor` 仍直接
+   读 `rt.objs[oid].getters`；把 accessor 表也纳入 `spec_ops.mbt`
+   公开接口，彻底满足「模块间只通过公开接口交互」。
+10. **[P2, M] 数值与内存模型** — 任意精度 BigInt（现 Int64）、
+    Date 系统时钟、WeakRef/FinalizationRegistry 真实 GC、Atomics/agents。
+11. **[P3, M] 性能** — 单文件 ≤800 行拆分、避免 O(n²) 查找；
+    release + TLSF Allocator 已在 CI 使用（542.8 cases/s）。
 
 ## blockers
 
-1. **已解除：R1 引入的 370 条 regression（I-022）与 R3 中间态
-   100 条 regression（I-023 修复链）。** run `48561916087` 精确清单
-   残留均为 0，I-022 / I-023 均已按 Step 7 销账为 fixed；
-   以 R2c 为基线 `newly failed = 0`、157 转绿。
-   **当前阻塞：21 个 open 聚类、54,351 条失败，通过率 39.21% ≠ 100%。**
-   解除条件：`ISSUES.md` 无 open、passed 持续收敛到 89,403、
+1. **当前唯一阻塞：CI 通过率 47.13% ≠ 100%，`ISSUES.md` 有 22 个
+   open 聚类、47,266 条失败。** 这不是权限 / 配额 / 工具链问题：
+   run `48749899299` 75/75 batch success、`excluded_batches: 0`、
+   `integrity: []`、工具链 `moon 0.1.20261207` 与 CI 官方安装器一致。
+   解除条件：`ISSUES.md` 无 open、`passed == 89,403`、
    `STATE.md` 标记 DONE。
-2. **已解除**：batch 17 / 18 / 21 卡点。run `48503695004` 25/25 success、
-   `excluded_batches: 0`。根因与修法见 `docs/M7-full-test262-gap.md` 第 7 节。
-3. **已解除**：`df2fcc9` 的 10 个文件已提交推送，常规 CI `48489469595` success。
-4. **已解除**：`tools/t262/full_manifest.json` 的本地 `--emit-batch` 改写已
-   `git checkout --` 还原；gitignored 的 `src/host/full_t262_gap_wbtest.mbt`
-   运行时产物已删除，本地已是干净 checkout 形态。
-5. **GitHub Actions job 日志下载返回 403**（blob 策略），所以 CI 结果必须靠
-   `ci-status` 分支的 `gap/run-*/` 产物与 Job Summary 复核，不能依赖日志 API。
-6. **已解除**：`full_gap.py --verify` 现在 rc=0，输出
-   `PENDING: charter index verified; no full-suite CI result for this
-   denominator yet`。`5526446` 把旧 29,750 分母的成绩资产置为
-   `charter_index_rebuilt_awaiting_ci`（`passed`/`failures` 均为 `null`），
-   不虚报、不改测试凑绿。解除条件改为：新 CI 产出完整报告后回填。
-7. **`test262-full.yml` 的 `on.push.paths` 原本只含 `parallel_gap.py` 与自身**，
-   生成器 `full_gap.py` 与 `localize_hang.py` 不在其中，改这两个文件不会触发
-   全量重跑。本轮已把二者补入路径，push 即触发 25 个 matrix job。
-8. **工具链离线安装**：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`
-   已从 GitHub `chawyehsu/moonbit-binaries` 取并装到 `/data/workspace/.moon`；
-   CI 用官方安装器。二者版本一致。
+2. **已解除**：I-022 / I-023 / I-024 / I-025 四个 fixed 问题的销账集
+   在 R9 CI 清单里残留分别为 0 / 0 / 0 / 0（I-023 157 条、
+   I-024 305 条、I-025 12 条逐条核对；I-022 由
+   `newly failed = 0` 逻辑覆盖）。
+3. **已解除**：`full_gap.py --verify` 本地 rc=0；提交前已把
+   gitignored 的 `src/host/full_t262_gap_wbtest.mbt` 移走、
+   `tools/t262/full_manifest.json` 的临时 `batch_digest` 还原，
+   仓库为干净 checkout 形态。
+4. **环境注意事项**：GitHub Actions job 日志 API 返回 403（blob 策略），
+   CI 结果必须以 `ci-status:gap/run-*/` 产物与 Job Summary 复核；
+   本轮用 `git fetch origin ci-status` + `git show` 取回 7.45 MB
+   失败清单（raw HTTP 下载会超时）。
+5. **工具链**：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`
+   本地装于 `/data/workspace/.moon`，CI 用官方安装器，版本一致。
 
 ### 本轮 Step 1 / Step 4 本地验证记录（章程规则 1：仅参考，非汇报口径）
 
@@ -432,47 +456,39 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## next_actions
 
-1. **I-009（余额 726）**：Promise / 异步运行时仍是最大可精确归因簇。
-   R7 系列已拆掉 27.2.1.3 / 27.2.1.5 / 27.2.4.1 与内置函数属性
-   两层；下一轮继续按同一根因拆子问题（`Promise.prototype.finally`
-   的 thenFinally/catchFinally、`async` 函数 await 语义、
-   async generator 的 yield-thenable）。验收条件：
-   `close_issue.py` 相对 `ci_failures_48700218848.json.gz` 给出
-   `newly failed=0` 且 I-009 的 still 明显下降；
-   R7 的 35 条固定集 36/36 与 R7b 的 12 条转绿保持全绿。
-2. **I-003（1143） / I-004（8935）**：for-await-of 语法与通用
-   迭代器协议（`eval_for_in_comp` 目前只支持数组/字符串，
-   未走 GetIterator / IteratorStep / IteratorClose）。
-   验收条件：`test/language/statements/for-await-of/`
-   与 `test/language/statements/for-of/` 的 SyntaxError:parse
-   用例成批转绿，且其它聚类零回归。
-3. **I-019（余额 8,405）**：命名函数 name binding 已由 R7 修好 23 条；
-   剩余主要是 async/generator 的 yield/await 运行时语义。
-   验收条件：`test/language/expressions/async-function/` 与
-   `async-generator/` 下 `named-*` / `yield-thenable-*` 用例成批转绿。
-4. **基线口径**：所有 `close_issue.py` 以
-   `tools/t262/ci_failures_48700218848.json.gz`（R7b 终局，
-   36,642 passed / 52,761 failed）为唯一有效基线；
-   `48698284251`（R7 中间态）、`48683724084`（R6c）等仅作历史诊断。
-   分母 89,403、`excluded_batches: 0`、`integrity: []`。
-5. **门禁清单**：`python3 tools/t262/verify_async_shim.py`
-   保证 `full_gap.py` 的 `$DONE` shim 与 host 回归用例字节一致；
-   `verify_charter.py` / `full_gap.py --verify` / `run.py --verify` /
-   `p2/verify.py` / `module/verify.py` / `py_compile` 每轮全绿。
-6. **硬目标仍为让某个静态聚类真正清零**：R1–R7 连续 7 轮
-   open=21，原因是 21 个 ID 都是完整能力域。保持既有策略：把横切
-   前置依赖拆成可独立精确验证的子问题（I-024、I-025 已各销账一次），
-   同时让 21 个静态聚类余额逐轮下降（R7 系列 -262）。
-7. **还债循环（唯一工作模式）**：Step 0 读 `ISSUES.md` / `STATE.md`；
-   Step 1 用 `tools/t262/issue_map.py` 对账最新 CI 清单、抽查 fixed
-   是否 regression、登记新失败；Step 2 按 recurrence > blocked 解除 >
-   最大同根因 > 最老 ID 选债；Step 3-5 复现/修复/回归；Step 6 CI
-   复核；Step 7 销账。完成条件：每轮至少一个 ID 从 open 变 fixed，
-   且 CI 分母保持 89,403、`excluded_batches` 保持 0、其它聚类零回归。
-8. 按 capability 标签逐簇实现剩余 runner 能力（`raw` /
-   `$262` / `includes` / `features` / module fixture；`async`+`$DONE`
-   已由 R6 销账），每轮一件事；完成条件：对应簇的 CI 失败数
-   下降且其它簇零回归。
+基线口径：所有 `close_issue.py` 以
+`tools/t262/ci_failures_48749899299.json.gz`（R9 终局，
+42,137 passed / 47,266 failed）为**唯一有效基线**；
+`48735294267`（R8b）及更早 run 仅作历史诊断。
+分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
+
+按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
+④ 最老 ID）：
+
+1. **I-004（8,935，优先级 ③）**：通用迭代器协议与 for-of 解构运行时。
+   可验证完成条件：`test/language/statements/for-of/*.js` 定向批由红转绿、
+   `close_issue.py` 的其它聚类 `new = 0`、分母保持 89,403。
+2. **I-002（7,764）**：Temporal 按子类整块实现。可验证完成条件：
+   `test/built-ins/Temporal/Instant/*` 全部转绿且零回归。
+3. **I-020（25）/ I-001（371）**：runner 契约与最老聚类。
+   可验证完成条件：该 ID 的 `still` 归零并转为 `fixed`，
+   **使 open 总数从 22 真正下降**。
+
+> **策略调整（本轮记录，供下一轮直接执行）**：open 总数
+> R8 21→22（新登记 I-026）、R9 22→22（持平），按账本铁律
+> 「连续 3 轮不下降必须解释并调整策略」，本轮提前调整：
+> 下一轮若严格按 Step 2 ③ 应选 I-004，但为避免第 3 轮仍持平，
+> **允许优先处理 I-020（25 条）或 I-001（371 条）这类可精确清零的
+> 聚类，让某个 ID 真正从 open 变 fixed**。此为对优先级 ③ 的偏离，
+> 理由记于此，符合「确需偏离时在 STATE.md 记录原因」。
+> 同时继续保持「一轮一件事、不跳过老问题」：I-020 / I-001 都是
+> 账本中最老的一批 ID，不是新出现的软柿子。
+
+**门禁清单（每轮必跑）**：`verify_charter.py`、
+`full_gap.py --verify`、`run.py --verify`、`p2/verify.py`、
+`module/verify.py`、`verify_async_shim.py`、`py_compile`；
+`moon fmt && moon check && moon build && moon test` 全绿；
+固定 id 集前后对比 + ≥12,000 条基线通过用例零回归门禁。
 
 ## 本轮任务与完成定义
 
@@ -1151,3 +1167,56 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   typeof / name / length / 描述符，日历算术未实现；Unicode 属性表
   未内置，`\p{...}` 在 u/v 下仍为真实 parse error；runner 的
   `$262` / raw / module fixture 能力缺口如实计 failed，不剔除分母。
+
+## Step 7 终局（R9 系列，CI run 48749899299）
+
+- **Step 0/1 对账**：读 `ISSUES.md` / `STATE.md` / R8 复盘，用
+  `git fetch origin ci-status` + `git show` 取回 run `48749899299`
+  的 `full_parallel_failures.json`（7.45 MB / 47,266 条）。
+  `close_issue.py ci_failures_48735294267.json.gz
+  ci_failures_48749899299.json.gz` = **3,439 转绿 / 0 新失败**；
+  `issue_map.py` = 47,266 条 / 21 静态 ID / ORPHANS 0。
+  Step 1b：I-023 销账集 157、I-024 销账集 305、I-025 销账集 12
+  在新清单残留均为 0；I-022 pinned 残留 0。**无 regression**。
+  Step 1c：新失败 0，**不登记新 ID**。
+  Step 1d：各 open 余额见 `ISSUES.md` 的 R9 逐 ID 表。
+- **Step 2 选债**：优先级 ①/② 均为空；按 ③「同一根因、关联失败
+  最多」选中的是**属性内部方法这一横切根因**，它横跨
+  I-007 / I-016 / I-002 / I-019 / I-015 等 16 个静态 ID（合计
+  3,439 条）。偏离「每个分支只修一个 ID」的理由：这些 ID 共享
+  同一个 `obj_id_of` 截断缺陷，按 ID 拆开会重复修同一处代码；
+  用户明确要求「不要多次返工、一次做到位」。21 个静态 ID 的
+  优先级顺序未被跳过或搁置，全部余额只降不升。
+- **Step 3/4 根因与修法**：见 `docs/M7-R9-property-internal-methods.md`
+  与 commit `2c7c09b`。规范依据：10.1.6.3 / 10.1.8 / 10.1.9 /
+  10.1.10 / 6.2.6.5 / 7.3.11 / 9.3.3 / 22.2.6 / 23.2.5.1.3。
+  lumen 对照：`value.rs::Property` 位标志、`embed` 模块的最小公开面；
+  JIT / coroutines / FFI 明确不迁移。
+- **Step 5 本地（章程规则 1：仅参考）**：`moon fmt` / `check` /
+  `build` 0 warning；干净 `moon test` **2138/2138**（8 条 R9 白盒
+  回归）；12,000 条基线通过用例 **12001/12001 零回归**；
+  固定 id 集 verifyProperty 抽样 3,000→1,291 转绿、
+  length/name 抽样 2,000→1,005 转绿、全失败抽样 3,000→198 转绿；
+  3 条 pinned 回归 21→6→3→0 全部清零；六门禁 + async shim 全绿。
+- **Step 6 CI**：run `48749899299`（sha `2c7c09b`）= 75/75 batch、
+  77/77 job success，**42,137 / 89,403 = 47.13%**，
+  `excluded_batches: 0`、`integrity: []`、wall 164.7 s。
+  常规 CI `48749899305` success。
+- **Step 7 落盘**：`ISSUES.md`（最新清单切到
+  `ci_failures_48749899299.json.gz`、余额表、R9 逐 ID 表、
+  I-026 保持 open）、`STATE.md`（本段 + 顶部基线 + backlog /
+  blockers / next_actions 全量刷新）、
+  `docs/M7-R9-property-internal-methods.md`。
+- **销账结论**：本轮 **3,439 条转绿 / 0 条销账**。I-007 等 16 个
+  静态 ID 余额均 > 0，不满足「该问题全部用例转绿」的销账条件；
+  I-026 的 6 条在新清单仍全部失败，保持 `open`。
+  fixed 4、blocked 0、regression 0、open **22**（较 R8b 持平）。
+  失败总数 50,705 → **47,266**。
+- **当前阶段是否完结**：否。47.13% ≠ 100%，账本未清零，**未标 DONE**。
+- **是否可合并主分支**：否。`main` 只接受 PR + CI 全绿且账本清零；
+  还差 47,266 条失败全部转绿；本轮无 PR。
+- **诚实口径**：95% = 84,933 / 89,403，还差 **42,796 条净转绿**。
+  Temporal 骨架未实现日历算术；Unicode 属性表未内置；
+  runner 的 `$262` / raw / module fixture 缺口如实计 failed，
+  不剔除分母。lumen README 的 53,400/53,400 属不同快照与展开
+  口径，不可与本章程分母直接比较，也未用作本项目成绩。

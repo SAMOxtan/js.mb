@@ -20,10 +20,13 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48735294267.json.gz`
-  （run 48735294267，50,705 条，sha `c02e937`，**R8 系列终局有效基线**）。
-  中间态 `ci_failures_48718765190.json.gz`（run 48718765190，
-  50,729 条，sha `5f92f46`）仅作 R8b 对账诊断，不作销账基线。
+- **最新 CI 清单**：`tools/t262/ci_failures_48749899299.json.gz`
+  （run 48749899299，47,266 条，sha `2c7c09b`，**R9 系列终局有效基线**）。
+  原始来源 `ci-status:gap/run-48749899299/full_parallel_failures.json`
+  （7.45 MB，75 份 batch 产物 + `FULL_PARALLEL_REPORT.md` 可逐条复核）。
+  历史 R8b 终局：`ci_failures_48735294267.json.gz`（50,705 条，
+  sha `c02e937`）；中间态 `ci_failures_48718765190.json.gz`
+  （run 48718765190，50,729 条，sha `5f92f46`）仅作 R8b 对账诊断。
   历史 R7 终局：`ci_failures_48700218848.json.gz`（52,761 条）。
   历史清单：`ci_failures_48698284251.json.gz`（run 48698284251，
   52,773 条，sha `a55b755`，R7 中间态）、
@@ -44,22 +47,27 @@
 | 项 | 数量 |
 | --- | ---: |
 | open（静态聚类） | **21**（I-001 ~ I-021，均有 CI 可复核余额） |
-| open（横切子问题） | **1**（**I-026**，R8b 终局 6 条新失败，已归因不重复计分母） |
+| open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R9 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **0**（I-022 pinned 370 残留 0/370；I-023 销账集 157 条、I-024 销账集 305 条、I-025 两条在 R8b 全部仍通过） |
+| regression 追踪 | **0**（R9 CI 对账 `newly failed = 0`；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
 | fixed | **4**（I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **50,705**（run 48735294267，全部有归属，ORPHANS 0） |
-| **open 总数** | **22**（21 静态 + 1 横切；较 R7 的 21 **+1**） |
+| 失败用例总数 | **47,266**（run 48749899299，全部有归属，ORPHANS 0） |
+| **open 总数** | **22**（21 静态 + 1 横切；较 R8b 的 22 **持平**，较 R7 的 21 **+1**） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
-> R1–R7 静态聚类恒为 21，因为每个 ID 是一个完整能力域（Temporal、
-> for-of 运行时、核心内建细化…），单轮补丁只能削余额不能清零；
-> 横切前置依赖拆成可独立精确验证的子问题后已三次销账
-> （I-022 / I-024 / I-025）。R8 把策略改为**先量化全量失败清单的
-> 横切根因再一次性拆掉基础设施**，单轮 **+2,056 passed**，是迄今最大
-> 跃升。本轮 open 由 21 升至 22 是 Step 1c 新登记 I-026（6 条
-> 「假通过转真实失败」），不是搁置旧债；下一轮按 Step 2 优先级 ①
-> 优先清 I-026，让 open 回到 21 并继续下降。
+> R1–R7 静态聚类恒为 21；R8 因 Step 1c 登记 I-026 升到 22；
+> R9 因 21 个静态 ID 的余额都只降不升但无一清零，仍为 22
+> （连续两轮未下降）。原因：每个 ID 是一个完整能力域，
+> 而本轮修的是**横跨 16 个 ID 的同一个根因**（属性内部方法），
+> 收益 3,439 转绿分散到多个聚类，不足以让任一 ID 归零。
+> 策略调整（已写入 STATE.md next_actions）：**下一轮允许偏离
+> Step 2 优先级 ③，优先处理 I-020（25 条）或 I-001（371 条）这类
+> 可精确清零的老 ID，让某个 ID 真正从 open 变 fixed，使 open 总数
+> 在第 3 轮之前下降**。这不是挑新出现的软柿子：二者都是账本中
+> 最老的一批 ID。
+> 历史策略演进：R8 单轮 +2,056 passed，R9 单轮 +3,439 passed
+> （迄今最大跃升），均为「先量化全量失败清单的横切根因、
+> 一次拆掉基础设施」而非逐目录补语法。
 
 > **Step 7 终局更新于 CI run `48700218848`（R7b，R7 系列终局）**：
 > `close_issue.py ci_failures_48683724084.json.gz
@@ -127,34 +135,41 @@
 | I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
 | I-024 | **fixed** | 横切 runner 契约：`flags: [async]` 5,568 条，R5c 基线失败 5,442 条 | test262 `async $DONE` 完成协议缺失：runner 未注入 `$DONE` 全局、`eval_t262` 用 checkpoint=false 不排空 Promise 微任务，导致异步断言从未执行（假通过 / ReferenceError） | `c15ba4d` + `8d3c50e` + `14dcb49`；run 48683724084 验收，305 转绿 |
 
-### 当前 CI 逐 ID 余额（run 48683724084，`close_issue.py` still 列）
+### 当前 CI 逐 ID 余额（run `48749899299`，`close_issue.py` still 列）
 
-| ID | still | ID | still | ID | still |
-| --- | ---: | --- | ---: | --- | ---: |
-| I-001 | 371 | I-008 | 4936 | I-015 | 808 |
-| I-002 | 9252 | I-009 | 965 | I-016 | 7174 |
-| I-003 | 1143 | I-010 | 709 | I-017 | 782 |
-| I-004 | 8935 | I-011 | 610 | I-018 | 934 |
-| I-005 | 1278 | I-012 | 1554 | I-019 | 8428 |
-| I-006 | 1244 | I-013 | 782 | I-020 | 37 |
-| I-007 | 1953 | I-014 | 525 | I-021 | 603 |
+| ID | still | green | new | ID | still | green | new |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| I-001 | 371 | 0 | 0 | I-012 | 1502 | 52 | 0 |
+| I-002 | 7764 | 506 | 0 | I-013 | 756 | 26 | 0 |
+| I-003 | 1143 | 0 | 0 | I-014 | 401 | 122 | 0 |
+| I-004 | 8935 | 0 | 0 | I-015 | 680 | 126 | 0 |
+| I-005 | 1258 | 0 | 0 | I-016 | 5958 | 920 | 0 |
+| I-006 | 1244 | 0 | 0 | I-017 | 754 | 22 | 0 |
+| I-007 | 933 | 1016 | 0 | I-018 | 873 | 21 | 0 |
+| I-008 | 4820 | 116 | 0 | I-019 | 7384 | 319 | 0 |
+| I-009 | 648 | 78 | 0 | I-020 | 25 | 10 | 0 |
+| I-010 | 695 | 14 | 0 | I-021 | 514 | 89 | 0 |
+| I-011 | 608 | 2 | 0 | | | | |
 
-> 合计 **53,023** = 新清单失败总数。说明：总表「影响面」保留
-> **基线聚类计数**不改（历史可复核）；上表是 `close_issue.py` 按最新
-> 失败观测重新归属后的当前余额。本轮 R6 修好 async `$DONE` runner
-> 契约后：I-006 1,295 → 1,244、I-009 1,009 → 965、
-> I-019 8,589 → 8,428、I-020 51 → 37，共 **305 条转绿**；
-> 同时 35 条原本假通过的 Promise 用例被正确计入 I-009
-> （`still` 已含这 35 条，故 `965 = 1009 − 79 + 35`）。
-> 全局分母始终 89,403，没有任何失败被剔除。
-> 注意 `close_issue.py` 的 `still` 列语义是「**新清单里该 ID 的
-> 失败总数**」，不是「基线残留」；校验恒等式 `still = base − green + new`。
 
-> 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数（Step 1c 允许疑似）；
-> I-022 是**横切 regression 标签**（由 `close_issue.py` 基线差集精确定义，
-> `regression_I022_*.json` 存 370 条 id），是静态聚类 I-019 的子集，
-> **不重复计入分母**，只用于 Step 2 优先级 ① 的追踪与验收。
-> 同一个聚类可能含多个相邻根因，随每轮 Step 3 复现逐条细分并重新归属，
+> 合计 **47,266** = run `48749899299` 的失败总数；
+> `green` 合计 **3,439**、`new` 合计 **0**（`close_issue.py`
+> 相对 `ci_failures_48735294267.json.gz`）。总表「影响面」保留
+> **基线聚类计数**不改（历史可复核）；上表是 `close_issue.py`
+> 按最新失败观测重新归属后的当前余额。
+> 恒等式 `still = base − green + new` 逐 ID 成立。
+> 本轮收益最大的五个 ID：I-007 −1,016（属性描述符）、
+> I-016 −920（核心内建细化）、I-002 −506（Temporal）、
+> I-019 −319（其它语言语法）、I-015 −126（Map/Set）。
+> 全局分母始终 89,403，`excluded_batches: 0`，
+> 没有任何失败被剔除或降级为 skip/xfail。
+
+> 影响面是 `issue_map.py` 按 (路径, 观测) 计算的**疑似聚类**计数
+> （Step 1c 允许疑似）；I-022 是**横切 regression 标签**
+> （由 `close_issue.py` 基线差集精确定义，`regression_I022_*.json`
+> 存 370 条 id），是静态聚类 I-019 的子集，**不重复计入分母**，
+> 只用于 Step 2 优先级 ① 的追踪与验收。同一个聚类可能含多个
+> 相邻根因，随每轮 Step 3 复现逐条细分并重新归属，
 > 不得因此把失败从分母剔除。
 
 ## 逐条详情
@@ -1629,13 +1644,13 @@ R5 放宽 `yield*` / AsyncArrowFunction / `MemberExpression.#name`
 | 根因（规范条款） | ① **23.1.3.4 Array.prototype.copyWithin** + **10.4.2.2 ArraySetLength**：ToInteger(start) 的 getter 把 `length` 缩到 20 后，步骤 10 的 `Set(O, ToString(to+k), fromValue, true)` 必须重新扩展 `length` 并在 20..999 留下空洞；本引擎的密集数组 `Obj.elems` 缩短后无法表达稀疏高位索引，`compareArray` 得到 `[0..19]` 而期望 `[0..19, undefined×980, 1..19]`。② **24.2.3.6 Set.prototype.forEach** / **24.1.3.5 Map.prototype.forEach**：删除条目应把 [[SetData]]/[[MapData]] 记录的 key 置为 empty（位置保留），`add` 追加到 list 末尾；本引擎 `ch24_single_delete` 直接压缩数组，导致「删除后重新 add 的条目应在同一轮迭代中再次被访问」（期望序列 `[1,2,3,1]`）无法实现。 |
 | 影响面 | 6 条（静态聚类归属：I-015 2 条、I-016 4 条；**横切 ID 不重复计入分母**）。无 ORPHANS。 |
 | 修复 commit | 尚未修复（本轮登记）。R8b 已消除 WASM trap，把 4 条从 `Error:runtime` 变为可诊断的 `Test262Error:runtime`。 |
-| 验证结果 | 终局 CI `48735294267` 这 6 条精确失败；本地 30 条固定集 `emit_ids.py` = 25/31（这 6 条仍红）；6,000 条已通过抽样里它们也是仅有的 2 个变化点，**零其它回归**。 |
-| 解除条件 | 实现稀疏数组 Set 重扩展（或让 `Obj.elems` 支持空洞标记）与 Map/Set [[*Data]] empty-slot 迭代；验收：`close_issue.py ci_failures_48735294267.json.gz <新清单>` 的 newly failed = 0、6 条固定集 7/7 转绿、其它聚类 `new = 0`、分母保持 89,403、`excluded_batches: 0`，然后 I-026 → fixed。 |
+| 验证结果 | 终局 CI `48749899299`（R9）对这 6 条逐条复核：**仍全部失败**，故本轮不销账、保持 `open`。R9 的 `close_issue.py` 全局 `newly failed = 0`，说明它们不是新回归，而是 R8b 已登记的真实语义缺失；12,000 条基线通过用例零回归。 |
+| 解除条件 | 实现稀疏数组 Set 重扩展（或让 `Obj.elems` 支持空洞标记）与 Map/Set [[*Data]] empty-slot 迭代；验收：`close_issue.py ci_failures_48749899299.json.gz <新清单>` 的 newly failed = 0、6 条固定集 7/7 转绿、其它聚类 `new = 0`、分母保持 89,403、`excluded_batches: 0`，然后 I-026 → fixed。 |
 | 遗留风险 | 改 `Obj.elems` 存储模型会波及 Array/TypedArray/`array_elems` 全部读取点，必须配 6,000 条已通过抽样 + 929 条正则 negative 门禁双重复核，防止把 +2,056 的成果再次打回。 |
 
-### 本轮 net effect（回答「每轮提升太小 / 没分析到最重要的问题」）
+### R8 系列 net effect（历史存档）
 
-R7 40.99% → **R8b 43.28%**，单轮 **+2,056 passed**，是 R1 以来
+R7 40.99% → **R8b 43.28%**，单轮 **+2,056 passed**，是 R8 当时
 最大跃升（此前单轮最好 +1,847）。做法不是多补几个语法族，而是先
 用全量失败清单量化出「三个横切基础设施缺陷挡住整片能力域」，
 一次拆掉：`temporalHelpers.js` 的 `/'/g` 曾让 3,001 条 Temporal
@@ -1644,5 +1659,85 @@ R7 40.99% → **R8b 43.28%**，单轮 **+2,056 passed**，是 R1 以来
 Temporal 命名空间缺失让 5,466 条直接 ReferenceError。
 对照 `lumen` 的 Property / temporal 分层与 `moonbit-docs/next`
 语法后重写为 MoonBit，零第三方依赖、零 FFI。
-**未标 DONE、未合 main**；95% = 84,933/89,403，还差
-**46,235 条净转绿**。
+详见 `docs/M7-R8-infrastructure-leverage.md`。
+
+### 本轮 net effect（R9：回答「没分析到最重要的问题」）
+
+R8b 43.28% → **R9 47.13%**，单轮 **+3,439 passed**，
+是迄今最大跃升（R8 +2,056、R2c +1,847）。
+做法不是多补几个语法族，而是先看 300 条真实断言消息，
+发现 `verifyProperty` 的破坏式探针（`delete` + `hasOwn`、
+赋值 + 回改）全部失效——**属性描述符的静态字段是对的，
+但属性不按描述符运作**；根因是 `delete_ref` 把内部方法
+路由到 `obj_id_of(v)`，对 VFunc/VNative 静默 no-op。
+把 [[Get]]/[[Set]]/[[Delete]]/[[HasProperty]] 收敛到
+`spec_ops.mbt` 一层后，16 个 ID、3,439 条用例同时转绿，
+**零新增失败**。架构上对照 lumen 的 `Property` 位标志与
+「embed API 不泄露解释器内部」原则，用 MoonBit 重写，
+零第三方依赖、零 FFI；JIT / coroutines 明确不迁移。
+
+**未标 DONE、未合 main**；95% = 84,933 / 89,403，
+还差 **42,796 条净转绿**；open 总数 22 持平（策略调整见
+STATE.md next_actions 与本文件余额表说明）。
+完整复盘见 `docs/M7-R9-property-internal-methods.md`。
+
+## R9 系列终局（Step 7 销账结论，CI run 48749899299）
+
+### Step 1 对账与清点
+
+- 拉取 `ci-status:gap/run-48749899299/full_parallel_failures.json`
+  （7.45 MB，47,266 条，sha `2c7c09b`），归档为
+  `tools/t262/ci_failures_48749899299.json.gz`。
+- `close_issue.py ci_failures_48735294267.json.gz
+  ci_failures_48749899299.json.gz` = **3,439 转绿 / 0 新失败**；
+  21 个静态 ID 的 `new` 列全为 0。
+- `issue_map.py ci_failures_48749899299.json.gz` = 47,266 条 /
+  21 静态 ID / **ORPHANS 0**（I-021 兜底保证无无主失败）。
+- **Step 1b（fixed 抽查）**：I-023 销账集 157 条、I-024 销账集
+  305 条、I-025 销账集 12 条在新失败清单残留均为 **0**；
+  I-022 pinned 残留 0。全局 `newly failed = 0` 覆盖其余。
+  **无 regression**。
+- **Step 1c（新登记）**：新失败 0，**不登记新 ID**；
+  I-026 的 6 条在新清单仍全部失败，保持 `open`。
+- **Step 1d（余额与最大聚类）**：逐 ID 表已刷新；
+  最大三个 open 为 I-004 8,935、I-002 7,764、I-019 7,384。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R8b） | 本轮（R9） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 0 | **0** | 0 |
+| 新入库几条 | 1（I-026） | **0** | −1 |
+| 复发几条 | 0 | **0** | 0 |
+| 转绿用例数 | 2,062 | **3,439** | +1,377 |
+| 当前 open 总数 | 22 | **22** | 持平（第 2 轮） |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 50,705 | **47,266** | −3,439 |
+
+> **open 连续两轮未下降的解释与策略调整**：本轮修的是横跨
+> 16 个静态 ID 的同一根因（`obj_id_of` 截断属性内部方法），
+> 3,439 条收益分散到多个聚类，没有任何一个 ID 的 `still` 归零。
+> 按账本铁律，下一轮允许偏离 Step 2 优先级 ③，
+> 优先处理 **I-020（25 条）或 I-001（371 条）**这类可精确清零的
+> **老 ID**，使 open 总数真正下降；偏离理由已同步写入
+> `STATE.md` 的 next_actions。
+
+### 修复 commit 与对应 test262 用例
+
+| 字段 | 内容 |
+| --- | --- |
+| commit | **`2c7c09b`** — `fix(core): R9 — unify ordinary object internal methods` |
+| 复现用例（精确） | `test/built-ins/Temporal/PlainDateTime/from/length.js`；`test/built-ins/Atomics/add/length.js`；`test/built-ins/Number/isNaN/name.js`；`test/built-ins/RegExp/prototype/global/S15.10.7.2_A9.js`；`test/built-ins/Object/create/15.2.3.5-4-181.js`；`test/built-ins/Object/defineProperty/15.2.3.6-3-137.js`；`test/built-ins/TypedArrayConstructors/ctors/object-arg/length-excessive-throws.js` |
+| 根因（规范） | 10.1.10 / 10.1.9 / 10.1.8 / 10.1.6.3 / 6.2.6.5 / 7.3.11 / 9.3.3 / 22.2.6 / 23.2.5.1.3 |
+| 验证结果 | CI `48749899299` = 42,137 / 89,403 = 47.13%，3,439 转绿 / 0 新失败；本地 12,000 条基线通过用例 12001/12001 零回归；8 条 R9 白盒回归 16 断言全绿；六门禁 + async shim 全绿 |
+| 遗留风险 | `ch20_define_prop` / `get_prop_accessor` 仍直接读 `rt.objs[oid].getters`（跨层读取未完全消除）；`VNative` 删除状态是 Realm 级 Map，若引入 per-instance native wrapper 需迁移；详见 `docs/M7-R9-property-internal-methods.md` 第 6 节 |
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**：16 个受益 ID 的 `still` 均 > 0，
+I-026 的 6 条仍全部失败。按章程「修复必须附带回归验证，
+未经 CI 复核不得销账」，不降低标准、不虚报销账。
+fixed 4 / blocked 0 / regression 0 / open **22**。
+**当前阶段未完结**（47.13% ≠ 100%），**不可合并主分支**
+（`main` 只接受 CI 全绿且账本清零的 PR，本轮无 PR）。
