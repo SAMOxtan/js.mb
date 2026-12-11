@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-11（R10 系列终局，CI run 48771862926）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-12（R11 系列终局，CI run 48839870522）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,32 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R11 系列终局（CI run `48839870522`，代码 HEAD `ed27332`，分支
+`fix/core-iterator-protocol`，未合 main）**：
+按 Step 2 优先级 ③ 选 I-004（8,935，关联失败最多的同根因聚类），
+用第一性原理诊断出「引擎把可迭代对象整体快照成数组」这一层缺失，
+按 ecma262 main 的 7.4.x / 14.7.5.4 / 8.6.2.2 / 27.1.2 /
+27.4.1 / 13.3.7.1 一次性重建协议层、惰性 Iterator Helpers、
+生成器 CEK 机与 SuperCall 语义；架构参考 lumen 的分层与
+stackful coroutine 思路（在零依赖 wasm-gc 下改写为 reified
+continuation 数据），不迁移 JIT / FFI。
+**CI = 49,373 / 89,403 = 55.23%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`、77/77 job success，
+相对 R10 基线 **+6,190 passed（+6.92pp）**，
+`close_issue.py` = **6,190 转绿 / 0 新失败**，
+失败总数 46,220 → **40,030**，**I-004 8,935 → 4,705**。
+中间态 `48829404903`（15 批 OOM）与 `48837287532`（2 批中断、
+8 条新失败）的 36 条回归全部在终局前消解，未登记新 ID。
+**open 总数 21 → 21（20 静态 + I-026 横切）**，fixed 4、
+blocked 0、regression 0、ORPHANS 0。
+**未 DONE、未合 main。**
+有效基线：`tools/t262/ci_failures_48839870522.json.gz`。
+本地（仅参考）：`moon fmt/check/build` 0 warning，
+干净 `moon test` **2139/2139**，12,000 条基线通过用例
+**12001/12001**，六门禁 + async shim 全绿。
+规范条款、根因分解、CI 复核链与遗留风险见
+`docs/M7-R11-iterator-protocol.md`。
 
 **R10 系列终局（CI run `48771862926`，代码 HEAD `6408d36`，分支
 `fix/runner-i020`，未合 main）**：
@@ -491,22 +517,30 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_48771862926.json.gz`（R10 终局，
-43,183 passed / 46,220 failed）为**唯一有效基线**；
-`48749899299`（R9）、`48769782813`（R10 中间态，1 条 regression 诊断）
-及更早 run 仅作历史诊断。
+`tools/t262/ci_failures_48839870522.json.gz`（R11 终局，
+49,373 passed / 40,030 failed）为**唯一有效基线**；
+`48771862926`（R10）、`48829404903` / `48837287532`（R11 中间态，
+36 条 regression 诊断）及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
 
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-004（8,935，优先级 ③）**：通用迭代器协议与 for-of 解构运行时。
-   可验证完成条件：`test/language/statements/for-of/*.js` 定向批由红转绿、
-   `close_issue.py` 的其它聚类 `new = 0`、分母保持 89,403。
-2. **I-002（7,764）**：Temporal 按子类整块实现。可验证完成条件：
+1. **I-004（4,705，优先级 ③ 的延续）**：异步迭代协议 / for-await-of /
+   IteratorClose 边界与生成器 resumption。可验证完成条件：
+   `emit_issue.py --issue I-004` 定向批成批转绿、
+   `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403；
+   若 `still` 归零则 I-004 → fixed，open 总数降到 20。
+2. **I-002（7,764）**：Temporal 按子类整块实现（R11 已把拆分文件
+   暂存于工作区外，可直接接手）。可验证完成条件：
    `test/built-ins/Temporal/Instant/*` 全部转绿且零回归。
-3. **I-001（371，最老聚类）**：runner 契约剩余项。可验证完成条件：
-   `still` 归零并转 `fixed`，使 open 总数从 21 继续下降。
+3. **I-001（371，最老聚类 / 优先级 ④）**：runner 契约剩余项。
+   可验证完成条件：`still` 归零并转 `fixed`，使 open 总数继续下降。
+
+> **R11 已按优先级 ③ 处理 I-004 并一次拿到 +6,190 转绿**：
+> open 持平是因为该聚类仍余 4,705 条，未达销账条件；
+> 下轮优先继续打穿 I-004，或按 ④ 精确清零 I-001。
+> 若 open 再出现连续两轮持平，须在汇报中解释并调整策略。
 
 > **策略调整已在 R10 兑现，下一轮回到 Step 2 优先级 ③**：
 > open 总数 R8 21→22、R9 22→22（连续两轮持平），R9 登记
@@ -1258,3 +1292,25 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   runner 的 `$262` / raw / module fixture 缺口如实计 failed，
   不剔除分母。lumen README 的 53,400/53,400 属不同快照与展开
   口径，不可与本章程分母直接比较，也未用作本项目成绩。
+
+
+## R11 轮次记录（Step 0→8 落盘）
+
+- **Step 0**：读取 STATE.md / ISSUES.md / docs 最近复盘，确认 R10 基线
+  43,183 / 89,403 = 48.30%、open 21、blocked 0；清理工作树中
+  遗留的诊断生成批与探针包，恢复干净门禁基线。
+- **Step 1**：`pattern_census.py` 全量普查 46,220 条失败，
+  `for-of/await-of` 占 57.0%；`close_issue.py` 与 `issue_map.py`
+  逐条核对，fixed 集抽查无复发，ORPHANS 0。
+- **Step 2/3**：按 ③ 选 I-004；对照 ecma262 条款确认「快照遍历」
+  违反 7.4.x / 14.7.5.4 / 8.6.2.2 / 27.1.2。
+- **Step 4/5**：最小分层改动 + 回归用例；本地 2139/2139、
+  12,000 条零回归、I-004 定向批 689/1200 转绿。
+- **Step 6**：`fix/core-iterator-protocol` 三次真实 CI 复核，
+  终局 `48839870522` success（49,373 / 89,403 = 55.23%，
+  0 排除、0 新失败）。
+- **Step 7**：ISSUES.md（新基线、逐 ID 表、R11 清点）、
+  STATE.md（本段 + 顶部 + next_actions）、
+  `docs/M7-R11-iterator-protocol.md` 已提交推送。
+- **销账结论**：0 条销账、6,190 条转绿、open **21**、
+  fixed 4、blocked 0、regression 0；未 DONE、未合 main。

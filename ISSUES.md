@@ -20,10 +20,17 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48771862926.json.gz`
-  （run 48771862926，46,220 条，sha `6408d36`，**R10 系列终局有效基线**，
-  43,183 / 89,403 = 48.30%）。原始来源
-  `ci-status:gap/run-48771862926/full_parallel_failures.json`。
+- **最新 CI 清单**：`tools/t262/ci_failures_48839870522.json.gz`
+  （run 48839870522，40,030 条，sha `ed27332`，**R11 系列终局有效基线**，
+  49,373 / 89,403 = 55.23%，75/75 batch、`excluded_batches: 0`、
+  `integrity: []`）。原始来源
+  `ci-status:gap/run-48839870522/full_parallel_failures.json`。
+- 上一轮有效基线（R10 终局）：`tools/t262/ci_failures_48771862926.json.gz`
+  （run 48771862926，46,220 条，sha `6408d36`，43,183 / 89,403 = 48.30%）。
+- R11 中间态（仅诊断、非有效基线）：`ci_failures_48829404903.json.gz`
+  （15 批 integrity 排除、28 条新失败）、
+  `ci_failures_48837287532.json.gz`（2 批排除、8 条新失败）；
+  36 条中间态新失败在终局前全部转绿，不登记新 ID、不动分母。
 - 上一轮有效基线（R9 终局）：`tools/t262/ci_failures_48749899299.json.gz`
   （run 48749899299，47,266 条，sha `2c7c09b`）。
 - R10 中间态 `tools/t262/ci_failures_48769782813.json.gz`
@@ -1745,3 +1752,81 @@ I-026 的 6 条仍全部失败。按章程「修复必须附带回归验证，
 fixed 4 / blocked 0 / regression 0 / open **22**。
 **当前阶段未完结**（47.13% ≠ 100%），**不可合并主分支**
 （`main` 只接受 CI 全绿且账本清零的 PR，本轮无 PR）。
+
+
+---
+
+## R11 系列终局对账（Step 1 / Step 7，CI run 48839870522）
+
+### Step 1a 最新失败清单与账本逐条核对
+
+`close_issue.py ci_failures_48771862926.json.gz
+ci_failures_48839870522.json.gz` = **6,190 转绿 / 0 新失败**：
+46,220 → 40,030 失败，43,183 → 49,373 通过。
+`issue_map.py ci_failures_48839870522.json.gz` = 40,030 条 /
+**20 个静态 ID** / **ORPHANS: 0**（I-021 兜底）。
+
+| ID | base | still | green | new | ID | base | still | green | new |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| I-001 | 371 | 371 | 0 | 0 | I-012 | 1500 | 1100 | 400 | 0 |
+| I-002 | 7764 | 7764 | 0 | 0 | I-013 | 746 | 726 | 20 | 0 |
+| I-003 | 1143 | 1143 | 0 | 0 | I-014 | 399 | 399 | 0 | 0 |
+| I-004 | 8935 | **4705** | **4230** | 0 | I-015 | 644 | 644 | 0 | 0 |
+| I-005 | 1258 | 1258 | 0 | 0 | I-016 | 5805 | 5747 | 58 | 0 |
+| I-006 | 1234 | 1233 | 1 | 0 | I-017 | 734 | 734 | 0 | 0 |
+| I-007 | 925 | 925 | 0 | 0 | I-018 | 871 | 781 | 90 | 0 |
+| I-008 | 4264 | 3846 | 418 | 0 | I-019 | 7216 | 6264 | 952 | 0 |
+| I-009 | 642 | 639 | 3 | 0 | I-021 | 484 | 474 | 10 | 0 |
+| I-010 | 687 | 687 | 0 | 0 | I-011 | 598 | 590 | 8 | 0 |
+
+恒等式 `still = base − green + new` 逐 ID 成立；总表「影响面」列保留
+基线聚类计数不改（历史可复核）。最大三个 open：
+**I-002 7,764 / I-019 6,264 / I-016 5,747**；I-004 已降到 4,705。
+
+### Step 1b / 1c / 1d
+
+- **fixed 抽查**：I-022 pinned、I-023（157）、I-024（305）、
+  I-025（12）、I-020 销账集在新清单残留均为 **0**；
+  `newly failed = 0` 覆盖全部，**无 regression**。
+- **新登记**：**0**。两次中间态 CI 共 36 条新失败已按根因修掉并
+  在终局清单中消失，属本轮 I-004 根因聚类的回归消解，不新开 ID；
+  终局 `excluded_batches: 0`、`integrity: []`、分母 89,403 保持。
+- **余额**：open **21**（20 静态 + I-026 横切，其 6 条仍全部失败），
+  blocked 0、regression 0、fixed 4。较上轮 21 → 21 持平，
+  但失败总数 46,220 → **40,030**（−6,190）。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R10） | 本轮（R11） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 1（I-020） | **0** | −1 |
+| 新入库几条 | 0 | **0** | 0 |
+| 复发几条 | 0 | **0** | 0 |
+| 转绿用例数 | 1,046 | **6,190** | +5,144 |
+| 当前 open 总数 | 21 | **21** | 持平 |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 46,220 | **40,030** | −6,190 |
+
+> **open 持平说明**：按 Step 2 优先级 ③ 选了关联失败最多的 I-004
+> （8,935），一次性修掉 4,230 条，但 I-004 的 `still` 仍为 4,705，
+> 不满足「该问题全部用例转绿」的销账条件；未用「已知问题」搁置、
+> 未删条目、未缩小分母。要真正降 open 总数，下一轮须转向
+> I-001（371，可精确清零）或继续把 I-004 打到 0。
+
+### 本轮修复 commit 与对应 test262 用例
+
+| 字段 | 内容 |
+| --- | --- |
+| commit | **`3bd0415`**（协议层 + 生成器 CEK + SuperCall）→ **`59f4d96`**（惰性 helper、newTarget、detach）→ **`ed27332`**（callable 校验、brand check），均在 `fix/core-iterator-protocol` |
+| 复现用例（精确） | `test/built-ins/Iterator/prototype/drop/get-return-method-throws.js`；`test/built-ins/Iterator/subclassable.js`；`test/built-ins/Iterator/newtarget-or-active-function-object.js`；`test/built-ins/Iterator/prototype/every/next-method-returns-non-object.js`；`test/built-ins/StringIteratorPrototype/next/next-missing-internal-slots.js`；`test/built-ins/GeneratorFunction/instance-name.js`；`test/built-ins/TypedArray/prototype/byteOffset/detached-buffer.js`；`test/language/statements/class/elements/privatefieldget-success-2.js`；`test/language/statements/for-of/iterator-close-throw-get-method-non-callable.js`；`test/language/expressions/class/subclass-builtins/subclass-Float64Array.js` |
+| 根因（规范） | 7.4.1/7.4.2/7.4.3/7.4.6、14.7.5.4、8.6.2.2、13.3.6、23.2.5.1.3、27.1.1.1/27.1.2、27.4.1/27.4.2、13.3.7.1、15.7.14、10.2.2、9.1.1.3.4、20.2.1.1.1、25.2.2.9、align-detached-buffer-semantics-with-web-reality |
+| 验证结果 | CI `48839870522` = 49,373 / 89,403 = 55.23%，6,190 转绿 / 0 新失败；本地 2139/2139、12,000 条基线通过用例 12001/12001、36 条中间态新失败固定集全绿、六门禁 + async shim 全绿 |
+| 落盘 | 本条目、`docs/M7-R11-iterator-protocol.md`、`STATE.md` |
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**：I-004 仍 4,705。按章程
+「未经 CI 复核不得销账」不虚报。fixed 4 / blocked 0 /
+regression 0 / open **21**。**当前阶段未完结**
+（55.23% ≠ 100%），**不可合并主分支**（无 open 清零的 PR）。
