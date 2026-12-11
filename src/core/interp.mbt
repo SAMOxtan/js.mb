@@ -1962,6 +1962,13 @@ fn call_value(
           rt.envs[env].vars[vnames[hi]] = VUndefined
           hi = hi + 1
         }
+        // 10.2.1.1: a `var arguments` declaration does NOT erase the
+        // arguments object — FunctionDeclarationInstantiation creates the
+        // binding AFTER var hoisting. Re-install it on every loop iteration
+        // (S13_A15_T4: `return typeof arguments; var arguments = ...`).
+        if f.is_arrow == false {
+          rt.envs[env].vars["arguments"] = arguments_obj
+        }
         if f.is_arrow == false {
           let aid = obj_id_of(arguments_obj)
           let ae = rt.objs[aid].elems
