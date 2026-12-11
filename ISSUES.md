@@ -20,11 +20,13 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48839870522.json.gz`
-  （run 48839870522，40,030 条，sha `ed27332`，**R11 系列终局有效基线**，
-  49,373 / 89,403 = 55.23%，75/75 batch、`excluded_batches: 0`、
+- **最新 CI 清单**：`tools/t262/ci_failures_48846172520.json.gz`
+  （run 48846172520，39,032 条，sha `e391a0e`，**R12 终局有效基线**，
+  50,371 / 89,403 = 56.34%，75/75 batch、`excluded_batches: 0`、
   `integrity: []`）。原始来源
-  `ci-status:gap/run-48839870522/full_parallel_failures.json`。
+  `ci-status:gap/run-48846172520/full_parallel_failures.json`。
+- 上一轮有效基线（R11 终局）：`tools/t262/ci_failures_48839870522.json.gz`
+  （run 48839870522，40,030 条，sha `ed27332`，49,373 / 89,403 = 55.23%）。
 - 上一轮有效基线（R10 终局）：`tools/t262/ci_failures_48771862926.json.gz`
   （run 48771862926，46,220 条，sha `6408d36`，43,183 / 89,403 = 48.30%）。
 - R11 中间态（仅诊断、非有效基线）：`ci_failures_48829404903.json.gz`
@@ -1830,3 +1832,88 @@ ci_failures_48839870522.json.gz` = **6,190 转绿 / 0 新失败**：
 「未经 CI 复核不得销账」不虚报。fixed 4 / blocked 0 /
 regression 0 / open **21**。**当前阶段未完结**
 （55.23% ≠ 100%），**不可合并主分支**（无 open 清零的 PR）。
+
+
+---
+
+## R12 对账与方向重选（Step 1 / Step 7，CI run 48846172520）
+
+### Step 1a 逐条对账
+
+`close_issue.py ci_failures_48839870522.json.gz
+ci_failures_48846172520.json.gz` = **998 转绿 / 0 新失败**：
+40,030 → 39,032 失败，49,373 → 50,371 通过。
+`issue_map.py ci_failures_48846172520.json.gz` = 39,032 条 /
+20 个静态 ID / **ORPHANS 0**。
+
+| ID | base | still | green | new | ID | base | still | green | new |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| I-001 | 371 | 371 | 0 | 0 | I-012 | 1100 | 1100 | 0 | 0 |
+| I-002 | 7764 | 7764 | 0 | 0 | I-013 | 726 | 726 | 0 | 0 |
+| I-003 | 1143 | 1143 | 0 | 0 | I-014 | 399 | 399 | 0 | 0 |
+| I-004 | 4705 | **3921** | **784** | 0 | I-015 | 644 | 644 | 0 | 0 |
+| I-005 | 1258 | 1258 | 0 | 0 | I-016 | 5747 | 5747 | 0 | 0 |
+| I-006 | 1233 | 1233 | 0 | 0 | I-017 | 734 | 734 | 0 | 0 |
+| I-007 | 925 | 925 | 0 | 0 | I-018 | 781 | 746 | 35 | 0 |
+| I-008 | 3846 | 3846 | 0 | 0 | I-019 | 6264 | 6085 | 179 | 0 |
+| I-009 | 639 | 639 | 0 | 0 | I-021 | 474 | 474 | 0 | 0 |
+| I-010 | 687 | 687 | 0 | 0 | I-011 | 590 | 590 | 0 | 0 |
+
+### Step 1b / 1c / 1d
+
+- **fixed 抽查**：I-022 pinned、I-023（157）、I-024（305）、
+  I-025（12）、I-020 销账集残留均为 **0**，`newly failed = 0`，
+  **无 regression**。
+- **新登记**：**0**。
+- **余额**：open **21**（20 静态 + I-026 横切，其 6 条仍失败）、
+  blocked 0、regression 0、fixed 4；失败总数 40,030 → **39,032**。
+  最大三项：I-002 7,764 / I-019 6,085 / I-016 5,747。
+
+### 方向重选记录（本轮核心，写入账本避免只留在对话里）
+
+按目录最大簇接 Temporal 的惯性做法已被**实测证伪**：暂存
+1,755 行实现接入后，7,780 条固定集仅 **741 条转绿**。
+改用消息级普查（`message_probe.py --n 2400`）与穷尽源码扫描，
+确定最大**同根因**是 **27.6 AsyncGenerator 对象层缺失**：
+并集 **4,469 条**（`async *` 2,224、`async-gen` 路径 3,839、
+for-await-of 1,142、`async-iteration` 4,352，去重后 4,469）。
+探针证伪「私有元素缺失」：私有字段 / 私有方法 / 私有 getter /
+同步生成器方法均已正常，唯一断点是
+`mark_gen_method(MKAsyncGenerator)` 未投影 → `.next()` 落在
+Promise 上。详见 `docs/M7-R12-direction-and-async-generator.md`。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R11） | 本轮（R12） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 0 | **0** | 0 |
+| 新入库几条 | 0 | **0** | 0 |
+| 复发几条 | 0 | **0** | 0 |
+| 转绿用例数 | 6,190 | **998** | −5,192 |
+| 当前 open 总数 | 21 | **21** | 持平 |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 40,030 | **39,032** | −998 |
+
+> **open 持平说明**：本轮按 Step 2 优先级 ③ 修最大同根因
+> 聚类（AsyncGenerator 对象层），998 条转绿分散在 I-004 /
+> I-019 / I-018，没有 ID 的 `still` 归零。未用「已知问题」搁置、
+> 未删条目、未缩小分母。要降 open 总数须按 ④ 精确清零
+> I-001（371），或把 I-004 从 3,921 打到 0。
+
+### 本轮修复 commit 与对应 test262 用例
+
+| 字段 | 内容 |
+| --- | --- |
+| commit | **`e391a0e`** — `feat(runtime): 27.6 AsyncGenerator objects — promise-backed resume`，分支 `feat/runtime-async-generator` |
+| 复现用例（精确） | `test/language/expressions/class/dstr/async-gen-meth-static-ary-ptrn-elem-id-init-fn-name-class.js [async]`；`test/language/statements/class/dstr/private-gen-meth-static-dflt-obj-ptrn-prop-obj.js [strict]`；`test/language/expressions/async-generator/dstr/*`；`test/built-ins/AsyncGeneratorPrototype/next/*` |
+| 根因（规范） | 27.6.1.1 / 27.6.1.3 / 27.6.1.4、9.5 Jobs、27.2.1.2、15.6 / 15.7 MethodDefinition |
+| 验证结果 | CI `48846172520` = 50,371 / 89,403 = 56.34%，998 转绿 / 0 新失败；本地 2139/2139、12,000 条零回归、4,469 条方向集 998 转绿、六门禁 + async shim 全绿 |
+| 落盘 | 本条目、`docs/M7-R12-direction-and-async-generator.md`、`STATE.md` |
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
+fixed 4 / blocked 0 / regression 0 / open **21**。
+**当前阶段未完结**（56.34% ≠ 100%），**不可合并主分支**
+（无 open 清零的 PR）。

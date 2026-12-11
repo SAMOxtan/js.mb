@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-12（R11 系列终局，CI run 48839870522）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-12（R12 终局，CI run 48846172520）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,30 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R12 终局（CI run `48846172520`，代码 HEAD `e391a0e`，分支
+`feat/runtime-async-generator`，未合 main）**：
+本轮先做方向重选而非惯性接 Temporal：暂存 1,755 行 Temporal
+实现接入后 7,780 条固定集仅 741 条转绿，已回滚并保留在
+`r11_probe_assets/temporal_next/`。
+改用 2,403 条消息级分层普查 + 40,030 条穷尽源码扫描，
+确认最大同根因是 **27.6 AsyncGenerator 对象层缺失**
+（并集 4,469 条）；探针证伪「私有元素缺失」，断点唯一：
+`mark_gen_method(MKAsyncGenerator)` 未投影，`.next()` 落在
+Promise 上。新增 `src/core/async_gen.mbt`，复用 CEK 机与
+`rt.jobs` FIFO，按 27.6.1.3 以 Promise 包装单次 resume。
+**CI = 50,371 / 89,403 = 56.34%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`、77/77 job success，
+相对 R11 基线 **+998 passed（+1.11pp）**，
+`close_issue.py` = **998 转绿 / 0 新失败**，
+失败总数 40,030 → **39,032**，I-004 4,705 → 3,921。
+**open 总数 21 → 21**，fixed 4、blocked 0、regression 0、ORPHANS 0。
+**未 DONE、未合 main。**
+有效基线：`tools/t262/ci_failures_48846172520.json.gz`。
+方向分析、探针证据、规范条款与遗留风险见
+`docs/M7-R12-direction-and-async-generator.md`。
+本地（仅参考）：`moon fmt/check/build` 0 warning，
+干净 `moon test` 2139/2139，12,000 条零回归，六门禁全绿。
 
 **R11 系列终局（CI run `48839870522`，代码 HEAD `ed27332`，分支
 `fix/core-iterator-protocol`，未合 main）**：
@@ -520,8 +544,8 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_48839870522.json.gz`（R11 终局，
-49,373 passed / 40,030 failed）为**唯一有效基线**；
+`tools/t262/ci_failures_48846172520.json.gz`（R12 终局，
+50,371 passed / 39,032 failed）为**唯一有效基线**；
 `48771862926`（R10）、`48829404903` / `48837287532`（R11 中间态，
 36 条 regression 诊断）及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
@@ -529,16 +553,18 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-004（4,705，优先级 ③ 的延续）**：异步迭代协议 / for-await-of /
-   IteratorClose 边界与生成器 resumption。可验证完成条件：
-   `emit_issue.py --issue I-004` 定向批成批转绿、
-   `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403；
-   若 `still` 归零则 I-004 → fixed，open 总数降到 20。
-2. **I-002（7,764）**：Temporal 按子类整块实现（R11 已把拆分文件
-   暂存于工作区外，可直接接手）。可验证完成条件：
-   `test/built-ins/Temporal/Instant/*` 全部转绿且零回归。
-3. **I-001（371，最老聚类 / 优先级 ④）**：runner 契约剩余项。
-   可验证完成条件：`still` 归零并转 `fixed`，使 open 总数继续下降。
+1. **语法与异步迭代协议层（P0，最大剩余同根因）**：
+   for-await-of 1,142 条全部 `SyntaxError:parse`、
+   `expressions/async-generator` 528 + `statements/async-generator` 258、
+   class 两处 1,088、AsyncFromSyncIterator 与 `async function*` 品牌统一。
+   可验证完成条件：4,469 条方向集（`/data/workspace/r12_ids/agen.json`）
+   的仍失败数从 3,471 大幅下降，`close_issue.py` 其它聚类 `new = 0`、
+   分母保持 89,403、`excluded_batches: 0`。
+2. **I-001（371，优先级 ④）**：runner 契约剩余项，最老且可精确清零。
+   可验证完成条件：`still` 归零并转 `fixed`，使 open 总数从 21 降到 20。
+3. **I-002（7,764）**：Temporal 按子类整块实现（暂存拆分文件实测
+   仅 741 条收益，需按 ISO-8601 / 日历 / 时区完整补齐）。
+   可验证完成条件：`test/built-ins/Temporal/Instant/*` 全部转绿且零回归。
 
 > **R11 已按优先级 ③ 处理 I-004 并一次拿到 +6,190 转绿**：
 > open 持平是因为该聚类仍余 4,705 条，未达销账条件；
@@ -1316,4 +1342,23 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   STATE.md（本段 + 顶部 + next_actions）、
   `docs/M7-R11-iterator-protocol.md` 已提交推送。
 - **销账结论**：0 条销账、6,190 条转绿、open **21**、
+  fixed 4、blocked 0、regression 0；未 DONE、未合 main。
+
+
+## R12 轮次记录（Step 0→8 落盘）
+
+- **Step 0/1**：读 STATE / ISSUES / docs 复盘；
+  `message_probe.py --n 2400` 消息级普查、`pattern_census.py`
+  与穷尽源码扫描定位最大同根因；对账 ORPHANS 0、无复发。
+- **Step 2/3**：选 27.6 AsyncGenerator 对象层（并集 4,469），
+  6 条探针确认唯一断点，对照 27.6.1 / 9.5 / 27.2.1.2 / 15.6。
+- **Step 4/5**：新增 `async_gen.mbt`，`gen_create` 加 kind 参数、
+  `mark_gen_method` 投影 MKAsyncGenerator、`ch27_run_job` 加分支；
+  本地 2139/2139、12,000 零回归、方向集 998 转绿。
+- **Step 6**：`feat/runtime-async-generator` 推送，
+  CI `48846172520` success（50,371 / 89,403 = 56.34%）。
+- **Step 7**：ISSUES.md（新基线、逐 ID 表、方向重选记录、R12 清点）、
+  STATE.md（本段 + 顶部 + next_actions）、
+  `docs/M7-R12-direction-and-async-generator.md` 已提交推送。
+- **销账结论**：0 条销账、998 条转绿、open **21**、
   fixed 4、blocked 0、regression 0；未 DONE、未合 main。
