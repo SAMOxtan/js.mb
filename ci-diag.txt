@@ -1,7 +1,20 @@
 
-=== standard build diagnostics (run_id=48753367809 sha=509ebb5acee69e0ea30f8b83639dadbdc62f3772806000d46aecdad2f9878a29) ===
-run_id=48753367809 sha=509ebb5acee69e0ea30f8b83639dadbdc62f3772806000d46aecdad2f9878a29
+=== standard build diagnostics (run_id=48774464882 sha=f0c976d8b79f6802412862ef0609ac64fdc9197ba4e2641ae4fa30fa6f7bdb1c) ===
+run_id=48774464882 sha=f0c976d8b79f6802412862ef0609ac64fdc9197ba4e2641ae4fa30fa6f7bdb1c
 === full-suite batch status ===
+batch	emit_rc	test_rc	seconds	tests	failed
+0	0	2	36	3340	436
+1	0	2	18	3340	558
+2	0	2	15	3340	514
+3	0	2	12	3340	498
+4	0	2	20	3340	495
+5	0	2	8	3340	570
+6	0	2	11	3340	554
+7	0	2	8	3340	551
+8	0	2	8	3340	600
+9	0	2	8	3340	648
+10	0	2	8	3340	559
+11	0	2	9	3340	593
 === pwd ===
 /home/runner/work/js.mb/js.mb
 === moon version ===
@@ -46,13 +59,13 @@ Warning: [0001]
 ───╯
 Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
 === moon check ===
-Finished. moon: no work to do
+Finished. moon: ran 1 task, now up to date
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
-Total tests: 2138, passed: 2138, failed: 0.
+Total tests: 2139, passed: 2139, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -62,11 +75,11 @@ Total tests: 2138, passed: 2138, failed: 0.
 - Skipped (unsupported goals/features): **89**
 - Executed in this build: **1437**
 - Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 2138 tests, 2138 passed, 0 failed
+- `moon test` totals: 2139 tests, 2139 passed, 0 failed
 - Engine regression tests (non-t262) failed: **0**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
-- `moon test` executed: **2138** (required >= emitted 1437): **OK**
+- `moon test` executed: **2139** (required >= emitted 1437): **OK**
 
 ## Per-directory results
 
