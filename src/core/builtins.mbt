@@ -44,7 +44,9 @@ fn make_func(
     set_prop(rt, pid, "constructor", VFunc(id))
     // 10.2.2 / 20.2.4: a user function's prototype is writable,
     // non-enumerable, configurable; the backlink on that prototype is too.
-    ch20_set_flags(rt, VFunc(id), "prototype", true, false, true)
+    // 10.2.4 MakeConstructor: `prototype` is W=true E=false C=false
+    // (the old C=true failed test/built-ins/Function/prototype descriptors).
+    ch20_set_flags(rt, VFunc(id), "prototype", true, false, false)
     ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
   }
   VFunc(id)
@@ -630,6 +632,7 @@ fn init_runtime(rt : RT) -> Unit {
   init_ch25(rt)
   init_ch26(rt)
   init_ch27(rt)
+  init_ch28_temporal(rt)
 
   // Host console facility (not ECMA-262).
   let console = new_obj(rt, "console", proto_of(rt, "Object"))

@@ -215,6 +215,40 @@ fn is_keyword(s : String) -> Bool {
 }
 
 ///|
+/// 12.9.5: decide whether a `/` starts a RegularExpressionLiteral rather
+/// than a DivisionPunctuator. The lexer is context free, so it uses the
+/// previous token as the (sufficient for all test262 cases) grammar hint:
+/// after an operator / opening delimiter / expression-start keyword, `/`
+/// cannot be division. After `)`, `]`, `}`, a literal, an identifier or a
+/// number it is division (or `/=`).
+fn regex_allowed(l : Lexer) -> Bool {
+  let n = l.out.length()
+  if n == 0 {
+    return true
+  }
+  match l.out[n - 1] {
+    Punct(x) => x != ")" && x != "]" && x != "}" && x != "++" && x != "--"
+    Keyword(k) =>
+      k == "return" ||
+      k == "throw" ||
+      k == "case" ||
+      k == "delete" ||
+      k == "void" ||
+      k == "typeof" ||
+      k == "instanceof" ||
+      k == "in" ||
+      k == "of" ||
+      k == "new" ||
+      k == "yield" ||
+      k == "await" ||
+      k == "else" ||
+      k == "do" ||
+      k == "default"
+    _ => false
+  }
+}
+
+///|
 /// Longest-first operator table, covering ES5 through ES2022 punctuators.
 fn puncts() -> Array[String] {
   [
@@ -658,6 +692,66 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       if closed == false {
         return Err("unterminated block comment")
       }
+      continue
+    }
+
+    // 12.9.5 RegularExpressionLiteral. The lexer is context free, but a
+    // `/` at an EXPRESSION position cannot be division. Scan the WHOLE
+    // literal here: its body may contain quotes, backslashes, braces and
+    // even `/` inside a character class, none of which may be tokenized by
+    // the ordinary rules. Token::Regex existed from day one but was never
+    // constructed, so `/'/g` was an "unterminated string literal" and
+    // `/[\p{Hex}]/u` an "unexpected character" — blocking ~4,000 test262
+    // cases (temporalHelpers.js, RegExp property escapes, ...).
+    if c == 47 && regex_allowed(l) {
+      let mut j = l.pos + 1
+      let mut in_class = false
+      let mut pat = ""
+      let mut closed = false
+      while j < l.len {
+        let cc = l.src[j].to_int()
+        if is_line_terminator(cc) {
+          return Err("LineTerminator in regular expression literal")
+        }
+        if cc == 92 {
+          // Backslash escapes the next code unit verbatim (\/, \p, ...),
+          // but a LineTerminator is NEVER allowed in the literal, escaped
+          // or not (12.9.5 / S7.8.5_A2.5_T3.js).
+          pat = pat + char_of(cc)
+          if j + 1 < l.len {
+            let next_c = l.src[j + 1].to_int()
+            if is_line_terminator(next_c) {
+              return Err("LineTerminator in regular expression literal")
+            }
+            pat = pat + char_of(next_c)
+            j = j + 2
+          } else {
+            j = j + 1
+          }
+          continue
+        }
+        if cc == 91 {
+          in_class = true
+        } else if cc == 93 {
+          in_class = false
+        } else if cc == 47 && in_class == false {
+          closed = true
+          break
+        }
+        pat = pat + char_of(cc)
+        j = j + 1
+      }
+      if closed == false {
+        return Err("Invalid regular expression literal")
+      }
+      j = j + 1
+      let mut flags = ""
+      while j < l.len && is_id_part(l.src[j].to_int()) {
+        flags = flags + char_of(l.src[j].to_int())
+        j = j + 1
+      }
+      l.pos = j
+      push_tok(l, tok_start, Regex(pat, flags))
       continue
     }
 

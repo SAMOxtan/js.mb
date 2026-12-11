@@ -154,9 +154,11 @@ fn call_map_method(
     }
     let this_arg = arg(args, 1)
     let e = rt.objs[id].elems
-    let n = e.length()
+    // 24.1.3.5: the callback may delete entries, shrinking [[MapData]].
+    // Re-check the live length each iteration instead of caching n; an
+    // out-of-range index would trap in WASM.
     let mut i = 0
-    while i + 1 < n {
+    while i + 1 < e.length() {
       let k = e[i]
       let v = e[i + 1]
       let call_args : Array[Value] = [v, k, this_v]
@@ -264,9 +266,9 @@ fn call_set_method(
     }
     let this_arg = arg(args, 1)
     let e = rt.objs[id].elems
-    let n = e.length()
+    // 24.2.3.6: same live-length rule as Map.prototype.forEach.
     let mut i = 0
-    while i < n {
+    while i < e.length() {
       let v = e[i]
       let call_args : Array[Value] = [v, v, this_v]
       let _ = match call_value(rt, this_arg, cb, call_args) {

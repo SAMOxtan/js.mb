@@ -139,6 +139,12 @@ fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
             } else {
               "101"
             }
+            // 10.2.4 / 20.2.4.2: EVERY function (user or built-in) owns
+            // `length` and `name` as W=false E=false C=true. The old "111"
+            // default made `f.name = x` succeed in sloppy code and failed
+            // every verifyProperty(fn, "name", ...) descriptor assertion.
+          } else if is_native_own_key(key) {
+            "001"
           } else {
             "111"
           }

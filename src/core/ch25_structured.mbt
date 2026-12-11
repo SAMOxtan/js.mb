@@ -1080,16 +1080,30 @@ fn call_dataview(
       ),
     )
   }
-  let bufid = match rt.objs[vid].props["_buf"] {
-    VNum(d) => d.to_int()
+  // 25.4.4.x RequireInternalSlot(O, [[DataView]]): DataView.prototype
+  // itself has no internal slots. Its getter must throw TypeError, not trap
+  // on a missing Map key (get_prop used to hide the accessor as a plain
+  // property; R8's descriptor fix makes it observable).
+  let bufv = rt.objs[vid].props.get("_buf")
+  if bufv is None {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "DataView method called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  let bufid = match bufv {
+    Some(VNum(d)) => d.to_int()
     _ => -1
   }
-  let base = match rt.objs[vid].props["_offset"] {
-    VNum(d) => d.to_int()
+  let base = match rt.objs[vid].props.get("_offset") {
+    Some(VNum(d)) => d.to_int()
     _ => 0
   }
-  let len = match rt.objs[vid].props["_len"] {
-    VNum(d) => d.to_int()
+  let len = match rt.objs[vid].props.get("_len") {
+    Some(VNum(d)) => d.to_int()
     _ => 0
   }
   // 25.4.4.1–25.4.4.3: get buffer / byteOffset / byteLength. These are

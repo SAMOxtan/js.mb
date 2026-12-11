@@ -62,6 +62,48 @@ fn builtin_length_of(dispatch : String) -> Double {
   if dispatch == "Function.prototype.call" {
     return 1.0
   }
+  // proposal-temporal: constructor `length` values (28.x headings).
+  let t_ctors : Array[(String, Double)] = [
+    ("Temporal.Instant", 1.0),
+    ("Temporal.PlainDate", 3.0),
+    ("Temporal.PlainDateTime", 3.0),
+    ("Temporal.PlainMonthDay", 2.0),
+    ("Temporal.PlainTime", 0.0),
+    ("Temporal.PlainYearMonth", 2.0),
+    ("Temporal.Duration", 0.0),
+    ("Temporal.ZonedDateTime", 2.0),
+  ]
+  let mut ti = 0
+  while ti < t_ctors.length() {
+    if t_ctors[ti].0 == dispatch {
+      return t_ctors[ti].1
+    }
+    ti = ti + 1
+  }
+  // Methods whose `length` is 0 (all other Temporal methods have 1).
+  if str_contains(dispatch, "Temporal.") {
+    let zero_tails : Array[String] = [
+      "toString", "toJSON", "valueOf", "getISOFields", "abs", "negated", "startOfDay",
+      "hoursInDay", "offsetNanoseconds", "epochSeconds", "epochMicroseconds", "weekOfYear",
+      "yearOfWeek", "getCalendar", "getTimeZone", "toLocaleString",
+    ]
+    let mut zi = 0
+    while zi < zero_tails.length() {
+      if tail == zero_tails[zi] {
+        return 0.0
+      }
+      zi = zi + 1
+    }
+    let two_tails : Array[String] = ["until", "since"]
+    let mut wi = 0
+    while wi < two_tails.length() {
+      if tail == two_tails[wi] {
+        return 2.0
+      }
+      wi = wi + 1
+    }
+    return 1.0
+  }
   // Clause 17 constructor headings. A constructor dispatch name has no ".",
   // so this short table is consulted before the method-name table; every
   // other constructor defaults to 1 (one required parameter).

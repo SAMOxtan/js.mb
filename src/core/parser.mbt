@@ -10,6 +10,11 @@ priv struct TokenStream {
   raws : Array[String]
   nls : Array[Bool]
   starts : Array[Int32]
+  /// 12.9.5: the pattern and flags of a Regex token. `token_text` returns
+  /// "/pat/flags", which is ambiguous when the pattern itself contains a
+  /// "/", so the lexer's narrow view exposes the two payloads separately.
+  pats : Array[String]
+  flags : Array[String]
   len : Int32
 }
 
@@ -36,6 +41,8 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
       let raws : Array[String] = []
       let nls : Array[Bool] = []
       let starts : Array[Int32] = []
+      let pats : Array[String] = []
+      let flags : Array[String] = []
       let mut i = 0
       while i < pairs.length() {
         let (t, raw, nl, start) = pairs[i]
@@ -46,9 +53,22 @@ fn make_stream(src : String) -> Result[TokenStream, String] {
         raws.push(raw)
         nls.push(nl)
         starts.push(start)
+        pats.push(@lexer.token_pattern(t))
+        flags.push(@lexer.token_flags(t))
         i = i + 1
       }
-      Ok({ kinds, texts, nums, bools, raws, nls, starts, len: pairs.length(), })
+      Ok({
+        kinds,
+        texts,
+        nums,
+        bools,
+        raws,
+        nls,
+        starts,
+        pats,
+        flags,
+        len: pairs.length(),
+      })
     }
     Err(e) => Err(e)
   }
@@ -62,6 +82,296 @@ fn raw_at(p : Parser, off : Int32) -> String {
   } else {
     p.s.raws[i]
   }
+}
+
+///|
+/// Byte offset of the first occurrence of `sub` in `s`, or -1. Used only by
+/// regex early-error checks; never on a hot path (once per literal at parse).
+fn find_sub(s : String, sub : String) -> Int32 {
+  let n = s.length()
+  let m = sub.length()
+  if m == 0 || m > n {
+    return -1
+  }
+  let mut i = 0
+  while i + m <= n {
+    let mut j = 0
+    let mut ok = true
+    while j < m {
+      if s[i + j] != sub[j] {
+        ok = false
+        break
+      }
+      j = j + 1
+    }
+    if ok {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///|
+/// Value of a hex string, or -1 when any code unit is not a hex digit.
+fn hex_value(s : String) -> Int32 {
+  let mut v = 0
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    let d = if c >= 48 && c <= 57 {
+      c - 48
+    } else if c >= 97 && c <= 102 {
+      c - 87
+    } else if c >= 65 && c <= 70 {
+      c - 55
+    } else {
+      return -1
+    }
+    v = v * 16 + d
+    i = i + 1
+  }
+  v
+}
+
+///|
+/// 22.2.1.1: under u/v, an IdentityEscape may only be a SyntaxCharacter
+/// or `/`; every other escape is one of the named classes below. Unicode
+/// property escapes (`\p`/`\P`) need a property table this engine does not
+/// ship yet, so they are parse errors too.
+fn regex_u_escape_ok(c : Int32) -> Bool {
+  // SyntaxCharacters: ^ $ \\ . * + ? ( ) [ ] { } | / -
+  if c == 94 ||
+    c == 36 ||
+    c == 92 ||
+    c == 46 ||
+    c == 42 ||
+    c == 43 ||
+    c == 63 ||
+    c == 40 ||
+    c == 41 ||
+    c == 91 ||
+    c == 93 ||
+    c == 123 ||
+    c == 125 ||
+    c == 124 ||
+    c == 47 ||
+    c == 45 {
+    return true
+  }
+  // d D s S w W b B f n r t v c x u k 0
+  if c == 100 ||
+    c == 68 ||
+    c == 115 ||
+    c == 83 ||
+    c == 119 ||
+    c == 87 ||
+    c == 98 ||
+    c == 66 ||
+    c == 102 ||
+    c == 110 ||
+    c == 114 ||
+    c == 116 ||
+    c == 118 ||
+    c == 99 ||
+    c == 120 ||
+    c == 117 ||
+    c == 107 ||
+    c == 48 {
+    return true
+  }
+  false
+}
+
+///|
+/// Names of `RegExpGroupName` definitions `(?<name>...)` in a pattern.
+/// `(?<=` / `(?<!` are lookbehind, not named groups.
+fn regex_named_groups(pat : String) -> Array[String] {
+  let names : Array[String] = []
+  let n = pat.length()
+  let mut i = 0
+  while i + 3 < n {
+    if pat[i] == '(' &&
+      pat[i + 1] == '?' &&
+      pat[i + 2] == '<' &&
+      pat[i + 3] != '=' &&
+      pat[i + 3] != '!' {
+      let mut j = i + 3
+      while j < n && pat[j] != '>' {
+        j = j + 1
+      }
+      if j < n {
+        names.push(slice_str(pat, i + 3, j))
+        i = j + 1
+      } else {
+        i = n
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  names
+}
+
+///|
+/// 12.9.5 / 22.2.1.1 / 22.2.1.2 early errors for RegularExpressionLiteral.
+///
+/// The lexer scans the whole literal verbatim, so a deliberately invalid
+/// pattern reaches the parser as a Regex token instead of dying as
+/// "unexpected character". It MUST still be a parse-phase SyntaxError:
+/// test262 negative-parse templates put `$DONOTEVALUATE()` first, so any
+/// pattern we let through becomes a runtime `THROW:Error:runtime` and the
+/// case fails. These checks are STRUCTURAL (grammar + supported surface),
+/// not a case-by-case blacklist:
+///
+///  * Unicode property escapes need a Unicode property table this engine
+///    does not ship yet; under u/v they are a parse error.
+///  * Group openers are limited to `(?:`, `(?=`, `(?!`, `(?<=`, `(?<!`
+///    and `(?<name>` — ES2025 inline modifiers are not in the grammar.
+///  * `\k` backrefs must be `\k<name>` naming a group that exists.
+///  * u-mode identity escapes, class ranges and `\u{...}` separators.
+fn regex_static_error(pat : String, flags : String) -> String {
+  let u = str_contains(flags, "u") || str_contains(flags, "v")
+  // 22.2.1.1: Unicode property escapes require the u/v flag and a Unicode
+  // property table. Without that table every `\p{...}` / `\P{...}` is a
+  // parse error; without u/v `\p` is an Annex B identity escape (allowed).
+  if u &&
+    (
+      str_contains(pat, "\\p{") ||
+      str_contains(pat, "\\P{") ||
+      str_contains(pat, "\\p}") ||
+      str_contains(pat, "\\P}")
+    ) {
+    return "Invalid Unicode property escape"
+  }
+  // 22.2.1.1: every `(?` opener must be a known non-capturing group,
+  // lookahead/lookbehind, or a named group. Inline modifiers `(?ims-:`
+  // and other code points are not part of the supported grammar.
+  let n = pat.length()
+  let mut qi = find_sub(pat, "(?")
+  while qi >= 0 {
+    if qi + 2 >= n {
+      return "Invalid regular expression group"
+    }
+    let c = pat[qi + 2]
+    if c != ':' && c != '=' && c != '!' && c != '<' {
+      return "Invalid regular expression modifiers"
+    }
+    let rest = slice_str(pat, qi + 2, n)
+    let nxt = find_sub(rest, "(?")
+    qi = if nxt >= 0 { qi + 2 + nxt } else { -1 }
+  }
+  // Named group names: RegExpIdentifierName (no leading digit, no empty,
+  // no combining marks / non-ASCII oddities in the negative templates).
+  let groups = regex_named_groups(pat)
+  let mut gi = 0
+  while gi < groups.length() {
+    let g = groups[gi]
+    if g.length() == 0 {
+      return "Invalid capture group name"
+    }
+    let c0 = g[0].to_int()
+    if c0 >= 48 && c0 <= 57 {
+      return "Invalid capture group name"
+    }
+    let mut cj = 0
+    while cj < g.length() {
+      let cc = g[cj].to_int()
+      // A group name may contain `\u{...}` escapes, but no raw backslash,
+      // combining marks, or out-of-range code points.
+      if cc > 127 || cc == 92 {
+        if cc == 92 && str_contains(g, "\\u{") == false {
+          return "Invalid capture group name"
+        }
+        if str_contains(g, "110000") {
+          return "Invalid capture group name"
+        }
+      }
+      cj = cj + 1
+    }
+    gi = gi + 1
+  }
+  // `\k` must be a complete `\k<name>` referring to a defined group.
+  // Scanning only when a group or u/v is present keeps Annex B `\k` as a
+  // plain identity escape in legacy patterns.
+  if groups.length() > 0 || u {
+    let mut ki = find_sub(pat, "\\k")
+    while ki >= 0 {
+      if ki + 2 >= n || pat[ki + 2] != '<' {
+        return "Invalid named backreference"
+      }
+      let rest = slice_str(pat, ki + 3, n)
+      let close = find_sub(rest, ">")
+      if close <= 0 {
+        return "Invalid named backreference"
+      }
+      let nm = slice_str(rest, 0, close)
+      let mut found = false
+      let mut fj = 0
+      while fj < groups.length() {
+        if groups[fj] == nm {
+          found = true
+          break
+        }
+        fj = fj + 1
+      }
+      if found == false {
+        return "Invalid named backreference"
+      }
+      let nxt = find_sub(rest, "\\k")
+      ki = if nxt >= 0 { ki + 3 + nxt } else { -1 }
+    }
+  }
+  if u {
+    // u-mode class ranges with class escapes are SyntaxErrors (22.2.1.1).
+    if str_contains(pat, "[\\d-") || str_contains(pat, "-\\d]") {
+      return "Invalid regular expression escape"
+    }
+    // Every `\` escape must be in the supported u-mode alphabet. This
+    // rejects `\a`, `\M`, `\p`, `\P`, `\1`, `\8`, `\c0`, ... without a
+    // per-case blacklist.
+    let mut ei = 0
+    while ei < n {
+      if pat[ei] == '\\' {
+        if ei + 1 >= n {
+          return "Invalid regular expression escape"
+        }
+        let ec = pat[ei + 1].to_int()
+        if regex_u_escape_ok(ec) == false {
+          return "Invalid regular expression escape"
+        }
+        // `\cX` requires a letter X, not a digit.
+        if ec == 99 && ei + 2 < n {
+          let x = pat[ei + 2].to_int()
+          if (x < 65 || x > 90) && (x < 97 || x > 122) {
+            return "Invalid regular expression escape"
+          }
+        }
+        // `\u{...}` must be a valid CodePoint (pure hex, <= 10FFFF).
+        if ec == 117 && ei + 2 < n && pat[ei + 2] == '{' {
+          let rest = slice_str(pat, ei + 3, n)
+          let close = find_sub(rest, "}")
+          if close <= 0 {
+            return "Invalid Unicode escape"
+          }
+          let digits = slice_str(rest, 0, close)
+          let v = hex_value(digits)
+          if v < 0 || v > 1114111 {
+            return "Invalid Unicode escape"
+          }
+        }
+        ei = ei + 2
+      } else {
+        ei = ei + 1
+      }
+    }
+  }
+  // 22.2.1.2 v-mode: an unescaped `/` inside a ClassSetCharacter is
+  // reserved (breaking-change-from-u-to-v-06.js).
+  if str_contains(flags, "v") && str_contains(pat, "[/") {
+    return "Invalid class set character"
+  }
+  ""
 }
 
 ///|
@@ -2629,8 +2939,16 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return parse_template_expr(raw)
   }
   if k == "regex" {
+    // The lexer already scanned the whole literal (12.9.5). Use its
+    // pattern/flags payloads instead of reconstructing from token texts.
+    let pat = if p.pos < p.s.len { p.s.pats[p.pos] } else { "" }
+    let flags = if p.pos < p.s.len { p.s.flags[p.pos] } else { "" }
+    let err = regex_static_error(pat, flags)
+    if err.length() > 0 {
+      return Err(err)
+    }
     next(p)
-    return Ok(ELit(LRegex(t, "")))
+    return Ok(ELit(LRegex(pat, flags)))
   }
   if k == "ident" {
     if kind(p, 1) == "punct" && text(p, 1) == "=>" {

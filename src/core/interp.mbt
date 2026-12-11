@@ -822,6 +822,8 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             set_prop(rt, id, k, f)
+            // 15.4 MethodDefinitionEvaluation: methods are W=true E=false C=true.
+            ch20_set_flags(rt, VObj(id), k, true, false, true)
           }
           PropMethod(k, params, body, kind) => {
             let f = make_func(
@@ -836,6 +838,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             set_prop(rt, id, k, f)
+            ch20_set_flags(rt, VObj(id), k, true, false, true)
           }
           PropAccessor(k, is_get, params, body) => {
             let f = make_func(
@@ -855,6 +858,8 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             } else {
               define_accessor(rt, id, k, -1, fid)
             }
+            // 15.4.2 accessor properties are E=false C=true.
+            ch20_set_flags(rt, VObj(id), k, false, false, true)
           }
           PropComputedAccessor(ke, is_get, params, body) => {
             let __kc = eval_expr(rt, env, this_v, ke)
@@ -879,6 +884,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             } else {
               define_accessor(rt, id, k, -1, fid)
             }
+            ch20_set_flags(rt, VObj(id), k, false, false, true)
           }
           PropSpread(x) => {
             let __c = eval_expr(rt, env, this_v, x)
@@ -1498,6 +1504,7 @@ fn make_class(
             "",
           )
           set_prop(rt, proto, k, f)
+          ch20_set_flags(rt, VObj(proto), k, true, false, true)
         }
       CEAccessor(_, is_get, params, body, st) =>
         if st == false {
@@ -1558,6 +1565,8 @@ fn make_class(
   )
   let cid = func_id_of(ctor)
   set_func_prop(rt, cid, "prototype", VObj(proto))
+  // 15.7.14: a class constructor's `prototype` is W=false E=false C=false.
+  ch20_set_flags(rt, VFunc(cid), "prototype", false, false, false)
   set_func_prop(rt, cid, "name", VStr(cname))
   let mut i2 = 0
   while i2 < elems.length() {
@@ -1577,6 +1586,7 @@ fn make_class(
             "",
           )
           set_func_prop(rt, cid, k, f)
+          ch20_set_flags(rt, VFunc(cid), k, true, false, true)
         }
       CEField(_, init, st) =>
         if st {
@@ -1608,6 +1618,7 @@ fn make_class(
             "",
           )
           set_func_prop(rt, cid, k, f)
+          ch20_set_flags(rt, VFunc(cid), k, true, false, true)
         }
       _ => ()
     }

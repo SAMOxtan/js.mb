@@ -545,15 +545,29 @@ fn call_array_method(
       fin = from
     }
     let count = c23_min(fin - from, n - to)
+    // 23.1.3.4: `len` is read once, but ToInteger(start/end) getters may
+    // shrink O in between. Each k must go through HasProperty semantics:
+    // a missing index contributes undefined and a Set past the new length
+    // is skipped — indexing the dense array directly would trap in WASM.
     let tmp : Array[Value] = []
     let mut k = 0
     while k < count {
-      tmp.push(elems[from + k])
+      let idx = from + k
+      tmp.push(
+        if idx >= 0 && idx < elems.length() {
+          elems[idx]
+        } else {
+          VUndefined
+        },
+      )
       k = k + 1
     }
     let mut j = 0
     while j < count {
-      elems[to + j] = tmp[j]
+      let idx = to + j
+      if idx >= 0 && idx < elems.length() {
+        elems[idx] = tmp[j]
+      }
       j = j + 1
     }
     return Ok(eff_this)

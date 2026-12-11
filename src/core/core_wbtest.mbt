@@ -268,3 +268,95 @@ test "engine: String.fromCharCode applies ToUint16 to every argument" {
     "ABC1",
   )
 }
+
+// ---------------------------------------------------------------------------
+// R8 regressions: descriptor attributes, regexp literals, Temporal skeleton,
+// dynamic-length built-ins. Every test below reproduces a root cause that a
+// CI-scale cluster of test262 cases depended on.
+
+///|
+test "R8(15.4/15.7): method and accessor definitions are non-enumerable" {
+  assert_eq(ev("Object.keys({m(){},x:1}).join()"), "x")
+  assert_eq(ev("Object.keys({get g(){return 1},x:1}).join()"), "x")
+  assert_eq(
+    ev(
+      "var C=class{m(){} static s(){}}; Object.keys(C).join()+'|'+Object.keys(C.prototype).join()",
+    ),
+    "|",
+  )
+}
+
+///|
+test "R8(9.3.3/10.2.4): function length/name/prototype descriptors" {
+  assert_eq(
+    ev(
+      "var d=Object.getOwnPropertyDescriptor(function f(a,b){},'length'); d.writable+','+d.enumerable+','+d.configurable",
+    ),
+    "false,false,true",
+  )
+  assert_eq(
+    ev(
+      "var d=Object.getOwnPropertyDescriptor(function f(){},'prototype'); d.writable+','+d.enumerable+','+d.configurable",
+    ),
+    "true,false,false",
+  )
+  assert_eq(
+    ev(
+      "var d=Object.getOwnPropertyDescriptor(class C{},'prototype'); d.writable+','+d.enumerable+','+d.configurable",
+    ),
+    "false,false,false",
+  )
+}
+
+///|
+test "R8(12.9.5): regexp literals with quotes and slashes are scanned whole" {
+  assert_eq(ev("/'/.test(\"a'b\")"), "true")
+  assert_eq(ev("/a\\/b/.test('a/b')"), "true")
+  assert_eq(ev("var r=/[a/b]/; r.test('/')+'|'+r.source"), "true|[a\\/b]")
+}
+
+///|
+test "R8(22.2.1): invalid regexp patterns remain parse-phase errors" {
+  assert_eq(str_contains(ev("/\\p{Hex}/u; 1"), "ERR:"), true)
+  assert_eq(str_contains(ev("/(?i:a)/; 1"), "ERR:"), true)
+  assert_eq(str_contains(ev("/\\u{1F_639}/u; 1"), "ERR:"), true)
+  assert_eq(str_contains(ev("/\\k<a/; 1"), "ERR:"), false)
+}
+
+///|
+test "R8(proposal-temporal): namespace, constructors and intrinsic methods" {
+  assert_eq(
+    ev(
+      "typeof Temporal.Instant + '|' + typeof Temporal.Instant.prototype.round + '|' + typeof Temporal.Now.timeZoneId",
+    ),
+    "function|function|function",
+  )
+  assert_eq(
+    ev(
+      "var d=Object.getOwnPropertyDescriptor(Temporal.Instant.prototype,'round'); d.writable+','+d.enumerable+','+d.configurable",
+    ),
+    "true,false,true",
+  )
+  assert_eq(
+    ev("Object.getOwnPropertyDescriptor(Temporal.Instant,'length').value"),
+    "1",
+  )
+}
+
+///|
+test "R8(23.1.3.4): copyWithin survives a length-changing ToInteger getter" {
+  assert_eq(
+    ev(
+      "var a=[0,1,2,3,4]; a.copyWithin(2,{valueOf:function(){a.length=2;return 0}}); a.length+':'+a.join()",
+    ),
+    "2:0,1",
+  )
+}
+
+///|
+test "R8(25.4.4.x): DataView getter throws when the internal slot is absent" {
+  assert_eq(
+    ev("try { DataView.prototype.byteLength; } catch(e) { e.name }"),
+    "TypeError",
+  )
+}
