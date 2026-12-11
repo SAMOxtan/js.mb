@@ -161,6 +161,16 @@ fn ch27_make_resolving_functions(rt : RT, pid : Int32) -> (Value, Value, Int32) 
     VObj(rec),
     "Promise.reject.fn",
   )
+  // 27.2.1.3.2 steps 3/7: both are anonymous BUILT-IN functions with
+  // [[Length]] 1 and no [[Construct]]. make_func skips `length`/`name` for
+  // native-backed functions, so they would otherwise inherit 0 from
+  // Function.prototype (create-resolving-functions-*.js).
+  let rid = func_id_of(resolve)
+  set_func_prop(rt, rid, "length", VNum(1.0))
+  set_func_prop(rt, rid, "name", VStr(""))
+  let jid = func_id_of(reject)
+  set_func_prop(rt, jid, "length", VNum(1.0))
+  set_func_prop(rt, jid, "name", VStr(""))
   (resolve, reject, rec)
 }
 
@@ -227,6 +237,11 @@ fn ch27_new_promise_capability(rt : RT, c : Value) -> Result[Value, Flow] {
     VObj(cap),
     "Promise.capability.executor",
   )
+  // 27.2.1.5 step 3: `executor` is an anonymous built-in function with
+  // [[Length]] 2.
+  let eid = func_id_of(executor)
+  set_func_prop(rt, eid, "length", VNum(2.0))
+  set_func_prop(rt, eid, "name", VStr(""))
   let promise = match construct(rt, c, [executor]) {
     Ok(v) => v
     Err(e) => return Err(e)

@@ -406,3 +406,31 @@ test "ch27(27.2.5.4): strict reaction handler has undefined thisArgument" {
     "true\n0",
   )
 }
+
+///|
+test "ch27(27.2.1.3.2): resolving functions are anonymous built-ins, length 1" {
+  assert_eq(
+    evout27(
+      "var rs, rj;\n" +
+      "var p = new Promise(function(a, b) { rs = a; rj = b; });\n" +
+      "console.log(rs.length + ',' + rj.length);\n" +
+      "console.log(rs.name === '' && rj.name === '');\n" +
+      "0",
+    ),
+    "1,1\ntrue\n0",
+  )
+}
+
+///|
+test "ch27(27.2.1.5): capability executor is an anonymous built-in, length 2" {
+  assert_eq(
+    evout27(
+      "var seen;\n" +
+      "function C(e) { seen = e; e(function() {}, function() {}); }\n" +
+      "Promise.resolve.call(C, 1);\n" +
+      "console.log(seen.length + ',' + (seen.name === ''));\n" +
+      "0",
+    ),
+    "2,true\n0",
+  )
+}
