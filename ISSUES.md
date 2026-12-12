@@ -213,6 +213,27 @@
 - 验证方式：`emit_issue.py --issue I-002` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
 - 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
 
+#### I-002 · R13 实测结论（2026-12-12，方向选定）
+
+> 本节覆盖上面「疑似」表述：以下为穷尽实测，不再是假设。
+> 完整数据见 `docs/M7-R13-direction-analysis.md`。
+
+| 字段 | 实测值 |
+| --- | --- |
+| 当前余额 | **7,764**（基线 9,252 经多轮语义补齐后） |
+| 占全部失败 | 7,764 / 39,032 = **19.9%**，是第二大方向的 **6.1 倍** |
+| 单一原因纯度 | 89% `THROW:TypeError:runtime`；八个子类各自 87–93% |
+| 消息级证据 | runtime 1,950 条带消息样本里 `is not implemented` 413 条，**403 条（97.6%）来自 Temporal**，非 Temporal 仅 10 条 |
+| 真根因 | `Temporal` 全局已注册为 object，但 `call_native` 对 `Temporal.*` 名字全部 `not_impl`；不是「没有 Temporal」，是「一个方法都没实现」 |
+| 子类分布 | ZonedDateTime 1,554 / PlainDateTime 1,346 / PlainDate 1,114 / Duration 922 / PlainYearMonth 864 / PlainTime 830 / Instant 756 / PlainMonthDay 286 / Now 90 |
+| 方法覆盖 | test262 覆盖 **68 个实例方法 + 11 个静态方法**；失败规模 `since` 982、`until` 976、`round` 546、`toString` 510、`equals` 476、`add` 444、`subtract` 440、`with` 282、`total` 148 |
+| 可达成性 | `features` 全为 `[Temporal]`、`flags` **全空**、`mode` default/strict 各 3,882、`includes` 仅 `temporalHelpers.js` 2,986 / `compareArray.js` 694 / `propertyHelper.js` 92 —— **无需新宿主能力、无需外部数据表** |
+| R12 误判纠正 | 暂存 1,755 行实现接上后 7,780 条固定集仅 741 转绿，被误读为「方向不大」。实为该实现只有 **12 个 `if m ==` 分支 + `not_impl` fallback**，覆盖 16/68 方法；16/68 → 741 条证明方向线性可补 |
+| 选定状态 | **Step 2 优先级 ③ 最大同根因，R13 选定为下一轮唯一任务** |
+| 修复 commit | —（R13 为分析轮，未改代码） |
+| 验收条件 | 7,764 条固定集逐子类转绿、`close_issue.py` 其它聚类 `new = 0`、分母 89,403、`excluded_batches: 0`、12,000 条零回归；`still` 归零 → `fixed`，open 21 → 20 |
+| 遗留风险 | ZonedDateTime 的 DST / 命名时区、`temporalHelpers.js` 的 ISO 字符串精度、20 条 `Intl.Era-monthcode`；详见复盘第 6 节 |
+
 ### I-003 — for-await-of / 异步迭代
 
 - 状态：`open`　影响面：**1143** 条
@@ -1917,3 +1938,54 @@ Promise 上。详见 `docs/M7-R12-direction-and-async-generator.md`。
 fixed 4 / blocked 0 / regression 0 / open **21**。
 **当前阶段未完结**（56.34% ≠ 100%），**不可合并主分支**
 （无 open 清零的 PR）。
+
+
+---
+
+## R13 对账记录（方向分析轮，CI run 48846172520 仍为有效基线）
+
+- **本轮无新 CI 清单**：未改代码、未推送、未触发 Actions、
+  **无新 CI 成绩**，不冒充编译/测试/覆盖率结果。
+- **Step 1a 逐条对账**：沿用
+  `tools/t262/ci_failures_48846172520.json.gz`（39,032 失败、
+  50,371 通过 / 89,403）；`issue_map.py` ORPHANS 0。
+- **Step 1b fixed 抽查**：本轮未改代码，I-022 / I-023 / I-024 /
+  I-025 / I-020 销账集状态不变，无复发。
+- **Step 1c 新登记**：**0**（无新失败）。
+- **Step 1d 余额**：open **21**（20 静态 + I-026 横切）、
+  blocked 0、regression 0、fixed 4；失败总数 **39,032 持平**。
+
+### 方向打分（穷尽量化，非抽样猜测）
+
+| 方向 | 理论上限 | 纯度 | 新增能力厚度 |
+| --- | ---: | --- | --- |
+| **I-002 Temporal（选定）** | **7,764** | 89% / not_impl 97.6% | 厚但边界封闭、线性可补，无宿主/外部数据依赖 |
+| for-await-of 语法（I-003 / I-004 子集） | ~1,265 | 100% parse | 薄，可复用 R12 AsyncGenerator |
+| RegExp `\p{…}`（I-005） | ~1,009 | 100% parse | 需内置 Unicode 属性表，数据厚度最高 |
+| Proxy 全局 + traps（I-010） | ~975 | 高 | 13 traps + invariants |
+| module goal / import（I-006） | ~843 | 100% parse | 分散在 4 个子能力 |
+| computed 属性名 | ~197 | 100% | parser 一处 |
+
+parse 数据来自 1,800 / 4,389 条普查放大（系数 2.44）；
+runtime 数据来自 2,250 条分层样本。证据文件
+`/tmp/r13_msg.txt`、`/tmp/r13_parse.txt`（本轮诊断产物，未入库）。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R12） | 本轮（R13） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 0 | **0** | 0 |
+| 新入库几条 | 0 | **0** | 0 |
+| 复发几条 | 0 | **0** | 0 |
+| 转绿用例数 | 998 | **0**（分析轮） | −998 |
+| 当前 open 总数 | 21 | **21** | 持平 |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 39,032 | **39,032** | 持平 |
+
+> **open 持平说明**：本轮按指令做方向重选与深度分析，不产生代码变更；
+> 结论已写入 I-002 条目与 `STATE.md` 的 next_actions#1，
+> 下一轮直接按验收条件执行，不做第二次方向讨论。
+> 未用「已知问题」搁置、未删条目、未缩小分母。
+
+**当前阶段未完结**（56.34% ≠ 100%），**不可合并主分支**。

@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-12（R12 终局，CI run 48846172520）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-12（R13 方向分析轮，基线仍为 CI run 48846172520）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,34 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R13 方向分析轮（无代码改动、无新 CI 成绩，分支
+`feat/runtime-async-generator`，HEAD `fe1fa9f`）**：
+本轮不写代码，按「单一失败原因纯度 × 所需新增能力单元数 ×
+是否依赖宿主/外部数据」三个可证伪指标重排方向。
+**结论：选 I-002 — Temporal 全命名空间完整实现（7,764 条，
+占 39,032 失败的 19.9%，是第二名的 6.1 倍）**。
+证据链：① 四级目录 purity 矩阵显示 Temporal 八个子类
+7,764 条中 89–93% 为同一个 `THROW:TypeError:runtime`；
+② runtime 消息普查（2,250 条分层样本 / 1,950 条带消息）里
+`builtin … is not implemented` 共 413 条，**403 条来自 Temporal
+（97.6%）**，非 Temporal 仅 10 条 —— 排除「批量补内置分派」
+这一假设；③ 7,764 条 `features` 全为 `[Temporal]`、
+`flags` 全空、`mode` 仅 default/strict 各 3,882、
+`includes` 仅现有 harness，**不需要新宿主能力，不需要外部数据表**。
+parse 全族放大（1,800/4,389，系数 2.44）：for-await-of ~1,265、
+`\p{…}` ~1,009（需内置 Unicode 属性表，数据厚度最高）、
+module goal ~843、Proxy 族 ~975。
+**方法论修正（写入账本避免只留对话）**：R12 把「并集大小」
+当成「一次能吃下的量」（4,469 并集只转绿 998），并用
+「1,755 行暂存半成品只值 741」否定了方向本身 —— 但那份实现
+只有 12 个 `if m ==` 分支 + `not_impl` fallback，覆盖
+68 个实例方法中的 16 个；**16/68 覆盖拿 741 条，恰恰证明
+方向线性可补**。完整方案与验收条件见
+`docs/M7-R13-direction-analysis.md`。
+基线不变：50,371 / 89,403 = 56.34%，39,032 失败，
+`excluded_batches: 0`、`integrity: []`；open 21、fixed 4、
+blocked 0、regression 0、ORPHANS 0。**未 DONE、未合 main。**
 
 **R12 终局（CI run `48846172520`，代码 HEAD `e391a0e`，分支
 `feat/runtime-async-generator`，未合 main）**：
@@ -553,18 +581,25 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **语法与异步迭代协议层（P0，最大剩余同根因）**：
-   for-await-of 1,142 条全部 `SyntaxError:parse`、
+1. **I-002（7,764，Step 2 优先级 ③ 最大同根因，R13 选定）**：
+   Temporal 全命名空间完整实现。按 ecma262 clause 28 分四层
+   （ops / ctor / methods / dispatch），补齐 8 类构造器、
+   68 个实例方法 + 11 个静态方法 + `Temporal.Now.*`，
+   **不留 `not_impl` fallback**；复用暂存骨架的
+   `days_from_civil` / `dec_cmp` / `parse_iso_parts` 等纯函数。
+   可验证完成条件：7,764 条 Temporal 固定集逐子类转绿
+   （Instant 756 → PlainDate 1,114 → … → ZonedDateTime 1,554），
+   `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403、
+   `excluded_batches: 0`、12,000 条基线零回归；`still` 归零则
+   I-002 → fixed，open 总数降到 20。
+2. **语法与异步迭代协议层（次优先，第二大面积）**：
+   for-await-of ~1,265 条 100% 单一 parse，
    `expressions/async-generator` 528 + `statements/async-generator` 258、
-   class 两处 1,088、AsyncFromSyncIterator 与 `async function*` 品牌统一。
+   AsyncFromSyncIterator 与 `async function*` 品牌统一。
    可验证完成条件：4,469 条方向集（`/data/workspace/r12_ids/agen.json`）
-   的仍失败数从 3,471 大幅下降，`close_issue.py` 其它聚类 `new = 0`、
-   分母保持 89,403、`excluded_batches: 0`。
-2. **I-001（371，优先级 ④）**：runner 契约剩余项，最老且可精确清零。
-   可验证完成条件：`still` 归零并转 `fixed`，使 open 总数从 21 降到 20。
-3. **I-002（7,764）**：Temporal 按子类整块实现（暂存拆分文件实测
-   仅 741 条收益，需按 ISO-8601 / 日历 / 时区完整补齐）。
-   可验证完成条件：`test/built-ins/Temporal/Instant/*` 全部转绿且零回归。
+   仍失败从 3,471 大幅下降，其它聚类 `new = 0`。
+3. **I-001（371，优先级 ④）**：runner 契约剩余项，最老且可精确清零。
+   可验证完成条件：`still` 归零并转 `fixed`，使 open 总数继续下降。
 
 > **R11 已按优先级 ③ 处理 I-004 并一次拿到 +6,190 转绿**：
 > open 持平是因为该聚类仍余 4,705 条，未达销账条件；
@@ -1362,3 +1397,24 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   `docs/M7-R12-direction-and-async-generator.md` 已提交推送。
 - **销账结论**：0 条销账、998 条转绿、open **21**、
   fixed 4、blocked 0、regression 0；未 DONE、未合 main。
+
+
+## R13 轮次记录（方向分析，Step 0→7 落盘）
+
+- **Step 0**：读 STATE.md / ISSUES.md / docs 复盘，确认 R12 基线
+  50,371 / 89,403 = 56.34%、39,032 失败、open 21、blocked 0。
+- **Step 1 对账**：本轮无新 CI 清单，沿用
+  `ci_failures_48846172520.json.gz`；执行四级目录 purity 矩阵、
+  2,250 条 runtime 消息普查、1,800 条 parse 普查（放大到 4,389）、
+  全量全局符号引用统计、Temporal frontmatter 逐条核验。
+  证据文件：`/tmp/r13_msg.txt`、`/tmp/r13_parse.txt`。
+- **Step 2 选债**：按「单一原因纯度 / 新增能力单元数 / 宿主与数据依赖」
+  选 I-002（7,764）；方法论修正两条已写入顶部 R13 段。
+- **Step 3–6**：本轮为分析轮，**未改代码、未推送、未触发 CI、
+  无新 CI 成绩**，不冒充编译/测试/覆盖率结果。
+- **Step 7 落盘**：`docs/M7-R13-direction-analysis.md`、
+  `ISSUES.md` I-002 条目与 R13 记录、`STATE.md`（本段 +
+  顶部 + next_actions）。工作树清理掉工具生成的
+  `src/message_probe/` / `src/parse_census/`，保持干净可接手。
+- **销账结论**：0 条销账、0 条转绿、open **21**、fixed 4、
+  blocked 0、regression 0；未 DONE、未合 main。
