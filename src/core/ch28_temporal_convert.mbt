@@ -390,17 +390,24 @@ fn tm_to_temporal(rt : RT, cname : String, v : Value) -> Result[Int32, Flow] {
     return tm_duration_from(rt, v)
   }
   if cname == "Instant" {
+    // 28.x ToTemporalInstant: only an ISO instant STRING (or an instance
+    // of the exact brand, handled above) is accepted. Every primitive —
+    // undefined, null, Boolean, Number, BigInt, Symbol — is a TypeError,
+    // not a RangeError (Instant/from/argument-wrong-type.js).
     let ns = match v {
-      VStr(s) if str_contains(s, "-") || str_contains(s, "T") =>
-        match tm_parse_instant_string(rt, s) {
+      VStr(str) =>
+        match tm_parse_instant_string(rt, str) {
           Ok(x) => x
           Err(e) => return Err(e)
         }
       _ =>
-        match tm_ns_string(rt, v) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Temporal.Instant.from requires an ISO instant string",
+            ),
+          ),
+        )
     }
     match tm_check_instant_range(rt, ns) {
       Ok(_) => ()

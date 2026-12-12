@@ -73,14 +73,20 @@ I-002 在 R13 被穷尽分析选定为最大同根因：**7,764 条失败，占�
 
 - `moon fmt` / `moon check` 0 warning 0 error，`moon build` 成功；
 - 干净 `moon test` 2146/2146（含新增 7 组）；
-- 7,764 条 Temporal 固定集：**2,758 转绿**（741 → 2,758，R12 半成品的
+- 7,764 条 Temporal 固定集：**2,760 转绿**（741 → 2,760，R12 半成品的
   3.72 倍）；
 - 12,000 条基线通过用例零回归门禁：**12001 / 12001，failed = 0**（含批次
-  自检用例），修复 11 条回归后复跑全绿。
+  自检用例），修复 11 条本地回归 + 4 条 CI 回归后复跑全绿；
+  4 条 CI 回归定向批 5 / 5 全绿。
 
 ## 5. CI 验证
 
-（见 `STATE.md` 的 R14 终局段：run 编号、分子/分母、close_issue 对账。）
+- 诊断 run `48949826818`（修复前）：53,125 / 89,403 = **59.42%**，
+  36,278 失败，75/75 batch、excluded 0、integrity []；
+  `close_issue.py` = **2,758 转绿 / 4 新失败**。
+  4 条新失败按章程 Step 2 优先级 ① 处理，见第 6 节。
+- 最终有效 run：见 `STATE.md` 的 R14 终局段（修复后重跑，
+  分子/分母、close_issue 对账以该 run 为唯一口径）。
 
 ## 6. 回归修复（本地门禁发现的 11 条）
 
@@ -96,9 +102,28 @@ I-002 在 R13 被穷尽分析选定为最大同根因：**7,764 条失败，占�
   属性包必须有至少一个已知字段，且 `year` / `month|monthCode` / `day`
   不得为 undefined —— `tm_plain_from_bag` 前置 required 校验。
 
+## 6b. CI 复核发现的 4 条新失败（Step 2 ①，最高优先级，已修复）
+
+首次 CI 的 `close_issue.py` 给出 4 条「baseline 通过 → 现在失败」：
+
+- `Instant/from/argument-wrong-type.js` [default/strict]：
+  空壳时代 `not_impl` 恰好抛 TypeError 蒙混过关；重建后
+  `ToTemporalInstant` 对 Number/BigInt 走了 `tm_ns_string` 未抛错。
+  修复：`tm_to_temporal("Instant", …)` 只接受 ISO 字符串或同品牌实例，
+  其余 primitive（含 undefined/null/Boolean/Number/BigInt/Symbol）
+  一律 **TypeError**。
+- `Instant/fromEpochMilliseconds/argument.js` [default/strict]：
+  `42n` / `Symbol()` 应抛 TypeError，但 `tm_ns_string` 接受了 BigInt。
+  修复：`fromEpochNanoseconds` 走 ToBigInt（仅 VBigInt），
+  `fromEpochSeconds/Milliseconds/Microseconds` 走 ToNumber
+  （仅 VNum；VUndefined → RangeError；BigInt/Symbol/其它 → TypeError），
+  与 `non-integer.js` 的 undefined/Infinity/NaN → RangeError 一致。
+
+修复后 4 条定向批全绿、12,000 门禁零回归，重新推送触发最终 CI。
+
 ## 7. 遗留（如实登记，不销账）
 
-- I-002 仍有约 5,000 条失败（本地固定集 5,006），集中在 **round / since / until / total 的
+- I-002 仍有约 5,000 条失败（本地固定集 5,004），集中在 **round / since / until / total 的
   精确平衡与舍入算法**（1,600+）、**ZonedDateTime 的时区 / offset /
   toString 标注**（1,000+）、**order-of-operations 的属性读取顺序**（124）、
   **TemporalHelpers 的严格断言**（150 basic.js）；这些是下一轮的

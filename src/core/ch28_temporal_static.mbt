@@ -69,7 +69,8 @@ fn tm_static(
     m == "fromEpochSeconds" {
     let v = tm_arg(args, 0)
     if m == "fromEpochNanoseconds" {
-      // 28.x: fromEpochNanoseconds accepts ONLY a BigInt.
+      // 28.x: fromEpochNanoseconds goes through ToBigInt, so ONLY a BigInt
+      // is accepted (undefined / null / Number / Symbol are TypeError).
       match v {
         VBigInt(_) => ()
         _ =>
@@ -79,6 +80,24 @@ fn tm_static(
                 rt, "TypeError", "fromEpochNanoseconds requires a BigInt",
               ),
             ),
+          )
+      }
+    } else {
+      // 28.x: fromEpochSeconds / Milliseconds / Microseconds go through
+      // ToNumber: a Number (or undefined, which becomes NaN -> RangeError)
+      // is allowed, but BigInt, Symbol, Boolean, String and objects are
+      // TypeError (fromEpochMilliseconds/argument.js, non-integer.js).
+      match v {
+        VNum(_) => ()
+        VUndefined =>
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "epoch value is not a finite integer"),
+            ),
+          )
+        _ =>
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "epoch value must be a Number")),
           )
       }
     }
