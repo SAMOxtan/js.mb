@@ -284,12 +284,16 @@ fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
       }
       ms_stmt_has_await_ident(body)
     }
-    SForIn(_, pat, rhs, body, _) => {
+    SForIn(_, pat, rhs, body, _) | SForAwaitOf(_, pat, rhs, body) => {
       let pats : Array[Pat] = [pat]
       ms_pats_have_await(pats) ||
       ms_expr_has_await_ident(rhs) ||
       ms_stmt_has_await_ident(body)
     }
+    SForAwaitAssign(lhs, rhs, body) =>
+      ms_expr_has_await_ident(lhs) ||
+      ms_expr_has_await_ident(rhs) ||
+      ms_stmt_has_await_ident(body)
     SReturn(x) =>
       match x {
         Some(e) => ms_expr_has_await_ident(e)
@@ -487,12 +491,14 @@ fn ms_stmt_has_tla(s : Stmt) -> Bool {
       }
       ms_stmt_has_tla(body)
     }
-    SForIn(_, _, rhs, body, _) => {
+    SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
       if ms_expr_has_tla(rhs) {
         return true
       }
       ms_stmt_has_tla(body)
     }
+    SForAwaitAssign(lhs, rhs, body) =>
+      ms_expr_has_tla(lhs) || ms_expr_has_tla(rhs) || ms_stmt_has_tla(body)
     SReturn(x) => ms_opt_expr_has_tla(x)
     SThrow(x) => ms_expr_has_tla(x)
     SWith(obj, body) => ms_expr_has_tla(obj) || ms_stmt_has_tla(body)

@@ -28,7 +28,15 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           "",
         )
         if is_gen {
-          rt.funcs[func_id_of(f)].props["_is_generator"] = VBool(true)
+          // 27.6: `async function*` is an AsyncGeneratorFunction, a
+          // distinct brand from GeneratorFunction. Its [[Call]] must
+          // return an AsyncGenerator, not a plain IteratorResult.
+          let brand = if is_async {
+            "_is_async_generator"
+          } else {
+            "_is_generator"
+          }
+          rt.funcs[func_id_of(f)].props[brand] = VBool(true)
         }
         rt.envs[env].vars[n] = f
       }
@@ -467,6 +475,192 @@ fn eval_for_in_comp(
 }
 
 ///|
+/// 6.2.3.1 Await(value) on the engine's microtask checkpoint. A pending
+/// promise is drained by the ordinary job queue; a rejected one propagates
+/// its reason as a throw completion; a non-promise value passes through
+/// PromiseResolve's plain-value path.
+fn async_await_value(rt : RT, v : Value) -> Result[Value, Flow] {
+  if ch27_is_promise(rt, v) {
+    let pid = obj_id_of(v)
+    if ch27_promise_state(rt, pid) == "pending" {
+      run_pending_jobs(rt)
+    }
+    let st = ch27_promise_state(rt, pid)
+    if st == "rejected" {
+      return Err(FThrow(get_prop(rt, pid, "_reason")))
+    }
+    if st == "fulfilled" {
+      return Ok(get_prop(rt, pid, "_value"))
+    }
+  }
+  Ok(promise_value(rt, v))
+}
+
+///|
+/// 14.7.5.5 ForIn/OfBodyEvaluation (async): one IteratorStep followed by
+/// Await(nextResult) and Await(value). `is_async` distinguishes an
+/// @@asyncIterator iterator (next returns a Promise of IteratorResult)
+/// from the CreateAsyncFromSyncIterator fallback (next returns the
+/// IteratorResult directly, but its value is still awaited).
+fn async_iter_next_value(
+  rt : RT,
+  it : Value,
+  is_async : Bool,
+) -> Result[Value?, Flow] {
+  let next = get_value_prop(rt, it, "next")
+  if ch27_callable(next) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
+    )
+  }
+  let raw = match call_value(rt, it, next, []) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let res = if is_async {
+    match async_await_value(rt, raw) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    raw
+  }
+  if iter_is_object(res) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "IteratorResult is not an object")),
+    )
+  }
+  let done_v = match get_prop_accessor(rt, res, "done") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if to_boolean(done_v, rt) {
+    return Ok(None)
+  }
+  let v = match get_prop_accessor(rt, res, "value") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // AsyncFromSyncIteratorContinuation: Await(nextResult.value).
+  let awaited = match async_await_value(rt, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(Some(awaited))
+}
+
+///|
+/// 14.7.5.7 ForIn/OfHeadEvaluation (async) + 14.7.5.5 ForIn/OfBodyEvaluation.
+/// GetMethod(obj, @@asyncIterator) is preferred; when absent, a synchronous
+/// iterator is wrapped by the CreateAsyncFromSyncIterator fallback.
+fn eval_for_await_comp(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  _k : VarKind,
+  pat : Pat,
+  pat_expr : Expr?,
+  rhs : Expr,
+  body : Stmt,
+  label : String,
+) -> Comp {
+  let rv = match expr_comp(rt, env, this_v, rhs) {
+    Ok(x) => x
+    Err(out) => return out
+  }
+  let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+  let amethod = get_value_prop(rt, rv, key)
+  let is_async = ch27_callable(amethod)
+  if is_async == false && is_nullish(amethod) == false {
+    return comp_of_flow(
+      FThrow(error_obj(rt, "TypeError", "@@asyncIterator is not callable")),
+    )
+  }
+  let it = if is_async {
+    match call_value(rt, rv, amethod, []) {
+      Ok(x) =>
+        if iter_is_object(x) {
+          x
+        } else {
+          return comp_of_flow(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "@@asyncIterator did not return an object",
+              ),
+            ),
+          )
+        }
+      Err(e) => return comp_of_flow(e)
+    }
+  } else {
+    match iter_get(rt, rv) {
+      Ok(x) => x
+      Err(e) => return comp_of_flow(e)
+    }
+  }
+  let loop_env = new_env(rt, env)
+  let mut v = VUndefined
+  let mut result = normal_c(VUndefined)
+  let mut running = true
+  while running {
+    running = false
+    match async_iter_next_value(rt, it, is_async) {
+      Ok(None) => result = normal_c(v)
+      Err(f) =>
+        match iter_close(rt, it) {
+          Err(e) =>
+            result = if f is FThrow(_) {
+              comp_of_flow(f)
+            } else {
+              comp_of_flow(e)
+            }
+          Ok(_) => result = comp_of_flow(f)
+        }
+      Ok(Some(kv)) => {
+        // 14.7.5.6: a non-declaration head is an AssignmentPattern, so
+        // values are PutValue'd through destructure.mbt, NOT bound as fresh
+        // lexical names in loop_env.
+        let bound = match pat_expr {
+          Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
+          None => bind_pattern(rt, loop_env, pat, kv)
+        }
+        match bound {
+          Err(f) =>
+            match iter_close(rt, it) {
+              Err(e) =>
+                result = if f is FThrow(_) {
+                  comp_of_flow(f)
+                } else {
+                  comp_of_flow(e)
+                }
+              Ok(_) => result = comp_of_flow(f)
+            }
+          Ok(_) => {
+            let s = eval_stmt_comp(rt, loop_env, this_v, body)
+            match loop_iter(s, v, label) {
+              Ok(nv) => {
+                v = nv
+                running = true
+              }
+              Err(out) =>
+                match iter_close(rt, it) {
+                  Err(f) =>
+                    result = match out.kind {
+                      CThrow => out
+                      _ => comp_of_flow(f)
+                    }
+                  Ok(_) => result = out
+                }
+            }
+          }
+        }
+      }
+    }
+  }
+  result
+}
+
+///|
 /// 14.12.2 CaseBlockEvaluation with V accumulation; 14.12.3 returns
 /// UpdateEmpty(blockResult, undefined), i.e. a non-empty undefined when no
 /// case body produced a value.
@@ -640,6 +834,20 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       eval_for_comp(rt, env, this_v, init, test_expr, update, body, "")
     SForIn(k, pat, rhs, body, is_of) =>
       eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, "")
+    SForAwaitOf(k, pat, rhs, body) =>
+      eval_for_await_comp(rt, env, this_v, k, pat, None, rhs, body, "")
+    SForAwaitAssign(lhs, rhs, body) =>
+      eval_for_await_comp(
+        rt,
+        env,
+        this_v,
+        KVar,
+        PatIdent("_hole"),
+        Some(lhs),
+        rhs,
+        body,
+        "",
+      )
     SReturn(e) =>
       match e {
         Some(x) => {
@@ -729,7 +937,12 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         "",
       )
       if is_gen {
-        rt.funcs[func_id_of(f)].props["_is_generator"] = VBool(true)
+        let brand = if is_async {
+          "_is_async_generator"
+        } else {
+          "_is_generator"
+        }
+        rt.funcs[func_id_of(f)].props[brand] = VBool(true)
       }
       rt.envs[env].vars[n] = f
       empty_c(CNormal, "")
@@ -754,6 +967,20 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           eval_for_comp(rt, env, this_v, init, test_expr, update, body, label)
         SForIn(k, pat, rhs, body, is_of) =>
           eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, label)
+        SForAwaitOf(k, pat, rhs, body) =>
+          eval_for_await_comp(rt, env, this_v, k, pat, None, rhs, body, label)
+        SForAwaitAssign(lhs, rhs, body) =>
+          eval_for_await_comp(
+            rt,
+            env,
+            this_v,
+            KVar,
+            PatIdent("_hole"),
+            Some(lhs),
+            rhs,
+            body,
+            label,
+          )
         SSwitch(disc, cases) =>
           eval_switch_comp(rt, env, this_v, disc, cases, label)
         _ => eval_stmt_comp(rt, env, this_v, inner)

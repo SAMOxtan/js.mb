@@ -50,7 +50,9 @@ fn spec_is_iteration(s : Stmt) -> Bool {
     SWhile(_, _) => true
     SDoWhile(_, _) => true
     SFor(_, _, _, _) => true
-    SForIn(_, _, _, _, _) => true
+    SForIn(_, _, _, _, _)
+    | SForAwaitOf(_, _, _, _)
+    | SForAwaitAssign(_, _, _) => true
     _ => false
   }
 }
@@ -340,7 +342,18 @@ fn spec_collect_labels_stmt(
       }
       spec_collect_labels_stmt(body, labels, iters)
     }
-    SForIn(_, _, rhs, body, _) => {
+    SForAwaitAssign(lhs, rhs, body) => {
+      let _ = match spec_collect_labels_expr(lhs, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match spec_collect_labels_expr(rhs, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      spec_collect_labels_stmt(body, labels, iters)
+    }
+    SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
       let _ = match spec_collect_labels_expr(rhs, labels, iters) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -528,12 +541,13 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
       }
       spec_var_declared_names_stmt(b, out)
     }
-    SForIn(k, pat, _, b, _) => {
+    SForIn(k, pat, _, b, _) | SForAwaitOf(k, pat, _, b) => {
       if k is KVar {
         spec_pat_names(pat, out)
       }
       spec_var_declared_names_stmt(b, out)
     }
+    SForAwaitAssign(_, _, b) => spec_var_declared_names_stmt(b, out)
     STry(body, catch_clause, fin) => {
       spec_var_declared_names_stmts(body, out)
       match catch_clause {

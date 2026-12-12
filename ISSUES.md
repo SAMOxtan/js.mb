@@ -132,7 +132,7 @@
 | --- | --- | ---: | --- | --- |
 | I-001 | open | 11075（基线）→ **4959**（R2c 实测） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56`（部分修复，仍 open） |
 | I-002 | open | 9252（基线）→ **3466**（R15 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8` / `97c8b8d` / `e6fffb9` / `32e2e57`（R15 部分修复，仍 open） |
-| I-003 | open | 1143 | for-await-of / 异步迭代 | — |
+| I-003 | open | 1143 → **230**（R16 本地复算，CI 口径待新 run） | for-await-of / 异步迭代（parse 根因已修，余异步迭代器协议 + 早错长尾） | R16 工作树改动（待提交） |
 | I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
 | I-005 | open | 1278 | RegExp Unicode 属性转义与修饰符 | — |
 | I-006 | open | 1384 | dynamic import / module goal / import.meta | — |
@@ -205,7 +205,7 @@
 - 根因假设：parser 的 parse_object / parse_class_tail 只识别 get/set 与无前缀方法；`*`、`async`、`async *` 前缀落到 parse_prop_key 报 `invalid property name '*'`，`get [expr]() {}` 因 lookahead 只认字面量而报 `expected '}' but found '['`。
 - 修复 commit：—（未修）
 - 验证方式：`emit_issue.py --issue I-001` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
-- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+- 遗留风险：① 剩余 230 条已是多根因长尾，`triage.py --static` 显示无单一杠杆可按 ③ 批量清零；② `neg-watch` 白名单仍报 1 条 `let-array-with-newline.js [default]`（ExpressionStatement 的 `let [` lookahead 早错属横切语法层缺口，非 I-003 语义域，如实留红不掩盖）；③ 修 parse 根因后曾出现「负例假绿转正例回归」——负例原先靠同一 parser 缺陷恰好得到 `SyntaxError:parse`，须靠 `triage.py --neg-watch` 在改动前预测；④ 聚类细分时须逐条重新归属，不得静默删条目。
 
 ### I-002 — Temporal 全局对象未实现
 
@@ -259,14 +259,14 @@
 
 ### I-003 — for-await-of / 异步迭代
 
-- 状态：`open`　影响面：**1143** 条
+- 状态：`open`　影响面：**1143 → 230** 条（R16 本地 `emit_ids.py` 全批复算；CI 口径仍为 1143，待新 CI run 复核）
 - 复现用例（精确路径，来自基线失败清单）：
   - `test/annexB/language/statements/for-await-of/iterator-close-return-emulates-undefined-throws-when-called.js` → actual `THROW:SyntaxError:parse`, expected `OK`
   - `test/language/statements/for-await-of/async-from-sync-iterator-continuation-abrupt-completion-get-constructor.js` → actual `THROW:SyntaxError:parse`, expected `OK`
   - `test/language/statements/for-await-of/async-func-decl-dstr-array-elem-init-assignment.js` → actual `THROW:SyntaxError:parse`, expected `OK`
-- 规范依据（疑似，待 Step 3 复现确认）：14.7.5.7 ForIn/OfHeadEvaluation (async) / 25.1.4 AsyncFromSyncIterator
-- 根因假设：parser 不支持 `for await (... of ...)`, 报 `expected '(' but found 'await'`；运行时异步迭代器协议亦缺。
-- 修复 commit：—（未修）
+- 规范依据：14.7.5.5 ForIn/OfBodyEvaluation / 14.7.5.6~7 ForIn/OfHeadEvaluation (async) / 25.1.4 AsyncFromSyncIterator / 13.7.5.13 / 8.6.3 / 7.4.6
+- 根因假设（R16 已证实第一簇）：parser 不支持 `for await (... of ...)`，报 `expected '(' but found 'await'` → 已修（`SForAwaitOf` / `SForAwaitAssign`、`eval_for_await_comp`、`async_iter_next_value`、`_is_async_generator` brand、`yield*` 的 GetIterator）。剩余 230 条为**两簇**：206 条 `THROW:Test262Error:runtime`（异步迭代器微任务时序 / AsyncFromSyncIteratorContinuation 的 Await 时序、IteratorClose 的 Await、CopyDataProperties 枚举顺序）、24 条 `THROW:SyntaxError:parse`（AssignmentPattern 早错长尾）。两簇均在 I-003 定义域内，不重新归属、不新增 ID。
+- 修复 commit：—（R16 工作树改动，尚未提交；因仍有余额，**不销账**）
 - 验证方式：`emit_issue.py --issue I-003` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
 - 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
 

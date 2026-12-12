@@ -180,7 +180,9 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
       }
       t || u || gen_stmt_has_yield(body)
     }
-    SForIn(_, _, rhs, body, _) =>
+    SForIn(_, _, rhs, body, _)
+    | SForAwaitOf(_, _, rhs, body)
+    | SForAwaitAssign(_, rhs, body) =>
       gen_expr_has_yield(rhs) || gen_stmt_has_yield(body)
     SSwitch(d, cs) => {
       if gen_expr_has_yield(d) {
@@ -542,7 +544,14 @@ fn gen_apply_frame(rt : RT, k : GK, v : Value, stack : Array[GK]) -> GC {
     }
     KYieldStarOperand(env, tv) => {
       let _ = (env, tv)
-      CYieldStar(v, VUndefined)
+      // 14.5.5 / 27.6.3.9: `yield* AssignmentExpression` begins with
+      // GetIterator(expr), NOT with the operand itself as the iterator.
+      // Without this, `yield* [1,2]` called `next` on the Array and
+      // threw "iterator.next is not callable".
+      match iter_get(rt, v) {
+        Ok(it) => CYieldStar(it, VUndefined)
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
     }
     KYieldStar(iter, rval) => {
       let _ = rval

@@ -15,7 +15,27 @@
 fn named_evaluation(rt : RT, v : Value, name : String) -> Value {
   match v {
     VFunc(fid) => {
-      if fid >= 0 && fid < rt.funcs.length() && rt.funcs[fid].name == "" {
+      // 15.7.14 / 8.4.5: a class that defines its OWN static `name`
+      // member (`class { static name() {} }`) already has a name property,
+      // so NamedEvaluation must NOT overwrite it with the binding name.
+      // That property lives in the function object's hidden props map.
+      let owns_name = if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains("name") {
+        // A class's OWN static `name` member is a function/object value,
+        // while ordinary functions carry their (possibly empty) name as a
+        // String in props. Only the former suppresses NamedEvaluation.
+        match rt.funcs[fid].props["name"] {
+          VStr(_) => false
+          _ => true
+        }
+      } else {
+        false
+      }
+      if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].name == "" &&
+        owns_name == false {
         set_func_prop(rt, fid, "name", VStr(name))
       }
       v
@@ -40,6 +60,38 @@ fn assign_pattern(
       Err(e) => Err(e)
     }
   }
+  // 13.15.1 AssignmentElement with an Initializer: `x = default` is parsed
+  // as EAssign("=", target, default) in expression grammar. Only the
+  // undefined value triggers the initializer (8.6.2 RS).
+  match t {
+    EAssign("=", target, d) if v is VUndefined =>
+      match result_of_comp(eval_expr(rt, env, this_v, d)) {
+        Ok(dv) => {
+          let out = if spec_is_anonymous_function_definition(d) {
+            match target {
+              EIdent(n) => named_evaluation(rt, dv, n)
+              _ => dv
+            }
+          } else {
+            dv
+          }
+          assign_pattern(rt, env, this_v, target, out)
+        }
+        Err(e) => Err(e)
+      }
+    EAssign("=", target, _) => assign_pattern(rt, env, this_v, target, v)
+    _ => assign_pattern_dispatch(rt, env, this_v, t, v)
+  }
+}
+
+///|
+fn assign_pattern_dispatch(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  t : Expr,
+  v : Value,
+) -> Result[Unit, Flow] {
   match t {
     EArray(items) => {
       // 8.6.3 / 13.15.1: the assignment pattern uses the SAME iterator
@@ -90,9 +142,19 @@ fn assign_pattern(
         }
         i = i + 1
       }
+      if c.needs_close {
+        match iter_close(rt, c.iterator) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+      }
       Ok(())
     }
     EObject(props) => {
+      let _ = match get_value(rt, ref_prop(v, "", is_strict(rt))) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       // 13.15.1 ObjectAssignmentPattern: evaluate every named property
       // exactly once (computed keys may have side effects), then build the
       // RestElement's object from the REMAINING own keys. One pass keeps

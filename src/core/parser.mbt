@@ -1414,8 +1414,63 @@ fn pat_has_yield(pat : Pat) -> Bool {
 }
 
 ///|
+
+///|
+/// 14.7.5.6 / 14.7.5.7: build the for-in/of (or for-await-of) statement.
+/// `for await` admits ONLY the `of` form; `for await (x in y)` is a
+/// SyntaxError at parse time.
+
+///|
+/// 14.7.5.6: `for await ( LeftHandSideExpression of AssignmentExpression )`.
+/// The LHS stays an Expr so destructure.mbt's assign_pattern (8.6.2 RS) can
+/// perform the real PutValue, including computed keys and member targets.
+
+///|
+/// 13.7.5.13 / 8.6.4: `of` is a contextual keyword whose terminal code
+/// points must appear literally (escaped-of.js), and the LHS of a
+/// non-declaration for-await-of must re-parse as an AssignmentPattern with
+/// no tokens left over (array-elem-nested-array-invalid.js).
+fn for_await_of_ok(p : Parser, lhs_expr : Bool, lhs : Expr) -> Bool {
+  if str_contains(raw_at(p, 0), "\\") {
+    return false
+  }
+  if lhs_expr && spec_for_await_lhs_valid(lhs, p.strict) == false {
+    return false
+  }
+  true
+}
+
+///|
+fn for_await_assign_node(lhs : Expr, rhs : Expr, body : Stmt) -> Stmt {
+  SForAwaitAssign(lhs, rhs, body)
+}
+
+///|
+fn for_in_node(
+  is_await : Bool,
+  vk : VarKind,
+  pat : Pat,
+  rhs : Expr,
+  body : Stmt,
+  is_of : Bool,
+) -> Result[Stmt, String] {
+  if is_await {
+    if is_of == false {
+      return Err("SyntaxError: for await requires 'of'")
+    }
+    return Ok(SForAwaitOf(vk, pat, rhs, body))
+  }
+  Ok(SForIn(vk, pat, rhs, body, is_of))
+}
+
+///|
 fn parse_for(p : Parser) -> Result[Stmt, String] {
   next(p)
+  // 14.7.5.7: `for await (` is a distinct IterationStatement production.
+  let is_await = is_kw(p, "await")
+  if is_await {
+    next(p)
+  }
   let _ = match expect_p(p, "(") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -1431,6 +1486,11 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     if is_kw(p, "of") || is_kw(p, "in") {
+      // 12.9: `of` is a terminal whose code points must appear literally;
+      // `o\u0066` is an IdentifierReference, not the contextual keyword.
+      if is_await && str_contains(raw_at(p, 0), "\\") {
+        return Err("SyntaxError: escaped 'of' is not a terminal")
+      }
       let is_of = is_kw(p, "of")
       next(p)
       let rhs = match parse_expr(p) {
@@ -1445,7 +1505,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      return Ok(SForIn(vk, pat, rhs, body, is_of))
+      return for_in_node(is_await, vk, pat, rhs, body, is_of)
     }
     let decls : Array[(Pat, Expr?)] = []
     let mut init_e : Expr? = None
@@ -1508,6 +1568,9 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
+    if is_await {
+      return Err("SyntaxError: for await requires 'of'")
+    }
     return Ok(SFor(Some(SVar(vk, decls)), test_expr, update, body))
   }
   // 14.6.4 / 14.6.5: for-in / for-of whose initializer is a
@@ -1522,6 +1585,31 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   // path (so `for ({a}; ; )` keeps its expression meaning).
   if is_p(p, "[") || is_p(p, "{") {
     let save_pat = p.pos
+    // `for await` LHS is an AssignmentPattern, not a BindingPattern:
+    // parse it as an expression so computed keys / member targets survive.
+    if is_await {
+      match parse_assign(p) {
+        Ok(lhs) =>
+          if is_kw(p, "of") && for_await_of_ok(p, true, lhs) {
+            next(p)
+            let rhs_ = match parse_expr(p) {
+              Ok(v) => v
+              Err(e) => return Err(e)
+            }
+            let _ = match expect_p(p, ")") {
+              Ok(v) => v
+              Err(e) => return Err(e)
+            }
+            let body_ = match parse_stmt(p) {
+              Ok(v) => v
+              Err(e) => return Err(e)
+            }
+            return Ok(for_await_assign_node(lhs, rhs_, body_))
+          }
+        Err(_) => ()
+      }
+      p.pos = save_pat
+    }
     match parse_pattern(p) {
       Ok(pat) =>
         // 14.6.4/5 Early Error: a `yield` IdentifierReference is not a
@@ -1547,7 +1635,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
-          return Ok(SForIn(KVar, pat, rhs, body, is_of))
+          return for_in_node(is_await, KVar, pat, rhs, body, is_of)
         }
       Err(_) => ()
     }
@@ -1555,7 +1643,9 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   }
   if kind(p, 0) == "ident" && (text(p, 1) == "in" || text(p, 1) == "of") {
     let is_of = text(p, 1) == "of"
+    let of_raw = raw_at(p, 1)
     let pat : Pat = PatIdent(text(p, 0))
+    let lhs_name = text(p, 0)
     next(p)
     next(p)
     let rhs = match parse_expr(p) {
@@ -1570,7 +1660,13 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    return Ok(SForIn(KVar, pat, rhs, body, is_of))
+    if is_await && is_of {
+      if str_contains(of_raw, "\\") {
+        return Err("SyntaxError: escaped 'of' is not a terminal")
+      }
+      return Ok(for_await_assign_node(EIdent(lhs_name), rhs, body))
+    }
+    return for_in_node(is_await, KVar, pat, rhs, body, is_of)
   }
   let mut init : Stmt? = None
   if is_p(p, ";") == false {
@@ -1613,6 +1709,9 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   let body = match parse_stmt(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_await {
+    return Err("SyntaxError: for await requires 'of'")
   }
   Ok(SFor(init, test_expr, update, body))
 }
@@ -3189,6 +3288,14 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return Ok(ELit(LRegex(pat, flags)))
   }
   if k == "ident" {
+    // 12.7.2 / 11.2.2: FutureReservedWords are illegal as
+    // IdentifierReferences in strict mode code too, not just as
+    // BindingIdentifiers (check_binding_id). The lexer tags `yield` /
+    // `let` / `static` as plain `ident` in reference position, so the
+    // keyword branch below never saw them.
+    if p.strict && is_strict_reserved(t) {
+      return Err("strict mode: '" + t + "' is a reserved identifier")
+    }
     if kind(p, 1) == "punct" && text(p, 1) == "=>" {
       let n = t
       next(p)

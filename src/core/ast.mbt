@@ -216,6 +216,16 @@ pub(all) enum Stmt {
   SDoWhile(Stmt, Expr)
   SFor(Stmt?, Expr?, Expr?, Stmt)
   SForIn(VarKind, Pat, Expr, Stmt, Bool)
+  /// 14.7.5.7 `for await ( ForDeclaration of AssignmentExpression ) Statement`
+  /// / 14.7.5.6 for-await-of whose initializer is a LeftHandSideExpression.
+  /// Async iteration is driven by the @@asyncIterator method (or the
+  /// CreateAsyncFromSyncIterator fallback) rather than @@iterator.
+  SForAwaitOf(VarKind, Pat, Expr, Stmt)
+  /// 14.7.5.6: for-await-of whose initializer is NOT a declaration. The
+  /// head is a LeftHandSideExpression / AssignmentPattern, so it reuses the
+  /// full Expr assignment-pattern semantics (computed keys, member targets,
+  /// RestElement) instead of the binding-pattern Pat grammar.
+  SForAwaitAssign(Expr, Expr, Stmt)
   SReturn(Expr?)
   SBreak(String?)
   SContinue(String?)

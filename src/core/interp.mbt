@@ -453,18 +453,51 @@ fn bind_pattern(
         }
         i = i + 1
       }
-      match rest {
+      let r = match rest {
         Some(r) => bind_pattern(rt, env, r, make_array(rt, c.rest))
         None => Ok(())
       }
+      // 8.6.2.2 IteratorBindingInitialization: when there is no rest
+      // binding and the iterator was NOT exhausted, IteratorClose runs on
+      // successful completion too (ary-ptrn-elision-iter-close family).
+      // iter_collect reports this via needs_close.
+      match r {
+        Err(e) => {
+          if c.needs_close {
+            let _ = iter_close(rt, c.iterator)
+          }
+          Err(e)
+        }
+        Ok(_) =>
+          if c.needs_close {
+            match iter_close(rt, c.iterator) {
+              Err(e) => Err(e)
+              Ok(_) => Ok(())
+            }
+          } else {
+            Ok(())
+          }
+      }
     }
     PatObject(fields, rest) => {
+      // `const {} = null` has no fields, so the per-field RequireObject-
+      // Coercible check below never fires. Do it once up front (7.2.1).
+      let _ = match get_value(rt, ref_prop(v, "", is_strict(rt))) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       let used : Array[String] = []
       let mut i = 0
       while i < fields.length() {
         let (k, p) = fields[i]
         used.push(k)
-        let _ = match bind_pattern(rt, env, p, get_value_prop(rt, v, k)) {
+        // 7.2.1 RequireObjectCoercible: `const {} = null` must throw
+        // TypeError, not silently bind undefined (obj-init-null family).
+        let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let _ = match bind_pattern(rt, env, p, pv) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -477,7 +510,11 @@ fn bind_pattern(
           let mut j = 0
           while j < ks.length() {
             if array_has(used, ks[j]) == false {
-              set_prop(rt, id, ks[j], get_value_prop(rt, v, ks[j]))
+              let rv = match get_value(rt, ref_prop(v, ks[j], is_strict(rt))) {
+                Ok(x) => x
+                Err(e) => return Err(e)
+              }
+              set_prop(rt, id, ks[j], rv)
             }
             j = j + 1
           }
@@ -1157,7 +1194,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // The flag is kept in the function object's hidden props so
       // is_constructor_value (28.1.2 Reflect.construct) can see it.
       if is_gen {
-        rt.funcs[func_id_of(v)].props["_is_generator"] = VBool(true)
+        let brand = if is_async {
+          "_is_async_generator"
+        } else {
+          "_is_generator"
+        }
+        rt.funcs[func_id_of(v)].props[brand] = VBool(true)
       }
       normal_c(v)
     }

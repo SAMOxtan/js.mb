@@ -1,6 +1,0 @@
-// Independent syntax-probe module. Checked separately in CI with
-// `cd probe && moon check`, so it never affects the engine module.
-//
-// a/b/c: official Result propagation via explicit match + early return.
-// d:     official raise mechanism (requires a `suberror` error type).
-// e:     documentation of the removed `?` syntax (comments only).

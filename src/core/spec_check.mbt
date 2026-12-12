@@ -68,7 +68,7 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
               return false
             }
           EHole => ()
-          _ => if spec_assignment_pattern(items[i]) == false { return false }
+          _ => if spec_assignment_element(items[i]) == false { return false }
         }
         i = i + 1
       }
@@ -105,6 +105,93 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
     }
     _ => spec_simple_target(t)
   }
+}
+
+///|
+/// 8.6.3 / 13.15.1 AssignmentElement with an Initializer:
+/// `LeftHandSideExpression = AssignmentExpression`. This is legal ONLY as an
+/// element of an Array/ObjectAssignmentPattern, NOT as a general
+/// LeftHandSideExpression — `((x = y)) = 1` has a non-simple
+/// AssignmentTargetType and must stay a parse-time SyntaxError
+/// (assignmenttargettype/parenthesized-* negative family).
+fn spec_assignment_element(t : Expr) -> Bool {
+  match t {
+    EAssign("=", target, _) => spec_assignment_pattern(target)
+    _ => spec_assignment_pattern(t)
+  }
+}
+
+///|
+/// 13.7.5.13 / 14.7.5.6: the LHS is re-parsed with AssignmentPattern as the
+/// goal symbol, under the enclosing function's [Yield]/[Await] parameters.
+/// A `yield`/`await` IdentifierReference is illegal in a TARGET position
+/// (member base / computed key / simple target), but legal inside an
+/// Initializer (e.g. `let yield = 4; for await ([x = yield] of xs)`).
+/// `strict` adds the 13.15.1 IsValidSimpleAssignmentTarget restriction on
+/// `arguments` and `eval`.
+fn spec_await_target_ok(t : Expr, strict : Bool) -> Bool {
+  match t {
+    // A YieldExpression / AwaitExpression cannot be a Destructuring-
+    // AssignmentTarget. `yield` spelled in a computed key (`x[yield]`) is
+    // parsed as EYield by parse_unary BEFORE the strict-reserved check, so
+    // it must be rejected here (13.7.5.13 AssignmentPattern goal symbol).
+    // An Initializer (`[x = yield]`) is skipped by the EAssign arm below.
+    EYield(_) | EYieldStar(_) | EAwait(_) => false
+    EIdent(n) =>
+      if n == "yield" || n == "await" {
+        false
+      } else if strict && (n == "arguments" || n == "eval") {
+        false
+      } else {
+        true
+      }
+    EAssign("=", target, init) =>
+      // 12.7.2: in strict code `yield` is a FutureReservedWord and cannot
+      // appear as an IdentifierReference even inside an Initializer. In
+      // non-strict code `let yield = 4; [x = yield]` stays legal.
+      if strict &&
+        (expr_has_yield_node(init) || spec_ee_has_ident(init, "yield")) {
+        false
+      } else {
+        spec_await_target_ok(target, strict)
+      }
+    _ => {
+      let cs = spec_ee_children(t)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_await_target_ok(cs[i], strict) == false {
+          return false
+        }
+        i = i + 1
+      }
+      true
+    }
+  }
+}
+
+///|
+
+///|
+fn expr_has_yield_node(e : Expr) -> Bool {
+  match e {
+    EYield(_) | EYieldStar(_) => true
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if expr_has_yield_node(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+fn spec_for_await_lhs_valid(t : Expr, strict : Bool) -> Bool {
+  spec_assignment_pattern(t) && spec_await_target_ok(t, strict)
 }
 
 ///|
@@ -800,7 +887,30 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      SForIn(_, _, rhs, body, _) => {
+      SForAwaitAssign(lhs, rhs, body) => {
+        let _ = match
+          spec_check_expr(lhs, break_depth, continue_depth, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match
+          spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match
+          spec_check_stmt(
+            body,
+            break_depth + 1,
+            continue_depth + 1,
+            labels,
+            iters,
+          ) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
         let _ = match
           spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v

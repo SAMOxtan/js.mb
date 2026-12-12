@@ -98,7 +98,12 @@ fn spec_stmt_exprs(s : Stmt, out : Array[Expr]) -> Unit {
       }
       spec_stmt_exprs(b, out)
     }
-    SForIn(_, _, e, b, _) => {
+    SForIn(_, _, e, b, _) | SForAwaitOf(_, _, e, b) => {
+      out.push(e)
+      spec_stmt_exprs(b, out)
+    }
+    SForAwaitAssign(lhs, e, b) => {
+      out.push(lhs)
       out.push(e)
       spec_stmt_exprs(b, out)
     }
