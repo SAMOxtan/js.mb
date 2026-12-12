@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=48971772240 sha=2021cdddef578a5a39f53ecdb5c3c7916630941b483aa58686c57aa82259cfff) ===
-run_id=48971772240 sha=2021cdddef578a5a39f53ecdb5c3c7916630941b483aa58686c57aa82259cfff
+=== standard build diagnostics (run_id=49005743959 sha=6da633726bfb3852a1d3bae7fb1962d257dfb8de743eb8714a92c1594bab0083) ===
+run_id=49005743959 sha=6da633726bfb3852a1d3bae7fb1962d257dfb8de743eb8714a92c1594bab0083
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,42 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-Warning: [0001]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/a_match_let.mbt:4:4 ]
-   │
- 4 │ fn case_a() -> Result[Int, String] {
-   │    ───┬──  
-   │       ╰──── Warning (unused_value): Unused function 'case_a'
-───╯
-Warning: [0001]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/b_match_stmt.mbt:4:4 ]
-   │
- 4 │ fn case_b() -> Result[Unit, String] {
-   │    ───┬──  
-   │       ╰──── Warning (unused_value): Unused function 'case_b'
-───╯
-Warning: [0001]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/c_match_assign.mbt:4:4 ]
-   │
- 4 │ fn case_c() -> Result[Int, String] {
-   │    ───┬──  
-   │       ╰──── Warning (unused_value): Unused function 'case_c'
-───╯
-Warning: [0004]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/d_raise.mbt:2:10 ]
-   │
- 2 │ suberror ProbeError { Neg }
-   │          ─────┬────  
-   │               ╰────── Warning (missing_priv): The type 'ProbeError' does not occur in public signature of current package, consider marking it as `priv`.
-───╯
-Warning: [0001]
-   ╭─[ /home/runner/work/js.mb/js.mb/probe/d_raise.mbt:9:4 ]
-   │
- 9 │ fn case_d() -> Int {
-   │    ───┬──  
-   │       ╰──── Warning (unused_value): Unused function 'case_d'
-───╯
-Finished. moon: ran 3 tasks, now up to date (5 warnings, 0 errors)
+/home/runner/work/_temp/85579b5a-d473-4841-9e47-2b1a86a0cc92.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Finished. moon: no work to do
 === moon build ===
