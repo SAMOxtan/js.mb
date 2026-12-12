@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-12（R14 终局，CI run 48951356147）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-12（R15 终局，CI run 48971164807）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,29 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R15 终局（CI run `48971164807`，代码 HEAD `32e2e57`，分支
+`feat/builtins-temporal-duration`，未合 main）**：
+继续 **I-002 — clause 28 DifferenceTemporalX / RoundDuration 精确算术层**。
+新增 `ch28_temporal_duration.mbt`（纯十进字符串算术层）+
+`ch28_temporal_round.mbt`（操作层），替换 `since`/`until`/`total` 的
+零 Duration 占位与 `round` 的 `new_like` 占位；补齐 ISO 注解、
+ToString 选项、GetOption ToString、类型单位范围、NudgeToCalendarUnit、
+fixed-offset ZonedDateTime、负号/负零等语义。
+**CI = 54,669 / 89,403 = 61.15%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`；相对 R14 基线
+**+1,538 passed（+1.72pp）**，`close_issue.py` =
+**1,538 转绿 / 0 新失败**，失败总数 36,272 → **34,734**，
+I-002 5,004 → **3,466**。分项：language 27,464/40,984（持平）、
+built-ins **26,364/46,826（+1,538）**、annexB 624/1,376（持平）、
+harness 217/217；其余三区零变化即零回归。`issue_map.py` ORPHANS 0。
+期间中间 CI `48963854978`（54,099，288 条新失败，全部归属 I-002）、
+`48969360826`（54,573，28 条新失败，全部归属 I-002）两次暴露
+ISO/选项/fallback 语义回归，均按 Step 2 优先级 ① 就地修复后重跑，
+最终 0 新失败；两 run 仅作诊断、不作口径。
+**open 总数 21 → 21**（0 销账，I-002 `still = 3,466` 未归零）、
+fixed 5、blocked 0、regression 0。**未 DONE、未合 main。**
+复盘：`docs/M7-R15-temporal-duration-arithmetic.md`。
 
 **R14 终局（CI run `48951356147`，代码 HEAD `219dfe8`，分支
 `feat/builtins-temporal`，未合 main）**：
@@ -624,25 +647,26 @@ I-002 剩余 5,004 条中 `since`/`until` 1,270 + `round` 492 +
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_48951356147.json.gz`（R14 终局，
-53,131 passed / 36,272 failed）为**唯一有效基线**；
-`48846172520`（R12 终局，50,371 / 39,032）、
-`48949826818`（R14 中间态，4 条 Instant regression 诊断）、
-`48771862926`（R10）、`48829404903` / `48837287532`（R11 中间态）
+`tools/t262/ci_failures_48971164807.json.gz`（R15 终局，
+54,669 passed / 34,734 failed）为**唯一有效基线**；
+`48951356147`（R14 终局，53,131 / 36,272）、
+`48963854978` / `48969360826`（R15 中间态，288 / 28 条
+regression 诊断）、`48846172520`（R12）、`48771862926`（R10）
 及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
 
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-002（5,004，Step 2 优先级 ③ 最大同根因，R14 继续）**：
-   R14 已完成对象图 + ISO 语法 + 转换 + 选项校验（2,760 转绿），
-   剩余 5,004 条集中在：① `round` / `since` / `until` / `total`
-   的 Duration 平衡与舍入算法（约 1,600）；② ZonedDateTime 的
-   时区 / offset / toString 标注（约 1,000）；③
-   `order-of-operations.js` 的属性读取顺序（124，依赖 I-010 Proxy）；
-   ④ `TemporalHelpers` 严格断言（150 basic.js）。
-   可验证完成条件：5,004 条固定集逐族转绿、
+1. **I-002（3,466，Step 2 优先级 ③ 最大同根因，R15 继续）**：
+   R15 已完成精确差值/舍入/toString 选项/ISO 语法（1,538 转绿），
+   剩余 3,466 条集中在：① `order-of-operations.js` /
+   `options-read-before-algorithmic-validation.js`（约 214，
+   依赖 **I-010 Proxy**）；② ZonedDateTime 命名时区 / offset /
+   toString 标注与 `with`/`add`/`subtract`；③ Duration.round/total
+   的 relativeTo 日历平衡；④ `subclassing-ignored` 与
+   `TemporalHelpers` 严格断言、ISO 字符串极限边界。
+   可验证完成条件：3,466 条固定集逐族转绿、
    `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403、
    `excluded_batches: 0`、12,000 条基线零回归；`still` 归零则
    I-002 → fixed，open 总数降到 20。
@@ -1528,3 +1552,18 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
 > language / annexB / harness 三项零变化，是零回归的直接证据。
 
 **当前阶段未完结**（59.43% ≠ 100%），**不可合并主分支**。
+
+### R15 Step 7 终局（CI run 48971164807）
+
+- 分支 `feat/builtins-temporal-duration`，HEAD `32e2e57`（三段提交：
+  `97c8b8d` 精确算术层、`e6fffb9` 修复 288 条 regression、
+  `32e2e57` 修复 28 条 over-acceptance）。
+- `close_issue.py` 对 R14 基线：**1,538 转绿 / 0 新失败**；
+  `issue_map.py` ORPHANS 0；fixed 抽查无复发；blocked 0。
+- 分母 89,403、`excluded_batches: 0`、`integrity: []` 保持；
+  允许排除仅 `test/staging`（2,769）与 `test/intl`（6,842），
+  见 exclusions 段。
+- 本轮无新问题登记（中间态 288 / 28 条新失败均归属既有 I-002
+  且已全部转绿）；I-002 未清零，保持 open。
+- 下轮按 Step 2 优先级 ③ 继续 I-002，或 ④ 精确清零 I-001；
+  open 总数 21 已连续多轮持平，若再持平须按账本铁律解释并调整策略。

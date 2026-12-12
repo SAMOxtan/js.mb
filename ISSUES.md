@@ -20,11 +20,18 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单**：`tools/t262/ci_failures_48846172520.json.gz`
-  （run 48846172520，39,032 条，sha `e391a0e`，**R12 终局有效基线**，
-  50,371 / 89,403 = 56.34%，75/75 batch、`excluded_batches: 0`、
-  `integrity: []`）。原始来源
-  `ci-status:gap/run-48846172520/full_parallel_failures.json`。
+- **最新 CI 清单（唯一有效基线）**：`tools/t262/ci_failures_48971164807.json.gz`
+  （run 48971164807，34,734 条，sha `32e2e57`，**R15 终局有效基线**，
+  54,669 / 89,403 = 61.15%，75/75 batch、`excluded_batches: 0`、
+  `integrity: []`，ORPHANS 0）。相对 R14 基线
+  `ci_failures_48951356147.json.gz`（36,272 条）：**1,538 转绿 / 0 新失败**，
+  全部转绿落在 I-002（5,004 → 3,466）。
+  R15 中间态 `ci_failures_48963854978.json.gz`（288 条新失败）与
+  `ci_failures_48969360826.json.gz`（28 条新失败）均归属 I-002、
+  已逐条转绿，仅作诊断不作口径。原始来源
+  `ci-status:gap/run-48971164807/full_parallel_failures.json`。
+- 上一轮有效基线（R14 终局）：`tools/t262/ci_failures_48951356147.json.gz`
+  （run 48951356147，36,272 条，53,131 / 89,403 = 59.43%）。
 - 上一轮有效基线（R11 终局）：`tools/t262/ci_failures_48839870522.json.gz`
   （run 48839870522，40,030 条，sha `ed27332`，49,373 / 89,403 = 55.23%）。
 - 上一轮有效基线（R10 终局）：`tools/t262/ci_failures_48771862926.json.gz`
@@ -64,9 +71,9 @@
 | open（静态聚类） | **20**（I-001 ~ I-021 中 I-020 已 fixed，其余均有 CI 可复核余额） |
 | open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R9 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **0**（R10 CI 对账 `newly failed = 0`；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
+| regression 追踪 | **0**（R15 终局 CI 对账 `newly failed = 0`；中间态 288 / 28 条 I-002 新失败已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
 | fixed | **5**（I-020、I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **46,220**（run 48771862926，全部有归属，ORPHANS 0） |
+| 失败用例总数 | **34,734**（run 48971164807，全部有归属，ORPHANS 0） |
 | **open 总数** | **21**（20 静态 + 1 横切；较 R9 的 22 **−1**，连续两轮持平后首次下降） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
@@ -124,7 +131,7 @@
 | ID | 状态 | 影响面 | 根因摘要 | 修复 commit |
 | --- | --- | ---: | --- | --- |
 | I-001 | open | 11075（基线）→ **4959**（R2c 实测） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56`（部分修复，仍 open） |
-| I-002 | open | 9252（基线）→ **5004**（R14 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8`（R14 部分修复，仍 open） |
+| I-002 | open | 9252（基线）→ **3466**（R15 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8` / `97c8b8d` / `e6fffb9` / `32e2e57`（R15 部分修复，仍 open） |
 | I-003 | open | 1143 | for-await-of / 异步迭代 | — |
 | I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
 | I-005 | open | 1278 | RegExp Unicode 属性转义与修饰符 | — |
@@ -2060,3 +2067,15 @@ runtime 数据来自 2,250 条分层样本。证据文件
 **本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
 fixed 4 / blocked 0 / regression 0 / open **21**。
 **当前阶段未完结**（59.43% ≠ 100%），**不可合并主分支**。
+
+### I-002 · R15 结论（2026-12-12，CI run 48971164807 验收）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | `since`/`until`/`total` 返回零 Duration、`round` 返回 `new_like` 占位；`toString` 选项、ISO 注解、GetOption 类型、日历单位舍入、fixed offset ZonedDateTime 均存在系统性偏差 |
+| 复现用例 | `test/built-ins/Temporal/PlainDate/prototype/until/basic.js`、`.../Duration/prototype/round/roundingmode-halfExpand.js`、`.../Instant/prototype/toString/smallestunit-valid-units.js`、`.../ZonedDateTime/prototype/until/largestunit-default.js` 等 5,004 条固定集 |
+| 根因 | clause 28 `DifferenceTemporalX` / `RoundDuration` / `TotalDuration` / `NudgeToCalendarUnit` 算法层整体缺失；±8.64e21 epoch ns 需精确十进制算术而非 Double/BigInt |
+| 修复方式 | 新增 2 文件分层实现（精确算术层与操作层分离）；补齐 ISO 注解语法、GetOption ToString、类型单位范围、toString 选项、负号/负零、ZonedDateTime fixed offset、严格 ParseTemporalYearMonthString |
+| 修复 commit | `97c8b8d` + `e6fffb9` + `32e2e57` |
+| 验证结果 | CI 54,669 / 89,403 = 61.15%，**1,538 转绿 / 0 新失败**；`close_issue.py` I-002 `5004 → 3466`；288 条与 28 条中间态 regression 定向批 289/289、29/29 全绿；12,000 条基线零回归门禁 12001/12001；`moon test` 2150/2150 |
+| 状态 | **open**（`still = 3,466`，未达销账条件；约 214 条依赖 I-010 Proxy，其余为命名时区/relativeTo 日历平衡/harness 严格断言） |
