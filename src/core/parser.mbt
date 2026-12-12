@@ -732,6 +732,24 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
 }
 
 ///|
+/// 14.5 / 14.7 + 14.3.1: the single-statement body of if / while / do /
+/// for / with / label is a `Statement`, not a `StatementListItem`, and
+/// `let [` is reserved there for a LexicalDeclaration (which a Statement
+/// body cannot be). A line terminator between `let` and `[` does not split
+/// them: the lexer emits no token for it. `let {}` / `let x = 1` after ASI
+/// remain legal ExpressionStatements, so only this exact lookahead is
+/// rejected.
+fn parse_stmt_body(p : Parser) -> Result[Stmt, String] {
+  if kind(p, 0) == "keyword" &&
+    text(p, 0) == "let" &&
+    kind(p, 1) == "punct" &&
+    text(p, 1) == "[" {
+    return Err("SyntaxError: 'let [' is not allowed as a Statement body")
+  }
+  parse_stmt(p)
+}
+
+///|
 fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
@@ -749,16 +767,6 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     return Ok(SEmpty)
   }
   if k == "keyword" {
-    // 14.3.1 ExpressionStatement [lookahead ∉ { …, let [ }]: `let` at
-    // Statement start followed by `[` is NOT a LexicalDeclaration and is
-    // forbidden as an ExpressionStatement start (the `[` may be on the
-    // next line; the lexer emits no token for a line terminator). `for (let
-    // [x] of …)` is parsed by parse_for, not here.
-    if t == "let" && kind(p, 1) == "punct" && text(p, 1) == "[" {
-      return Err(
-        "SyntaxError: 'let [' is not allowed at the start of an ExpressionStatement",
-      )
-    }
     if t == "var" || t == "let" || t == "const" {
       return parse_var(p)
     }
@@ -806,7 +814,7 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let body = match parse_stmt(p) {
+      let body = match parse_stmt_body(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -837,7 +845,7 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     let label = text(p, 0)
     next(p)
     next(p)
-    let st = match parse_stmt(p) {
+    let st = match parse_stmt_body(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1293,14 +1301,14 @@ fn parse_if(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let a = match parse_stmt(p) {
+  let a = match parse_stmt_body(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let mut b : Stmt? = None
   if eat_kw(p, "else") {
     b = Some(
-      match parse_stmt(p) {
+      match parse_stmt_body(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       },
@@ -1324,7 +1332,7 @@ fn parse_while(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let b = match parse_stmt(p) {
+  let b = match parse_stmt_body(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -1334,7 +1342,7 @@ fn parse_while(p : Parser) -> Result[Stmt, String] {
 ///|
 fn parse_do(p : Parser) -> Result[Stmt, String] {
   next(p)
-  let b = match parse_stmt(p) {
+  let b = match parse_stmt_body(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -1513,7 +1521,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let body = match parse_stmt(p) {
+      let body = match parse_stmt_body(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -1576,7 +1584,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let body = match parse_stmt(p) {
+    let body = match parse_stmt_body(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1612,7 +1620,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
               Ok(v) => v
               Err(e) => return Err(e)
             }
-            let body_ = match parse_stmt(p) {
+            let body_ = match parse_stmt_body(p) {
               Ok(v) => v
               Err(e) => return Err(e)
             }
@@ -1643,7 +1651,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
-          let body = match parse_stmt(p) {
+          let body = match parse_stmt_body(p) {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
@@ -1668,7 +1676,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let body = match parse_stmt(p) {
+    let body = match parse_stmt_body(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1718,7 +1726,7 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let body = match parse_stmt(p) {
+  let body = match parse_stmt_body(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }

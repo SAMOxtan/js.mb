@@ -53,7 +53,10 @@ fn spec_in_yield_context() -> Bool {
 /// handles both the AST node and the identifier forms.
 fn spec_init_strict_reserved(e : Expr) -> Bool {
   match e {
-    EYield(_) | EYieldStar(_) | EAwait(_) => true
+    // 12.7.2: `await` is NOT a FutureReservedWord; in module / async
+    // function code EAwait is a legal AwaitExpression, and elsewhere it is
+    // a plain IdentifierReference. Only `yield` is reserved in strict code.
+    EYield(_) | EYieldStar(_) => true
     EIdent(n) => is_strict_reserved(n)
     _ => {
       let cs = spec_ee_children(e)
