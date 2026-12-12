@@ -1,0 +1,344 @@
+///|
+/// ECMA-262 clause 28 — exact Duration arithmetic primitives.
+///
+/// Temporal instants live at ±8.64e21 epoch nanoseconds, which no 32- or
+/// 64-bit integer (and no Double at nanosecond resolution) can hold. This
+/// module keeps every intermediate quantity as a canonical signed decimal
+/// STRING and implements long division / multiplication by small integer
+/// factors with exact Double arithmetic (all intermediate values stay
+/// below 2^53). No BigInt library and no third-party dependency is used.
+///
+/// Module boundary: this file owns arithmetic only. It never reads a
+/// runtime object, an internal slot, or an options bag; callers pass plain
+/// numbers/strings. The operation layer (ch28_temporal_round.mbt) owns
+/// option parsing and object construction.
+
+///|
+/// Negate a canonical decimal string. Zero has no sign.
+fn tm_dec_neg(s : String) -> String {
+  if s == "0" || s.length() == 0 {
+    return "0"
+  }
+  if s[0].to_int() == 45 {
+    slice_str(s, 1, s.length())
+  } else {
+    "-" + s
+  }
+}
+
+///|
+/// Subtract two canonical decimals.
+fn tm_dec_sub(a : String, b : String) -> String {
+  tm_dec_add(a, tm_dec_neg(b))
+}
+
+///|
+/// Absolute value of a canonical decimal string.
+fn tm_dec_abs(s : String) -> String {
+  if s.length() > 0 && s[0].to_int() == 45 {
+    slice_str(s, 1, s.length())
+  } else {
+    s
+  }
+}
+
+///|
+/// Exact division of a canonical signed decimal by a positive integral
+/// factor `d` (d ≤ 8.64e14, so every step is exact in Double). Returns the
+/// truncated-toward-zero quotient as a canonical decimal string and the
+/// signed remainder. This is the workhorse behind RoundDuration: the
+/// remainder decides ceil/floor/half* rounding without ever materialising
+/// a 22-digit nanosecond value in a lossy numeric type.
+fn tm_dec_div_small(s : String, d : Double) -> (String, Double) {
+  let neg = s.length() > 0 && s[0].to_int() == 45
+  let body = tm_dec_abs(s)
+  let mut rem = 0.0
+  let mut out = ""
+  let mut i = 0
+  while i < body.length() {
+    let cur = rem * 10.0 + (body[i].to_int() - 48).to_double()
+    let qd = floor_d(cur / d)
+    rem = cur - qd * d
+    out = out + char_of(48 + qd.to_int())
+    i = i + 1
+  }
+  let q = tm_norm_dec(out)
+  let qs = if neg && q != "0" { "-" + q } else { q }
+  let r = if neg { 0.0 - rem } else { rem }
+  (qs, r)
+}
+
+///|
+/// Exact multiplication of a canonical signed decimal by a small positive
+/// integral factor. Used to rescale a rounded quotient back from
+/// `smallestUnit × roundingIncrement` units to `smallestUnit` units.
+fn tm_dec_mul_small(s : String, d : Double) -> String {
+  let neg = s.length() > 0 && s[0].to_int() == 45
+  let body = tm_dec_abs(s)
+  let mut out = ""
+  let mut carry = 0.0
+  let mut i = body.length() - 1
+  while i >= 0 {
+    let cur = (body[i].to_int() - 48).to_double() * d + carry
+    let low = cur - floor_d(cur / 10.0) * 10.0
+    out = low.to_int().to_string() + out
+    carry = floor_d(cur / 10.0)
+    i = i - 1
+  }
+  while carry >= 1.0 {
+    let low = carry - floor_d(carry / 10.0) * 10.0
+    out = low.to_int().to_string() + out
+    carry = floor_d(carry / 10.0)
+  }
+  let q = tm_norm_dec(out)
+  if neg && q != "0" {
+    "-" + q
+  } else {
+    q
+  }
+}
+
+///|
+/// Convert a canonical decimal to a JS Number, matching the spec's
+/// "mathematical value rounded to the nearest Double" for Duration fields.
+fn tm_dec_number(s : String) -> Double {
+  match tm_dec_to_double(s) {
+    Some(d) => d
+    None => 0.0
+  }
+}
+
+///|
+/// Nanoseconds in one TemporalUnit. Calendar units (year/month) have no
+/// fixed length and are reported as -1.0 so the operation layer can route
+/// them through the relative calendar algorithm instead.
+fn tm_unit_ns(u : String) -> Double {
+  match u {
+    "nanosecond" | "nanoseconds" => 1.0
+    "microsecond" | "microseconds" => 1000.0
+    "millisecond" | "milliseconds" => 1000000.0
+    "second" | "seconds" => 1000000000.0
+    "minute" | "minutes" => 60000000000.0
+    "hour" | "hours" => 3600000000000.0
+    "day" | "days" => 86400000000000.0
+    "week" | "weeks" => 604800000000000.0
+    _ => -1.0
+  }
+}
+
+///|
+/// Ordinal of a TemporalUnit, coarse → fine. Used to enforce that
+/// `largestUnit` is never finer than `smallestUnit` (28.x GetDifferenceSettings).
+fn tm_unit_rank(u : String) -> Int32 {
+  match u {
+    "year" | "years" => 0
+    "month" | "months" => 1
+    "week" | "weeks" => 2
+    "day" | "days" => 3
+    "hour" | "hours" => 4
+    "minute" | "minutes" => 5
+    "second" | "seconds" => 6
+    "millisecond" | "milliseconds" => 7
+    "microsecond" | "microseconds" => 8
+    _ => 9
+  }
+}
+
+///|
+/// Canonical name of a unit at a given rank (coarse → fine).
+fn tm_unit_at(r : Int32) -> String {
+  let names : Array[String] = [
+    "year", "month", "week", "day", "hour", "minute", "second", "millisecond", "microsecond",
+    "nanosecond",
+  ]
+  if r >= 0 && r < names.length() {
+    names[r]
+  } else {
+    "nanosecond"
+  }
+}
+
+///|
+/// 28.x default `largestUnit` when the option is "auto"/undefined.
+fn tm_default_largest(cname : String) -> String {
+  match cname {
+    "PlainTime" | "ZonedDateTime" => "hour"
+    "Instant" => "second"
+    "PlainYearMonth" => "year"
+    _ => "day"
+  }
+}
+
+///|
+/// Convert a Double that is an exact integer below 2^53 to a canonical
+/// decimal string (used for time-of-day nanoseconds, which never exceed
+/// 8.64e13).
+fn tm_int_dec(d : Double) -> String {
+  tm_norm_dec(format_num(d))
+}
+
+///|
+/// Exact "epoch nanoseconds" of a Temporal object. Date-based types use
+/// the proleptic Gregorian day count × 86400e9 plus their time-of-day;
+/// Instant / ZonedDateTime use their stored [[EpochNanoseconds]] decimal;
+/// PlainTime uses a synthetic same-day epoch (differences are still exact).
+fn tm_point_ns(rt : RT, id : Int32, cname : String) -> String {
+  // Only Instant is a pure absolute time. ZonedDateTime instances created
+  // from an ISO string carry their local fields plus a fixed offset; using
+  // the local fields keeps differences exact for fixed-offset zones and
+  // avoids the placeholder epoch slot used by the conversion layer.
+  if cname == "Instant" {
+    return match tm_get(rt, id, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+  }
+  let (secs, nanos) = tm_plain_time_pair(rt, id)
+  let time_ns = tm_dec_add(
+    tm_dec_mul_pow10(tm_int_dec(secs.to_double()), 9),
+    tm_norm_dec(nanos.to_string()),
+  )
+  if cname == "PlainTime" {
+    return time_ns
+  }
+  let y = tm_num_field(rt, id, "year")
+  let mo = tm_num_field(rt, id, "month")
+  let d = tm_num_field(rt, id, "day")
+  let day = if mo == 0 || d == 0 { 0 } else { tm_days_from_civil(y, mo, d) }
+  tm_dec_add(
+    tm_dec_mul_small(tm_norm_dec(day.to_string()), 86400000000000.0),
+    time_ns,
+  )
+}
+
+///|
+/// Exact (year, month, day) of a Temporal object for relative calendar
+/// differences. Instant / ZonedDateTime fall back to the ISO fields of
+/// their epoch instant; PlainTime has no date so a fixed epoch is used.
+fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
+  if cname == "PlainTime" {
+    return (1970, 1, 1)
+  }
+  let y = tm_num_field(rt, id, "year")
+  let mo = tm_num_field(rt, id, "month")
+  let d = tm_num_field(rt, id, "day")
+  if mo >= 1 && mo <= 12 && d >= 1 {
+    return (y, mo, d)
+  }
+  if cname == "Instant" || cname == "ZonedDateTime" {
+    let ns = match tm_get(rt, id, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    let (q, _) = tm_dec_div_small(ns, 1000000000.0)
+    let sec = tm_dec_number(q)
+    let days = floor_d(sec / 86400.0).to_int()
+    return tm_civil_from_days(days)
+  }
+  (1970, 1, 1)
+}
+
+///|
+/// Apply a spec rounding mode to a truncated quotient `q` with signed
+/// remainder `r` over divisor `div`. The result is `q` ± 1 (or `q`) as a
+/// canonical decimal. `sign` is the sign of the original difference.
+fn tm_apply_rounding(
+  q : String,
+  r : Double,
+  div : Double,
+  mode : String,
+  sign : Double,
+) -> String {
+  let ar = if r < 0.0 { 0.0 - r } else { r }
+  let twice = 2.0 * ar
+  let up = if mode == "trunc" {
+    false
+  } else if mode == "floor" {
+    r < 0.0
+  } else if mode == "ceil" {
+    r > 0.0
+  } else if mode == "expand" {
+    ar > 0.0
+  } else if mode == "halfExpand" {
+    twice >= div
+  } else if mode == "halfTrunc" {
+    twice > div
+  } else if mode == "halfFloor" {
+    if twice > div {
+      true
+    } else if twice == div {
+      r < 0.0
+    } else {
+      false
+    }
+  } else if mode == "halfCeil" {
+    if twice > div {
+      true
+    } else if twice == div {
+      r > 0.0
+    } else {
+      false
+    }
+    // halfEven: ties go to the even neighbour.
+  } else if twice > div {
+    true
+  } else if twice == div {
+    let n = tm_dec_number(q)
+    n - floor_d(n / 2.0) * 2.0 != 0.0
+  } else {
+    false
+  }
+  if up == false {
+    return q
+  }
+  let delta = if sign >= 0.0 { "1" } else { "-1" }
+  tm_dec_add(q, delta)
+}
+
+///|
+/// Decompose a quantity expressed in `smallestUnit` units into the ten
+/// Duration fields, from `largest_rank` down to `smallest_rank`. Every
+/// field inherits the sign of the whole difference, as required by
+/// 28.x (all Duration fields of a difference share one sign).
+fn tm_decompose(
+  q : String,
+  largest_rank : Int32,
+  smallest_rank : Int32,
+  sign : Double,
+) -> Array[Double] {
+  let fields : Array[Double] = [
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+  ]
+  let smallest_ns = tm_unit_ns(tm_unit_at(smallest_rank))
+  let mut remaining = tm_dec_abs(q)
+  let mut r = largest_rank
+  while r <= 9 {
+    let unit_ns = tm_unit_ns(tm_unit_at(r))
+    if unit_ns < 0.0 {
+      // Calendar units are handled by the relative-date path.
+      r = r + 1
+      continue
+    }
+    let ratio = unit_ns / smallest_ns
+    let (whole, rem) = tm_dec_div_small(remaining, ratio)
+    fields[r] = tm_dec_number(whole) * sign
+    remaining = tm_int_dec(rem)
+    r = r + 1
+  }
+  fields
+}
+
+///|
+/// Materialise a Duration object from its ten numeric fields. The caller
+/// has already normalised signs; this function only creates the brand and
+/// writes the hidden slots.
+fn tm_make_duration(rt : RT, f : Array[Double]) -> Value {
+  let nid = obj_id_of(tm_new(rt, "Duration"))
+  let keys = tm_dur_keys()
+  let mut i = 0
+  while i < keys.length() {
+    tm_set(rt, nid, keys[i], VNum(f[i]))
+    i = i + 1
+  }
+  VObj(nid)
+}

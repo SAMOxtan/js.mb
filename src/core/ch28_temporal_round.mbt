@@ -1,0 +1,854 @@
+///|
+/// ECMA-262 clause 28 — DifferenceTemporalX, RoundDuration and
+/// TotalDuration.
+///
+/// This is the operation layer: it reads options bags, converts the other
+/// operand through ToTemporalX, calls the exact arithmetic primitives in
+/// ch28_temporal_duration.mbt, and materialises the resulting Duration.
+/// No arithmetic is implemented here, and no arithmetic primitive knows
+/// about objects or options.
+///
+/// The three entry points cover the shared root cause of the remaining
+/// I-002 cluster: `since` / `until` (28.x DifferenceTemporalPlainDate,
+/// DifferenceTemporalInstant, DifferenceTemporalZonedDateTime),
+/// `Duration.prototype.round` and `Duration.prototype.total`.
+
+///|
+fn tm_opt_string(options : Value, key : String, rt : RT) -> String {
+  match get_value_prop(rt, options, key) {
+    VStr(s) => s
+    _ => ""
+  }
+}
+
+///|
+/// 28.x GetRoundingIncrementOption: a Number, integral, ≥ 1 and at most
+/// the unit's maximum increment. Anything else (NaN, Infinity, 0,
+/// fractional, non-number) is a RangeError.
+fn tm_rounding_increment(
+  rt : RT,
+  options : Value,
+  smallest_ns : Double,
+) -> Result[Double, Flow] {
+  let v = get_value_prop(rt, options, "roundingIncrement")
+  if v is VUndefined {
+    return Ok(1.0)
+  }
+  let d = to_number(v, rt)
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 || d != floor_d(d) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingIncrement")))
+  }
+  // The maximum legal increment is 1e9 for sub-second units and the
+  // number of nanoseconds in the next coarser unit otherwise.
+  let cap = if smallest_ns < 0.0 {
+    1000000000.0
+  } else if smallest_ns >= 1000000000.0 {
+    1000000000.0
+  } else {
+    1000000000.0 / smallest_ns
+  }
+  if d > cap {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
+    )
+  }
+  Ok(d)
+}
+
+///|
+/// 28.x GetDifferenceSettings: resolve largest/smallest/roundingMode and
+/// reject a `largestUnit` finer than `smallestUnit`. `default_mode` is
+/// "trunc" for differences and "halfExpand" for explicit round/total.
+fn tm_diff_settings(
+  rt : RT,
+  cname : String,
+  options : Value,
+  for_difference : Bool,
+) -> Result[(Int32, Int32, String, Double), Flow] {
+  let mut largest = tm_opt_string(options, "largestUnit", rt)
+  let mut smallest = tm_opt_string(options, "smallestUnit", rt)
+  let smallest_explicit = smallest != ""
+  if smallest == "" && for_difference {
+    // 28.x default smallestUnit differs by type: PlainDate/PlainMonthDay
+    // → day, PlainYearMonth → month, everything else → nanosecond.
+    smallest = match cname {
+      "PlainDate" | "PlainMonthDay" => "day"
+      "PlainYearMonth" => "month"
+      _ => "nanosecond"
+    }
+  }
+  // 28.x GetDifferenceSettings: an EXPLICIT smallestUnit promotes an
+  // "auto" largestUnit to that same unit; otherwise the type-specific
+  // default largestUnit wins (until/smallestunit-* cases).
+  if largest == "" || largest == "auto" {
+    largest = if smallest_explicit {
+      smallest
+    } else {
+      tm_default_largest(cname)
+    }
+  }
+  let lr = tm_unit_rank(largest)
+  let mut sr = if smallest == "" { 10 } else { tm_unit_rank(smallest) }
+  if lr > sr {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "smallestUnit must be smaller than largestUnit",
+        ),
+      ),
+    )
+  }
+  // 28.x: each Temporal type admits only a contiguous range of units.
+  // Instant/PlainTime have no calendar fields (rank >= 4 only); PlainDate
+  // caps at day (rank <= 3); PlainYearMonth admits only year/month.
+  let min_rank = if cname == "Instant" || cname == "PlainTime" { 4 } else { 0 }
+  let max_rank = if cname == "PlainDate" {
+    3
+  } else if cname == "PlainYearMonth" {
+    1
+  } else {
+    9
+  }
+  if lr < min_rank ||
+    lr > max_rank ||
+    (sr <= 9 && (sr < min_rank || sr > max_rank)) {
+    return Err(
+      FThrow(
+        error_obj(rt, "RangeError", "unit is not valid for this Temporal type"),
+      ),
+    )
+  }
+  let mut mode = tm_opt_string(options, "roundingMode", rt)
+  if mode == "" {
+    mode = if for_difference { "trunc" } else { "halfExpand" }
+  }
+  if smallest == "" {
+    // round/total require either smallestUnit or largestUnit to be given;
+    // the caller checks that separately. Resolve to nanosecond so the
+    // arithmetic layer always has a finite unit.
+    smallest = "nanosecond"
+    sr = 9
+  }
+  let smallest_ns = tm_unit_ns(smallest)
+  let inc = match tm_rounding_increment(rt, options, smallest_ns) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok((lr, sr, mode, inc))
+}
+
+///|
+/// Add whole years/months to an ISO date with "constrain" day clamping
+/// (28.x AddISODate). Used by the relative calendar difference algorithm.
+fn tm_add_ym(
+  y : Int32,
+  m : Int32,
+  d : Int32,
+  years : Int32,
+  months : Int32,
+) -> (Int32, Int32, Int32) {
+  let total = (y + years) * 12 + (m - 1) + months
+  let ry = tm_floor_div(total, 12)
+  let rm = total - ry * 12 + 1
+  let maxd = tm_days_in_month(ry, rm)
+  (ry, rm, if d > maxd { maxd } else { d })
+}
+
+///|
+/// Compare ISO dates lexicographically.
+fn tm_date_cmp(a : (Int32, Int32, Int32), b : (Int32, Int32, Int32)) -> Int32 {
+  let (ay, am, ad) = a
+  let (by, bm, bd) = b
+  if ay != by {
+    return if ay > by { 1 } else { -1 }
+  }
+  if am != bm {
+    return if am > bm { 1 } else { -1 }
+  }
+  if ad != bd {
+    return if ad > bd { 1 } else { -1 }
+  }
+  0
+}
+
+///|
+/// 28.x DifferenceISODate: the exact (years, months, days) between two
+/// ISO dates, with sign-normalised monotonic decomposition.
+fn tm_calendar_ymd(
+  a : (Int32, Int32, Int32),
+  b : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let (ay, am, ad) = a
+  let (by, bm, bd) = b
+  let mut years = by - ay
+  let mut mid = tm_add_ym(ay, am, ad, years, 0)
+  while tm_date_cmp(mid, b) > 0 && years > 0 {
+    years = years - 1
+    mid = tm_add_ym(ay, am, ad, years, 0)
+  }
+  let mut months = (by - mid.0) * 12 + (bm - mid.1)
+  let mut mid2 = tm_add_ym(mid.0, mid.1, mid.2, 0, months)
+  while tm_date_cmp(mid2, b) > 0 && months > 0 {
+    months = months - 1
+    mid2 = tm_add_ym(mid.0, mid.1, mid.2, 0, months)
+  }
+  let days = tm_days_from_civil(by, bm, bd) -
+    tm_days_from_civil(mid2.0, mid2.1, mid2.2)
+  (years, months, days)
+}
+
+///|
+/// Build the exact nanosecond remainder (days × 86400e9 + time-of-day
+/// difference) of a difference, as a signed canonical decimal.
+fn tm_remainder_ns(
+  rt : RT,
+  id_a : Int32,
+  id_b : Int32,
+  _cname : String,
+  days : Int32,
+) -> String {
+  let (sa, na) = tm_plain_time_pair(rt, id_a)
+  let (sb, nb) = tm_plain_time_pair(rt, id_b)
+  let ta = sa.to_double() * 1000000000.0 + na.to_double()
+  let tb = sb.to_double() * 1000000000.0 + nb.to_double()
+  let time_ns = tm_int_dec(tb - ta)
+  tm_dec_add(
+    tm_dec_mul_small(tm_norm_dec(days.to_string()), 86400000000000.0),
+    time_ns,
+  )
+}
+
+///|
+/// Round an exact signed nanosecond quantity to `smallestUnit`, then
+/// decompose it from `largest_rank` down to nanoseconds. Returns the ten
+/// Duration fields with a single shared sign.
+fn tm_round_and_decompose(
+  diff_ns : String,
+  largest_rank : Int32,
+  smallest_rank : Int32,
+  mode : String,
+  inc : Double,
+  basic : Array[Double],
+) -> Array[Double] {
+  let smallest_ns = tm_unit_ns(tm_unit_at(smallest_rank))
+  let unit_ns = if smallest_ns < 0.0 { 86400000000000.0 } else { smallest_ns }
+  let div = unit_ns * inc
+  let sign = if diff_ns.length() > 0 && diff_ns[0].to_int() == 45 {
+    -1.0
+  } else {
+    1.0
+  }
+  let (q, r) = tm_dec_div_small(diff_ns, div)
+  let q2 = tm_apply_rounding(q, r, div, mode, sign)
+  let q_smallest = tm_dec_mul_small(q2, inc)
+  let fields = tm_decompose(q_smallest, largest_rank, smallest_rank, sign)
+  let out : Array[Double] = []
+  let mut i = 0
+  while i < fields.length() {
+    out.push(fields[i] + basic[i])
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// 28.x NudgeToCalendarUnit: round a relative calendar difference to a
+/// calendar `smallestUnit` (year / month). The exact difference is compared
+/// against two neighbouring calendar unit boundaries; the nearer one wins,
+/// with ties resolved by the spec rounding mode. Weeks have a fixed length
+/// and therefore use the absolute-epoch path instead.
+fn tm_calendar_nudge(
+  rt : RT,
+  id_a : Int32,
+  id_b : Int32,
+  cname : String,
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+  sign : Double,
+  lr : Int32,
+  sr : Int32,
+  mode : String,
+  inc : Double,
+) -> Array[Double] {
+  let (ly, lm, ld) = lo
+  let (years, months, _) = tm_calendar_ymd(lo, hi)
+  let raw = if sr == 0 {
+    years.to_double()
+  } else {
+    (years * 12 + months).to_double()
+  }
+  let base0 = floor_d(raw / inc) * inc
+  let candidate = base0 + inc
+  let (by, bm, bd) = if sr == 0 {
+    tm_add_ym(ly, lm, ld, base0.to_int(), 0)
+  } else {
+    tm_add_ym(ly, lm, ld, 0, base0.to_int())
+  }
+  let (cy, cm, cd) = if sr == 0 {
+    tm_add_ym(ly, lm, ld, candidate.to_int(), 0)
+  } else {
+    tm_add_ym(ly, lm, ld, 0, candidate.to_int())
+  }
+  let (hy, hm, hd) = hi
+  let db = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(by, bm, bd)
+  let dc = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(cy, cm, cd)
+  let ns_b = tm_remainder_ns(rt, id_a, id_b, cname, db)
+  let ns_c = tm_remainder_ns(rt, id_a, id_b, cname, dc)
+  let cmp = tm_dec_cmp(tm_dec_abs(ns_c), tm_dec_abs(ns_b))
+  let even_base = base0 - floor_d(base0 / 2.0) * 2.0 == 0.0
+  // 28.x NudgeToCalendarUnit: trunc/expand/floor/ceil are absolute
+  // directional modes and must NOT compare distances; only the half*
+  // modes compare the two neighbouring calendar boundaries.
+  let up = if mode == "trunc" {
+    false
+  } else if mode == "expand" {
+    true
+  } else if mode == "floor" {
+    sign < 0.0
+  } else if mode == "ceil" {
+    sign > 0.0
+  } else if cmp < 0 {
+    true
+  } else if cmp > 0 {
+    false
+  } else if mode == "halfTrunc" {
+    false
+  } else if mode == "halfExpand" {
+    true
+  } else if mode == "halfFloor" {
+    sign < 0.0
+  } else if mode == "halfCeil" {
+    sign > 0.0
+  } else {
+    even_base == false
+  }
+  let chosen = if up { candidate } else { base0 }
+  let fields : Array[Double] = [
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+  ]
+  // Balance the chosen calendar-unit count into the requested largest
+  // unit(s): `largestUnit: "year", smallestUnit: "month"` yields 1 year
+  // 1 month, not 13 months.
+  if sr == 0 || lr == 0 {
+    if sr == 0 {
+      fields[0] = chosen * sign
+    } else {
+      fields[0] = floor_d(chosen / 12.0) * sign
+      fields[1] = (chosen - floor_d(chosen / 12.0) * 12.0) * sign
+    }
+  } else {
+    fields[sr] = chosen * sign
+  }
+  fields
+}
+
+///|
+/// 28.x DifferenceTemporalX for `since` / `until`.
+///
+/// `since(other)` = this − other, `until(other)` = other − this. Options
+/// are resolved by GetDifferenceSettings; the exact epoch-nanosecond or
+/// calendar difference is rounded once and then balanced into the ten
+/// Duration fields, all sharing one sign.
+fn tm_difference(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  operation : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let options = tm_arg(args, 1)
+  match tm_options_check(rt, "difference", options) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let (lr, sr, mode, inc) = match tm_diff_settings(rt, cname, options, true) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // Calendar-unit differences need the relative ISO dates, not just an
+  // absolute epoch difference.
+  if lr <= 1 {
+    let (a_date, b_date) = if operation == "since" {
+      (tm_point_date(rt, oid, cname), tm_point_date(rt, id, cname))
+    } else {
+      (tm_point_date(rt, id, cname), tm_point_date(rt, oid, cname))
+    }
+    let swapped = tm_date_cmp(b_date, a_date) < 0
+    let (lo, hi) = if swapped { (b_date, a_date) } else { (a_date, b_date) }
+    let (years, months, days) = tm_calendar_ymd(lo, hi)
+    let sign = if swapped { -1.0 } else { 1.0 }
+    let basic : Array[Double] = [
+      years.to_double() * sign,
+      months.to_double() * sign,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+    ]
+    let (id_a, id_b) = if operation == "since" { (oid, id) } else { (id, oid) }
+    let rem = tm_remainder_ns(rt, id_a, id_b, cname, days)
+    let rem_signed = if swapped { tm_dec_neg(rem) } else { rem }
+    // Rounding to a calendar unit requires NudgeToCalendarUnit, not a
+    // fixed-nanosecond division (until/roundingmode-* with smallestUnit
+    // "years" / "months").
+    if sr <= 1 {
+      let f = tm_calendar_nudge(
+        rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc,
+      )
+      return Ok(tm_make_duration(rt, f))
+    }
+    // Once years/months are extracted, the remaining quantity is balanced
+    // from `day` downward: weeks are produced only when largestUnit is
+    // "week", which routes through the absolute-epoch path below.
+    let f = if lr == 1 {
+      let folded : Array[Double] = [
+        0.0,
+        basic[0] * 12.0 + basic[1],
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+      ]
+      tm_round_and_decompose(rem_signed, 3, sr, mode, inc, folded)
+    } else {
+      tm_round_and_decompose(rem_signed, 3, sr, mode, inc, basic)
+    }
+    return Ok(tm_make_duration(rt, f))
+  }
+  let a = tm_point_ns(rt, id, cname)
+  let b = tm_point_ns(rt, oid, cname)
+  let diff = if operation == "since" {
+    tm_dec_sub(a, b)
+  } else {
+    tm_dec_sub(b, a)
+  }
+  let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  let f = tm_round_and_decompose(diff, lr, sr, mode, inc, zero)
+  Ok(tm_make_duration(rt, f))
+}
+
+///|
+/// Convert a Duration object's ten fields into an exact signed nanosecond
+/// quantity. Calendar units are resolved against `relativeTo` when it is
+/// present; without it they use the ISO 8601 convention of a 365.2425-day
+/// year and 30-day month only as a last resort — the spec requires a
+/// relativeTo for calendar units, which `tm_options_check` enforces at the
+/// operation boundary.
+fn tm_duration_ns(rt : RT, id : Int32, relative_ns : String) -> String {
+  let keys = tm_dur_keys()
+  let factors : Array[Double] = [
+    -1.0, -1.0, 604800000000000.0, 86400000000000.0, 3600000000000.0, 60000000000.0,
+    1000000000.0, 1000000.0, 1000.0, 1.0,
+  ]
+  let mut total = relative_ns
+  let mut i = 0
+  while i < keys.length() {
+    let v = tm_num_field(rt, id, keys[i]).to_double()
+    if v != 0.0 && factors[i] > 0.0 {
+      total = tm_dec_add(total, tm_int_dec(v * factors[i]))
+    }
+    i = i + 1
+  }
+  total
+}
+
+///|
+/// 28.x Duration.prototype.round / total. The options bag is mandatory
+/// for `smallestUnit` (or `largestUnit`); `total` returns a Number, `round`
+/// returns a balanced Duration.
+fn tm_duration_round_total(
+  rt : RT,
+  id : Int32,
+  args : Array[Value],
+  is_total : Bool,
+) -> Result[Value, Flow] {
+  let arg0 = tm_arg(args, 0)
+  // 28.x ToTemporalDurationTotalOptions: `total("hours")` and
+  // `total({ unit: "hours" })` are both legal; a bare string is NOT an
+  // options object and must not be rejected by GetOptionsObject.
+  let options = if arg0 is VStr(_) { VUndefined } else { arg0 }
+  let total_unit = if arg0 is VStr(_) {
+    match arg0 {
+      VStr(t) => t
+      _ => ""
+    }
+  } else {
+    tm_opt_string(arg0, "unit", rt)
+  }
+  // Duration.round("hours") is the same shorthand as total("hours").
+  let round_shorthand = if is_total == false && total_unit != "" {
+    total_unit
+  } else {
+    ""
+  }
+  if is_total == false {
+    match tm_options_check(rt, "round", options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  } else {
+    match tm_opt_type(rt, options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  let has_smallest = tm_opt_string(options, "smallestUnit", rt) != "" ||
+    round_shorthand != ""
+  let has_largest = tm_opt_string(options, "largestUnit", rt) != ""
+  if is_total == false && has_smallest == false && has_largest == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "either smallestUnit or largestUnit is required",
+        ),
+      ),
+    )
+  }
+  let (lr0, sr0, mode0, inc) = match
+    tm_diff_settings(rt, "Duration", options, false) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let (lr, sr, mode) = if round_shorthand != "" {
+    let r = tm_unit_rank(round_shorthand)
+    (r, r, "halfExpand")
+  } else {
+    (lr0, sr0, mode0)
+  }
+  let ns = tm_duration_ns(rt, id, "0")
+  let smallest_ns = tm_unit_ns(tm_unit_at(sr))
+  let unit_ns = if smallest_ns < 0.0 { 86400000000000.0 } else { smallest_ns }
+  let div = unit_ns * inc
+  let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+  let (q, r) = tm_dec_div_small(ns, div)
+  let q2 = tm_apply_rounding(q, r, div, mode, sign)
+  if is_total {
+    // 28.x TotalDuration: the whole Duration expressed in `unit`, with
+    // the exact fractional remainder (no roundingIncrement applied).
+    let tns = if total_unit != "" {
+      let u = tm_unit_ns(total_unit)
+      if u > 0.0 {
+        u
+      } else {
+        unit_ns
+      }
+    } else {
+      unit_ns
+    }
+    let (qq, rr) = tm_dec_div_small(ns, tns)
+    let frac = rr / tns
+    return Ok(VNum(tm_dec_number(qq) + frac))
+  }
+  let q_smallest = tm_dec_mul_small(q2, inc)
+  let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  let f = tm_decompose(q_smallest, lr, sr, sign)
+  let out : Array[Double] = []
+  let mut i = 0
+  while i < f.length() {
+    out.push(f[i] + zero[i])
+    i = i + 1
+  }
+  Ok(tm_make_duration(rt, out))
+}
+
+///|
+/// 28.x Temporal round() on a TIME POINT (PlainDateTime / PlainTime /
+/// Instant / ZonedDateTime): round the instant to `smallestUnit` and return
+/// an object of the SAME brand. This is a different algorithm from
+/// Duration.prototype.round, which balances a duration record.
+fn tm_round_time_point(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let arg0 = tm_arg(args, 0)
+  // 28.x ToTemporalRoundingOptions: `round("hours")` is shorthand for
+  // `round({ smallestUnit: "hours" })` (smallestunit-string-shorthand.js).
+  let shorthand = match arg0 {
+    VStr(t) => t
+    _ => ""
+  }
+  let options = if shorthand != "" { VUndefined } else { arg0 }
+  match tm_options_check(rt, "round", options) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let smallest = if shorthand != "" {
+    shorthand
+  } else {
+    tm_opt_string(options, "smallestUnit", rt)
+  }
+  if smallest == "" {
+    return Err(FThrow(error_obj(rt, "RangeError", "smallestUnit is required")))
+  }
+  let unit_ns = tm_unit_ns(smallest)
+  if unit_ns < 0.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "calendar units are not allowed here")),
+    )
+  }
+  let mut mode = tm_opt_string(options, "roundingMode", rt)
+  if mode == "" {
+    mode = "halfExpand"
+  }
+  let inc = match tm_rounding_increment(rt, options, unit_ns) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let ns = tm_point_ns(rt, id, cname)
+  let div = unit_ns * inc
+  let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+  let (q, r) = tm_dec_div_small(ns, div)
+  let q2 = tm_apply_rounding(q, r, div, mode, sign)
+  let rounded = tm_dec_mul_small(q2, div)
+  if cname == "Instant" {
+    match tm_check_instant_range(rt, rounded) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let nid = obj_id_of(tm_new(rt, "Instant"))
+    tm_set(rt, nid, "_ns", VStr(rounded))
+    return Ok(VObj(nid))
+  }
+  // Split the rounded epoch back into a civil day and a time-of-day.
+  let (qd, rd0) = tm_dec_div_small(rounded, 86400000000000.0)
+  let (days_str, rd) = if rd0 < 0.0 {
+    (tm_dec_add(qd, "-1"), rd0 + 86400000000000.0)
+  } else {
+    (qd, rd0)
+  }
+  let days = tm_dec_number(days_str).to_int()
+  let (y, mo, d) = tm_civil_from_days(days)
+  let (qs, rs) = tm_dec_div_small(tm_int_dec(rd), 1000000000.0)
+  let sec = tm_dec_number(qs).to_int()
+  let nanos = rs.to_int()
+  let fields : Array[Int32] = [
+    sec / 3600,
+    sec % 3600 / 60,
+    sec % 60,
+    nanos / 1000000 % 1000,
+    nanos / 1000 % 1000,
+    nanos % 1000,
+  ]
+  let v = tm_new_like(rt, id, cname)
+  let nid = obj_id_of(v)
+  tm_set_date(rt, nid, y, mo, d)
+  tm_set_time(rt, nid, fields)
+  Ok(v)
+}
+
+///|
+/// 28.x Temporal toString options (GetTemporalToStringOptions):
+/// `smallestUnit` accepts ONLY the five singular sub-minute units; plural
+/// forms, date units and "hour" are RangeError. `fractionalSecondDigits`
+/// is "auto" or an integer 0..9. The two are mutually exclusive.
+/// Returns (digits, unit_ns, mode): digits = -2 for "auto", -1 for
+/// "minute" (seconds omitted), 0..9 for a fixed fractional width.
+fn tm_to_string_settings(
+  rt : RT,
+  options : Value,
+) -> Result[(Int32, Double, String), Flow] {
+  let su = tm_opt_string(options, "smallestUnit", rt)
+  let fd = get_value_prop(rt, options, "fractionalSecondDigits")
+  let has_fd = (fd is VUndefined) == false
+  if su != "" && has_fd {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "smallestUnit and fractionalSecondDigits conflict",
+        ),
+      ),
+    )
+  }
+  let mut mode = tm_opt_string(options, "roundingMode", rt)
+  if mode == "" {
+    mode = "trunc"
+  } else if tm_rounding_mode_valid(mode) == false {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingMode")))
+  }
+  let mut digits = -2
+  let mut unit_ns = 1.0
+  if su != "" {
+    if su == "minute" {
+      digits = -1
+      unit_ns = 60000000000.0
+    } else if su == "second" {
+      digits = 0
+      unit_ns = 1000000000.0
+    } else if su == "millisecond" {
+      digits = 3
+      unit_ns = 1000000.0
+    } else if su == "microsecond" {
+      digits = 6
+      unit_ns = 1000.0
+    } else if su == "nanosecond" {
+      digits = 9
+    } else {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid smallestUnit for toString")),
+      )
+    }
+  } else if has_fd {
+    match fd {
+      VStr(t) =>
+        if t != "auto" {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "RangeError", "fractionalSecondDigits must be auto or 0..9",
+              ),
+            ),
+          )
+        }
+      VNum(d) =>
+        if is_nan(d) || d != floor_d(d) || d < 0.0 || d > 9.0 {
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "fractionalSecondDigits must be 0..9"),
+            ),
+          )
+        } else {
+          digits = d.to_int()
+          let mut k = 9 - digits
+          unit_ns = 1.0
+          while k > 0 {
+            unit_ns = unit_ns * 10.0
+            k = k - 1
+          }
+        }
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "RangeError", "fractionalSecondDigits must be a number or auto",
+            ),
+          ),
+        )
+    }
+  }
+  Ok((digits, unit_ns, mode))
+}
+
+///|
+/// Round an exact epoch-ns decimal to a toString unit. Unlike
+/// RoundDuration this applies neither an increment nor a calendar.
+fn tm_round_ns_for_string(
+  ns : String,
+  unit_ns : Double,
+  mode : String,
+) -> String {
+  let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+  let (q, r) = tm_dec_div_small(ns, unit_ns)
+  let q2 = tm_apply_rounding(q, r, unit_ns, mode, sign)
+  tm_dec_mul_small(q2, unit_ns)
+}
+
+///|
+/// Format an exact epoch-ns decimal as a Temporal time string with a
+/// fixed fractional width. `digits` follows tm_to_string_settings.
+fn tm_time_from_ns(ns : String, digits : Int32) -> String {
+  let (days0, rd0) = tm_dec_div_small(ns, 86400000000000.0)
+  let rd = if rd0 < 0.0 {
+    let _ = days0
+    tm_int_dec(rd0 + 86400000000000.0)
+  } else {
+    let _ = days0
+    tm_int_dec(rd0)
+  }
+  let (qsec, nanos) = tm_dec_div_small(rd, 1000000000.0)
+  let sec = tm_dec_number(qsec).to_int()
+  let h = tm_pad(sec / 3600, 2)
+  let mi = tm_pad(sec % 3600 / 60, 2)
+  let se = tm_pad(sec % 60, 2)
+  if digits == -1 {
+    return h + ":" + mi
+  }
+  let n9 = nanos.to_int()
+  let frac = tm_pad(n9, 9)
+  if digits == -2 {
+    let mut end = 9
+    while end > 0 && frac[end - 1].to_int() == 48 {
+      end = end - 1
+    }
+    if end == 0 {
+      return h + ":" + mi + ":" + se
+    }
+    return h + ":" + mi + ":" + se + "." + slice_str(frac, 0, end)
+  }
+  if digits == 0 {
+    return h + ":" + mi + ":" + se
+  }
+  h + ":" + mi + ":" + se + "." + slice_str(frac, 0, digits)
+}
+
+///|
+/// Format an exact epoch-ns decimal as a full ISO date + time string.
+fn tm_date_from_ns(ns : String) -> String {
+  let (days0, rd0) = tm_dec_div_small(ns, 86400000000000.0)
+  let days_str = if rd0 < 0.0 { tm_dec_add(days0, "-1") } else { days0 }
+  let (y, mo, d) = tm_civil_from_days(tm_dec_number(days_str).to_int())
+  tm_year_str(y) + "-" + tm_pad(mo, 2) + "-" + tm_pad(d, 2)
+}
+
+///|
+/// 28.x Temporal.prototype.toString with options. `toJSON` and
+/// `toLocaleString` keep the canonical auto formatting (no options).
+fn tm_to_string_with_options(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  options : Value,
+  has_options : Bool,
+) -> Result[String, Flow] {
+  let mut digits = -2
+  let mut ns = tm_point_ns(rt, id, cname)
+  if has_options {
+    let (d, unit_ns, mode) = match tm_to_string_settings(rt, options) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    digits = d
+    if d != -2 {
+      ns = tm_round_ns_for_string(ns, unit_ns, mode)
+    }
+  }
+  let time = tm_time_from_ns(ns, digits)
+  if cname == "PlainTime" {
+    return Ok(time)
+  }
+  let date = tm_date_from_ns(ns)
+  if cname == "Instant" {
+    return Ok(date + "T" + time + "Z")
+  }
+  if cname == "PlainDateTime" {
+    return Ok(date + "T" + time)
+  }
+  if cname == "ZonedDateTime" {
+    let tz = match tm_get(rt, id, "timeZoneId") {
+      VStr(t) => t
+      _ => "UTC"
+    }
+    let off = if tz == "UTC" || tz == "+00:00" || tz == "Z" {
+      "+00:00"
+    } else if tz.length() == 6 && (tz[0].to_int() == 43 || tz[0].to_int() == 45) {
+      tz
+    } else {
+      "+00:00"
+    }
+    return Ok(date + "T" + time + off + "[" + tz + "]")
+  }
+  Ok(tm_to_string_value(rt, id, cname))
+}

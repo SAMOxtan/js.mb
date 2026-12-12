@@ -22,11 +22,34 @@ fn tm_dur_keys() -> Array[String] {
 }
 
 ///|
+/// A Temporal instance of any brand carries its fields in hidden slots.
+/// Reading those slots (instead of invoking possibly-overridden getters)
+/// is exactly what 28.x "use internal slots" requires
+/// (PlainDate/compare/use-internal-slots.js).
+fn tm_is_temporal_obj(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(oid) =>
+      oid >= 0 &&
+      oid < rt.objs.length() &&
+      slice_str(rt.objs[oid].kind, 0, 9) == "Temporal."
+    _ => false
+  }
+}
+
+///|
+fn tm_bag_value(rt : RT, bag : Value, key : String) -> Value {
+  match bag {
+    VObj(oid) if tm_is_temporal_obj(rt, bag) => tm_get(rt, oid, key)
+    _ => get_value_prop(rt, bag, key)
+  }
+}
+
+///|
 /// Read one numeric field from a property bag. `undefined` means "absent";
 /// every other value goes through ToIntegerWithTruncation, which rejects
 /// non-finite and non-integral values with RangeError (28.x).
 fn tm_bag_num(rt : RT, bag : Value, key : String) -> Result[Int32, Flow] {
-  let v = get_value_prop(rt, bag, key)
+  let v = tm_bag_value(rt, bag, key)
   if v is VUndefined {
     return Ok(0)
   }
@@ -255,12 +278,16 @@ fn tm_plain_from_bag(
   let mut seen = false
   let mut ki = 0
   while ki < known.length() {
-    if (get_value_prop(rt, bag, known[ki]) is VUndefined) == false {
+    if (tm_bag_value(rt, bag, known[ki]) is VUndefined) == false {
       seen = true
     }
     ki = ki + 1
   }
-  if seen == false {
+  // A Temporal object of another brand carries internal slots (and its
+  // getters may be overridden by a subclass to throw); it is always a
+  // valid field source, so the "at least one field" probe is skipped.
+  let is_temporal = tm_is_temporal_obj(rt, bag)
+  if seen == false && is_temporal == false {
     return Err(
       FThrow(
         error_obj(rt, "TypeError", "at least one Temporal field is required"),
@@ -277,17 +304,17 @@ fn tm_plain_from_bag(
     ["year", "monthCode", "day"]
   }
   let mut ri = 0
-  while ri < required.length() {
+  while ri < required.length() && is_temporal == false {
     let k = required[ri]
     let v = if k == "monthCode" {
-      let mo = get_value_prop(rt, bag, "month")
+      let mo = tm_bag_value(rt, bag, "month")
       if mo is VUndefined {
-        get_value_prop(rt, bag, "monthCode")
+        tm_bag_value(rt, bag, "monthCode")
       } else {
         mo
       }
     } else {
-      get_value_prop(rt, bag, k)
+      tm_bag_value(rt, bag, k)
     }
     if v is VUndefined {
       return Err(
@@ -300,7 +327,7 @@ fn tm_plain_from_bag(
   // string whose lowercase form is a supported calendar ID. An empty
   // string, null or a non-string are rejected before field conversion
   // (argument-propertybag-calendar-* families).
-  let cal = get_value_prop(rt, bag, "calendar")
+  let cal = tm_bag_value(rt, bag, "calendar")
   if (cal is VUndefined) == false {
     match cal {
       VStr(t) =>
@@ -323,7 +350,7 @@ fn tm_plain_from_bag(
     Ok(n) => n
     Err(e) => return Err(e)
   }
-  let mc = get_value_prop(rt, bag, "monthCode")
+  let mc = tm_bag_value(rt, bag, "monthCode")
   if (mc is VUndefined) == false {
     // 28.x: monthCode must be a string; Number / BigInt / Boolean /
     // Symbol / null / arbitrary object are TypeError
@@ -458,7 +485,7 @@ fn tm_to_temporal(rt : RT, cname : String, v : Value) -> Result[Int32, Flow] {
         tm_duration_parse(rt, s)
       } else {
         let (y, mo, d, h, mi, se, ms, us, ns) = match
-          tm_parse_iso_parts(rt, s) {
+          tm_parse_iso_parts(rt, s, cname) {
           Ok(t) => t
           Err(e) => return Err(e)
         }

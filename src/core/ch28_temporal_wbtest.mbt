@@ -133,3 +133,137 @@ test "temporal: duration sign operations and Now namespace" {
   assert_eq(ev("typeof Temporal.Now.plainDateISO"), "function")
   assert_eq(ev("Temporal.Now.timeZoneId()"), "UTC")
 }
+
+///|
+/// R15 regression suite — clause 28 DifferenceTemporalX / RoundDuration.
+/// Every expected value below is taken verbatim from a test262 case that
+/// returned a zero Duration before the exact arithmetic layer landed.
+
+///|
+fn dv(src : String) -> String {
+  ev(
+    "var x=" +
+    src +
+    "; [x.years,x.months,x.weeks,x.days,x.hours,x.minutes,x.seconds,x.milliseconds,x.microseconds,x.nanoseconds].join(',')",
+  )
+}
+
+///|
+test "temporal: since/until produce exact balanced durations" {
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(1969,10,5).until(new Temporal.PlainDate(1969,7,24),{largestUnit:'days'})",
+    ),
+    "0,0,0,-73,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(1996,3,3).since(new Temporal.PlainDate(1969,7,24),{largestUnit:'days'})",
+    ),
+    "0,0,0,9719,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(1997,12,1).until(new Temporal.PlainDate(2001,6,18),{largestUnit:'years'})",
+    ),
+    "3,6,0,17,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(1997,12,1).since(new Temporal.PlainDate(2001,6,18),{largestUnit:'years'})",
+    ),
+    "-3,-6,0,-17,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(2000,5,2).until(new Temporal.PlainDate(2001,6,3))",
+    ),
+    "0,0,0,397,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(2025,8,22).until(new Temporal.PlainDate(2025,8,22))",
+    ),
+    "0,0,0,0,0,0,0,0,0,0",
+  )
+}
+
+///|
+test "temporal: default largestUnit per Temporal type" {
+  assert_eq(
+    dv(
+      "new Temporal.PlainTime(15,23,30,123,456,789).until(new Temporal.PlainTime(17,0,30,123,456,789))",
+    ),
+    "0,0,0,0,1,37,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.Instant(1000090061987654321n).since(new Temporal.Instant(1000000000000000000n))",
+    ),
+    "0,0,0,0,0,0,90061,987,654,321",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.ZonedDateTime(1000000000000000000n,'UTC').until(new Temporal.ZonedDateTime(1000090061987654321n,'UTC'))",
+    ),
+    "0,0,0,0,25,1,1,987,654,321",
+  )
+}
+
+///|
+test "temporal: NudgeToCalendarUnit rounding modes" {
+  let base = "new Temporal.PlainDate(2019,1,8).until(new Temporal.PlainDate(2021,9,7),"
+  assert_eq(
+    dv(base + "{smallestUnit:'years',roundingMode:'halfExpand'})"),
+    "3,0,0,0,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(base + "{smallestUnit:'months',roundingMode:'halfExpand'})"),
+    "0,32,0,0,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(base + "{smallestUnit:'weeks',roundingMode:'halfExpand'})"),
+    "0,0,139,0,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(base + "{smallestUnit:'days',roundingMode:'halfExpand'})"),
+    "0,0,0,973,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.PlainDate(2021,9,7).until(new Temporal.PlainDate(2019,1,8),{smallestUnit:'years',roundingMode:'halfExpand'})",
+    ),
+    "-3,0,0,0,0,0,0,0,0,0",
+  )
+  assert_eq(
+    dv(
+      "new Temporal.Instant(217178610123456789n).since(new Temporal.Instant(1572345998271986289n),{smallestUnit:'hours',largestUnit:'hours',roundingMode:'floor'})",
+    ),
+    "0,0,0,0,-376436,0,0,0,0,0",
+  )
+}
+
+///|
+test "temporal: Duration total and round" {
+  assert_eq(ev("new Temporal.Duration(0,0,0,0,1,30).total('minutes')"), "90")
+  assert_eq(
+    ev("new Temporal.Duration(0,0,0,0,-60).total({unit:'days'})"),
+    "-2.5",
+  )
+  assert_eq(
+    ev(
+      "new Temporal.Duration(0,0,0,0,0,0,0,999,999999,999999999).total('seconds')",
+    ),
+    "2.998998999",
+  )
+  assert_eq(
+    dv("new Temporal.Duration(0,0,0,0,1,30).round({smallestUnit:'hours'})"),
+    "0,0,0,0,2,0,0,0,0,0",
+  )
+  assert_eq(
+    ev(
+      "try{new Temporal.PlainDate(2000,5,2).until(new Temporal.PlainDate(2001,6,3),{largestUnit:'months',smallestUnit:'years'})}catch(e){e.name}",
+    ),
+    "RangeError",
+  )
+}

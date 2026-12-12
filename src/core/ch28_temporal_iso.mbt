@@ -99,23 +99,34 @@ fn tm_iso_fraction(
 /// must have a lowercase key (optionally prefixed by the critical flag
 /// `!`); a bare time-zone annotation such as `[UTC]` is allowed. More than
 /// one annotation is rejected, matching the generated `multiple-*` cases.
-fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
+fn tm_iso_annotations(
+  rt : RT,
+  s : String,
+  at : Int32,
+  allow_zone : Bool,
+) -> Result[Int32, Flow] {
   let mut i = at
+  let mut zones = 0
+  let mut calendars = 0
+  let mut critical_calendars = 0
   while i < s.length() {
     if s[i].to_int() != 91 {
       return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO annotation")))
     }
     let mut j = i + 1
-    let mut has_eq = false
+    let mut eq_at = -1
+    let mut critical = false
     let mut k = j
-    // The critical flag `!` prefixes a key and is not part of it.
     if k < s.length() && s[k].to_int() == 33 {
+      critical = true
       k = k + 1
     }
+    // Scan to the closing bracket, remembering the FIRST `=`. Breaking at
+    // `=` would leave i pointing inside the value and break multi-annotation
+    // strings such as `[UTC][u-ca=iso8601]`.
     while j < s.length() && s[j].to_int() != 93 {
-      if s[j].to_int() == 61 {
-        has_eq = true
-        break
+      if s[j].to_int() == 61 && eq_at < 0 {
+        eq_at = j
       }
       j = j + 1
     }
@@ -124,10 +135,12 @@ fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
         FThrow(error_obj(rt, "RangeError", "unterminated ISO annotation")),
       )
     }
+    let has_eq = eq_at >= 0
+    let key_end = if has_eq { eq_at } else { j }
     if has_eq {
       let mut q = k
       let mut key_upper = false
-      while q < j {
+      while q < key_end {
         let c = s[q].to_int()
         if c >= 65 && c <= 90 {
           key_upper = true
@@ -141,12 +154,34 @@ fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
           ),
         )
       }
+      let key = slice_str(s, k, key_end)
+      if key == "u-ca" {
+        calendars = calendars + 1
+        if critical {
+          critical_calendars = critical_calendars + 1
+        }
+      }
+    } else {
+      // A bare annotation is a TIME ZONE annotation. Instant and
+      // ZonedDateTime strings allow exactly one; all other Temporal types
+      // are not allowed to carry any UTC designator at all.
+      zones = zones + 1
+      if zones > 1 || allow_zone == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid time zone annotation")),
+        )
+      }
     }
-    // Multiple annotations are legal for Instant strings: `[UTC][u-ca=…]`,
-    // `[foo=bar][u-ca=…]` and repeated calendar keys are all ignored by
-    // ParseTemporalInstantString (argument-string-calendar-annotation.js,
-    // argument-string-unknown-annotation.js).
     i = j + 1
+  }
+  // 28.x: more than one calendar annotation is rejected as soon as any
+  // of them is critical (argument-string-multiple-calendar.js).
+  if calendars > 1 && critical_calendars > 0 {
+    return Err(
+      FThrow(
+        error_obj(rt, "RangeError", "multiple critical calendar annotations"),
+      ),
+    )
   }
   Ok(i)
 }
@@ -162,7 +197,7 @@ fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
 /// All of the above are required by test262's `argument-string-*`,
 /// `year-zero`, `leap-second`, `no-fractional-minutes-hours` and
 /// `argument-string-too-many-decimals` families.
-fn tm_scan_iso(rt : RT, s : String) -> Result[TMISO, Flow] {
+fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
   let mut i = 0
   let mut year = 0
   let sign0 = if s.length() > 0 { s[0].to_int() } else { 0 }
@@ -216,7 +251,7 @@ fn tm_scan_iso(rt : RT, s : String) -> Result[TMISO, Flow] {
   }
   let sep = s[i].to_int()
   if sep == 91 {
-    let _ = match tm_iso_annotations(rt, s, i) {
+    let _ = match tm_iso_annotations(rt, s, i, allow_zone) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -276,8 +311,16 @@ fn tm_scan_iso(rt : RT, s : String) -> Result[TMISO, Flow] {
   if i < s.length() {
     let c = s[i].to_int()
     if c == 90 || c == 122 {
+      // PlainDate / PlainDateTime / PlainTime / PlainYearMonth /
+      // PlainMonthDay strings must NOT carry a UTC designator.
+      if allow_zone == false {
+        return tm_iso_err(rt, "UTC designator not allowed")
+      }
       i = i + 1
     } else if c == 43 || c == 45 {
+      if allow_zone == false {
+        return tm_iso_err(rt, "UTC offset not allowed")
+      }
       let neg = c == 45
       let oh = tm_iso_digits(s, i + 1, 2)
       if oh < 0 || oh > 23 {
@@ -330,7 +373,7 @@ fn tm_scan_iso(rt : RT, s : String) -> Result[TMISO, Flow] {
     }
   }
   if i < s.length() && s[i].to_int() == 91 {
-    let _ = match tm_iso_annotations(rt, s, i) {
+    let _ = match tm_iso_annotations(rt, s, i, allow_zone) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

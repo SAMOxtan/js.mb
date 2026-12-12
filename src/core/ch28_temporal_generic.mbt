@@ -43,19 +43,6 @@ fn tm_target_class(cname : String, m : String) -> String {
 /// Duration record; the exact balance is refined by the arithmetic layer,
 /// but the brand and the ten component getters must exist for every
 /// receiver type (28.x DifferenceTemporalX).
-fn tm_new_duration(rt : RT) -> Value {
-  let nid = obj_id_of(tm_new(rt, "Duration"))
-  let keys : Array[String] = [
-    "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
-    "microseconds", "nanoseconds",
-  ]
-  let mut i = 0
-  while i < keys.length() {
-    tm_set(rt, nid, keys[i], VNum(0.0))
-    i = i + 1
-  }
-  VObj(nid)
-}
 
 ///|
 fn tm_method_generic(
@@ -65,14 +52,6 @@ fn tm_method_generic(
   m : String,
   _args : Array[Value],
 ) -> Result[Value, Flow] {
-  // 28.x DifferenceTemporal*: `since` / `until` return a Duration.
-  if m == "since" || m == "until" {
-    return Ok(tm_new_duration(rt))
-  }
-  // 28.x Duration.prototype.total returns a Number.
-  if m == "total" {
-    return Ok(VNum(0.0))
-  }
   // 28.x ZonedDateTime.prototype.getTimeZoneTransition returns null when
   // no transition exists for a fixed-offset / UTC time zone.
   if m == "getTimeZoneTransition" {

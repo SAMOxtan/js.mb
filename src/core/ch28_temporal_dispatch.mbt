@@ -135,36 +135,57 @@ fn tm_time_string(rt : RT, id : Int32) -> String {
 fn tm_duration_string(rt : RT, id : Int32) -> String {
   // 28.x TemporalDurationToString: date units before `T`, time units
   // after it, fractional seconds folded into a single 9-digit tail with
-  // trailing zeros removed. `PT0S` is the canonical zero duration.
+  // trailing zeros removed. `PT0S` is the canonical zero duration. A
+  // duration whose non-zero fields all share a negative sign is written
+  // with a single leading "-" (toJSON/basic.js: "-P1Y", not "P-1Y").
   let keys : Array[String] = [
     "years", "months", "weeks", "days", "hours", "minutes", "seconds",
   ]
   let tags : Array[String] = ["Y", "M", "W", "D", "H", "M", "S"]
-  let mut date_part = ""
-  let mut i = 0
-  while i < 4 {
-    let n = tm_num_field(rt, id, keys[i])
-    if n != 0 {
-      date_part = date_part + n.to_string() + tags[i]
-    }
-    i = i + 1
-  }
-  let mut time_part = ""
-  let h = tm_num_field(rt, id, "hours")
-  let mi = tm_num_field(rt, id, "minutes")
-  let se = tm_num_field(rt, id, "seconds")
   let ms = tm_num_field(rt, id, "milliseconds")
   let us = tm_num_field(rt, id, "microseconds")
   let ns = tm_num_field(rt, id, "nanoseconds")
+  let all_fields = tm_dur_keys()
+  let mut all_neg = true
+  let mut any = false
+  let mut i = 0
+  while i < all_fields.length() {
+    let v = tm_num_field(rt, id, all_fields[i])
+    if v != 0 {
+      any = true
+      if v > 0 {
+        all_neg = false
+      }
+    }
+    i = i + 1
+  }
+  let neg = all_neg && any
+  let av = fn(n : Int32) -> Int32 { if neg && n < 0 { 0 - n } else { n } }
+  let mut date_part = ""
+  let mut j = 0
+  while j < 4 {
+    let n = av(tm_num_field(rt, id, keys[j]))
+    if n != 0 {
+      date_part = date_part + n.to_string() + tags[j]
+    }
+    j = j + 1
+  }
+  let mut time_part = ""
+  let h = av(tm_num_field(rt, id, "hours"))
+  let mi = av(tm_num_field(rt, id, "minutes"))
+  let se = av(tm_num_field(rt, id, "seconds"))
+  let ams = av(ms)
+  let aus = av(us)
+  let ans = av(ns)
   if h != 0 {
     time_part = time_part + h.to_string() + "H"
   }
   if mi != 0 {
     time_part = time_part + mi.to_string() + "M"
   }
-  let frac_total = ms * 1000000 + us * 1000 + ns
+  let frac_total = ams * 1000000 + aus * 1000 + ans
   if frac_total != 0 {
-    let frac = tm_pad(ms, 3) + tm_pad(us, 3) + tm_pad(ns, 3)
+    let frac = tm_pad(ams, 3) + tm_pad(aus, 3) + tm_pad(ans, 3)
     let mut end = 9
     while end > 0 && frac[end - 1].to_int() == 48 {
       end = end - 1
@@ -173,13 +194,20 @@ fn tm_duration_string(rt : RT, id : Int32) -> String {
   } else if se != 0 {
     time_part = time_part + se.to_string() + "S"
   }
-  if time_part.length() == 0 {
+  let body = if time_part.length() == 0 {
     if date_part.length() == 0 {
-      return "PT0S"
+      "PT0S"
+    } else {
+      "P" + date_part
     }
-    return "P" + date_part
+  } else {
+    "P" + date_part + "T" + time_part
   }
-  "P" + date_part + "T" + time_part
+  if neg {
+    "-" + body
+  } else {
+    body
+  }
 }
 
 ///|
@@ -303,9 +331,7 @@ fn tm_dispatch(
     Err(e) => return Err(e)
   }
   // Options-bearing methods must reject primitive options first.
-  let opt_methods : Array[String] = [
-    "toString", "round", "total", "since", "until", "toZonedDateTime", "getTimeZoneTransition",
-  ]
+  let opt_methods : Array[String] = ["since", "until", "toZonedDateTime"]
   let mut oi = 0
   while oi < opt_methods.length() {
     if m == opt_methods[oi] {
@@ -321,11 +347,40 @@ fn tm_dispatch(
     }
     oi = oi + 1
   }
-  if m == "toString" || m == "toJSON" || m == "toLocaleString" {
+  if m == "toString" {
+    match tm_opt_type(rt, tm_arg(args, 0)) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let opts = tm_arg(args, 0)
+    let s = match tm_to_string_with_options(rt, id, cname, opts, true) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr(s))
+  }
+  if m == "toJSON" || m == "toLocaleString" {
     return Ok(VStr(tm_to_string_value(rt, id, cname)))
   }
   if m == "getISOFields" {
     return Ok(tm_iso_fields(rt, id, cname))
+  }
+  // 28.x DifferenceTemporalX / RoundDuration / TotalDuration: the shared
+  // root cause of the remaining I-002 cluster. Full implementation lives
+  // in ch28_temporal_round.mbt; no zero-Duration placeholder remains.
+  if m == "since" || m == "until" {
+    return tm_difference(rt, id, cname, m, args)
+  }
+  if m == "total" {
+    return tm_duration_round_total(rt, id, args, true)
+  }
+  if m == "round" {
+    // Duration.round balances a duration; every other Temporal type's
+    // round() rounds the TIME POINT to a unit and returns the same brand.
+    if cname == "Duration" {
+      return tm_duration_round_total(rt, id, args, false)
+    }
+    return tm_round_time_point(rt, id, cname, args)
   }
   if m == "equals" {
     // 28.x: the argument goes through ToTemporalX, not a brand check —

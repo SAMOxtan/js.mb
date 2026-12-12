@@ -56,14 +56,23 @@ fn tm_opt_str_check(
   if v is VUndefined {
     return Ok(())
   }
-  match v {
-    VStr(s) =>
-      if valid(s) {
-        Ok(())
-      } else {
-        Err(FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")))
-      }
-    _ => Err(FThrow(error_obj(rt, "TypeError", key + " must be a string")))
+  // 7.1.17 ToString is applied to every option value. A Symbol cannot be
+  // converted (TypeError); every other primitive becomes a string that
+  // fails the enum check (RangeError). TemporalHelpers.
+  // checkStringOptionWrongType asserts exactly this for null, Boolean,
+  // Number, BigInt and plain objects.
+  let s = match v {
+    VSymbol(_) =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", key + " cannot be a Symbol")),
+      )
+    VStr(x) => x
+    _ => to_string(v, rt)
+  }
+  if valid(s) {
+    Ok(())
+  } else {
+    Err(FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")))
   }
 }
 
@@ -103,20 +112,12 @@ fn tm_options_check(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  let ov = get_value_prop(rt, options, "overflow")
-  if (ov is VUndefined) == false {
-    match ov {
-      VStr(s) =>
-        if s != "constrain" && s != "reject" {
-          return Err(
-            FThrow(error_obj(rt, "RangeError", "invalid overflow option")),
-          )
-        }
-      _ =>
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "overflow must be a string")),
-        )
-    }
+  match
+    tm_opt_str_check(rt, options, "overflow", fn(s) {
+      s == "constrain" || s == "reject"
+    }) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   // `relativeTo` has no value grammar beyond object/string coercion; its
   // presence is still observable (order-of-operations.js), so read it.

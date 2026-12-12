@@ -1,0 +1,109 @@
+# M7-R15 — I-002：DifferenceTemporalX / RoundDuration 精确算术层
+
+> 分支 `feat/builtins-temporal-duration`，问题 **I-002（open）**。
+> 基线：CI run `48951356147`，53,131 / 89,403 = 59.43%，I-002 `still = 5,004`。
+> 本轮有效 CI：见文末「CI 验证」与 `STATE.md`。
+
+## 1. 选债（Step 2/3）
+
+基线 `close_issue.py` 对 R12：**2,760 转绿 / 0 新失败**；
+`issue_map.py` ORPHANS 0；fixed 抽查无复发；blocked 0 → 优先级 ①② 空。
+按 ③「同一根因、关联失败最多」量化三大候选：
+
+| 候选 | 失败 | 最大四级族 | TOP4 六级族 | 判定 |
+| --- | ---: | ---: | ---: | --- |
+| I-019 | 6,085 | 25.9% | 5.0% | 多根因兜底聚类 |
+| I-016 | 5,747 | 33.9% | 0.4% | 多根因兜底聚类 |
+| **I-002** | 5,004 | 20.8% | **13.0%** | 唯一存在大规模单一算法缺口 |
+
+**偏离记录**：按纯数字应选 I-019，但章程 ③ 限定「同一根因」，且 R12
+已证伪「按并集大小选方向」。I-002 的 `since`/`until`/`round`/`total`
+约 1,900 条共享 `DifferenceTemporalX + RoundDuration` 缺口，可线性扩展
+R14 的 9 文件架构，故继续修旧问题 I-002，不跳过。
+
+## 2. 真根因
+
+R14 交付的对象图把 68 个方法全部注册，但 `generic.mbt` 里
+`since`/`until`/`total` 只返回 **零 Duration**，`round` 返回
+`new_like` 占位；没有实现任何差值/舍入算法。7,764 条固定集转绿
+2,760 后，剩余 5,004 条的主要部分正是这层占位：
+
+- `TemporalHelpers.assertDuration` 期望精确平衡的十字段，得到全 0；
+- `round`/`total` 期望按 `smallestUnit` 舍入，得到未舍入的占位对象；
+- `toString({smallestUnit})` 期望固定小数位，得到自动格式；
+- ISO 注解扫描器在 `=` 处 `break`，导致 `[UTC][u-ca=…]` 多注解失败。
+
+## 3. 设计（第一性原理 + 高内聚低耦合）
+
+新增 2 个文件，严格分层、模块间只经公开函数交互：
+
+| 文件 | 职责 |
+| --- | --- |
+| `ch28_temporal_duration.mbt` | **纯算术层**：十进字符串加减/取负/绝对值、除以小整数因子的精确长除（商+带符号余数）、乘小因子、单位 ns 表与秩表、epoch-ns 时间点、9 种 roundingMode、十字段分解、Duration 对象物化。**不读任何对象槽或选项** |
+| `ch28_temporal_round.mbt` | **操作层**：GetDifferenceSettings / GetRoundingIncrementOption / DifferenceISODate / NudgeToCalendarUnit / round-and-decompose / DifferenceTemporalX / TotalDuration / round 时间点 / toString 选项。读选项与对象，但不实现算术 |
+
+关键点：Temporal 的 ±8.64e21 epoch ns 超出任何 32/64 位整数，也超出
+Double 的纳秒精度。全部中间量保持**规范化的有符号十进字符串**，用
+逐位长除（每步 `rem*10 + digit` 均 < 2^53）得到精确商与余数——没有
+BigInt 库、没有第三方依赖。参考 lumen 的分层思路用 MoonBit 重写，
+不逐行翻译。
+
+### 逐族修复
+
+- **精确差值**：`since` = this − other，`until` = other − this；十字段共享
+  单一符号；`largestUnit` 从粗到细分解，`smallestUnit` 决定舍入粒度。
+- **默认设置**：PlainDate/PlainMonthDay 默认 smallest=day、
+  PlainYearMonth 默认 month、其余 nanosecond；默认 largest 按类型
+ （PlainTime/ZDT=hour、Instant=second、PlainYearMonth=year、其余 day）；
+  显式 smallest 提升 auto-largest 到同单位。
+- **类型单位范围**：Instant/PlainTime 只允许 rank≥4（无日历字段）、
+  PlainDate ≤day、PlainYearMonth 只允许 year/month；越界 RangeError。
+- **NudgeToCalendarUnit**：舍入到 year/month 不能按固定 ns 除，改为比较两个
+  相邻日历边界的精确距离；trunc/expand/floor/ceil 是方向模式不比距离，
+  half* 模式比距离、平局按模式；结果按 largest 平衡（1 year 1 month
+  而非 13 months）。
+- **9 种 roundingMode**：ceil/floor/expand/trunc/halfCeil/halfFloor/
+  halfExpand/halfTrunc/halfEven，全部基于带符号余数判定。
+- **round 时间点 vs round Duration**：`Duration.round` 平衡 duration；
+  其它 7 类的 `round` 舍入时间点并返回同品牌对象（先前误路由到
+  Duration 算法）。
+- **ZonedDateTime 时间点**：不再用占位 `_ns="0"`，改用本地 ISO 字段构造
+  精确 epoch-ns（固定 offset 区域语义正确）。
+- **toString 选项**：严格只接受 minute/second/millisecond/microsecond/
+  nanosecond 单数；`fractionalSecondDigits` = auto 或 0..9；两者互斥；
+  roundingMode 默认 trunc；固定小数位、auto 去尾零、minute 省略秒。
+- **Duration.toString 负号**：全负 duration 用单个前导 `-`（`-P1Y`
+  而非 `P-1Y`）。
+- **选项 ToString 语义**：`GetOption` 对非字符串值先 ToString 再校验，
+  故 null/Boolean/Number/BigInt/普通对象 → RangeError，Symbol → TypeError
+ （`checkStringOptionWrongType`）。
+- **ISO 注解**：修复在 `=` 处提前 break 导致的多注解解析错误；bare 注解
+  是时区注解（Instant/ZDT 至多 1 个，其它类型 0 个）；多个 calendar
+  注解若任一 critical 则拒绝；UTC designator / offset 按目标类型拒绝。
+- **内部槽读取**：跨品牌 Temporal 对象经隐藏槽读字段，不触发子类
+  覆写 getter（`use-internal-slots.js`）。
+
+## 4. 本地验证（章程规则 1：仅参考）
+
+- `moon fmt` / `moon check` 0 warning 0 error；
+- 干净 `moon test` **2150/2150**（新增 4 组 R15 回归断言）；
+- 5,004 条 I-002 固定集：**1,256 转绿**（0 → 1,256），剩余 3,748；
+- 12,000 条基线通过用例零回归门禁：**12001 / 12001, failed 0**（每轮
+  修复后复跑，末轮仍全绿）；
+- 六门禁 + async shim 全绿；`py_compile` 通过。
+
+## 5. CI 验证
+
+（见 `STATE.md` 的 R15 终局段：run 编号、分子/分母、close_issue 对账。）
+
+## 6. 遗留（如实登记，不销账）
+
+- I-002 本地剩余 **3,748** 条：`order-of-operations` /
+  `options-read-before-algorithmic-validation` 共约 214 条依赖 **I-010
+  Proxy**（`ReferenceError: Proxy is not defined`），按「一个分支只处理
+  一个问题」不在本轮修；ZonedDateTime 的命名时区/offset/toString 标注、
+  Duration.round/total 的 relativeTo 日历平衡、ISO 字符串极限边界、
+  `subclassing-ignored` 的 harness 断言、`basic.js` 精确值。
+- I-002 未清零（`still` 见 CI 对账），**保持 open**，不虚报销账。
+- 未修改任何 test262 文件 / harness / 分母；`excluded_batches: 0`、
+  `integrity: []` 保持。

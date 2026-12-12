@@ -175,11 +175,12 @@ fn tm_dec_mul_pow10(s : String, k : Int32) -> String {
 fn tm_parse_iso_parts(
   rt : RT,
   s : String,
+  cname : String,
 ) -> Result[
   (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32),
   Flow,
 ] {
-  let r = match tm_scan_iso(rt, s) {
+  let r = match tm_scan_iso(rt, s, cname == "ZonedDateTime") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -202,7 +203,7 @@ fn tm_parse_iso_parts(
 /// ParseTemporalInstantString: full ISO scan plus exact epoch-nanoseconds
 /// conversion including the signed UTC offset.
 fn tm_parse_instant_string(rt : RT, s : String) -> Result[String, Flow] {
-  let r = match tm_scan_iso(rt, s) {
+  let r = match tm_scan_iso(rt, s, true) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
