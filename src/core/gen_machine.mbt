@@ -283,7 +283,21 @@ fn gen_next_call(rt : RT, iter : Value, arg : Value) -> Result[Value, Flow] {
       FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
     )
   }
-  call_value(rt, iter, f, [arg])
+  match call_value(rt, iter, f, [arg]) {
+    Ok(res) =>
+      // 7.4.2 IteratorNext step 3 / 7.4.3 IteratorStep: a non-object
+      // IteratorResult is a TypeError, not an endless `done: undefined`.
+      // iter_step (for-of / destructuring) already enforces this; yield*
+      // drives its delegated iterator through this private entry instead.
+      if iter_is_object(res) == false {
+        Err(
+          FThrow(error_obj(rt, "TypeError", "IteratorResult is not an object")),
+        )
+      } else {
+        Ok(res)
+      }
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -766,10 +780,10 @@ fn gen_unwind(
     let mut barrier = -1
     while idx >= 0 {
       match stack[idx] {
-        KTry(_, _, _, _) | KWhileCond(_, _, _, _) | KLabel(_) =>
-          if barrier < 0 {
-            barrier = idx
-          }
+        KTry(_, _, _, _)
+        | KWhileCond(_, _, _, _)
+        | KLabel(_)
+        | KYieldStar(_, _) => if barrier < 0 { barrier = idx }
         _ => ()
       }
       idx = idx - 1
@@ -822,6 +836,39 @@ fn gen_unwind(
                 searching = false
               }
               None => ()
+            }
+          }
+        KYieldStar(iter, _) =>
+          // 14.4.5 Yield*: an abrupt completion through a delegation frame
+          // must run the iterator protocol before reaching a user `try`.
+          if kind == "return" {
+            // 7.4.6 IteratorClose: `return()` returning a non-object is a
+            // TypeError that replaces the original return completion.
+            match iter_close(rt, iter) {
+              Err(FThrow(te)) => {
+                out = Some(CThrow(te))
+                searching = false
+              }
+              _ => ()
+            }
+          } else if kind == "throw" {
+            // 25.1.4.2 / 14.4.5 8.b: a delegated iterator without a
+            // `throw` method is closed and the rejection reason becomes a
+            // TypeError (AsyncFromSyncIteratorPrototype.throw, steps 6-8).
+            let m = get_value_prop(rt, iter, "throw")
+            if ch27_callable(m) == false {
+              match iter_close(rt, iter) {
+                Err(FThrow(te)) => out = Some(CThrow(te))
+                _ =>
+                  out = Some(
+                    CThrow(
+                      error_obj(
+                        rt, "TypeError", "delegated iterator does not have a throw method",
+                      ),
+                    ),
+                  )
+              }
+              searching = false
             }
           }
         KWhileCond(_, _, _, _) | KLabel(_) => {

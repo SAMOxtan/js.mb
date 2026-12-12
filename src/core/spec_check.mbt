@@ -13,6 +13,63 @@
 let spec_private_stack : Array[Array[String]] = []
 
 ///|
+/// 11.2.2 / 12.7.2: source strictness for Early Errors that depend on it.
+/// Same stack convention as spec_private_stack; the parser sets it once per
+/// Program before the clause-8 static walk (spec_static_check).
+let spec_strict_stack : Array[Bool] = []
+
+///|
+fn spec_set_strict(b : Bool) -> Unit {
+  while spec_strict_stack.length() > 0 {
+    let _ = spec_strict_stack.pop()
+  }
+  spec_strict_stack.push(b)
+  while spec_yield_stack.length() > 0 {
+    let _ = spec_yield_stack.pop()
+  }
+}
+
+///|
+fn spec_is_strict() -> Bool {
+  spec_strict_stack.length() > 0 && spec_strict_stack[0]
+}
+
+///|
+/// 15.5 / 8.6.3: the [Yield] grammar parameter of the function body
+/// currently being walked. Nested ordinary functions push `false`, so the
+/// parameter does not leak into their bodies.
+let spec_yield_stack : Array[Bool] = []
+
+///|
+fn spec_in_yield_context() -> Bool {
+  let n = spec_yield_stack.length()
+  n > 0 && spec_yield_stack[n - 1]
+}
+
+///|
+/// 12.7.2: in strict code a FutureReservedWord cannot be an
+/// IdentifierReference. `yield` in an Initializer is parsed as EYield by
+/// parse_unary (before parse_primary's reserved-word check), so the walk
+/// handles both the AST node and the identifier forms.
+fn spec_init_strict_reserved(e : Expr) -> Bool {
+  match e {
+    EYield(_) | EYieldStar(_) | EAwait(_) => true
+    EIdent(n) => is_strict_reserved(n)
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_init_strict_reserved(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
 fn spec_class_private_names(elems : Array[ClassElem]) -> Array[String] {
   let out : Array[String] = []
   let mut i = 0
@@ -399,6 +456,54 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
 }
 
 ///|
+fn spec_mk_is_generator(mk : MethodKind) -> Bool {
+  match mk {
+    MKGenerator | MKAsyncGenerator => true
+    _ => false
+  }
+}
+
+///|
+/// 15.5 / 8.6.3: [Yield] grammar parameter for each body returned by
+/// spec_expr_bodies, in the same order. Inside a generator body `yield` is
+/// a YieldExpression, not an IdentifierReference, so 12.7.2 does not apply.
+fn spec_expr_body_yield_flags(e : Expr) -> Array[Bool] {
+  match e {
+    EFunc(_, _, _, _, is_gen) => [is_gen]
+    EArrow(_, ABBlock(_), _) => [false]
+    EObject(props) => {
+      let out : Array[Bool] = []
+      let mut i = 0
+      while i < props.length() {
+        match props[i] {
+          PropMethod(_, _, _, mk) => out.push(spec_mk_is_generator(mk))
+          PropAccessor(_, _, _, _) => out.push(false)
+          PropComputedAccessor(_, _, _, _) => out.push(false)
+          _ => ()
+        }
+        i = i + 1
+      }
+      out
+    }
+    EClass(_, _, elems) => {
+      let out : Array[Bool] = []
+      let mut i = 0
+      while i < elems.length() {
+        match elems[i] {
+          CEMethod(_, _, _, _, mk) => out.push(spec_mk_is_generator(mk))
+          CEAccessor(_, _, _, _, _) => out.push(false)
+          CEStaticBlock(_) => out.push(false)
+          _ => ()
+        }
+        i = i + 1
+      }
+      out
+    }
+    _ => []
+  }
+}
+
+///|
 fn spec_expr_bodies(e : Expr) -> Array[Array[Stmt]] {
   match e {
     EFunc(_, _, body, _, _) => [body]
@@ -562,10 +667,21 @@ fn spec_check_expr_inner(
   }
   // 8.6.4 AssignmentTargetType: only simple references are valid targets.
   match e {
-    EAssign(_, left, _) =>
+    EAssign(_, left, init) => {
       if spec_assignment_pattern(left) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
+      // 8.6.3 / 12.7.2: Initializer is parsed with [Yield, Await] from the
+      // enclosing context; in strict code `yield` / `static` / `let` etc.
+      // are ReservedWords and cannot appear as IdentifierReferences.
+      if spec_is_strict() &&
+        spec_in_yield_context() == false &&
+        spec_init_strict_reserved(init) {
+        return Err(
+          "SyntaxError: strict mode reserved word in assignment initializer",
+        )
+      }
+    }
     EUpdate(_, t, _) =>
       if spec_simple_target(t) == false {
         return Err("SyntaxError: Invalid assignment target")
@@ -595,15 +711,19 @@ fn spec_check_expr_inner(
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let bodies = spec_expr_bodies(e)
+  let flags = spec_expr_body_yield_flags(e)
   let mut i = 0
   while i < bodies.length() {
-    let _ = match spec_check_declaration_conflicts(bodies[i], true) {
-      Ok(__jsmb_v) => __jsmb_v
-      Err(__jsmb_e) => return Err(__jsmb_e)
+    spec_yield_stack.push(if i < flags.length() { flags[i] } else { false })
+    let dc = spec_check_declaration_conflicts(bodies[i], true)
+    let sc = match dc {
+      Ok(_) => spec_check_stmts(bodies[i], 0, 0, labels, iters)
+      Err(e) => Err(e)
     }
-    let _ = match spec_check_stmts(bodies[i], 0, 0, labels, iters) {
-      Ok(__jsmb_v) => __jsmb_v
-      Err(__jsmb_e) => return Err(__jsmb_e)
+    let _ = spec_yield_stack.pop()
+    match sc {
+      Ok(_) => ()
+      Err(e) => return Err(e)
     }
     i = i + 1
   }
@@ -1079,7 +1199,7 @@ fn spec_check_stmts(
           c = c + 1
         }
       }
-      SFunc(_, params, body, _, _) => {
+      SFunc(_, params, body, _, is_gen) => {
         let pn : Array[String] = []
         spec_param_names(params, pn)
         let _ = match spec_check_bound_vs_lexical(pn, body) {
@@ -1094,9 +1214,12 @@ fn spec_check_stmts(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let _ = match spec_check_stmts(body, 0, 0, labels, iters) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
+        spec_yield_stack.push(is_gen)
+        let r = spec_check_stmts(body, 0, 0, labels, iters)
+        let _ = spec_yield_stack.pop()
+        match r {
+          Ok(_) => ()
+          Err(e) => return Err(e)
         }
       }
       SClass(name, super_e, elems) => {

@@ -700,7 +700,9 @@ fn parse_program_with_strict(
     stmts.push(st)
   }
   // Clause 8 Syntax-Directed Operations: Early Errors are checked on the
-  // finished parse tree, not during recursive descent.
+  // finished parse tree, not during recursive descent. Source strictness
+  // (11.2.2 / 12.7.2) is a property of the Program, not of any one node.
+  spec_set_strict(strict)
   let _ = match spec_static_check(stmts) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -747,6 +749,16 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     return Ok(SEmpty)
   }
   if k == "keyword" {
+    // 14.3.1 ExpressionStatement [lookahead ∉ { …, let [ }]: `let` at
+    // Statement start followed by `[` is NOT a LexicalDeclaration and is
+    // forbidden as an ExpressionStatement start (the `[` may be on the
+    // next line; the lexer emits no token for a line terminator). `for (let
+    // [x] of …)` is parsed by parse_for, not here.
+    if t == "let" && kind(p, 1) == "punct" && text(p, 1) == "[" {
+      return Err(
+        "SyntaxError: 'let [' is not allowed at the start of an ExpressionStatement",
+      )
+    }
     if t == "var" || t == "let" || t == "const" {
       return parse_var(p)
     }
@@ -3889,6 +3901,8 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   }
   // Clause 8 Early Errors apply to the statement part of ModuleItemList too
   // (duplicate lexical declarations, invalid break/continue, ...).
+  // 16.2: Module code is always strict (16.2.1.1).
+  spec_set_strict(true)
   let _ = match spec_static_check(syn.body) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
