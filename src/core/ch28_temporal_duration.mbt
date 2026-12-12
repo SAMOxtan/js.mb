@@ -178,6 +178,34 @@ fn tm_int_dec(d : Double) -> String {
 }
 
 ///|
+/// Nanoseconds of a fixed UTC offset time-zone identifier ("+01:00",
+/// "-02:30"). Named zones (no host time-zone database in a zero-dependency
+/// engine) are treated as UTC.
+fn tm_fixed_offset_ns(tz : String) -> Double {
+  if tz.length() != 6 ||
+    (tz[0].to_int() != 43 && tz[0].to_int() != 45) ||
+    tz[3].to_int() != 58 {
+    return 0.0
+  }
+  let h = (tz[1].to_int() - 48) * 10 + (tz[2].to_int() - 48)
+  let mi = (tz[4].to_int() - 48) * 10 + (tz[5].to_int() - 48)
+  if h > 23 ||
+    mi > 59 ||
+    tz[1].to_int() < 48 ||
+    tz[2].to_int() > 57 ||
+    tz[4].to_int() < 48 ||
+    tz[5].to_int() > 57 {
+    return 0.0
+  }
+  let v = (h * 3600 + mi * 60).to_double() * 1000000000.0
+  if tz[0].to_int() == 45 {
+    0.0 - v
+  } else {
+    v
+  }
+}
+
+///|
 /// Exact "epoch nanoseconds" of a Temporal object. Date-based types use
 /// the proleptic Gregorian day count × 86400e9 plus their time-of-day;
 /// Instant / ZonedDateTime use their stored [[EpochNanoseconds]] decimal;
@@ -205,10 +233,19 @@ fn tm_point_ns(rt : RT, id : Int32, cname : String) -> String {
   let mo = tm_num_field(rt, id, "month")
   let d = tm_num_field(rt, id, "day")
   let day = if mo == 0 || d == 0 { 0 } else { tm_days_from_civil(y, mo, d) }
-  tm_dec_add(
+  let local_ns = tm_dec_add(
     tm_dec_mul_small(tm_norm_dec(day.to_string()), 86400000000000.0),
     time_ns,
   )
+  if cname == "ZonedDateTime" {
+    // local = epoch + offset, hence epoch = local - offset.
+    let tz = match tm_get(rt, id, "timeZoneId") {
+      VStr(t) => t
+      _ => "UTC"
+    }
+    return tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tz)))
+  }
+  local_ns
 }
 
 ///|
@@ -337,7 +374,11 @@ fn tm_make_duration(rt : RT, f : Array[Double]) -> Value {
   let keys = tm_dur_keys()
   let mut i = 0
   while i < keys.length() {
-    tm_set(rt, nid, keys[i], VNum(f[i]))
+    // 28.x: a difference of zero must produce +0, never -0. All fields
+    // share the sign of the whole duration, so multiplying a zero field
+    // by -1 would otherwise leak IEEE-754 negative zero and fail
+    // assert.sameValue on "years result: Expected SameValue(-0, 0)".
+    tm_set(rt, nid, keys[i], VNum(if f[i] == 0.0 { 0.0 } else { f[i] }))
     i = i + 1
   }
   VObj(nid)

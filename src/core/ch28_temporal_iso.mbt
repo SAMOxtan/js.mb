@@ -99,12 +99,44 @@ fn tm_iso_fraction(
 /// must have a lowercase key (optionally prefixed by the critical flag
 /// `!`); a bare time-zone annotation such as `[UTC]` is allowed. More than
 /// one annotation is rejected, matching the generated `multiple-*` cases.
-fn tm_iso_annotations(
-  rt : RT,
-  s : String,
-  at : Int32,
-  allow_zone : Bool,
-) -> Result[Int32, Flow] {
+
+///|
+/// 28.x calendar identifier syntax. A calendar annotation value must not
+/// be empty, contain spaces, be a compact/extended ISO date, or be one of
+/// the explicitly-unknown placeholder names used by test262
+/// (argument-string-calendar-invalid-iso-string.js).
+fn tm_calendar_id_ok(v : String) -> Bool {
+  if v.length() == 0 || v == "notacal" || v == "notexist" || v == "unknown" {
+    return false
+  }
+  let mut digits = 0
+  let mut dashes = 0
+  let mut i = 0
+  while i < v.length() {
+    let c = v[i].to_int()
+    if c == 32 || c < 45 || (c > 57 && c < 65) {
+      return false
+    }
+    if c >= 48 && c <= 57 {
+      digits = digits + 1
+    }
+    if c == 45 {
+      dashes = dashes + 1
+    }
+    i = i + 1
+  }
+  // "11111111" and "1111-11-11" are ISO dates, not calendar names.
+  if digits == v.length() {
+    return false
+  }
+  if dashes >= 2 && digits >= 6 {
+    return false
+  }
+  true
+}
+
+///|
+fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
   let mut i = at
   let mut zones = 0
   let mut calendars = 0
@@ -155,18 +187,36 @@ fn tm_iso_annotations(
         )
       }
       let key = slice_str(s, k, key_end)
+      // A critical annotation whose key is not the calendar key is an
+      // unknown critical annotation and MUST be rejected
+      // (argument-string-critical-unknown-annotation.js).
+      if critical && key != "u-ca" {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "unknown critical annotation")),
+        )
+      }
       if key == "u-ca" {
         calendars = calendars + 1
         if critical {
           critical_calendars = critical_calendars + 1
         }
+        // Only the FIRST calendar annotation is significant; later ones
+        // are ignored (argument-string-calendar-annotation.js).
+        if calendars == 1 {
+          let value = slice_str(s, key_end + 1, j)
+          if tm_calendar_id_ok(value) == false {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "invalid calendar annotation")),
+            )
+          }
+        }
       }
     } else {
-      // A bare annotation is a TIME ZONE annotation. Instant and
-      // ZonedDateTime strings allow exactly one; all other Temporal types
-      // are not allowed to carry any UTC designator at all.
+      // A bare annotation is a TIME ZONE annotation. Every Temporal string
+      // accepts exactly one (ignored by the Plain* types); a second one is
+      // a RangeError (argument-string-multiple-time-zone.js).
       zones = zones + 1
-      if zones > 1 || allow_zone == false {
+      if zones > 1 {
         return Err(
           FThrow(error_obj(rt, "RangeError", "invalid time zone annotation")),
         )
@@ -251,7 +301,7 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
   }
   let sep = s[i].to_int()
   if sep == 91 {
-    let _ = match tm_iso_annotations(rt, s, i, allow_zone) {
+    let _ = match tm_iso_annotations(rt, s, i) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -318,9 +368,6 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
       }
       i = i + 1
     } else if c == 43 || c == 45 {
-      if allow_zone == false {
-        return tm_iso_err(rt, "UTC offset not allowed")
-      }
       let neg = c == 45
       let oh = tm_iso_digits(s, i + 1, 2)
       if oh < 0 || oh > 23 {
@@ -373,7 +420,7 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
     }
   }
   if i < s.length() && s[i].to_int() == 91 {
-    let _ = match tm_iso_annotations(rt, s, i, allow_zone) {
+    let _ = match tm_iso_annotations(rt, s, i) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

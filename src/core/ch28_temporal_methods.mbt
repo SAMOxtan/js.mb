@@ -265,10 +265,11 @@ fn tm_construct(
       // 28.x ZonedDateTime: local ISO fields derive from epochNanoseconds
       // and the time zone's fixed offset. Without this the 1,554-case
       // ZonedDateTime family saw 1970-01-01T00:00:00 for every instance.
+      let local_ns = tm_dec_add(ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
       let (iy, im, idd, ih, imi, isec) = tm_iso_from_seconds(
-        tm_ns_to_seconds(ns),
+        tm_ns_to_seconds(local_ns),
       )
-      let frac = tm_fraction(ns)
+      let frac = tm_fraction(local_ns)
       let fms = (frac[0].to_int() - 48) * 100 +
         (frac[1].to_int() - 48) * 10 +
         (frac[2].to_int() - 48)

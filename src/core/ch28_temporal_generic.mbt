@@ -50,11 +50,19 @@ fn tm_method_generic(
   id : Int32,
   cname : String,
   m : String,
-  _args : Array[Value],
+  args : Array[Value],
 ) -> Result[Value, Flow] {
   // 28.x ZonedDateTime.prototype.getTimeZoneTransition returns null when
-  // no transition exists for a fixed-offset / UTC time zone.
+  // no transition exists for a fixed-offset / UTC time zone. Its
+  // direction parameter must be a string ("next"/"previous").
   if m == "getTimeZoneTransition" {
+    match tm_arg(args, 0) {
+      VStr(_) => ()
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "direction must be a string")),
+        )
+    }
     return Ok(VNull)
   }
   // All remaining methods (add / subtract / round / with* / toXxx /

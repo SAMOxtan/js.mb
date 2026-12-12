@@ -168,6 +168,44 @@ fn tm_dec_mul_pow10(s : String, k : Int32) -> String {
 /// matching the `argument-string-*` generated families.
 
 ///|
+/// Parse the leading year-month of a PlainYearMonth string. The remaining
+/// characters (time, UTC designator, annotations) belong to the
+/// ParseTemporalYearMonthString grammar and are ignored here.
+fn tm_parse_year_month(rt : RT, s : String) -> Result[(Int32, Int32), Flow] {
+  let mut i = 0
+  let sign0 = if s.length() > 0 { s[0].to_int() } else { 0 }
+  let mut y = 0
+  if sign0 == 43 || sign0 == 45 {
+    let v = tm_iso_digits(s, 1, 6)
+    if v < 0 || (sign0 == 45 && v == 0) {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO year")))
+    }
+    y = if sign0 == 45 { 0 - v } else { v }
+    i = 7
+  } else {
+    let v = tm_iso_digits(s, 0, 4)
+    if v < 0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO year")))
+    }
+    y = v
+    i = 4
+  }
+  // The month separator "-" is OPTIONAL in the compact grammar
+  // ("197611", "+00197611", "-009999-11").
+  if i < s.length() && s[i].to_int() == 45 {
+    i = i + 1
+  }
+  if i + 2 > s.length() {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
+  }
+  let mo = tm_iso_digits(s, i, 2)
+  if mo < 0 || mo < 1 || mo > 12 {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
+  }
+  Ok((y, mo))
+}
+
+///|
 /// Parse a Temporal ISO date-time string into its nine numeric components.
 /// The full grammar (extended years, separator variants, annotations, UTC
 /// offsets and leap seconds) lives in ch28_temporal_iso.mbt; this wrapper
@@ -182,7 +220,31 @@ fn tm_parse_iso_parts(
 ] {
   let r = match tm_scan_iso(rt, s, cname == "ZonedDateTime") {
     Ok(x) => x
-    Err(e) => return Err(e)
+    Err(e) => {
+      // ParseTemporalYearMonthString accepts a year-month-only form
+      // ("1976-11", "+002020-01") with optional annotations and time
+      // fields that are ignored; the general date parser requires a day.
+      if cname != "PlainYearMonth" {
+        return Err(e)
+      }
+      let (y, mo) = match tm_parse_year_month(rt, s) {
+        Ok(t) => t
+        Err(e2) => return Err(e2)
+      }
+      // The trailing annotations must still obey the ISO annotation
+      // grammar (critical-unknown / invalid-calendar families).
+      let mut k = 0
+      while k < s.length() && s[k].to_int() != 91 {
+        k = k + 1
+      }
+      if k < s.length() {
+        match tm_iso_annotations(rt, s, k) {
+          Ok(_) => ()
+          Err(e2) => return Err(e2)
+        }
+      }
+      return Ok((y, mo, 1, 0, 0, 0, 0, 0, 0))
+    }
   }
   Ok(
     (

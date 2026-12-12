@@ -521,9 +521,31 @@ fn tm_duration_round_total(
     Ok(t) => t
     Err(e) => return Err(e)
   }
+  // 28.x: for Duration.round an "auto" largestUnit means the largest
+  // non-zero field of the SOURCE duration, not the smallestUnit. Otherwise
+  // `P40D.round({smallestUnit:"seconds"})` would collapse into seconds.
+  let explicit_largest = {
+    let l = tm_opt_string(options, "largestUnit", rt)
+    l != "" && l != "auto"
+  }
+  let auto_lr = {
+    let keys = tm_dur_keys()
+    let mut r = 0
+    let mut k = 0
+    while k < keys.length() {
+      if tm_num_field(rt, id, keys[k]) != 0 {
+        r = k
+        break
+      }
+      k = k + 1
+    }
+    r
+  }
   let (lr, sr, mode) = if round_shorthand != "" {
     let r = tm_unit_rank(round_shorthand)
     (r, r, "halfExpand")
+  } else if explicit_largest == false && is_total == false {
+    (auto_lr, sr0, mode0)
   } else {
     (lr0, sr0, mode0)
   }
@@ -550,6 +572,22 @@ fn tm_duration_round_total(
     let (qq, rr) = tm_dec_div_small(ns, tns)
     let frac = rr / tns
     return Ok(VNum(tm_dec_number(qq) + frac))
+  }
+  // 28.x RoundDuration with a relativeTo and a calendar smallestUnit must
+  // keep the duration's calendar fields: a pure epoch-nanosecond division
+  // would silently discard 11 months (end-of-month-round-up.js). When the
+  // non-calendar part is exactly zero there is no remainder to nudge, so
+  // the calendar fields are returned unchanged for every rounding mode.
+  if sr <= 1 && ns == "0" && inc == 1.0 {
+    let keys = tm_dur_keys()
+    let f : Array[Double] = []
+    let mut k = 0
+    while k < keys.length() {
+      let v = tm_num_field(rt, id, keys[k]).to_double()
+      f.push(if v == 0.0 { 0.0 } else { v })
+      k = k + 1
+    }
+    return Ok(tm_make_duration(rt, f))
   }
   let q_smallest = tm_dec_mul_small(q2, inc)
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -682,19 +720,21 @@ fn tm_to_string_settings(
   let mut digits = -2
   let mut unit_ns = 1.0
   if su != "" {
-    if su == "minute" {
+    // smallestUnit-plurals-accepted.js: the plural forms of the five
+    // sub-minute units are accepted by toString as well.
+    if su == "minute" || su == "minutes" {
       digits = -1
       unit_ns = 60000000000.0
-    } else if su == "second" {
+    } else if su == "second" || su == "seconds" {
       digits = 0
       unit_ns = 1000000000.0
-    } else if su == "millisecond" {
+    } else if su == "millisecond" || su == "milliseconds" {
       digits = 3
       unit_ns = 1000000.0
-    } else if su == "microsecond" {
+    } else if su == "microsecond" || su == "microseconds" {
       digits = 6
       unit_ns = 1000.0
-    } else if su == "nanosecond" {
+    } else if su == "nanosecond" || su == "nanoseconds" {
       digits = 9
     } else {
       return Err(

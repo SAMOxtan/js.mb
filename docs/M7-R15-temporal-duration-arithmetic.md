@@ -107,3 +107,30 @@ BigInt 库、没有第三方依赖。参考 lumen 的分层思路用 MoonBit 重
 - I-002 未清零（`still` 见 CI 对账），**保持 open**，不虚报销账。
 - 未修改任何 test262 文件 / harness / 分母；`excluded_batches: 0`、
   `integrity: []` 保持。
+
+## 7. 中间 CI `48963854978` 的 288 条 regression（Step 2 优先级 ①）
+
+首次 CI（54,099 / 89,403 = 60.51%，1,256 转绿）暴露 **288 条新失败**，
+全部由 `issue_map.py` 归入 **I-002**（无 orphan、无新 ID）。按章程
+① 复发/新失败最高优先级，就地修复后重跑：
+
+| 根因 | 修复 |
+| --- | --- |
+| ISO 注解扫描把 `[UTC]` 当"仅 Instant/ZDT 合法"、"多个 critical calendar 一律拒绝" | bare 注解是时区注解且所有类型各允许 1 个；critical 非 `u-ca` 键拒绝；首个 `u-ca` 值须为合法 calendar ID，后续 calendar 注解忽略 |
+| UTC offset 被按类型拒；`Z` 仍按类型拒绝 | offset 允许附加在 Plain* 字符串上；Z designator 保持类型限制 |
+| `GetOption` 未做 ToString 转换 | null/Boolean/Number/BigInt/普通对象 → RangeError，Symbol → TypeError |
+| `toString` 的 smallestUnit 未接受复数 | 五种亚分单位复数形式一并接受 |
+| 跨品牌对象 `tm_is_temporal_obj` 误把 prototype 对象当字段源 | 精确 brand 白名单 |
+| 属性包 `calendar` 只允许 "iso8601" | 允许 ISO 日期字符串 / calendar-bearing Temporal 对象；非法 ID 与空串 RangeError，其它类型 TypeError |
+| 属性包读取全部时间字段（`second: 60` 泄漏到 PlainDate 差值） | 只读取目标类型相关字段；`second: 60` constrain 到 59 |
+| Duration 字段出现 IEEE-754 **-0**（同符号分解把 0 乘 -1） | `tm_make_duration` 物化时把 -0 正规化为 +0 |
+| PlainYearMonth 字符串的 compact/扩展年形式 | fallback 解析器支持 `197611` / `+00197611` / `-009999-11`，并对尾部注解做完整校验 |
+| PlainTime 字符串前导 `T` | ToTemporalTime 转换前剥离 |
+| `largestUnit: "auto"` 被当作显式 day | auto 取源 duration 最大非零字段 |
+| Duration.round 舍入到日历单位时 11 个月被 ns 除法丢弃 | 非日历部分为零且无 increment 时保留日历字段 |
+| ZonedDateTime 构造/属性包丢失 fixed offset | ±HH:MM 偏移在构造时平移本地字段、在 `tm_point_ns` 反算 epoch |
+| getTimeZoneTransition 非字符串参数 | TypeError |
+
+**本地验收**：288 条固定集 **289/289**（含 smoke）、5004 固定集
+**1,468 转绿**、12,000 条零回归门禁 **12001/12001**、
+干净 `moon test` 2150/2150。最终以 CI 复核为准。

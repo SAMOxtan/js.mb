@@ -28,12 +28,70 @@ fn tm_dur_keys() -> Array[String] {
 /// (PlainDate/compare/use-internal-slots.js).
 fn tm_is_temporal_obj(rt : RT, v : Value) -> Bool {
   match v {
-    VObj(oid) =>
-      oid >= 0 &&
-      oid < rt.objs.length() &&
-      slice_str(rt.objs[oid].kind, 0, 9) == "Temporal."
+    VObj(oid) => {
+      if oid < 0 || oid >= rt.objs.length() {
+        return false
+      }
+      let k = rt.objs[oid].kind
+      // Exact intrinsic brands ONLY: prototype objects (kind
+      // "Temporal.X.prototype") are NOT field sources.
+      k == tm_brand("Instant") ||
+      k == tm_brand("PlainDate") ||
+      k == tm_brand("PlainDateTime") ||
+      k == tm_brand("PlainTime") ||
+      k == tm_brand("PlainYearMonth") ||
+      k == tm_brand("PlainMonthDay") ||
+      k == tm_brand("ZonedDateTime") ||
+      k == tm_brand("Duration")
+    }
     _ => false
   }
+}
+
+///|
+/// A calendar-bearing Temporal instance can be used as the `calendar`
+/// field (checkToTemporalCalendarFastPath); Duration / Instant / PlainTime
+/// and plain objects cannot.
+fn tm_calendar_obj_ok(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(oid) => {
+      if oid < 0 || oid >= rt.objs.length() {
+        return false
+      }
+      let k = rt.objs[oid].kind
+      k == tm_brand("PlainDate") ||
+      k == tm_brand("PlainDateTime") ||
+      k == tm_brand("PlainYearMonth") ||
+      k == tm_brand("PlainMonthDay") ||
+      k == tm_brand("ZonedDateTime")
+    }
+    _ => false
+  }
+}
+
+///|
+/// A calendar string is valid when it is the ISO 8601 identifier (case
+/// insensitive) or an ISO date string carrying no unknown calendar
+/// annotation. Empty strings, unknown identifiers and non-ISO text are
+/// rejected (argument-propertybag-calendar-* families).
+fn tm_calendar_value_ok(t : String) -> Bool {
+  if tm_lower(t) == "iso8601" {
+    return true
+  }
+  if t.length() == 0 || t[0].to_int() < 48 || t[0].to_int() > 57 {
+    return false
+  }
+  let mut i = 0
+  while i < t.length() {
+    if t[i].to_int() == 32 {
+      return false
+    }
+    i = i + 1
+  }
+  if str_contains(t, "u-ca=") && str_contains(t, "u-ca=iso8601") == false {
+    return false
+  }
+  true
 }
 
 ///|
@@ -323,19 +381,20 @@ fn tm_plain_from_bag(
     }
     ri = ri + 1
   }
-  // 28.x GetTemporalCalendarIdentifier: the `calendar` field must be a
-  // string whose lowercase form is a supported calendar ID. An empty
-  // string, null or a non-string are rejected before field conversion
-  // (argument-propertybag-calendar-* families).
+  // 28.x ToTemporalCalendarIdentifier: the `calendar` field may be a
+  // calendar identifier, an ISO date string, or another calendar-bearing
+  // Temporal object. A plain object, Duration, null and other primitives
+  // are TypeError; an empty or unknown identifier is RangeError.
   let cal = tm_bag_value(rt, bag, "calendar")
   if (cal is VUndefined) == false {
     match cal {
       VStr(t) =>
-        if tm_lower(t) != "iso8601" {
+        if tm_calendar_value_ok(t) == false {
           return Err(
             FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + t)),
           )
         }
+      VObj(oid) if tm_calendar_obj_ok(rt, VObj(oid)) => ()
       _ =>
         return Err(
           FThrow(error_obj(rt, "TypeError", "calendar must be a string")),
@@ -386,17 +445,38 @@ fn tm_plain_from_bag(
   let time_keys : Array[String] = [
     "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
   ]
+  // ToTemporalXRecord reads ONLY the fields relevant to the target type:
+  // PlainDate / PlainYearMonth / PlainMonthDay ignore time fields, while
+  // PlainTime ignores date fields. Reading everything would leak a stray
+  // `second: 60` into a date difference (argument-leap-second.js).
+  let want_time = cname == "PlainTime" ||
+    cname == "PlainDateTime" ||
+    cname == "ZonedDateTime"
   let mut i = 0
   while i < time_keys.length() {
-    match tm_bag_num(rt, bag, time_keys[i]) {
-      Ok(n) => tm_set(rt, nid, time_keys[i], VNum(n.to_double()))
-      Err(e) => return Err(e)
+    let n = if want_time {
+      match tm_bag_num(rt, bag, time_keys[i]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      0
     }
+    // 28.x ToTemporalTimeRecord with "constrain" overflow: a `second:
+    // 60` leap-second value in a property bag is clamped to 59.
+    let val = if time_keys[i] == "second" && n == 60 { 59 } else { n }
+    tm_set(rt, nid, time_keys[i], VNum(val.to_double()))
     i = i + 1
   }
   if cname == "ZonedDateTime" {
     tm_set(rt, nid, "_ns", VStr("0"))
-    tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+    // ToTemporalZonedDateTime reads the `timeZone` field; a fixed-offset
+    // string becomes the zone identifier and shifts the local fields.
+    let tzid = match tm_bag_value(rt, bag, "timeZone") {
+      VStr(t) => t
+      _ => "UTC"
+    }
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
   }
   Ok(nid)
 }
@@ -405,7 +485,15 @@ fn tm_plain_from_bag(
 /// Unified 28.x ToTemporalX conversion. `Instant` accepts an epoch-
 /// nanoseconds BigInt / integer string; every other type accepts an ISO
 /// string or a property bag.
-fn tm_to_temporal(rt : RT, cname : String, v : Value) -> Result[Int32, Flow] {
+fn tm_to_temporal(rt : RT, cname : String, v0 : Value) -> Result[Int32, Flow] {
+  // ParseTemporalTimeString accepts an optional leading "T"/"t".
+  let v = match v0 {
+    VStr(s) if cname == "PlainTime" &&
+      s.length() > 0 &&
+      (s[0].to_int() == 84 || s[0].to_int() == 116) =>
+      VStr(slice_str(s, 1, s.length()))
+    _ => v0
+  }
   match v {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == tm_brand(cname) {
