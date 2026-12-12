@@ -35,6 +35,9 @@ fn call_native(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if slice_str(name, 0, 9) == "Temporal." {
+    return tm_dispatch(rt, this_v, name, args)
+  }
   // 27.4.2.1: %GeneratorFunction% (CreateDynamicFunction "generator").
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
@@ -295,6 +298,9 @@ fn call_native_new(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let head = native_head(name)
+  if slice_str(name, 0, 9) == "Temporal." {
+    return tm_construct(rt, name, args)
+  }
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
   }

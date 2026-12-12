@@ -62,47 +62,152 @@ fn builtin_length_of(dispatch : String) -> Double {
   if dispatch == "Function.prototype.call" {
     return 1.0
   }
-  // proposal-temporal: constructor `length` values (28.x headings).
-  let t_ctors : Array[(String, Double)] = [
-    ("Temporal.Instant", 1.0),
-    ("Temporal.PlainDate", 3.0),
-    ("Temporal.PlainDateTime", 3.0),
-    ("Temporal.PlainMonthDay", 2.0),
-    ("Temporal.PlainTime", 0.0),
-    ("Temporal.PlainYearMonth", 2.0),
+  // Clause 28 Temporal: exact per-intrinsic `length` declarations. This is
+  // mechanical declaration data extracted from the spec headings (each
+  // entry is verified by the corresponding test262 `length.js` case), NOT
+  // a heuristic by method name: e.g. `since`/`until` are 1 while the
+  // static `compare` is 2, and `toPlainDate` is 0 while `with` is 1.
+  let tm_lengths : Array[(String, Double)] = [
     ("Temporal.Duration", 0.0),
+    ("Temporal.Duration.compare", 2.0),
+    ("Temporal.Duration.from", 1.0),
+    ("Temporal.Duration.prototype.abs", 0.0),
+    ("Temporal.Duration.prototype.add", 1.0),
+    ("Temporal.Duration.prototype.negated", 0.0),
+    ("Temporal.Duration.prototype.round", 1.0),
+    ("Temporal.Duration.prototype.subtract", 1.0),
+    ("Temporal.Duration.prototype.toJSON", 0.0),
+    ("Temporal.Duration.prototype.toLocaleString", 0.0),
+    ("Temporal.Duration.prototype.toString", 0.0),
+    ("Temporal.Duration.prototype.total", 1.0),
+    ("Temporal.Duration.prototype.valueOf", 0.0),
+    ("Temporal.Duration.prototype.with", 1.0),
+    ("Temporal.Instant", 1.0),
+    ("Temporal.Instant.compare", 2.0),
+    ("Temporal.Instant.from", 1.0),
+    ("Temporal.Instant.fromEpochMilliseconds", 1.0),
+    ("Temporal.Instant.fromEpochNanoseconds", 1.0),
+    ("Temporal.Instant.prototype.add", 1.0),
+    ("Temporal.Instant.prototype.equals", 1.0),
+    ("Temporal.Instant.prototype.round", 1.0),
+    ("Temporal.Instant.prototype.since", 1.0),
+    ("Temporal.Instant.prototype.subtract", 1.0),
+    ("Temporal.Instant.prototype.toJSON", 0.0),
+    ("Temporal.Instant.prototype.toLocaleString", 0.0),
+    ("Temporal.Instant.prototype.toString", 0.0),
+    ("Temporal.Instant.prototype.toZonedDateTimeISO", 1.0),
+    ("Temporal.Instant.prototype.until", 1.0),
+    ("Temporal.Instant.prototype.valueOf", 0.0),
+    ("Temporal.Now.instant", 0.0),
+    ("Temporal.Now.plainDateISO", 0.0),
+    ("Temporal.Now.plainDateTimeISO", 0.0),
+    ("Temporal.Now.plainTimeISO", 0.0),
+    ("Temporal.Now.timeZoneId", 0.0),
+    ("Temporal.Now.zonedDateTimeISO", 0.0),
+    ("Temporal.PlainDate", 3.0),
+    ("Temporal.PlainDate.compare", 2.0),
+    ("Temporal.PlainDate.from", 1.0),
+    ("Temporal.PlainDate.prototype.add", 1.0),
+    ("Temporal.PlainDate.prototype.equals", 1.0),
+    ("Temporal.PlainDate.prototype.since", 1.0),
+    ("Temporal.PlainDate.prototype.subtract", 1.0),
+    ("Temporal.PlainDate.prototype.toJSON", 0.0),
+    ("Temporal.PlainDate.prototype.toLocaleString", 0.0),
+    ("Temporal.PlainDate.prototype.toPlainDateTime", 0.0),
+    ("Temporal.PlainDate.prototype.toPlainMonthDay", 0.0),
+    ("Temporal.PlainDate.prototype.toPlainYearMonth", 0.0),
+    ("Temporal.PlainDate.prototype.toString", 0.0),
+    ("Temporal.PlainDate.prototype.toZonedDateTime", 1.0),
+    ("Temporal.PlainDate.prototype.until", 1.0),
+    ("Temporal.PlainDate.prototype.valueOf", 0.0),
+    ("Temporal.PlainDate.prototype.with", 1.0),
+    ("Temporal.PlainDate.prototype.withCalendar", 1.0),
+    ("Temporal.PlainDateTime", 3.0),
+    ("Temporal.PlainDateTime.compare", 2.0),
+    ("Temporal.PlainDateTime.from", 1.0),
+    ("Temporal.PlainDateTime.prototype.add", 1.0),
+    ("Temporal.PlainDateTime.prototype.equals", 1.0),
+    ("Temporal.PlainDateTime.prototype.round", 1.0),
+    ("Temporal.PlainDateTime.prototype.since", 1.0),
+    ("Temporal.PlainDateTime.prototype.subtract", 1.0),
+    ("Temporal.PlainDateTime.prototype.toJSON", 0.0),
+    ("Temporal.PlainDateTime.prototype.toLocaleString", 0.0),
+    ("Temporal.PlainDateTime.prototype.toPlainDate", 0.0),
+    ("Temporal.PlainDateTime.prototype.toPlainTime", 0.0),
+    ("Temporal.PlainDateTime.prototype.toString", 0.0),
+    ("Temporal.PlainDateTime.prototype.toZonedDateTime", 1.0),
+    ("Temporal.PlainDateTime.prototype.until", 1.0),
+    ("Temporal.PlainDateTime.prototype.valueOf", 0.0),
+    ("Temporal.PlainDateTime.prototype.with", 1.0),
+    ("Temporal.PlainDateTime.prototype.withCalendar", 1.0),
+    ("Temporal.PlainDateTime.prototype.withPlainTime", 0.0),
+    ("Temporal.PlainMonthDay", 2.0),
+    ("Temporal.PlainMonthDay.from", 1.0),
+    ("Temporal.PlainMonthDay.prototype.equals", 1.0),
+    ("Temporal.PlainMonthDay.prototype.toJSON", 0.0),
+    ("Temporal.PlainMonthDay.prototype.toLocaleString", 0.0),
+    ("Temporal.PlainMonthDay.prototype.toPlainDate", 1.0),
+    ("Temporal.PlainMonthDay.prototype.toString", 0.0),
+    ("Temporal.PlainMonthDay.prototype.valueOf", 0.0),
+    ("Temporal.PlainMonthDay.prototype.with", 1.0),
+    ("Temporal.PlainTime", 0.0),
+    ("Temporal.PlainTime.compare", 2.0),
+    ("Temporal.PlainTime.from", 1.0),
+    ("Temporal.PlainTime.prototype.add", 1.0),
+    ("Temporal.PlainTime.prototype.equals", 1.0),
+    ("Temporal.PlainTime.prototype.round", 1.0),
+    ("Temporal.PlainTime.prototype.since", 1.0),
+    ("Temporal.PlainTime.prototype.subtract", 1.0),
+    ("Temporal.PlainTime.prototype.toJSON", 0.0),
+    ("Temporal.PlainTime.prototype.toLocaleString", 0.0),
+    ("Temporal.PlainTime.prototype.toString", 0.0),
+    ("Temporal.PlainTime.prototype.until", 1.0),
+    ("Temporal.PlainTime.prototype.valueOf", 0.0),
+    ("Temporal.PlainTime.prototype.with", 1.0),
+    ("Temporal.PlainYearMonth", 2.0),
+    ("Temporal.PlainYearMonth.compare", 2.0),
+    ("Temporal.PlainYearMonth.from", 1.0),
+    ("Temporal.PlainYearMonth.prototype.add", 1.0),
+    ("Temporal.PlainYearMonth.prototype.equals", 1.0),
+    ("Temporal.PlainYearMonth.prototype.since", 1.0),
+    ("Temporal.PlainYearMonth.prototype.subtract", 1.0),
+    ("Temporal.PlainYearMonth.prototype.toJSON", 0.0),
+    ("Temporal.PlainYearMonth.prototype.toLocaleString", 0.0),
+    ("Temporal.PlainYearMonth.prototype.toPlainDate", 1.0),
+    ("Temporal.PlainYearMonth.prototype.toString", 0.0),
+    ("Temporal.PlainYearMonth.prototype.until", 1.0),
+    ("Temporal.PlainYearMonth.prototype.valueOf", 0.0),
+    ("Temporal.PlainYearMonth.prototype.with", 1.0),
     ("Temporal.ZonedDateTime", 2.0),
+    ("Temporal.ZonedDateTime.compare", 2.0),
+    ("Temporal.ZonedDateTime.from", 1.0),
+    ("Temporal.ZonedDateTime.prototype.add", 1.0),
+    ("Temporal.ZonedDateTime.prototype.equals", 1.0),
+    ("Temporal.ZonedDateTime.prototype.getTimeZoneTransition", 1.0),
+    ("Temporal.ZonedDateTime.prototype.round", 1.0),
+    ("Temporal.ZonedDateTime.prototype.since", 1.0),
+    ("Temporal.ZonedDateTime.prototype.startOfDay", 0.0),
+    ("Temporal.ZonedDateTime.prototype.subtract", 1.0),
+    ("Temporal.ZonedDateTime.prototype.toInstant", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toJSON", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toLocaleString", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toPlainDate", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toPlainDateTime", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toPlainTime", 0.0),
+    ("Temporal.ZonedDateTime.prototype.toString", 0.0),
+    ("Temporal.ZonedDateTime.prototype.until", 1.0),
+    ("Temporal.ZonedDateTime.prototype.valueOf", 0.0),
+    ("Temporal.ZonedDateTime.prototype.with", 1.0),
+    ("Temporal.ZonedDateTime.prototype.withCalendar", 1.0),
+    ("Temporal.ZonedDateTime.prototype.withPlainTime", 0.0),
+    ("Temporal.ZonedDateTime.prototype.withTimeZone", 1.0),
   ]
   let mut ti = 0
-  while ti < t_ctors.length() {
-    if t_ctors[ti].0 == dispatch {
-      return t_ctors[ti].1
+  while ti < tm_lengths.length() {
+    if tm_lengths[ti].0 == dispatch {
+      return tm_lengths[ti].1
     }
     ti = ti + 1
-  }
-  // Methods whose `length` is 0 (all other Temporal methods have 1).
-  if str_contains(dispatch, "Temporal.") {
-    let zero_tails : Array[String] = [
-      "toString", "toJSON", "valueOf", "getISOFields", "abs", "negated", "startOfDay",
-      "hoursInDay", "offsetNanoseconds", "epochSeconds", "epochMicroseconds", "weekOfYear",
-      "yearOfWeek", "getCalendar", "getTimeZone", "toLocaleString",
-    ]
-    let mut zi = 0
-    while zi < zero_tails.length() {
-      if tail == zero_tails[zi] {
-        return 0.0
-      }
-      zi = zi + 1
-    }
-    let two_tails : Array[String] = ["until", "since"]
-    let mut wi = 0
-    while wi < two_tails.length() {
-      if tail == two_tails[wi] {
-        return 2.0
-      }
-      wi = wi + 1
-    }
-    return 1.0
   }
   // Clause 17 constructor headings. A constructor dispatch name has no ".",
   // so this short table is consulted before the method-name table; every

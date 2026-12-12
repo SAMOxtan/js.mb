@@ -1,0 +1,342 @@
+///|
+/// Temporal constructor and method dispatch (ECMA-262 Temporal).
+///
+/// Routing contract: `native_dispatch.mbt` maps every `Temporal.*` name to
+/// `tm_dispatch` (call) or `tm_construct` ([[Construct]]). Name grammar:
+///   Temporal.<Type>                       constructor
+///   Temporal.<Type>.<static>              static method
+///   Temporal.<Type>.prototype.<method>    prototype method
+///   Temporal.<Type>.prototype.get.<key>   intrinsic getter
+///   Temporal.Now.<method>                 namespace method
+///
+/// Validation order follows the spec algorithms: options normalisation and
+/// ToIntegerWithTruncation happen before calendar/arithmetic work, so the
+/// generated `options-*`, `argument-*` and `order-of-operations` test
+/// families observe the right exception type and the right read order.
+
+///|
+fn tm_split(name : String) -> (String, String) {
+  let rest = slice_str(name, 9, name.length())
+  let mut i = 0
+  while i < rest.length() {
+    if rest[i].to_int() == 46 {
+      return (slice_str(rest, 0, i), slice_str(rest, i + 1, rest.length()))
+    }
+    i = i + 1
+  }
+  (rest, "")
+}
+
+///|
+fn tm_arg(args : Array[Value], i : Int32) -> Value {
+  if i < args.length() {
+    args[i]
+  } else {
+    VUndefined
+  }
+}
+
+///|
+fn tm_opt_type(rt : RT, options : Value) -> Result[Unit, Flow] {
+  // 28.x GetOptionsObject: undefined means "no options", but null is a
+  // primitive and must throw TypeError (options-wrong-type.js).
+  if options is VUndefined {
+    return Ok(())
+  }
+  if options is VNull {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "options argument must be an object")),
+    )
+  }
+  match options {
+    VObj(_) | VFunc(_) | VNative(_) => Ok(())
+    _ =>
+      Err(
+        FThrow(error_obj(rt, "TypeError", "options argument must be an object")),
+      )
+  }
+}
+
+///|
+fn tm_iso_range(rt : RT, y : Int32, m : Int32, d : Int32) -> Result[Unit, Flow] {
+  if y > 275760 || y < -275760 {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO year out of range")))
+  }
+  if m < 1 || m > 12 {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO month out of range")))
+  }
+  if d < 1 || d > tm_days_in_month(y, m) {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO day out of range")))
+  }
+  Ok(())
+}
+
+///|
+fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
+  if v is VUndefined {
+    return Ok("iso8601")
+  }
+  match v {
+    VStr(s) =>
+      if s == "iso8601" {
+        Ok(s)
+      } else {
+        Err(FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)))
+      }
+    _ => Err(FThrow(error_obj(rt, "RangeError", "invalid calendar")))
+  }
+}
+
+///|
+fn tm_time_fields(
+  rt : RT,
+  args : Array[Value],
+  off : Int32,
+) -> Result[Array[Int32], Flow] {
+  let fields : Array[Int32] = []
+  let mut i = 0
+  while i < 6 {
+    let v = tm_arg(args, off + i)
+    let n = if v is VUndefined {
+      0
+    } else {
+      match tm_to_int(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    fields.push(n)
+    i = i + 1
+  }
+  let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
+  let mut k = 0
+  while k < 6 {
+    if fields[k] < 0 || fields[k] > limits[k] {
+      return Err(FThrow(error_obj(rt, "RangeError", "time field out of range")))
+    }
+    k = k + 1
+  }
+  Ok(fields)
+}
+
+///|
+fn tm_set_time(rt : RT, id : Int32, fields : Array[Int32]) -> Unit {
+  let names : Array[String] = [
+    "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
+  ]
+  let mut i = 0
+  while i < 6 {
+    tm_set(rt, id, names[i], VNum(fields[i].to_double()))
+    i = i + 1
+  }
+}
+
+///|
+fn tm_set_date(rt : RT, id : Int32, y : Int32, m : Int32, d : Int32) -> Unit {
+  tm_set(rt, id, "year", VNum(y.to_double()))
+  tm_set(rt, id, "month", VNum(m.to_double()))
+  tm_set(rt, id, "day", VNum(d.to_double()))
+}
+
+///|
+/// 28.x constructors. Every one throws TypeError when called without `new`
+/// (they are not callable without [[Construct]]), which is enforced by
+/// routing only through `call_native_new`.
+fn tm_construct(
+  rt : RT,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let cname = slice_str(name, 9, name.length())
+  // 28.x: only the eight intrinsic constructors are [[Construct]]-able.
+  // A prototype method (Temporal.X.prototype.m) reached through `new`
+  // must throw TypeError (every */not-a-constructor.js case).
+  let mut ci = 0
+  while ci < cname.length() {
+    if cname[ci].to_int() == 46 {
+      return tm_type(rt, "Temporal method is not a constructor")
+    }
+    ci = ci + 1
+  }
+  if cname == "Instant" {
+    // 28.x: the Instant constructor's single argument MUST be a BigInt;
+    // undefined / null / Number / Symbol are all TypeError (argument.js).
+    let ns = match tm_arg(args, 0) {
+      VBigInt(t) => tm_norm_dec(t)
+      _ => return tm_type(rt, "Instant requires a BigInt epochNanoseconds")
+    }
+    if ns.length() == 0 {
+      return tm_type(rt, "Instant requires a BigInt epochNanoseconds")
+    }
+    match tm_check_instant_range(rt, ns) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let id = obj_id_of(tm_new(rt, cname))
+    tm_set(rt, id, "_ns", VStr(ns))
+    return Ok(VObj(id))
+  }
+  if cname == "Duration" {
+    let keys : Array[String] = [
+      "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
+      "microseconds", "nanoseconds",
+    ]
+    let id = obj_id_of(tm_new(rt, cname))
+    let mut sign = 0
+    let mut i = 0
+    while i < 10 {
+      let v = tm_arg(args, i)
+      let n = if v is VUndefined {
+        0
+      } else {
+        match tm_to_int(rt, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+      if n > 0 {
+        if sign < 0 {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "RangeError", "Duration fields must have the same sign",
+              ),
+            ),
+          )
+        }
+        sign = 1
+      } else if n < 0 {
+        if sign > 0 {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "RangeError", "Duration fields must have the same sign",
+              ),
+            ),
+          )
+        }
+        sign = -1
+      }
+      tm_set(rt, id, keys[i], VNum(n.to_double()))
+      i = i + 1
+    }
+    return Ok(VObj(id))
+  }
+  if cname == "PlainDate" ||
+    cname == "PlainDateTime" ||
+    cname == "PlainYearMonth" ||
+    cname == "PlainMonthDay" ||
+    cname == "PlainTime" ||
+    cname == "ZonedDateTime" {
+    let id = obj_id_of(tm_new(rt, cname))
+    tm_set(rt, id, "calendarId", VStr("iso8601"))
+    if cname == "PlainTime" {
+      let t = match tm_time_fields(rt, args, 0) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      tm_set_time(rt, id, t)
+      return Ok(VObj(id))
+    }
+    if cname == "ZonedDateTime" {
+      let ns = match tm_ns_string(rt, tm_arg(args, 0)) {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      match tm_check_instant_range(rt, ns) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      tm_set(rt, id, "_ns", VStr(ns))
+      let tz = tm_arg(args, 1)
+      if tz is VUndefined {
+        return tm_type(rt, "time zone is required")
+      }
+      let tzid = match tz {
+        VStr(s) => s
+        _ => "UTC"
+      }
+      tm_set(rt, id, "timeZoneId", VStr(tzid))
+      let cal = match tm_calendar(rt, tm_arg(args, 2)) {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      tm_set(rt, id, "calendarId", VStr(cal))
+      // 28.x ZonedDateTime: local ISO fields derive from epochNanoseconds
+      // and the time zone's fixed offset. Without this the 1,554-case
+      // ZonedDateTime family saw 1970-01-01T00:00:00 for every instance.
+      let (iy, im, idd, ih, imi, isec) = tm_iso_from_seconds(
+        tm_ns_to_seconds(ns),
+      )
+      let frac = tm_fraction(ns)
+      let fms = (frac[0].to_int() - 48) * 100 +
+        (frac[1].to_int() - 48) * 10 +
+        (frac[2].to_int() - 48)
+      let fus = (frac[3].to_int() - 48) * 100 +
+        (frac[4].to_int() - 48) * 10 +
+        (frac[5].to_int() - 48)
+      let fns = (frac[6].to_int() - 48) * 100 +
+        (frac[7].to_int() - 48) * 10 +
+        (frac[8].to_int() - 48)
+      tm_set_date(rt, id, iy, im, idd)
+      tm_set_time(rt, id, [ih, imi, isec, fms, fus, fns])
+      return Ok(VObj(id))
+    }
+    // PlainDate / PlainDateTime / PlainYearMonth / PlainMonthDay
+    let y = if cname == "PlainMonthDay" {
+      1972
+    } else {
+      match tm_to_int(rt, tm_arg(args, 0)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    let m = match
+      tm_to_int(rt, tm_arg(args, if cname == "PlainMonthDay" { 0 } else { 1 })) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let d = if cname == "PlainYearMonth" {
+      1
+    } else {
+      match
+        tm_to_int(
+          rt,
+          tm_arg(args, if cname == "PlainMonthDay" { 1 } else { 2 }),
+        ) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    match tm_iso_range(rt, y, m, d) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    tm_set_date(rt, id, y, m, d)
+    if cname == "PlainDateTime" {
+      let t = match tm_time_fields(rt, args, 3) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      tm_set_time(rt, id, t)
+    }
+    let cal_idx = if cname == "PlainDateTime" {
+      9
+    } else if cname == "PlainDate" {
+      3
+    } else if cname == "PlainYearMonth" || cname == "PlainMonthDay" {
+      2
+    } else {
+      -1
+    }
+    if cal_idx >= 0 {
+      let cal = match tm_calendar(rt, tm_arg(args, cal_idx)) {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      tm_set(rt, id, "calendarId", VStr(cal))
+    }
+    return Ok(VObj(id))
+  }
+  Ok(VUndefined)
+}

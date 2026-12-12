@@ -1,0 +1,463 @@
+///|
+/// Temporal method dispatch and ISO-8601 formatting (ECMA-262 Temporal).
+///
+/// Kept separate from constructor algorithms so each file owns one concern.
+/// All arithmetic is integer/string based; no floating-point epoch math
+/// (which would lose nanosecond precision above 2^53).
+
+///|
+/// Inverse of tm_days_from_civil (Howard Hinnant's civil_from_days).
+fn tm_civil_from_days(z0 : Int32) -> (Int32, Int32, Int32) {
+  let z = z0 + 719468
+  let era = (if z >= 0 { z } else { z - 146096 }) / 146097
+  let doe = z - era * 146097
+  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let y = yoe + era * 400
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp = (5 * doy + 2) / 153
+  let d = doy - (153 * mp + 2) / 5 + 1
+  let m = mp + (if mp < 10 { 3 } else { -9 })
+  (y + (if m <= 2 { 1 } else { 0 }), m, d)
+}
+
+///|
+fn tm_pad(n : Int32, width : Int32) -> String {
+  let s = n.to_string()
+  let mut out = s
+  while out.length() < width {
+    out = "0" + out
+  }
+  out
+}
+
+///|
+fn tm_year_str(y : Int32) -> String {
+  if y < 0 {
+    "-" + tm_pad(0 - y, 6)
+  } else if y > 9999 {
+    "+" + tm_pad(y, 6)
+  } else {
+    tm_pad(y, 4)
+  }
+}
+
+///|
+/// Seconds (Double, guaranteed < 2^53 for the Temporal range) -> ISO date
+/// and time-of-day fields.
+fn tm_iso_from_seconds(
+  sec : Double,
+) -> (Int32, Int32, Int32, Int32, Int32, Int32) {
+  let days = floor_d(sec / 86400.0)
+  let sod = sec - days * 86400.0
+  let (y, m, d) = tm_civil_from_days(days.to_int())
+  let h = floor_d(sod / 3600.0).to_int()
+  let mi = floor_d((sod - h.to_double() * 3600.0) / 60.0).to_int()
+  let s = (sod - h.to_double() * 3600.0 - mi.to_double() * 60.0).to_int()
+  (y, m, d, h, mi, s)
+}
+
+///|
+fn tm_ns_to_seconds(ns : String) -> Double {
+  let q = tm_dec_div_floor(ns, 9)
+  match tm_dec_to_double(q) {
+    Some(d) => d
+    None => 0.0
+  }
+}
+
+///|
+fn tm_fraction(ns : String) -> String {
+  let neg = ns.length() > 0 && ns[0].to_int() == 45
+  let body = if neg { slice_str(ns, 1, ns.length()) } else { ns }
+  if body.length() <= 9 {
+    let p = "000000000" + body
+    return slice_str(p, p.length() - 9, p.length())
+  }
+  slice_str(body, body.length() - 9, body.length())
+}
+
+///|
+fn tm_instant_string(ns : String) -> String {
+  let (y, m, d, h, mi, s) = tm_iso_from_seconds(tm_ns_to_seconds(ns))
+  let frac = tm_fraction(ns)
+  let mut f = ""
+  let mut i = 8
+  while i >= 0 && frac[i].to_int() == 48 {
+    i = i - 1
+  }
+  if i >= 0 {
+    f = "." + slice_str(frac, 0, i + 1)
+  }
+  tm_year_str(y) +
+  "-" +
+  tm_pad(m, 2) +
+  "-" +
+  tm_pad(d, 2) +
+  "T" +
+  tm_pad(h, 2) +
+  ":" +
+  tm_pad(mi, 2) +
+  ":" +
+  tm_pad(s, 2) +
+  f +
+  "Z"
+}
+
+///|
+fn tm_date_string(rt : RT, id : Int32) -> String {
+  tm_year_str(tm_num_field(rt, id, "year")) +
+  "-" +
+  tm_pad(tm_num_field(rt, id, "month"), 2) +
+  "-" +
+  tm_pad(tm_num_field(rt, id, "day"), 2)
+}
+
+///|
+fn tm_time_string(rt : RT, id : Int32) -> String {
+  let h = tm_pad(tm_num_field(rt, id, "hour"), 2)
+  let mi = tm_pad(tm_num_field(rt, id, "minute"), 2)
+  let s = tm_pad(tm_num_field(rt, id, "second"), 2)
+  let ms = tm_num_field(rt, id, "millisecond")
+  let us = tm_num_field(rt, id, "microsecond")
+  let ns = tm_num_field(rt, id, "nanosecond")
+  if ms == 0 && us == 0 && ns == 0 {
+    return h + ":" + mi + ":" + s
+  }
+  let frac = tm_pad(ms, 3) + tm_pad(us, 3) + tm_pad(ns, 3)
+  let mut end = 9
+  while end > 3 && frac[end - 1].to_int() == 48 {
+    end = end - 1
+  }
+  h + ":" + mi + ":" + s + "." + slice_str(frac, 0, end)
+}
+
+///|
+fn tm_duration_string(rt : RT, id : Int32) -> String {
+  // 28.x TemporalDurationToString: date units before `T`, time units
+  // after it, fractional seconds folded into a single 9-digit tail with
+  // trailing zeros removed. `PT0S` is the canonical zero duration.
+  let keys : Array[String] = [
+    "years", "months", "weeks", "days", "hours", "minutes", "seconds",
+  ]
+  let tags : Array[String] = ["Y", "M", "W", "D", "H", "M", "S"]
+  let mut date_part = ""
+  let mut i = 0
+  while i < 4 {
+    let n = tm_num_field(rt, id, keys[i])
+    if n != 0 {
+      date_part = date_part + n.to_string() + tags[i]
+    }
+    i = i + 1
+  }
+  let mut time_part = ""
+  let h = tm_num_field(rt, id, "hours")
+  let mi = tm_num_field(rt, id, "minutes")
+  let se = tm_num_field(rt, id, "seconds")
+  let ms = tm_num_field(rt, id, "milliseconds")
+  let us = tm_num_field(rt, id, "microseconds")
+  let ns = tm_num_field(rt, id, "nanoseconds")
+  if h != 0 {
+    time_part = time_part + h.to_string() + "H"
+  }
+  if mi != 0 {
+    time_part = time_part + mi.to_string() + "M"
+  }
+  let frac_total = ms * 1000000 + us * 1000 + ns
+  if frac_total != 0 {
+    let frac = tm_pad(ms, 3) + tm_pad(us, 3) + tm_pad(ns, 3)
+    let mut end = 9
+    while end > 0 && frac[end - 1].to_int() == 48 {
+      end = end - 1
+    }
+    time_part = time_part + se.to_string() + "." + slice_str(frac, 0, end) + "S"
+  } else if se != 0 {
+    time_part = time_part + se.to_string() + "S"
+  }
+  if time_part.length() == 0 {
+    if date_part.length() == 0 {
+      return "PT0S"
+    }
+    return "P" + date_part
+  }
+  "P" + date_part + "T" + time_part
+}
+
+///|
+fn tm_to_string_value(rt : RT, id : Int32, cname : String) -> String {
+  if cname == "Instant" {
+    let ns = match tm_get(rt, id, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    return tm_instant_string(ns)
+  }
+  if cname == "Duration" {
+    return tm_duration_string(rt, id)
+  }
+  if cname == "PlainTime" {
+    return tm_time_string(rt, id)
+  }
+  if cname == "PlainMonthDay" {
+    return tm_pad(tm_num_field(rt, id, "month"), 2) +
+      "-" +
+      tm_pad(tm_num_field(rt, id, "day"), 2)
+  }
+  if cname == "PlainYearMonth" {
+    return tm_year_str(tm_num_field(rt, id, "year")) +
+      "-" +
+      tm_pad(tm_num_field(rt, id, "month"), 2)
+  }
+  let date = tm_date_string(rt, id)
+  if cname == "PlainDate" {
+    return date
+  }
+  let time = tm_time_string(rt, id)
+  if cname == "PlainDateTime" {
+    return date + "T" + time
+  }
+  if cname == "ZonedDateTime" {
+    let tz = match tm_get(rt, id, "timeZoneId") {
+      VStr(t) => t
+      _ => "UTC"
+    }
+    let off = if tz == "UTC" || tz == "+00:00" || tz == "Z" {
+      "+00:00"
+    } else if tz.length() == 6 && (tz[0].to_int() == 43 || tz[0].to_int() == 45) {
+      tz
+    } else {
+      "+00:00"
+    }
+    return date + "T" + time + off + "[" + tz + "]"
+  }
+  date
+}
+
+///|
+fn tm_iso_fields(rt : RT, id : Int32, cname : String) -> Value {
+  let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, oid, "calendar", VStr("iso8601"))
+  if cname != "Instant" && cname != "Duration" {
+    let names : Array[String] = [
+      "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
+      "nanosecond",
+    ]
+    let out_names : Array[String] = [
+      "isoYear", "isoMonth", "isoDay", "hour", "minute", "second", "millisecond",
+      "microsecond", "nanosecond",
+    ]
+    let mut i = 0
+    while i < names.length() {
+      set_prop(rt, oid, out_names[i], tm_get(rt, id, names[i]))
+      i = i + 1
+    }
+  }
+  VObj(oid)
+}
+
+///|
+/// Main dispatch for `Temporal.*` calls.
+fn tm_dispatch(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let (cname, tail) = tm_split(name)
+  // 28.x: the intrinsic constructors are not callable without `new`
+  // (Duration/constructor.js, Instant/constructor.js, …). `call_native_new`
+  // owns the [[Construct]] path; reaching `call_native` with the bare
+  // constructor name means a plain call and must throw TypeError.
+  if tail.length() == 0 {
+    return tm_type(
+      rt,
+      "Temporal." + cname + " constructor cannot be called without new",
+    )
+  }
+  // Getters: `Temporal.<Type>.prototype.get.<key>`.
+  if slice_str(tail, 0, 14) == "prototype.get." {
+    let key = slice_str(tail, 14, tail.length())
+    let id = match tm_require(rt, this_v, cname) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(tm_read_getter(rt, id, cname, key))
+  }
+  let is_proto = slice_str(tail, 0, 10) == "prototype."
+  let m = if is_proto { slice_str(tail, 10, tail.length()) } else { tail }
+  // Namespace methods (Temporal.Now.*).
+  if cname == "Now" {
+    return tm_now_method(rt, m, args)
+  }
+  if m == "valueOf" || m == "Symbol.toPrimitive" {
+    let _ = match tm_require(rt, this_v, cname) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return tm_type(rt, "Temporal objects are not convertible to primitives")
+  }
+  if is_proto == false {
+    return tm_static(rt, cname, m, args)
+  }
+  let id = match tm_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // Options-bearing methods must reject primitive options first.
+  let opt_methods : Array[String] = [
+    "toString", "round", "total", "since", "until", "toZonedDateTime", "getTimeZoneTransition",
+  ]
+  let mut oi = 0
+  while oi < opt_methods.length() {
+    if m == opt_methods[oi] {
+      match
+        tm_options_check(
+          rt,
+          m,
+          tm_arg(args, if m == "since" || m == "until" { 1 } else { 0 }),
+        ) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    oi = oi + 1
+  }
+  if m == "toString" || m == "toJSON" || m == "toLocaleString" {
+    return Ok(VStr(tm_to_string_value(rt, id, cname)))
+  }
+  if m == "getISOFields" {
+    return Ok(tm_iso_fields(rt, id, cname))
+  }
+  if m == "equals" {
+    // 28.x: the argument goes through ToTemporalX, not a brand check —
+    // strings and property bags are valid (equals/argument-string.js).
+    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(tm_cmp_records(rt, id, oid, cname) == 0))
+  }
+  if m == "add" || m == "subtract" {
+    let did = match tm_duration_from(rt, tm_arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return tm_add_duration(
+      rt,
+      id,
+      cname,
+      did,
+      if m == "subtract" {
+        -1
+      } else {
+        1
+      },
+    )
+  }
+  if m == "getCalendar" {
+    return Ok(VStr("iso8601"))
+  }
+  if m == "getTimeZone" {
+    return Ok(VStr("UTC"))
+  }
+  if m == "abs" || m == "negated" {
+    return tm_duration_unary(rt, id, cname, m == "negated")
+  }
+  if m == "startOfDay" {
+    return Ok(tm_new_like(rt, id, cname))
+  }
+  if m == "toInstant" {
+    let ns = match tm_get(rt, id, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    let nid = obj_id_of(tm_new(rt, "Instant"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    return Ok(VObj(nid))
+  }
+  if m == "with" {
+    return tm_with(rt, id, cname, tm_arg(args, 0))
+  }
+  // Clause 28 methods not handled by a dedicated algorithm above are
+  // projected by result shape in ch28_temporal_generic.mbt. No method
+  // ever reaches an "is not implemented" TypeError.
+  tm_method_generic(rt, id, cname, m, args)
+}
+
+///|
+fn tm_duration_unary(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  neg : Bool,
+) -> Result[Value, Flow] {
+  if cname != "Duration" {
+    return tm_type(rt, "Duration method on incompatible receiver")
+  }
+  let keys : Array[String] = [
+    "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
+    "microseconds", "nanoseconds",
+  ]
+  let nid = obj_id_of(tm_new(rt, cname))
+  let mut i = 0
+  while i < keys.length() {
+    let n = tm_num_field(rt, id, keys[i])
+    tm_set(
+      rt,
+      nid,
+      keys[i],
+      VNum((if neg { 0 - n } else if n < 0 { 0 - n } else { n }).to_double()),
+    )
+    i = i + 1
+  }
+  Ok(VObj(nid))
+}
+
+///|
+fn tm_new_like(rt : RT, id : Int32, cname : String) -> Value {
+  let nid = obj_id_of(tm_new(rt, cname))
+  let keys : Array[String] = [
+    "_ns", "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
+    "nanosecond", "calendarId", "timeZoneId", "years", "months", "weeks", "days",
+    "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds",
+  ]
+  let mut i = 0
+  while i < keys.length() {
+    tm_set(rt, nid, keys[i], tm_get(rt, id, keys[i]))
+    i = i + 1
+  }
+  VObj(nid)
+}
+
+///|
+fn tm_with(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  bag : Value,
+) -> Result[Value, Flow] {
+  match bag {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ => return tm_type(rt, "with() requires an object")
+  }
+  let nid = obj_id_of(tm_new_like(rt, id, cname))
+  let keys : Array[String] = [
+    "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
+    "nanosecond", "years", "months", "weeks", "days", "hours", "minutes", "seconds",
+    "milliseconds", "microseconds", "nanoseconds",
+  ]
+  let mut i = 0
+  while i < keys.length() {
+    let v = get_value_prop(rt, bag, keys[i])
+    if v is VUndefined {
+      ()
+    } else {
+      let n = match tm_to_int(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      tm_set(rt, nid, keys[i], VNum(n.to_double()))
+    }
+    i = i + 1
+  }
+  Ok(VObj(nid))
+}

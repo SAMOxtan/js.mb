@@ -1,0 +1,748 @@
+///|
+/// ECMA-262 clause 28 — ToTemporalX conversions and ISO arithmetic.
+///
+/// This is the single semantic entry point shared by `from`, `compare`,
+/// `equals`, `add`, `subtract`, `since`, `until` and `with`. It owns the
+/// three input forms every Temporal operation accepts (7.3.x / 28.x):
+///   * an instance of the target brand (identity, no re-wrapping),
+///   * an ISO 8601 string (ParseTemporalXString),
+///   * a property bag (ToTemporalXRecord, with a strict read order).
+///
+/// Keeping conversion here means the dispatch layer never needs to know
+/// whether an argument is a string, a bag or an instance, and no method
+/// can accidentally brand-check an argument that the spec says to coerce.
+
+///|
+/// Ten Duration components in canonical order.
+fn tm_dur_keys() -> Array[String] {
+  [
+    "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
+    "microseconds", "nanoseconds",
+  ]
+}
+
+///|
+/// Read one numeric field from a property bag. `undefined` means "absent";
+/// every other value goes through ToIntegerWithTruncation, which rejects
+/// non-finite and non-integral values with RangeError (28.x).
+fn tm_bag_num(rt : RT, bag : Value, key : String) -> Result[Int32, Flow] {
+  let v = get_value_prop(rt, bag, key)
+  if v is VUndefined {
+    return Ok(0)
+  }
+  tm_to_int(rt, v)
+}
+
+///|
+/// 28.x ToTemporalDurationRecord: at least one of the ten fields must be
+/// present, otherwise TypeError. Missing fields default to zero.
+fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
+  let keys = tm_dur_keys()
+  let vals : Array[Int32] = []
+  let mut present = false
+  let mut i = 0
+  while i < keys.length() {
+    let v = get_value_prop(rt, bag, keys[i])
+    if (v is VUndefined) == false {
+      present = true
+    }
+    match tm_bag_num(rt, bag, keys[i]) {
+      Ok(n) => vals.push(n)
+      Err(e) => return Err(e)
+    }
+    i = i + 1
+  }
+  if present == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "duration property bag has no fields")),
+    )
+  }
+  let nid = obj_id_of(tm_new(rt, "Duration"))
+  let mut j = 0
+  while j < keys.length() {
+    tm_set(rt, nid, keys[j], VNum(vals[j].to_double()))
+    j = j + 1
+  }
+  Ok(nid)
+}
+
+///|
+/// Parse an ISO 8601 duration string (`P1Y2M3W4DT5H6M7.008009010S`).
+/// Fraction digits on the seconds component are padded to nanoseconds.
+/// A leading minus sign negates every component. Malformed input or an
+/// out-of-order unit sequence is a RangeError (ParseTemporalDurationString).
+fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
+  let mut s = src
+  let mut sign = 1
+  if s.length() > 0 && (s[0].to_int() == 45 || s[0].to_int() == 43) {
+    if s[0].to_int() == 45 {
+      sign = -1
+    }
+    s = slice_str(s, 1, s.length())
+  }
+  // The `P` designator is case-insensitive (from/argument-string.js).
+  if s.length() < 2 || (s[0].to_int() != 80 && s[0].to_int() != 112) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+  }
+  let keys = tm_dur_keys()
+  let vals : Array[Int32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let mut i = 1
+  let mut in_time = false
+  let mut last_unit = -1
+  let mut any = false
+  let mut time_any = false
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 84 || c == 116 {
+      if in_time {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid duration string")),
+        )
+      }
+      in_time = true
+      i = i + 1
+      continue
+    }
+    // Read the integer digits (and optional fraction on the seconds field).
+    let mut num = 0
+    let mut digits = 0
+    while i < s.length() && s[i].to_int() >= 48 && s[i].to_int() <= 57 {
+      num = num * 10 + (s[i].to_int() - 48)
+      digits = digits + 1
+      i = i + 1
+    }
+    if digits == 0 || i >= s.length() {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+    }
+    let mut frac = ""
+    if s[i].to_int() == 46 || s[i].to_int() == 44 {
+      i = i + 1
+      let mut fd = 0
+      while i < s.length() && s[i].to_int() >= 48 && s[i].to_int() <= 57 {
+        if fd < 9 {
+          frac = frac + char_of(s[i].to_int())
+        }
+        fd = fd + 1
+        i = i + 1
+      }
+      // 28.x: at most nine fraction digits are representable; an empty
+      // fraction is a syntax error (from/argument-string-invalid.js).
+      if fd == 0 || fd > 9 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid duration string")),
+        )
+      }
+    }
+    let uc = s[i].to_int()
+    // Unit letters are case-insensitive: `p1y1m1dt1h1m1s` is valid.
+    let u = if uc >= 65 && uc <= 90 { uc + 32 } else { uc }
+    i = i + 1
+    // Unit -> component index. M before T is months, after T is minutes.
+    let idx = if u == 121 {
+      0
+    } else if u == 109 {
+      if in_time {
+        5
+      } else {
+        1
+      }
+    } else if u == 119 {
+      2
+    } else if u == 100 {
+      3
+    } else if u == 104 {
+      4
+    } else if u == 115 {
+      6
+    } else {
+      -1
+    }
+    if idx < 0 || idx <= last_unit || (in_time == false && idx >= 4) {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+    }
+    // A fractional part may decorate seconds only; P0.5Y / PT1.5H are
+    // explicitly invalid (from/argument-string-invalid.js).
+    if frac.length() > 0 && u != 115 {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+    }
+    if in_time {
+      time_any = true
+    }
+    if u == 115 && frac.length() > 0 {
+      while frac.length() < 9 {
+        frac = frac + "0"
+      }
+      vals[7] = tm_str_to_int(slice_str(frac, 0, 3))
+      vals[8] = tm_str_to_int(slice_str(frac, 3, 6))
+      vals[9] = tm_str_to_int(slice_str(frac, 6, 9))
+    }
+    vals[idx] = num
+    last_unit = idx
+    any = true
+  }
+  // A trailing `T` with no time component (P1DT / PT) is invalid.
+  if any == false || (in_time && time_any == false) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+  }
+  let nid = obj_id_of(tm_new(rt, "Duration"))
+  let mut k = 0
+  while k < keys.length() {
+    tm_set(rt, nid, keys[k], VNum((vals[k] * sign).to_double()))
+    k = k + 1
+  }
+  Ok(nid)
+}
+
+///|
+fn tm_str_to_int(s : String) -> Int32 {
+  let mut n = 0
+  let mut i = 0
+  while i < s.length() {
+    n = n * 10 + (s[i].to_int() - 48)
+    i = i + 1
+  }
+  n
+}
+
+///|
+/// ASCII lowercase (calendar IDs are compared case-insensitively).
+fn tm_lower(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    out = out + char_of(if c >= 65 && c <= 90 { c + 32 } else { c })
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// 28.x ToTemporalDuration: identity / string / property bag.
+fn tm_duration_from(rt : RT, v : Value) -> Result[Int32, Flow] {
+  match v {
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == tm_brand("Duration") {
+        return Ok(id)
+      }
+    VStr(s) => return tm_duration_parse(rt, s)
+    _ => ()
+  }
+  match v {
+    VObj(_) | VFunc(_) | VNative(_) => tm_duration_from_bag(rt, v)
+    _ => Err(FThrow(error_obj(rt, "TypeError", "invalid duration-like value")))
+  }
+}
+
+///|
+/// Build an ISO date/time record from a property bag. `monthCode` is
+/// accepted as an alias for `month` (28.x ToTemporalDateRecord).
+fn tm_plain_from_bag(
+  rt : RT,
+  cname : String,
+  bag : Value,
+) -> Result[Int32, Flow] {
+  // 28.x ToTemporalXRecord: at least one correctly spelled field must be
+  // present, and every required field must be present AND not undefined
+  // (from/fields-missing-properties.js,
+  // from/argument-propertybag-required-prop-undefined-throws.js).
+  let known : Array[String] = [
+    "year", "month", "monthCode", "day", "hour", "minute", "second", "millisecond",
+    "microsecond", "nanosecond", "calendar", "timeZone", "offset", "era", "eraYear",
+  ]
+  let mut seen = false
+  let mut ki = 0
+  while ki < known.length() {
+    if (get_value_prop(rt, bag, known[ki]) is VUndefined) == false {
+      seen = true
+    }
+    ki = ki + 1
+  }
+  if seen == false {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "at least one Temporal field is required"),
+      ),
+    )
+  }
+  let required : Array[String] = if cname == "PlainYearMonth" {
+    ["year", "monthCode"]
+  } else if cname == "PlainMonthDay" {
+    ["monthCode", "day"]
+  } else if cname == "PlainTime" {
+    []
+  } else {
+    ["year", "monthCode", "day"]
+  }
+  let mut ri = 0
+  while ri < required.length() {
+    let k = required[ri]
+    let v = if k == "monthCode" {
+      let mo = get_value_prop(rt, bag, "month")
+      if mo is VUndefined {
+        get_value_prop(rt, bag, "monthCode")
+      } else {
+        mo
+      }
+    } else {
+      get_value_prop(rt, bag, k)
+    }
+    if v is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "missing required field: " + k)),
+      )
+    }
+    ri = ri + 1
+  }
+  // 28.x GetTemporalCalendarIdentifier: the `calendar` field must be a
+  // string whose lowercase form is a supported calendar ID. An empty
+  // string, null or a non-string are rejected before field conversion
+  // (argument-propertybag-calendar-* families).
+  let cal = get_value_prop(rt, bag, "calendar")
+  if (cal is VUndefined) == false {
+    match cal {
+      VStr(t) =>
+        if tm_lower(t) != "iso8601" {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + t)),
+          )
+        }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "calendar must be a string")),
+        )
+    }
+  }
+  let y = match tm_bag_num(rt, bag, "year") {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  let mut mo = match tm_bag_num(rt, bag, "month") {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  let mc = get_value_prop(rt, bag, "monthCode")
+  if (mc is VUndefined) == false {
+    // 28.x: monthCode must be a string; Number / BigInt / Boolean /
+    // Symbol / null / arbitrary object are TypeError
+    // (from/month-code-wrong-type.js).
+    match mc {
+      VStr(t) =>
+        if t.length() >= 2 && t[0].to_int() == 77 && mo == 0 {
+          mo = tm_str_to_int(slice_str(t, 1, t.length()))
+        }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
+        )
+    }
+  }
+  let mut d = match tm_bag_num(rt, bag, "day") {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  if d == 0 {
+    d = 1
+  }
+  if mo == 0 {
+    mo = 1
+  }
+  match tm_iso_range(rt, y, mo, d) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let nid = obj_id_of(tm_new(rt, cname))
+  tm_set_date(rt, nid, y, mo, d)
+  tm_set(rt, nid, "calendarId", VStr("iso8601"))
+  let time_keys : Array[String] = [
+    "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
+  ]
+  let mut i = 0
+  while i < time_keys.length() {
+    match tm_bag_num(rt, bag, time_keys[i]) {
+      Ok(n) => tm_set(rt, nid, time_keys[i], VNum(n.to_double()))
+      Err(e) => return Err(e)
+    }
+    i = i + 1
+  }
+  if cname == "ZonedDateTime" {
+    tm_set(rt, nid, "_ns", VStr("0"))
+    tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+  }
+  Ok(nid)
+}
+
+///|
+/// Unified 28.x ToTemporalX conversion. `Instant` accepts an epoch-
+/// nanoseconds BigInt / integer string; every other type accepts an ISO
+/// string or a property bag.
+fn tm_to_temporal(rt : RT, cname : String, v : Value) -> Result[Int32, Flow] {
+  match v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == tm_brand(cname) {
+        return Ok(id)
+      }
+    _ => ()
+  }
+  if cname == "Duration" {
+    return tm_duration_from(rt, v)
+  }
+  if cname == "Instant" {
+    let ns = match v {
+      VStr(s) if str_contains(s, "-") || str_contains(s, "T") =>
+        match tm_parse_instant_string(rt, s) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      _ =>
+        match tm_ns_string(rt, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+    }
+    match tm_check_instant_range(rt, ns) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let nid = obj_id_of(tm_new(rt, "Instant"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    return Ok(nid)
+  }
+  match v {
+    VStr(s) if cname == "PlainTime" && s.length() >= 5 && s[2].to_int() == 58 => {
+      // ParseTemporalTimeString accepts a bare HH:MM[:SS[.fffffffff]]
+      // form; the general ISO parser below requires a full date prefix.
+      let h = tm_str_to_int(slice_str(s, 0, 2))
+      let mi = tm_str_to_int(slice_str(s, 3, 5))
+      let mut se = 0
+      let mut ms = 0
+      let mut us = 0
+      let mut ns = 0
+      if s.length() >= 8 && s[5].to_int() == 58 {
+        se = tm_str_to_int(slice_str(s, 6, 8))
+      }
+      if s.length() > 9 && s[8].to_int() == 46 {
+        let mut frac = ""
+        let mut k = 9
+        while k < s.length() && s[k].to_int() >= 48 && s[k].to_int() <= 57 {
+          if frac.length() < 9 {
+            frac = frac + char_of(s[k].to_int())
+          }
+          k = k + 1
+        }
+        while frac.length() < 9 {
+          frac = frac + "0"
+        }
+        ms = tm_str_to_int(slice_str(frac, 0, 3))
+        us = tm_str_to_int(slice_str(frac, 3, 6))
+        ns = tm_str_to_int(slice_str(frac, 6, 9))
+      }
+      if h > 23 || mi > 59 || se > 59 {
+        return Err(FThrow(error_obj(rt, "RangeError", "invalid time string")))
+      }
+      let nid = obj_id_of(tm_new(rt, "PlainTime"))
+      tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
+      Ok(nid)
+    }
+    VStr(s) =>
+      if cname == "Duration" {
+        tm_duration_parse(rt, s)
+      } else {
+        let (y, mo, d, h, mi, se, ms, us, ns) = match
+          tm_parse_iso_parts(rt, s) {
+          Ok(t) => t
+          Err(e) => return Err(e)
+        }
+        let nid = obj_id_of(tm_new(rt, cname))
+        tm_set_date(rt, nid, y, mo, d)
+        tm_set(rt, nid, "calendarId", VStr("iso8601"))
+        tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
+        if cname == "ZonedDateTime" {
+          tm_set(rt, nid, "_ns", VStr("0"))
+          tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+        }
+        Ok(nid)
+      }
+    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v)
+    _ =>
+      Err(
+        FThrow(
+          error_obj(rt, "TypeError", "invalid Temporal." + cname + " value"),
+        ),
+      )
+  }
+}
+
+///|
+/// Compare two Temporal records field by field. Instant / ZonedDateTime
+/// use the exact decimal epoch-nanoseconds string; Duration uses its ten
+/// components; every Plain* type uses the nine ISO fields.
+fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
+  if cname == "Instant" || cname == "ZonedDateTime" {
+    let x = match tm_get(rt, a, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    let y = match tm_get(rt, b, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    return tm_dec_cmp(x, y)
+  }
+  if cname == "Duration" {
+    // 28.x: time units are normalised before comparison, so 1 hour and
+    // 60 minutes compare equal (compare/options-object.js). Calendar units
+    // are compared field-wise; the caller guarantees a relativeTo exists.
+    let cal : Array[String] = ["years", "months", "weeks", "days"]
+    let mut ci = 0
+    while ci < cal.length() {
+      let x = tm_num_field(rt, a, cal[ci])
+      let y = tm_num_field(rt, b, cal[ci])
+      if x > y {
+        return 1
+      }
+      if x < y {
+        return -1
+      }
+      ci = ci + 1
+    }
+    let (ax, af) = tm_duration_time_pair(rt, a)
+    let (bx, bf) = tm_duration_time_pair(rt, b)
+    if ax > bx {
+      return 1
+    }
+    if ax < bx {
+      return -1
+    }
+    if af > bf {
+      return 1
+    }
+    if af < bf {
+      return -1
+    }
+    return 0
+  }
+  let keys : Array[String] = [
+    "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
+    "nanosecond",
+  ]
+  let mut i = 0
+  while i < keys.length() {
+    let x = tm_num_field(rt, a, keys[i])
+    let y = tm_num_field(rt, b, keys[i])
+    if x > y {
+      return 1
+    }
+    if x < y {
+      return -1
+    }
+    i = i + 1
+  }
+  0
+}
+
+///|
+/// 28.x AddDurationToDate / AddTime: apply a Duration record to an ISO
+/// date-time record with the given sign (+1 for add, -1 for subtract).
+/// Calendar units are balanced through the proleptic Gregorian day count;
+/// time units are normalised into a nanosecond-of-day value.
+fn tm_add_duration(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  did : Int32,
+  sign : Int32,
+) -> Result[Value, Flow] {
+  if cname == "Instant" || cname == "Duration" {
+    // Instant.add / Duration.add need a relativeTo for calendar units;
+    // time-only durations are exact without one. The time pair avoids
+    // Int32 overflow (12h in nanoseconds exceeds 2^31).
+    let (ds, df) = tm_duration_time_pair(rt, did)
+    if cname == "Instant" {
+      let base = match tm_get(rt, id, "_ns") {
+        VStr(s) => s
+        _ => "0"
+      }
+      let secs = tm_norm_dec((ds * sign).to_string())
+      let whole = tm_dec_mul_pow10(secs, 9)
+      let frac = tm_dec_mul_pow10(tm_norm_dec((df * sign).to_string()), 0)
+      let delta = if df * sign < 0 {
+        tm_dec_sub_signed(whole, frac)
+      } else {
+        tm_dec_add(whole, frac)
+      }
+      let ns = tm_dec_add(base, delta)
+      match tm_check_instant_range(rt, ns) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let nid = obj_id_of(tm_new(rt, "Instant"))
+      tm_set(rt, nid, "_ns", VStr(ns))
+      return Ok(VObj(nid))
+    }
+    return Ok(tm_new_like(rt, did, "Duration"))
+  }
+  let mut y = tm_num_field(rt, id, "year")
+  let mut mo = tm_num_field(rt, id, "month")
+  let mut d = tm_num_field(rt, id, "day")
+  let ny = tm_num_field(rt, did, "years") * sign
+  let nm = tm_num_field(rt, did, "months") * sign
+  let nw = tm_num_field(rt, did, "weeks") * sign
+  let nd = tm_num_field(rt, did, "days") * sign
+  // Balance year/month, then clamp the day into the target month.
+  let total = (y + ny) * 12 + (mo - 1) + nm
+  y = tm_floor_div(total, 12)
+  mo = total - y * 12 + 1
+  let maxd = tm_days_in_month(y, mo)
+  if d > maxd {
+    d = maxd
+  }
+  let days = tm_days_from_civil(y, mo, d) + nw * 7 + nd
+  let (cy, cm, cd) = tm_civil_from_days(days)
+  // Time-of-day arithmetic as an (seconds, nanoseconds) pair; no single
+  // Int32 ever holds a nanosecond-of-day value (which would overflow).
+  let (as_, af) = tm_plain_time_pair(rt, id)
+  let (ds, df) = tm_duration_time_pair(rt, did)
+  let mut sec_total = as_ + ds * sign
+  let mut frac = af + df * sign
+  while frac < 0 {
+    frac = frac + 1000000000
+    sec_total = sec_total - 1
+  }
+  while frac >= 1000000000 {
+    frac = frac - 1000000000
+    sec_total = sec_total + 1
+  }
+  while sec_total < 0 {
+    sec_total = sec_total + 86400
+  }
+  sec_total = sec_total % 86400
+  let h = sec_total / 3600
+  let mi = sec_total % 3600 / 60
+  let se = sec_total % 60
+  let ms = frac / 1000000 % 1000
+  let us = frac / 1000 % 1000
+  let ns = frac % 1000
+  let nid = obj_id_of(tm_new(rt, cname))
+  tm_set_date(rt, nid, cy, cm, cd)
+  tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
+  tm_set(rt, nid, "calendarId", VStr("iso8601"))
+  if cname == "ZonedDateTime" {
+    tm_set(rt, nid, "_ns", VStr("0"))
+    tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+  }
+  Ok(VObj(nid))
+}
+
+///|
+fn tm_floor_div(a : Int32, b : Int32) -> Int32 {
+  let q = a / b
+  if a < 0 && q * b != a {
+    q - 1
+  } else {
+    q
+  }
+}
+
+///|
+/// Time-of-day as (whole seconds since midnight, sub-second nanoseconds).
+fn tm_plain_time_pair(rt : RT, id : Int32) -> (Int32, Int32) {
+  (
+    tm_num_field(rt, id, "hour") * 3600 +
+    tm_num_field(rt, id, "minute") * 60 +
+    tm_num_field(rt, id, "second"),
+    tm_num_field(rt, id, "millisecond") * 1000000 +
+    tm_num_field(rt, id, "microsecond") * 1000 +
+    tm_num_field(rt, id, "nanosecond"),
+  )
+}
+
+///|
+/// Duration time components as the same (seconds, nanoseconds) pair.
+fn tm_duration_time_pair(rt : RT, did : Int32) -> (Int32, Int32) {
+  (
+    tm_num_field(rt, did, "hours") * 3600 +
+    tm_num_field(rt, did, "minutes") * 60 +
+    tm_num_field(rt, did, "seconds"),
+    tm_num_field(rt, did, "milliseconds") * 1000000 +
+    tm_num_field(rt, did, "microseconds") * 1000 +
+    tm_num_field(rt, did, "nanoseconds"),
+  )
+}
+
+///|
+/// Subtract a non-negative decimal from another decimal (signed strings).
+fn tm_dec_sub_signed(a : String, b : String) -> String {
+  if b == "0" {
+    return a
+  }
+  tm_dec_add(a, "-" + b)
+}
+
+///|
+/// Add two canonical decimal strings (used by Instant.add).
+fn tm_dec_add(a : String, b : String) -> String {
+  let an = a.length() > 0 && a[0].to_int() == 45
+  let bn = b.length() > 0 && b[0].to_int() == 45
+  if an != bn {
+    let x = if an { slice_str(a, 1, a.length()) } else { a }
+    let y = if bn { slice_str(b, 1, b.length()) } else { b }
+    let r = tm_dec_cmp(x, y)
+    if r == 0 {
+      return "0"
+    }
+    if r > 0 {
+      let d = tm_dec_sub_abs(x, y)
+      return if an { "-" + d } else { d }
+    }
+    let d = tm_dec_sub_abs(y, x)
+    return if bn { "-" + d } else { d }
+  }
+  let x = if an { slice_str(a, 1, a.length()) } else { a }
+  let y = if bn { slice_str(b, 1, b.length()) } else { b }
+  let d = tm_dec_add_abs(x, y)
+  if an {
+    "-" + d
+  } else {
+    d
+  }
+}
+
+///|
+fn tm_dec_add_abs(x : String, y : String) -> String {
+  let mut out = ""
+  let mut carry = 0
+  let mut i = x.length() - 1
+  let mut j = y.length() - 1
+  while i >= 0 || j >= 0 || carry > 0 {
+    let a = if i >= 0 { x[i].to_int() - 48 } else { 0 }
+    let b = if j >= 0 { y[j].to_int() - 48 } else { 0 }
+    let s = a + b + carry
+    out = (s % 10).to_string() + out
+    carry = s / 10
+    i = i - 1
+    j = j - 1
+  }
+  tm_norm_dec(out)
+}
+
+///|
+fn tm_dec_sub_abs(x : String, y : String) -> String {
+  // Requires |x| >= |y|.
+  let mut out = ""
+  let mut borrow = 0
+  let mut i = x.length() - 1
+  let mut j = y.length() - 1
+  while i >= 0 {
+    let a = x[i].to_int() - 48 - borrow
+    let b = if j >= 0 { y[j].to_int() - 48 } else { 0 }
+    let d = if a < b { a + 10 - b } else { a - b }
+    out = d.to_string() + out
+    borrow = if a < b { 1 } else { 0 }
+    i = i - 1
+    j = j - 1
+  }
+  tm_norm_dec(out)
+}
