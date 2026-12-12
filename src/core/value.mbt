@@ -167,6 +167,10 @@ pub(all) struct RT {
   /// doubles the allocation, so ~30 steps reach a 1 GB wasm heap. This is
   /// the memory half of the same host policy.
   str_bytes : Array[Int32]
+  /// Tier-1 bytecode JIT: generation tag for this Realm. Function ids are
+  /// assigned per evaluation, so the compile cache key must be Realm-scoped
+  /// to keep two Scripts from sharing a compiled FunctionBody.
+  t1_gen : Array[Int32]
   /// 10.2.1 / 9.4: JS call depth. ECMAScript leaves the stack limit
   /// implementation-defined, but an unbounded recursion in a tree-walking
   /// interpreter overflows the WASM host stack and kills the whole test
@@ -315,6 +319,7 @@ fn new_rt() -> RT {
     // Every evaluation starts with an empty JS call stack. Checked in
     // call_value() before a FunctionBody is entered (9.4 Execution Contexts).
     call_depth: [0],
+    t1_gen: [t1_next_gen()],
   }
 }
 

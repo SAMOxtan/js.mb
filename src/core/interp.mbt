@@ -2196,7 +2196,10 @@ fn call_value(
           Ok(_) => ()
         }
         if proceed {
-          let r = match unit_of_comp(eval_block_comp(rt, env, tv, f.body)) {
+          // Tier-1 bytecode JIT: compile the FunctionBody once per function
+          // id and dispatch it in tier1_vm.mbt. Uncompilable bodies stay on
+          // the AST tier; both tiers produce the same Completion Record.
+          let r = match unit_of_comp(tier1_body(rt, fid, env, tv, f.body)) {
             Ok(_) =>
               if f.is_async {
                 Ok(make_promise(rt, VUndefined))
