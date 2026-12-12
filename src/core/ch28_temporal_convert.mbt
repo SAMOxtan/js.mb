@@ -473,7 +473,7 @@ fn tm_plain_from_bag(
     // ToTemporalZonedDateTime reads the `timeZone` field; a fixed-offset
     // string becomes the zone identifier and shifts the local fields.
     let tzid = match tm_bag_value(rt, bag, "timeZone") {
-      VStr(t) => t
+      VStr(t) => if tm_lower(t) == "utc" { "UTC" } else { t }
       _ => "UTC"
     }
     tm_set(rt, nid, "timeZoneId", VStr(tzid))

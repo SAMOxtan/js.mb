@@ -136,6 +136,64 @@ fn tm_calendar_id_ok(v : String) -> Bool {
 }
 
 ///|
+/// 28.x TimeZoneName grammar: either a fixed ±HH:MM offset or an IANA
+/// name whose slash-separated components start with a letter/underscore
+/// and contain only alphanumerics, `_`, `-`, `+` and `.`.
+fn tm_time_zone_name_ok(v : String) -> Bool {
+  if v.length() == 0 {
+    return false
+  }
+  if v.length() == 6 &&
+    (v[0].to_int() == 43 || v[0].to_int() == 45) &&
+    v[3].to_int() == 58 {
+    let mut i = 1
+    while i < 6 {
+      if i == 3 {
+        i = i + 1
+        continue
+      }
+      let c = v[i].to_int()
+      if c < 48 || c > 57 {
+        return false
+      }
+      i = i + 1
+    }
+    return true
+  }
+  let mut seg_start = true
+  let mut i = 0
+  while i < v.length() {
+    let c = v[i].to_int()
+    if c == 47 {
+      if seg_start {
+        return false
+      }
+      seg_start = true
+    } else if seg_start {
+      // A component must start with a letter or underscore; "00" in
+      // "[Bad/IANA/00]" and "?" in "[?]" are rejected here.
+      if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
+        seg_start = false
+      } else {
+        return false
+      }
+    } else if (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) ||
+      (c >= 48 && c <= 57) ||
+      c == 95 ||
+      c == 45 ||
+      c == 43 ||
+      c == 46 {
+      ()
+    } else {
+      return false
+    }
+    i = i + 1
+  }
+  seg_start == false
+}
+
+///|
 fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
   let mut i = at
   let mut zones = 0
@@ -216,7 +274,7 @@ fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
       // accepts exactly one (ignored by the Plain* types); a second one is
       // a RangeError (argument-string-multiple-time-zone.js).
       zones = zones + 1
-      if zones > 1 {
+      if zones > 1 || tm_time_zone_name_ok(slice_str(s, k, j)) == false {
         return Err(
           FThrow(error_obj(rt, "RangeError", "invalid time zone annotation")),
         )

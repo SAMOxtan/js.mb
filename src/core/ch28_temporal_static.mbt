@@ -171,7 +171,10 @@ fn tm_dec_mul_pow10(s : String, k : Int32) -> String {
 /// Parse the leading year-month of a PlainYearMonth string. The remaining
 /// characters (time, UTC designator, annotations) belong to the
 /// ParseTemporalYearMonthString grammar and are ignored here.
-fn tm_parse_year_month(rt : RT, s : String) -> Result[(Int32, Int32), Flow] {
+fn tm_parse_year_month(
+  rt : RT,
+  s : String,
+) -> Result[(Int32, Int32, Int32), Flow] {
   let mut i = 0
   let sign0 = if s.length() > 0 { s[0].to_int() } else { 0 }
   let mut y = 0
@@ -202,7 +205,7 @@ fn tm_parse_year_month(rt : RT, s : String) -> Result[(Int32, Int32), Flow] {
   if mo < 0 || mo < 1 || mo > 12 {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
   }
-  Ok((y, mo))
+  Ok((y, mo, i + 2))
 }
 
 ///|
@@ -227,20 +230,77 @@ fn tm_parse_iso_parts(
       if cname != "PlainYearMonth" {
         return Err(e)
       }
-      let (y, mo) = match tm_parse_year_month(rt, s) {
+      let (y, mo, end) = match tm_parse_year_month(rt, s) {
         Ok(t) => t
         Err(e2) => return Err(e2)
       }
-      // The trailing annotations must still obey the ISO annotation
-      // grammar (critical-unknown / invalid-calendar families).
-      let mut k = 0
-      while k < s.length() && s[k].to_int() != 91 {
-        k = k + 1
+      // The Temporal ISO year range is ±275760 (tm_iso_range). Six-digit
+      // extended years outside it ("+999999-01") must be rejected.
+      match tm_iso_range(rt, y, mo, 1) {
+        Ok(_) => ()
+        Err(e2) => return Err(e2)
       }
-      if k < s.length() {
-        match tm_iso_annotations(rt, s, k) {
-          Ok(_) => ()
-          Err(e2) => return Err(e2)
+      let rest = slice_str(s, end, s.length())
+      if rest.length() > 0 {
+        let c0 = rest[0].to_int()
+        if c0 == 91 {
+          // ParseTemporalYearMonthString admits only the ISO 8601
+          // calendar: "[u-ca=gregory]" / "[u-ca=hebrew]" are rejected.
+          if str_contains(rest, "u-ca=") &&
+            str_contains(rest, "u-ca=iso8601") == false {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "non-ISO calendar annotation")),
+            )
+          }
+          // Trailing annotations must obey the ISO annotation grammar
+          // (critical-unknown / invalid-calendar families).
+          match tm_iso_annotations(rt, s, end) {
+            Ok(_) => ()
+            Err(e2) => return Err(e2)
+          }
+        } else if c0 == 84 ||
+          c0 == 116 ||
+          c0 == 43 ||
+          c0 == 45 ||
+          (c0 >= 48 && c0 <= 57) {
+          // A day / time / UTC-offset suffix is validated by re-scanning a
+          // canonical full-date string. This rejects trailing junk,
+          // fractional hours/minutes, >9 decimal places and variant
+          // minus signs without duplicating the ISO grammar.
+          let j = if c0 == 45 { 1 } else { 0 }
+          let mut base = tm_year_str(y) + "-" + tm_pad(mo, 2)
+          let dv = tm_iso_digits(rest, j, 2)
+          let mut tail = rest
+          if dv >= 0 && dv >= 1 && dv <= 31 {
+            base = base + "-" + tm_pad(dv, 2)
+            tail = slice_str(rest, j + 2, rest.length())
+          } else {
+            base = base + "-01"
+          }
+          // Compact time HHMMSS[.fraction] is canonicalised to the
+          // extended HH:MM:SS form understood by the shared scanner.
+          if tail.length() >= 7 &&
+            (
+              tail[0].to_int() == 84 ||
+              tail[0].to_int() == 116 ||
+              tail[0].to_int() == 32
+            ) &&
+            tm_iso_digits(tail, 1, 6) >= 0 {
+            tail = slice_str(tail, 0, 3) +
+              ":" +
+              slice_str(tail, 3, 5) +
+              ":" +
+              slice_str(tail, 5, tail.length())
+          }
+          let probe = base + tail
+          match tm_scan_iso(rt, probe, false) {
+            Ok(_) => ()
+            Err(e2) => return Err(e2)
+          }
+        } else {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid year-month string")),
+          )
         }
       }
       return Ok((y, mo, 1, 0, 0, 0, 0, 0, 0))
