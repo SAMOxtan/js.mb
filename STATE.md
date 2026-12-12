@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R17 终局，CI run 49014495581）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R18 终局，CI run 49019912038）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,44 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R18 终局（CI run `49019912038`，代码 HEAD `f919c64`，分支
+`feat/jit-bytecode-tier`，未合 main）**：
+按用户明确指令「jit 也要想办法实现」，用 4 个深度研究子智能体并行拆解
+工具链 / lumen 源码 / 引擎落点 / 章程口径，再用第一性原理重审历史判定。
+交付 **tier-1 bytecode JIT**（运行时 AST→`T1Op` 指令流 + 直接线程化派发
++ `SLOW`/`SLOW_STMT` 守卫失败回退），新增
+`src/core/tier1_compile.mbt` / `tier1_vm.mbt` / `tier1_wbtest.mbt`，
+`call_value` 接入 `tier1_body`，`RT.t1_gen` 提供 Realm 作用域缓存代际。
+参考 lumen「每条指令先守卫、失败跳回慢路径」的机器码层算法，用 MoonBit
+重写、不逐行翻译；零 FFI、零第三方依赖、零新增 `pub` 符号
+（`p2/verify.py` 的 `core_public_symbols` 保持 47）。
+**CI = 57,570 / 89,403 = 64.39%**，75/75 batch、`excluded_batches: 0`、
+`integrity: []`、wall **163.4 s** / 547.1 cases/s（R17 为 175.6 s /
+509.2，仅作性能观测，不作通过率口径）；相对 R17
+`close_issue.py` = **0 转绿 / 0 新失败**，`issue_map.py` ORPHANS 0，
+常规 MoonBit CI `49019911803` success。分项与 R17 完全一致：
+language 30,323/40,984、built-ins 26,405/46,826、annexB 625/1,376、
+harness 217/217。有效基线：`tools/t262/ci_failures_49019912038.json.gz`。
+本地验收（仅参考）：`moon fmt/check/build` 0 warning、`moon test`
+**2155/2155**（含 5 个八字段差分测试）、2,000 条定点批 2001/2001、
+12,000 条零回归批 12001/12001、四道门禁全绿；`t1_units`/`t1_ops`
+计数器证明字节码编译与派发真实发生。
+**open 21、fixed 5、blocked 0、regression 0**；未标 DONE、未合 main。
+复盘：`docs/M7-R18-tier1-bytecode-jit.md`；架构结论已更新到
+`docs/ARCH-lumen-lessons.md`。
+
+> **【策略偏离·R18】** 依据用户本轮明确指令「jit 也要想办法实现」，
+> 本轮在 open=21、CI 64.39%（run `49014495581`）条件下启动 JIT bytecode
+> tier 架构子任务，偏离章程「功能开发条件（ISSUES.md 无 open 且 CI 无失败
+> 才可推进 M1→M6）」。偏离边界：① current_stage 仍为 M7-收尾冲 100%，
+> 不推进阶段、不标记 DONE；② Step 1~8 顺序与 Step 2 选债口径不变；
+> ③ JIT 合入前后 open 不得高于 21、`close_issue.py` 任一 ID 的 `new`
+> 列必须为 0，违则整分支回滚（终局实测 0 新失败，已兑现）；④ 分母恒
+> 89,403、`excluded_batches` 恒 0，不新增 skip/xfail/超时放宽；⑤ JIT
+> 仅指 AST→bytecode 的引擎内 tier，不含 native 机器码（零 FFI +
+> wasm-gc 规范级不可行）。解除条件：本轮终局两条 workflow 全绿且
+> passed ≥ 57,570，已满足；**下轮恢复纯还债循环**。
 
 **R17 终局（CI run `49014495581`，代码 HEAD `dac810b`，分支
 `feat/parser-for-await-of`，未合 main）**：
@@ -264,8 +302,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 ## current_branch
 
-`feat/parser-for-await-of`（HEAD `dac810b`；R17 本轮提交
-`6da6337` → `fccc1ea` → `dac810b` 均已推送，工作树干净）
+`feat/jit-bytecode-tier`（HEAD `f919c64` → R18 落盘提交；R17 分支
+`feat/parser-for-await-of` HEAD `967fa10` 为本分支起点，均未合 main）
 
 - 账本初始化基线 HEAD：`03b58da`（首次完整分母 CI 成绩回填）。
   本轮提交：`fix(parser): method-definition forms (I-001)` 与账本落盘提交。
@@ -294,11 +332,11 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R17 终局，唯一有效汇报口径）
+### 最新 CI（R18 终局，唯一有效汇报口径）
 
-run [49014495581](https://github.com/SAMOxtan/js.mb/actions/runs/49014495581)
-（sha `dac810b`，75/75 batch、77/77 job success，`excluded_batches: 0`、
-`integrity: []`，wall **175.6 s**，509.2 cases/s，
+run [49019912038](https://github.com/SAMOxtan/js.mb/actions/runs/49019912038)
+（sha `f919c64`，75/75 batch、77/77 job success，`excluded_batches: 0`、
+`integrity: []`，wall **163.4 s**，547.1 cases/s，
 measured == charter_denominator == **89,403**）：
 
 | 项 | 数值 |
@@ -309,15 +347,14 @@ measured == charter_denominator == **89,403**）：
 | `annexB` | 625 / 1,376 |
 | `harness` | 217 / 217 |
 
-对比 R15 基线 `48971164807`（54,669 / 89,403 = 61.15%）：
-**+2,901 passed（+3.24pp）**；`close_issue.py` 终局对账 =
-**2,901 转绿 / 0 新失败**；按 ID 前四：I-004 3,921→2,086
-（−1,835）、I-003 1,143→230（−913）、I-019 6,085→6,030
-（−79）、I-009 639→598（−41）；21 个静态 ID 的 `new` 列全为 0，
-`issue_map.py` ORPHANS 0。`ci-status:gap/run-49014495581/` 有
-75 份 batch 产物 + `full_parallel_failures.json` +
-`FULL_PARALLEL_REPORT.md` 可逐条复核。只允许排除
-staging 2,769 + intl402 6,842。
+对比 R17 基线 `49014495581`（同为 57,570 / 89,403 = 64.39%）：
+**0 转绿 / 0 新失败**，`close_issue.py` 21 个 ID 的 `new` 列全为 0，
+`issue_map.py` ORPHANS 0。本轮是引擎内部执行层替换（tier-1 bytecode
+JIT），不产生 test262 分子变化即零回归证据；CI 吞吐从 509.2 到
+547.1 cases/s 仅作性能观测，共享 runner 噪声下不作显著性结论。
+`ci-status:gap/run-49019912038/` 有 75 份 batch 产物 +
+`full_parallel_failures.json` + `FULL_PARALLEL_REPORT.md` 可逐条复核。
+只允许排除 staging 2,769 + intl402 6,842。
 95% = 84,933 / 89,403，本轮终点还差 **27,363 条净转绿**。
 
 对比 R8b 基线 `48735294267`（38,698 / 89,403 = 43.28%）：
@@ -533,7 +570,7 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 1. **当前唯一阻塞：CI 通过率 64.39% ≠ 100%，`ISSUES.md` 有 21 个
    open 聚类、31,833 条失败。** 这不是权限 / 配额 / 工具链问题：
-   run `49014495581` 75/75 batch success、`excluded_batches: 0`、
+   run `49019912038` 75/75 batch success、`excluded_batches: 0`、
    `integrity: []`、工具链 `moon 0.1.20261207` 与 CI 官方安装器一致。
    解除条件：`ISSUES.md` 无 open、`passed == 89,403`、
    `STATE.md` 标记 DONE。
@@ -684,11 +721,11 @@ I-002 剩余 5,004 条中 `since`/`until` 1,270 + `round` 492 +
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_49014495581.json.gz`（R17 终局，
+`tools/t262/ci_failures_49019912038.json.gz`（R18 终局，
 57,570 passed / 31,833 failed）为**唯一有效基线**；
-`49005754976`（R17 主体，8 条 regression）、`49011567139`
-（清 8 条，带出 121 条 parse regression）、`48971164807`
-（R15 终局，54,669 / 34,734）及更早 run 仅作历史诊断。
+`49014495581`（R17 终局，同分子）、`49005754976`（R17 主体，
+8 条 regression）、`49011567139`（清 8 条，带出 121 条 parse
+regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
 
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
@@ -1663,3 +1700,17 @@ I-003 全批 1144/914/230。
 本地绿不算销账。按方法论止损判据（增量 <5% 停全批）主动停手转对账，
 不再用全批硬磕。CI 口径仍停在 `ci_failures_48971164807.json.gz`
 （34,734 / 89,403，61.15%），新 CI run 与 `close_issue.py` 留待下轮。
+
+## R18 架构项（非 CI 类，不计 open）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| Tier-1 bytecode JIT | **已落地并 CI 复核** | `tier1_compile.mbt` / `tier1_vm.mbt` / `tier1_wbtest.mbt`；`f919c64`；run `49019912038` 零回归 |
+| native 机器码 JIT | **规范级不可行** | 零 FFI + wasm-gc：无间接跳转、线性内存不可执行、`funcref` 不可由 Int 构造、实例化属 embedder |
+| T3 per-shape inline cache / PROTO_EPOCH | 未落地（后续扩展点） | lumen `shapes.rs` / `access.rs`；需覆盖全部失效写点 |
+| T4 热点计数 + 超指令融合 + deopt | 未落地（后续扩展点） | 阈值 tier-up，守卫失败回 T1 |
+
+> 性能观测（不作通过率口径）：R17 wall 175.6 s / 509.2 cases/s →
+> R18 wall 163.4 s / 547.1 cases/s；共享 runner 下同 SHA 重跑波动可达
+> ±10%，单次差值不判显著。确定性证据是 `t1_units` / `t1_ops` 计数器
+> 与八字段差分单测。
