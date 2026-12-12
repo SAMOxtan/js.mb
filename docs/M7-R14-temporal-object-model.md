@@ -85,8 +85,14 @@ I-002 在 R13 被穷尽分析选定为最大同根因：**7,764 条失败，占�
   36,278 失败，75/75 batch、excluded 0、integrity []；
   `close_issue.py` = **2,758 转绿 / 4 新失败**。
   4 条新失败按章程 Step 2 优先级 ① 处理，见第 6 节。
-- 最终有效 run：见 `STATE.md` 的 R14 终局段（修复后重跑，
-  分子/分母、close_issue 对账以该 run 为唯一口径）。
+- **最终有效 run `48951356147`**（HEAD `219dfe8`）：
+  **53,131 / 89,403 = 59.43%**，36,272 失败，75/75 batch、
+  `charter_denominator == measured == 89,403`、
+  `excluded_batches: 0`、`integrity: []`；
+  `close_issue.py` = **2,760 转绿 / 0 新失败**，
+  I-002 `still` 7,764 → **5,004**，`issue_map.py` ORPHANS 0。
+  分项：language 27,464/40,984、built-ins **24,826/46,826（+2,760）**、
+  annexB 624/1,376、harness 217/217；转绿全部落在 built-ins。
 
 ## 6. 回归修复（本地门禁发现的 11 条）
 

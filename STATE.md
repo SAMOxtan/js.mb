@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-12（R13 方向分析轮，基线仍为 CI run 48846172520）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-12（R14 终局，CI run 48951356147）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,29 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R14 终局（CI run `48951356147`，代码 HEAD `219dfe8`，分支
+`feat/builtins-temporal`，未合 main）**：
+按 R13 选定方向执行 **I-002 — clause 28 Temporal 对象模型重建**。
+把「空壳命名空间 + 12 分支 `not_impl` 骨架」替换为 9 文件分层实现
+（对象图 / 内部槽 / getters / ISO 扫描器 / ToTemporalX 转换 / options
+校验 / static / dispatch / 通用投影 + 133 条精确 length 声明），
+**不再留任何 `not_impl` fallback**。参考 lumen 的分层思路用 MoonBit
+重写，零第三方依赖。
+**CI = 53,131 / 89,403 = 59.43%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`；相对 R12 基线
+**+2,760 passed（+3.09pp）**，`close_issue.py` =
+**2,760 转绿 / 0 新失败**，失败总数 39,032 → **36,272**，
+I-002 7,764 → **5,004**。分项：language 27,464/40,984（持平）、
+built-ins **24,826/46,826（+2,760）**、annexB 624/1,376（持平）、
+harness 217/217；转绿全部落在 built-ins，其余三区零变化，
+即零回归。`issue_map.py` ORPHANS 0。
+期间首次 CI `48949826818`（59.42%，2,758 转绿 / 4 新失败）暴露
+4 条 Instant 转换 regression，按 Step 2 优先级 ① 就地修复后重跑，
+最终 0 新失败；该 run 仅作诊断，不作口径。
+**open 总数 21 → 21**（0 销账，I-002 `still = 5,004` 未归零）、
+fixed 4、blocked 0、regression 0。**未 DONE、未合 main。**
+复盘：`docs/M7-R14-temporal-object-model.md`。
 
 **R13 方向分析轮（无代码改动、无新 CI 成绩，分支
 `feat/runtime-async-generator`，HEAD `fe1fa9f`）**：
@@ -572,23 +595,25 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_48846172520.json.gz`（R12 终局，
-50,371 passed / 39,032 failed）为**唯一有效基线**；
-`48771862926`（R10）、`48829404903` / `48837287532`（R11 中间态，
-36 条 regression 诊断）及更早 run 仅作历史诊断。
+`tools/t262/ci_failures_48951356147.json.gz`（R14 终局，
+53,131 passed / 36,272 failed）为**唯一有效基线**；
+`48846172520`（R12 终局，50,371 / 39,032）、
+`48949826818`（R14 中间态，4 条 Instant regression 诊断）、
+`48771862926`（R10）、`48829404903` / `48837287532`（R11 中间态）
+及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
 
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-002（7,764，Step 2 优先级 ③ 最大同根因，R13 选定）**：
-   Temporal 全命名空间完整实现。按 ecma262 clause 28 分四层
-   （ops / ctor / methods / dispatch），补齐 8 类构造器、
-   68 个实例方法 + 11 个静态方法 + `Temporal.Now.*`，
-   **不留 `not_impl` fallback**；复用暂存骨架的
-   `days_from_civil` / `dec_cmp` / `parse_iso_parts` 等纯函数。
-   可验证完成条件：7,764 条 Temporal 固定集逐子类转绿
-   （Instant 756 → PlainDate 1,114 → … → ZonedDateTime 1,554），
+1. **I-002（5,004，Step 2 优先级 ③ 最大同根因，R14 继续）**：
+   R14 已完成对象图 + ISO 语法 + 转换 + 选项校验（2,760 转绿），
+   剩余 5,004 条集中在：① `round` / `since` / `until` / `total`
+   的 Duration 平衡与舍入算法（约 1,600）；② ZonedDateTime 的
+   时区 / offset / toString 标注（约 1,000）；③
+   `order-of-operations.js` 的属性读取顺序（124，依赖 I-010 Proxy）；
+   ④ `TemporalHelpers` 严格断言（150 basic.js）。
+   可验证完成条件：5,004 条固定集逐族转绿、
    `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403、
    `excluded_batches: 0`、12,000 条基线零回归；`still` 归零则
    I-002 → fixed，open 总数降到 20。
@@ -1418,3 +1443,59 @@ methods、微任务与模块图等。逐项量化与四阶段计划见
   `src/message_probe/` / `src/parse_census/`，保持干净可接手。
 - **销账结论**：0 条销账、0 条转绿、open **21**、fixed 4、
   blocked 0、regression 0；未 DONE、未合 main。
+
+
+## R14 轮次记录（I-002 Temporal 对象模型重建，Step 0→7 全部落盘）
+
+- **Step 0/1**：读 STATE.md / ISSUES.md，确认 R13 选定 I-002；
+  沿用 `ci_failures_48846172520.json.gz` 逐条对账，
+  `issue_map.py` ORPHANS 0；无复发 fixed、无 blocked 解除。
+- **Step 2 选债**：按 ③ 最大同根因选 **I-002（7,764）**，
+  与 R13 记录一致，无策略偏离。
+- **Step 3 复现根因**：`Temporal` 全局是 object，但
+  `init_ch28_temporal` 从未安装原型方法 / getter / 静态方法，
+  `call_native` 对 `Temporal.*` 全部 `not_impl`；暂存骨架
+  `tm_dispatch` 仅 12 个 `if m ==` 分支覆盖 16/68 方法。
+- **Step 4 修复 + 回归测试**：新增 9 个分层文件 +
+  `ch28_temporal_wbtest.mbt`（7 组断言），改
+  `builtin_attrs.mbt`（133 条精确 length）、`native_dispatch.mbt`
+  （`Temporal.` 前缀路由）、`ch28_temporal.mbt`（重写注册层）。
+  本地门禁发现 11 条回归、首次 CI 发现 4 条 regression，
+  全部按 Step 2 ① 就地修复并复验。
+- **Step 5 本地验证**：`moon fmt` / `moon check` 0 warning 0 error；
+  干净 `moon test` **2146/2146**；7,764 条固定集 **2,760 转绿**；
+  12,000 条零回归门禁 **12001/12001, failed 0**；
+  4 条 CI regression 定向批 **5/5**；六门禁 + async shim 全绿。
+- **Step 6 CI 验证**：run `48951356147`（最终口径）
+  53,131 / 89,403 = 59.43%，75/75 batch、
+  `charter_denominator == measured == 89,403`、
+  `excluded_batches: 0`、`integrity: []`；
+  `close_issue.py` = 2,760 转绿 / **0 新失败**。
+  诊断 run `48949826818`（59.42%，4 新失败）已修复后重跑，
+  不作口径。
+- **Step 7 落盘**：`STATE.md`（本段 + 顶部 + next_actions）、
+  `ISSUES.md`（I-002 条目 + R14 对账）、
+  `docs/M7-R14-temporal-object-model.md`、
+  `tools/t262/ci_failures_48951356147.json.gz`（新基线清单）。
+  commit `b4ece44`（主体）+ `219dfe8`（4 条 regression 修复），
+  已推送 `feat/builtins-temporal`，工作树干净。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R13） | 本轮（R14） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 0 | **0** | 0 |
+| 新入库几条 | 0 | **0** | 0 |
+| 复发几条 | 0 | **0**（4 条 CI regression 已修复，最终 0） | 0 |
+| 转绿用例数 | 0 | **2,760** | +2,760 |
+| 当前 open 总数 | 21 | **21** | 持平 |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 39,032 | **36,272** | −2,760 |
+
+> **open 持平说明**：I-002 `still = 5,004` 未归零，按「未经 CI
+> 复核不得销账 / `still` 归零才转 fixed」不虚报；未用「已知问题」
+> 搁置、未删条目、未缩小分母。转绿全部来自 built-ins，
+> language / annexB / harness 三项零变化，是零回归的直接证据。
+
+**当前阶段未完结**（59.43% ≠ 100%），**不可合并主分支**。

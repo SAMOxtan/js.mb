@@ -124,7 +124,7 @@
 | ID | 状态 | 影响面 | 根因摘要 | 修复 commit |
 | --- | --- | ---: | --- | --- |
 | I-001 | open | 11075（基线）→ **4959**（R2c 实测） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56`（部分修复，仍 open） |
-| I-002 | open | 9252 | Temporal 全局对象未实现 | — |
+| I-002 | open | 9252（基线）→ **5004**（R14 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8`（R14 部分修复，仍 open） |
 | I-003 | open | 1143 | for-await-of / 异步迭代 | — |
 | I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
 | I-005 | open | 1278 | RegExp Unicode 属性转义与修饰符 | — |
@@ -233,6 +233,22 @@
 | 修复 commit | —（R13 为分析轮，未改代码） |
 | 验收条件 | 7,764 条固定集逐子类转绿、`close_issue.py` 其它聚类 `new = 0`、分母 89,403、`excluded_batches: 0`、12,000 条零回归；`still` 归零 → `fixed`，open 21 → 20 |
 | 遗留风险 | ZonedDateTime 的 DST / 命名时区、`temporalHelpers.js` 的 ISO 字符串精度、20 条 `Intl.Era-monthcode`；详见复盘第 6 节 |
+
+#### I-002 · R14 修复结果（2026-12-12，CI run 48951356147 复核）
+
+| 字段 | 实测值 |
+| --- | --- |
+| 修复 commit | **`b4ece44`**（9 文件分层重建）+ **`219dfe8`**（4 条 CI regression 修复） |
+| 分支 | `feat/builtins-temporal`（未合 main） |
+| 根因（确认） | `Temporal` 全局已注册但 `init_ch28_temporal` 未安装任何原型方法 / getter / 静态方法，`call_native` 对 `Temporal.*` 全部 `not_impl`；暂存骨架只有 12 个方法分支（16/68 覆盖） |
+| 修复方式 | 按 ecma262 clause 28 重建对象图、ISO 8601 扫描器、ToTemporalX 三态转换、GetOption 校验、十进字符串 epoch-ns 算术、civil-date 日历算法；133 条精确 `length` 声明；**不留 `not_impl` fallback** |
+| CI 结果 | `48951356147` = 53,131 / 89,403 = **59.43%**；75/75 batch、`excluded_batches: 0`、`integrity: []` |
+| 对账 | `close_issue.py` 对 `ci_failures_48846172520.json.gz`：**2,760 转绿 / 0 新失败**；I-002 `still` 7,764 → **5,004** |
+| 分项证据 | built-ins 22,066 → 24,826（+2,760）；language / annexB / harness 三项零变化 → 零回归 |
+| 状态 | **仍 `open`**（`still = 5,004` 未归零） |
+| 剩余 5,004 条构成 | `round` / `since` / `until` / `total` 的 Duration 平衡与舍入（约 1,600）；ZonedDateTime 时区 / offset / toString（约 1,000）；`order-of-operations.js` 属性读取顺序 124（依赖 I-010 Proxy）；`TemporalHelpers` 严格断言 150 basic.js；其余 ISO/选项边界 |
+| 验证结果 | 本地 2146/2146、7,764 固定集 2,760 转绿、12,000 门禁 12001/12001、4 条 regression 定向批 5/5、六门禁全绿；CI 复核 0 新失败 |
+| 复盘 | `docs/M7-R14-temporal-object-model.md` |
 
 ### I-003 — for-await-of / 异步迭代
 
@@ -1989,3 +2005,58 @@ runtime 数据来自 2,250 条分层样本。证据文件
 > 未用「已知问题」搁置、未删条目、未缩小分母。
 
 **当前阶段未完结**（56.34% ≠ 100%），**不可合并主分支**。
+
+
+---
+
+## R14 对账记录（I-002 Temporal 对象模型重建，CI run 48951356147）
+
+- **Step 1a 逐条对账**：新基线
+  `tools/t262/ci_failures_48951356147.json.gz`
+  （53,131 passed / 36,272 failed / 89,403）；
+  `charter_denominator == measured == 89,403`，
+  `excluded_batches: 0`、`integrity: []`、75/75 batch success。
+- **Step 1b fixed 抽查**：本轮未改代码触及 I-022 / I-023 /
+  I-024 / I-025 销账集，状态不变，无复发。
+- **Step 1c 新登记**：**0**（`close_issue.py` `newly failed = 0`；
+  首次诊断 run `48949826818` 的 4 条 Instant regression 已按
+  Step 2 ① 就地修复，最终 run 归零，不作为新问题入库）。
+- **Step 1d 余额**：open **21**（20 静态 + I-026 横切）、
+  blocked 0、regression 0、fixed 4；失败总数
+  39,032 → **36,272**；`issue_map.py` ORPHANS **0**。
+
+### CI 分项（规则 4 / 5）
+
+| Area | Passed | Total | Failed | 对比 R12 |
+| --- | ---: | ---: | ---: | --- |
+| `language` | 27,464 | 40,984 | 13,520 | 持平 |
+| `built-ins` | **24,826** | 46,826 | 22,000 | **+2,760** |
+| `annexB` | 624 | 1,376 | 752 | 持平 |
+| `harness` | 217 | 217 | 0 | 持平 |
+
+> 全部转绿集中在 `test/built-ins/Temporal`，其余三区零变化，
+> 是「相邻模块无新增失败」的直接证据。
+
+### 本轮清点（账本铁律）
+
+| 项 | 上轮（R13） | 本轮（R14） | 变化 |
+| --- | ---: | ---: | ---: |
+| 修了几条（销账 ID） | 0 | **0** | 0 |
+| 新入库几条 | 0 | **0** | 0 |
+| 复发几条 | 0 | **0** | 0 |
+| 转绿用例数 | 0 | **2,760** | +2,760 |
+| 当前 open 总数 | 21 | **21** | 持平 |
+| blocked | 0 | **0** | 0 |
+| fixed | 4 | **4** | 0 |
+| 失败总数 | 39,032 | **36,272** | −2,760 |
+
+> **open 持平说明**：I-002 `still = 5,004`，按「`still` 归零才转
+> fixed」不虚报。未用「已知问题」搁置、未删条目、未缩小分母、
+> 未改任何 test262 文件或 harness。要降 open 总数须把 I-002
+> 打到 0，或按 ④ 精确清零 I-001（371）。
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
+fixed 4 / blocked 0 / regression 0 / open **21**。
+**当前阶段未完结**（59.43% ≠ 100%），**不可合并主分支**。
