@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=48963843630 sha=97c8b8dbe9cfb501d4a2cb9b2919876976eae3dca5cec20c403832acc80c793f) ===
-run_id=48963843630 sha=97c8b8dbe9cfb501d4a2cb9b2919876976eae3dca5cec20c403832acc80c793f
+=== standard build diagnostics (run_id=48971161351 sha=32e2e571a484c757045a704c44f853b0db4e2e87e6bbd0cc245d93536c5e1515) ===
+run_id=48971161351 sha=32e2e571a484c757045a704c44f853b0db4e2e87e6bbd0cc245d93536c5e1515
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -50,7 +50,8 @@ Finished. moon: no work to do
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
-  SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+  SAMOxtan/jsmb/cli            wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+  SAMOxtan/jsmb/message_probe  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/message_probe/message_probe.wasm
 === moon test (this run's log, no second execution) ===
 Total tests: 2150, passed: 2150, failed: 0.
 === test262 conformance report ===
