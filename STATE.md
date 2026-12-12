@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-12（R15 终局，CI run 48971164807）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R17 终局，CI run 49014495581）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,31 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R17 终局（CI run `49014495581`，代码 HEAD `dac810b`，分支
+`feat/parser-for-await-of`，未合 main）**：
+本轮按 Step 2 优先级 ③ 选 **I-003 — for-await-of / 异步迭代**
+（`pick_debt.py` 唯一 purity=100% 的聚类，1,143 条全为 parse 期
+`expected '(' but found 'await'`）。用 4 个深度研究子智能体并行拆解
+环境自检、账本对账、规范根因、CI 交付链路，再用 2 个子智能体定位
+三类 CI 回归的最小修复点；新增 `triage.py`（`--static` 2.4 s 扫
+34,734 条、`--neg-watch` 改动前预测负例回归）与 `pick_debt.py`
+（`n × purity` 可计算选债）替代「拿全批当探针」的旧方法。
+**CI = 57,570 / 89,403 = 64.39%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`、wall **175.6 s**、
+`charter_denominator == charter_measured == 89,403`；
+相对 R15 基线 **+2,901 passed（+3.24pp）**，
+`close_issue.py` = **2,901 转绿 / 0 新失败**，失败总数
+34,734 → **31,833**，I-003 1,143 → **230**、I-004 3,921 → 2,086、
+I-019 6,085 → 6,030。`issue_map.py` ORPHANS 0。
+分项：language 30,323/40,984、built-ins 26,405/46,826、
+annexB 625/1,376、harness 217/217。
+三次中间态 CI 的 8 / 121 条 regression 全部按 Step 2 优先级 ①
+就地修复归零，终局对账 `newly failed = 0`。
+**open 21、fixed 5、blocked 0、regression 0**；I-003 仍 open
+（`still = 230`，多根因长尾、无 purity≥0.9 的桶），未标 DONE。
+有效基线：`tools/t262/ci_failures_49014495581.json.gz`。
+复盘：`docs/M7-R17-for-await-of.md`。
 
 **R15 终局（CI run `48971164807`，代码 HEAD `32e2e57`，分支
 `feat/builtins-temporal-duration`，未合 main）**：
@@ -239,7 +264,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 ## current_branch
 
-`feat/full-test262-gap`
+`feat/parser-for-await-of`（HEAD `dac810b`；R17 本轮提交
+`6da6337` → `fccc1ea` → `dac810b` 均已推送，工作树干净）
 
 - 账本初始化基线 HEAD：`03b58da`（首次完整分母 CI 成绩回填）。
   本轮提交：`fix(parser): method-definition forms (I-001)` 与账本落盘提交。
@@ -268,20 +294,31 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R9 终局，唯一有效汇报口径）
+### 最新 CI（R17 终局，唯一有效汇报口径）
 
-run [48749899299](https://github.com/SAMOxtan/js.mb/actions/runs/48749899299)
-（sha `2c7c09b`，75/75 batch、77/77 job success，`excluded_batches: 0`、
-`integrity: []`，wall **164.7 s**，542.8 cases/s，
+run [49014495581](https://github.com/SAMOxtan/js.mb/actions/runs/49014495581)
+（sha `dac810b`，75/75 batch、77/77 job success，`excluded_batches: 0`、
+`integrity: []`，wall **175.6 s**，509.2 cases/s，
 measured == charter_denominator == **89,403**）：
 
 | 项 | 数值 |
 | --- | ---: |
-| **passed / total** | **42,137 / 89,403 = 47.13%**，failed **47,266** |
-| `language` | 21,011 / 40,984 |
-| `built-ins` | 20,330 / 46,826 |
-| `annexB` | 604 / 1,376 |
-| `harness` | 192 / 217 |
+| **passed / total** | **57,570 / 89,403 = 64.39%**，failed **31,833** |
+| `language` | 30,323 / 40,984 |
+| `built-ins` | 26,405 / 46,826 |
+| `annexB` | 625 / 1,376 |
+| `harness` | 217 / 217 |
+
+对比 R15 基线 `48971164807`（54,669 / 89,403 = 61.15%）：
+**+2,901 passed（+3.24pp）**；`close_issue.py` 终局对账 =
+**2,901 转绿 / 0 新失败**；按 ID 前四：I-004 3,921→2,086
+（−1,835）、I-003 1,143→230（−913）、I-019 6,085→6,030
+（−79）、I-009 639→598（−41）；21 个静态 ID 的 `new` 列全为 0，
+`issue_map.py` ORPHANS 0。`ci-status:gap/run-49014495581/` 有
+75 份 batch 产物 + `full_parallel_failures.json` +
+`FULL_PARALLEL_REPORT.md` 可逐条复核。只允许排除
+staging 2,769 + intl402 6,842。
+95% = 84,933 / 89,403，本轮终点还差 **27,363 条净转绿**。
 
 对比 R8b 基线 `48735294267`（38,698 / 89,403 = 43.28%）：
 **+3,439 passed（+3.85pp）**；`close_issue.py` 终局对账 =
@@ -494,9 +531,9 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **当前唯一阻塞：CI 通过率 47.13% ≠ 100%，`ISSUES.md` 有 22 个
-   open 聚类、47,266 条失败。** 这不是权限 / 配额 / 工具链问题：
-   run `48749899299` 75/75 batch success、`excluded_batches: 0`、
+1. **当前唯一阻塞：CI 通过率 64.39% ≠ 100%，`ISSUES.md` 有 21 个
+   open 聚类、31,833 条失败。** 这不是权限 / 配额 / 工具链问题：
+   run `49014495581` 75/75 batch success、`excluded_batches: 0`、
    `integrity: []`、工具链 `moon 0.1.20261207` 与 CI 官方安装器一致。
    解除条件：`ISSUES.md` 无 open、`passed == 89,403`、
    `STATE.md` 标记 DONE。
@@ -647,12 +684,11 @@ I-002 剩余 5,004 条中 `since`/`until` 1,270 + `round` 492 +
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_48971164807.json.gz`（R15 终局，
-54,669 passed / 34,734 failed）为**唯一有效基线**；
-`48951356147`（R14 终局，53,131 / 36,272）、
-`48963854978` / `48969360826`（R15 中间态，288 / 28 条
-regression 诊断）、`48846172520`（R12）、`48771862926`（R10）
-及更早 run 仅作历史诊断。
+`tools/t262/ci_failures_49014495581.json.gz`（R17 终局，
+57,570 passed / 31,833 failed）为**唯一有效基线**；
+`49005754976`（R17 主体，8 条 regression）、`49011567139`
+（清 8 条，带出 121 条 parse regression）、`48971164807`
+（R15 终局，54,669 / 34,734）及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
 
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；

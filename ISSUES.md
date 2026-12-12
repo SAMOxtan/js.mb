@@ -69,12 +69,12 @@
 | 项 | 数量 |
 | --- | ---: |
 | open（静态聚类） | **20**（I-001 ~ I-021 中 I-020 已 fixed，其余均有 CI 可复核余额） |
-| open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R9 CI 仍全部失败） |
+| open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R17 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **0**（R15 终局 CI 对账 `newly failed = 0`；中间态 288 / 28 条 I-002 新失败已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
+| regression 追踪 | **0**（R17 终局 CI run `49014495581` 对账 `newly failed = 0`；中间态 `49005754976` 的 8 条、`49011567139` 的 121 条 regression 已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
 | fixed | **5**（I-020、I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **34,734**（run 48971164807，全部有归属，ORPHANS 0） |
-| **open 总数** | **21**（20 静态 + 1 横切；较 R9 的 22 **−1**，连续两轮持平后首次下降） |
+| 失败用例总数 | **31,833**（run 49014495581，全部有归属，ORPHANS 0） |
+| **open 总数** | **21**（20 静态 + 1 横切；较 R16 的 21 **持平**） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
 > R1–R7 静态聚类恒为 21；R8 因 Step 1c 登记 I-026 升到 22；
@@ -132,7 +132,7 @@
 | --- | --- | ---: | --- | --- |
 | I-001 | open | 11075（基线）→ **4959**（R2c 实测） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56`（部分修复，仍 open） |
 | I-002 | open | 9252（基线）→ **3466**（R15 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8` / `97c8b8d` / `e6fffb9` / `32e2e57`（R15 部分修复，仍 open） |
-| I-003 | open | 1143 → **230**（R16 本地复算，CI 口径待新 run） | for-await-of / 异步迭代（parse 根因已修，余异步迭代器协议 + 早错长尾） | R16 工作树改动（待提交） |
+| I-003 | open | 1143 → **230**（R17 CI run 49014495581 实测） | for-await-of / 异步迭代（parse 根因已修，余异步微任务时序 + AssignmentPattern 早错长尾） | `6da6337` / `fccc1ea` / `dac810b`（R17 部分修复，仍 open） |
 | I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
 | I-005 | open | 1278 | RegExp Unicode 属性转义与修饰符 | — |
 | I-006 | open | 1384 | dynamic import / module goal / import.meta | — |
@@ -149,7 +149,7 @@
 | I-017 | open | 782 | Annex B 语法与内建 | — |
 | I-018 | open | 957 | 严格模式 / this / arguments / eval / 作用域细化 | — |
 | I-019 | open | 6709 | 其它语言语法（解构 / 箭头 / 模板 / 运算符 / 字面量 / class 语义） | — |
-| I-020 | open | 53 | harness 自检 / $262 host API / raw / async $DONE | — |
+| I-020 | **fixed** | 53 → **0**（R10 CI 实测） | harness 自检 / $262 host API / raw / async $DONE | `4296765`；run 48771862926 验收 |
 | I-021 | open | 603 | 其它 built-ins 剩余（兜底聚类） | — |
 | I-022 | **fixed** | 370（标签，I-019 子集） | 方法定义 Early Error 缺失（R1 引入） | `ae7dc56` + `525b262` + `69dffba`；run 48551024217 验收 |
 | I-023 | **fixed** | 2440（疑似聚类）→ CI 实测 157 转绿 | ArrowParameters 未覆盖 ArrowFormalParameters（解构形参 / UniqueFormalParameters / no-LT / 解码后 ReservedWord） | `7e17fdf` + `ea02b7f`；run 48561916087 验收 |
@@ -259,16 +259,16 @@
 
 ### I-003 — for-await-of / 异步迭代
 
-- 状态：`open`　影响面：**1143 → 230** 条（R16 本地 `emit_ids.py` 全批复算；CI 口径仍为 1143，待新 CI run 复核）
+- 状态：`open`　影响面：**1143 → 230** 条（R17 CI run `49014495581` 实测，`close_issue.py` 相对 48971164807 给出 `base 1143 / still 230 / green 913 / new 0`）
 - 复现用例（精确路径，来自基线失败清单）：
   - `test/annexB/language/statements/for-await-of/iterator-close-return-emulates-undefined-throws-when-called.js` → actual `THROW:SyntaxError:parse`, expected `OK`
   - `test/language/statements/for-await-of/async-from-sync-iterator-continuation-abrupt-completion-get-constructor.js` → actual `THROW:SyntaxError:parse`, expected `OK`
   - `test/language/statements/for-await-of/async-func-decl-dstr-array-elem-init-assignment.js` → actual `THROW:SyntaxError:parse`, expected `OK`
 - 规范依据：14.7.5.5 ForIn/OfBodyEvaluation / 14.7.5.6~7 ForIn/OfHeadEvaluation (async) / 25.1.4 AsyncFromSyncIterator / 13.7.5.13 / 8.6.3 / 7.4.6
 - 根因假设（R16 已证实第一簇）：parser 不支持 `for await (... of ...)`，报 `expected '(' but found 'await'` → 已修（`SForAwaitOf` / `SForAwaitAssign`、`eval_for_await_comp`、`async_iter_next_value`、`_is_async_generator` brand、`yield*` 的 GetIterator）。剩余 230 条为**两簇**：206 条 `THROW:Test262Error:runtime`（异步迭代器微任务时序 / AsyncFromSyncIteratorContinuation 的 Await 时序、IteratorClose 的 Await、CopyDataProperties 枚举顺序）、24 条 `THROW:SyntaxError:parse`（AssignmentPattern 早错长尾）。两簇均在 I-003 定义域内，不重新归属、不新增 ID。
-- 修复 commit：—（R16 工作树改动，尚未提交；因仍有余额，**不销账**）
-- 验证方式：`emit_issue.py --issue I-003` 定向批由红转绿 + 全量 CI 同口径复核 + `method_forms_wbtest.mbt` 类回归用例。
-- 遗留风险：聚类内可能混合多个相邻根因；细分时须逐条重新归属，不得静默删条目。
+- 修复 commit：`6da6337`（I-003 主体 + triage/pick_debt 工具）、`fccc1ea`（清 8 条 CI regression）、`dac810b`（清 121 条 parse regression）；因仍有余额，**不销账**
+- 验证方式：CI run `49014495581` = 57,570 / 89,403 = 64.39%，**2,901 转绿 / 0 新失败**；148 条合并批 `149/149`、955 条相邻正例簇 `956/956`、干净 `moon test` 2150/2150、`triage.py --neg-watch` 53 条负例白名单、12,000 条基线零回归、四道门禁全绿。
+- 遗留风险：① 剩余 230 条为多根因长尾，`pick_debt.py` 显示无 purity ≥0.9 的桶，Step 2 优先级 ③ 为空；② 异步微任务时序仍为「同步排空」近似，修它要动全引擎任务调度，须单独一轮并配零回归门禁；③ 放宽语法必先跑 `--neg-watch`，R17 三次中间态的 8 + 121 条 regression 均为「负例假绿转正例」；④ 细分时须逐条重新归属，不得静默删条目。
 
 ### I-004 — for-of / for-in 左值解构与迭代器协议
 
@@ -2079,3 +2079,29 @@ fixed 4 / blocked 0 / regression 0 / open **21**。
 | 修复 commit | `97c8b8d` + `e6fffb9` + `32e2e57` |
 | 验证结果 | CI 54,669 / 89,403 = 61.15%，**1,538 转绿 / 0 新失败**；`close_issue.py` I-002 `5004 → 3466`；288 条与 28 条中间态 regression 定向批 289/289、29/29 全绿；12,000 条基线零回归门禁 12001/12001；`moon test` 2150/2150 |
 | 状态 | **open**（`still = 3,466`，未达销账条件；约 214 条依赖 I-010 Proxy，其余为命名时区/relativeTo 日历平衡/harness 严格断言） |
+
+### R17 终局对账（2026-12-13，CI run 49014495581 验收）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | 1,143 条 `for await (… of …)` / 异步迭代用例全部 `THROW:SyntaxError:parse`（`expected '(' but found 'await'`）；旧方法拿 1,143 条全批当探针，11 轮里后 5 轮增量仅 24 条、最后 4 轮为 0 |
+| 复现用例 | `test/language/statements/for-await-of/async-func-decl-dstr-array-elem-init-assignment.js`、`test/built-ins/AsyncFromSyncIteratorPrototype/throw/throw-undefined.js [async]`、`test/language/expressions/yield/star-rhs-iter-nrml-next-call-non-obj.js` 等 |
+| 根因 | 14.7.5.6~7 ForIn/OfHeadEvaluation (async) / 14.7.5.5 / 25.1.4 / 27.6.1.x；放宽语法后未同步补 12.7.2 FutureReservedWords、14.3.1 `let [` lookahead、7.4.2 IteratorNext、7.4.6 IteratorClose、25.1.4.2 的 Early Error 与迭代器协议，产生「负例假绿转正例」回归 |
+| 修复方式 | 4 + 2 个深度研究子智能体并行拆解环境/账本/规范/交付与最小修复点；`triage.py`（`--static`/`--messages`/`--neg-watch`）与 `pick_debt.py`（`n × purity`）；parser/AST/求值器/静态层/生成器层按规范条款分层修复，不按用例名硬编码 |
+| 修复 commit | `6da6337` + `fccc1ea` + `dac810b` |
+| 验证结果 | CI 57,570 / 89,403 = **64.39%**，**2,901 转绿 / 0 新失败**；75/75 batch、`excluded_batches: 0`、`integrity: []`、分母 89,403 完整、ORPHANS 0；三次中间态 8 / 121 条 regression 全部归零；`moon fmt/check/build/test` 全绿 0 warning |
+| 状态 | **open**（I-003 `still = 230`，未达销账条件）；open 总数 21 持平，fixed 5、blocked 0、regression 0 |
+| 复盘 | `docs/M7-R17-for-await-of.md` |
+
+> **open 总数持平说明（账本铁律）**：R16 21 → R17 21。原因是按 Step 2
+> 优先级 ③ 选的最大纯度聚类 I-003 虽转绿 913 条但 `still = 230`
+> 未归零，未新增 ID、未删条目、未缩小分母；且 `pick_debt.py` 显示
+> 新清单已无 purity ≥0.9 的桶，③ 为空。**策略调整**：下一轮按 ④
+> 精确清零最老/最小的 ID（I-001 347 或 I-026 6 条），或重新做
+> 方向分析找出新的单一同根因簇，避免第 3 轮继续持平。
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
+fixed 5 / blocked 0 / regression 0 / open **21**。
+**当前阶段未完结**（64.39% ≠ 100%），**不可合并主分支**。
