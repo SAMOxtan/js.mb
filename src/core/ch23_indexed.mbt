@@ -1630,6 +1630,13 @@ fn call_ch23(
   if slice_str(name, 0, 21) == "TypedArray.prototype." {
     return call_ta_method(rt, this_v, slice_str(name, 21, name.length()), args)
   }
+  // 23.2.x Uint8Array base64 / hex codecs (ES2026). Kept in a separate
+  // module; the dispatcher only recognises the six names it owns.
+  if slice_str(name, 0, 21) == "Uint8Array.prototype." ||
+    name == "Uint8Array.fromHex" ||
+    name == "Uint8Array.fromBase64" {
+    return c23_u8_codec(rt, this_v, name, args)
+  }
   // Concrete TypedArray statics: "<TA>.from" / "<TA>.of".
   if c23_ends_with(name, ".from") || c23_ends_with(name, ".of") {
     let head = native_head(name)
@@ -1750,6 +1757,18 @@ fn init_ch23(rt : RT) -> Unit {
     let cproto = proto_of(rt, tn)
     if cproto >= 0 {
       set_prop(rt, cproto, "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
+    }
+    if tn == "Uint8Array" {
+      let u8m : Array[String] = [
+        "toHex", "setFromHex", "toBase64", "setFromBase64",
+      ]
+      let mut ui = 0
+      while ui < u8m.length() {
+        def(rt, cproto, u8m[ui], "Uint8Array.prototype." + u8m[ui])
+        ui = ui + 1
+      }
+      set_func_prop(rt, cfid, "fromHex", VNative("Uint8Array.fromHex"))
+      set_func_prop(rt, cfid, "fromBase64", VNative("Uint8Array.fromBase64"))
     }
     set_global(rt, tn, ctor)
     rt.func_prototypes[cfid] = ta_ctor

@@ -465,7 +465,23 @@ var $262 = {
     RealmTypeError.prototype.name = 'TypeError';
     function RealmError() {}
     RealmError.prototype.name = 'Error';
-    return { global: { TypeError: RealmTypeError, Error: RealmError } };
+    // INTERPRETING.md: the returned realm exposes the full set of
+    // intrinsics. Well-known symbols and the ordinary constructors are
+    // realm-independent in this single-agent host, while TypeError /
+    // Error must stay distinct so assert-throws-same-realm and friends
+    // compare constructor identity for the right reason.
+    var g = {};
+    var names = Object.getOwnPropertyNames(globalThis);
+    for (var i = 0; i < names.length; i++) {
+      var n = names[i];
+      if (n === 'TypeError' || n === 'Error' || n === '$262' ||
+          n === 'globalThis' || n === '$DONE') { continue; }
+      try { g[n] = globalThis[n]; } catch (e) {}
+    }
+    g.TypeError = RealmTypeError;
+    g.Error = RealmError;
+    g.globalThis = g;
+    return { global: g };
   },
   gc: function () {},
   detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); }
@@ -580,7 +596,17 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
         # valid under eval_t262_module. Async module cases still get the
         # `$DONE` shim (asyncHelpers' asyncTest checks for it); only the
         # observer differs.
-        if c["mode"] == "module":
+        # INTERPRETING.md: `_FIXTURE.js` files are Module source by
+        # construction even though goal expansion indexes them under
+        # default/strict Script modes. A fixture is NEVER a standalone
+        # Script; feeding it to eval_t262 produced a spurious
+        # `'export' declarations are only allowed in module code`
+        # SyntaxError for every one of them. The capability label is part
+        # of the frozen full_index, so this is a deterministic ParseGoal
+        # decision, not a test-set or expectation change.
+        is_module = c["mode"] == "module" or c.get(
+            "capability") == "module-fixture"
+        if is_module:
             h = "full_t262_harness_async()" if is_async else "full_t262_harness()"
             call = ("eval_t262_module(" + h + " + " + body + ")")
         elif is_async:

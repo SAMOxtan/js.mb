@@ -1051,6 +1051,8 @@ fn dv_byte_size(m : String) -> Int32 {
     m == "setInt16" ||
     m == "setUint16" {
     2
+  } else if m == "getFloat16" || m == "setFloat16" {
+    2
   } else if m == "getInt32" ||
     m == "getUint32" ||
     m == "setInt32" ||
@@ -1061,6 +1063,170 @@ fn dv_byte_size(m : String) -> Int32 {
   } else {
     8
   }
+}
+
+///|
+/// IEEE-754 binary16 decode. `b0`/`b1` are big-endian bytes.
+fn f16_decode_bytes(b0 : Int32, b1 : Int32) -> Double {
+  let bits = b0 * 256 + b1
+  let sign = if bits >= 32768 { -1.0 } else { 1.0 }
+  let e = bits / 1024 % 32
+  let mant = bits % 1024
+  if e == 31 {
+    if mant == 0 {
+      return sign * inf()
+    }
+    return nan()
+  }
+  if e == 0 {
+    return sign * mant.to_double() * pow_d(2.0, -24.0)
+  }
+  sign * (1.0 + mant.to_double() / 1024.0) * pow_d(2.0, (e - 15).to_double())
+}
+
+///|
+/// IEEE-754 binary16 encode, round-to-nearest-even. Returns 2 big-endian
+/// bytes. Reuses the binary64 bit layout from f64_encode_bytes so -0, NaN,
+/// infinities and subnormals all follow the same path as clause 6.1.6.1.
+fn f16_encode_bytes(d : Double) -> Array[Int32] {
+  let be = f64_encode_bytes(d)
+  let neg = be[0] >= 128
+  let signbit = if neg { 32768 } else { 0 }
+  let exp11 = be[0] % 128 * 16 + be[1] / 16
+  let m52 = (be[1] % 16).to_int64() * (1L << 44) +
+    be[2].to_int64() * (1L << 36) +
+    be[3].to_int64() * (1L << 28) +
+    be[4].to_int64() * (1L << 20) +
+    be[5].to_int64() * (1L << 12) +
+    be[6].to_int64() * (1L << 4) +
+    be[7].to_int64() / 16
+  if exp11 == 2047 {
+    let mant = if m52 == 0L { 0 } else { 1024 }
+    let h = signbit + 31744 + mant
+    return [h / 256, h % 256]
+  }
+  if exp11 == 0 && m52 == 0L {
+    let h = signbit
+    return [h / 256, h % 256]
+  }
+  let mut e = exp11 - 1023 + 15
+  let mut m = m52
+  if e >= 31 {
+    let h = signbit + 31744
+    return [h / 256, h % 256]
+  }
+  if e <= 0 {
+    // Subnormal: include the implicit leading 1 before the right shift.
+    let full = m + (1L << 52)
+    let shift = 1 - e + 42
+    m = full >> shift
+    let rem = full - (m << shift)
+    let half = 1L << (shift - 1)
+    if rem > half || (rem == half && (m & 1L) != 0L) {
+      m = m + 1L
+    }
+    let h = signbit + m.to_int()
+    return [h / 256, h % 256]
+  }
+  let shift = 42
+  m = m52 >> shift
+  let rem = m52 - (m << shift)
+  let half = 1L << (shift - 1)
+  if rem > half || (rem == half && (m & 1L) != 0L) {
+    m = m + 1L
+  }
+  if m == 1024L {
+    m = 0L
+    e = e + 1
+    if e >= 31 {
+      let h = signbit + 31744
+      return [h / 256, h % 256]
+    }
+  }
+  let h = signbit + e * 1024 + m.to_int()
+  [h / 256, h % 256]
+}
+
+///|
+/// Exact 8-byte unsigned read into Int64 (dv_read_uint uses Double and
+/// would lose the low 11 bits above 2^53 for BigInt64 views).
+fn dv_read_u64(rt : RT, bufid : Int32, off : Int32, little : Bool) -> Int64 {
+  let mut acc = 0L
+  let mut i = 0
+  while i < 8 {
+    let b = ab_get_byte(rt, bufid, off + i).to_int64()
+    let shift = if little { i } else { 7 - i }
+    acc = acc | (b << (shift * 8))
+    i = i + 1
+  }
+  acc
+}
+
+///|
+fn dv_write_u64(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  little : Bool,
+  val : Int64,
+) -> Unit {
+  let mask = 255L
+  let mut i = 0
+  while i < 8 {
+    let shift = if little { i } else { 7 - i }
+    let b = ((val >> (shift * 8)) & mask).to_int()
+    ab_set_byte(rt, bufid, off + i, b)
+    i = i + 1
+  }
+}
+
+///|
+/// 7.2.3 ToBigInt64 / 7.2.4 ToBigUint64 on a VBigInt decimal string,
+/// wrapping modulo 2^64 exactly like BigInt.asIntN(64, x).
+fn dv_big_wrap(v : Value, rt : RT) -> Result[Int64, Flow] {
+  match ch21_bigint_value(rt, v) {
+    Err(f) => Err(f)
+    Ok(VBigInt(s)) => Ok(ch21_int64_of_str(s))
+    Ok(_) => Ok(0L)
+  }
+}
+
+///|
+/// Double a canonical decimal string exactly (no Double rounding).
+fn dv_dec_double(s : String) -> String {
+  let mut out = ""
+  let mut carry = 0
+  let mut i = s.length() - 1
+  while i >= 0 {
+    let v = (s[i].to_int() - 48) * 2 + carry
+    out = (v % 10).to_string() + out
+    carry = v / 10
+    i = i - 1
+  }
+  if carry > 0 {
+    out = carry.to_string() + out
+  }
+  out
+}
+
+///|
+/// 6.1.6.2.3 ToBigUint64 / 6.1.6.2.4: unsigned decimal text of an Int64
+/// bit pattern. Negative Int64 values represent 2^63..2^64-1; split into
+/// two 32-bit halves and use exact decimal-string arithmetic so no Double
+/// ever holds a value above 2^53.
+fn dv_u64_text(n : Int64) -> String {
+  if n >= 0L {
+    return n.to_string()
+  }
+  let hi = (n >> 32) & 4294967295L
+  let lo = n & 4294967295L
+  let mut t = hi.to_string()
+  let mut k = 0
+  while k < 32 {
+    t = dv_dec_double(t)
+    k = k + 1
+  }
+  tm_dec_add(t, lo.to_string())
 }
 
 ///|
@@ -1118,7 +1284,26 @@ fn call_dataview(
     return Ok(VNum(len.to_double()))
   }
   let nbytes = dv_byte_size(m)
-  let rel = to_integer(arg(args, 0), rt)
+  // 7.1.20 ToIndex / 7.1.4 ToNumber: Symbol or BigInt byteOffset throws
+  // TypeError BEFORE any detached-buffer or bounds check.
+  let idxv = arg(args, 0)
+  match idxv {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => ()
+  }
+  let rel = to_integer(idxv, rt)
+  // 25.4.4.x GetViewValue step 7: IsDetachedBuffer is checked before the
+  // out-of-range byteOffset test, so a detached view always throws.
+  if ab_is_detached(rt, bufid) {
+    return Err(FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")))
+  }
   if rel < 0 || rel + nbytes > len {
     return Err(
       FThrow(
@@ -1169,6 +1354,39 @@ fn call_dataview(
   if m == "getFloat64" {
     return Ok(VNum(dv_read_f64(rt, bufid, abs_off, little)))
   }
+  if m == "getFloat16" {
+    let u = dv_read_uint(rt, bufid, abs_off, 2, little).to_int()
+    return Ok(VNum(f16_decode_bytes(u / 256, u % 256)))
+  }
+  if m == "getBigInt64" {
+    return Ok(VBigInt(dv_read_u64(rt, bufid, abs_off, little).to_string()))
+  }
+  if m == "getBigUint64" {
+    return Ok(VBigInt(dv_u64_text(dv_read_u64(rt, bufid, abs_off, little))))
+  }
+  // 25.4.4.x BigInt setters: ToBigInt64 / ToBigUint64 wrap modulo 2^64,
+  // so the raw Int64 bit pattern can be written directly.
+  if m == "setBigInt64" || m == "setBigUint64" {
+    let bits = match dv_big_wrap(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    dv_write_u64(rt, bufid, abs_off, little, bits)
+    return Ok(VUndefined)
+  }
+  // ToNumber(value): a Symbol or BigInt setter operand throws TypeError.
+  let valv = arg(args, 1)
+  match valv {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => ()
+  }
   // Writes: value is args[1]; littleEndian is args[2].
   let raw = c25_mod_u(
     c25_to_uint32(arg(args, 1), rt),
@@ -1192,6 +1410,13 @@ fn call_dataview(
   }
   if m == "setFloat64" {
     dv_write_f64(rt, bufid, abs_off, little, to_number(arg(args, 1), rt))
+    return Ok(VUndefined)
+  }
+  if m == "setFloat16" {
+    let be = f16_encode_bytes(to_number(arg(args, 1), rt))
+    let bb = if little { [be[1], be[0]] } else { be }
+    ab_set_byte(rt, bufid, abs_off, bb[0])
+    ab_set_byte(rt, bufid, abs_off + 1, bb[1])
     return Ok(VUndefined)
   }
   not_impl(rt, "DataView.prototype." + m)
@@ -1449,7 +1674,8 @@ fn init_ch25(rt : RT) -> Unit {
   let dvm : Array[String] = [
     "getInt8", "getUint8", "getInt16", "getUint16", "getInt32", "getUint32", "getFloat32",
     "getFloat64", "setInt8", "setUint8", "setInt16", "setUint16", "setInt32", "setUint32",
-    "setFloat32", "setFloat64",
+    "setFloat32", "setFloat64", "getFloat16", "setFloat16", "getBigInt64", "getBigUint64",
+    "setBigInt64", "setBigUint64",
   ]
   let mut di = 0
   while di < dvm.length() {
