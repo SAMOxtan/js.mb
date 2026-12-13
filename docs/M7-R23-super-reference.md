@@ -70,3 +70,10 @@ eval parse goal），源码变为 49 而快照未同步。
   旧 `EIndex` 路径，未接入 `ref_super_property`。
 - `_this_uninit` 通过隐藏槽建模环境记录的 [[ThisBindingStatus]]；
   箭头/静态块内的 SuperProperty 尚未做全面定向普查。
+
+## 终局 CI 复核
+
+`49127178479`：**61,604 / 89,403 = 68.91%**，6 转绿 / 0 新失败，
+I-019 `still 4745`，ORPHANS 0；常规 CI `49127177618` = success。
+6 条 Super Reference regression 已按 CI 口径归零，
+常规 CI 的 p2 快照欠账已销。阶段仍未完结。

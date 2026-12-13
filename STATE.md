@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R23 CI 复核 `49122326996`、6 条 Super Reference regression 清零、p2 快照同步）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R23 终局 CI `49127178479` = 68.91%，6 条 regression CI 归零、常规 CI 转 success）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,27 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R23 终局 CI 复核（run `49127178479`，代码 HEAD `07cffac`）**：
+**61,604 / 89,403 = 68.91%**，75/75 batch、`excluded_batches: 0`、
+`integrity: []`；相对 `49122326996` 由 `close_issue.py` 给出
+**6 转绿 / 0 新失败**，失败 27,805 → **27,799**，21 个静态 ID 的
+`new` 列全为 0，`issue_map.py` ORPHANS 0。分项：language 33,463/40,984、
+built-ins 27,295/46,826、annexB 629/1,376、harness 217/217。
+**常规 MoonBit CI `49127177618` = success**（p2 快照同步后首次转绿，
+此前连续三次 failure 的欠账已销）。有效基线：
+`tools/t262/ci_failures_49127178479.json.gz`。
+
+**下轮计划（按章程 ③/④，均为 ISSUES.md 已存在 ID）**：
+1. **I-016（5,699）**：核心内建细化；先做消息级根因普查，选纯度最高的
+   单一子聚类一次修完。验收：`close_issue.py` 相对
+   `ci_failures_49127178479.json.gz` 给出该聚类明显转绿、其它 ID
+   `new = 0`、分母 89,403、12,000 条零回归门禁保持。
+2. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡 /
+   214 条依赖 I-010 的 order-of-operations。验收：`test/built-ins/Temporal`
+   逐族转绿且无新失败。
+3. **I-008（3,638）**：TypedArray / DataView / Resizable ArrayBuffer
+   共享 buffer。验收：该聚类 `still` 明显下降、其它聚类 `new = 0`。
 
 **R23 终局（CI run `49122326996`，代码 HEAD `d945c5c`，分支
 `feat/date-semantics-i014`，未合 main）**：R22 的 221 条 regression 修复
