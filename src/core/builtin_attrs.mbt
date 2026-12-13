@@ -209,6 +209,68 @@ fn builtin_length_of(dispatch : String) -> Double {
     }
     ti = ti + 1
   }
+  // 21.4 Date: exact per-intrinsic `length` declarations from the clause
+  // 21.4.3 / 21.4.4 headings. A name-based table is WRONG here: getDate
+  // has length 0 but setDate 1, setFullYear 3 but setTime 1, and the
+  // generic method table's default of 1 made every getter fail its
+  // `verifyProperty(..., "length", { value: 0 })` assertion.
+  let date_lengths : Array[(String, Double)] = [
+    ("Date.UTC", 7.0),
+    ("Date.parse", 1.0),
+    ("Date.now", 0.0),
+    ("Date.prototype.getDate", 0.0),
+    ("Date.prototype.getDay", 0.0),
+    ("Date.prototype.getFullYear", 0.0),
+    ("Date.prototype.getHours", 0.0),
+    ("Date.prototype.getMilliseconds", 0.0),
+    ("Date.prototype.getMinutes", 0.0),
+    ("Date.prototype.getMonth", 0.0),
+    ("Date.prototype.getSeconds", 0.0),
+    ("Date.prototype.getTime", 0.0),
+    ("Date.prototype.getTimezoneOffset", 0.0),
+    ("Date.prototype.getUTCDate", 0.0),
+    ("Date.prototype.getUTCDay", 0.0),
+    ("Date.prototype.getUTCFullYear", 0.0),
+    ("Date.prototype.getUTCHours", 0.0),
+    ("Date.prototype.getUTCMilliseconds", 0.0),
+    ("Date.prototype.getUTCMinutes", 0.0),
+    ("Date.prototype.getUTCMonth", 0.0),
+    ("Date.prototype.getUTCSeconds", 0.0),
+    ("Date.prototype.valueOf", 0.0),
+    ("Date.prototype.toString", 0.0),
+    ("Date.prototype.toDateString", 0.0),
+    ("Date.prototype.toTimeString", 0.0),
+    ("Date.prototype.toUTCString", 0.0),
+    ("Date.prototype.toISOString", 0.0),
+    ("Date.prototype.toJSON", 1.0),
+    ("Date.prototype.toLocaleString", 0.0),
+    ("Date.prototype.toLocaleDateString", 0.0),
+    ("Date.prototype.toLocaleTimeString", 0.0),
+    ("Date.prototype.toTemporalInstant", 0.0),
+    ("Date.prototype[Symbol.toPrimitive]", 1.0),
+    ("Date.prototype.setTime", 1.0),
+    ("Date.prototype.setDate", 1.0),
+    ("Date.prototype.setUTCDate", 1.0),
+    ("Date.prototype.setMilliseconds", 1.0),
+    ("Date.prototype.setUTCMilliseconds", 1.0),
+    ("Date.prototype.setFullYear", 3.0),
+    ("Date.prototype.setUTCFullYear", 3.0),
+    ("Date.prototype.setHours", 4.0),
+    ("Date.prototype.setUTCHours", 4.0),
+    ("Date.prototype.setMinutes", 3.0),
+    ("Date.prototype.setUTCMinutes", 3.0),
+    ("Date.prototype.setMonth", 2.0),
+    ("Date.prototype.setUTCMonth", 2.0),
+    ("Date.prototype.setSeconds", 2.0),
+    ("Date.prototype.setUTCSeconds", 2.0),
+  ]
+  let mut dli = 0
+  while dli < date_lengths.length() {
+    if date_lengths[dli].0 == dispatch {
+      return date_lengths[dli].1
+    }
+    dli = dli + 1
+  }
   // Clause 17 constructor headings. A constructor dispatch name has no ".",
   // so this short table is consulted before the method-name table; every
   // other constructor defaults to 1 (one required parameter).

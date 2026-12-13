@@ -1605,26 +1605,239 @@ fn ch21_store_date(rt : RT, this_v : Value, ms : Double) -> Unit {
 }
 
 ///|
+/// 21.4.5 TimeClip: a finite time value outside ±8.64e15 is NaN, and
+/// negative zero is normalised to +0 (truncation towards zero).
+fn ch21_time_clip(d : Double) -> Double {
+  if is_nan(d) || d == inf() || d == 0.0 - inf() {
+    return nan()
+  }
+  if abs_d(d) > 8640000000000000.0 {
+    return nan()
+  }
+  // 7.1.5 ToIntegerOrInfinity truncates towards zero (floor_d would
+  // turn -0.5 into -1). 21.4.5 TimeClip step 3 then adds +0, which
+  // normalises -0 to +0.
+  ch21_trunc_d(d) + 0.0
+}
+
+///|
+fn ch21_trunc_d(d : Double) -> Double {
+  if d < 0.0 {
+    0.0 - floor_d(0.0 - d)
+  } else {
+    floor_d(d)
+  }
+}
+
+///|
+/// 21.4.1.5 MakeDay / 21.4.1.4 MakeTime / 21.4.1.6 MakeDate in the
+/// Double domain. Int32 intermediates overflow for the ±8.64e15 boundary
+/// cases (TimeClip), so civil-date conversion stays in Double throughout.
+fn ch21_days_from_civil_d(y : Double, mo : Double, d : Double) -> Double {
+  let yy = y - (if mo <= 2.0 { 1.0 } else { 0.0 })
+  let era = floor_d(yy / 400.0)
+  let yoe = yy - era * 400.0
+  let mp = mo + (if mo > 2.0 { -3.0 } else { 9.0 })
+  let doy = floor_d((153.0 * mp + 2.0) / 5.0) + d - 1.0
+  let doe = yoe * 365.0 + floor_d(yoe / 4.0) - floor_d(yoe / 100.0) + doy
+  era * 146097.0 + doe - 719468.0
+}
+
+///|
+fn ch21_make_date_components(
+  y : Double,
+  mo : Double,
+  dt : Double,
+  h : Double,
+  mi : Double,
+  se : Double,
+  milli : Double,
+) -> Double {
+  if is_nan(y) ||
+    is_nan(mo) ||
+    is_nan(dt) ||
+    is_nan(h) ||
+    is_nan(mi) ||
+    is_nan(se) ||
+    is_nan(milli) ||
+    y == inf() ||
+    y == 0.0 - inf() ||
+    mo == inf() ||
+    mo == 0.0 - inf() ||
+    dt == inf() ||
+    dt == 0.0 - inf() ||
+    h == inf() ||
+    h == 0.0 - inf() ||
+    mi == inf() ||
+    mi == 0.0 - inf() ||
+    se == inf() ||
+    se == 0.0 - inf() ||
+    milli == inf() ||
+    milli == 0.0 - inf() {
+    return nan()
+  }
+  // 21.4.1.3 MakeDay / 21.4.1.4 MakeTime apply ToIntegerOrInfinity to
+  // EVERY component, including year and month (not just the time fields).
+  let yy = ch21_trunc_d(y)
+  let mm = ch21_trunc_d(mo)
+  let ym = yy + floor_d(mm / 12.0)
+  let mn = mm - 12.0 * floor_d(mm / 12.0)
+  let days = ch21_days_from_civil_d(ym, mn + 1.0, 1.0) + ch21_trunc_d(dt) - 1.0
+  let time = ch21_trunc_d(h) * 3600000.0 +
+    ch21_trunc_d(mi) * 60000.0 +
+    ch21_trunc_d(se) * 1000.0 +
+    ch21_trunc_d(milli)
+  ch21_time_clip(days * 86400000.0 + time)
+}
+
+///|
+/// 21.4.3.1 Date.UTC / 21.4.2.1 Date(...) with 2+ args: coerce the seven
+/// positional parameters in order, propagating abrupt completions, then
+/// apply the 0..99 -> +1900 year offset and TimeClip. `defaults` supplies
+/// the absent parameters (NaN, NaN, 1, 0, 0, 0, 0).
+fn ch21_date_args_to_ms(rt : RT, args : Array[Value]) -> Result[Double, Flow] {
+  let defaults : Array[Double] = [nan(), nan(), 1.0, 0.0, 0.0, 0.0, 0.0]
+  let nums : Array[Double] = []
+  let mut i = 0
+  while i < 7 {
+    let x = if i < args.length() {
+      match ch21_date_to_number(rt, args[i]) {
+        Ok(v) => v
+        Err(f) => return Err(f)
+      }
+    } else {
+      defaults[i]
+    }
+    nums.push(x)
+    i = i + 1
+  }
+  i = 0
+  while i < nums.length() {
+    let x = nums[i]
+    if is_nan(x) || x == inf() || x == 0.0 - inf() {
+      return Ok(nan())
+    }
+    i = i + 1
+  }
+  // 21.4.3.1 step 8: 0 <= ToInteger(y) <= 99 adds 1900.
+  let yi = ch21_trunc_d(nums[0])
+  let y = if yi >= 0.0 && yi <= 99.0 { yi + 1900.0 } else { nums[0] }
+  Ok(
+    ch21_make_date_components(
+      y,
+      nums[1],
+      nums[2],
+      nums[3],
+      nums[4],
+      nums[5],
+      nums[6],
+    ),
+  )
+}
+
+///|
+/// 7.1.3 ToNumber with abrupt completions PRESERVED. `to_number` is the
+/// non-throwing projection used by numeric operators whose signatures
+/// predate Flow propagation; the Date setters must use the Result channel
+/// so a user `valueOf` that throws is observed by assert.throws (21.4.4.x
+/// step "Let dt be ? ToNumber(date)").
+fn ch21_date_to_number(rt : RT, v : Value) -> Result[Double, Flow] {
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(f) => return Err(f)
+  }
+  match p {
+    VUndefined => Ok(nan())
+    VNull => Ok(0.0)
+    VBool(b) => Ok(if b { 1.0 } else { 0.0 })
+    VNum(d) => Ok(d)
+    VStr(s) => Ok(spec_string_to_number(s))
+    VBigInt(_) | VSymbol(_) =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a BigInt/Symbol value to a number",
+          ),
+        ),
+      )
+    _ => Ok(nan())
+  }
+}
+
+///|
+/// Number of leading parameters a Date.prototype setter coerces with
+/// ToNumber. All of them are coerced, in order, BEFORE the `t is NaN`
+/// branch (21.4.4.x MakeDate/MakeDay/TimeClip steps).
+fn ch21_setter_argc(m : String) -> Int32 {
+  if m == "setFullYear" ||
+    m == "setUTCFullYear" ||
+    m == "setMinutes" ||
+    m == "setUTCMinutes" {
+    3
+  } else if m == "setHours" || m == "setUTCHours" {
+    4
+  } else if m == "setMonth" ||
+    m == "setUTCMonth" ||
+    m == "setSeconds" ||
+    m == "setUTCSeconds" {
+    2
+  } else {
+    1
+  }
+}
+
+///|
 fn ch21_date_setter(
   rt : RT,
   this_v : Value,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  let cur = match ch21_date_this(rt, this_v) {
+  // Step 2/3 of every 21.4.4.x setter: RequireInternalSlot, then read
+  // [[DateValue]] into a local `t` BEFORE any ToNumber side effect.
+  let t = match ch21_date_this(rt, this_v) {
     Ok(d) => d
     Err(e) => return Err(e)
   }
   if m == "setTime" {
-    let ms = to_number(arg(args, 0), rt)
-    ch21_store_date(rt, this_v, ms)
-    return Ok(VNum(ms))
+    let ms = match ch21_date_to_number(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let u = ch21_time_clip(ms)
+    ch21_store_date(rt, this_v, u)
+    return Ok(VNum(u))
   }
-  let base = if is_nan(cur) {
-    [1970, 0, 1, 4, 0, 0, 0, 0]
-  } else {
-    ch21_date_fields(cur)
+  let argc = ch21_setter_argc(m)
+  let n = if args.length() < argc { args.length() } else { argc }
+  let nums : Array[Double] = []
+  let mut i = 0
+  while i < n {
+    let x = match ch21_date_to_number(rt, args[i]) {
+      Ok(y) => y
+      Err(f) => return Err(f)
+    }
+    nums.push(x)
+    i = i + 1
   }
+  // Step 5: if t is NaN, return NaN WITHOUT storing. A valueOf hook may
+  // itself have called setTime and changed [[DateValue]]; that change must
+  // survive (21.4.4.x "argument is ignored when this is an invalid date").
+  if is_nan(t) {
+    return Ok(VNum(nan()))
+  }
+  // MakeDay / MakeTime / MakeDate yield NaN for any non-finite component;
+  // TimeClip(NaN) is NaN and step 8 stores it.
+  i = 0
+  while i < nums.length() {
+    let x = nums[i]
+    if is_nan(x) || x == inf() || x == 0.0 - inf() {
+      ch21_store_date(rt, this_v, nan())
+      return Ok(VNum(nan()))
+    }
+    i = i + 1
+  }
+  let base = ch21_date_fields(t)
   let mut y = base[0]
   let mut mo = base[1]
   let mut d = base[2]
@@ -1632,52 +1845,52 @@ fn ch21_date_setter(
   let mut mi = base[5]
   let mut se = base[6]
   let mut milli = base[7]
-  let value = to_number(arg(args, 0), rt)
+  let value = nums[0]
   if m == "setFullYear" || m == "setUTCFullYear" {
     y = value.to_int()
-    if args.length() > 1 {
-      mo = to_number(args[1], rt).to_int()
+    if nums.length() > 1 {
+      mo = nums[1].to_int()
     }
-    if args.length() > 2 {
-      d = to_number(args[2], rt).to_int()
+    if nums.length() > 2 {
+      d = nums[2].to_int()
     }
   } else if m == "setMonth" || m == "setUTCMonth" {
     mo = value.to_int()
-    if args.length() > 1 {
-      d = to_number(args[1], rt).to_int()
+    if nums.length() > 1 {
+      d = nums[1].to_int()
     }
   } else if m == "setDate" || m == "setUTCDate" {
     d = value.to_int()
   } else if m == "setHours" || m == "setUTCHours" {
     h = value.to_int()
-    if args.length() > 1 {
-      mi = to_number(args[1], rt).to_int()
+    if nums.length() > 1 {
+      mi = nums[1].to_int()
     }
-    if args.length() > 2 {
-      se = to_number(args[2], rt).to_int()
+    if nums.length() > 2 {
+      se = nums[2].to_int()
     }
-    if args.length() > 3 {
-      milli = to_number(args[3], rt).to_int()
+    if nums.length() > 3 {
+      milli = nums[3].to_int()
     }
   } else if m == "setMinutes" || m == "setUTCMinutes" {
     mi = value.to_int()
-    if args.length() > 1 {
-      se = to_number(args[1], rt).to_int()
+    if nums.length() > 1 {
+      se = nums[1].to_int()
     }
-    if args.length() > 2 {
-      milli = to_number(args[2], rt).to_int()
+    if nums.length() > 2 {
+      milli = nums[2].to_int()
     }
   } else if m == "setSeconds" || m == "setUTCSeconds" {
     se = value.to_int()
-    if args.length() > 1 {
-      milli = to_number(args[1], rt).to_int()
+    if nums.length() > 1 {
+      milli = nums[1].to_int()
     }
   } else if m == "setMilliseconds" || m == "setUTCMilliseconds" {
     milli = value.to_int()
   } else {
     return not_impl(rt, "Date.prototype." + m)
   }
-  let ms = ch21_make_ms(y, mo, d, h, mi, se, milli)
+  let ms = ch21_time_clip(ch21_make_ms(y, mo, d, h, mi, se, milli))
   ch21_store_date(rt, this_v, ms)
   Ok(VNum(ms))
 }
@@ -1729,15 +1942,63 @@ fn ch21_date_method(
     }
     return Ok(VStr(ch21_date_iso(ms)))
   }
-  if m == "toJSON" {
+  if m == "toUTCString" {
+    // 21.4.4.40: "Sun, 23 Mar 2014 00:00:00 GMT"; local == UTC here.
     let ms = match ch21_date_this(rt, this_v) {
       Ok(d) => d
       Err(e) => return Err(e)
     }
     if is_nan(ms) {
-      return Ok(VNull)
+      return Ok(VStr("Invalid Date"))
     }
-    return Ok(VStr(ch21_date_iso(ms)))
+    let f = ch21_date_fields(ms)
+    let ys = if f[0] >= 10000 || f[0] < 0 {
+      f[0].to_string()
+    } else {
+      ch21_pad(f[0], 4)
+    }
+    return Ok(
+      VStr(
+        ch21_weekday_name(f[3]) +
+        ", " +
+        ch21_pad(f[2], 2) +
+        " " +
+        ch21_month_name(f[1]) +
+        " " +
+        ys +
+        " " +
+        ch21_pad(f[4], 2) +
+        ":" +
+        ch21_pad(f[5], 2) +
+        ":" +
+        ch21_pad(f[6], 2) +
+        " GMT",
+      ),
+    )
+  }
+  if m == "toJSON" {
+    // 21.4.4.37: ToObject(this) -> ToPrimitive(number) -> finite check ->
+    // Invoke(O, "toISOString"). The old shortcut returned the ISO string
+    // directly, hiding both the @@toPrimitive call and a user-supplied
+    // toISOString method (and rejecting plain-object receivers).
+    let tv = match to_primitive_input(rt, this_v, "number") {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    match tv {
+      VNum(d) =>
+        if is_nan(d) || d == inf() || d == 0.0 - inf() {
+          return Ok(VNull)
+        }
+      _ => ()
+    }
+    let f = get_value_prop(rt, this_v, "toISOString")
+    if (f is VFunc(_) || f is VNative(_)) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "toISOString is not a function")),
+      )
+    }
+    return call_value(rt, this_v, f, [])
   }
   if m == "toLocaleString" ||
     m == "toLocaleDateString" ||
@@ -1775,28 +2036,57 @@ fn ch21_date_method(
 ///|
 fn ch21_new_date(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Date", proto_of(rt, "Date"))
-  let ms : Double = if args.length() == 0 {
+  // 21.4.2.1: every ToPrimitive / ToNumber is `?`, so abrupt completions
+  // from a poisoned valueOf must propagate through the constructor.
+  let ms = if args.length() == 0 {
     ch21_date_now_ms()
   } else if args.length() == 1 {
-    match args[0] {
-      VNum(d) => d
-      VStr(s) => ch21_date_parse(s)
-      VUndefined => ch21_date_now_ms()
+    // 21.4.2.1 step 3.a: an object with [[DateValue]] is read directly,
+    // bypassing ToPrimitive (and therefore poisoned toString/valueOf).
+    let dv = match args[0] {
+      VObj(oid) =>
+        if oid >= 0 &&
+          oid < rt.objs.length() &&
+          rt.objs[oid].kind == "Date" &&
+          rt.objs[oid].elems.length() > 0 {
+          match rt.objs[oid].elems[0] {
+            VNum(x) => x
+            _ => nan()
+          }
+        } else {
+          nan()
+        }
       _ => nan()
     }
-  } else {
-    let y = to_number(arg(args, 0), rt).to_int()
-    let mo = to_number(arg(args, 1), rt).to_int()
-    let d = if args.length() > 2 { to_number(args[2], rt).to_int() } else { 1 }
-    let h = if args.length() > 3 { to_number(args[3], rt).to_int() } else { 0 }
-    let mi = if args.length() > 4 { to_number(args[4], rt).to_int() } else { 0 }
-    let s = if args.length() > 5 { to_number(args[5], rt).to_int() } else { 0 }
-    let milli = if args.length() > 6 {
-      to_number(args[6], rt).to_int()
-    } else {
-      0
+    let has_dv = match args[0] {
+      VObj(oid) =>
+        oid >= 0 &&
+        oid < rt.objs.length() &&
+        rt.objs[oid].kind == "Date" &&
+        rt.objs[oid].elems.length() > 0
+      _ => false
     }
-    ch21_make_ms(y, mo, d, h, mi, s, milli)
+    if has_dv {
+      dv
+    } else {
+      let p = match to_primitive_input(rt, args[0], "string") {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
+      match p {
+        VStr(t) => ch21_time_clip(ch21_date_parse(t))
+        _ =>
+          match ch21_date_to_number(rt, p) {
+            Ok(x) => ch21_time_clip(x)
+            Err(f) => return Err(f)
+          }
+      }
+    }
+  } else {
+    match ch21_date_args_to_ms(rt, args) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
   }
   rt.objs[id].elems.push(VNum(ms))
   Ok(VObj(id))
@@ -1816,18 +2106,10 @@ fn ch21_date_static(
     return Ok(VNum(ch21_date_parse(s)))
   }
   if m == "UTC" {
-    let y = to_number(arg(args, 0), rt).to_int()
-    let mo = if args.length() > 1 { to_number(args[1], rt).to_int() } else { 0 }
-    let d = if args.length() > 2 { to_number(args[2], rt).to_int() } else { 1 }
-    let h = if args.length() > 3 { to_number(args[3], rt).to_int() } else { 0 }
-    let mi = if args.length() > 4 { to_number(args[4], rt).to_int() } else { 0 }
-    let s = if args.length() > 5 { to_number(args[5], rt).to_int() } else { 0 }
-    let milli = if args.length() > 6 {
-      to_number(args[6], rt).to_int()
-    } else {
-      0
+    return match ch21_date_args_to_ms(rt, args) {
+      Ok(x) => Ok(VNum(x))
+      Err(f) => Err(f)
     }
-    return Ok(VNum(ch21_make_ms(y, mo, d, h, mi, s, milli)))
   }
   not_impl(rt, "Date." + m)
 }
@@ -1992,13 +2274,18 @@ fn init_ch21(rt : RT) -> Unit {
     "getUTCMilliseconds", "setTime", "setFullYear", "setUTCFullYear", "setMonth",
     "setUTCMonth", "setDate", "setUTCDate", "setHours", "setUTCHours", "setMinutes",
     "setUTCMinutes", "setSeconds", "setUTCSeconds", "setMilliseconds", "setUTCMilliseconds",
-    "toString", "toDateString", "toTimeString", "toISOString", "toJSON", "toLocaleString",
-    "toLocaleDateString", "toLocaleTimeString",
+    "toString", "toDateString", "toTimeString", "toUTCString", "toISOString", "toJSON",
+    "toLocaleString", "toLocaleDateString", "toLocaleTimeString",
   ]
   let mut di = 0
   while di < dm.length() {
     def(rt, dp, dm[di], "Date.prototype." + dm[di])
     di = di + 1
   }
+  // B.2.3.3: Date.prototype.toGMTString is the SAME function object as
+  // toUTCString (including its `name`), so it shares the dispatch token.
+  // Installing toUTCString without this alias breaks the Annex B identity
+  // assertion, which previously passed only because both were undefined.
+  def(rt, dp, "toGMTString", "Date.prototype.toUTCString")
   set_global(rt, "Date", date_ctor)
 }

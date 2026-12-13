@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R18 终局，CI run 49019912038）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R19 终局，CI run 49070065679）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,41 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R19 终局（CI run `49070065679`，代码 HEAD `83f5210`，分支
+`feat/stdlib-coverage-gap`，未合 main）**：
+按用户「突破固化思维、巨幅提升」指令，先用 3 个深度研究子智能体并行
+做消息级 / capability 级 / 源码级三路分诊（1,504 条真实断言消息探针），
+确认**不存在 R11 级单一魔法杠杆、96.5% 失败是真实引擎语义缺口**，
+再把「ES2024-2026 标准内置对象初始化表 + INTERPRETING.md runner 契约
+覆盖缺口」作为本轮唯一根因聚类成批补齐：
+① `_FIXTURE` 走 Module ParseGoal；② `$262.createRealm` 暴露完整
+intrinsics；③ DataView get/setFloat16 与 4 个 BigInt64 方法（含
+round-to-nearest-even binary16 编解码、Int64 精确 u64 读写、十进字符串
+u64 文本）与 ToIndex/ToNumber/IsDetachedBuffer 守卫；④ 新增
+`src/core/ch23_uint8_codec.mbt` 实现 Uint8Array 六个 base64/hex 方法。
+**CI = 58,104 / 89,403 = 64.99%**，75/75 batch、`excluded_batches: 0`、
+`integrity: []`、wall 156.0 s / 573.2 cases/s；相对 R18
+`close_issue.py` = **534 转绿 / 0 新失败**，失败 31,833 → **31,299**，
+`issue_map.py` ORPHANS 0，常规 MoonBit CI `49070065724` success。
+分项：language 30,479/40,984、built-ins 26,783/46,826、
+annexB 625/1,376、harness 217/217。按 ID 转绿前五：I-008 208、
+I-006 134、I-021 104、I-016 38、I-019 22。
+有效基线：`tools/t262/ci_failures_49070065679.json.gz`。
+本地（仅参考）：`moon fmt/check/build` 0 warning、`moon test`
+**2155/2155**、12,000 条零回归批 `12001/12001`、1,657 条合并定向批
+421 转绿、四道门禁全绿；首次门禁暴露的 15 条「假通过转正例回归」
+已按 Step 2 优先级 ① 按规范条款逐条修根因归零。
+**open 21、fixed 5、blocked 0、regression 0**；未标 DONE、未合 main。
+复盘：`docs/M7-R19-stdlib-coverage-gap.md`。
+
+> **选债与策略说明（R19）**：Step 2 优先级 ① 复发为空、② blocked 为空、
+> ③ 按 `pick_debt.py` 的 ID purity 判据为空（无 ≥0.9 桶），但按**初始化表
+> 与宿主契约**这一更细的根因聚类可计算且成片，故按 ③ 的实质选它，
+> 不按 ④ 挑小 ID。三路分诊一致结论：剩余 31,299 条是二十多个近乎
+> 完整的能力域，到 100% 必须逐块补齐能力，不存在一次清掉上万的捷径；
+> 这一点如实写在这里，不包装成「接近完成」。下轮最大候选簇是
+> Resizable/immutable ArrayBuffer（约 819 条）与 Proxy（约 1,037 条）。
 
 **R18 终局（CI run `49019912038`，代码 HEAD `f919c64`，分支
 `feat/jit-bytecode-tier`，未合 main）**：
@@ -302,8 +337,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 ## current_branch
 
-`feat/jit-bytecode-tier`（HEAD `f919c64` → R18 落盘提交；R17 分支
-`feat/parser-for-await-of` HEAD `967fa10` 为本分支起点，均未合 main）
+`feat/stdlib-coverage-gap`（HEAD `83f5210` → R19 落盘提交；起点
+`feat/jit-bytecode-tier` HEAD `753605d`，均未合 main）
 
 - 账本初始化基线 HEAD：`03b58da`（首次完整分母 CI 成绩回填）。
   本轮提交：`fix(parser): method-definition forms (I-001)` 与账本落盘提交。
@@ -332,30 +367,30 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R18 终局，唯一有效汇报口径）
+### 最新 CI（R19 终局，唯一有效汇报口径）
 
-run [49019912038](https://github.com/SAMOxtan/js.mb/actions/runs/49019912038)
-（sha `f919c64`，75/75 batch、77/77 job success，`excluded_batches: 0`、
-`integrity: []`，wall **163.4 s**，547.1 cases/s，
+run [49070065679](https://github.com/SAMOxtan/js.mb/actions/runs/49070065679)
+（sha `83f5210`，75/75 batch、77/77 job success，`excluded_batches: 0`、
+`integrity: []`，wall **156.0 s**，573.2 cases/s，
 measured == charter_denominator == **89,403**）：
 
 | 项 | 数值 |
 | --- | ---: |
-| **passed / total** | **57,570 / 89,403 = 64.39%**，failed **31,833** |
-| `language` | 30,323 / 40,984 |
-| `built-ins` | 26,405 / 46,826 |
+| **passed / total** | **58,104 / 89,403 = 64.99%**，failed **31,299** |
+| `language` | 30,479 / 40,984 |
+| `built-ins` | 26,783 / 46,826 |
 | `annexB` | 625 / 1,376 |
 | `harness` | 217 / 217 |
 
-对比 R17 基线 `49014495581`（同为 57,570 / 89,403 = 64.39%）：
-**0 转绿 / 0 新失败**，`close_issue.py` 21 个 ID 的 `new` 列全为 0，
-`issue_map.py` ORPHANS 0。本轮是引擎内部执行层替换（tier-1 bytecode
-JIT），不产生 test262 分子变化即零回归证据；CI 吞吐从 509.2 到
-547.1 cases/s 仅作性能观测，共享 runner 噪声下不作显著性结论。
-`ci-status:gap/run-49019912038/` 有 75 份 batch 产物 +
+对比 R18 基线 `49019912038`（57,570 / 89,403 = 64.39%）：
+**+534 passed（+0.60pp）**，`close_issue.py` = **534 转绿 / 0 新失败**，
+21 个 ID 的 `new` 列全为 0，`issue_map.py` ORPHANS 0；转绿按 ID 前五
+I-008 208、I-006 134、I-021 104、I-016 38、I-019 22。CI 吞吐
+547.1 → 573.2 cases/s 仅作性能观测，共享 runner 噪声下不作显著性结论。
+`ci-status:gap/run-49070065679/` 有 75 份 batch 产物 +
 `full_parallel_failures.json` + `FULL_PARALLEL_REPORT.md` 可逐条复核。
 只允许排除 staging 2,769 + intl402 6,842。
-95% = 84,933 / 89,403，本轮终点还差 **27,363 条净转绿**。
+95% = 84,933 / 89,403，本轮终点还差 **26,829 条净转绿**。
 
 对比 R8b 基线 `48735294267`（38,698 / 89,403 = 43.28%）：
 **+3,439 passed（+3.85pp）**；`close_issue.py` 终局对账 =
@@ -568,9 +603,9 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **当前唯一阻塞：CI 通过率 64.39% ≠ 100%，`ISSUES.md` 有 21 个
-   open 聚类、31,833 条失败。** 这不是权限 / 配额 / 工具链问题：
-   run `49019912038` 75/75 batch success、`excluded_batches: 0`、
+1. **当前唯一阻塞：CI 通过率 64.99% ≠ 100%，`ISSUES.md` 有 21 个
+   open 聚类、31,299 条失败。** 这不是权限 / 配额 / 工具链问题：
+   run `49070065679` 75/75 batch success、`excluded_batches: 0`、
    `integrity: []`、工具链 `moon 0.1.20261207` 与 CI 官方安装器一致。
    解除条件：`ISSUES.md` 无 open、`passed == 89,403`、
    `STATE.md` 标记 DONE。
@@ -721,9 +756,10 @@ I-002 剩余 5,004 条中 `since`/`until` 1,270 + `round` 492 +
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_49019912038.json.gz`（R18 终局，
-57,570 passed / 31,833 failed）为**唯一有效基线**；
-`49014495581`（R17 终局，同分子）、`49005754976`（R17 主体，
+`tools/t262/ci_failures_49070065679.json.gz`（R19 终局，
+58,104 passed / 31,299 failed）为**唯一有效基线**；
+`49019912038`（R18 终局，57,570 / 31,833）、`49014495581`
+（R17 终局，同分子）、`49005754976`（R17 主体，
 8 条 regression）、`49011567139`（清 8 条，带出 121 条 parse
 regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
 分母 89,403、`excluded_batches: 0`、`integrity: []` 必须保持。
@@ -731,7 +767,7 @@ regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-002（3,466，Step 2 优先级 ③ 最大同根因，R15 继续）**：
+1. **I-008 / I-010（Resizable AB 约 819 条、Proxy 约 1,037 条，R19 分诊出的最大候选簇）**：
    R15 已完成精确差值/舍入/toString 选项/ISO 语法（1,538 转绿），
    剩余 3,466 条集中在：① `order-of-operations.js` /
    `options-read-before-algorithmic-validation.js`（约 214，
