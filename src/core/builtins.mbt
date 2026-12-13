@@ -27,6 +27,11 @@ fn make_func(
     strict: rt.strict.length() > 0 && rt.strict[0],
     props,
     keys: [],
+    getters: Map::from_array([]),
+    setters: Map::from_array([]),
+    private_names: copy_private_frames(rt),
+    private_brand: [rt.private_brand[0]],
+    new_target: env_new_target(rt, env),
   }
   let id = new_func(rt, f)
   // 10.2.4 / 15.9: `length` is the number of formal parameters before the
@@ -223,8 +228,12 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
 ///|
 fn make_promise(rt : RT, v : Value) -> Value {
   let id = new_obj(rt, "Promise", proto_of(rt, "Promise"))
-  set_prop(rt, id, "_state", VStr("fulfilled"))
-  set_prop(rt, id, "_value", v)
+  set_prop(rt, id, "_state", VStr("pending"))
+  // 27.7.5.1 AsyncFunctionStart / 27.2.1.3: the returned promise resolves
+  // the completion value through PromiseCapability Resolve, which ADOPTS
+  // thenables and inner promises. `async m(){ return this.#m(); }` must
+  // resolve to the inner async method's value, not to the promise object.
+  ch27_resolve(rt, id, v)
   VObj(id)
 }
 
@@ -663,6 +672,12 @@ fn init_runtime(rt : RT) -> Unit {
   def(rt, console, "warn", "console.warn")
   def(rt, console, "error", "console.error")
   set_global(rt, "console", VObj(console))
+
+  // ---- 10.5 Proxy ----
+  // Proxy is a constructor (unlike Symbol / BigInt, listed in
+  // native_is_constructor's non_ctors): `new Proxy(target, handler)`.
+  let proxy_ctor = make_native_func(rt, "Proxy", "Proxy", "Proxy")
+  set_global(rt, "Proxy", proxy_ctor)
 
   // Clause 28 Reflection shim (outside the 18-27 scope, kept as-is).
   let reflect = new_obj(rt, "Reflect", proto_of(rt, "Object"))

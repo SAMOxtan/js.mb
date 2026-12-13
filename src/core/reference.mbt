@@ -116,7 +116,7 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, false))
       }
-      get_prop_accessor(rt, v, r.name)
+      get_prop_accessor(rt, v, private_brand_key(rt, r.name))
     }
   }
 }
@@ -141,7 +141,7 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, true))
       }
-      set_prop_accessor(rt, v, r.name, w)
+      set_prop_accessor(rt, v, private_brand_key(rt, r.name), w)
     }
   }
 }

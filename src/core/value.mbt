@@ -53,6 +53,24 @@ pub(all) struct Func {
   strict : Bool
   props : Map[String, Value]
   keys : Array[String]
+  /// 15.7: accessor descriptors installed on a function object (the class
+  /// constructor for static private getters/setters). Function values are
+  /// not Obj ids, so Obj.getters/setters cannot hold these.
+  getters : Map[String, Int32]
+  setters : Map[String, Int32]
+  /// 15.7: PrivateEnvironment inherited at function CREATION. Restored on
+  /// every ordinary call so a direct eval inside the body sees the class's
+  /// private names (18.2.1.1 PerformEval).
+  private_names : Array[Array[String]]
+  /// 15.7: the class private-name brand captured at function CREATION,
+  /// restored on every ordinary call. Private fields/methods are stored
+  /// under a brand-scoped key so two classes may declare the same `#x`
+  /// without sharing a slot (Private Names are globally unique).
+  private_brand : Array[Int32]
+  /// 10.2.1 / 13.3.8: [[NewTarget]] captured at function CREATION for
+  /// arrow functions (lexical inheritance). Ordinary functions obtain
+  /// theirs from the [[Construct]] that entered the call.
+  new_target : Value
 }
 
 ///|
@@ -82,6 +100,12 @@ pub(all) struct Env {
   /// prototype chain), and WithBaseObject() is obj. Non-object records hold
   /// -1. Kept as a one-element Array (like parent) for in-place updates.
   obj_env : Array[Int32]
+  /// 9.1.1.3 Function Environment Record: [[NewTarget]] (10.2.1 /
+  /// 13.3.8 MetaProperty). Arrow functions inherit the nearest enclosing
+  /// function record's value; an ordinary [[Call]] stores undefined and a
+  /// [[Construct]] stores the newTarget. Field initializers run with an
+  /// implicit function record whose [[NewTarget]] is undefined.
+  mut new_target : Value
 }
 
 ///|
@@ -98,6 +122,23 @@ pub(all) struct RT {
   // duration of the call.
   strict : Array[Bool]
   eval_env : Array[Int32]
+  /// 18.2.1.1 PerformEval: a direct eval inherits the caller's this
+  /// binding as well as its variable environment. VUndefined means the
+  /// global execution context (globalThis).
+  eval_this : Array[Value]
+  /// 15.7 / 18.2.1.1: the PrivateEnvironment frames of the executing
+  /// code, inherited by a direct eval's parse goal. Frames are captured at
+  /// function creation and restored on each ordinary call.
+  private_env : Array[Array[String]]
+  /// 15.7: brand of the PrivateEnvironment of the executing code (0 = no
+  /// class). A function restores its captured brand on entry; a direct eval
+  /// inherits it. Class definition evaluation allocates a fresh brand.
+  private_brand : Array[Int32]
+  private_brand_seq : Array[Int32]
+  /// newTarget of the [[Construct]] currently entering an OrdinaryCall.
+  /// Set by construct() / construct_newtarget() and consumed exactly once
+  /// by call_value() when it creates the function environment record.
+  construct_target : Array[Value]
   // 27.2.1.2 Promise EnqueueJob: FIFO queue of opaque job values drained at
   // microtask checkpoints by `run_pending_jobs` (9.5 Jobs).
   jobs : Array[Value]
@@ -289,6 +330,11 @@ fn new_rt() -> RT {
     protos,
     strict: [false],
     eval_env: [0],
+    eval_this: [VUndefined],
+    private_env: [],
+    private_brand: [0],
+    private_brand_seq: [0],
+    construct_target: [VUndefined],
     jobs: [],
     module_sources: Map::from_array([]),
     modules: [],
@@ -346,6 +392,34 @@ fn new_obj(rt : RT, kind : String, proto : Int32) -> Int32 {
 /// the ordinary property map so HasOwnProperty and own-property enumeration
 /// see it; get/set dispatch happens in the evaluator, which can propagate
 /// abrupt completions from the accessor function.
+
+///|
+/// Install an accessor descriptor on a function object (static class
+/// elements). Same insertion-order contract as define_accessor.
+fn define_func_accessor(
+  rt : RT,
+  fid : Int32,
+  key : String,
+  getter : Int32,
+  setter : Int32,
+) -> Unit {
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  let f = rt.funcs[fid]
+  if getter >= 0 {
+    f.getters[key] = getter
+  }
+  if setter >= 0 {
+    f.setters[key] = setter
+  }
+  if f.props.contains(key) == false {
+    f.keys.push(key)
+    f.props[key] = VUndefined
+  }
+}
+
+///|
 fn define_accessor(
   rt : RT,
   id : Int32,
@@ -370,6 +444,68 @@ fn define_accessor(
 }
 
 ///|
+/// 9.1.1.3: resolve [[NewTarget]] from the nearest function environment
+/// record. Direct eval inherits this by using the caller's environment.
+fn env_new_target(rt : RT, env : Int32) -> Value {
+  let mut e = env
+  let mut hops = 0
+  while e >= 0 && e < rt.envs.length() && hops < 10000 {
+    if rt.envs[e].kind == "function" {
+      return rt.envs[e].new_target
+    }
+    if rt.envs[e].parent.length() == 0 {
+      return VUndefined
+    }
+    e = rt.envs[e].parent[0]
+    hops = hops + 1
+  }
+  VUndefined
+}
+
+///|
+/// 18.2.1.1: does this execution context have a function environment
+/// record, i.e. is `new.target` legal in a direct eval here?
+fn env_has_function_record(rt : RT, env : Int32) -> Bool {
+  let mut e = env
+  let mut hops = 0
+  while e >= 0 && e < rt.envs.length() && hops < 10000 {
+    if rt.envs[e].kind == "function" {
+      return true
+    }
+    if rt.envs[e].parent.length() == 0 {
+      return false
+    }
+    e = rt.envs[e].parent[0]
+    hops = hops + 1
+  }
+  false
+}
+
+///|
+/// Snapshot the PrivateEnvironment frames at function creation. The
+/// runtime stack is mutable and grows/shrinks on every class evaluation and
+/// ordinary call, so a function must own an immutable copy of the frame
+/// list (10.2.1 [[Environment]] is fixed at creation).
+fn copy_private_frames(rt : RT) -> Array[Array[String]] {
+  let out : Array[Array[String]] = []
+  let mut i = 0
+  while i < rt.private_env.length() {
+    out.push(rt.private_env[i])
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// Restore the PrivateEnvironment stack to a saved length at the end of an
+/// ordinary call (9.4 execution contexts are strictly nested).
+fn restore_private_env(rt : RT, base : Int32) -> Unit {
+  while rt.private_env.length() > base {
+    let _ = rt.private_env.pop()
+  }
+}
+
+///|
 fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
   let vars : Map[String, Value] = Map::from_array([])
   let consts : Map[String, Bool] = Map::from_array([])
@@ -385,6 +521,7 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
     import_mod,
     import_name,
     obj_env: [-1],
+    new_target: VUndefined,
   }
   rt.envs.push(e)
   rt.envs.length() - 1
@@ -609,7 +746,79 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
 }
 
 ///|
+/// 15.7: a PrivateIdentifier is NOT a property key. The engine stores
+/// private fields/methods in the same object arena for lookup, so every
+/// reflective API must hide those keys at its boundary.
+fn is_private_prop_key(key : String) -> Bool {
+  key.length() > 0 && key[0].to_int() == 35
+}
+
+///|
+/// 15.7: Private Names are unique per ClassDefinitionEvaluation. Encode the
+/// brand into the arena key so `#x` in class C and `#x` in class D never
+/// collide. The leading `#` keeps every reflective API's private filter.
+fn private_brand_key(rt : RT, name : String) -> String {
+  if is_private_prop_key(name) == false {
+    return name
+  }
+  "#" + rt.private_brand[0].to_string() + ":" + name
+}
+
+///|
+/// The brand stamped on an object/function by [[Construct]] (instances) or
+/// ClassDefinitionEvaluation (the constructor, for static private elements).
+/// -1 means "never part of a class private environment".
+fn object_private_brand(rt : RT, v : Value) -> Int32 {
+  match v {
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].props.contains("_private_brand") {
+        match rt.objs[id].props["_private_brand"] {
+          VNum(d) => d.to_int()
+          _ => -1
+        }
+      } else {
+        -1
+      }
+    VFunc(fid) =>
+      if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains("_private_brand") {
+        match rt.funcs[fid].props["_private_brand"] {
+          VNum(d) => d.to_int()
+          _ => -1
+        }
+      } else {
+        -1
+      }
+    _ => -1
+  }
+}
+
+///|
+/// Stamp a brand on an object/function without exposing it as an ordinary
+/// own property (own_keys filters `_private_brand`).
+fn stamp_private_brand(rt : RT, v : Value, brand : Int32) -> Unit {
+  let bv = VNum(brand.to_double())
+  match v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() {
+        rt.objs[id].props["_private_brand"] = bv
+      }
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        rt.funcs[fid].props["_private_brand"] = bv
+      }
+    _ => ()
+  }
+}
+
+///|
 fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
+  if is_private_prop_key(key) {
+    return false
+  }
   if id >= 0 && id < rt.objs.length() && rt.objs[id].ns_module.length() > 0 {
     return module_ns_has(rt, rt.objs[id].ns_module[0], key)
   }
@@ -671,6 +880,11 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
     return out
   }
   let o = rt.objs[id]
+  // 10.5.4.1: a Proxy's [[OwnPropertyKeys]] is redirected to the
+  // handler's ownKeys trap before any ordinary arena projection.
+  if o.kind == "Proxy" {
+    return proxy_own_keys(rt, id)
+  }
   // 10.4.6.10 [[OwnPropertyKeys]]: exports in UTF-16 code-unit order,
   // followed by @@toStringTag. This is the one ordering in the language
   // that is NOT insertion order.
@@ -702,7 +916,17 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
       // them out of [[OwnPropertyKeys]] makes Object.keys(/x/g) === [] and
       // prevents Object.defineProperties(obj, regexp) from treating them as
       // property descriptors. Only the RegExp arena uses these two names.
-      let hidden = o.kind == "RegExp" && (k == "_pattern" || k == "_flags")
+      // 15.7 PrivateIdentifier values are NOT property keys: they live in
+      // a separate private-name environment, so [[OwnPropertyKeys]] (and
+      // therefore Object.keys / getOwnPropertyNames / Reflect.ownKeys /
+      // hasOwnProperty) must never expose them. The engine stores them in
+      // the same arena for lookup, so filter at the projection boundary.
+      let private_key = is_private_prop_key(k) ||
+        k == "_private_brand" ||
+        k == "_proxy_target" ||
+        k == "_proxy_handler"
+      let hidden = private_key ||
+        (o.kind == "RegExp" && (k == "_pattern" || k == "_flags"))
       if hidden == false {
         if ch20_is_symbol_key(k) {
           sym_keys.push(k)

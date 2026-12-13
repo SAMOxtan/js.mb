@@ -34,7 +34,18 @@ pub(all) enum Pat {
   PatIdent(String)
   PatDefault(Pat, Expr)
   PatArray(Array[Pat], Pat?)
-  PatObject(Array[(String, Pat)], Pat?)
+  PatObject(Array[(PatKey, Pat)], Pat?)
+}
+
+///|
+/// 13.3.3 / 8.6.2: a BindingProperty's PropertyName may be a
+/// ComputedPropertyName, whose Expression is evaluated (then ToPropertyKey)
+/// during BindingInitialization / DestructuringAssignmentEvaluation. Keeping
+/// the Expr in the AST — rather than folding it into a String — preserves
+/// that observable evaluation order (including abrupt completions).
+pub(all) enum PatKey {
+  PKName(String)
+  PKComputed(Expr)
 }
 
 ///|
@@ -95,6 +106,12 @@ pub(all) enum ClassElem {
   /// setters are accessor descriptors on the prototype, not methods.
   CEAccessor(ClassKey, Bool, Array[Param], Array[Stmt], Bool)
   CEStaticBlock(Array[Stmt])
+  /// Decorators (ES2026). A DecoratorList precedes a ClassDeclaration /
+  /// ClassExpression or a ClassElement; its expressions are evaluated once
+  /// at class-definition evaluation time, in source order, before the
+  /// corresponding element is installed. Carried as a ClassElem so keys[],
+  /// the early-error walkers and the evaluator all see one ordered stream.
+  CEDecoratorList(Array[Expr])
 }
 
 ///|
@@ -140,6 +157,17 @@ pub(all) enum Expr {
   /// 13.3.9 / 16.2.1.9 `import.meta` MetaProperty. Legal only in Module
   /// code; the host supplies the URL through a hook (P3-S6).
   EImportMeta
+  /// 13.3.8 `new.target` MetaProperty: reads [[NewTarget]] from the nearest
+  /// function environment record. Legal only in function code (or a direct
+  /// eval inheriting such a context); enforced by the parser's function
+  /// depth counter, not by a post-hoc string check.
+  ENewTarget
+  /// 15.7 ClassFieldDefinition initializer: evaluated in an implicit
+  /// function whose [[NewTarget]] is undefined. The engine inlines field
+  /// initializers into the constructor body, so this wrapper establishes
+  /// that distinct execution context for `new.target`, arrow functions
+  /// created there, and direct eval.
+  EFieldInit(Expr, Array[String])
   ESeq(Array[Expr])
 }
 
@@ -226,6 +254,10 @@ pub(all) enum Stmt {
   /// full Expr assignment-pattern semantics (computed keys, member targets,
   /// RestElement) instead of the binding-pattern Pat grammar.
   SForAwaitAssign(Expr, Expr, Stmt)
+  /// 14.6.4 / 14.6.5: for-in/of whose initializer is a
+  /// LeftHandSideExpression (e.g. `for (this.#field of [1])`). Values are
+  /// PutValue'd through the expression reference, not bound as names.
+  SForInAssign(Expr, Expr, Stmt, Bool)
   SReturn(Expr?)
   SBreak(String?)
   SContinue(String?)

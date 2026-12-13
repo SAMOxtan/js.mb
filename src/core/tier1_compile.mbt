@@ -144,7 +144,8 @@ fn t1_no_loop_control(s : Stmt) -> Bool {
     | STry(_, _, _)
     | SForIn(_, _, _, _, _)
     | SForAwaitOf(_, _, _, _)
-    | SForAwaitAssign(_, _, _) => false
+    | SForAwaitAssign(_, _, _)
+    | SForInAssign(_, _, _, _) => false
     SIf(_, a, b) => {
       let ok_b = match b {
         Some(x) => t1_no_loop_control(x)

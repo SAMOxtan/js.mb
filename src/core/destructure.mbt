@@ -212,6 +212,17 @@ fn assign_pattern_dispatch(
             // ObjectRest must never copy them.
             let hidden = k.length() > 0 && k[0].to_int() == 0
             if hidden == false && array_has(used, k) == false {
+              // 7.3.17 CopyDataProperties: GetOwnProperty before Get.
+              // For a Proxy this invokes getOwnPropertyDescriptor; excluded
+              // keys must never reach the trap.
+              let copy = match proxy_should_copy_key(rt, obj_id_of(v), k) {
+                Ok(b) => b
+                Err(e) => return Err(e)
+              }
+              if copy == false {
+                j = j + 1
+                continue
+              }
               let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
                 Ok(__jsmb_v) => __jsmb_v
                 Err(__jsmb_e) => return Err(__jsmb_e)

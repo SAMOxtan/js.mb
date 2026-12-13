@@ -1,0 +1,125 @@
+/// 10.5 Proxy Objects (ES2026). The engine stores a proxy as an ordinary
+/// arena object with kind "Proxy" plus two hidden slots; internal methods
+/// that the clause redirects to traps consult those slots at their
+/// projection boundary instead of reading the arena directly.
+
+///|
+/// 10.5.1.1 ProxyCreate ( target, handler ).
+fn proxy_create(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let target = arg(args, 0)
+  let handler = arg(args, 1)
+  if ch27_is_object(target) == false || ch27_is_object(handler) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot create proxy with a non-object as target or handler",
+        ),
+      ),
+    )
+  }
+  let id = new_obj(rt, "Proxy", proto_of(rt, "Object"))
+  set_prop(rt, id, "_proxy_target", target)
+  set_prop(rt, id, "_proxy_handler", handler)
+  Ok(VObj(id))
+}
+
+///|
+fn proxy_target(rt : RT, id : Int32) -> Value {
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return VUndefined
+  }
+  rt.objs[id].props["_proxy_target"]
+}
+
+///|
+fn proxy_handler(rt : RT, id : Int32) -> Value {
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return VUndefined
+  }
+  rt.objs[id].props["_proxy_handler"]
+}
+
+///|
+/// 10.5.5.1 GetMethod on the handler for `name`; None means the trap is
+/// absent or not callable, in which case the internal method falls back to
+/// the target's ordinary behaviour.
+fn proxy_trap(rt : RT, id : Int32, name : String) -> Value? {
+  let h = proxy_handler(rt, id)
+  if ch27_is_object(h) == false {
+    return None
+  }
+  let t = match get_prop_accessor(rt, h, name) {
+    Ok(v) => v
+    Err(_) => return None
+  }
+  if is_callable(t) {
+    Some(t)
+  } else {
+    None
+  }
+}
+
+///|
+/// Restore the ECMAScript property-key VALUE from its arena String form
+/// (symbols are encoded as `Symbol(<description>)`).
+fn proxy_key_value(k : String) -> Value {
+  if ch20_is_symbol_key(k) {
+    ch20_symbol_of_key(k)
+  } else {
+    VStr(k)
+  }
+}
+
+///|
+/// 10.5.4.1 [[OwnPropertyKeys]] (). The trap result is a List of property
+/// keys; engine arrays of Value are converted with ToPropertyKey. When the
+/// trap is absent the target's ordinary keys are used.
+fn proxy_own_keys(rt : RT, id : Int32) -> Array[String] {
+  let target = proxy_target(rt, id)
+  match proxy_trap(rt, id, "ownKeys") {
+    None => own_keys(rt, obj_id_of(target))
+    Some(t) =>
+      match call_value(rt, proxy_handler(rt, id), t, [target]) {
+        Ok(v) => {
+          let out : Array[String] = []
+          let xs = array_elems(rt, v)
+          let mut i = 0
+          while i < xs.length() {
+            out.push(to_property_key(xs[i], rt))
+            i = i + 1
+          }
+          out
+        }
+        Err(_) => []
+      }
+  }
+}
+
+///|
+/// 10.5.4.4 [[GetOwnProperty]] ( P ) routed through the
+/// getOwnPropertyDescriptor trap. Returns true when CopyDataProperties
+/// should continue with Get() for this key. Non-proxy receivers delegate
+/// to the ordinary path.
+fn proxy_should_copy_key(rt : RT, id : Int32, k : String) -> Result[Bool, Flow] {
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return Ok(true)
+  }
+  match proxy_trap(rt, id, "getOwnPropertyDescriptor") {
+    None => Ok(true)
+    Some(t) => {
+      let target = proxy_target(rt, id)
+      let desc = match
+        call_value(rt, proxy_handler(rt, id), t, [target, proxy_key_value(k)]) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      // 7.3.17 CopyDataProperties: only enumerable own properties are
+      // copied. A trap returning undefined yields no descriptor at all.
+      if ch27_is_object(desc) == false {
+        return Ok(false)
+      }
+      let en = get_value_prop(rt, desc, "enumerable")
+      Ok(to_boolean(en, rt))
+    }
+  }
+}

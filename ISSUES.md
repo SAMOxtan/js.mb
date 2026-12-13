@@ -2137,3 +2137,26 @@ fixed 5 / blocked 0 / regression 0 / open **21**。
 **本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
 fixed 5 / blocked 0 / regression 0 / open **21**。
 **当前阶段未完结**（64.39% ≠ 100%），**不可合并主分支**。
+
+### R21 终局对账（2026-12-13，I-001 定向批本地验收，CI 待复核）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | 按 Step 2 ④ 精确清零最老/最小 ID **I-001（余额 347）**；`src/host/i001_wbtest.mbt` 定向批 2503 条，起点 2429/2503 |
+| 根因 | 非单一语法缺口，而是 15.7 / 15.5 / 14.6 / 27.x / 10.5 成片语义缺口：Private Name 唯一 brand 与反射边界、静态私有 accessor、classScope 早绑定、装饰器外围 brand、静态 this、匿名默认导出类、ClassHeritage 括号区分、[Yield] 参数化与 yield 弱绑定、标签嵌套栈、`SForInAssign`+`[~In]`、生成器 `KSeqItem`、async 返回 adopting、bind 继承 brand、类方法 SetFunctionName、Proxy 两 trap 骨架 |
+| 修复方式 | 定向消息探针逐簇复现；parser / AST / 静态语义层 / 求值器 / 生成器 CEK / 运行时按条款分层修复，`triage.py --neg-watch` 在改动前后各跑一轮；不按用例名硬编码 |
+| 验证结果 | 本地 **`moon test` 2503 / 2503（0 失败）**、`moon fmt` / `moon check` 0 warning；`--neg-watch` 8955 条 parse-negative 真实回归 **0**（中间态 100 / 2 条均按条款收窄归零）；`verify_charter.py` 分母 89,403 门禁通过。定向批余额 **347 → 0** |
+| 状态 | **open**（I-001 保持 open，**未经 CI 复核不得销账**）；open 总数 21 持平，fixed 5、blocked 0、regression 0 |
+| 复盘 | `docs/M7-R21-i001-full-gap.md` |
+
+> **持平说明（账本铁律）**：R20 21 → R21 21。本地定向批全绿不等于
+> CI 口径销账；`close_issue.py` 需新一次 CI run 的 `still = 0` 且
+> `new = 0`，故本轮不虚报 fixed、不改余额表、不缩分母。
+> **策略调整**：下轮先触发 CI run 对账，I-001 若 `still = 0` 即销账
+> （open 21 → 20）；再按 ③/④ 选下一个可精确清零的 ID，避免连续持平。
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
+fixed 5 / blocked 0 / regression 0 / open **21**。
+**当前阶段未完结**（65.38% ≠ 100%），**不可合并主分支**。

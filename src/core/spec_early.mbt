@@ -58,6 +58,11 @@ fn spec_ee_yield_as_unary_operand(e : Expr) -> Bool {
       match x {
         EYield(_) => true
         EYieldStar(_) => true
+        // `void yield` / `typeof yield` etc. are still Syntax Errors in
+        // the templates: `yield` is an AssignmentExpression, never a
+        // UnaryExpression operand. When [Yield] is absent the parser now
+        // emits EIdent("yield"), so cover that spelling too.
+        EIdent(n) => n == "yield"
         _ => false
       }
     EUpdate(_, x, _) =>
@@ -327,11 +332,23 @@ fn spec_ee_private_bad_base(base : Expr) -> Bool {
 
 ///|
 fn spec_ee_private_out_of_scope(e : Expr) -> Bool {
+  // The base-shape heuristic applies ONLY when #k is not in the private
+  // environment. AllPrivateIdentifiersValid is defined by the *lexical*
+  // private environment; once #k is declared by an enclosing class, any
+  // MemberExpression base is legal (`(() => this)().#m`,
+  // prod-private-async-generator.js). Negative templates use an undeclared
+  // #x, which the environment check above already rejects.
   match e {
     EMember(base, k) =>
-      k.length() > 0 && k[0].to_int() == 35 && spec_ee_private_bad_base(base)
+      k.length() > 0 &&
+      k[0].to_int() == 35 &&
+      spec_ee_private_in_environment(k) == false &&
+      spec_ee_private_bad_base(base)
     EOptMember(base, k) =>
-      k.length() > 0 && k[0].to_int() == 35 && spec_ee_private_bad_base(base)
+      k.length() > 0 &&
+      k[0].to_int() == 35 &&
+      spec_ee_private_in_environment(k) == false &&
+      spec_ee_private_bad_base(base)
     _ => false
   }
 }
@@ -398,9 +415,6 @@ fn spec_check_async_private_ee(e : Expr) -> Result[Unit, String] {
       "SyntaxError: private name reference outside a private environment",
     )
   }
-  if spec_ee_heritage_arrow(e) {
-    return Err("SyntaxError: ClassHeritage may not be an ArrowFunction")
-  }
   if spec_ee_yield_as_arith_operand(e) {
     return Err("SyntaxError: YieldExpression is not a valid arithmetic operand")
   }
@@ -422,46 +436,43 @@ fn spec_check_async_private_ee(e : Expr) -> Result[Unit, String] {
 }
 
 ///|
-/// 15.7: ClassHeritage is a LeftHandSideExpression. An ArrowFunction
-/// (async or plain) is an AssignmentExpression and cannot be the heritage.
-fn spec_ee_heritage_arrow(e : Expr) -> Bool {
-  match e {
-    EClass(_, Some(h), _) =>
-      match h {
-        EArrow(_, _, _) => true
-        _ => false
-      }
-    _ => false
-  }
-}
-
-///|
 /// 15.5: YieldExpression is an AssignmentExpression, never a
 /// UnaryExpression / AdditiveExpression operand. `yield 3 + yield 4` is a
 /// SyntaxError; `yield (yield 1)` is legal and is NOT matched here because
 /// its operand is a YieldExpression, not an arithmetic node's child.
 fn spec_ee_yield_as_arith_operand(e : Expr) -> Bool {
+  // 15.5: `yield` binds weakly. `yield 3 + yield 4` parses as
+  // EYield(EBinary("+", 3, EYield(4))) and is a Syntax Error, while
+  // `(yield 3) + (yield 4)` is EBinary(EYield(3), EYield(4)) with NO
+  // enclosing YieldExpression and is legal. Inspect the operand of the
+  // YieldExpression rather than the arithmetic node itself: the AST drops
+  // parentheses, so only the enclosing EYield distinguishes the two.
   match e {
-    EBinary(_, a, b) =>
-      match a {
-        EYield(_) | EYieldStar(_) => true
-        _ =>
-          match b {
-            EYield(_) | EYieldStar(_) => true
-            _ => false
-          }
-      }
-    EUnary(_, x) =>
+    EYield(x) =>
       match x {
-        EYield(_) | EYieldStar(_) => true
-        _ => false
+        Some(v) => spec_ee_yield_in_arith_operand(v)
+        None => false
       }
-    EUpdate(_, x, _) =>
-      match x {
-        EYield(_) | EYieldStar(_) => true
-        _ => false
-      }
+    EYieldStar(x) => spec_ee_yield_in_arith_operand(x)
     _ => false
+  }
+}
+
+///|
+fn spec_ee_yield_in_arith_operand(x : Expr) -> Bool {
+  match x {
+    EBinary(_, a, b) => spec_ee_has_yield(a) || spec_ee_has_yield(b)
+    _ => {
+      let cs = spec_ee_children(x)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_ee_yield_in_arith_operand(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
   }
 }
 

@@ -155,6 +155,37 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  // 15.7 PrivateFieldGet: a private name resolves only on an object that
+  // carries the class's brand. Anything else is a TypeError, not a
+  // prototype-chain lookup returning undefined.
+  if is_private_prop_key(key) &&
+    object_private_brand(rt, ov) != rt.private_brand[0] {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot read private member from a foreign object",
+        ),
+      ),
+    )
+  }
+  // 15.7 / 10.1.8: accessor descriptors on a function object (static
+  // private getters/setters live on the class constructor).
+  match ov {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.getters.contains(key) || f.setters.contains(key) {
+          if f.getters.contains(key) {
+            let g = f.getters[key]
+            if g >= 0 {
+              return call_value(rt, ov, VFunc(g), [])
+            }
+          }
+          return Ok(VUndefined)
+        }
+      }
+    _ => ()
+  }
   let oid = obj_id_of(ov)
   // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with
   // a real Result channel so an uninitialized cyclic binding raises
@@ -215,6 +246,46 @@ fn set_prop_accessor(
   key : String,
   v : Value,
 ) -> Result[Unit, Flow] {
+  // 15.7 PrivateFieldSet: same brand check as PrivateFieldGet; field
+  // initializers run on a freshly branded instance, so they pass.
+  if is_private_prop_key(key) &&
+    object_private_brand(rt, ov) != rt.private_brand[0] {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot write private member on a foreign object",
+        ),
+      ),
+    )
+  }
+  // 15.7: static private setters (and getter-only rejection) on a
+  // function object.
+  match ov {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.setters.contains(key) {
+          let s = f.setters[key]
+          if s >= 0 {
+            let _ = match call_value(rt, ov, VFunc(s), [v]) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
+          return Ok(())
+        }
+        if f.getters.contains(key) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "Cannot set a getter-only private accessor",
+              ),
+            ),
+          )
+        }
+      }
+    _ => ()
+  }
   let oid = obj_id_of(ov)
   // 10.4.6.6 [[Set]]: namespace exports are read-only; strict module code
   // must see a TypeError.
@@ -489,7 +560,21 @@ fn bind_pattern(
       let used : Array[String] = []
       let mut i = 0
       while i < fields.length() {
-        let (k, p) = fields[i]
+        let (fk, p) = fields[i]
+        // 8.6.2.3 / 13.3.3.1: ComputedPropertyName's Expression is
+        // evaluated, then ToPropertyKey, in BindingProperty source order —
+        // BEFORE the Get on the RHS object. An abrupt completion here must
+        // propagate (obj-ptrn-prop-eval-err family).
+        let k = match fk {
+          PKName(n) => n
+          PKComputed(e) => {
+            let kv = match result_of_comp(eval_expr(rt, env, VUndefined, e)) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+            to_property_key(kv, rt)
+          }
+        }
         used.push(k)
         // 7.2.1 RequireObjectCoercible: `const {} = null` must throw
         // TypeError, not silently bind undefined (obj-init-null family).
@@ -510,6 +595,17 @@ fn bind_pattern(
           let mut j = 0
           while j < ks.length() {
             if array_has(used, ks[j]) == false {
+              // 7.3.17 CopyDataProperties: GetOwnProperty before Get.
+              // A Proxy's getOwnPropertyDescriptor trap must see ONLY the
+              // keys not already consumed by the BindingPattern.
+              let copy = match proxy_should_copy_key(rt, obj_id_of(v), ks[j]) {
+                Ok(b) => b
+                Err(e) => return Err(e)
+              }
+              if copy == false {
+                j = j + 1
+                continue
+              }
               let rv = match get_value(rt, ref_prop(v, ks[j], is_strict(rt))) {
                 Ok(x) => x
                 Err(e) => return Err(e)
@@ -1650,6 +1746,23 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     }
     // 12.3.1 / 16.2.1.9: import.meta is cached per module. Script-goal
     // sources are rejected at parse time, so active is always valid here.
+    ENewTarget => normal_c(env_new_target(rt, env))
+    EFieldInit(x, names) => {
+      // 15.7: a ClassFieldDefinition initializer runs in an implicit
+      // function with [[NewTarget]] = undefined. A fresh function
+      // environment record (parented to the defining lexical environment)
+      // gives `new.target`, nested arrows and direct eval the correct
+      // context without leaking into the constructor body.
+      let fe = new_env_kind(rt, env, "function")
+      rt.envs[fe].new_target = VUndefined
+      let saved_eval_env = rt.eval_env[0]
+      rt.eval_env[0] = fe
+      rt.private_env.push(names)
+      let c = eval_expr(rt, fe, this_v, x)
+      let _ = rt.private_env.pop()
+      rt.eval_env[0] = saved_eval_env
+      c
+    }
     EImportMeta => {
       let active = rt.module_active[0]
       if active < 0 || active >= rt.modules.length() {
@@ -1731,6 +1844,42 @@ fn make_class(
   parent : Expr?,
   elems : Array[ClassElem],
 ) -> Result[Value, Flow] {
+  // 15.7 / 18.2.1.1: ClassDefinitionEvaluation installs a new
+  // PrivateEnvironment for the whole class body (including computed keys,
+  // field initializers, static blocks and methods created here). Restore
+  // it on EVERY completion, abrupt or normal, so eval inside a method
+  // created by this class can resolve its private names.
+  let priv_names = spec_class_private_names(elems)
+  // 15.7: every ClassDefinitionEvaluation allocates fresh Private Names.
+  let brand = rt.private_brand_seq[0] + 1
+  rt.private_brand_seq[0] = brand
+  let saved_brand = rt.private_brand[0]
+  rt.private_brand[0] = brand
+  rt.private_env.push(priv_names)
+  // 15.7.14: ClassDefinitionEvaluation creates a class scope whose
+  // className binding is initialized to F BEFORE static blocks and
+  // decorator expressions run (`@C.#$` inside a static block).
+  let class_env = new_env_kind(rt, env, "declarative")
+  let r = make_class_inner(
+    rt, env, class_env, saved_brand, this_v, name, parent, elems, priv_names,
+  )
+  let _ = rt.private_env.pop()
+  rt.private_brand[0] = saved_brand
+  r
+}
+
+///|
+fn make_class_inner(
+  rt : RT,
+  env : Int32,
+  class_env : Int32,
+  outer_brand : Int32,
+  this_v : Value,
+  name : String?,
+  parent : Expr?,
+  elems : Array[ClassElem],
+  priv_names : Array[String],
+) -> Result[Value, Flow] {
   // 15.7.14 / 8.1.1.3.3: a derived class constructor's function
   // environment exposes GetSuperConstructor(). Keep the parent constructor
   // value on the function object so SuperCall can delegate to it.
@@ -1742,6 +1891,23 @@ fn make_class(
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       super_ctor = pv
+      // 15.7.14 ClassDefinitionEvaluation: a non-null superclass MUST be a
+      // constructor. Arrow / async / generator functions have no
+      // [[Construct]], so `class extends (() => {}) {}` fails here with a
+      // runtime TypeError (the parenthesized heritage is valid syntax).
+      match pv {
+        VNull => ()
+        _ =>
+          if is_constructor_value(rt, pv) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Class extends value is not a constructor",
+                ),
+              ),
+            )
+          }
+      }
       let pp = get_value_prop(rt, pv, "prototype")
       match pp {
         VObj(i) => i
@@ -1751,6 +1917,10 @@ fn make_class(
     None => proto_of(rt, "Object")
   }
   let proto = new_obj(rt, "Object", parent_proto)
+  // 15.7.14: `constructor` is the FIRST own key of the class prototype.
+  // Reserve the insertion-order slot now (the constructor function does
+  // not exist until all elements have been walked), then fill in the value.
+  set_prop(rt, proto, "constructor", VUndefined)
   // Evaluate every computed ClassElementName once, in source order.
   let keys : Array[String] = []
   let mut ki = 0
@@ -1760,6 +1930,7 @@ fn make_class(
       CEField(k, _, _) => k
       CEAccessor(k, _, _, _, _) => k
       CEStaticBlock(_) => CKName("")
+      CEDecoratorList(_) => CKName("")
     }
     let name = match class_key_value(rt, env, this_v, k) {
       Ok(n) => n
@@ -1772,17 +1943,67 @@ fn make_class(
   let ctor_params : Array[Param] = []
   let ctor_body : Array[Stmt] = []
   let mut has_explicit_ctor = false
+  // 15.7.14: F (the constructor) exists and is bound in classScope
+  // BEFORE ClassElement evaluation, so static blocks / decorator
+  // expressions can reference the class name. `body` / `ctor_params`
+  // are arrays shared by reference with F and filled below.
+  let body : Array[Stmt] = []
+  let cname = match name {
+    Some(n) => n
+    None => ""
+  }
+  let ctor = make_func(
+    rt,
+    cname,
+    ctor_params,
+    body,
+    env,
+    false,
+    false,
+    VUndefined,
+    "",
+  )
+  let cid = func_id_of(ctor)
+  stamp_private_brand(rt, ctor, rt.private_brand[0])
+  if cname.length() > 0 {
+    rt.envs[class_env].vars[cname] = ctor
+    rt.envs[class_env].consts[cname] = true
+  }
   let mut i = 0
   while i < elems.length() {
     let k = keys[i]
+    let bk = private_brand_key(rt, k)
     match elems[i] {
+      CEDecoratorList(ds) => {
+        // Decorators (ES2026): each DecoratorExpression is evaluated once,
+        // in source order, at class-definition evaluation. Abrupt
+        // completions propagate (ClassDefinitionEvaluation uses `?`).
+        // ES2026 decorators: DecoratorExpressions are lexically in the
+        // ENCLOSING code, not in the class's own PrivateEnvironment, so
+        // `@C.#$` inside a static block resolves `#$` against the outer
+        // class's brand, not the brand of the class being decorated.
+        let db = rt.private_brand[0]
+        rt.private_brand[0] = outer_brand
+        let mut dj = 0
+        while dj < ds.length() {
+          let c = eval_expr(rt, class_env, this_v, ds[dj])
+          let _ = match result_of_comp(c) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          dj = dj + 1
+        }
+        rt.private_brand[0] = db
+      }
       CEField(_, init, st) =>
         if st == false {
           let ve = match init {
             Some(x) => x
             None => EIdent("undefined")
           }
-          field_stmts.push(SExpr(EAssign("=", EMember(EThis, k), ve)))
+          field_stmts.push(
+            SExpr(EAssign("=", EMember(EThis, k), EFieldInit(ve, priv_names))),
+          )
         }
       CEMethod(_, params, body, st, kind) =>
         if k == "constructor" && st == false {
@@ -1810,9 +2031,13 @@ fn make_class(
             "",
           )
           mark_gen_method(rt, f, kind)
-          set_prop(rt, proto, k, f)
+          // 15.7.14 / 10.2.4: ClassElement methods get SetFunctionName
+          // with the ClassElementName, including PrivateIdentifiers
+          // (`this.#m.name === "#m"`).
+          set_func_prop(rt, func_id_of(f), "name", VStr(k))
+          set_prop(rt, proto, bk, f)
           // 15.7 ClassElement: methods are W=true E=false C=true.
-          ch20_set_flags(rt, VObj(proto), k, true, false, true)
+          ch20_set_flags(rt, VObj(proto), bk, true, false, true)
         }
       CEAccessor(_, is_get, params, body, st) =>
         if st == false {
@@ -1830,14 +2055,23 @@ fn make_class(
           )
           let fid = func_id_of(f)
           if is_get {
-            define_accessor(rt, proto, k, fid, -1)
+            define_accessor(rt, proto, bk, fid, -1)
           } else {
-            define_accessor(rt, proto, k, -1, fid)
+            define_accessor(rt, proto, bk, -1, fid)
           }
-          ch20_set_flags(rt, VObj(proto), k, false, false, true)
+          ch20_set_flags(rt, VObj(proto), bk, false, false, true)
         }
       CEStaticBlock(stmts) => {
-        let _ = match unit_of_comp(eval_block_comp(rt, env, this_v, stmts)) {
+        // 15.7: a class static block is an implicit function with
+        // [[NewTarget]] = undefined, distinct from the enclosing context.
+        let se = new_env_kind(rt, class_env, "function")
+        rt.envs[se].new_target = VUndefined
+        let saved_eval_env = rt.eval_env[0]
+        rt.eval_env[0] = se
+        // 15.7.14: a ClassStaticBlock runs with `this` = F.
+        let r = unit_of_comp(eval_block_comp(rt, se, ctor, stmts))
+        rt.eval_env[0] = saved_eval_env
+        let _ = match r {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1845,7 +2079,6 @@ fn make_class(
     }
     i = i + 1
   }
-  let body : Array[Stmt] = []
   let mut j3 = 0
   while j3 < field_stmts.length() {
     body.push(field_stmts[j3])
@@ -1856,22 +2089,9 @@ fn make_class(
     body.push(ctor_body[j4])
     j4 = j4 + 1
   }
-  let cname = match name {
-    Some(n) => n
-    None => ""
-  }
-  let ctor = make_func(
-    rt,
-    cname,
-    ctor_params,
-    body,
-    env,
-    false,
-    false,
-    VUndefined,
-    "",
-  )
-  let cid = func_id_of(ctor)
+  // 10.2.4: `length` was computed with the still-empty param array;
+  // recompute now that ClassElement evaluation filled it.
+  set_func_prop(rt, cid, "length", VNum(param_length(ctor_params).to_double()))
   if (super_ctor is VUndefined) == false {
     rt.funcs[cid].props["_super_ctor"] = super_ctor
     // 15.7.14: a derived class WITHOUT an explicit constructor gets the
@@ -1882,12 +2102,17 @@ fn make_class(
     }
   }
   set_func_prop(rt, cid, "prototype", VObj(proto))
+  // 15.7.14: the class prototype object owns `constructor` (W=true,
+  // E=false, C=true) pointing back at the constructor function.
+  set_prop(rt, proto, "constructor", ctor)
+  ch20_set_flags(rt, VObj(proto), "constructor", true, false, true)
   // 15.7.14: a class constructor's `prototype` is W=false E=false C=false.
   ch20_set_flags(rt, VFunc(cid), "prototype", false, false, false)
   set_func_prop(rt, cid, "name", VStr(cname))
   let mut i2 = 0
   while i2 < elems.length() {
     let k = keys[i2]
+    let bk = private_brand_key(rt, k)
     match elems[i2] {
       CEMethod(_, params, b, st, kind) =>
         if st && k != "constructor" {
@@ -1903,21 +2128,26 @@ fn make_class(
             "",
           )
           mark_gen_method(rt, f, kind)
-          set_func_prop(rt, cid, k, f)
-          ch20_set_flags(rt, VFunc(cid), k, true, false, true)
+          set_func_prop(rt, func_id_of(f), "name", VStr(k))
+          set_func_prop(rt, cid, bk, f)
+          ch20_set_flags(rt, VFunc(cid), bk, true, false, true)
         }
       CEField(_, init, st) =>
         if st {
           let v = match init {
             Some(x) =>
-              match result_of_comp(eval_expr(rt, env, this_v, x)) {
+              match
+                result_of_comp(
+                  eval_expr(rt, env, ctor, EFieldInit(x, priv_names)),
+                ) {
                 Ok(__jsmb_v) => __jsmb_v
                 Err(__jsmb_e) => return Err(__jsmb_e)
               }
             None => VUndefined
           }
-          set_func_prop(rt, cid, k, v)
+          set_func_prop(rt, cid, bk, v)
         }
+      CEDecoratorList(_) => ()
       CEAccessor(_, is_get, params, b, st) =>
         if st {
           // Static accessors live on the constructor (a Func value, which has
@@ -1935,8 +2165,13 @@ fn make_class(
             VUndefined,
             "",
           )
-          set_func_prop(rt, cid, k, f)
-          ch20_set_flags(rt, VFunc(cid), k, true, false, true)
+          let fid = func_id_of(f)
+          if is_get {
+            define_func_accessor(rt, cid, bk, fid, -1)
+          } else {
+            define_func_accessor(rt, cid, bk, -1, fid)
+          }
+          ch20_set_flags(rt, VFunc(cid), bk, false, false, true)
         }
       _ => ()
     }
@@ -2074,13 +2309,22 @@ fn call_value(
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
       let env = new_env_kind(rt, f.env, "function")
+      // 10.2.1 OrdinaryCallBindThis: consume the [[Construct]] newTarget
+      // exactly once. Arrows inherit lexically from creation time.
+      let nt = rt.construct_target[0]
+      rt.construct_target[0] = VUndefined
+      rt.envs[env].new_target = if f.is_arrow { f.new_target } else { nt }
       // 10.2.1 / 8.2.6: FunctionDeclarationInstantiation creates a mutable
       // binding for EVERY var-declared name before any body statement runs.
       let vnames : Array[String] = []
       spec_var_declared_names_stmts(f.body, vnames)
       // 11.2.2 / 18.2.1: direct eval inherits the caller's environment.
       let saved_eval_env = rt.eval_env[0]
+      let saved_eval_this = rt.eval_this[0]
+      let saved_pb = rt.private_brand[0]
+      rt.private_brand[0] = f.private_brand[0]
       rt.eval_env[0] = env
+      rt.eval_this[0] = tv
       // 8.1.1.3.3 GetSuperConstructor: only derived (class) constructors
       // expose a `super` binding. Arrows created inside the constructor
       // resolve it lexically through this function environment, which is
@@ -2120,6 +2364,14 @@ fn call_value(
       }
       let saved = rt.strict[0]
       rt.strict[0] = f.strict || body_is_strict(f.body)
+      // 18.2.1.1: restore the function's captured PrivateEnvironment for
+      // the duration of the call so direct eval inside the body inherits it.
+      let pe_base = rt.private_env.length()
+      let mut pi = 0
+      while pi < f.private_names.length() {
+        rt.private_env.push(f.private_names[pi])
+        pi = pi + 1
+      }
       // 10.4.4.2: strict arguments objects own poison-pill accessors.
       if f.is_arrow == false && rt.strict[0] && rt.throw_type_error[0] >= 0 {
         let aid = obj_id_of(arguments_obj)
@@ -2144,8 +2396,11 @@ fn call_value(
       // FunctionBody. An unbounded recursion used to overflow the WASM host
       // stack and abort the entire test executable.
       if rt.call_depth[0] >= max_call_depth() {
+        restore_private_env(rt, pe_base)
         rt.strict[0] = saved
         rt.eval_env[0] = saved_eval_env
+        rt.eval_this[0] = saved_eval_this
+        rt.private_brand[0] = saved_pb
         return Err(
           FThrow(
             error_obj(rt, "RangeError", "Maximum call stack size exceeded"),
@@ -2233,8 +2488,11 @@ fn call_value(
       }
       rt.tail_fn[0] = saved_tail_fn
       rt.call_depth[0] = rt.call_depth[0] - 1
+      restore_private_env(rt, pe_base)
       rt.strict[0] = saved
       rt.eval_env[0] = saved_eval_env
+      rt.eval_this[0] = saved_eval_this
+      rt.private_brand[0] = saved_pb
       result
     }
     _ =>
@@ -2268,7 +2526,15 @@ fn construct(
         _ => proto_of(rt, "Object")
       }
       let obj = new_obj(rt, "Object", pid)
-      let r = match call_value(rt, VObj(obj), callee, args) {
+      // 15.7: [[Construct]] stamps the instance with the class brand so
+      // field initializers / methods can resolve its private names.
+      if f.private_brand[0] > 0 {
+        stamp_private_brand(rt, VObj(obj), f.private_brand[0])
+      }
+      rt.construct_target[0] = callee
+      let cr = call_value(rt, VObj(obj), callee, args)
+      rt.construct_target[0] = VUndefined
+      let r = match cr {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -2318,6 +2584,12 @@ fn construct_newtarget(
         _ => proto_of(rt, "Object")
       }
       let obj = new_obj(rt, "Object", pid)
+      // 15.7: a class instance carries the brand of the class whose
+      // constructor created it, so PrivateFieldGet can reject a foreign
+      // receiver even when it happens to own a same-spelled `#x`.
+      if f.private_brand[0] > 0 {
+        stamp_private_brand(rt, VObj(obj), f.private_brand[0])
+      }
       let r = match call_value(rt, VObj(obj), callee, args) {
         Ok(v) => v
         Err(e) => return Err(e)
@@ -2343,9 +2615,13 @@ fn construct_newtarget(
 
 ///|
 fn exec_program_in(rt : RT, src : String, env : Int32) -> Result[Value, Flow] {
-  match parse_program(src) {
+  match
+    parse_eval_program(src, env_has_function_record(rt, env), rt.private_env) {
     Ok(stmts) => {
-      let gv = VObj(rt.global[0])
+      let gv = match rt.eval_this[0] {
+        VUndefined => VObj(rt.global[0])
+        v => v
+      }
       let c = eval_stmt_list_comp(rt, env, gv, stmts)
       // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
       // value instead of propagating as an abrupt completion (18.2.1.1).

@@ -27,6 +27,9 @@ fn spec_set_strict(b : Bool) -> Unit {
   while spec_yield_stack.length() > 0 {
     let _ = spec_yield_stack.pop()
   }
+  while spec_label_nest_stack.length() > 0 {
+    let _ = spec_label_nest_stack.pop()
+  }
 }
 
 ///|
@@ -94,6 +97,7 @@ fn spec_class_private_names(elems : Array[ClassElem]) -> Array[String] {
           CKComputed(_) => ()
         }
       CEStaticBlock(_) => ()
+      CEDecoratorList(_) => ()
     }
     i = i + 1
   }
@@ -413,6 +417,13 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
           }
           CEAccessor(k, _, _, _, _) => spec_class_key_exprs(k, out)
           CEStaticBlock(_) => ()
+          CEDecoratorList(ds) => {
+            let mut dj = 0
+            while dj < ds.length() {
+              out.push(ds[dj])
+              dj = dj + 1
+            }
+          }
         }
         i = i + 1
       }
@@ -447,6 +458,8 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
     EOptIndex(o, i) => [o, i]
     EImportCall(x) => [x]
     EImportMeta => []
+    ENewTarget => []
+    EFieldInit(x, _) => [x]
     EYield(x) =>
       match x {
         Some(v) => [v]
@@ -1033,7 +1046,9 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
+      SForIn(_, _, rhs, body, _)
+      | SForAwaitOf(_, _, rhs, body)
+      | SForInAssign(_, rhs, body, _) => {
         let _ = match
           spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v

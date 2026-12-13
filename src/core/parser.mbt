@@ -28,6 +28,38 @@ priv struct Parser {
   /// global) means one source is always parsed under exactly one goal.
   goal : String
   s : TokenStream
+  /// 13.3.8 Early Error: `new.target` is legal only inside function code
+  /// (or a direct eval that inherits such a context). Incremented while
+  /// parsing a FunctionBody / arrow body / field initializer / static block.
+  mut fn_depth : Int32
+  /// 18.2.1.1: a direct eval's parse goal inherits the caller's
+  /// [[NewTarget]] environment, so the eval text may contain `new.target`
+  /// even though it is parsed as a standalone Script.
+  allow_new_target : Bool
+  /// 15.5 / 15.8: the [Await] grammar parameter. `await` is an
+  /// IdentifierReference where [Await] is absent (Script code, ordinary
+  /// functions, class static blocks) and an AwaitExpression where present
+  /// (async function/method/arrow bodies and Module code).
+  mut await_param : Bool
+  /// 15.5 / 15.8: the [Yield] grammar parameter (generator bodies).
+  mut yield_param : Bool
+  /// 15.7: ClassStaticBlockStatementList is [~Await, ~Yield]: the `await`
+  /// and `yield` IdentifierReferences are Early Errors there. The flag is
+  /// cleared inside nested function bodies (Contains does not descend).
+  mut forbid_await_name : Bool
+  /// 14.6.4 / 15.7: the [In] grammar parameter. `for ( ... in ... )`
+  /// heads parse their initializer with [~In] so `in` terminates the
+  /// LeftHandSideExpression instead of starting a RelationalExpression.
+  mut no_in : Bool
+  /// 12.1.1: `await` is not a valid BindingIdentifier ANYWHERE inside an
+  /// async function, including nested ordinary functions (whose bodies are
+  /// parsed with [~Await]). This is a lexical restriction distinct from the
+  /// [Await] grammar parameter.
+  mut in_async_context : Bool
+  /// 15.2 / 5.1.6: ArrowFormalParameters are NOT a function boundary for
+  /// ContainsAwait (the arrow's [Await] parameter is inherited), so a
+  /// ClassStaticBlock's `await` restriction still applies to them.
+  mut in_arrow_params : Bool
 }
 
 ///|
@@ -685,12 +717,35 @@ fn directive_prologue_strict(s : TokenStream, start : Int32) -> Bool {
 fn parse_program_with_strict(
   src : String,
 ) -> Result[(Array[Stmt], Bool), String] {
+  let empty : Array[Array[String]] = []
+  parse_program_with_strict_ex(src, false, empty)
+}
+
+///|
+fn parse_program_with_strict_ex(
+  src : String,
+  allow_new_target : Bool,
+  private_frames : Array[Array[String]],
+) -> Result[(Array[Stmt], Bool), String] {
   let s = match make_stream(src) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let strict = source_is_strict(s)
-  let p : Parser = { pos: 0, strict, s, goal: "script", }
+  let p : Parser = {
+    pos: 0,
+    strict,
+    s,
+    goal: "script",
+    fn_depth: 0,
+    allow_new_target,
+    await_param: false,
+    yield_param: false,
+    forbid_await_name: false,
+    in_async_context: false,
+    in_arrow_params: false,
+    no_in: false,
+  }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
     let st = match parse_stmt(p) {
@@ -703,7 +758,20 @@ fn parse_program_with_strict(
   // finished parse tree, not during recursive descent. Source strictness
   // (11.2.2 / 12.7.2) is a property of the Program, not of any one node.
   spec_set_strict(strict)
-  let _ = match spec_static_check(stmts) {
+  // 18.2.1.1: a direct eval inherits the caller's PrivateEnvironment.
+  // Install those frames as the OUTERMOST private scope for the single
+  // static-check pass, then restore the global stack exactly.
+  let base = spec_private_stack.length()
+  let mut pi = 0
+  while pi < private_frames.length() {
+    spec_private_stack.push(private_frames[pi])
+    pi = pi + 1
+  }
+  let r = spec_static_check(stmts)
+  while spec_private_stack.length() > base {
+    let _ = spec_private_stack.pop()
+  }
+  let _ = match r {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -720,6 +788,21 @@ pub fn parse_program(src : String) -> Result[Array[Stmt], String] {
 }
 
 ///|
+/// 18.2.1.1 PerformEval: parse eval source text as a Script inheriting
+/// the caller's [[NewTarget]] environment. `allow` is true exactly when
+/// the direct eval's execution context has a function environment record.
+pub fn parse_eval_program(
+  src : String,
+  allow : Bool,
+  private_frames : Array[Array[String]],
+) -> Result[Array[Stmt], String] {
+  match parse_program_with_strict_ex(src, allow, private_frames) {
+    Ok((stmts, _)) => Ok(stmts)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// Parse one standalone expression (used by template substitutions, JSON.parse,
 /// and the public eval facade).
 pub fn parse_expression_source(src : String) -> Result[Expr, String] {
@@ -727,7 +810,20 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let p : Parser = { pos: 0, strict: false, s, goal: "script", }
+  let p : Parser = {
+    pos: 0,
+    strict: false,
+    s,
+    goal: "script",
+    fn_depth: 0,
+    allow_new_target: false,
+    await_param: false,
+    yield_param: false,
+    forbid_await_name: false,
+    in_async_context: false,
+    in_arrow_params: false,
+    no_in: false,
+  }
   parse_expr(p)
 }
 
@@ -753,6 +849,17 @@ fn parse_stmt_body(p : Parser) -> Result[Stmt, String] {
 fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
+  // Decorators (ES2026): a DecoratorList may precede a ClassDeclaration.
+  if is_p(p, "@") {
+    let ds = match parse_decorator_list(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if kind(p, 0) == "keyword" && text(p, 0) == "class" {
+      return parse_class_decl(p, ds)
+    }
+    return Err("DecoratorList must precede a class declaration")
+  }
   // 16.2: import/export declarations exist only in Module code. `import(...)`
   // (13.3.10) and `import.meta` (13.3.9) are expressions and are handled in
   // parse_primary, so they must NOT be rejected here.
@@ -833,7 +940,8 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
       return parse_function_decl(p)
     }
     if t == "class" {
-      return parse_class_decl(p)
+      let empty : Array[Expr] = []
+      return parse_class_decl(p, empty)
     }
     if t == "debugger" {
       next(p)
@@ -900,14 +1008,37 @@ fn parse_block(p : Parser) -> Result[Stmt, String] {
 /// 11.2.2: FunctionBody / ClassBody / arrow body with its own Use Strict
 /// Directive is strict mode code, inherited from (but never overriding) the
 /// enclosing context. Early Errors inside that body must see `strict = true`.
-fn parse_fn_block(p : Parser) -> Result[Stmt, String] {
+fn parse_fn_block(
+  p : Parser,
+  is_async : Bool,
+  is_gen : Bool,
+  function_env : Bool,
+) -> Result[Stmt, String] {
   let saved = p.strict
+  let saved_await = p.await_param
+  let saved_yield = p.yield_param
+  let saved_forbid = p.forbid_await_name
+  let saved_async_ctx = p.in_async_context
+  p.forbid_await_name = false
+  p.in_async_context = saved_async_ctx || is_async
+  p.await_param = is_async
+  p.yield_param = is_gen
   let inner = directive_prologue_strict(p.s, p.pos + 1)
   if inner {
     p.strict = true
   }
+  if function_env {
+    p.fn_depth = p.fn_depth + 1
+  }
   let r = parse_block(p)
+  if function_env {
+    p.fn_depth = p.fn_depth - 1
+  }
   p.strict = saved
+  p.await_param = saved_await
+  p.yield_param = saved_yield
+  p.forbid_await_name = saved_forbid
+  p.in_async_context = saved_async_ctx
   r
 }
 
@@ -1010,6 +1141,21 @@ fn check_binding_id(p : Parser, n : String) -> Result[Unit, String] {
   if p.strict && is_strict_reserved(n) {
     return Err("strict mode: '" + n + "' is a reserved identifier")
   }
+  // 12.1.1 / 5.1.5: `await` is reserved in Module code and wherever the
+  // [Await] grammar parameter applies (async function/method/arrow bodies).
+  if n == "await" &&
+    (
+      p.await_param ||
+      p.goal == "module" ||
+      p.forbid_await_name ||
+      p.in_async_context
+    ) {
+    return Err("'await' may not be bound in this context")
+  }
+  // 12.1.1: `yield` is reserved in strict code and in [Yield] contexts.
+  if n == "yield" && (p.yield_param || p.strict) {
+    return Err("'yield' may not be bound in this context")
+  }
   if p.strict && (n == "eval" || n == "arguments") {
     return Err("strict mode: '" + n + "' may not be bound")
   }
@@ -1082,6 +1228,13 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
 /// `({ \u0061sync: 1 })` stays legal.
 fn escaped_async_prefix(p : Parser) -> Bool {
   if text(p, 0) != "async" || raw_has_no_escape(raw_at(p, 0)) {
+    return false
+  }
+  // 15.6: `async [no LineTerminator here] ClassElementName ( ... )`.
+  // An escaped `async` can still be a FieldDefinition's ClassElementName
+  // when ASI applies; it is an illegal attempted method prefix only when
+  // the next token starts a name on the SAME line.
+  if nl_before(p, 1) {
     return false
   }
   let t1 = text(p, 1)
@@ -1180,6 +1333,31 @@ fn parse_prop_key(p : Parser) -> Result[String, String] {
 }
 
 ///|
+/// 13.3.3.1 BindingProperty / 12.2.6 PropertyDefinition: a property key in
+/// a binding or assignment pattern is either a PropertyName or a
+/// ComputedPropertyName. A computed key MUST be followed by `:` because
+/// SingleNameBinding is defined only for IdentifierReference.
+fn parse_pat_key(p : Parser) -> Result[PatKey, String] {
+  if is_p(p, "[") {
+    next(p)
+    let e = match parse_expr(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let _ = match expect_p(p, "]") {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(PKComputed(e))
+  }
+  let s = match parse_prop_key(p) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(PKName(s))
+}
+
+///|
 fn parse_pattern(p : Parser) -> Result[Pat, String] {
   if is_p(p, "[") {
     next(p)
@@ -1230,7 +1408,7 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
   }
   if is_p(p, "{") {
     next(p)
-    let fields : Array[(String, Pat)] = []
+    let fields : Array[(PatKey, Pat)] = []
     let mut rest : Pat? = None
     while is_p(p, "}") == false && kind(p, 0) != "eof" {
       if eat_p(p, "...") {
@@ -1242,11 +1420,11 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
         )
         break
       }
-      let key = match parse_prop_key(p) {
+      let fk = match parse_pat_key(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let mut pat : Pat = PatIdent(key)
+      let mut pat : Pat = PatIdent("_hole")
       if eat_p(p, ":") {
         pat = match parse_pattern(p) {
           Ok(__jsmb_v) => __jsmb_v
@@ -1255,10 +1433,16 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
       } else {
         // Shorthand `{ x }` is a BindingIdentifier, not merely a
         // PropertyName: a decoded ReservedWord is still not an Identifier.
-        let _ = match check_binding_id(p, key) {
+        let name = match fk {
+          PKName(n) => n
+          PKComputed(_) =>
+            return Err("computed property name requires a binding element")
+        }
+        let _ = match check_binding_id(p, name) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        pat = PatIdent(name)
       }
       if eat_p(p, "=") {
         let d = match parse_assign(p) {
@@ -1267,7 +1451,7 @@ fn parse_pattern(p : Parser) -> Result[Pat, String] {
         }
         pat = PatDefault(pat, d)
       }
-      fields.push((key, pat))
+      fields.push((fk, pat))
       if eat_p(p, ",") == false {
         break
       }
@@ -1420,7 +1604,11 @@ fn pat_has_yield(pat : Pat) -> Bool {
       let mut i = 0
       while i < fields.length() {
         let (k, p) = fields[i]
-        if k == "yield" || pat_has_yield(p) {
+        let bad = match k {
+          PKName(n) => n == "yield"
+          PKComputed(e) => pat_expr_has_yield(e)
+        }
+        if bad || pat_has_yield(p) {
           return true
         }
         i = i + 1
@@ -1481,6 +1669,41 @@ fn for_in_node(
     return Ok(SForAwaitOf(vk, pat, rhs, body))
   }
   Ok(SForIn(vk, pat, rhs, body, is_of))
+}
+
+///|
+/// 14.6.4 / 14.6.5 Early Error: the initializer of a non-declaration
+/// for-in/of must have AssignmentTargetType `simple`. Object/Array
+/// AssignmentPatterns take the BindingPattern path above; only plain
+/// IdentifierReference / MemberExpression heads belong here.
+fn is_simple_for_in_target(e : Expr) -> Bool {
+  match e {
+    EIdent(_) | EMember(_, _) | EIndex(_, _) => true
+    _ => false
+  }
+}
+
+///|
+/// 14.6.4/5 Early Error: a `yield` IdentifierReference (or YieldExpression)
+/// is not a valid AssignmentPattern in a for-in/of head inside a [Yield]
+/// context. Applies to the expression-LHS form too, e.g.
+/// `for ({ yield } of [{}])` parsed as an object literal.
+fn expr_has_yield_in_for_head(e : Expr) -> Bool {
+  match e {
+    EIdent(n) => n == "yield"
+    EYield(_) | EYieldStar(_) => true
+    _ => {
+      let cs = spec_expr_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if expr_has_yield_in_for_head(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
 }
 
 ///|
@@ -1688,6 +1911,51 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     }
     return for_in_node(is_await, KVar, pat, rhs, body, is_of)
   }
+  // 14.6.4 / 14.6.5: `for ( LeftHandSideExpression in/of Expression )`.
+  // Parse the head speculatively with [~In]; restore the position if no
+  // `in`/`of` follows so the ordinary-for path is unchanged.
+  let save_lhs = p.pos
+  let saved_no_in = p.no_in
+  p.no_in = true
+  let lhs = parse_assign(p)
+  p.no_in = saved_no_in
+  match lhs {
+    Ok(target) =>
+      if (is_kw(p, "of") || is_kw(p, "in")) && is_simple_for_in_target(target) {
+        if p.yield_param && expr_has_yield_in_for_head(target) {
+          return Err(
+            "SyntaxError: yield is not a valid IdentifierReference in a for-in/of head",
+          )
+        }
+        let is_of = is_kw(p, "of")
+        // 14.6.5: `for ( async of ... )` is a Syntax Error — the leading
+        // `async` token is reserved in a for-of head to avoid ambiguity
+        // with `for await`. `for (async in obj)` remains legal.
+        match target {
+          EIdent(n) =>
+            if is_of && n == "async" {
+              return Err("SyntaxError: async is not a valid for-of LHS")
+            }
+          _ => ()
+        }
+        next(p)
+        let rhs = match parse_expr(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match expect_p(p, ")") {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let body = match parse_stmt_body(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        return Ok(SForInAssign(target, rhs, body, is_of))
+      }
+    Err(_) => ()
+  }
+  p.pos = save_lhs
   let mut init : Stmt? = None
   if is_p(p, ";") == false {
     let e = match parse_expr(p) {
@@ -1748,7 +2016,15 @@ fn parse_return(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  skip_semi(p)
+  // 12.10: after the Expression a semicolon is inserted only before a
+  // LineTerminator, `}` or EOF. Without this check `return await 1` (where
+  // `await` is an IdentifierReference because [Await] is absent) silently
+  // became `return await;` followed by the expression statement `1`.
+  if stmt_end_ok(p) == false {
+    return Err(
+      "ASI: unexpected token '" + text(p, 0) + "' without line terminator",
+    )
+  }
   Ok(SReturn(Some(e)))
 }
 
@@ -1962,6 +2238,23 @@ fn collect_param_names(names : Array[String], seen : Array[String]) -> Unit {
 /// only accepted a bare identifier, so every `dflt-ary-ptrn-*` / `obj-ptrn-*`
 /// class-method template failed with `expected ')' but found '['`.
 fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
+  // 15.7 / 12.1.1: formal parameters cross a function boundary, so a
+  // ClassStaticBlock's await-name restriction does not apply to them
+  // (but the function's BindingIdentifier itself is still in scope).
+  let saved_forbid = p.forbid_await_name
+  if p.in_arrow_params == false {
+    p.forbid_await_name = false
+  }
+  let r = parse_params_inner(p, unique)
+  p.forbid_await_name = saved_forbid
+  r
+}
+
+///|
+fn parse_params_inner(
+  p : Parser,
+  unique : Bool,
+) -> Result[Array[Param], String] {
   let _ = match expect_p(p, "(") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -2058,6 +2351,25 @@ fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
 }
 
 ///|
+/// 12.7.2 / 15.2: a BindingIdentifier may be spelled with a keyword that
+/// is not a ReservedWord (`await` in Script code, `yield` in non-strict
+/// Script code, `async`, `of`, `get`, ...). The lexer emits those as
+/// Keyword tokens, so a `kind == "ident"`-only check made
+/// `function await() {}` / `function yield() {}` fail with
+/// "expected '(' but found 'await'".
+fn binding_name_at(p : Parser) -> String {
+  let k = kind(p, 0)
+  let t = text(p, 0)
+  if k != "ident" && k != "keyword" {
+    return ""
+  }
+  match check_binding_id(p, t) {
+    Ok(_) => t
+    Err(_) => ""
+  }
+}
+
+///|
 fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   let mut is_async = false
   if is_kw(p, "async") {
@@ -2070,15 +2382,24 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
     next(p)
     is_gen = true
   }
-  let name = if kind(p, 0) == "ident" { text(p, 0) } else { "" }
+  // 15.2 / 10.2: [Await] and [Yield] apply to the BindingIdentifier AND
+  // UniqueFormalParameters, not only to the FunctionBody.
+  let saved_await = p.await_param
+  let saved_yield = p.yield_param
+  p.await_param = is_async
+  p.yield_param = is_gen
+  let name = binding_name_at(p)
   if name.length() > 0 {
     next(p)
   }
-  let params = match parse_params(p, false) {
+  let params = parse_params(p, false)
+  p.await_param = saved_await
+  p.yield_param = saved_yield
+  let params = match params {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let body = match parse_fn_block(p) {
+  let body = match parse_fn_block(p, is_async, is_gen, true) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -2108,43 +2429,165 @@ fn parse_class_key(p : Parser) -> Result[ClassKey, String] {
 }
 
 ///|
+/// Decorators (ES2026): `DecoratorList Decorator*` with
+/// DecoratorExpression :: DecoratorMemberExpression | ( Expression ).
+/// DecoratorMemberExpression is a LeftHandSideExpression-like chain of
+/// IdentifierReference, `.` IdentifierName / PrivateIdentifier, `[ expr ]`
+/// and call arguments; `parse_postfix` already implements exactly that
+/// chain (including `#` private names after `.`).
+fn parse_decorator_list(p : Parser) -> Result[Array[Expr], String] {
+  let out : Array[Expr] = []
+  while eat_p(p, "@") {
+    let e = if is_p(p, "(") {
+      next(p)
+      let x = match parse_expr(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match expect_p(p, ")") {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      x
+    } else {
+      match parse_postfix(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    }
+    out.push(e)
+  }
+  Ok(out)
+}
+
+///|
+/// 15.8 ClassElementName : PropertyName | `[ AssignmentExpression ]`
+/// (PropertyName also admits a PrivateIdentifier). Used as the lookahead
+/// that disambiguates the `static` / `get` / `set` terminal symbols from a
+/// FieldDefinition literally named `static` / `get` / `set` (ASI cases such
+/// as `static;`, `static = 1`, `get\n*a() {}`).
+fn class_element_name_start(p : Parser, off : Int32) -> Bool {
+  let k = kind(p, off)
+  let t = text(p, off)
+  k == "ident" ||
+  k == "keyword" ||
+  k == "str" ||
+  k == "num" ||
+  k == "bigint" ||
+  k == "bool" ||
+  k == "null" ||
+  t == "[" ||
+  t == "#"
+}
+
+///|
 fn parse_class_tail(
   p : Parser,
+  class_decorators : Array[Expr],
 ) -> Result[(String?, Expr?, Array[ClassElem]), String] {
+  // 15.7: ALL parts of a ClassDeclaration / ClassExpression are strict
+  // mode code, including its BindingIdentifier and ClassHeritage. Restore
+  // on every completion (the enclosing code may be sloppy).
+  let saved = p.strict
+  p.strict = true
+  let r = parse_class_tail_inner(p, class_decorators)
+  p.strict = saved
+  r
+}
+
+///|
+fn parse_class_tail_inner(
+  p : Parser,
+  class_decorators : Array[Expr],
+) -> Result[(String?, Expr?, Array[ClassElem]), String] {
+  // 15.7: ClassDeclaration / ClassExpression take a BindingIdentifier.
+  // The lexer emits `await` / `yield` as Keyword tokens; in a Script goal
+  // (and when spelled with an escape, 12.7.2) they ARE valid identifiers.
   let mut name : String? = None
-  if kind(p, 0) == "ident" {
-    name = Some(text(p, 0))
+  let bn = binding_name_at(p)
+  if bn.length() > 0 {
+    name = Some(bn)
     next(p)
   }
   let mut parent : Expr? = None
   if eat_kw(p, "extends") {
-    parent = Some(
-      match parse_member_only(p) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      },
-    )
+    // 15.7: ClassHeritage is a LeftHandSideExpression. An ArrowFunction is
+    // an AssignmentExpression and cannot be the heritage *directly*, but
+    // `(async () => {})` / `(() => {})` are parenthesized expressions and
+    // ARE valid heritage whose value later fails [[Construct]] with a
+    // runtime TypeError. Remember whether the source had the parens.
+    // `(() => {})` / `(async () => {})` are parenthesized expressions;
+    // `() => {}` / `(x) => {}` start with the arrow's OWN parameter list.
+    // Look one token past the `(` to tell the two apart (the AST drops
+    // parentheses, so this must be decided from the source tokens).
+    let paren_heritage = if is_p(p, "(") {
+      text(p, 1) == "(" || (text(p, 1) == "async" && text(p, 2) == "(")
+    } else {
+      false
+    }
+    let h = match parse_member_only(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    match h {
+      EArrow(_, _, _) =>
+        if paren_heritage == false {
+          return Err("SyntaxError: ClassHeritage may not be an ArrowFunction")
+        }
+      _ => ()
+    }
+    parent = Some(h)
   }
   let _ = match expect_p(p, "{") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let elems : Array[ClassElem] = []
+  if class_decorators.length() > 0 {
+    elems.push(CEDecoratorList(class_decorators))
+  }
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     if eat_p(p, ";") {
       continue
     }
+    // DecoratorList precedes `static` and the ClassElementName.
+    if is_p(p, "@") {
+      let ds = match parse_decorator_list(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      elems.push(CEDecoratorList(ds))
+      continue
+    }
     let mut st = false
-    if is_kw(p, "static") {
+    // 5.1.5: terminal symbols appear "exactly as written". A Unicode-
+    // escaped `static` is a FieldDefinition name, not the `static` modifier.
+    if is_kw(p, "static") &&
+      raw_has_no_escape(raw_at(p, 0)) &&
+      (class_element_name_start(p, 1) || text(p, 1) == "*" || text(p, 1) == "{") {
       st = true
       next(p)
     }
     if is_p(p, "{") {
-      let b = match parse_block(p) {
-        Ok(__jsmb_v) => __jsmb_v
+      // 15.7 ClassStaticBlock is function-like code: `new.target` is legal
+      // there and reads undefined (it is NOT lexical inheritance).
+      p.fn_depth = p.fn_depth + 1
+      let saved_forbid = p.forbid_await_name
+      p.forbid_await_name = true
+      let saved_await = p.await_param
+      let saved_async_ctx = p.in_async_context
+      p.await_param = false
+      p.in_async_context = false
+      let b = parse_block(p)
+      p.await_param = saved_await
+      p.in_async_context = saved_async_ctx
+      p.forbid_await_name = saved_forbid
+      p.fn_depth = p.fn_depth - 1
+      let stmts = match b {
+        Ok(__jsmb_v) => block_stmts(__jsmb_v)
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      elems.push(CEStaticBlock(block_stmts(b)))
+      elems.push(CEStaticBlock(stmts))
       continue
     }
     // 5.1.5: escaped `async` is not the modifier terminal symbol.
@@ -2158,19 +2601,10 @@ fn parse_class_tail(
     // 15.7: `get`/`set` introduce an accessor unless the element is itself
     // named `get`/`set` (`get() {}`, `get = 1`, `get;`). Computed names are
     // parsed by the same helper as method/field names.
-    let is_get = is_kw(p, "get")
-    let is_set = is_kw(p, "set")
-    let acc = (is_get || is_set) &&
-      (
-        kind(p, 1) == "punct" &&
-        (
-          text(p, 1) == "(" ||
-          text(p, 1) == "=" ||
-          text(p, 1) == ";" ||
-          text(p, 1) == ","
-        )
-      ) ==
-      false
+    // 5.1.5 / 15.7: escaped `get` / `set` are ordinary IdentifierNames.
+    let is_get = is_kw(p, "get") && raw_has_no_escape(raw_at(p, 0))
+    let is_set = is_kw(p, "set") && raw_has_no_escape(raw_at(p, 0))
+    let acc = (is_get || is_set) && class_element_name_start(p, 1)
     if acc {
       next(p)
     }
@@ -2179,11 +2613,28 @@ fn parse_class_tail(
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     if is_p(p, "(") {
+      // 15.7 / 12.1.1: a method's FormalParameters are outside the
+      // ClassStaticBlockStatementList's ContainsAwait scope, and async
+      // methods establish the lexical async context used by check_binding_id.
+      let saved_forbid = p.forbid_await_name
+      let saved_async_ctx = p.in_async_context
+      p.forbid_await_name = false
+      p.in_async_context = saved_async_ctx ||
+        mk is MKAsync ||
+        mk is MKAsyncGenerator
       let params = match parse_params(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let b = match parse_fn_block(p) {
+      p.forbid_await_name = saved_forbid
+      p.in_async_context = saved_async_ctx
+      let b = match
+        parse_fn_block(
+          p,
+          mk is MKAsync || mk is MKAsyncGenerator,
+          mk is MKGenerator || mk is MKAsyncGenerator,
+          true,
+        ) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -2217,9 +2668,9 @@ fn parse_class_tail(
 }
 
 ///|
-fn parse_class_decl(p : Parser) -> Result[Stmt, String] {
+fn parse_class_decl(p : Parser, decs : Array[Expr]) -> Result[Stmt, String] {
   next(p)
-  let (name, parent, elems) = match parse_class_tail(p) {
+  let (name, parent, elems) = match parse_class_tail(p, decs) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -2303,6 +2754,9 @@ fn parse_binary(p : Parser, min_prec : Int32) -> Result[Expr, String] {
     let t = text(p, 0)
     let k = kind(p, 0)
     let prec = if k == "punct" || k == "keyword" { bin_prec(t) } else { 0 }
+    if p.no_in && t == "in" {
+      break
+    }
     if prec == 0 || prec < min_prec {
       break
     }
@@ -2354,7 +2808,7 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
     }
     return Ok(EUnary(t, e))
   }
-  if k == "keyword" && t == "await" {
+  if k == "keyword" && t == "await" && p.await_param {
     next(p)
     let e = match parse_unary(p) {
       Ok(__jsmb_v) => __jsmb_v
@@ -2362,7 +2816,11 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
     }
     return Ok(EAwait(e))
   }
-  if k == "keyword" && t == "yield" {
+  // 15.5: `yield` is a YieldExpression ONLY where the [Yield] grammar
+  // parameter applies (generator bodies). Everywhere else in sloppy Script
+  // code it is a plain IdentifierReference, so `method(yield) { return yield; }`
+  // and `yield = 1` inside a nested ordinary function must parse as names.
+  if k == "keyword" && t == "yield" && p.yield_param {
     next(p)
     // 15.5 YieldExpression : `yield` [no LineTerminator here] `*`
     // AssignmentExpression. `yield\n* x` must NOT be a delegate yield;
@@ -2391,7 +2849,10 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
       }
       return Ok(EYieldStar(e))
     }
-    if is_end_of_expr(p) {
+    // 15.5: `yield` with no AssignmentExpression. `:` terminates the
+    // consequent of a ConditionalExpression, so `(yield) ? yield : yield`
+    // must not try to parse the `:` as the yield operand.
+    if is_end_of_expr(p) || is_p(p, ":") {
       return Ok(EYield(None))
     }
     let e = match parse_assign(p) {
@@ -2488,8 +2949,23 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
         }
         e = ECall(e, args, true)
       } else {
-        let n = text(p, 0)
-        next(p)
+        // 13.3.7 / 13.3.9: `?.` may be followed by a PrivateIdentifier,
+        // exactly like `.`. Dropping the `#` here produced EOptMember(e,"#")
+        // and stranded the IdentifierName, so every `obj?.#m` case failed
+        // AllPrivateIdentifiersValid (grammar-private-field-optional-chaining).
+        let n = if is_p(p, "#") {
+          if start_at(p, 1) != start_at(p, 0) + 1 {
+            return Err("whitespace not allowed in private name")
+          }
+          next(p)
+          let s = "#" + text(p, 0)
+          next(p)
+          s
+        } else {
+          let t = text(p, 0)
+          next(p)
+          t
+        }
         e = EOptMember(e, n)
       }
       continue
@@ -2593,9 +3069,33 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
 }
 
 ///|
-fn parse_arrow_body(p : Parser) -> Result[ArrowBody, String] {
+fn parse_arrow_body(p : Parser, is_async : Bool) -> Result[ArrowBody, String] {
+  let saved_await = p.await_param
+  let saved_yield = p.yield_param
+  let saved_forbid = p.forbid_await_name
+  let saved_async_ctx = p.in_async_context
+  p.forbid_await_name = false
+  p.in_async_context = saved_async_ctx || is_async
+  // AsyncArrowFunction supplies +Await; an ordinary arrow inherits the
+  // enclosing [Await] parameter lexically (15.2 / 15.8). An arrow never
+  // creates a function Environment Record, so `new.target` remains legal
+  // only if the enclosing code is function code (13.3.8).
+  if is_async {
+    p.await_param = true
+  }
+  p.yield_param = false
+  let r = parse_arrow_body_inner(p)
+  p.await_param = saved_await
+  p.yield_param = saved_yield
+  p.forbid_await_name = saved_forbid
+  p.in_async_context = saved_async_ctx
+  r
+}
+
+///|
+fn parse_arrow_body_inner(p : Parser) -> Result[ArrowBody, String] {
   if is_p(p, "{") {
-    let b = match parse_fn_block(p) {
+    let b = match parse_fn_block(p, p.await_param, false, false) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -2607,6 +3107,15 @@ fn parse_arrow_body(p : Parser) -> Result[ArrowBody, String] {
     }
     Ok(ABExpr(e))
   }
+}
+
+///|
+fn parse_arrow_formals(p : Parser) -> Result[Array[Param], String] {
+  let saved = p.in_arrow_params
+  p.in_arrow_params = true
+  let r = parse_params(p, true)
+  p.in_arrow_params = saved
+  r
 }
 
 ///|
@@ -2626,12 +3135,12 @@ fn parse_paren(p : Parser) -> Result[Expr, String] {
     // If the reparse fails, or no `=>` follows, we restore p.pos and take the
     // ordinary parenthesized-expression path — the cover grammar guarantees
     // both readings are legal source text.
-    match parse_params(p, true) {
+    match parse_arrow_formals(p) {
       Ok(params) =>
         // 15.2: [no LineTerminator here] between ArrowParameters and `=>`.
         if is_p(p, "=>") && nl_before(p, 0) == false {
           next(p)
-          let body = match parse_arrow_body(p) {
+          let body = match parse_arrow_body(p, false) {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
@@ -2734,7 +3243,13 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let b = match parse_fn_block(p) {
+        let b = match
+          parse_fn_block(
+            p,
+            mk is MKAsync || mk is MKAsyncGenerator,
+            mk is MKGenerator || mk is MKAsyncGenerator,
+            true,
+          ) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -2766,7 +3281,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let b = match parse_fn_block(p) {
+      let b = match parse_fn_block(p, false, false, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -2786,7 +3301,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let b = match parse_fn_block(p) {
+      let b = match parse_fn_block(p, false, false, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -2818,7 +3333,13 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let b = match parse_fn_block(p) {
+        let b = match
+          parse_fn_block(
+            p,
+            mk is MKAsync || mk is MKAsyncGenerator,
+            mk is MKGenerator || mk is MKAsyncGenerator,
+            true,
+          ) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -2851,16 +3372,24 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     next(p)
     is_gen = true
   }
+  let saved_await = p.await_param
+  let saved_yield = p.yield_param
+  p.await_param = is_async
+  p.yield_param = is_gen
   let mut name : String? = None
-  if kind(p, 0) == "ident" {
-    name = Some(text(p, 0))
+  let bn = binding_name_at(p)
+  if bn.length() > 0 {
+    name = Some(bn)
     next(p)
   }
-  let params = match parse_params(p, false) {
+  let params = parse_params(p, false)
+  p.await_param = saved_await
+  p.yield_param = saved_yield
+  let params = match params {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let b = match parse_fn_block(p) {
+  let b = match parse_fn_block(p, is_async, is_gen, true) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -3144,6 +3673,24 @@ fn parse_template_expr(raw : String) -> Result[Expr, String] {
 ///|
 fn parse_new(p : Parser) -> Result[Expr, String] {
   next(p)
+  // 5.1.5: `new` is a terminal symbol and must appear exactly as written.
+  // An escaped `new` cannot be an IdentifierReference (it is a ReservedWord).
+  if raw_has_no_escape(raw_at(p, -1)) == false {
+    return Err("SyntaxError: 'new' may not contain Unicode escapes")
+  }
+  // 13.3.8 NewTarget :: new . target. The Early Error is context-sensitive:
+  // function code (or a direct eval inheriting it) only.
+  if is_p(p, ".") &&
+    text(p, 1) == "target" &&
+    kind(p, 1) == "ident" &&
+    raw_has_no_escape(raw_at(p, 1)) {
+    if p.fn_depth == 0 && p.allow_new_target == false {
+      return Err("SyntaxError: new.target is only allowed in function code")
+    }
+    next(p)
+    next(p)
+    return Ok(ENewTarget)
+  }
   // 13.3.10: `new import('')` has NO grammar production, but
   // `new (import(''))` IS a valid NewExpression (the parens make it a
   // PrimaryExpression; it then throws TypeError at runtime). The AST drops
@@ -3187,6 +3734,22 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
 fn parse_primary(p : Parser) -> Result[Expr, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
+  // Decorators (ES2026): a DecoratorList may precede a ClassExpression.
+  if is_p(p, "@") {
+    let ds = match parse_decorator_list(p) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if kind(p, 0) == "keyword" && text(p, 0) == "class" {
+      next(p)
+      let (name, parent, elems) = match parse_class_tail(p, ds) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      return Ok(EClass(name, parent, elems))
+    }
+    return Err("DecoratorList must precede a class expression")
+  }
   if k == "eof" {
     return Err("unexpected end of input")
   }
@@ -3207,7 +3770,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
         Ok(params) =>
           if is_p(p, "=>") && nl_before(p, 0) == false {
             next(p)
-            let body = match parse_arrow_body(p) {
+            let body = match parse_arrow_body(p, true) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -3223,7 +3786,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       next(p)
       next(p)
       next(p)
-      let body = match parse_arrow_body(p) {
+      let body = match parse_arrow_body(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -3320,7 +3883,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       let n = t
       next(p)
       next(p)
-      let body = match parse_arrow_body(p) {
+      let body = match parse_arrow_body(p, false) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -3343,7 +3906,8 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     }
     if t == "class" {
       next(p)
-      let (name, parent, elems) = match parse_class_tail(p) {
+      let empty : Array[Expr] = []
+      let (name, parent, elems) = match parse_class_tail(p, empty) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -3355,6 +3919,12 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     if t == "super" {
       next(p)
       return Ok(EIdent("super"))
+    }
+    // 15.7: `await` as an IdentifierReference is an Early Error inside a
+    // ClassStaticBlockStatementList (ContainsAwait), even though [Await] is
+    // absent there.
+    if t == "await" && p.forbid_await_name {
+      return Err("SyntaxError: await is not allowed in a class static block")
     }
     // 12.7.2: every keyword that is not a ReservedWord is a legal
     // IdentifierReference (`set`, `get`, `of`, `async`, `from`, …). The
@@ -3676,15 +4246,21 @@ fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] 
     return Ok(())
   }
   if is_kw(p, "class") {
-    let st = match parse_class_decl(p) {
+    // 16.2.1.4: `export default class { ... }` is an ANONYMOUS
+    // ClassDeclaration. Its binding is `*default*` and
+    // ClassDefinitionEvaluation receives className "default" (that is what
+    // static field initializers observe as `this.name`). parse_class_decl
+    // rejects the missing BindingIdentifier, so parse ClassTail directly.
+    next(p)
+    let (cname, parent, elems) = match parse_class_tail(p, []) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let ln = match st {
-      SClass(name, _, _) => if name.length() > 0 { name } else { "*default*" }
-      _ => "*default*"
+    let ln = match cname {
+      Some(n) => n
+      None => "default"
     }
-    syn.body.push(st)
+    syn.body.push(SClass(ln, parent, elems))
     syn.local_export_entries.push({
       export_name: "default",
       module_request: "",
@@ -3839,7 +4415,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     return Ok(())
   }
   if is_kw(p, "class") {
-    let st = match parse_class_decl(p) {
+    let st = match parse_class_decl(p, []) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -3889,7 +4465,20 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let p : Parser = { pos: 0, strict: true, s, goal: "module", }
+  let p : Parser = {
+    pos: 0,
+    strict: true,
+    s,
+    goal: "module",
+    fn_depth: 0,
+    allow_new_target: false,
+    await_param: true,
+    yield_param: false,
+    forbid_await_name: false,
+    in_async_context: false,
+    in_arrow_params: false,
+    no_in: false,
+  }
   let syn : ModuleSyntax = {
     body: [],
     requests: [],

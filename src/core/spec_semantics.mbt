@@ -36,13 +36,12 @@ fn spec_pat_names(pat : Pat, out : Array[String]) -> Unit {
 }
 
 ///|
-fn spec_label_push(labels : Array[String], name : String) -> Bool {
-  if array_has(labels, name) {
-    return false
-  }
-  labels.push(name)
-  true
-}
+/// 14.5: a duplicate label is an Early Error only when the two
+/// LabeledStatements are NESTED. Sibling labels with the same name are
+/// legal. `labels` is a flat set of ALL labels in the program (used later
+/// by spec_check_stmts to validate break/continue targets), so the
+/// nesting relationship needs its own stack.
+let spec_label_nest_stack : Array[String] = []
 
 ///|
 fn spec_is_iteration(s : Stmt) -> Bool {
@@ -52,7 +51,8 @@ fn spec_is_iteration(s : Stmt) -> Bool {
     SFor(_, _, _, _) => true
     SForIn(_, _, _, _, _)
     | SForAwaitOf(_, _, _, _)
-    | SForAwaitAssign(_, _, _) => true
+    | SForAwaitAssign(_, _, _)
+    | SForInAssign(_, _, _, _) => true
     _ => false
   }
 }
@@ -212,6 +212,12 @@ fn spec_collect_labels_expr(
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
           }
+          CEDecoratorList(ds) => {
+            let _ = match spec_collect_labels_exprs(ds, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
         }
         i = i + 1
       }
@@ -246,6 +252,8 @@ fn spec_collect_labels_expr(
     EOptIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
     EImportCall(x) => spec_collect_labels_expr(x, labels, iters)
     EImportMeta => Ok(())
+    ENewTarget => Ok(())
+    EFieldInit(x, _) => spec_collect_labels_expr(x, labels, iters)
     EYieldStar(x) => spec_collect_labels_expr(x, labels, iters)
     EYield(x) =>
       match x {
@@ -360,6 +368,17 @@ fn spec_collect_labels_stmt(
       }
       spec_collect_labels_stmt(body, labels, iters)
     }
+    SForInAssign(lhs, rhs, body, _) => {
+      let _ = match spec_collect_labels_expr(lhs, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match spec_collect_labels_expr(rhs, labels, iters) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      spec_collect_labels_stmt(body, labels, iters)
+    }
     SReturn(x) =>
       match x {
         Some(v) => spec_collect_labels_expr(v, labels, iters)
@@ -460,19 +479,31 @@ fn spec_collect_labels_stmt(
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
           }
+          CEDecoratorList(ds) => {
+            let _ = match spec_collect_labels_exprs(ds, labels, iters) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+          }
         }
         i = i + 1
       }
       Ok(())
     }
     SLabel(name, body) => {
-      if spec_label_push(labels, name) == false {
+      if array_has(spec_label_nest_stack, name) {
         return Err("SyntaxError: Duplicate label " + name)
       }
+      if array_has(labels, name) == false {
+        labels.push(name)
+      }
+      spec_label_nest_stack.push(name)
       if spec_is_iteration(body) {
         iters.push(name)
       }
-      spec_collect_labels_stmt(body, labels, iters)
+      let r = spec_collect_labels_stmt(body, labels, iters)
+      let _ = spec_label_nest_stack.pop()
+      r
     }
   }
 }
@@ -547,7 +578,8 @@ fn spec_var_declared_names_stmt(s : Stmt, out : Array[String]) -> Unit {
       }
       spec_var_declared_names_stmt(b, out)
     }
-    SForAwaitAssign(_, _, b) => spec_var_declared_names_stmt(b, out)
+    SForAwaitAssign(_, _, b) | SForInAssign(_, _, b, _) =>
+      spec_var_declared_names_stmt(b, out)
     STry(body, catch_clause, fin) => {
       spec_var_declared_names_stmts(body, out)
       match catch_clause {

@@ -41,6 +41,9 @@ pub(all) enum GK {
     Value,
   )
   KArrayItem(Array[Expr], Int32, Array[Value], Int32, Value)
+  /// 13.16 CommaOperator: value of the LAST expression; every operand is
+  /// evaluated in order and each may suspend at a YieldExpression.
+  KSeqItem(Array[Expr], Int32, Int32, Value)
   KReturnVal
   KThrowVal
   KIf(Stmt, Stmt?, Int32, Value)
@@ -78,7 +81,8 @@ priv enum GC {
 /// evaluation (not inside a nested function/class body)?
 fn gen_expr_has_yield(e : Expr) -> Bool {
   match e {
-    ELit(_) | EIdent(_) | EThis | EHole | EImportMeta => false
+    ELit(_) | EIdent(_) | EThis | EHole | EImportMeta | ENewTarget => false
+    EFieldInit(x, _) => gen_expr_has_yield(x)
     EYield(_) | EYieldStar(_) => true
     ETemplate(_, xs) | ESeq(xs) | EArray(xs) => gen_exprs_has_yield(xs)
     ETaggedTemplate(t, _, _, xs) =>
@@ -182,7 +186,8 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
     }
     SForIn(_, _, rhs, body, _)
     | SForAwaitOf(_, _, rhs, body)
-    | SForAwaitAssign(_, rhs, body) =>
+    | SForAwaitAssign(_, rhs, body)
+    | SForInAssign(_, rhs, body, _) =>
       gen_expr_has_yield(rhs) || gen_stmt_has_yield(body)
     SSwitch(d, cs) => {
       if gen_expr_has_yield(d) {
@@ -372,7 +377,8 @@ fn gen_step_expr(
       if xs.length() == 0 {
         CValue(VUndefined)
       } else {
-        CValue(VUndefined)
+        stack.push(KSeqItem(xs, 0, env, tv))
+        CEval(xs[0], env, tv)
       }
     EAssign(op, target, ve) =>
       if op == "=" &&
@@ -501,6 +507,13 @@ fn gen_apply_frame(rt : RT, k : GK, v : Value, stack : Array[GK]) -> GC {
       }
       gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
     }
+    KSeqItem(xs, idx, env, tv) =>
+      if idx + 1 < xs.length() {
+        stack.push(KSeqItem(xs, idx + 1, env, tv))
+        CEval(xs[idx + 1], env, tv)
+      } else {
+        CValue(v)
+      }
     KArrayItem(xs, idx, acc, env, tv) => {
       acc.push(v)
       if idx + 1 < xs.length() {

@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R20 终局，CI run 49073161804）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R21 本地终局，I-001 定向批清零；CI 待复核）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,24 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R21 本地终局（I-001 定向批精确清零，尚未 CI 复核）**：
+按 Step 2 ④ 选最老、最小、可精确清零的 **I-001（余额 347）**，用
+`src/host/i001_wbtest.mbt` 2503 条定向批逐簇复现。根因不是单一语法
+缺口而是 15.7 / 15.5 / 14.6 / 27.x / 10.5 的成片语义缺口：Private Name
+唯一 brand 与反射边界、静态私有 accessor 表、classScope 早绑定、装饰器
+外围 brand、静态 this = F、匿名 `export default class`、ClassHeritage
+括号区分、[Yield] 参数化与 yield 弱绑定、标签嵌套栈、`SForInAssign`
+与 `[~In]`、生成器 comma 的 `KSeqItem`、async 返回 `ch27_resolve`
+adopting、`Function.prototype.bind` 继承 brand、类方法 SetFunctionName、
+以及 10.5 Proxy 的 `ownKeys` / `getOwnPropertyDescriptor` 两 trap 骨架。
+**`moon test` 2503 / 2503（0 失败）**、`moon check` 0 warning，
+`triage.py --neg-watch` 8955 条 parse-negative 真实回归 **0**，
+`verify_charter.py` 分母 89,403 门禁通过。定向批余额 **347 → 0**。
+**I-001 仍为 open、不销账**：章程要求新 CI run 的 `still = 0`；
+本地绿只是提交前回归证据，不冒充 CI 口径。open 21 / fixed 5 /
+blocked 0 / regression 0 持平，未标 DONE、未合 main。
+复盘：`docs/M7-R21-i001-full-gap.md`。
 
 **R20 终局（CI run `49073161804`，代码 HEAD `e3cbdcc`，分支
 `feat/date-semantics-i014`，未合 main）**：

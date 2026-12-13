@@ -335,6 +335,12 @@ fn spec_has_prop(rt : RT, v : Value, key : String) -> Bool {
 
 ///|
 fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
+  // 15.7: private names live in a private environment, not in
+  // [[OwnPropertyKeys]]; hasOwnProperty / getOwnPropertyDescriptor must
+  // never report them.
+  if is_private_prop_key(key) {
+    return false
+  }
   match v {
     VObj(id) => {
       if id < 0 || id >= rt.objs.length() {

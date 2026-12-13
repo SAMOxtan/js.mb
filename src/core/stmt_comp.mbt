@@ -373,6 +373,7 @@ fn eval_for_in_comp(
   this_v : Value,
   _k : VarKind,
   pat : Pat,
+  pat_expr : Expr?,
   rhs : Expr,
   body : Stmt,
   is_of : Bool,
@@ -394,7 +395,11 @@ fn eval_for_in_comp(
     let mut v = VUndefined
     let mut j = 0
     while j < keys.length() {
-      match bind_pattern(rt, loop_env, pat, keys[j]) {
+      let bound = match pat_expr {
+        Some(t) => assign_pattern(rt, loop_env, this_v, t, keys[j])
+        None => bind_pattern(rt, loop_env, pat, keys[j])
+      }
+      let _ = match bound {
         Ok(_) => ()
         Err(f) => return comp_of_flow(f)
       }
@@ -422,8 +427,12 @@ fn eval_for_in_comp(
     running = false
     match iter_step_value(rt, it) {
       Ok(None) => result = normal_c(v)
-      Ok(Some(kv)) =>
-        match bind_pattern(rt, loop_env, pat, kv) {
+      Ok(Some(kv)) => {
+        let bound = match pat_expr {
+          Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
+          None => bind_pattern(rt, loop_env, pat, kv)
+        }
+        match bound {
           Ok(_) => {
             let s = eval_stmt_comp(rt, loop_env, this_v, body)
             match loop_iter(s, v, label) {
@@ -459,6 +468,7 @@ fn eval_for_in_comp(
               Ok(_) => result = comp_of_flow(f)
             }
         }
+      }
       Err(f) =>
         match iter_close(rt, it) {
           Err(e) =>
@@ -833,7 +843,20 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
     SFor(init, test_expr, update, body) =>
       eval_for_comp(rt, env, this_v, init, test_expr, update, body, "")
     SForIn(k, pat, rhs, body, is_of) =>
-      eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, "")
+      eval_for_in_comp(rt, env, this_v, k, pat, None, rhs, body, is_of, "")
+    SForInAssign(lhs, rhs, body, is_of) =>
+      eval_for_in_comp(
+        rt,
+        env,
+        this_v,
+        KVar,
+        PatIdent("_hole"),
+        Some(lhs),
+        rhs,
+        body,
+        is_of,
+        "",
+      )
     SForAwaitOf(k, pat, rhs, body) =>
       eval_for_await_comp(rt, env, this_v, k, pat, None, rhs, body, "")
     SForAwaitAssign(lhs, rhs, body) =>
@@ -966,7 +989,31 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         SFor(init, test_expr, update, body) =>
           eval_for_comp(rt, env, this_v, init, test_expr, update, body, label)
         SForIn(k, pat, rhs, body, is_of) =>
-          eval_for_in_comp(rt, env, this_v, k, pat, rhs, body, is_of, label)
+          eval_for_in_comp(
+            rt,
+            env,
+            this_v,
+            k,
+            pat,
+            None,
+            rhs,
+            body,
+            is_of,
+            label,
+          )
+        SForInAssign(lhs, rhs, body, is_of) =>
+          eval_for_in_comp(
+            rt,
+            env,
+            this_v,
+            KVar,
+            PatIdent("_hole"),
+            Some(lhs),
+            rhs,
+            body,
+            is_of,
+            label,
+          )
         SForAwaitOf(k, pat, rhs, body) =>
           eval_for_await_comp(rt, env, this_v, k, pat, None, rhs, body, label)
         SForAwaitAssign(lhs, rhs, body) =>

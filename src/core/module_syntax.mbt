@@ -290,7 +290,7 @@ fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
       ms_expr_has_await_ident(rhs) ||
       ms_stmt_has_await_ident(body)
     }
-    SForAwaitAssign(lhs, rhs, body) =>
+    SForAwaitAssign(lhs, rhs, body) | SForInAssign(lhs, rhs, body, _) =>
       ms_expr_has_await_ident(lhs) ||
       ms_expr_has_await_ident(rhs) ||
       ms_stmt_has_await_ident(body)
@@ -497,7 +497,7 @@ fn ms_stmt_has_tla(s : Stmt) -> Bool {
       }
       ms_stmt_has_tla(body)
     }
-    SForAwaitAssign(lhs, rhs, body) =>
+    SForAwaitAssign(lhs, rhs, body) | SForInAssign(lhs, rhs, body, _) =>
       ms_expr_has_tla(lhs) || ms_expr_has_tla(rhs) || ms_stmt_has_tla(body)
     SReturn(x) => ms_opt_expr_has_tla(x)
     SThrow(x) => ms_expr_has_tla(x)

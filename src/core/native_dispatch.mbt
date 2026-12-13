@@ -358,6 +358,9 @@ fn call_native_new(
     head == "AsyncGeneratorFunction" {
     return new_ch27(rt, name, args)
   }
+  if head == "Proxy" {
+    return proxy_create(rt, args)
+  }
   not_impl(rt, name)
 }
 
@@ -434,8 +437,8 @@ fn native_is_constructor(name : String) -> Bool {
   // `not-a-constructor.js` cluster, probed through Reflect.construct by
   // harness/isConstructor.js.
   let non_ctors : Array[String] = [
-    "%ThrowTypeError%", "Proxy", "Symbol", "BigInt", "eval", "parseInt", "parseFloat",
-    "isFinite", "isNaN", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent",
+    "%ThrowTypeError%", "Symbol", "BigInt", "eval", "parseInt", "parseFloat", "isFinite",
+    "isNaN", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent",
     "escape", "unescape", "Iterator", "GeneratorFunction", "AsyncFunction", "AsyncGeneratorFunction",
     "TypedArray",
   ]
