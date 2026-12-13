@@ -1696,7 +1696,9 @@ fn ch21_make_date_components(
 /// apply the 0..99 -> +1900 year offset and TimeClip. `defaults` supplies
 /// the absent parameters (NaN, NaN, 1, 0, 0, 0, 0).
 fn ch21_date_args_to_ms(rt : RT, args : Array[Value]) -> Result[Double, Flow] {
-  let defaults : Array[Double] = [nan(), nan(), 1.0, 0.0, 0.0, 0.0, 0.0]
+  // 21.4.3.1 step 2: an absent month defaults to +0 (not NaN); an
+  // absent year still goes through ToNumber(undefined) = NaN.
+  let defaults : Array[Double] = [nan(), 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
   let nums : Array[Double] = []
   let mut i = 0
   while i < 7 {
@@ -1823,7 +1825,11 @@ fn ch21_date_setter(
   // Step 5: if t is NaN, return NaN WITHOUT storing. A valueOf hook may
   // itself have called setTime and changed [[DateValue]]; that change must
   // survive (21.4.4.x "argument is ignored when this is an invalid date").
-  if is_nan(t) {
+  // 21.4.4.27 / 21.4.4.30 setFullYear/setUTCFullYear are the ONE
+  // exception: "If t is NaN, let t be +0" and carry on with MakeDay,
+  // while every other setter says "If t is NaN, return NaN".
+  let full_year = m == "setFullYear" || m == "setUTCFullYear"
+  if is_nan(t) && full_year == false {
     return Ok(VNum(nan()))
   }
   // MakeDay / MakeTime / MakeDate yield NaN for any non-finite component;
@@ -1837,7 +1843,7 @@ fn ch21_date_setter(
     }
     i = i + 1
   }
-  let base = ch21_date_fields(t)
+  let base = ch21_date_fields(if is_nan(t) { 0.0 } else { t })
   let mut y = base[0]
   let mut mo = base[1]
   let mut d = base[2]
