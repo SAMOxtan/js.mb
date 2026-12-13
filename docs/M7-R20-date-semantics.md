@@ -73,11 +73,17 @@ toTemporalInstant 等未注册方法约 60 条。逐条读源码与规范后定�
   1 条（`annexB/.../toGMTString/value.js`，注册 toUTCString 后别名缺失），
   均按规范条款补根因修复，重跑 12,000 条零回归批 `12001/12001`，
   未按用例名硬编码。
-- CI 复核见 STATE.md 终局对账块。
+- **CI 终局复核**：run `49073161804` = **58,456 / 89,403 = 65.38%**，
+  75/75 batch、`excluded_batches: 0`、`integrity: []`；相对 R19
+  `close_issue.py` = **352 转绿 / 0 新失败**，`issue_map.py` ORPHANS 0，
+  常规 MoonBit CI `49073162172` success；**I-014 393 → 49（344 转绿）**。
+  中间 CI `49072383392` 曾带出 8 条「假通过转正例」regression
+  （setFullYear 的 NaN→+0 规范分支、Date.UTC 缺省月 +0），按条款修根因
+  后重跑 CI 归零。有效基线 `ci_failures_49073161804.json.gz`。
 
 ## 五、遗留风险（如实入账）
 
-1. I-014 未清零（定向批剩 66 条），**不标 fixed、不销账**：
+1. I-014 未清零（CI still 49），**不标 fixed、不销账**：
    - `toTemporalInstant` 18 条：ES2026 新增方法，需要 Temporal.Instant
      对象与 `epochNanoseconds` BigInt 语义，涉及 ch28，留下一轮独立处理。
    - setter `arg-*-to-number` 约 20 条：参数 ToNumber 的可观测细节

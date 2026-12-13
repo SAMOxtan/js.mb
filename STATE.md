@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R19 终局，CI run 49070065679）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R20 终局，CI run 49073161804）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,37 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R20 终局（CI run `49073161804`，代码 HEAD `e3cbdcc`，分支
+`feat/date-semantics-i014`，未合 main）**：
+Step 2 按 `pick_debt.py` ③ 判据唯一命中 **I-014（393 条，91.1% 单根因）**，
+用 393 条 1:1 定向消息探针逐条复现，把「Date 抽象操作的成片语义缺口」
+拆成 6 个根因并一次补齐：① `builtin_length_of` 新增 48 项 clause-21.4
+精确 length 声明；② `ch21_date_to_number` 用 Result 通道传播 ToNumber
+异常；③ setter 按规范顺序 ToNumber 全部参数、t-NaN 短路不写回；
+④ MakeDay/MakeTime/MakeDate/TimeClip 改 Double 域并逐组件
+ToIntegerOrInfinity、0..99 年份 +1900、`-0` 归一、±8.64e15 裁剪，
+Date 对象 [[DateValue]] 快路径；⑤ toJSON 走 ToPrimitive(number) +
+Invoke(toISOString)；⑥ 注册 toUTCString 与 Annex B toGMTString 别名。
+**CI = 58,456 / 89,403 = 65.38%**，75/75 batch、`excluded_batches: 0`、
+`integrity: []`、wall 156.2 s / 572.3 cases/s；相对 R19
+`close_issue.py` = **352 转绿 / 0 新失败**，失败 31,299 → **30,947**，
+`issue_map.py` ORPHANS 0，常规 MoonBit CI `49073162172` success。
+分项：language 30,481/40,984、built-ins 27,129/46,826、
+annexB 629/1,376、harness 217/217。**I-014 由 393 → still 49**
+（344 转绿），仍未清零、不销账、不标 fixed。
+有效基线：`tools/t262/ci_failures_49073161804.json.gz`。
+本地（仅参考）：`moon fmt/check/build` 0 warning、`moon test`
+**2155/2155**、12,000 条零回归批 `12001/12001`、I-014 定向批
+327/393 转绿、四道门禁全绿。
+**open 21、fixed 5、blocked 0、regression 0**；未标 DONE、未合 main。
+复盘：`docs/M7-R20-date-semantics.md`。
+
+> **Step 2 优先级 ① 已兑现**：中间 CI `49072383392` 暴露 8 条「假通过
+> 转正例」regression（setFullYear NaN→+0 规范分支、Date.UTC 缺省月 +0），
+> 按规范修根因后重跑 CI，终局 `new = 0`；本地门禁另两次暴露 2 条
+> （MakeDay 未截断 year/month、toGMTString 别名），同样按条款修根因归零。
+> 未按用例名硬编码、未改期望值、未缩分母。
 
 **R19 终局（CI run `49070065679`，代码 HEAD `83f5210`，分支
 `feat/stdlib-coverage-gap`，未合 main）**：
@@ -337,8 +368,8 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 
 ## current_branch
 
-`feat/stdlib-coverage-gap`（HEAD `83f5210` → R19 落盘提交；起点
-`feat/jit-bytecode-tier` HEAD `753605d`，均未合 main）
+`feat/date-semantics-i014`（HEAD `e3cbdcc` → R20 落盘提交；起点
+`feat/stdlib-coverage-gap` HEAD `5d19126`，均未合 main）
 
 - 账本初始化基线 HEAD：`03b58da`（首次完整分母 CI 成绩回填）。
   本轮提交：`fix(parser): method-definition forms (I-001)` 与账本落盘提交。
@@ -367,30 +398,30 @@ P1–P3（11–17 语言语法本体、18–27 内建对象、host 抽离、运�
 | `annexB` | 1,376 | CI 未按此口径执行 |
 | `harness/` 非用例文件 | 217 | 上游 INTERPRETING.md 规定 harness 不计为测试，见 exclusions |
 
-### 最新 CI（R19 终局，唯一有效汇报口径）
+### 最新 CI（R20 终局，唯一有效汇报口径）
 
-run [49070065679](https://github.com/SAMOxtan/js.mb/actions/runs/49070065679)
-（sha `83f5210`，75/75 batch、77/77 job success，`excluded_batches: 0`、
-`integrity: []`，wall **156.0 s**，573.2 cases/s，
+run [49073161804](https://github.com/SAMOxtan/js.mb/actions/runs/49073161804)
+（sha `e3cbdcc`，75/75 batch、77/77 job success，`excluded_batches: 0`、
+`integrity: []`，wall **156.2 s**，572.3 cases/s，
 measured == charter_denominator == **89,403**）：
 
 | 项 | 数值 |
 | --- | ---: |
-| **passed / total** | **58,104 / 89,403 = 64.99%**，failed **31,299** |
-| `language` | 30,479 / 40,984 |
-| `built-ins` | 26,783 / 46,826 |
+| **passed / total** | **58,456 / 89,403 = 65.38%**，failed **30,947** |
+| `language` | 30,481 / 40,984 |
+| `built-ins` | 27,129 / 46,826 |
 | `annexB` | 625 / 1,376 |
 | `harness` | 217 / 217 |
 
-对比 R18 基线 `49019912038`（57,570 / 89,403 = 64.39%）：
-**+534 passed（+0.60pp）**，`close_issue.py` = **534 转绿 / 0 新失败**，
-21 个 ID 的 `new` 列全为 0，`issue_map.py` ORPHANS 0；转绿按 ID 前五
-I-008 208、I-006 134、I-021 104、I-016 38、I-019 22。CI 吞吐
-547.1 → 573.2 cases/s 仅作性能观测，共享 runner 噪声下不作显著性结论。
-`ci-status:gap/run-49070065679/` 有 75 份 batch 产物 +
+对比 R19 基线 `49070065679`（58,104 / 89,403 = 64.99%）：
+**+352 passed（+0.39pp）**，`close_issue.py` = **352 转绿 / 0 新失败**，
+21 个 ID 的 `new` 列全为 0，`issue_map.py` ORPHANS 0；其中 I-014
+393 → 49（344 转绿），另 I-017 4、I-019 2、I-007 2。CI 吞吐
+573.2 → 572.3 cases/s 仅作性能观测，共享 runner 噪声下不作显著性结论。
+`ci-status:gap/run-49073161804/` 有 75 份 batch 产物 +
 `full_parallel_failures.json` + `FULL_PARALLEL_REPORT.md` 可逐条复核。
 只允许排除 staging 2,769 + intl402 6,842。
-95% = 84,933 / 89,403，本轮终点还差 **26,829 条净转绿**。
+95% = 84,933 / 89,403，本轮终点还差 **26,477 条净转绿**。
 
 对比 R8b 基线 `48735294267`（38,698 / 89,403 = 43.28%）：
 **+3,439 passed（+3.85pp）**；`close_issue.py` 终局对账 =
@@ -603,9 +634,9 @@ intl402 6,842），75 批覆盖 89,403 条，0 遗漏 / 0 重复。
 
 ## blockers
 
-1. **当前唯一阻塞：CI 通过率 64.99% ≠ 100%，`ISSUES.md` 有 21 个
-   open 聚类、31,299 条失败。** 这不是权限 / 配额 / 工具链问题：
-   run `49070065679` 75/75 batch success、`excluded_batches: 0`、
+1. **当前唯一阻塞：CI 通过率 65.38% ≠ 100%，`ISSUES.md` 有 21 个
+   open 聚类、30,947 条失败。** 这不是权限 / 配额 / 工具链问题：
+   run `49073161804` 75/75 batch success、`excluded_batches: 0`、
    `integrity: []`、工具链 `moon 0.1.20261207` 与 CI 官方安装器一致。
    解除条件：`ISSUES.md` 无 open、`passed == 89,403`、
    `STATE.md` 标记 DONE。
@@ -756,9 +787,10 @@ I-002 剩余 5,004 条中 `since`/`until` 1,270 + `round` 492 +
 ## next_actions
 
 基线口径：所有 `close_issue.py` 以
-`tools/t262/ci_failures_49070065679.json.gz`（R19 终局，
-58,104 passed / 31,299 failed）为**唯一有效基线**；
-`49019912038`（R18 终局，57,570 / 31,833）、`49014495581`
+`tools/t262/ci_failures_49073161804.json.gz`（R20 终局，
+58,456 passed / 30,947 failed）为**唯一有效基线**；
+`49070065679`（R19 终局，58,104 / 31,299）、`49019912038`
+（R18 终局，57,570 / 31,833）、`49014495581`
 （R17 终局，同分子）、`49005754976`（R17 主体，
 8 条 regression）、`49011567139`（清 8 条，带出 121 条 parse
 regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
@@ -767,7 +799,10 @@ regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
 按 Step 2 优先级（① regression 0；② blocked 解除 0；③ 最大同根因；
 ④ 最老 ID）：
 
-1. **I-008 / I-010（Resizable AB 约 819 条、Proxy 约 1,037 条，R19 分诊出的最大候选簇）**：
+1. **I-014 尾数（49 条，本轮同域已验证，Step 2 ④ 最老可选）**：
+   toTemporalInstant 需 Temporal.Instant 与 epochNanoseconds BigInt；
+   setter arg-*-to-number 与年份格式化边界；清零可使 open 21 → 20。
+2. **I-008 / I-010（Resizable AB 约 819 条、Proxy 约 1,037 条，R19 分诊出的最大候选簇）**：
    R15 已完成精确差值/舍入/toString 选项/ISO 语法（1,538 转绿），
    剩余 3,466 条集中在：① `order-of-operations.js` /
    `options-read-before-algorithmic-validation.js`（约 214，
@@ -779,7 +814,7 @@ regression）、`48971164807`（R15 终局）及更早 run 仅作历史诊断。
    `close_issue.py` 其它聚类 `new = 0`、分母保持 89,403、
    `excluded_batches: 0`、12,000 条基线零回归；`still` 归零则
    I-002 → fixed，open 总数降到 20。
-2. **语法与异步迭代协议层（次优先，第二大面积）**：
+3. **语法与异步迭代协议层（次优先，第二大面积）**：
    for-await-of ~1,265 条 100% 单一 parse，
    `expressions/async-generator` 528 + `statements/async-generator` 258、
    AsyncFromSyncIterator 与 `async function*` 品牌统一。
