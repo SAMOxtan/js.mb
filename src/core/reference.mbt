@@ -23,6 +23,12 @@ pub(all) struct Ref {
   name : String
   strict : Bool
   this_value : Value
+  /// 6.2.5 Reference Record: [[Base]] contains a Super Reference's
+  /// [[HomeObject]]-derived prototype. 13.5.1.2 `delete super.x` throws
+  /// ReferenceError; 13.3.6.2 also requires GetThisBinding, which throws
+  /// when a derived constructor's this is still uninitialized.
+  super_ref : Bool
+  this_uninit : Bool
 }
 
 ///|
@@ -32,17 +38,38 @@ fn is_strict(rt : RT) -> Bool {
 
 ///|
 fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
-  { base: RBEnv(env), name, strict, this_value: VUndefined, }
+  {
+    base: RBEnv(env),
+    name,
+    strict,
+    this_value: VUndefined,
+    super_ref: false,
+    this_uninit: false,
+  }
 }
 
 ///|
 fn ref_prop(base : Value, name : String, strict : Bool) -> Ref {
-  { base: RBProp(base), name, strict, this_value: base, }
+  {
+    base: RBProp(base),
+    name,
+    strict,
+    this_value: base,
+    super_ref: false,
+    this_uninit: false,
+  }
 }
 
 ///|
 fn ref_unresolvable(name : String, strict : Bool) -> Ref {
-  { base: RBUnresolvable, name, strict, this_value: VUndefined, }
+  {
+    base: RBUnresolvable,
+    name,
+    strict,
+    this_value: VUndefined,
+    super_ref: false,
+    this_uninit: false,
+  }
 }
 
 ///|
@@ -127,13 +154,59 @@ fn ref_super_property(
     cur = e.parent[0]
     hops = hops + 1
   }
+  // 9.1.1.3.4 GetThisBinding via 8.3.2 GetThisEnvironment: a derived
+  // constructor's this binding is uninitialized until SuperCall runs.
+  let mut uninit = false
+  let mut te = env
+  let mut th = 0
+  while te >= 0 && te < rt.envs.length() && th < 64 {
+    let e = rt.envs[te]
+    if e.vars.contains("_this_uninit") {
+      match e.vars["_this_uninit"] {
+        VBool(b) => uninit = b
+        _ => ()
+      }
+      break
+    }
+    te = e.parent[0]
+    th = th + 1
+  }
   let base = spec_get_prototype_of(rt, home)
-  { base: RBProp(base), name: key, strict, this_value: this_v, }
+  {
+    base: RBProp(base),
+    name: key,
+    strict,
+    this_value: this_v,
+    super_ref: true,
+    this_uninit: uninit,
+  }
+}
+
+///|
+/// 13.3.6.2 MakeSuperPropertyReference / 9.1.1.3.4 GetThisBinding:
+/// a Super Reference cannot be read or written before SuperCall binds
+/// the derived constructor's this.
+fn check_super_this(rt : RT, r : Ref) -> Result[Unit, Flow] {
+  if r.super_ref && r.this_uninit {
+    Err(
+      FThrow(
+        error_obj(
+          rt, "ReferenceError", "Must call super() before accessing this",
+        ),
+      ),
+    )
+  } else {
+    Ok(())
+  }
 }
 
 ///|
 /// 6.2.5.5 GetValue ( V ).
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
+  match check_super_this(rt, r) {
+    Err(f) => return Err(f)
+    Ok(_) => ()
+  }
   match r.base {
     RBUnresolvable =>
       Err(FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")))
@@ -153,6 +226,10 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
 ///|
 /// 6.2.5.6 PutValue ( V, W ).
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+  match check_super_this(rt, r) {
+    Err(f) => return Err(f)
+    Ok(_) => ()
+  }
   match r.base {
     RBUnresolvable =>
       if r.strict {
@@ -182,6 +259,14 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
 /// COMPAT.md for `delete null.x`. Declarative / unresolvable bindings keep
 /// the non-strict no-op result (the strict form is an early error).
 fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
+  // 13.5.1.2: "If IsPropertyReference(ref) is true and ref is a Super
+  // Reference, throw a ReferenceError exception." GetThisBinding already
+  // ran while constructing the Super Reference.
+  if r.super_ref {
+    return Err(
+      FThrow(error_obj(rt, "ReferenceError", "cannot delete a super property")),
+    )
+  }
   match r.base {
     RBProp(v) => {
       if is_nullish(v) {
@@ -261,6 +346,8 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
       base: RBProp(VObj(rt.global[0])),
       name,
       strict,
+      super_ref: false,
+      this_uninit: false,
       this_value: VUndefined,
     }
   }

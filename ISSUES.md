@@ -71,9 +71,9 @@
 | open（静态聚类） | **19**（I-001 ~ I-021 中 I-020、I-001 已 fixed，其余均有 CI 可复核余额） |
 | open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R17 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **221 → 本地 0**（R22 CI run `49108986081` 对账 `newly failed = 221`，按 Step 2 ① 逐根因修完并本地门禁归零，待本轮新 CI 复核）；历史：R20 终局 CI run `49073161804` 对账 `newly failed = 0`；中间态 `49072383392` 的 8 条已按规范修根因归零；R18 终局 CI run `49019912038` 对账 `newly failed = 0`；中间态 `49005754976` 的 8 条、`49011567139` 的 121 条 regression 已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
+| regression 追踪 | R22 的 **221 → CI 归零**（run `49122326996` 复核 310 转绿 / 6 新失败）；**6 → 本地 0**（R23 按 Step 2 ① 修 Super Reference 语义，待本轮新 CI 复核）；历史：R20 终局 CI run `49073161804` 对账 `newly failed = 0`；中间态 `49072383392` 的 8 条已按规范修根因归零；R18 终局 CI run `49019912038` 对账 `newly failed = 0`；中间态 `49005754976` 的 8 条、`49011567139` 的 121 条 regression 已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
 | fixed | **6**（I-001、I-020、I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **28,109**（run 49108986081，全部有归属，ORPHANS 0） |
+| 失败用例总数 | **27,805**（run 49122326996，全部有归属，ORPHANS 0） |
 | **open 总数** | **20**（19 静态 + 1 横切；较 R21 的 21 **下降 1**；I-001 经 run 49108986081 复核 `still = 0` 转 fixed） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
@@ -2176,4 +2176,22 @@ fixed 5 / blocked 0 / regression 0 / open **21**。
 
 **I-001 已销账（fixed）**，依据是 CI run `49108986081` 的 `still = 0 / new = 0`。
 fixed 6 / blocked 0 / open **20**。**当前阶段未完结**（68.56% ≠ 100%），
+**不可合并主分支**。
+
+### R23 终局对账（2026-12-13，CI run 49122326996 复核 + 6 条 regression 处理）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | CI = **61,598 / 89,403 = 68.90%**，310 转绿 / **6 新失败**；新失败全部在 `language/expressions/delete/super-property*.js` 与 `language/expressions/super/prop-dot-cls-this-uninit.js`，归属既有 **I-019**，ORPHANS 0，不新开 ID |
+| 根因 | 13.5.1.2 `delete` 作用于 Super Reference 必须抛 ReferenceError；13.3.6.2 MakeSuperPropertyReference 调用 9.1.1.3.4 GetThisBinding，派生构造函数 SuperCall 前访问 `super.x` 亦抛 ReferenceError。R22 的 `ref_super_property` 未携带 Super Reference 标记、也未执行 GetThisBinding 检查 |
+| 修复方式 | `Ref` 增加 `super_ref` / `this_uninit`；`check_super_this` 在 `get_value` / `put_value` 前统一校验；`delete_ref` 对 Super Reference 直接抛错。新增 6 条固定集 `src/host/regression_r24_wbtest.mbt`（helper `r24_harness` 避免与 CI 生成批冲突） |
+| 附带修正 | 常规 CI 的 `tools/p2/verify.py` 因 `conformance.json` 的 `core_public_symbols` 快照 47 与源码 49 漂移而长期 failure（`PatKey`、`parse_eval_program` 两个分层公开接口）；本轮同步快照为 49，未动 test262 测试文件 / harness、未放宽门禁 |
+| 验证结果 | `moon fmt/check` 0 warning；`moon test` **2732/2732**；6 条固定集 577/577；12,000 条零回归批 **12001/12001**；六门禁 + `verify_charter.py` + `verify_async_shim.py` 全绿。**CI 口径待本轮新 run 复核** |
+| 状态 | I-001 保持 `fixed`；open 总数 **20**、fixed 6、blocked 0；6 条新失败本地归零但不虚报销账 |
+| 复盘 | `docs/M7-R23-super-reference.md` |
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**（6 条 regression 归属 I-019，未经 CI 复核不销账）。
+fixed 6 / blocked 0 / open **20**。**当前阶段未完结**（68.90% ≠ 100%），
 **不可合并主分支**。

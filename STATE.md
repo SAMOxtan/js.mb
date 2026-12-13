@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R22 CI 复核 `49108986081` + 221 条 regression 本地清零）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R23 CI 复核 `49122326996`、6 条 Super Reference regression 清零、p2 快照同步）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,41 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R23 终局（CI run `49122326996`，代码 HEAD `d945c5c`，分支
+`feat/date-semantics-i014`，未合 main）**：R22 的 221 条 regression 修复
+经 CI 复核，**61,598 / 89,403 = 68.90%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`；相对 `49108986081` 由
+`close_issue.py` 给出 **310 转绿 / 6 新失败**，失败 28,109 → **27,805**。
+分项：language 33,457/40,984、built-ins 27,295/46,826、annexB 629/1,376、
+harness 217/217。I-001 保持 `fixed`（`still = 0`），open 总数 **20**。
+有效基线：`tools/t262/ci_failures_49122326996.json.gz`。
+
+> **Step 2 优先级 ①（6 条新失败）**：全部为 SuperProperty 语义边界——
+> `test/language/expressions/delete/super-property*.js [default|strict]` 与
+> `test/language/expressions/super/prop-dot-cls-this-uninit.js [default|strict]`，
+> 归属既有 I-019（`issue_map.py` ORPHANS 0），不新开 ID。根因：
+> 13.5.1.2 `delete` 对 Super Reference 必须抛 ReferenceError；
+> 13.3.6.2 MakeSuperPropertyReference 需经 9.1.1.3.4 GetThisBinding，
+> 派生构造函数 SuperCall 前读 `super.x` 同样抛 ReferenceError。
+> 修复：Ref 增加 `super_ref` / `this_uninit` 字段，
+> `check_super_this` 统一在 get_value/put_value 前校验，
+> `delete_ref` 对 Super Reference 直接抛错；新增 6 条固定集
+> `src/host/regression_r24_wbtest.mbt`。
+>
+> **常规 CI 历史欠账修正**：常规 MoonBit CI `49122327332` /
+> `49108986160` / `49108067088` 均为 `failure`，唯一失败步骤是
+> `tools/p2/verify.py` 的 `core_public_symbols` 快照漂移
+> （`conformance.json` 47，源码 49）。新增的两个公开符号是
+> `PatKey`（AST 解构键枚举）与 `parse_eval_program`（18.2.1.1 parse goal），
+> 均为分层公开接口；本轮把快照同步为 49 并如实记录，
+> 未修改任何 test262 测试文件 / harness、未放宽任何检查。
+> 此前数轮汇报把常规 CI 记为 success 属误判，在此更正。
+>
+> 本地门禁：`moon fmt/check` 0 warning、`moon test` **2732/2732**、
+> 6 条固定集 577/577、12,000 条零回归 **12001/12001**、
+> 六门禁（含 p2 真实 rc=0）、`verify_charter.py` / `verify_async_shim.py` 全绿。
+> **6 条是否 CI 归零以本轮新 CI run 为准**。复盘：`docs/M7-R23-super-reference.md`。
 
 **R22 终局（CI run `49108986081`，代码 HEAD `d2d4450`，分支
 `feat/date-semantics-i014`，未合 main）**：R21 修复首次推送触发的
