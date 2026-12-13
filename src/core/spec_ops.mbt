@@ -405,6 +405,13 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
       }
     }
     VFunc(fid) => {
+      // 15.7.14 step 16: a derived class constructor's [[Prototype]]
+      // is the superclass constructor, not %Function.prototype%.
+      if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains("_super_ctor") {
+        return rt.funcs[fid].props["_super_ctor"]
+      }
       // 23.2.2: concrete TypedArray constructors inherit from %TypedArray%
       // (a function object), not from %Function.prototype%.
       if rt.func_prototypes.contains(fid) {

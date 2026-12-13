@@ -1427,10 +1427,13 @@ fn call_function_method(
     let merged : Array[Value] = []
     let mut target_len = 0
     let mut arrow_this = VUndefined
-    // 15.7: a bound function forwards [[Call]] to its target, so it must
-    // run the target's PrivateEnvironment brand too. Otherwise
-    // `C.method.bind(C)()` cannot resolve `this.#method` inside the body.
+    // 10.4.1.1: a BoundFunction forwards [[Call]] to its target, so it
+    // must restore the target's whole PrivateEnvironment chain (frames,
+    // brands and current brand); otherwise `C.method.bind(C)()` cannot
+    // resolve `this.#method` inside the body.
     let mut target_brand = 0
+    let mut target_frames : Array[Array[String]] = []
+    let mut target_frame_brands : Array[Int32] = []
     match this_v {
       VFunc(fid) => {
         let f = rt.funcs[fid]
@@ -1444,6 +1447,8 @@ fn call_function_method(
         }
         target_len = f.params.length()
         target_brand = f.private_brand[0]
+        target_frames = f.private_names
+        target_frame_brands = f.private_env_brands
         if f.is_arrow && f.bound_this.length() > 0 {
           arrow_this = f.bound_this[0]
         }
@@ -1477,6 +1482,11 @@ fn call_function_method(
       _ => VUndefined
     }
     let bid = func_id_of(bound)
+    rt.funcs[bid] = {
+      ..rt.funcs[bid],
+      private_names: target_frames,
+      private_env_brands: target_frame_brands,
+    }
     rt.funcs[bid].private_brand[0] = target_brand
     if merged.length() > 0 {
       set_func_prop(rt, bid, "_bound_args", make_array(rt, merged))

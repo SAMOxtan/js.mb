@@ -68,13 +68,13 @@
 
 | 项 | 数量 |
 | --- | ---: |
-| open（静态聚类） | **20**（I-001 ~ I-021 中 I-020 已 fixed，其余均有 CI 可复核余额） |
+| open（静态聚类） | **19**（I-001 ~ I-021 中 I-020、I-001 已 fixed，其余均有 CI 可复核余额） |
 | open（横切子问题） | **1**（**I-026**，6 条稀疏数组 / [[SetData]] 语义，不重复计分母；R17 CI 仍全部失败） |
 | blocked | 0 |
-| regression 追踪 | **0**（R20 终局 CI run `49073161804` 对账 `newly failed = 0`；中间态 `49072383392` 的 8 条已按规范修根因归零；R18 终局 CI run `49019912038` 对账 `newly failed = 0`；中间态 `49005754976` 的 8 条、`49011567139` 的 121 条 regression 已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
-| fixed | **5**（I-020、I-022、I-023、I-024、I-025） |
-| 失败用例总数 | **30,947**（run 49073161804，全部有归属，ORPHANS 0） |
-| **open 总数** | **21**（20 静态 + 1 横切；较 R19 的 21 **持平**；I-014 393 → 49，未清零不销账） |
+| regression 追踪 | **221 → 本地 0**（R22 CI run `49108986081` 对账 `newly failed = 221`，按 Step 2 ① 逐根因修完并本地门禁归零，待本轮新 CI 复核）；历史：R20 终局 CI run `49073161804` 对账 `newly failed = 0`；中间态 `49072383392` 的 8 条已按规范修根因归零；R18 终局 CI run `49019912038` 对账 `newly failed = 0`；中间态 `49005754976` 的 8 条、`49011567139` 的 121 条 regression 已全部转绿；I-023 销账集 157、I-024 销账集 305、I-025 销账集 12 逐条残留 0） |
+| fixed | **6**（I-001、I-020、I-022、I-023、I-024、I-025） |
+| 失败用例总数 | **28,109**（run 49108986081，全部有归属，ORPHANS 0） |
+| **open 总数** | **20**（19 静态 + 1 横切；较 R21 的 21 **下降 1**；I-001 经 run 49108986081 复核 `still = 0` 转 fixed） |
 
 > **open 总数连续多轮未下降的解释与策略调整（账本铁律）**：
 > R1–R7 静态聚类恒为 21；R8 因 Step 1c 登记 I-026 升到 22；
@@ -130,7 +130,7 @@
 
 | ID | 状态 | 影响面 | 根因摘要 | 修复 commit |
 | --- | --- | ---: | --- | --- |
-| I-001 | open | 11075（基线）→ **4959**（R2c 实测） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56`（部分修复，仍 open） |
+| I-001 | **fixed** | 11075（基线）→ **0**（R22 CI run 49108986081，`still = 0 / new = 0`） | 对象/类成员语法变体解析（方法修饰符 / computed accessor / 解构形参 / 15.6 Early Error） | `3450ab5` / `ae7dc56` / `855bc34` |
 | I-002 | open | 9252（基线）→ **3466**（R15 CI 实测） | Temporal 对象模型 / 舍入与平衡算法 / ZonedDateTime 时区 | `b4ece44` / `219dfe8` / `97c8b8d` / `e6fffb9` / `32e2e57`（R15 部分修复，仍 open） |
 | I-003 | open | 1143 → **230**（R17 CI run 49014495581 实测） | for-await-of / 异步迭代（parse 根因已修，余异步微任务时序 + AssignmentPattern 早错长尾） | `6da6337` / `fccc1ea` / `dac810b`（R17 部分修复，仍 open） |
 | I-004 | open | 4191 | for-of / for-in 左值解构与迭代器协议 | — |
@@ -196,7 +196,7 @@
 
 ### I-001 — 对象/类成员语法变体解析（方法修饰符 / computed accessor）
 
-- 状态：`open`　影响面：**11075** 条
+- 状态：**`fixed`**（R22 CI run `49108986081` 对账 `base 347 / still 0 / green 347 / new 0`）　影响面：**11075**（基线）→ **0** 条
 - 复现用例（精确路径，来自基线失败清单）：
   - `test/language/computed-property-names/class/method/constructor-can-be-generator.js` → actual `THROW:SyntaxError:parse`, expected `OK`
   - `test/language/computed-property-names/class/method/constructor-can-be-generator.js` → actual `THROW:SyntaxError:parse`, expected `OK`
@@ -2160,3 +2160,20 @@ fixed 5 / blocked 0 / regression 0 / open **21**。
 **本轮无 ID 从 open 变 fixed**，按「未经 CI 复核不得销账」不虚报。
 fixed 5 / blocked 0 / regression 0 / open **21**。
 **当前阶段未完结**（65.38% ≠ 100%），**不可合并主分支**。
+
+### R22 终局对账（2026-12-13，CI run 49108986081 复核 + 221 条 regression 处理）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | R21 本地 I-001 定向批清零；首次 CI `49108066750` 因 `i001_wbtest.mbt` 与 CI 生成批共用 `full_t262_harness` 顶层符号而 75/75 批编译失败（0 measured）。改名 helper 后 CI `49108986081` 复核通过：**61,294 / 89,403 = 68.56%**，3,059 转绿 / 221 新失败 |
+| 根因 | 新失败 221 条按消息探针归并为 6 类规范根因：15.7 PrivateEnvironment brand 平行栈与嵌套类 `#x` 解析；10.4.1.1 BoundFunction 继承完整私有帧；18.2.1.1 direct/indirect eval parse goal 与 8.3.2 GetThisEnvironment；13.3.6 SuperProperty 的 [[HomeObject]] / GetSuperBase / MakeSuperPropertyReference；20.4.1 Symbol 的 [[Construct]] 与 15.7.14 派生 [[Prototype]]；13.3.7.1 SuperCall 返回既有外部对象时的 BindThisValue 与 InitializeInstanceElements。另含 13.16 `KSeqItem` 与 27.7.5 async 返回 adopting |
+| 修复方式 | 参考 lumen 的分层执行与差分验证思想，按 ecma262 条款分层修复，不按用例名硬编码；每次改动后即跑 `moon check` + 定向批；新增 221 条回归固定集 `src/host/regression_r22_wbtest.mbt`（helper 改名 `r22_harness` 避免与 CI 生成批冲突） |
+| 验证结果 | `moon fmt/check` 0 warning；`moon test` **2725/2725**；221 条固定集 570/570；12,000 条零回归批 **12001/12001**；`--neg-watch` 真实负例回归 **0**；六门禁 + `verify_charter.py` + `verify_async_shim.py` 全绿。**CI 口径待本轮新 run 复核** |
+| 状态 | **I-001 → fixed**（CI 复核 `still = 0`）；open 总数 **21 → 20**、fixed 6、blocked 0；其余 221 条新失败已本地归零但按红线 4 不虚报销账 |
+| 复盘 | `docs/M7-R22-regression-clearance.md` |
+
+### 销账结论
+
+**I-001 已销账（fixed）**，依据是 CI run `49108986081` 的 `still = 0 / new = 0`。
+fixed 6 / blocked 0 / open **20**。**当前阶段未完结**（68.56% ≠ 100%），
+**不可合并主分支**。

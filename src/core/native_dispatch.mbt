@@ -89,6 +89,7 @@ fn call_native(
         _ => false
       }
     }
+    let arena_before = rt.objs.length()
     let result = if is_iterator_ctor {
       VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
     } else {
@@ -141,19 +142,39 @@ fn call_native(
           }
         }
         rt.envs[cur2].vars["_this_uninit"] = VBool(false)
-        // BindThisValue(F, result) but field initializers are evaluated
-        // with the derived constructor's `this_v`; use it as the binding so
-        // `class B extends A { #x = ... }` installs fields on the object
-        // `new B()` actually returns.
-        rt.envs[cur2].vars["_this_binding"] = if e.vars.contains("_super_this") {
+        // 13.3.7.1 BindThisValue(F, result): SuperCall's result IS the
+        // derived constructor's this binding, even when the base
+        // constructor returned an object unrelated to the freshly
+        // allocated one. Initializing class elements on that object is
+        // equivalent to stamping the derived class's private brand.
+        // Only an object that EXISTED before this SuperCall is a base
+        // constructor's explicit `return o`; a fresh object produced by
+        // the derived [[Construct]] keeps the established arena receiver.
+        let returned_external = obj_id_of(result) >= 0 &&
+          obj_id_of(result) < arena_before
+        rt.envs[cur2].vars["_this_binding"] = if returned_external {
+          result
+        } else if e.vars.contains("_super_this") {
           e.vars["_super_this"]
         } else {
           result
+        }
+        if returned_external && e.vars.contains("_derived_ctor") {
+          let did = func_id_of(e.vars["_derived_ctor"])
+          if did >= 0 && did < rt.funcs.length() {
+            let pb = rt.funcs[did].private_brand[0]
+            if pb > 0 {
+              stamp_private_brand(rt, result, pb)
+            }
+          }
         }
         break
       }
       cur2 = e.parent[0]
       hops2 = hops2 + 1
+    }
+    if obj_id_of(result) >= 0 && obj_id_of(result) < arena_before {
+      return Ok(result)
     }
     return Ok(VUndefined)
   }
@@ -437,10 +458,9 @@ fn native_is_constructor(name : String) -> Bool {
   // `not-a-constructor.js` cluster, probed through Reflect.construct by
   // harness/isConstructor.js.
   let non_ctors : Array[String] = [
-    "%ThrowTypeError%", "Symbol", "BigInt", "eval", "parseInt", "parseFloat", "isFinite",
-    "isNaN", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent",
-    "escape", "unescape", "Iterator", "GeneratorFunction", "AsyncFunction", "AsyncGeneratorFunction",
-    "TypedArray",
+    "%ThrowTypeError%", "BigInt", "eval", "parseInt", "parseFloat", "isFinite", "isNaN",
+    "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape",
+    "unescape", "GeneratorFunction", "AsyncFunction", "AsyncGeneratorFunction", "TypedArray",
   ]
   let mut k = 0
   while k < non_ctors.length() {

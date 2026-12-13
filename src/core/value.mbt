@@ -62,6 +62,10 @@ pub(all) struct Func {
   /// every ordinary call so a direct eval inside the body sees the class's
   /// private names (18.2.1.1 PerformEval).
   private_names : Array[Array[String]]
+  /// 15.7: brands parallel to `private_names`, one per lexical frame.
+  /// A nested class method resolves an OUTER `#x` against the outer
+  /// frame's brand, not the brand of the innermost class.
+  private_env_brands : Array[Int32]
   /// 15.7: the class private-name brand captured at function CREATION,
   /// restored on every ordinary call. Private fields/methods are stored
   /// under a brand-scoped key so two classes may declare the same `#x`
@@ -106,6 +110,11 @@ pub(all) struct Env {
   /// [[Construct]] stores the newTarget. Field initializers run with an
   /// implicit function record whose [[NewTarget]] is undefined.
   mut new_target : Value
+  /// 9.1.1.1.4 HasThisBinding: an arrow function's function environment
+  /// has [[ThisMode]] = lexical and NO this binding. GetThisEnvironment
+  /// skips it (18.2.1.1 PerformEval uses the nearest env WITH a this
+  /// binding to decide whether eval code is function code).
+  mut this_mode_lexical : Bool
 }
 
 ///|
@@ -122,6 +131,8 @@ pub(all) struct RT {
   // duration of the call.
   strict : Array[Bool]
   eval_env : Array[Int32]
+  /// 18.2.1.1: direct-eval flag, set by the CallExpression evaluator.
+  eval_direct : Array[Bool]
   /// 18.2.1.1 PerformEval: a direct eval inherits the caller's this
   /// binding as well as its variable environment. VUndefined means the
   /// global execution context (globalThis).
@@ -130,6 +141,8 @@ pub(all) struct RT {
   /// code, inherited by a direct eval's parse goal. Frames are captured at
   /// function creation and restored on each ordinary call.
   private_env : Array[Array[String]]
+  /// 15.7: brand per PrivateEnvironment frame, parallel to `private_env`.
+  private_env_brands : Array[Int32]
   /// 15.7: brand of the PrivateEnvironment of the executing code (0 = no
   /// class). A function restores its captured brand on entry; a direct eval
   /// inherits it. Class definition evaluation allocates a fresh brand.
@@ -330,8 +343,12 @@ fn new_rt() -> RT {
     protos,
     strict: [false],
     eval_env: [0],
+    /// 18.2.1.1: true only while the callee is the %eval% intrinsic
+    /// reached through an `eval(...)` CallExpression (direct eval).
+    eval_direct: [false],
     eval_this: [VUndefined],
     private_env: [],
+    private_env_brands: [],
     private_brand: [0],
     private_brand_seq: [0],
     construct_target: [VUndefined],
@@ -469,7 +486,9 @@ fn env_has_function_record(rt : RT, env : Int32) -> Bool {
   let mut e = env
   let mut hops = 0
   while e >= 0 && e < rt.envs.length() && hops < 10000 {
-    if rt.envs[e].kind == "function" {
+    // 8.3.2 GetThisEnvironment: lexical-this (arrow) environments do not
+    // provide the this binding used by PerformEval's inFunction test.
+    if rt.envs[e].kind == "function" && rt.envs[e].this_mode_lexical == false {
       return true
     }
     if rt.envs[e].parent.length() == 0 {
@@ -502,7 +521,34 @@ fn copy_private_frames(rt : RT) -> Array[Array[String]] {
 fn restore_private_env(rt : RT, base : Int32) -> Unit {
   while rt.private_env.length() > base {
     let _ = rt.private_env.pop()
+    let _ = rt.private_env_brands.pop()
   }
+}
+
+///|
+/// 15.7.14: push one PrivateEnvironment frame with its ClassDefinition
+/// brand. Frames and brands are kept in lockstep so private-name lookup
+/// can walk the lexical chain.
+fn push_private_frame(rt : RT, names : Array[String], brand : Int32) -> Unit {
+  rt.private_env.push(names)
+  rt.private_env_brands.push(brand)
+}
+
+///|
+fn pop_private_frame(rt : RT) -> Unit {
+  let _ = rt.private_env.pop()
+  let _ = rt.private_env_brands.pop()
+}
+
+///|
+fn copy_private_brands(rt : RT) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let mut i = 0
+  while i < rt.private_env_brands.length() {
+    out.push(rt.private_env_brands[i])
+    i = i + 1
+  }
+  out
 }
 
 ///|
@@ -521,6 +567,7 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
     import_mod,
     import_name,
     obj_env: [-1],
+    this_mode_lexical: false,
     new_target: VUndefined,
   }
   rt.envs.push(e)
@@ -749,19 +796,74 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
 /// 15.7: a PrivateIdentifier is NOT a property key. The engine stores
 /// private fields/methods in the same object arena for lookup, so every
 /// reflective API must hide those keys at its boundary.
+fn is_private_identifier(name : String) -> Bool {
+  name.length() > 0 && name[0].to_int() == 35
+}
+
+///|
+/// True only for a brand-ENCODED private arena key (`#<brand>:#x`).
+/// A computed ClassElementName such as `["#constructor"]` produces the
+/// ordinary String property key "#constructor" and must remain visible
+/// to hasOwnProperty / verifyProperty / Object.keys.
 fn is_private_prop_key(key : String) -> Bool {
-  key.length() > 0 && key[0].to_int() == 35
+  is_private_identifier(key) && key_private_brand(key) >= 0
 }
 
 ///|
 /// 15.7: Private Names are unique per ClassDefinitionEvaluation. Encode the
 /// brand into the arena key so `#x` in class C and `#x` in class D never
 /// collide. The leading `#` keeps every reflective API's private filter.
+/// Resolve a PrivateIdentifier through the lexical PrivateEnvironment
+/// chain (15.7.14 / 9.4) and return the brand of the frame that DECLARED
+/// it. A method of a nested class referencing an outer `#x` must use the
+/// outer brand, otherwise PrivateFieldGet sees a foreign receiver.
+fn private_name_brand_opt(rt : RT, name : String) -> Int32? {
+  let mut i = rt.private_env.length()
+  while i > 0 {
+    i = i - 1
+    let frame = rt.private_env[i]
+    let mut j = 0
+    while j < frame.length() {
+      if frame[j] == name && i < rt.private_env_brands.length() {
+        return Some(rt.private_env_brands[i])
+      }
+      j = j + 1
+    }
+  }
+  None
+}
+
+///|
 fn private_brand_key(rt : RT, name : String) -> String {
-  if is_private_prop_key(name) == false {
+  // A `#`-prefixed String produced by a COMPUTED property key (or any
+  // ordinary property lookup) is not a PrivateIdentifier: only names
+  // declared in an active PrivateEnvironment frame are encoded. An
+  // undeclared `#x` is already an Early Error from the parse goal.
+  if is_private_identifier(name) == false || is_private_prop_key(name) {
     return name
   }
-  "#" + rt.private_brand[0].to_string() + ":" + name
+  match private_name_brand_opt(rt, name) {
+    Some(b) => "#" + b.to_string() + ":" + name
+    None => name
+  }
+}
+
+///|
+/// Extract the declaring brand from an encoded private arena key
+/// (`#<brand>:#x`). The brand travels with the Reference, so
+/// PrivateFieldGet/Set need not consult the execution context's brand.
+fn key_private_brand(key : String) -> Int32 {
+  let mut i = 1
+  let mut n = 0
+  while i < key.length() && key[i].to_int() >= 48 && key[i].to_int() <= 57 {
+    n = n * 10 + (key[i].to_int() - 48)
+    i = i + 1
+  }
+  if i < key.length() && key[i].to_int() == 58 {
+    n
+  } else {
+    -1
+  }
 }
 
 ///|

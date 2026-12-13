@@ -30,6 +30,7 @@ fn make_func(
     getters: Map::from_array([]),
     setters: Map::from_array([]),
     private_names: copy_private_frames(rt),
+    private_env_brands: copy_private_brands(rt),
     private_brand: [rt.private_brand[0]],
     new_target: env_new_target(rt, env),
   }

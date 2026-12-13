@@ -159,7 +159,7 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // carries the class's brand. Anything else is a TypeError, not a
   // prototype-chain lookup returning undefined.
   if is_private_prop_key(key) &&
-    object_private_brand(rt, ov) != rt.private_brand[0] {
+    object_private_brand(rt, ov) != key_private_brand(key) {
     return Err(
       FThrow(
         error_obj(
@@ -249,7 +249,7 @@ fn set_prop_accessor(
   // 15.7 PrivateFieldSet: same brand check as PrivateFieldGet; field
   // initializers run on a freshly branded instance, so they pass.
   if is_private_prop_key(key) &&
-    object_private_brand(rt, ov) != rt.private_brand[0] {
+    object_private_brand(rt, ov) != key_private_brand(key) {
     return Err(
       FThrow(
         error_obj(
@@ -1513,6 +1513,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
     }
     EMember(o, k) => {
+      if o is EIdent("super") {
+        return comp_of_result(
+          get_value(rt, ref_super_property(rt, env, this_v, k, is_strict(rt))),
+        )
+      }
       let __c = eval_expr(rt, env, this_v, o)
       if is_abrupt(__c) {
         return __c
@@ -1589,22 +1594,30 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       }
       let mut tv = this_v
       let callee = match callee_expr {
-        EMember(o, k) => {
-          let __c = eval_expr(rt, env, this_v, o)
-          if is_abrupt(__c) {
-            return __c
+        EMember(o, k) =>
+          if o is EIdent("super") {
+            let r = ref_super_property(rt, env, this_v, k, is_strict(rt))
+            tv = get_this_value(r)
+            match get_value(rt, r) {
+              Ok(v) => v
+              Err(f) => return comp_of_flow(f)
+            }
+          } else {
+            let __c = eval_expr(rt, env, this_v, o)
+            if is_abrupt(__c) {
+              return __c
+            }
+            let ov = comp_value(__c)
+            if optional && is_nullish(ov) {
+              return normal_c(VUndefined)
+            }
+            let r = ref_prop(ov, k, is_strict(rt))
+            tv = get_this_value(r)
+            match get_value(rt, r) {
+              Ok(v) => v
+              Err(f) => return comp_of_flow(f)
+            }
           }
-          let ov = comp_value(__c)
-          if optional && is_nullish(ov) {
-            return normal_c(VUndefined)
-          }
-          let r = ref_prop(ov, k, is_strict(rt))
-          tv = get_this_value(r)
-          match get_value(rt, r) {
-            Ok(v) => v
-            Err(f) => return comp_of_flow(f)
-          }
-        }
         EIndex(o, i) => {
           let __c = eval_expr(rt, env, this_v, o)
           if is_abrupt(__c) {
@@ -1711,9 +1724,16 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         return normal_c(make_tail_sentinel(rt, argv))
       }
       let saved_eval_env = rt.eval_env[0]
+      // 18.2.1.1: direct eval requires a CallExpression whose callee is
+      // an IdentifierReference resolving to the %eval% intrinsic. Every
+      // other form ((0, eval)(...), member calls, aliases) is indirect.
+      let saved_direct = rt.eval_direct[0]
+      rt.eval_direct[0] = callee_expr is EIdent("eval") &&
+        callee is VNative("eval")
       rt.eval_env[0] = env
       let call_result = comp_of_result(call_value(rt, tv, callee, argv))
       rt.eval_env[0] = saved_eval_env
+      rt.eval_direct[0] = saved_direct
       call_result
     }
     ENew(callee_expr, arg_exprs) => {
@@ -1757,9 +1777,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       rt.envs[fe].new_target = VUndefined
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = fe
-      rt.private_env.push(names)
+      push_private_frame(rt, names, rt.private_brand[0])
       let c = eval_expr(rt, fe, this_v, x)
-      let _ = rt.private_env.pop()
+      pop_private_frame(rt)
       rt.eval_env[0] = saved_eval_env
       c
     }
@@ -1855,7 +1875,7 @@ fn make_class(
   rt.private_brand_seq[0] = brand
   let saved_brand = rt.private_brand[0]
   rt.private_brand[0] = brand
-  rt.private_env.push(priv_names)
+  push_private_frame(rt, priv_names, brand)
   // 15.7.14: ClassDefinitionEvaluation creates a class scope whose
   // className binding is initialized to F BEFORE static blocks and
   // decorator expressions run (`@C.#$` inside a static block).
@@ -1863,7 +1883,7 @@ fn make_class(
   let r = make_class_inner(
     rt, env, class_env, saved_brand, this_v, name, parent, elems, priv_names,
   )
-  let _ = rt.private_env.pop()
+  pop_private_frame(rt)
   rt.private_brand[0] = saved_brand
   r
 }
@@ -1964,6 +1984,9 @@ fn make_class_inner(
     "",
   )
   let cid = func_id_of(ctor)
+  // 15.7.14: the constructor method's [[HomeObject]] is the class
+  // prototype; static elements use F itself (set on their own functions).
+  rt.funcs[cid].props["_home_obj"] = VObj(proto)
   stamp_private_brand(rt, ctor, rt.private_brand[0])
   if cname.length() > 0 {
     rt.envs[class_env].vars[cname] = ctor
@@ -2031,6 +2054,7 @@ fn make_class_inner(
             "",
           )
           mark_gen_method(rt, f, kind)
+          rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(proto)
           // 15.7.14 / 10.2.4: ClassElement methods get SetFunctionName
           // with the ClassElementName, including PrivateIdentifiers
           // (`this.#m.name === "#m"`).
@@ -2054,6 +2078,7 @@ fn make_class_inner(
             "",
           )
           let fid = func_id_of(f)
+          rt.funcs[fid].props["_home_obj"] = VObj(proto)
           if is_get {
             define_accessor(rt, proto, bk, fid, -1)
           } else {
@@ -2128,6 +2153,7 @@ fn make_class_inner(
             "",
           )
           mark_gen_method(rt, f, kind)
+          rt.funcs[func_id_of(f)].props["_home_obj"] = VFunc(cid)
           set_func_prop(rt, func_id_of(f), "name", VStr(k))
           set_func_prop(rt, cid, bk, f)
           ch20_set_flags(rt, VFunc(cid), bk, true, false, true)
@@ -2166,6 +2192,7 @@ fn make_class_inner(
             "",
           )
           let fid = func_id_of(f)
+          rt.funcs[fid].props["_home_obj"] = VFunc(cid)
           if is_get {
             define_func_accessor(rt, cid, bk, fid, -1)
           } else {
@@ -2309,6 +2336,15 @@ fn call_value(
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
       let env = new_env_kind(rt, f.env, "function")
+      // 13.3.7.1: the object bound by SuperCall (may differ from tv when
+      // the base constructor returned an object). [[Construct]] adopts it.
+      let mut super_this : Value = VUndefined
+      rt.envs[env].this_mode_lexical = f.is_arrow
+      // 9.1.1.3.5 GetSuperBase: only methods defined in a class body
+      // carry a [[HomeObject]]; the arrow-created lexical chain inherits it.
+      if f.props.contains("_home_obj") {
+        rt.envs[env].vars["_super_home"] = f.props["_home_obj"]
+      }
       // 10.2.1 OrdinaryCallBindThis: consume the [[Construct]] newTarget
       // exactly once. Arrows inherit lexically from creation time.
       let nt = rt.construct_target[0]
@@ -2347,7 +2383,7 @@ fn call_value(
           // constructor — subclassing builtins depends on the distinction.
           let r = call_native(rt, tv, "super.constructor", fargs)
           match r {
-            Ok(_) => ()
+            Ok(v) => super_this = v
             Err(e) => return Err(e)
           }
         }
@@ -2369,7 +2405,12 @@ fn call_value(
       let pe_base = rt.private_env.length()
       let mut pi = 0
       while pi < f.private_names.length() {
-        rt.private_env.push(f.private_names[pi])
+        let pb = if pi < f.private_env_brands.length() {
+          f.private_env_brands[pi]
+        } else {
+          f.private_brand[0]
+        }
+        push_private_frame(rt, f.private_names[pi], pb)
         pi = pi + 1
       }
       // 10.4.4.2: strict arguments objects own poison-pill accessors.
@@ -2480,6 +2521,16 @@ fn call_value(
                 Err(FThrow(v))
               }
             Err(e) => Err(e)
+          }
+          // [[Construct]] returns the SuperCall-bound this when the body
+          // returns no object (15.7.14 / 10.2.2).
+          let r = match super_this {
+            VObj(_) | VFunc(_) =>
+              match r {
+                Ok(VUndefined) => Ok(super_this)
+                _ => r
+              }
+            _ => r
           }
           if looping == false {
             result = r
@@ -2614,9 +2665,14 @@ fn construct_newtarget(
 }
 
 ///|
-fn exec_program_in(rt : RT, src : String, env : Int32) -> Result[Value, Flow] {
-  match
-    parse_eval_program(src, env_has_function_record(rt, env), rt.private_env) {
+fn exec_program_in(
+  rt : RT,
+  src : String,
+  env : Int32,
+  frames : Array[Array[String]],
+  allow_fun : Bool,
+) -> Result[Value, Flow] {
+  match parse_eval_program(src, allow_fun, frames) {
     Ok(stmts) => {
       let gv = match rt.eval_this[0] {
         VUndefined => VObj(rt.global[0])

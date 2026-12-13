@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R21 本地终局，I-001 定向批清零；CI 待复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-13（R22 CI 复核 `49108986081` + 221 条 regression 本地清零）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -10,6 +10,35 @@
 
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
+
+**R22 终局（CI run `49108986081`，代码 HEAD `d2d4450`，分支
+`feat/date-semantics-i014`，未合 main）**：R21 修复首次推送触发的
+`49108066750` 因 `i001_wbtest.mbt` 与 CI 生成批共用
+`full_t262_harness` 顶层符号而 75/75 批编译失败（0 measured），改名后
+重跑成功。**CI = 61,294 / 89,403 = 68.56%**，75/75 batch、
+`excluded_batches: 0`、`integrity: []`、常规 CI `49073162172` 后继成功；
+相对 R20 `49073161804` 由 `close_issue.py` 给出 **3,059 转绿 / 221 新失败**，
+失败 30,947 → **28,109**。分项：language 33,309/40,984、
+built-ins 27,139/46,826、annexB 629/1,376、harness 217/217。
+**I-001 `base 347 / still 0 / green 347 / new 0` → 已 CI 复核，转 `fixed`**；
+open 静态聚类 20 → 19，open 总数 **21 → 20**。
+有效基线：`tools/t262/ci_failures_49108986081.json.gz`。
+
+> **Step 2 优先级 ①（221 条 regression）本轮处理**：按消息级探针分为
+> 6 个根因：15.7 PrivateEnvironment brand 平行栈、10.4.1.1 bound function
+> 继承完整私有帧、18.2.1.1 direct/indirect eval 的 parse goal 与
+> 8.3.2 GetThisEnvironment、13.3.6 SuperProperty（[[HomeObject]] /
+> GetSuperBase / MakeSuperPropertyReference）、20.4.1 Symbol 的
+> [[Construct]] 与 15.7.14 派生 [[Prototype]]、13.3.7.1 SuperCall
+> 返回既有外部对象时的 BindThisValue 与 InitializeInstanceElements。
+> 13.16 逗号表达式 `KSeqItem` 与 27.7.5 async 返回 adopting 亦在链上。
+> 全部按 ecma262 条款分层修复，未按用例名硬编码。
+> 本地门禁：`moon fmt/check` 0 warning、`moon test` **2725/2725**、
+> 221 条回归固定集（`src/host/regression_r22_wbtest.mbt`）570/570、
+> 12,000 条零回归批 **12001/12001**、`--neg-watch` 真实负例回归 **0**、
+> 六门禁 + `verify_charter.py` + `verify_async_shim.py` 全绿。
+> **221 条是否 CI 归零以本轮新 CI run 为准**，本地绿不冒充 CI 口径。
+> 复盘：`docs/M7-R22-regression-clearance.md`。
 
 **R21 本地终局（I-001 定向批精确清零，尚未 CI 复核）**：
 按 Step 2 ④ 选最老、最小、可精确清零的 **I-001（余额 347）**，用

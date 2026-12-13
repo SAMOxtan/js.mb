@@ -354,12 +354,38 @@ fn ch19_is_finite(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// caller's strictness even without its own Use Strict Directive (11.2.2).
 fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let src = to_string(arg(args, 0), rt)
-  // 18.2.1.1 / 11.2.2: strictness and environment both come from the caller.
-  let call_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
-  if rt.strict.length() > 0 && rt.strict[0] {
-    exec_program_in(rt, "\"use strict\";\n" + src, call_env)
+  // 18.2.1.1 PerformEval: an INDIRECT eval is evaluated as global code in
+  // the REALM's global environment, with no inherited strictness, no
+  // [[NewTarget]] function record and no PrivateEnvironment. A direct eval
+  // inherits all three from the caller (11.2.2).
+  if rt.eval_direct.length() > 0 && rt.eval_direct[0] {
+    let call_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+    if rt.strict.length() > 0 && rt.strict[0] {
+      exec_program_in(
+        rt,
+        "\"use strict\";\n" + src,
+        call_env,
+        rt.private_env,
+        env_has_function_record(rt, call_env),
+      )
+    } else {
+      exec_program_in(
+        rt,
+        src,
+        call_env,
+        rt.private_env,
+        env_has_function_record(rt, call_env),
+      )
+    }
   } else {
-    exec_program_in(rt, src, call_env)
+    // The global environment record is the root of the caller's
+    // environment chain; resolving bindings from it keeps harness-supplied
+    // globals visible while no PrivateEnvironment or strictness leaks in.
+    let ge = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+    // 18.2.1.1: indirect eval is global code; its parse goal is Script
+    // (no inherited [[NewTarget]] / function-record goal), so an eval
+    // string containing `new.target` is a Syntax Error.
+    exec_program_in(rt, src, ge, [], false)
   }
 }
 

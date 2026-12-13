@@ -103,6 +103,35 @@ fn nullish_type_error(rt : RT, r : Ref, writing : Bool) -> Flow {
 }
 
 ///|
+/// 13.3.6 MakeSuperPropertyReference: the base is
+/// [[GetPrototypeOf]] of the method's [[HomeObject]], while [[ThisValue]]
+/// stays the ACTUAL this (so `super.method()` calls with the derived
+/// receiver). 8.3.2 GetThisEnvironment finds the home through the
+/// lexical environment chain, which arrows inherit.
+fn ref_super_property(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  key : String,
+  strict : Bool,
+) -> Ref {
+  let mut cur = env
+  let mut home : Value = VUndefined
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    if e.vars.contains("_super_home") {
+      home = e.vars["_super_home"]
+      break
+    }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  let base = spec_get_prototype_of(rt, home)
+  { base: RBProp(base), name: key, strict, this_value: this_v, }
+}
+
+///|
 /// 6.2.5.5 GetValue ( V ).
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
   match r.base {
@@ -250,13 +279,16 @@ fn make_ref_from_expr(
 ) -> Result[Ref, Flow] {
   match t {
     EIdent(n) => Ok(resolve_binding(rt, env, n))
-    EMember(o, k) => {
-      let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
+    EMember(o, k) =>
+      if o is EIdent("super") {
+        Ok(ref_super_property(rt, env, this_v, k, is_strict(rt)))
+      } else {
+        let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        Ok(ref_prop(ov, k, is_strict(rt)))
       }
-      Ok(ref_prop(ov, k, is_strict(rt)))
-    }
     EIndex(o, i) => {
       let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
         Ok(__jsmb_v) => __jsmb_v
