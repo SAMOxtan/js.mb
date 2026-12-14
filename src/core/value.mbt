@@ -461,6 +461,22 @@ fn define_accessor(
   if setter >= 0 {
     o.setters[key] = setter
   }
+  if o.kind == "Array" {
+    let idx = is_index_key(key)
+    if idx >= 0 && idx < max_dense_elems() {
+      // 10.4.2.1 [[DefineOwnProperty]] step 3: defining an array
+      // index beyond the current length grows "length" to idx+1.
+      // set_prop already does this for data properties; the accessor
+      // path must too, or `Object.defineProperty(arr,"20",{get})`
+      // leaves lastIndexOf blind to the getter's side effect
+      // (15.4.4.15-8-a-14.js).
+      while o.elems.length() <= idx {
+        let k = o.elems.length()
+        o.elems.push(VUndefined)
+        obj_mark_hole(rt, id, k.to_string())
+      }
+    }
+  }
   if o.props.contains(key) == false {
     o.keys.push(key)
     o.props[key] = VUndefined
@@ -1036,6 +1052,20 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
         // `length` is unchanged, so the dense slot becomes a HOLE rather
         // than an own property holding undefined.
         obj_mark_hole(rt, id, key)
+      }
+    } else if o.props.contains(key) {
+      // An index key installed by Object.defineProperty on an object
+      // whose dense store is shorter (e.g. Array.prototype[1]) still
+      // lives in props/keys. [[Delete]] must remove the WHOLE own
+      // property, otherwise hasOwnProperty / HasProperty keep seeing it
+      // (15.4.4.15-8-a-14.js deletes Array.prototype[1] mid-loop).
+      let _ = o.props.remove(key)
+      let mut j = o.keys.length() - 1
+      while j >= 0 {
+        if o.keys[j] == key {
+          let _ = o.keys.remove(j)
+        }
+        j = j - 1
       }
     }
     return true

@@ -2,7 +2,19 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R25 本地分析轮：Array.prototype 单路径重建 + 验证方法论重构；**CI 口径未变**，仍为 R24 终局 CI `49194365590` = 70.06%）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R26：CI 通道恢复，run `49228948180` = **71.32%**；99 条回归按条款分层修复并本地全绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+
+## R26 最新 CI 基线（唯一有效口径）
+
+**run `49228948180`（sha `4db0b0f`，分支 `fix/builtins-i016-core-intrinsics`）= 63,765 / 89,403 = 71.32%**。
+75/75 batch、`excluded_batches: 0`、`excluded_cases: 0`、
+`integrity: []`、`charter_denominator == charter_measured == 89,403`、
+ORPHANS 0、wall 301.7 s。分项：language 33,871/40,984、
+built-ins 29,046/46,826、annexB 631/1,376、harness 217/217。
+相对 R24 `49194365590`（62,638 / 70.06%）**+1,127 通过**；
+`close_issue.py` = **1,226 转绿 / 99 新失败**。
+有效基线：`tools/t262/ci_failures_49228948180.json.gz`。
+排除项仅 staging 2,769 + intl402 6,842（章程规则 3）。
 
 ## current_stage
 
@@ -2100,3 +2112,46 @@ I-003 全批 1144/914/230。
    按 ③ 在下一轮做同一根因的大块补齐。
 3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
    验收 `test/built-ins/Temporal` 逐族转绿且零回归。
+
+
+## R26 轮次记录（Step 0→8 落盘）
+
+- **Step 0/1**：新 PAT 有效（`/user` 200、repo push/admin true），R25
+  的 BLOCKED 解除。远程有 4 个 `[skip ci]` 状态提交，rebase 后推送
+  `4db0b0f`（R25 主体），`workflow_dispatch` 触发 `test262-full`。
+- **Step 2**：run `49228948180` 暴露 99 条新失败，按 ① 全部归属
+  既有 ID（I-016 40、I-007 57、I-008 2），ORPHANS 0。
+- **Step 3/4**：按条款分层修 11 组根因（A~K），见
+  `docs/M7-R26-ci-restore-and-regression-root-causes.md` §3。
+  **关键方法论纠错**：99 条合批「全绿」是共享内建原型串扰造成的
+  假绿；18 条隔离批稳定失败、CI 独立批次亦失败。此后验收一律用
+  隔离批 + 逐条独立 `evaluate` 消息探针双通道确认。
+  一次为修 1 条哨兵而全面清理 `delete_prop` 的 props/keys 引入
+  18 条回归（净负），已回滚并改为「仅索引超出 elems 范围时清理」。
+- **Step 5**：`moon fmt/check/build` 0 warning、`moon test`
+  **2861/2861**、99 条独立批 99/99、18 条隔离批 18/18、
+  定向集 **1,824/1,824 全绿**（净增 748、0 regression）、
+  1,600 条哨兵 **0 失败**；常规 CI 六门禁全绿。
+- **Step 6**：本轮修复尚待新 CI run 复核；当前口径仍为
+  `49228948180` = 71.32%。
+- **Step 7**：落盘 STATE.md / ISSUES.md /
+  `docs/M7-R26-ci-restore-and-regression-root-causes.md` /
+  `tools/t262/ci_failures_49228948180.json.gz`。
+- **销账结论**：0 条销账、open **20** / fixed **6** /
+  blocked **0** / regression 0；未 DONE、未合 main。
+
+### next_actions（R26 之后）
+
+1. **推送触发新 CI run**：对 `ci_failures_49228948180.json.gz` 跑
+   `close_issue.py`，验收 99 条新失败全部归零、其它 ID `new = 0`、
+   分母 89,403、`integrity: []`。
+2. **I-016（4,036）**：CI 复核后按其新余额做消息级根因普查，
+   选纯度最高子聚类一次修完；验收 `still` 明显下降、零回归。
+3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
+   验收 `test/built-ins/Temporal` 逐族转绿且零回归。
+
+### 方法论增量（工具化）
+
+`incremental.py --focus` 与 `triage.py --messages` 组成双通道：
+前者秒级证伪，后者逐条独立求值定位真实断言。
+**合批绿灯不等于单条修复有效**，隔离批是验收硬条件。

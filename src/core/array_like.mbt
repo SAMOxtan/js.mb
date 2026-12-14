@@ -396,13 +396,13 @@ fn array_like_index_of(
     return Ok(VNum(-1.0))
   }
   let target = arg(args, 0)
-  let from_d = match array_like_to_number_checked(rt, arg(args, 1)) {
+  let from_d = match array_like_to_integer_checked(rt, arg(args, 1)) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let mut from = 0
   if m == "indexOf" {
-    let n = if is_nan(from_d) { 0.0 } else { floor_d(from_d) }
+    let n = from_d
     from = if n < 0.0 {
       let t = n + len.to_double()
       if t < 0.0 {
@@ -414,7 +414,10 @@ fn array_like_index_of(
       n.to_int()
     }
   } else {
-    let n = if is_nan(from_d) { len.to_double() } else { floor_d(from_d) }
+    // 23.1.3.17 step 5: when fromIndex is ABSENT, n = len - 1.
+    // An explicitly passed undefined is ToIntegerOrInfinity -> 0, which
+    // is distinct; `arg()` cannot tell the two apart after conversion.
+    let n = if args.length() > 1 { from_d } else { len.to_double() - 1.0 }
     from = if n < 0.0 {
       let t = n + len.to_double()
       if t < 0.0 {
@@ -770,9 +773,11 @@ fn array_like_join(
   args : Array[Value],
   len : Int32,
 ) -> Result[Value, Flow] {
+  // 23.1.3.13 step 4: ONLY an undefined separator selects ",";
+  // ToString(null) is "null" (unlike the old is_nullish shortcut).
   let sep = if m == "join" &&
     args.length() > 0 &&
-    is_nullish(arg(args, 0)) == false {
+    (arg(args, 0) is VUndefined) == false {
     to_string(arg(args, 0), rt)
   } else {
     ","

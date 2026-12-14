@@ -32,6 +32,15 @@
 /// abstract operation, using the value layer's `construct` and the
 /// shared `get_prop_accessor` so getter side effects happen once and in
 /// specification order.
+/// 7.3.20 is NOT used by the change-array-by-copy family. Clause
+/// 23.1.3.31/32/33/34 call ArrayCreate(len) directly, so a hostile
+/// `constructor` getter / @@species on the receiver must never be read
+/// (with/ignores-species.js, toReversed/ignores-species.js, ...).
+fn array_like_array_create(rt : RT, length : Double) -> Value {
+  make_sparse_array_result(rt, array_like_clamped_len(length), [])
+}
+
+///|
 fn array_like_species_create(
   rt : RT,
   ov : Value,
@@ -158,6 +167,18 @@ fn array_like_set_throw(
       (rt.objs[oid].getters.contains(key) || rt.objs[oid].setters.contains(key))
     non_writable = is_acc == false &&
       ch20_flag_at(ch20_flags_of(rt, ov, key), 0) == false
+    if is_acc && rt.objs[oid].setters.contains(key) == false {
+      // 10.1.9.2 OrdinarySetWithOwnDescriptor: an own accessor with
+      // no [[Set]] returns false immediately (no prototype walk).
+      // Set(O,P,V,true) turns that into TypeError. A `get length()`
+      // with no setter on a splice receiver relies on this.
+      return Err(
+        array_like_type_error(
+          rt,
+          "Cannot set property '" + key + "' with no setter",
+        ),
+      )
+    }
   } else {
     let mut cur = oid
     let mut hops = 0
@@ -259,16 +280,18 @@ fn array_like_includes(
     return Ok(VBool(false))
   }
   let mut k = if n > 2147483647.0 { 2147483647 } else { n.to_int() }
+  // 23.1.3.13 step 7: Get(O, ToString(k)) for EVERY k — no
+  // HasProperty. A hole therefore reads as undefined and matches
+  // `[,,,].includes(undefined) === true`. `span` is the bounded scan
+  // ceiling, NOT a "present indices only" set.
   while k < span {
     let key = k.to_string()
-    if array_like_has(rt, ov, key) {
-      let v = match array_like_get(rt, ov, key) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-      if spec_same_value_zero(v, target) {
-        return Ok(VBool(true))
-      }
+    let v = match array_like_get(rt, ov, key) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if spec_same_value_zero(v, target) {
+      return Ok(VBool(true))
     }
     k = k + 1
   }
@@ -464,10 +487,7 @@ fn array_like_to_reversed(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = match array_like_species_create(rt, ov, len) {
-    Ok(__jsmb_v) => __jsmb_v
-    Err(__jsmb_e) => return Err(__jsmb_e)
-  }
+  let out = array_like_array_create(rt, len)
   let bound = array_like_clamped_len(len)
   let mut k = bound - 1
   let mut j = 0
@@ -502,10 +522,7 @@ fn array_like_to_sorted(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = match array_like_species_create(rt, ov, len) {
-    Ok(__jsmb_v) => __jsmb_v
-    Err(__jsmb_e) => return Err(__jsmb_e)
-  }
+  let out = array_like_array_create(rt, len)
   let values = match array_like_present_values(rt, ov, span) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -555,10 +572,7 @@ fn array_like_with(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = match array_like_species_create(rt, ov, len) {
-    Ok(__jsmb_v) => __jsmb_v
-    Err(__jsmb_e) => return Err(__jsmb_e)
-  }
+  let out = array_like_array_create(rt, len)
   let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -661,10 +675,7 @@ fn array_like_to_spliced(
     ai = ai + 1
   }
   let new_len = len - dc.to_double() + items.length().to_double()
-  let out = match array_like_species_create(rt, ov, new_len) {
-    Ok(__jsmb_v) => __jsmb_v
-    Err(__jsmb_e) => return Err(__jsmb_e)
-  }
+  let out = array_like_array_create(rt, new_len)
   let bound = array_like_clamped_len(len)
   let mut r = 0
   let mut i = 0
@@ -737,6 +748,13 @@ fn array_like_splice(
   while ai < args.length() {
     items.push(args[ai])
     ai = ai + 1
+  }
+  // 23.1.3.29 step 8: len + itemCount - actualDeleteCount > 2^53-1
+  // is an unconditional TypeError, before ANY [[Get]] / [[Set]].
+  // `len` is still the untruncated ToLength here; the Int32 projection
+  // used by the loops below would otherwise lose the overflow.
+  if len - dc.to_double() + items.length().to_double() > 9007199254740991.0 {
+    return Err(array_like_type_error(rt, "Array length exceeds 2^53-1"))
   }
   let out = match array_like_species_create(rt, ov, dc.to_double()) {
     Ok(__jsmb_v) => __jsmb_v

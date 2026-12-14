@@ -641,10 +641,14 @@ fn call_ta_method(
   // 23.2.5 getters on %TypedArray%.prototype. View state lives in hidden
   // slots on the instance; these are inherited accessors, not own data
   // properties (propertyHelper.js requires `.get` to be callable).
-  // 23.2.5.1.3: a receiver WITHOUT [[ViewedArrayBuffer]] — e.g. invoking
-  // the getter on %TypedArray%.prototype itself — MUST throw TypeError.
+  // 23.2.5.1.3 / 10.4.5: a receiver WITHOUT [[ViewedArrayBuffer]] MUST
+  // throw TypeError. That includes %TypedArray%.prototype itself (whose
+  // kind string also ends in "Array") and every ordinary value. Without
+  // this full brand check, propertyHelper.js `_isTypedArray` misclassifies
+  // a plain Array as a TypedArray and rejects a genuine configurable
+  // index deletion with "Expected TypedArray index deletion to be ignored".
   if (m == "byteLength" || m == "byteOffset" || m == "length" || m == "buffer") &&
-    kind == "TypedArray" {
+    (is_ta_kind(kind) == false || kind == "TypedArray") {
     return Err(
       FThrow(
         error_obj(
@@ -862,7 +866,12 @@ fn call_ta_method(
     return Ok(acc)
   }
   if m == "join" || m == "toString" {
-    let sep = if m == "join" && args.length() > 0 {
+    // 23.1.3.13 step 4: separator === undefined means the default ","
+    // even when the argument was passed explicitly; null must still be
+    // ToString'd into "null".
+    let sep = if m == "join" &&
+      args.length() > 0 &&
+      (args[0] is VUndefined) == false {
       to_string(args[0], rt)
     } else {
       ","

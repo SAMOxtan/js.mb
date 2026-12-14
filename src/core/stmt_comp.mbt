@@ -401,7 +401,12 @@ fn eval_for_in_comp(
     let ks = own_keys(rt, obj_id_of(rv))
     let mut i = 0
     while i < ks.length() {
-      keys.push(VStr(ks[i]))
+      // 13.7.5.15 EnumerateObjectProperties visits enumerable String
+      // keys only. A non-enumerable accessor installed by
+      // Object.defineProperties must not appear (15.2.3.7-6-a-203.js).
+      if ch20_is_enumerable(rt, rv, ks[i]) {
+        keys.push(VStr(ks[i]))
+      }
       i = i + 1
     }
     let loop_env = new_env(rt, env)
