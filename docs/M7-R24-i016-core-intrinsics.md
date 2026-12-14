@@ -276,3 +276,24 @@ aggregate` 把 integrity 有问题的批次整个排除，`charter_measured` 因
 2. runner 的分批策略属于可优化的工程层，不算改测试集 / 放宽超时；
 3. 调度分诊必须与消息级分诊一样在**跑之前**离线完成并给出可证伪
    指标（覆盖完整性、桶权重极差、最贵簇的桶分布、两次运行 digest）。
+
+## 10. 终局 CI 复核（run 49194365590）
+
+`b511a94` 推送后全量 CI = success，**62,638 / 89,403 = 70.06%**，
+75/75 batch、`excluded_batches: 0`、`excluded_cases: 0`、
+`integrity: []`、`charter_denominator == charter_measured == 89,403`、
+ORPHANS 0，wall 185.1 s。分项：language 33,871/40,984、
+built-ins 27,919/46,826、annexB 631/1,376、harness 217/217。
+
+- 相对 R23 基线：**1,034 转绿 / 0 新失败**，失败 27,799 → 26,765。
+  I-016 5,699 → 5,083（green 616）、I-019 4,745 → 4,369（green 376）、
+  I-004 green 32、I-007 8、I-017 2，其余 ID 的 `new` 列全 0。
+- 相对 R24 第一次 CI：**14 转绿 / 0 新失败**，即 §7 登记的 14 条
+  Step 2 ① regression 全部经 CI 归零。
+- **卡点解除**：batch 1 elapsed **27 s**，`Total tests: 1764` 完整
+  （此前 409 / 434 / 435 s，两次 `no Total tests line`）。
+  §9 的代价感知 LPT 分批是根因修复，不是绕过：分母、用例集、
+  harness、期望值、420 s 超时、排除项全部未动。
+
+**未 DONE、未合 main**：I-016 `still = 5,083` 未归零，open 20 /
+fixed 6 / blocked 0；70.06% ≠ 100%。下轮按章程 ③/④ 继续还债。

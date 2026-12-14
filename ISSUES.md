@@ -20,16 +20,25 @@
   R2 所有条款均逐条核对原文，不凭印象实现。
 - 对账工具：`tools/t262/close_issue.py OLD.json[.gz] NEW.json[.gz] [ISSUE_ID]`，
   按 CI 失败清单差集给出每个 ID 的 base / still / green / new 四列。
-- **最新 CI 清单（唯一有效基线）**：`tools/t262/ci_failures_48971164807.json.gz`
-  （run 48971164807，34,734 条，sha `32e2e57`，**R15 终局有效基线**，
-  54,669 / 89,403 = 61.15%，75/75 batch、`excluded_batches: 0`、
-  `integrity: []`，ORPHANS 0）。相对 R14 基线
-  `ci_failures_48951356147.json.gz`（36,272 条）：**1,538 转绿 / 0 新失败**，
-  全部转绿落在 I-002（5,004 → 3,466）。
-  R15 中间态 `ci_failures_48963854978.json.gz`（288 条新失败）与
-  `ci_failures_48969360826.json.gz`（28 条新失败）均归属 I-002、
-  已逐条转绿，仅作诊断不作口径。原始来源
-  `ci-status:gap/run-48971164807/full_parallel_failures.json`。
+- **最新 CI 清单（唯一有效基线）**：`tools/t262/ci_failures_49194365590.json.gz`
+  （run **49194365590**，26,765 条失败，sha `b511a94`，**R24 终局有效基线**，
+  **62,638 / 89,403 = 70.06%**，75/75 batch、`excluded_batches: 0`、
+  `excluded_cases: 0`、`integrity: []`、
+  `charter_denominator == charter_measured == 89,403`，ORPHANS 0）。
+  相对 R23 基线 `ci_failures_49127178479.json.gz`（27,799 条）：
+  **1,034 转绿 / 0 新失败**；相对 R24 第一次 CI
+  `ci_failures_49183076511.json.gz`：**14 转绿 / 0 新失败**
+  （14 条 Step 2 ① regression 全部归零）。分项：language 33,871/40,984、
+  built-ins 27,919/46,826、annexB 631/1,376、harness 217/217。
+  原始来源
+  `ci-status:gap/run-49194365590/full_parallel_failures.json`。
+  本轮修复根因见 `docs/M7-R24-i016-core-intrinsics.md` 第 9 节
+  （代价感知 LPT 分批）。R24 中间态
+  `ci_failures_49183076511.json.gz`（62,624 / 89,403，14 条新失败）、
+  run `49184752052` / `49186974190`（batch 1 超时、无有效清单）
+  仅作诊断，不作口径。
+- 历史有效基线（R15 终局）：`tools/t262/ci_failures_48971164807.json.gz`
+  （run 48971164807，34,734 条，54,669 / 89,403 = 61.15%）。
 - 上一轮有效基线（R14 终局）：`tools/t262/ci_failures_48951356147.json.gz`
   （run 48951356147，36,272 条，53,131 / 89,403 = 59.43%）。
 - 上一轮有效基线（R11 终局）：`tools/t262/ci_failures_48839870522.json.gz`
@@ -2303,3 +2312,40 @@ open **20** / fixed **6** / blocked **0**，阶段未完结（≠ 100%），
 
 **销账结论不变**：open **20** / fixed **6** / blocked **0**，
 阶段未完结，不可合并主分支。
+
+## R24 终局 CI 对账（run 49194365590，b511a94，唯一有效口径）
+
+`close_issue.py ci_failures_49127178479.json.gz ci_failures_49194365590.json.gz`：
+**62,638 / 89,403 = 70.06%**，相对 R23 的 61,604 / 89,403（68.91%）
+**+1,034 passed（+1.15pp）**，失败 27,799 → **26,765**。
+75/75 batch、`excluded_batches: 0`、`integrity: []`、
+`charter_measured == 89,403`，`issue_map.py` ORPHANS 0。
+
+| ID | base | still | green | new |
+| --- | ---: | ---: | ---: | ---: |
+| I-016 | 5,699 | **5,083** | 616 | 0 |
+| I-019 | 4,745 | 4,369 | 376 | 0 |
+| I-004 | 796 | 764 | 32 | 0 |
+| I-007 | 919 | 911 | 8 | 0 |
+| I-017 | 730 | 728 | 2 | 0 |
+| 其余 14 个静态 ID | — | 持平 | 0 | 0 |
+
+**Step 2 优先级 ① 兑现**：相对 `ci_failures_49183076511.json.gz`
+给出的 **14 转绿 / 0 新失败**，正是第一次 CI 登记的 14 条
+I-016 regression；`new` 列全部为 0，无复发、无 blocked 解除、
+无新增登记问题。
+
+**交付卡点解除**：run `49194365590` 的 batch 1 elapsed **27 s**
+（此前 409 / 434 / 435 s，两次撞 `timeout 420`）；根因与
+`case_cost` / `balanced_batches` 结构性修复见复盘第 9 节。
+未改测试文件 / harness / 期望值 / 420 s 超时 / 分母 / 排除项。
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**：I-016 `still = 5,083` 未归零。
+open **20** / fixed **6** / blocked **0** / regression 0，
+70.06% ≠ 100%，阶段未完结，**不可合并主分支**
+（`main` 受保护，仅接受 CI 全绿且账本清零的 PR）。
+本地门禁（仅参考）：`moon fmt/check` 0 warning、
+`moon test` **2842/2842**、12,000 条零回归 **12001/12001**、
+`--neg-watch` 真实新增回归 **0**、p2/charter/shim 全绿。

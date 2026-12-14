@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R24 本地终局：I-016 定向批 564 转绿、12k 零回归 12001/12001、真实负例回归 0；CI 结果待新 run 对账）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R24 终局 CI `49194365590` = 70.06%，代价感知 LPT 分批解除 CI 卡点）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -11,7 +11,24 @@
 按章程 Step 0→8 执行「还债循环」：对账 → 选债 → 复现根因 →
 修复+回归 → CI 复核 → 销账落盘。
 
-**R23 终局 CI 复核（run `49127178479`，代码 HEAD `07cffac`）**：
+**R24 终局 CI（run `49194365590`，代码 HEAD `b511a94`，分支
+`fix/builtins-i016-core-intrinsics`，未合 main）= 唯一有效口径**：
+**62,638 / 89,403 = 70.06%**，75/75 batch、`excluded_batches: 0`、
+`excluded_cases: 0`、`integrity: []`、
+`charter_denominator == charter_measured == 89,403`、ORPHANS 0，
+wall 185.1 s。分项：language 33,871/40,984、
+built-ins 27,919/46,826、annexB 631/1,376、harness 217/217。
+相对 R23 基线 `ci_failures_49127178479.json.gz`（61,604 / 68.91%）
+**+1,034 转绿 / 0 新失败**，失败 27,799 → 26,765；
+相对 R24 第一次 CI 另给出 **14 转绿 / 0 新失败**
+（Step 2 ① 的 14 条 regression 全部归零）。有效基线：
+`tools/t262/ci_failures_49194365590.json.gz`。
+**CI 卡点已解除**：batch 1 elapsed **27 s**（此前 409/434/435 s，
+两次撞 `timeout 420` 使清单作废），根因是 `stratified` 代价盲调度，
+用 `case_cost` / `balanced_batches`（确定性 LPT 装箱）结构性修复；
+详见 `docs/M7-R24-i016-core-intrinsics.md` 第 9 节。
+
+**R23 终局 CI 复核（历史，run `49127178479`，代码 HEAD `07cffac`）**：
 **61,604 / 89,403 = 68.91%**，75/75 batch、`excluded_batches: 0`、
 `integrity: []`；相对 `49122326996` 由 `close_issue.py` 给出
 **6 转绿 / 0 新失败**，失败 27,805 → **27,799**，21 个静态 ID 的
@@ -128,8 +145,8 @@ p2/charter/shim 全绿。
 `feat/full-test262-gap` 生效）。
 
 **下轮计划（按章程 ③/④，均为 ISSUES.md 已存在 ID）**：
-1. **I-016（5,699 → 本地 564 转绿，CI 待复核）**：核心内建细化。
-   验收：`close_issue.py` 相对 `ci_failures_49127178479.json.gz`
+1. **I-016（5,083，R24 终局 CI 实测）**：核心内建细化余额。
+   验收：`close_issue.py` 相对 `ci_failures_49194365590.json.gz`
    给出该聚类明显转绿、其它 ID `new = 0`、分母 89,403、
    12,000 条零回归门禁保持；余额归零才可转 fixed。
 2. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡 /
@@ -1994,3 +2011,31 @@ I-003 全批 1144/914/230。
 > R18 wall 163.4 s / 547.1 cases/s；共享 runner 下同 SHA 重跑波动可达
 > ±10%，单次差值不判显著。确定性证据是 `t1_units` / `t1_ops` 计数器
 > 与八字段差分单测。
+
+## R24 轮次记录（Step 0→8 落盘）
+
+- **Step 0/1**：读 STATE.md / ISSUES.md / docs 复盘；同步
+  `ci_failures_49127178479.json.gz`（27,799 条），`issue_map.py`
+  ORPHANS 0、无 fixed 复发、blocked 0。
+- **Step 2/3**：按 ③ 选 I-016（5,699）。四维画像 + 5,699 条消息级
+  普查证实目录高度分散、根因是内建初始化表与抽象操作层的横切缺口。
+- **Step 4/5**：按 ecma262 条款分层修复 11 组根因（见复盘 §2），
+  新增 94 + 14 条固定集；每批改动后立即复跑 `moon fmt/check/test`、
+  12k 零回归、`--neg-watch`；中间态 12 + 5 + 14 条回归全部按
+  Step 2 ① 就地修根因归零。
+- **Step 6**：四次全量 CI。前三次暴露真实卡点：`49183076511`
+  （70.05%，batch 1 409 s 贴边、14 条新失败）、`49184752052` 与
+  `49186974190`（batch 1 434/435 s 撞 `timeout 420`，清单作废）。
+  重审后定位为**代价盲调度**，用 LPT 结构性修复；终局
+  `49194365590` = 70.06%，75/75、`integrity: []`、分母完整。
+- **Step 7**：`ISSUES.md`（顶部唯一有效基线同步、R24 各次对账与
+  销账结论）、`STATE.md`（本段 + 顶部 + next_actions）、
+  `docs/M7-R24-i016-core-intrinsics.md`（§1~9）、
+  `tools/t262/ci_failures_49194365590.json.gz` 已提交推送。
+- **销账结论**：0 条销账、1,034 条净转绿、open **20**、
+  fixed **6**、blocked **0**、regression 0；未 DONE、未合 main。
+
+> **方法论改进（避免复发）**：CI 反复贴同一条边界时先查负载分布再查
+> 单点性能；runner 分批策略属可优化工程层，不算改测试集 / 放宽超时；
+> 调度分诊须在跑之前离线完成，并给出覆盖完整性、桶权重极差、
+> 最贵簇桶分布、两次运行 digest 四个可证伪指标。
