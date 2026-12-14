@@ -73,6 +73,25 @@ fromCodePoint、codePointAt、normalize、String.raw 的规范调用点使用；
 12k 零回归 12001/12001、neg-watch 真实回归 0、p2/charter/shim 全绿。
 **这 14 条是否 CI 归零以本轮新 CI run 为准**。
 
+**R24 第二次 CI（run `49184752052`，代码 `c8d1e7a`）= failure**：
+75/75 batch 完成，但 batch 1 的 `moon test --release` 被固定
+420 s `timeout` 杀掉（`no Total tests line (run did not finish)`），
+report job 因 integrity 检查失败。对比第一次同批次
+elapsed **409 s**（已贴边），第二次 **434 s** 越线——这是本轮暴露的
+**真实性能卡点**，不是 14 条修复引入的语义回归，也不得靠放宽超时绕过
+（章程明令禁止）。根因：22.2.2.1 量词匹配器的确定性快速路径每字符
+分配两个 Array + 一个回溯 Frame，而 `ch22r_match_rep` 的 Double fuel
+修正后 `^\D+$` 类模式在 test262 生成的**两百万码元**字符串上真的会
+跑满线性链，约 800 MB 堆 + GC 压力把单批推过 420 s。
+第一性原理修法：识别「无限贪心 + 单字符消费 body（NChar/NAny/
+NClass，天然不含捕获组）」，用 O(1) 零分配的
+`ch22r_simple_step` 迭代，回溯点只存裸 `Array[Int32]` 位置而非
+Frame 对象，偏好序仍严格按 longest-first → 0 次；构造器特例与
+fuel 预算均不变。本地单巨型用例 140 s → **88 s**（含 release 编译），
+`moon test` **2842/2842**、12k 零回归 **12001/12001**、
+neg-watch 真实回归 0、p2/charter/shim 全绿。
+**性能优化是否解除 CI 卡点以第三次 CI run 为准**。
+
 **分支偏离说明**：章程要求「每个分支只处理一个问题，命名
 `fix/<模块>-<描述>`」，本轮切 `fix/builtins-i016-core-intrinsics`
 且只处理 I-016；parser/spec_early/stmt_comp/ch22_regex_engine 的改动

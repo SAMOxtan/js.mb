@@ -2270,3 +2270,17 @@ open **20** / fixed **6** / blocked **0**，阶段未完结（≠ 100%），
 
 **销账结论**：本轮仍无 ID 转 fixed；open **20** / fixed **6** / blocked **0**，
 70.05% ≠ 100%，阶段未完结，不可合并主分支。
+
+### R24 第二次 CI 处置记录（run 49184752052，c8d1e7a）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | CI `failure`：75/75 batch 完成，batch 1 的 `moon test --release` 被 420 s timeout 杀掉，`integrity_problems: ["no Total tests line (run did not finish)"]`；report job 的 aggregate 因此失败 |
+| 关联 ID | 无新增失败用例；属 **I-016** 修复链路的性能卡点，不新开问题 ID、不改任何测试 / harness、不放宽超时、不缩分母 |
+| 根因 | 第一次 CI 同批次 elapsed 409 s 已贴 420 s 边线，第二次 434 s 越线。`ch22r_match_rep` 确定性快速路径对每字符分配两个 Array + 一个回溯 Frame；Double fuel 修正后 `^\D+$` 在两百万码元生成串上跑满线性链，~800 MB 堆与 GC 使批次超时 |
+| 修复方式 | 22.2.2.1 新增 `ch22r_is_simple_consuming` / `ch22r_simple_step`，对「无限贪心 + NChar/NAny/NClass」用零分配 O(1) 迭代，回溯点改存 `Array[Int32]` 裸位置，偏好序 longest-first → 0 次；语义与 fuel 不变 |
+| 验证结果（本地，仅参考） | 单巨型用例 140 s → 88 s；`moon fmt/check` 0 warning；`moon test` **2842/2842**；12,000 条零回归 **12001/12001**；`--neg-watch` **真实新增回归 0**；p2/charter/shim 全绿 |
+| 状态 | 待第三次 CI run 复核（章程：CI 全量套件为唯一汇报口径） |
+
+**销账结论不变**：open **20** / fixed **6** / blocked **0**，
+阶段未完结，不可合并主分支。

@@ -974,6 +974,42 @@ priv enum Ch22rRepFrame {
 }
 
 ///|
+/// 22.2.2.1: a single-character consuming body needs no continuation
+/// enumeration and cannot write capture groups. Recognising this shape lets
+/// the quantifier matcher run one iteration with ZERO heap allocation.
+fn ch22r_is_simple_consuming(body : Ch22rNode) -> Bool {
+  match body {
+    Ch22rNChar(_) | Ch22rNAny | Ch22rNClass(_, _) => true
+    _ => false
+  }
+}
+
+///|
+/// Advance one simple iteration; -1 means this iteration cannot match.
+fn ch22r_simple_step(
+  body : Ch22rNode,
+  s : String,
+  pos : Int32,
+  ctx : Ch22rCtx,
+) -> Int32 {
+  if pos >= s.length() {
+    return -1
+  }
+  let c = s[pos].to_int()
+  match body {
+    Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + 1 } else { -1 }
+    Ch22rNAny => if ctx.dotall || c != 10 { pos + 1 } else { -1 }
+    Ch22rNClass(rs, negated) =>
+      if ch22r_class_has(rs, negated, c, ctx.fold) {
+        pos + 1
+      } else {
+        -1
+      }
+    _ => -1
+  }
+}
+
+///|
 /// 22.2.2.1 quantifier evaluation with a zero-width loop guard.
 /// A body continuation returning false makes the body enumerate ALL its
 /// alternative matches; the resulting states are pushed in reverse priority
@@ -999,6 +1035,46 @@ fn ch22r_match_rep(
     match stack.pop() {
       Some(Ch22rFAccept(p, cps)) => if k(p, cps) { return true }
       Some(Ch22rFIter(c, p, cps)) => {
+        // Deterministic fast path: an unbounded greedy quantifier over a
+        // single-character body is a linear chain. The old implementation
+        // allocated two Arrays plus one backtracking Frame PER character,
+        // which on test262's two-million-code-unit generated strings used
+        // ~800 MB and pushed a CI batch past its wall-clock limit. Here each
+        // iteration is an O(1) check, and the backtrack points are stored as
+        // bare Int32 positions (8 bytes each) instead of heap Frames.
+        // Preference order is still longest-first, then zero iterations.
+        if greedy && max < 0 && ch22r_is_simple_consuming(body) {
+          let mut fp = p
+          let accepts : Array[Int32] = []
+          let mut loop_done = false
+          while loop_done == false {
+            if ctx.fuel[0] <= 0.0 {
+              return false
+            }
+            ctx.fuel[0] = ctx.fuel[0] - 1.0
+            let e = ch22r_simple_step(body, s, fp, ctx)
+            if e < 0 {
+              loop_done = true
+            } else {
+              fp = e
+              accepts.push(fp)
+            }
+          }
+          let mut ri = accepts.length() - 1
+          while ri >= 0 {
+            if c + ri + 1 < min {
+              break
+            }
+            if k(accepts[ri], cps) {
+              return true
+            }
+            ri = ri - 1
+          }
+          if c >= min && k(p, cps) {
+            return true
+          }
+          continue
+        }
         // Fast path: a greedy body with exactly one consuming candidate
         // is a linear chain, not a search tree. Advancing it in a loop
         // keeps one Accept frame per backtrack point instead of two

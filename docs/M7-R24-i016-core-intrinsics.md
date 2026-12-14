@@ -191,3 +191,29 @@ ORPHANS 0。**14 条新失败全部归属既有 I-016**（不新开 ID）。
   14 条定向 687/687、12k 零回归 12001/12001、
   `--neg-watch` 真实新增回归 0、p2/charter/shim 全绿。
 - 按章程「CI 全量套件为唯一汇报口径」，14 条是否归零以新 CI run 为准。
+
+## 8. CI 超时卡点：从「贴边侥幸」到确定性优化（run 49184752052）
+
+第二次全量 CI 报 failure：75/75 batch 完成，batch 1 被固定 420 s
+`timeout` 杀掉（`no Total tests line`），aggregate 因 integrity 检查失败。
+对比第一次同批次 elapsed 409 s，第二次 434 s —— 说明第一次是贴边侥幸，
+不是第二次改动引入的语义回归。章程禁止放宽超时，只能让引擎更快。
+
+- 现象链：`ch22r_match_rep` 的 Double fuel 修正让 `^\D+$` 在
+  `buildString` 生成的两百万码元字符串上真正跑完线性链；确定性快速路径
+  每字符分配两个 Array + 一个 `Ch22rRepFrame`，约 800 MB 堆与 GC 压力
+  把单批推过 420 s。
+- 根因定位：单巨型用例本地 `moon test --release` 140 s（含编译），
+  属于「每字符 O(1) 但常数含多次堆分配」的典型 O(n) 大常数问题，
+  不是 O(n²) 查找。
+- 修复方式（第一性原理）：无限贪心量词 + 单字符消费 body
+  （`Ch22rNChar` / `Ch22rNAny` / `Ch22rNClass`，天然不含捕获组）是一个
+  **确定性线性链**，无需 CPS 枚举。新增
+  `ch22r_is_simple_consuming` / `ch22r_simple_step`，循环内零分配；
+  回溯点只记录 `Array[Int32]` 位置（8 B/个）而非 Frame 对象；
+  尝试顺序严格 longest-first → 0 次，与 22.2.2.1 的
+  RepeatMatcher 偏好序一致。fuel 扣减、构造器特例、一般分支路径均不变。
+- 结果：单巨型用例 140 s → **88 s**；`moon test` **2842/2842**
+  （含 14 条新固定集）、12k 零回归 12001/12001、
+  `--neg-watch` 真实新增回归 0、p2/charter/shim 全绿。
+- 按章程，是否解除 CI 卡点以第三次全量 run 为准；本地计时仅供参考。
