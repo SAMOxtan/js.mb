@@ -246,6 +246,30 @@ fn set_prop_accessor(
   key : String,
   v : Value,
 ) -> Result[Unit, Flow] {
+  // 10.1.9 [[Set]] fast path for the hot dense-array index write
+  // (`a[i] = v` inside a generated conformance loop). The general path
+  // resolves the prototype chain and property flags on EVERY write; when
+  // the receiver is an ordinary Array whose own and inherited slots have
+  // no accessor for this index, all of that resolves to an ordinary
+  // DefineOwnProperty, which `set_prop` already implements.
+  let fast_id = obj_id_of(ov)
+  if fast_id >= 0 &&
+    fast_id < rt.objs.length() &&
+    rt.objs[fast_id].kind == "Array" &&
+    is_index_key(key) >= 0 {
+    let fo = rt.objs[fast_id]
+    let proto_id = fo.proto[0]
+    let proto_clean = proto_id >= 0 &&
+      proto_id < rt.objs.length() &&
+      rt.objs[proto_id].getters.contains(key) == false &&
+      rt.objs[proto_id].setters.contains(key) == false
+    if fo.getters.contains(key) == false &&
+      fo.setters.contains(key) == false &&
+      proto_clean {
+      set_prop(rt, fast_id, key, v)
+      return Ok(())
+    }
+  }
   // 15.7 PrivateFieldSet: same brand check as PrivateFieldGet; field
   // initializers run on a freshly branded instance, so they pass.
   if is_private_prop_key(key) &&
@@ -962,9 +986,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
   match e {
     ELit(l) =>
       match l {
-        LRegex(p, _) => {
+        LRegex(p, f) => {
+          // 12.9.5 / 22.2.3: a RegExp literal carries BOTH its source
+          // pattern and its flags into the created object. Dropping `f`
+          // made every `/.../u`, `/.../i`, `/.../g` literal behave like
+          // a flagless pattern (e.g. `\p{...}` degraded to an identity
+          // escape), a whole-family conformance gap.
           let id = new_obj(rt, "RegExp", proto_of(rt, "RegExp"))
-          set_prop(rt, id, "_pattern", VStr(p))
+          ch22r_set_meta(rt, id, p, f)
           normal_c(VObj(id))
         }
         _ => normal_c(lit_value(l))

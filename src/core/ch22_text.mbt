@@ -378,7 +378,10 @@ fn call_string_static(
   if m == "fromCodePoint" {
     // 22.1.2.3: each argument is ToNumber'ed, must be an integer in
     // 0..0x10FFFF, and is UTF-16 encoded (surrogate pair above BMP).
-    let mut out = ""
+    // Collect UTF-16 code units and build the string ONCE. Repeated
+    // `out = out + char` was O(n^2) and made the 10,000-argument generated
+    // property-escape fixtures take minutes.
+    let units : Array[Char] = []
     let mut i = 0
     while i < args.length() {
       // 22.1.2.3 step 3: ToNumber(codePoint) is an abrupt completion for
@@ -392,14 +395,15 @@ fn call_string_static(
       }
       let cp = d.to_int()
       if cp <= 65535 {
-        out = out + char_of(cp)
+        units.push(Int32::unsafe_to_char(cp))
       } else {
         let v = cp - 65536
-        out = out + char_of(55296 + v / 1024) + char_of(56320 + v % 1024)
+        units.push(Int32::unsafe_to_char(55296 + v / 1024))
+        units.push(Int32::unsafe_to_char(56320 + v % 1024))
       }
       i = i + 1
     }
-    return Ok(VStr(out))
+    return Ok(VStr(String::from_array(units)))
   }
   if m == "raw" {
     // 22.1.2.4: read the template's "raw" array up to ToLength(len),

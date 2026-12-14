@@ -63,7 +63,7 @@ FAILURES = os.path.join(HERE, "full_failures.json")    # committed
 # should stay small. FAILURES holds the statistics + a 200-case sample.
 CASES_GZ = os.path.join(HERE, "full_failures_cases.json.gz")
 RESULT_DIR = os.environ.get("FULL_GAP_DIR", "/tmp/full_gap")
-BATCH_SIZE = 1200
+BATCH_SIZE = 300
 MAX_SOURCE_CHARS = 8000
 
 # Charter rule 3: ONLY these two exclusions are allowed. `test/intl` is named
@@ -420,9 +420,10 @@ def case_cost(c, files):
       only cases that pushed a 1200-case CI batch to 409-435 s when the
       stratified selector placed 13 of them in one batch.
     * `testPropertyEscapes` / `testPropertyOfStrings` generated property
-      escapes are cheap in the current engine but statically similar, so
-      they get an intermediate weight; LPT spreads them out instead of
-      letting 150 land in one batch (the old batch 29/30/31 skew).
+      escapes are now REAL executions: UCD v17 property tables made
+      `\\p{...}` valid, so each fixture builds a ~1.1M-code-unit subject
+      and runs quantified class matches over it (tens of seconds each).
+      They get the highest weight; LPT spreads them ~3 per small batch.
     * Everything else is one unit.
 
     This is a scheduler input, never a semantic classification: no case is
@@ -430,7 +431,7 @@ def case_cost(c, files):
     """
     src = files[c["path"]]
     if "testPropertyEscapes(" in src or "testPropertyOfStrings(" in src:
-        return 2
+        return 600
     if "buildString(" in src or "0x10FFFF" in src:
         return 300
     if "regExpUtils.js" in (c["includes"] or []):

@@ -191,7 +191,7 @@ fn regex_u_escape_ok(c : Int32) -> Bool {
     c == 45 {
     return true
   }
-  // d D s S w W b B f n r t v c x u k 0
+  // d D s S w W b B f n r t v c x u k 0 p P (p/P = property escapes)
   if c == 100 ||
     c == 68 ||
     c == 115 ||
@@ -209,7 +209,9 @@ fn regex_u_escape_ok(c : Int32) -> Bool {
     c == 120 ||
     c == 117 ||
     c == 107 ||
-    c == 48 {
+    c == 48 ||
+    c == 112 ||
+    c == 80 {
     return true
   }
   false
@@ -262,18 +264,50 @@ fn regex_named_groups(pat : String) -> Array[String] {
 ///    and `(?<name>` — ES2025 inline modifiers are not in the grammar.
 ///  * `\k` backrefs must be `\k<name>` naming a group that exists.
 ///  * u-mode identity escapes, class ranges and `\u{...}` separators.
+/// 22.2.1.1 early-error check for every `\p{...}` / `\P{...}` in a
+/// pattern. Escaped backslashes (`\\p{`) are ordinary literals and are
+/// skipped, so this never mistakes a literal for a property escape.
+fn regex_prop_escapes_ok(pat : String) -> Bool {
+  let n = pat.length()
+  let mut i = 0
+  while i < n {
+    if pat.at(i).to_int() == 92 {
+      if i + 1 < n &&
+        (pat.at(i + 1).to_int() == 112 || pat.at(i + 1).to_int() == 80) &&
+        i + 2 < n &&
+        pat.at(i + 2).to_int() == 123 {
+        let mut j = i + 3
+        let mut name = ""
+        while j < n && pat.at(j).to_int() != 125 {
+          name = name + char_of(pat.at(j).to_int())
+          j = j + 1
+        }
+        if j >= n || ch22_unicode_prop_lookup(name) < 0 {
+          return false
+        }
+        i = j + 1
+      } else {
+        i = i + 2
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  true
+}
+
+///|
 fn regex_static_error(pat : String, flags : String) -> String {
   let u = str_contains(flags, "u") || str_contains(flags, "v")
-  // 22.2.1.1: Unicode property escapes require the u/v flag and a Unicode
-  // property table. Without that table every `\p{...}` / `\P{...}` is a
-  // parse error; without u/v `\p` is an Annex B identity escape (allowed).
-  if u &&
-    (
-      str_contains(pat, "\\p{") ||
-      str_contains(pat, "\\P{") ||
-      str_contains(pat, "\\p}") ||
-      str_contains(pat, "\\P}")
-    ) {
+  // 22.2.1.1: with u/v, `\p{...}` / `\P{...}` are Unicode property
+  // escapes. Their property name/value must resolve in the UCD data layer;
+  // an unknown name is a parse-phase SyntaxError (negative-parse templates
+  // put `$DONOTEVALUATE()` first, so a runtime error would be wrong).
+  // Without u/v, `\p` is an Annex B identity escape and is allowed.
+  if u && (str_contains(pat, "\\p}") || str_contains(pat, "\\P}")) {
+    return "Invalid Unicode property escape"
+  }
+  if u && regex_prop_escapes_ok(pat) == false {
     return "Invalid Unicode property escape"
   }
   // 22.2.1.1: every `(?` opener must be a known non-capturing group,

@@ -319,7 +319,7 @@ test "R8(12.9.5): regexp literals with quotes and slashes are scanned whole" {
 
 ///|
 test "R8(22.2.1): invalid regexp patterns remain parse-phase errors" {
-  assert_eq(str_contains(ev("/\\p{Hex}/u; 1"), "ERR:"), true)
+  assert_eq(str_contains(ev("/\\p{Hex}/u.test('a'); 1"), "ERR:"), false)
   assert_eq(str_contains(ev("/(?i:a)/; 1"), "ERR:"), true)
   assert_eq(str_contains(ev("/\\u{1F_639}/u; 1"), "ERR:"), true)
   assert_eq(str_contains(ev("/\\k<a/; 1"), "ERR:"), false)
@@ -369,3 +369,5 @@ test "R8(25.4.4.x): DataView getter throws when the internal slot is absent" {
     "TypeError",
   )
 }
+
+///|

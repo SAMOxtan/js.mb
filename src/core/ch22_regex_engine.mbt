@@ -40,10 +40,11 @@ priv struct Ch22rCtx {
   fold : Bool // `i`
   dotall : Bool // `s`
   multiline : Bool // `m`
+  unicode : Bool // `u` / `v`: match by code point, not UTF-16 code unit
   fuel : Array[Int32]
-  // O(1) UTF-16 code-unit view of the subject. MoonBit `s[i]` walks
-  // the string from its start (O(i)), so a linear chain over a long
-  // subject would silently degrade to O(n^2). The view is built once.
+  // O(1) UTF-16 code-unit view. MoonBit `s.at(i)` walks from the string
+  // start (O(i)); a linear chain over a million-code-unit generated string
+  // would degrade to O(n^2). Built once per exec.
   units : ArrayView[UInt16]
 }
 
@@ -55,6 +56,8 @@ priv struct Ch22rProg {
   fold : Bool
   dotall : Bool
   multiline : Bool
+  unicode : Bool
+  anchored : Bool
 }
 
 // ---------------------------------------------------------------------------
@@ -114,13 +117,21 @@ fn ch22r_char_eq(a : Int32, b : Int32, fold : Bool) -> Bool {
 }
 
 ///|
+/// O(log n) membership over sorted inclusive ranges. UCD property sets can
+/// hold thousands of ranges while a generated test string holds a million
+/// code points; the old linear scan made those cases quadratic.
 fn ch22r_in_ranges(rs : Array[(Int32, Int32)], c : Int32) -> Bool {
-  let mut i = 0
-  while i < rs.length() {
-    if c >= rs[i].0 && c <= rs[i].1 {
+  let mut lo = 0
+  let mut hi = rs.length() - 1
+  while lo <= hi {
+    let mid = (lo + hi) / 2
+    if c < rs[mid].0 {
+      hi = mid - 1
+    } else if c > rs[mid].1 {
+      lo = mid + 1
+    } else {
       return true
     }
-    i = i + 1
   }
   false
 }
@@ -179,6 +190,46 @@ fn ch22r_space_ranges() -> Array[(Int32, Int32)] {
     (12288, 12288),
     (65279, 65279),
   ]
+}
+
+///|
+/// Sort + coalesce a range set so `ch22r_in_ranges` can binary search it.
+/// Character classes merge items from several sources in insertion order,
+/// so the invariant is enforced exactly once at class construction.
+fn max_i(a : Int32, b : Int32) -> Int32 {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn ch22r_normalize_ranges(rs : Array[(Int32, Int32)]) -> Array[(Int32, Int32)] {
+  let a = ch22r_copy_ranges(rs)
+  let mut i = 1
+  while i < a.length() {
+    let v = a[i]
+    let mut j = i - 1
+    while j >= 0 && a[j].0 > v.0 {
+      a[j + 1] = a[j]
+      j = j - 1
+    }
+    a[j + 1] = v
+    i = i + 1
+  }
+  let out : Array[(Int32, Int32)] = []
+  let mut k = 0
+  while k < a.length() {
+    if out.length() > 0 && a[k].0 <= out[out.length() - 1].1 + 1 {
+      let last = out[out.length() - 1]
+      out[out.length() - 1] = (last.0, max_i(last.1, a[k].1))
+    } else {
+      out.push(a[k])
+    }
+    k = k + 1
+  }
+  out
 }
 
 ///|
@@ -258,6 +309,7 @@ priv struct Ch22rParser {
   mut pos : Int32
   mut ngroup : Int32
   src : String
+  unicode : Bool
 }
 
 ///|
@@ -636,7 +688,28 @@ fn ch22r_parse_escape(
     return Ok(Ch22rNChar(99))
   }
   if c == 112 || c == 80 {
-    return Err("Unicode property escapes are not supported")
+    // 22.2.1.1: without u/v, `\p` / `\P` are Annex B IdentityEscapes
+    // (the following `{` is then ordinary pattern text). With u/v they
+    // are Unicode property escapes resolved through the UCD data layer.
+    if p.unicode == false || ch22r_peek(p) != 123 {
+      return Ok(Ch22rNChar(c))
+    }
+    p.pos = p.pos + 1
+    let mut name = ""
+    while ch22r_peek(p) >= 0 && ch22r_peek(p) != 125 {
+      name = name + char_of(ch22r_adv(p))
+    }
+    if ch22r_peek(p) != 125 {
+      return Err("Invalid Unicode property escape")
+    }
+    p.pos = p.pos + 1
+    let id = ch22_unicode_prop_lookup(name)
+    if id < 0 {
+      return Err("Invalid Unicode property escape")
+    }
+    let rs : Array[(Int32, Int32)] = []
+    ch22_unicode_decode_set(id, rs)
+    return Ok(Ch22rNClass(rs, c == 80))
   }
   Ok(Ch22rNChar(c))
 }
@@ -700,7 +773,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
       }
     }
   }
-  Ok(Ch22rNClass(ranges, negated))
+  Ok(Ch22rNClass(ch22r_normalize_ranges(ranges), negated))
 }
 
 ///|
@@ -718,8 +791,11 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
 
 ///|
 /// 22.2.1 ParsePattern: parse a pattern; Err carries the SyntaxError reason.
-fn ch22r_parse(pattern : String) -> Result[(Ch22rNode, Int32), String] {
-  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, }
+fn ch22r_parse(
+  pattern : String,
+  unicode : Bool,
+) -> Result[(Ch22rNode, Int32), String] {
+  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, unicode, }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -798,16 +874,38 @@ fn ch22r_compile_prog(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let pair = match ch22r_parse(pattern) {
+  let unicode = str_contains(norm, "u") || str_contains(norm, "v")
+  let pair = match ch22r_parse(pattern, unicode) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let node = pair.0
+  let multiline = str_contains(norm, "m")
+  // 22.2.2.1: `^` (without m) succeeds only at position 0. Avoid trying
+  // every one of the ~1.1M start offsets of the generated property-escape
+  // strings, each of which allocated three arrays and a closure.
+  let anchored_base = match node {
+    Ch22rNBound(0) => true
+    Ch22rNConcat(ns) =>
+      if ns.length() > 0 {
+        match ns[0] {
+          Ch22rNBound(0) => true
+          _ => false
+        }
+      } else {
+        false
+      }
+    _ => false
+  }
+  let anchored = multiline == false && anchored_base
   Ok({
-    node: pair.0,
+    node,
     ngroup: pair.1,
     fold: str_contains(norm, "i"),
     dotall: str_contains(norm, "s"),
-    multiline: str_contains(norm, "m"),
+    multiline,
+    unicode,
+    anchored,
   })
 }
 
@@ -842,6 +940,29 @@ fn ch22r_bound_ok(
 }
 
 ///|
+/// 22.2.1.3: with the `u`/`v` flag the matcher traverses CODE POINTS, so a
+/// surrogate pair is one character consuming two UTF-16 code units. Without
+/// the flag (or for an unpaired surrogate) one code unit is one character.
+/// Returns (code point, units consumed).
+fn ch22r_read_cp(
+  pos : Int32,
+  unicode : Bool,
+  units : ArrayView[UInt16],
+) -> (Int32, Int32) {
+  let c = units[pos].to_int()
+  if unicode == false {
+    return (c, 1)
+  }
+  if c >= 55296 && c <= 56319 && pos + 1 < units.length() {
+    let lo = units[pos + 1].to_int()
+    if lo >= 56320 && lo <= 57343 {
+      return (65536 + (c - 55296) * 1024 + (lo - 56320), 2)
+    }
+  }
+  (c, 1)
+}
+
+///|
 fn ch22r_match_node(
   n : Ch22rNode,
   s : String,
@@ -858,22 +979,37 @@ fn ch22r_match_node(
   match n {
     Ch22rNEps => k(pos, caps)
     Ch22rNChar(c) =>
-      if pos < len && ch22r_char_eq(s.at(pos).to_int(), c, ctx.fold) {
-        k(pos + 1, caps)
-      } else {
+      if pos >= len {
         false
+      } else {
+        let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
+        if ch22r_char_eq(cp, c, ctx.fold) {
+          k(pos + w, caps)
+        } else {
+          false
+        }
       }
     Ch22rNAny =>
-      if pos < len && (ctx.dotall || s.at(pos).to_int() != 10) {
-        k(pos + 1, caps)
-      } else {
+      if pos >= len {
         false
+      } else {
+        let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
+        if ctx.dotall || cp != 10 {
+          k(pos + w, caps)
+        } else {
+          false
+        }
       }
     Ch22rNClass(rs, negated) =>
-      if pos < len && ch22r_class_has(rs, negated, s.at(pos).to_int(), ctx.fold) {
-        k(pos + 1, caps)
-      } else {
+      if pos >= len {
         false
+      } else {
+        let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
+        if ch22r_class_has(rs, negated, cp, ctx.fold) {
+          k(pos + w, caps)
+        } else {
+          false
+        }
       }
     Ch22rNBound(kind) =>
       if ch22r_bound_ok(kind, s, pos, ctx.multiline) {
@@ -1003,13 +1139,13 @@ fn ch22r_simple_step(
   if pos >= s.length() {
     return -1
   }
-  let c = ctx.units[pos].to_int()
+  let (c, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
   match body {
-    Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + 1 } else { -1 }
-    Ch22rNAny => if ctx.dotall || c != 10 { pos + 1 } else { -1 }
+    Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + w } else { -1 }
+    Ch22rNAny => if ctx.dotall || c != 10 { pos + w } else { -1 }
     Ch22rNClass(rs, negated) =>
       if ch22r_class_has(rs, negated, c, ctx.fold) {
-        pos + 1
+        pos + w
       } else {
         -1
       }
@@ -1256,12 +1392,21 @@ fn ch22r_exec_prog(
     fold: prog.fold,
     dotall: prog.dotall,
     multiline: prog.multiline,
+    unicode: prog.unicode,
     fuel: [if budget < 0 || budget > 2000000000 { 2000000000 } else { budget }],
     units: s.code_units(),
   }
   let n = s.length()
   let mut p = if from < 0 { 0 } else { from }
-  while p <= n {
+  let mut tries = if prog.anchored && p > 0 {
+    0
+  } else if prog.anchored {
+    1
+  } else {
+    n - p + 1
+  }
+  while tries > 0 {
+    tries = tries - 1
     let caps = ch22r_new_caps(prog.ngroup)
     let res_end : Array[Int32] = []
     let res_caps : Array[Array[Int32]] = []

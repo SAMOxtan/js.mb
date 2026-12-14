@@ -309,6 +309,117 @@ fn new_iter_env(
 }
 
 ///|
+/// 14.7.4.2: CreatePerIterationEnvironment is observable only when a
+/// per-iteration lexical binding is captured by a closure (function,
+/// arrow, class, generator or `eval`). A loop body that creates no such
+/// construct cannot distinguish N fresh Records from one shared Record,
+/// so the allocation of one Environment Record PER ITERATION is skipped.
+/// This is a semantic no-op, not an approximation: the language provides
+/// no other way to observe the identity of an Environment Record.
+fn for_stmts_can_capture(xs : Array[Stmt]) -> Bool {
+  let mut hit = false
+  let mut i = 0
+  while i < xs.length() && hit == false {
+    hit = for_body_can_capture(xs[i])
+    i = i + 1
+  }
+  hit
+}
+
+///|
+fn for_body_can_capture(s : Stmt) -> Bool {
+  match s {
+    SFunc(_, _, _, _, _) | SClass(_, _, _) | SWith(_, _) => true
+    SBlock(xs) => for_stmts_can_capture(xs)
+    SExpr(e) | SThrow(e) => for_expr_can_capture(e)
+    SReturn(x) =>
+      match x {
+        Some(e) => for_expr_can_capture(e)
+        None => false
+      }
+    SVar(_, ds) => {
+      let mut hit = false
+      let mut i = 0
+      while i < ds.length() && hit == false {
+        match ds[i].1 {
+          Some(e) => hit = for_expr_can_capture(e)
+          None => ()
+        }
+        i = i + 1
+      }
+      hit
+    }
+    SIf(c, a, b) => {
+      let ok_b = match b {
+        Some(x) => for_body_can_capture(x)
+        None => false
+      }
+      for_expr_can_capture(c) || for_body_can_capture(a) || ok_b
+    }
+    SWhile(c, b) => for_expr_can_capture(c) || for_body_can_capture(b)
+    SDoWhile(b, c) => for_expr_can_capture(c) || for_body_can_capture(b)
+    SLabel(_, b) => for_body_can_capture(b)
+    STry(b, _, f) => {
+      let ok_f = match f {
+        Some(xs) => for_stmts_can_capture(xs)
+        None => false
+      }
+      for_stmts_can_capture(b) || ok_f
+    }
+    _ => true
+  }
+}
+
+///|
+/// Conservative expression walk: only constructs proven to contain no
+/// closure/capture return false; everything else keeps the per-iteration
+/// Environment Records. `eval` is treated as a capture because direct eval
+/// can introduce a closure into the loop's lexical scope.
+fn for_expr_can_capture(e : Expr) -> Bool {
+  match e {
+    ELit(_) | EThis | EHole | EImportMeta | ENewTarget => false
+    EIdent(n) => n == "eval"
+    EUnary(_, x)
+    | ESpread(x)
+    | EUpdate(_, x, _)
+    | EAwait(x)
+    | EImportCall(x)
+    | EFieldInit(x, _)
+    | EYieldStar(x) => for_expr_can_capture(x)
+    EYield(x) =>
+      match x {
+        Some(y) => for_expr_can_capture(y)
+        None => false
+      }
+    EBinary(_, a, b) | EAssign(_, a, b) | EIndex(a, b) | EOptIndex(a, b) =>
+      for_expr_can_capture(a) || for_expr_can_capture(b)
+    ECond(a, b, c) =>
+      for_expr_can_capture(a) ||
+      for_expr_can_capture(b) ||
+      for_expr_can_capture(c)
+    EMember(x, _) | EOptMember(x, _) => for_expr_can_capture(x)
+    ENew(f, args) => for_expr_can_capture(f) || for_exprs_can_capture(args)
+    ECall(f, args, _) => for_expr_can_capture(f) || for_exprs_can_capture(args)
+    EArray(xs) | ESeq(xs) => for_exprs_can_capture(xs)
+    ETemplate(_, xs) => for_exprs_can_capture(xs)
+    ETaggedTemplate(f, _, _, xs) =>
+      for_expr_can_capture(f) || for_exprs_can_capture(xs)
+    _ => true
+  }
+}
+
+///|
+fn for_exprs_can_capture(xs : Array[Expr]) -> Bool {
+  let mut hit = false
+  let mut i = 0
+  while i < xs.length() && hit == false {
+    hit = for_expr_can_capture(xs[i])
+    i = i + 1
+  }
+  hit
+}
+
+///|
 /// 14.7.4.2 ForLoopEvaluation with CreatePerIterationEnvironment for `let`
 /// heads. The fresh Record is created AFTER the body and BEFORE the
 /// increment: body closures keep the pre-increment value, while `i++` writes
@@ -335,6 +446,7 @@ fn eval_for_comp(
     None => ()
   }
   let names = for_let_names(init)
+  let captures = names.length() > 0 && for_body_can_capture(body)
   let mut active = loop_env
   let mut v = VUndefined
   let mut hops = 0
@@ -359,7 +471,7 @@ fn eval_for_comp(
     // Snapshot the current bindings into a fresh Record for the NEXT turn.
     // `outer` is the real outer scope, so lexical lookups do not accumulate
     // one extra Environment Record per loop turn.
-    if names.length() > 0 {
+    if names.length() > 0 && captures {
       active = new_iter_env(rt, env, active, names)
     }
     // 14.7.4.2: the increment runs in the (new) per-iteration environment,

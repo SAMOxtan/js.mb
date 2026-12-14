@@ -2504,3 +2504,31 @@ I-008 3,070→3,026（green 44）、I-016 3,816→3,802（green 14），
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0** / regression 0。72.61% ≠ 100%，
 阶段未完结，**不可合并主分支**。
+
+## R31 对账（本地定向层，CI 复核待跑）
+
+**唯一有效口径仍为 R30：64,913 / 89,403 = 72.61%，run 49283442689。**
+
+Step 2：`ci_failures_49283442689.json.gz` 无复发、无新增登记问题、
+无 blocked。
+
+Step 3：按 ③ 选中 `test/built-ins/RegExp/property-escapes` **900 条**
+（归 I-005），纯度 1.00、全部 `THROW:SyntaxError:parse`。这是
+剩余最大单一根因簇，不是零碎问题。
+
+根因（条款级，非逐例补丁）：UCD v17 属性数据层缺失、
+`\p` blanket 早错、`LRegex` 丢弃 flags、匹配按码元而非码点、
+范围查找 O(n)、`String.fromCodePoint` O(n²) 拼接、
+`^` 起点全表扫描、数组索引写重复解析原型链、
+for-let 每迭代分配 Environment Record、CI 调度成本权重失真。
+修复方式：新增 `ch22_unicode_props.mbt` 数据层；语法/编译/匹配
+三层各自只通过公开接口交互；性能横切改为二分/一次构造/anchored/
+快路径；调度层 LPT 重新装箱（299 桶，静态权重 2151~2400）。
+
+Step 5：`moon fmt/check` 0 warning、`moon test` 2842/2842、
+900 条定向集本地逐步转绿、三道门禁全绿、章程分母 89,403 不变。
+420 s 超时、排除项、测试文件、harness、期望值均未改动。
+
+**销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
+open **20** / fixed **6** / blocked **0** / regression 0。
+72.61% ≠ 100%，阶段未完结，**不可合并主分支**。

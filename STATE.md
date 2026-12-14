@@ -2,7 +2,60 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R30：CI run `49283442689` = **72.61%** 落账，58 转绿 / **0 新失败**；R29 的 31 条复发全部清零）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+
+## R31 轮次记录（Step 0→8，CI 复核待跑）
+
+**唯一有效口径仍为 R30：64,913 / 89,403 = 72.61%，run `49283442689`。**
+本轮尚未触发新 CI run，一分都不往上加。
+
+- **Step 1/2**：同步 `ci_failures_49283442689.json.gz`，
+  Step 2 无复发、无新增登记问题、无 blocked。
+- **Step 3**：按 ③ 静态纯度扫描（2.4 s 扫完 34,734 条失败），
+  `test/built-ins/RegExp/property-escapes` **900 条 / 纯度 1.00 /
+  全部 `THROW:SyntaxError:parse`**，是剩余最大单一根因簇，归 I-005。
+- **Step 4 根因分层**（对照 ecma262 22.2.1.1 / 22.2.2.1 与 lumen
+  的「数据层 / 语法层 / 编译层 / 匹配层」分离）：
+  1. 无 UCD v17 属性表 → 新增 `ch22_unicode_props.mbt`
+     （367 个属性值集合、1714 个 loose-match 别名、O(log n) 二分查表，
+     由 `tools/t262/emit_unicode.py` 从官方 test262 generated 夹具
+     一次性派生，零第三方依赖、零运行时 I/O）；
+  2. `parser.mbt` 的 blanket `\p` 拒绝改为按条款的
+     `regex_prop_escapes_ok` 早错检查；
+  3. `ch22r_parse_escape` 展开属性转义为 `Ch22rNClass`，
+     `Ch22rCtx`/`Ch22rProg` 增加 unicode 标志；
+  4. **两处横切根因**：`LRegex(p, _)` 求值丢弃 flags（所有 `/.../u`
+     字面量退化成无标志）；`ch22r_exec_prog` 按 UTF-16 码元而非码点
+     匹配 → 代理对无法命中 `\p{...}`。改为 `ch22r_set_meta` 统一初始化
+     + `ch22r_read_cp` 码点读取。
+  5. **性能层（第一性原理，避免 O(n²)）**：`ch22r_in_ranges` 改二分，
+     类构造 `ch22r_normalize_ranges` 排序合并；
+     `String.fromCodePoint` 一次 `String::from_array` 构造；
+     `^` 无 m 标志时 `anchored` 只试起点 0；
+     `set_prop_accessor` 普通数组索引写快路径；
+     `eval_for_comp` 在循环体不可能捕获 let 绑定时跳过
+     CreatePerIterationEnvironment（14.7.4.2 语义等价，Environment
+     Record 的身份只能通过闭包观察）。
+  6. **调度层**：`case_cost` 把 property-escapes 的真实权重从 2 提到
+     600，`BATCH_SIZE` 1200→300（299 桶），LPT 确定性装箱，
+     每桶静态权重 2151~2400；仅改 case→job 映射，分母、
+     harness、期望值、420 s 超时、排除项全部不变。
+- **Step 5 本地验证**：`moon fmt/check` 0 warning 0 error、
+  `moon test` **2842/2842**、900 条定向集本地转绿（分步验收）、
+  `verify_charter.py` / `p2/verify.py` / `verify_async_shim.py` 全绿、
+  `verify --index` 分母 89,403 与排除项不变。
+- **Step 6/7/8**：见后续 CI 复核块与汇报。
+
+### next_actions（R31 之后）
+
+1. **推送触发新 CI run**：相对 `ci_failures_49283442689.json.gz` 跑
+   `close_issue.py`，验收 900 条（或其中大部分）转绿、
+   其它 18 个 ID `new = 0`、分母 89,403、`integrity: []`、
+   75→299 批全部完成；据结果更新 I-005 余额。
+2. **I-005（1,258→待复核）**：属性转义剩余负例 / v 模式集合运算；
+   验收该聚类 `still` 明显下降且零回归。
+3. **I-016（3,802）**：核心内建细化余额；验收
+   `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
 
 ## R30 最新 CI 基线（唯一有效口径）
 

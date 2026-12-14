@@ -103,13 +103,10 @@
   "intl402": 6842,
   "staging": 2769
  },
- "batch": 74,
- "batch_cases": 603,
- "batch_digest": "e9174ad686cd499c",
- "batch_size": 1200,
- "batches": 75,
- "index_digest": "93969eb799659792",
- "run_all": true,
- "executed_all": 89403,
- "batches_done": 75
+ "batch": 0,
+ "batch_cases": 300,
+ "batch_digest": "",
+ "batch_size": 300,
+ "batches": 299,
+ "index_digest": "93969eb799659792"
 }
