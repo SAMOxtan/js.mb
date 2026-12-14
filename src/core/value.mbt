@@ -1165,13 +1165,7 @@ fn to_string(v : Value, rt : RT) -> String {
 }
 
 ///|
-fn to_number(v : Value, rt : RT) -> Double {
-  // 7.1.3 ToNumber applied to the Object type: first ToPrimitive(number),
-  // then ToNumber of the result. Doing the coercion here (instead of at
-  // each operator) gives every numeric abstract operation — ToInteger,
-  // ToUint32/ToInt32, Math.*, Date.*, bit operators, relational operators —
-  // the same spec behaviour with a single code path.
-  let p = to_primitive(v, rt)
+fn to_number_prim(p : Value, _rt : RT) -> Double {
   match p {
     VUndefined => nan()
     VNull => 0.0
@@ -1182,6 +1176,71 @@ fn to_number(v : Value, rt : RT) -> Double {
     VStr(s) => spec_string_to_number(s)
     _ => nan()
   }
+}
+
+///|
+/// 7.1.3 ToNumber: ToPrimitive(number) followed by ToNumber of the result.
+/// Doing the coercion here (instead of at each operator) gives every
+/// numeric abstract operation the same spec behaviour with one code path.
+/// The Number() constructor's BigInt special case is expressed by calling
+/// `to_number_prim` directly from `call_ch21`, never from `to_number_checked`.
+fn to_number(v : Value, rt : RT) -> Double {
+  to_number_prim(to_primitive(v, rt), rt)
+}
+
+///|
+/// 7.1.4 ToNumber: a Symbol or BigInt argument is an abrupt TypeError.
+/// Built-in methods that specify ToNumber / ToIntegerOrInfinity / ToLength
+/// use this Result-carrying channel; the non-throwing `to_number` remains
+/// for internal operator paths that handle NaN themselves and for the
+/// `Number()` constructor's explicit BigInt exception.
+fn to_number_checked(v : Value, rt : RT) -> Result[Double, Flow] {
+  let p = to_primitive(v, rt)
+  match p {
+    VSymbol(_) | VBigInt(_) =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => Ok(to_number_prim(p, rt))
+  }
+}
+
+///|
+/// 7.1.5 ToIntegerOrInfinity with the 7.1.4 abrupt check.
+fn to_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
+    return Ok(0)
+  }
+  Ok(d.to_int())
+}
+
+///|
+/// 7.1.18 ToString: a Symbol value (or an object whose ToPrimitive(string)
+/// yields one) is an abrupt TypeError. `String()` has its own explicit
+/// SymbolDescriptiveString path and does not use this channel.
+fn to_string_checked(v : Value, rt : RT) -> Result[String, Flow] {
+  let bad = if is_symbol_value(v) {
+    true
+  } else {
+    match v {
+      VObj(_) | VFunc(_) | VNative(_) => is_symbol_value(to_primitive(v, rt))
+      _ => false
+    }
+  }
+  if bad {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot convert a Symbol to a string")),
+    )
+  }
+  Ok(to_string(v, rt))
 }
 
 ///|

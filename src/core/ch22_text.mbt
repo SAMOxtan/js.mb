@@ -216,7 +216,11 @@ fn call_string_method(
   if m == "codePointAt" {
     // 22.1.3.4: code point at a UTF-16 code-unit position. A leading
     // surrogate followed by a trailing surrogate forms one scalar value.
-    let pos = to_integer(arg(args, 0), rt)
+    // 22.1.3.4 step 3: ToIntegerOrInfinity(position) propagates TypeError.
+    let pos = match to_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if pos < 0 || pos >= s.length() {
       return Ok(VUndefined)
     }
@@ -303,10 +307,14 @@ fn call_string_method(
     // already in the requested form (the overwhelmingly common case) are
     // returned unchanged. An unsupported form is a RangeError, not a
     // silent success.
+    // 22.1.3.13 step 2: ToString(form) is an abrupt completion for Symbol.
     let form = if args.length() == 0 || args[0] is VUndefined {
       "NFC"
     } else {
-      to_string(args[0], rt)
+      match to_string_checked(args[0], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if form != "NFC" && form != "NFD" && form != "NFKC" && form != "NFKD" {
       return Err(
@@ -373,7 +381,12 @@ fn call_string_static(
     let mut out = ""
     let mut i = 0
     while i < args.length() {
-      let d = to_number(args[i], rt)
+      // 22.1.2.3 step 3: ToNumber(codePoint) is an abrupt completion for
+      // Symbol / BigInt before the integer / range checks.
+      let d = match to_number_checked(args[i], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_nan(d) || d != floor_d(d) || d < 0.0 || d > 1114111.0 {
         return Err(FThrow(error_obj(rt, "RangeError", "Invalid code point")))
       }
@@ -391,8 +404,26 @@ fn call_string_static(
   if m == "raw" {
     // 22.1.2.4: read the template's "raw" array up to ToLength(len),
     // interleaving substitutions by index; extra substitutions are dropped.
-    let raw = get_value_prop(rt, arg(args, 0), "raw")
-    let len = to_len_int(get_value_prop(rt, raw, "length"), rt)
+    // 22.1.2.4 steps 1-3: ToObject(template) and ToObject(raw) reject
+    // null / undefined; ToLength(raw.length) rejects a Symbol.
+    let template = arg(args, 0)
+    if is_nullish(template) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "String.raw requires an object template"),
+        ),
+      )
+    }
+    let raw = get_value_prop(rt, template, "raw")
+    if is_nullish(raw) {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "String.raw requires an object raw")),
+      )
+    }
+    let len = match to_len_int_checked(get_value_prop(rt, raw, "length"), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mut out = ""
     let mut i = 0
     while i < len {

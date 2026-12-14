@@ -570,6 +570,24 @@ fn to_length(v : Value, rt : RT) -> Double {
 
 ///|
 /// ToLength clamped to the engine's Int range (Array/String lengths).
+/// 7.1.20 ToLength with the 7.1.4 abrupt check (7.1.3 -> 7.1.5).
+fn to_len_int_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let d = if is_nan(d) || d <= 0.0 {
+    0.0
+  } else if d > 9007199254740991.0 {
+    9007199254740991.0
+  } else {
+    floor_d(d)
+  }
+  Ok(if d > 2147483647.0 { 2147483647 } else { d.to_int() })
+}
+
+///|
+/// ToLength clamped to the engine's Int range (Array/String lengths).
 fn to_len_int(v : Value, rt : RT) -> Int32 {
   let d = to_length(v, rt)
   if d > 2147483647.0 {

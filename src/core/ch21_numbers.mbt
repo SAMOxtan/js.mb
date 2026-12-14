@@ -835,7 +835,12 @@ fn ch21_number_method(
     if args.length() == 0 || is_nullish(args[0]) {
       return Ok(VStr(ch21_num_to_radix(d, 10)))
     }
-    let p = to_integer(args[0], rt)
+    // 21.1.3.5 step 4: ToIntegerOrInfinity(precision) must propagate
+    // the 7.1.4 TypeError for a Symbol argument.
+    let p = match to_integer_checked(args[0], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if p < 1 || p > 100 {
       return Err(
         FThrow(

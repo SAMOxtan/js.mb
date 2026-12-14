@@ -2241,3 +2241,32 @@ open **20** / fixed **6** / blocked **0**，阶段未完结（≠ 100%），
 与 R23 同类做法，属快照同步，非放宽检查；未改任何 test262 文件 / harness、
 未加 skip/xfail、未缩分母、未放宽超时。允许排除仅 `test/staging`（2,769）
 与 `test/intl`（6,842），记录在 STATE.md 的 exclusions 段。
+
+### R24 第一次 CI 对账（run 49183076511，e7cb0da）
+
+`close_issue.py ci_failures_49127178479.json.gz ci_failures_49183076511.json.gz`：
+**62,624 / 89,403 = 70.05%**（+1,020 passed），失败 27,799 → 26,779，
+75/75 batch、`excluded_batches: 0`、`integrity: []`、ORPHANS 0。
+
+| ID | base | still | green | new |
+| --- | ---: | ---: | ---: | ---: |
+| I-016 | 5,699 | 5,097 | 616 | **14** |
+| I-019 | 4,745 | 4,369 | 376 | 0 |
+| I-004 | 796 | 764 | 32 | 0 |
+| I-007 | 919 | 911 | 8 | 0 |
+| I-017 | 730 | 728 | 2 | 0 |
+| 其余 16 个静态 ID | — | 持平 | 0 | 0 |
+
+**Step 2 优先级 ①：14 条新失败已登记，全部归属既有 I-016，不新开 ID**：
+
+| 字段 | 值 |
+| --- | --- |
+| 复现用例（test262 路径） | `test/built-ins/Number/prototype/toPrecision/return-abrupt-tointeger-precision-symbol.js`、`test/built-ins/String/fromCodePoint/argument-is-Symbol.js`、`test/built-ins/String/prototype/codePointAt/return-abrupt-from-symbol-pos-to-integer.js`、`test/built-ins/String/prototype/normalize/return-abrupt-from-form-as-symbol.js`、`test/built-ins/String/raw/template-length-is-symbol-throws.js`、`template-not-object-throws.js`、`template-raw-not-object-throws.js`（各 default/strict 两模式） |
+| 现象 | 期望 `assert.throws(TypeError, …)`，实际落入方法体后按 NaN / 空串继续，断言报 `THROW:Test262Error:runtime` |
+| 根因 | 7.1.4 ToNumber、7.1.5 ToIntegerOrInfinity、7.1.18 ToString、7.1.20 ToLength 对 Symbol 必须 abrupt TypeError；22.1.2.4 的 ToObject(template)/ToObject(raw) 对 nullish 必须抛。共享 `to_number` / `to_string` 为兼容 `Number(1n)` 与 `String(Symbol)` 构造器特例不抛，新增内建直接调用它们即漏检 |
+| 修复方式 | 抽象操作层新增 Result 通道 `to_number_prim` / `to_number_checked` / `to_integer_checked` / `to_string_checked` / `to_len_int_checked`，在 5 个规范调用点使用；构造器特例路径不变。新增 14 条固定集 `src/host/regression_r26_wbtest.mbt` |
+| 验证结果（本地，仅参考） | `moon fmt/check` 0 warning；`moon test` 2827/2827；14 条定向批 **687/687**；12,000 条零回归 **12001/12001**；`--neg-watch` **真实新增回归 0**；p2/charter/shim 全绿 |
+| 状态 | **open → 待 CI 复核**（I-016 余额未清零，任何情况下不虚报 fixed） |
+
+**销账结论**：本轮仍无 ID 转 fixed；open **20** / fixed **6** / blocked **0**，
+70.05% ≠ 100%，阶段未完结，不可合并主分支。

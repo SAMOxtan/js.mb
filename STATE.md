@@ -51,6 +51,28 @@ I-016 可跑定向批 5,675 条 **564 转绿**（24 条 buildString 巨型用例
 汇报口径」，本轮成绩以新 CI run 的 `close_issue.py` 对账为准。
 复盘：`docs/M7-R24-i016-core-intrinsics.md`。
 
+**R24 第一次 CI（run `49183076511`，代码 `e7cb0da`）**：
+**62,624 / 89,403 = 70.05%**，75/75 batch、`excluded_batches: 0`、
+`integrity: []`；相对 R23 的 61,604 为 **+1,020 passed**，
+失败 27,799 → **26,779**。`close_issue.py` 逐 ID：
+I-016 `base 5699 / still 5097 / green 616 / new 14`，
+I-019 `4745 → 4369`（green 376，parser 早错的横切收益）、
+I-004 green 32、I-007 green 8、I-017 green 2，其余 ID `new = 0`，
+ORPHANS 0。**Step 2 优先级 ① 的 14 条新失败全部归属既有 I-016**
+（不新开 ID、不冒充已修），根因单一：新增内建的调用点漏了
+7.1.4 ToNumber / 7.1.5 ToIntegerOrInfinity / 7.1.18 ToString /
+7.1.20 ToLength 对 Symbol 的 abrupt TypeError，以及 22.1.2.4
+ToObject(template) / ToObject(raw) 对 nullish 的拒绝。
+修法按第一性原理落在**抽象操作层**：新增 Result 通道
+`to_number_prim` / `to_number_checked` / `to_integer_checked` /
+`to_string_checked` / `to_len_int_checked`，在 toPrecision、
+fromCodePoint、codePointAt、normalize、String.raw 的规范调用点使用；
+`Number()` 构造器的 BigInt 特例与 `String()` 的 SymbolDescriptiveString
+特例保持不变。新增 14 条固定集
+`src/host/regression_r26_wbtest.mbt`，定向批 687/687、
+12k 零回归 12001/12001、neg-watch 真实回归 0、p2/charter/shim 全绿。
+**这 14 条是否 CI 归零以本轮新 CI run 为准**。
+
 **分支偏离说明**：章程要求「每个分支只处理一个问题，命名
 `fix/<模块>-<描述>`」，本轮切 `fix/builtins-i016-core-intrinsics`
 且只处理 I-016；parser/spec_early/stmt_comp/ch22_regex_engine 的改动

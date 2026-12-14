@@ -164,3 +164,30 @@ Annex B 用文层级区分而非值标记。终局 12001/12001、真实负例回
 I-016 `green` 明显增长、所有 ID 的 `new = 0`；分母 89,403、
 `excluded_batches: 0`、`integrity: []`；12,000 条零回归与
 `--neg-watch` 真实回归 0 保持。
+
+## 7. 第一次 CI 结果与 Step 2 优先级 ① 回归处置
+
+**run `49183076511`（`e7cb0da`）= 62,624 / 89,403 = 70.05%**，
+75/75 batch、`excluded_batches: 0`、`integrity: []`，相对 R23
++1,020 passed，失败 27,799 → 26,779。`close_issue.py`：
+I-016 `base 5699 / still 5097 / green 616 / new 14`；
+I-019 green 376、I-004 32、I-007 8、I-017 2；其余 ID `new = 0`，
+ORPHANS 0。**14 条新失败全部归属既有 I-016**（不新开 ID）。
+
+- 现象：7 个用例 × default/strict，期望 `assert.throws(TypeError, …)`，
+  实际按 NaN / 空串继续执行，断言报 `Test262Error:runtime`。
+- 根因：`toPrecision` / `fromCodePoint` / `codePointAt` / `normalize` /
+  `String.raw` 的 7.1.4 ToNumber、7.1.5 ToIntegerOrInfinity、
+  7.1.18 ToString、7.1.20 ToLength 调用点漏了 Symbol abrupt TypeError；
+  `String.raw` 的 22.1.2.4 ToObject(template) / ToObject(raw) 漏了
+  nullish 拒绝。共享 `to_number` / `to_string` 为兼容
+  `Number(1n)` 与 `String(Symbol)` 构造器特例刻意不抛，直接调用即漏检。
+- 修复方式（抽象操作层，非逐用例打补丁）：新增 Result 通道
+  `to_number_prim` / `to_number_checked` / `to_integer_checked` /
+  `to_string_checked` / `to_len_int_checked`，在 5 个规范调用点使用；
+  构造器特例路径保持原样。新增 `src/host/regression_r26_wbtest.mbt`
+  14 条固定集。
+- 本地复核：`moon fmt/check` 0 warning、`moon test` 2827/2827、
+  14 条定向 687/687、12k 零回归 12001/12001、
+  `--neg-watch` 真实新增回归 0、p2/charter/shim 全绿。
+- 按章程「CI 全量套件为唯一汇报口径」，14 条是否归零以新 CI run 为准。
