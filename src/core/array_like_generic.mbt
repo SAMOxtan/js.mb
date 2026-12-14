@@ -36,8 +36,15 @@
 /// 23.1.3.31/32/33/34 call ArrayCreate(len) directly, so a hostile
 /// `constructor` getter / @@species on the receiver must never be read
 /// (with/ignores-species.js, toReversed/ignores-species.js, ...).
-fn array_like_array_create(rt : RT, length : Double) -> Value {
-  make_sparse_array_result(rt, array_like_clamped_len(length), [])
+fn array_like_array_create(rt : RT, length : Double) -> Result[Value, Flow] {
+  // 10.4.2.1 ArrayCreate step 1: length > 2^32-1 is a RangeError,
+  // BEFORE any element is materialised. Without this guard a
+  // `length: 2**32` receiver made the copy loops iterate ~2^31 times
+  // and SIGTRAP the wasm process (CI batches 57/58/59).
+  if length > 4294967295.0 || length < 0.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+  }
+  Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
 }
 
 ///|
@@ -487,7 +494,10 @@ fn array_like_to_reversed(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = array_like_array_create(rt, len)
+  let out = match array_like_array_create(rt, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let bound = array_like_clamped_len(len)
   let mut k = bound - 1
   let mut j = 0
@@ -522,7 +532,10 @@ fn array_like_to_sorted(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = array_like_array_create(rt, len)
+  let out = match array_like_array_create(rt, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let values = match array_like_present_values(rt, ov, span) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -572,7 +585,10 @@ fn array_like_with(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let out = array_like_array_create(rt, len)
+  let out = match array_like_array_create(rt, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -675,7 +691,10 @@ fn array_like_to_spliced(
     ai = ai + 1
   }
   let new_len = len - dc.to_double() + items.length().to_double()
-  let out = array_like_array_create(rt, new_len)
+  let out = match array_like_array_create(rt, new_len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let bound = array_like_clamped_len(len)
   let mut r = 0
   let mut i = 0
