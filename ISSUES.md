@@ -2284,3 +2284,22 @@ open **20** / fixed **6** / blocked **0**，阶段未完结（≠ 100%），
 
 **销账结论不变**：open **20** / fixed **6** / blocked **0**，
 阶段未完结，不可合并主分支。
+
+### R24 卡点根因重审（run 49186974190 后，Step 2 对账附记）
+
+| 字段 | 值 |
+| --- | --- |
+| 现象 | 连续三次 CI 中 batch 1 elapsed 409 / 434 / 435 s，后两次被 `timeout 420` 杀掉，报 `no Total tests line (run did not finish)`；aggregate 排除该批 → `charter_measured < 89,403` → INCOMPLETE，整份失败清单作废 |
+| 根因 | **不是引擎单点性能，是 `full_gap.py::stratified` 代价盲调度**：按目录分组 + id 轮转把 13 个 `buildString` 全 Unicode 串 + `/^\D+$/` 量词链巨型用例全塞进 batch 1；75 个并行 job 中 74 个秒级完成、1 个撞硬超时。离线普查另证 batch 29/30/31 各堆 150 个 property-escapes generated，属同类倾斜 |
+| 关联 ID | 无新增失败用例；属 I-016 修复链路的交付卡点，不新开 ID、不改测试 / harness / 期望值、不放宽超时、不缩分母 |
+| 修复方式 | `full_gap.py` 新增 `case_cost`（静态读 pinned 源码，零执行）与 `balanced_batches`（确定性 LPT 装箱），`emit_batch` 加可选 `chosen`，`parallel_gap.py::cmd_emit` 按均衡桶取批。只改 case→job 映射：75 桶是 89,403 个 exec case 的一个排列，覆盖完整、两次运行 digest 一致 `030078faac4827ad`；桶大小 1076~1340、静态权重 1374~1375（旧 max 46,050），24 个 CC 巨型分散到桶 0~23 各 1 |
+| 验证结果（本地，仅参考） | 新版 batch 1（1076 case，含 1 个巨型）**33 s**，`Total tests: 1764` 完整（旧 375~435 s）；`moon fmt/check` 0 warning；`moon test` **2842/2842**；12,000 条零回归 **12001/12001**；`--neg-watch` **真实新增回归 0**；p2/charter/shim 全绿 |
+| 状态 | 待新 CI run 复核（章程：CI 全量套件为唯一汇报口径） |
+
+**方法论结论（避免复发）**：① CI 反复贴同一条边界时先查负载分布再查单点性能；
+② runner 分批策略属可优化工程层，不算改测试集 / 放宽超时；③ 调度分诊须
+像消息级分诊一样在跑之前离线完成，并给出覆盖完整性、桶权重极差、
+最贵簇桶分布、两次运行 digest 四个可证伪指标。
+
+**销账结论不变**：open **20** / fixed **6** / blocked **0**，
+阶段未完结，不可合并主分支。

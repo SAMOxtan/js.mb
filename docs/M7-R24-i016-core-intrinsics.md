@@ -217,3 +217,62 @@ ORPHANS 0。**14 条新失败全部归属既有 I-016**（不新开 ID）。
   （含 14 条新固定集）、12k 零回归 12001/12001、
   `--neg-watch` 真实新增回归 0、p2/charter/shim 全绿。
 - 按章程，是否解除 CI 卡点以第三次全量 run 为准；本地计时仅供参考。
+
+## 9. 卡点根因反思：cost-blind 调度（第三次 CI 后重审，结构性修复）
+
+**前几轮的方法论错误**：连续三次 CI（`49183076511` 成功但 batch 1
+elapsed 409 s 贴 420 s 边线；`49184752052` 与 `49186974190` 均因
+`no Total tests line` failure），每轮的反应都是「再优化引擎几十秒 → 再跑
+一次 CI」。这是用行动上的勤奋掩盖思想上的偷懒：优化的是 249142 次迭代
+的常数，而**真正的卡点是调度器不感知代价**。
+
+### 可证伪的证据链
+
+`full_gap.py::stratified` 把 case 按前三级目录分组、组内按 id 排序、
+轮转取第 i 个拼成序列，再按 `[offset:offset+1200]` 切片。这个轮转序列的
+前段恰好把 `test/built-ins/RegExp/CharacterClassEscapes/` 的 generated
+用例（按 id 字母序排最前）全部送进 batch 0/1。离线普查：
+
+| 批次 | CharacterClassEscapes / heavy 数 | CI 实测 |
+| --- | ---: | --- |
+| batch 1 | 13 个 `buildString` 全 Unicode 串 + `/^\D+$/` 链 | 409 / 434 / 435 s（撞 `timeout 420`） |
+| batch 29/30/31 | 各 150 个 property-escapes generated（当前引擎秒退） | success，远低于 420 s |
+| 其余 71 批 | 普通用例 | 秒级 |
+
+即 75 个并行 job 中 74 个早早空闲、1 个跑满硬超时。`parallel_gap.py
+aggregate` 把 integrity 有问题的批次整个排除，`charter_measured` 因此
+小于 89,403，标记 INCOMPLETE，**整份 CI 失败清单作废**。章程禁止放宽
+超时、缩小测试集、改 harness，所以唯一正当出路是让 75 批都能在既有
+预算内跑完。
+
+### 第一性原理修复：LPT 代价感知装箱
+
+新增 `full_gap.py::case_cost`（静态读 pinned test262 源码，零执行）与
+`balanced_batches`（确定性 Longest-Processing-Time 装箱）；
+`emit_batch` 增加可选 `chosen` 参数，`parallel_gap.py::cmd_emit` 用第
+`batch` 个桶覆盖 selector。heap 元组带桶索引作 tie-break，排序键为
+`(-cost, id)`，结果与 dict/set 迭代顺序无关。
+
+- **不改**任何 test262 文件、harness、期望值、`timeout 420`、
+  `max_parallel`、分母 89,403、`full-gap:` 源码生成方式；
+- **只改** case → job 的映射，且新桶是 `exec_cases` 的一个排列：
+  离线验证 75 桶覆盖 89,403 个唯一 id、`complete=True`、两次运行
+  digest 同为 `030078faac4827ad`；
+- 桶大小 1076~1340、静态权重 1374~1375（旧方案 max 46,050），
+  24 个 CharacterClassEscapes 分散到桶 0~23 各 1 个；
+- `close_issue.py` 按 id 集合对账、`aggregate` 按 75 个 batch 文件汇总，
+  均不依赖批次内顺序。
+
+本地用新版 emit 生成的 batch 1（1076 case，含 1 个 CC 巨型）实测
+**33 s**（旧版 375~435 s），`Total tests: 1764` 完整，无
+`integrity_problems`。留 10 倍以上余量，即使引擎再慢一倍也不贴边。
+引擎侧同时保留 `code_units()` O(1) 视图 + Int32 无装箱 fuel + 零分配
+确定性量词链，作为正交的真实性能改进；但**不再把引擎优化当作 CI
+卡点的解法**。
+
+### 本轮方法论结论（写入账本，避免复发）
+
+1. 出现「CI 反复贴同一条边界」时，先查**负载分布**再查单点性能；
+2. runner 的分批策略属于可优化的工程层，不算改测试集 / 放宽超时；
+3. 调度分诊必须与消息级分诊一样在**跑之前**离线完成并给出可证伪
+   指标（覆盖完整性、桶权重极差、最贵簇的桶分布、两次运行 digest）。

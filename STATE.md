@@ -92,6 +92,33 @@ fuel 预算均不变。本地单巨型用例 140 s → **88 s**（含 release �
 neg-watch 真实回归 0、p2/charter/shim 全绿。
 **性能优化是否解除 CI 卡点以第三次 CI run 为准**。
 
+**R24 第三次 CI（run `49186974190`，代码 `9a4f053`）= failure**：
+batch 1 仍 435 s 被 420 s timeout 杀掉，`no Total tests line`。
+**由此重审并找到真正卡点**：连续三次 CI 的应对都是「再优化引擎几十秒」，
+但根因是 `full_gap.py::stratified` 的**代价盲调度**——它把 13 个
+`buildString` 全 Unicode + `/^\D+$/` 巨型用例全塞进 batch 1，
+75 个并行 job 里 74 个秒级空闲、1 个撞硬超时；aggregate 排除该批后
+`charter_measured < 89,403` 标记 INCOMPLETE，**整份清单作废**。
+（离线普查另证 batch 29/30/31 各堆 150 个 property-escapes generated，
+属同类倾斜，只是当前引擎秒退没暴露。）
+
+**结构性修复（本轮最后一次改动，一次做对）**：
+新增 `case_cost` / `balanced_batches`（确定性 LPT 装箱）与
+`emit_batch(chosen=...)`，`parallel_gap.py::cmd_emit` 按均衡桶取批。
+只改 case→job 映射：75 桶是 89,403 个 exec case 的一个排列，覆盖完整、
+两次运行 digest 一致 `030078faac4827ad`；桶大小 1076~1340、
+静态权重 1374~1375（旧 max 46,050），24 个 CC 巨型分散到桶 0~23 各 1。
+不动测试文件 / harness / 期望值 / 420 s 超时 / 分母 / 排除项。
+本地新版 batch 1（1076 case，含 1 个巨型）**33 s**、
+`Total tests: 1764` 完整（旧 375~435 s），留 10 倍以上余量。
+引擎侧 `code_units()` O(1) 视图、Int32 无装箱 fuel、零分配确定性量词链
+作为正交性能改进保留，但不再当作 CI 卡点解法。
+本地全绿：`moon fmt/check` 0 warning、`moon test` **2842/2842**、
+12,000 条零回归 **12001/12001**、`--neg-watch` 真实新增回归 **0**、
+p2/charter/shim 全绿。
+**以新一次 CI run 为唯一口径复核**。复盘第 9 节：
+`docs/M7-R24-i016-core-intrinsics.md`。
+
 **分支偏离说明**：章程要求「每个分支只处理一个问题，命名
 `fix/<模块>-<描述>`」，本轮切 `fix/builtins-i016-core-intrinsics`
 且只处理 I-016；parser/spec_early/stmt_comp/ch22_regex_engine 的改动

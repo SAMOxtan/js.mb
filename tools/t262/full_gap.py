@@ -406,6 +406,69 @@ def write_assets(cases, stats):
 # area instead of being swallowed by the largest built-in object directory.
 # ---------------------------------------------------------------------------
 
+def case_cost(c, files):
+    """Static wall-clock cost estimate used ONLY to balance CI batches.
+
+    Longest-Processing-Time balancing needs relative order, not absolute
+    seconds. These signals are read from the pinned test262 tree without
+    executing anything:
+
+    * A `buildString` call over the full Unicode range materialises a
+      ~249k-code-unit subject; a quantified class escape such as `^\\D+$`
+      then walks that whole subject in the 22.2.2.1 RepeatMatcher. The 24
+      CharacterClassEscapes executions (12 files x default/strict) were the
+      only cases that pushed a 1200-case CI batch to 409-435 s when the
+      stratified selector placed 13 of them in one batch.
+    * `testPropertyEscapes` / `testPropertyOfStrings` generated property
+      escapes are cheap in the current engine but statically similar, so
+      they get an intermediate weight; LPT spreads them out instead of
+      letting 150 land in one batch (the old batch 29/30/31 skew).
+    * Everything else is one unit.
+
+    This is a scheduler input, never a semantic classification: no case is
+    dropped, reordered in expectation, or excluded from the denominator.
+    """
+    src = files[c["path"]]
+    if "testPropertyEscapes(" in src or "testPropertyOfStrings(" in src:
+        return 2
+    if "buildString(" in src or "0x10FFFF" in src:
+        return 300
+    if "regExpUtils.js" in (c["includes"] or []):
+        return 2
+    return 1
+
+
+def balanced_batches(exec_cases, files, n):
+    """Deterministic LPT (longest-processing-time) partition into `n` batches.
+
+    `stratified` groups cases by directory and round-robins them by id,
+    which is representative but cost-blind: 13 of the 24 most expensive
+    executions landed in batch 1 while 74 of the 75 parallel jobs finished
+    in seconds. A single batch exceeding the fixed `timeout 420` loses its
+    `Total tests` line, so `aggregate` marks the whole run INCOMPLETE and
+    the CI failure manifest is unusable.
+
+    LPT assigns each case (descending cost, id as stable tie-break) to the
+    currently lightest bucket. The result is a permutation of `exec_cases`
+    split into exactly `n` non-overlapping buckets, so the charter
+    denominator, the `full-gap:` sources, the harness and every expectation
+    are unchanged; only the case->job assignment moves. The heap tuple
+    carries the bucket index as tie-break, making the partition independent
+    of dict/set iteration order.
+    """
+    import heapq
+    costs = {c["id"]: case_cost(c, files) for c in exec_cases}
+    order = sorted(exec_cases, key=lambda c: (-costs[c["id"]], c["id"]))
+    buckets = [[] for _ in range(n)]
+    heap = [(0, i) for i in range(n)]
+    heapq.heapify(heap)
+    for c in order:
+        weight, i = heapq.heappop(heap)
+        buckets[i].append(c)
+        heapq.heappush(heap, (weight + costs[c["id"]], i))
+    return buckets
+
+
 def stratified(cases, limit, offset=0):
     groups = collections.defaultdict(list)
     for c in cases:
@@ -521,9 +584,14 @@ def mb_wrapped(s, width=1200, indent="  "):
     return (" +\n" + indent).join(parts)
 
 
-def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False):
+def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
+               chosen=None):
+    """Emit one MoonBit batch. `chosen` overrides the selector for the
+    cost-balanced CI path; the frozen single-batch path and emit_ids.py
+    keep using `stratified` unchanged."""
     exec_cases = [c for c in cases if c["tier"] == "engine_exec"]
-    chosen = stratified(exec_cases, BATCH_SIZE, batch_index * BATCH_SIZE)
+    if chosen is None:
+        chosen = stratified(exec_cases, BATCH_SIZE, batch_index * BATCH_SIZE)
     harness = full_harness(files)
     by_path = {c["path"]: files[c["path"]] for c in chosen}
     # Only emit the async harness when the batch actually contains a

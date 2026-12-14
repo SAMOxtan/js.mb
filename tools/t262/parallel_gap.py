@@ -65,8 +65,11 @@ def cmd_emit(archive, batch, out):
     if batch < 0 or batch >= total_batches:
         raise SystemExit("batch %d out of range 0..%d" % (batch, total_batches - 1))
     # emit_batch is the SAME generator used by the frozen single-batch path,
-    # so the parallel run produces byte-identical test sources.
-    info = fg.emit_batch(files, cases, batch, out)
+    # so the parallel run produces byte-identical test sources. Only the
+    # case->batch assignment changes: LPT balances the static cost so no
+    # single 420s batch collects the generated full-Unicode RegExp chains.
+    buckets = fg.balanced_batches(executables, files, total_batches)
+    info = fg.emit_batch(files, cases, batch, out, chosen=buckets[batch])
     print("emit batch %d/%d: %d cases, digest %s" %
           (batch, total_batches, info["cases"], info["digest"]))
     return 0

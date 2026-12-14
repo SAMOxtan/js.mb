@@ -40,7 +40,11 @@ priv struct Ch22rCtx {
   fold : Bool // `i`
   dotall : Bool // `s`
   multiline : Bool // `m`
-  fuel : Array[Double]
+  fuel : Array[Int32]
+  // O(1) UTF-16 code-unit view of the subject. MoonBit `s[i]` walks
+  // the string from its start (O(i)), so a linear chain over a long
+  // subject would silently degrade to O(n^2). The view is built once.
+  units : ArrayView[UInt16]
 }
 
 ///|
@@ -259,7 +263,7 @@ priv struct Ch22rParser {
 ///|
 fn ch22r_peek(p : Ch22rParser) -> Int32 {
   if p.pos >= 0 && p.pos < p.src.length() {
-    p.src[p.pos].to_int()
+    p.src.at(p.pos).to_int()
   } else {
     -1
   }
@@ -269,7 +273,7 @@ fn ch22r_peek(p : Ch22rParser) -> Int32 {
 fn ch22r_peek_at(p : Ch22rParser, off : Int32) -> Int32 {
   let i = p.pos + off
   if i >= 0 && i < p.src.length() {
-    p.src[i].to_int()
+    p.src.at(i).to_int()
   } else {
     -1
   }
@@ -762,7 +766,7 @@ fn ch22r_norm_flags(flags : String) -> Result[String, String] {
   let seen : Array[Bool] = [false, false, false, false, false, false, false]
   let mut i = 0
   while i < flags.length() {
-    let idx = ch22r_flag_index(flags[i].to_int())
+    let idx = ch22r_flag_index(flags.at(i).to_int())
     if idx < 0 {
       return Err("Invalid regular expression flags: " + flags)
     }
@@ -824,13 +828,13 @@ fn ch22r_bound_ok(
 ) -> Bool {
   let len = s.length()
   if kind == 0 {
-    return pos == 0 || (multiline && pos > 0 && s[pos - 1].to_int() == 10)
+    return pos == 0 || (multiline && pos > 0 && s.at(pos - 1).to_int() == 10)
   }
   if kind == 1 {
-    return pos == len || (multiline && pos < len && s[pos].to_int() == 10)
+    return pos == len || (multiline && pos < len && s.at(pos).to_int() == 10)
   }
-  let before = pos > 0 && ch22r_is_word(s[pos - 1].to_int())
-  let after = pos < len && ch22r_is_word(s[pos].to_int())
+  let before = pos > 0 && ch22r_is_word(s.at(pos - 1).to_int())
+  let after = pos < len && ch22r_is_word(s.at(pos).to_int())
   if kind == 2 {
     return before != after
   }
@@ -846,27 +850,27 @@ fn ch22r_match_node(
   ctx : Ch22rCtx,
   k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
-  if ctx.fuel[0] <= 0.0 {
+  if ctx.fuel[0] <= 0 {
     return false
   }
-  ctx.fuel[0] = ctx.fuel[0] - 1.0
+  ctx.fuel[0] = ctx.fuel[0] - 1
   let len = s.length()
   match n {
     Ch22rNEps => k(pos, caps)
     Ch22rNChar(c) =>
-      if pos < len && ch22r_char_eq(s[pos].to_int(), c, ctx.fold) {
+      if pos < len && ch22r_char_eq(s.at(pos).to_int(), c, ctx.fold) {
         k(pos + 1, caps)
       } else {
         false
       }
     Ch22rNAny =>
-      if pos < len && (ctx.dotall || s[pos].to_int() != 10) {
+      if pos < len && (ctx.dotall || s.at(pos).to_int() != 10) {
         k(pos + 1, caps)
       } else {
         false
       }
     Ch22rNClass(rs, negated) =>
-      if pos < len && ch22r_class_has(rs, negated, s[pos].to_int(), ctx.fold) {
+      if pos < len && ch22r_class_has(rs, negated, s.at(pos).to_int(), ctx.fold) {
         k(pos + 1, caps)
       } else {
         false
@@ -896,7 +900,11 @@ fn ch22r_match_node(
       let mut i = 0
       let mut ok = true
       while i < n2 {
-        if ch22r_char_eq(s[st + i].to_int(), s[pos + i].to_int(), ctx.fold) ==
+        if ch22r_char_eq(
+            s.at(st + i).to_int(),
+            s.at(pos + i).to_int(),
+            ctx.fold,
+          ) ==
           false {
           ok = false
         }
@@ -995,7 +1003,7 @@ fn ch22r_simple_step(
   if pos >= s.length() {
     return -1
   }
-  let c = s[pos].to_int()
+  let c = ctx.units[pos].to_int()
   match body {
     Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + 1 } else { -1 }
     Ch22rNAny => if ctx.dotall || c != 10 { pos + 1 } else { -1 }
@@ -1048,10 +1056,10 @@ fn ch22r_match_rep(
           let accepts : Array[Int32] = []
           let mut loop_done = false
           while loop_done == false {
-            if ctx.fuel[0] <= 0.0 {
+            if ctx.fuel[0] <= 0 {
               return false
             }
-            ctx.fuel[0] = ctx.fuel[0] - 1.0
+            ctx.fuel[0] = ctx.fuel[0] - 1
             let e = ch22r_simple_step(body, s, fp, ctx)
             if e < 0 {
               loop_done = true
@@ -1085,10 +1093,10 @@ fn ch22r_match_rep(
         let mut fcaps = cps
         let mut chaining = greedy
         while chaining {
-          if ctx.fuel[0] <= 0.0 {
+          if ctx.fuel[0] <= 0 {
             return false
           }
-          ctx.fuel[0] = ctx.fuel[0] - 1.0
+          ctx.fuel[0] = ctx.fuel[0] - 1
           if max >= 0 && fc >= max {
             if k(fp, fcaps) {
               return true
@@ -1132,10 +1140,10 @@ fn ch22r_match_rep(
         }
         // Non-greedy: the leading accept has priority over body candidates.
         if greedy == false {
-          if ctx.fuel[0] <= 0.0 {
+          if ctx.fuel[0] <= 0 {
             return false
           }
-          ctx.fuel[0] = ctx.fuel[0] - 1.0
+          ctx.fuel[0] = ctx.fuel[0] - 1
           if max >= 0 && c >= max {
             if k(p, cps) {
               return true
@@ -1238,14 +1246,18 @@ fn ch22r_exec_prog(
   out : Array[Int32],
   out_caps : Array[Int32],
 ) -> Bool {
+  // Int32 keeps the step counter unboxed (an Array[Double] read/write
+  // per iteration costs far more than the match itself on long chains).
+  // Clamp instead of wrapping: 2000 * length overflows Int32 past ~1.07M
+  // code units, so cap the budget at 2e9 — still far beyond any realistic
+  // backtracking search, and never negative (which would disable matches).
+  let budget = 200000 + 2000 * s.length()
   let ctx : Ch22rCtx = {
     fold: prog.fold,
     dotall: prog.dotall,
     multiline: prog.multiline,
-    // Double keeps the budget exact for multi-million-code-unit subjects;
-    // Int32 would wrap 2000 * length into a negative number and disable
-    // every match before it starts.
-    fuel: [200000.0 + 2000.0 * s.length().to_double()],
+    fuel: [if budget < 0 || budget > 2000000000 { 2000000000 } else { budget }],
+    units: s.code_units(),
   }
   let n = s.length()
   let mut p = if from < 0 { 0 } else { from }
