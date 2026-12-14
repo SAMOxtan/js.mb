@@ -2,7 +2,20 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R29：CI run `49259235170` = **72.54%** 落账，573 转绿 / 31 新失败；31 条按条款分层修复并本地全绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R30：CI run `49283442689` = **72.61%** 落账，58 转绿 / **0 新失败**；R29 的 31 条复发全部清零）；本文件为跨轮唯一记忆载体。
+
+## R30 最新 CI 基线（唯一有效口径）
+
+**run `49283442689`（sha `d744d86`，分支 `fix/builtins-i016-core-intrinsics`）= 64,913 / 89,403 = 72.61%**。
+75/75 batch、`excluded_batches: 0`、`excluded_cases: 0`、
+`integrity: []`、`charter_measured == 89,403`、ORPHANS 0、wall 292.2 s。
+分项：language 33,958/40,984、built-ins 30,107/46,826、
+annexB 631/1,376、harness 217/217。
+相对 R29 `49259235170`（64,855 / 72.54%）**+58 通过**；
+`close_issue.py` = **58 转绿 / 0 新失败**（I-008 3,070→3,026、
+I-016 3,816→3,802）。
+**R29 的 31 条复发全部归零，无新增登记问题、无 blocked、regression 0。**
+有效基线：`tools/t262/ci_failures_49283442689.json.gz`。
 
 ## R29 最新 CI 基线（唯一有效口径）
 
@@ -2253,8 +2266,10 @@ I-003 全批 1144/914/230。
 2. **I-008（3,612→待复核）**：resizable-arraybuffer 整块能力域
    （`ArrayBuffer.prototype.resize` / transfer / 长度跟踪视图），
    验收 `implements ArrayBuffer.prototype.resize` 族与 RAB 负例转绿。
-3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
+2. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
    验收 `test/built-ins/Temporal` 逐族转绿且零回归。
+3. **工具链轮（不改 src/）**：落地方法论审计的 8 项修复，
+   尤其 `verify_batch_isolation.py` 与 `close_issue.py` 分母前置断言。
 
 ### 方法论增量（本轮固化）
 
@@ -2286,12 +2301,9 @@ I-003 全批 1144/914/230。
   既有本地/CI 口径差异，**真实新增回归 0**；常规五门禁全绿。
 - **Step 6/7/8**：见本文件后续 CI 复核块与汇报。
 
-### next_actions（R29 之后）
+### next_actions（R30 之后）
 
-1. **推送触发新 CI run**：相对 `ci_failures_49259235170.json.gz` 跑
-   `close_issue.py`，验收 31 条新失败全部归零、其它 ID `new = 0`、
-   分母 89,403、`integrity: []`；据结果更新 I-008 余额。
-2. **I-008（3,070→待复核）**：resizable-arraybuffer 整块能力域
+1. **I-008（3,026）**：resizable-arraybuffer 整块能力域
    （`ArrayBuffer.prototype.resize` / transfer / 长度跟踪视图），
    验收 `implements ArrayBuffer.prototype.resize` 族与 RAB 负例转绿。
 3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；

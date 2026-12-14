@@ -2490,3 +2490,17 @@ copyWithin 强制转换后未重验 detached buffer、
 **销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
 open **20** / fixed **6** / blocked **0** / regression 0。
 72.54% ≠ 100%，阶段未完结，**不可合并主分支**。
+
+## R30 对账（run 49283442689，72.61%，唯一有效口径）
+
+`close_issue.py ci_failures_49259235170.json.gz ci_failures_49283442689.json.gz`：
+**64,913 / 89,403 = 72.61%**，相对 R29 **+58 通过**；
+**58 转绿 / 0 新失败**；75/75、`integrity: []`、分母完整、ORPHANS 0。
+I-008 3,070→3,026（green 44）、I-016 3,816→3,802（green 14），
+其余 17 个 ID `new = 0`、`still` 持平。
+
+**Step 2**：R29 的 31 条复发全部清零，无新增登记问题、无 blocked。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0** / regression 0。72.61% ≠ 100%，
+阶段未完结，**不可合并主分支**。
