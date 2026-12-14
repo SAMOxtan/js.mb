@@ -353,7 +353,22 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
         }
         let idx = is_index_key(key)
         if idx >= 0 {
-          return idx < o.elems.length()
+          // A property explicitly installed by Object.defineProperty
+          // (accessor or data) lives in props/getters/setters even when
+          // the dense slot is still a hole — e.g. `delete arguments[0]`
+          // followed by defineProperty(arguments, "0", {get,set}). It
+          // takes precedence over the hole bookkeeping of the dense
+          // store, otherwise hasOwnProperty / getOwnPropertyDescriptor
+          // wrongly report the brand-new own property as absent.
+          if o.props.contains(key) ||
+            o.getters.contains(key) ||
+            o.setters.contains(key) {
+            return true
+          }
+          if idx < o.elems.length() {
+            return obj_is_hole(rt, id, key) == false
+          }
+          return false
         }
       }
       o.props.contains(key)

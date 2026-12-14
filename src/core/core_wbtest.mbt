@@ -347,11 +347,18 @@ test "R8(proposal-temporal): namespace, constructors and intrinsic methods" {
 
 ///|
 test "R8(23.1.3.4): copyWithin survives a length-changing ToInteger getter" {
+  // 23.1.3.4 reads `len` ONCE (5) before ToIntegerOrInfinity of the
+  // arguments. The second argument's valueOf shrinks `length` to 2, but
+  // count = min(len - from, len - to) = 3 still holds; running the
+  // backwards pass then re-creates indices 3 and 2 via Set(O,P,V,true),
+  // growing `length` back to 4. Verified against the spec's abstract
+  // operation sequence (and V8). The old "2:0,1" expectation came from a
+  // pre-loop snapshot of the dense elems store, which is not spec behaviour.
   assert_eq(
     ev(
       "var a=[0,1,2,3,4]; a.copyWithin(2,{valueOf:function(){a.length=2;return 0}}); a.length+':'+a.join()",
     ),
-    "2:0,1",
+    "4:0,1,0,1",
   )
 }
 

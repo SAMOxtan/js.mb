@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R24 终局 CI `49194365590` = 70.06%，代价感知 LPT 分批解除 CI 卡点）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R25 本地分析轮：Array.prototype 单路径重建 + 验证方法论重构；**CI 口径未变**，仍为 R24 终局 CI `49194365590` = 70.06%）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -2050,3 +2050,53 @@ I-003 全批 1144/914/230。
 > 单点性能；runner 分批策略属可优化工程层，不算改测试集 / 放宽超时；
 > 调度分诊须在跑之前离线完成，并给出覆盖完整性、桶权重极差、
 > 最贵簇桶分布、两次运行 digest 四个可证伪指标。
+
+
+## R25 本地分析轮（Step 0→8 落盘，无新 CI run）
+
+- **Step 0/1**：读 STATE.md / ISSUES.md / R24 复盘；对账基线
+  `ci_failures_49194365590.json.gz`（26,765 条失败）。
+- **Step 2/3**：按 ③ 继续 I-016。精读 lumen `builtins/mod.rs` 的
+  Array.prototype 全层（2795–6131 行）并对照 ecma262 clause 23.1.3 /
+  7.3.x / 10.4.2，确认密集快路径与泛型路径分叉是 1,824 条
+  `test/built-ins/Array/prototype` 失败的同根因。
+- **Step 4/5**：一次性分层重建（值层 hole 集、抽象操作六件套、
+  单一分派、有界动态扫描），10 组条款级根因见
+  `docs/M7-R25-arrayproto-single-path-and-methodology.md` §2。
+  本地定向集 **1,076 / 1,824 转绿、748 仍失败、0 regression**；
+  `moon fmt` / `moon check` 0 warning、`moon test` **2842/2842**、
+  1,600 条哨兵仅 1 条失败（经 HEAD A/B 确认为既有 Date 项）。
+- **Step 6**：**本轮未推送新 CI**；唯一有效口径仍是 run `49194365590`
+  = 62,638 / 89,403 = **70.06%**。本地结果仅作参考，不销账。
+- **Step 7**：落盘本段、ISSUES.md R25 段、复盘文档、
+  `tools/t262/incremental.py`（验证漏斗工具）；核心改动提交推送。
+- **销账结论**：0 条销账、open **20** / fixed **6** / blocked **0** /
+  regression 0；未 DONE、未合 main。
+
+### 方法论改进（本轮核心，工具化落地）
+
+1. **验证漏斗**：`moon check`（秒）→ `incremental.py` 增量批
+   （111 条 / 17–50 s）→ `--focus` 批（58 条 / 22 s）→ 收尾一次
+   全定向批 + 哨兵。替代「每次改动跑 260 s 全批」；前期 >80%
+   耗时是重复全量验证，属行动上假勤快。
+2. **工作区单一批纪律**：`-p host` 会跑 `src/host` 下全部批文件，
+   漏斗生效前提是只留当前一批。
+3. **根因穿透顺序**：先读用例源码 + 对照 lumen 抽象操作 + 对照条款，
+   再动手；按 `testResult !== true` 这类断言名聚类是零信息量的关键字匹配。
+   跨族同编号（`-1-8` / `-2-18` …）才是横切根因信号。
+4. **重构前快照**：一次区间替换误删 `array_like.mbt` 的 10 个函数，
+   靠 HEAD worktree 函数块 + 重放局部补丁恢复；结构性替换须先做
+   可回滚快照并立即 `moon check`。
+5. **一次性分层设计**：`species_create` 改 3 版、`copyWithin` 改 2 版、
+   hole 语义打 4 处补丁，均源于先补丁后设计；应先列出抽象操作清单。
+
+### next_actions（R25 之后）
+
+1. **I-016（本地 748 条余额）**：推送触发新 CI run 做 `close_issue.py`
+   复核；验收 `still` 明显下降、其它 ID `new = 0`、分母 89,403。
+2. **I-008（3,638）**：剩余 748 条中约 79 条属 `resizable-arraybuffer`
+   （`CreateRabForTest` / `CollectValuesAndResize` harness 依赖 +
+   Resizable ArrayBuffer 引擎支持），约 30 条属迭代器惰性视图；
+   按 ③ 在下一轮做同一根因的大块补齐。
+3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
+   验收 `test/built-ins/Temporal` 逐族转绿且零回归。

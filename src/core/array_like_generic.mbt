@@ -1,0 +1,1005 @@
+///|
+/// ECMA-262 17th edition, 23.1.3 (Array.prototype) — the generic receiver
+/// layer for the change-array-by-copy, flatten, search and iterator methods.
+///
+/// This is a separate layer from `array_like.mbt`'s mutation/iteration core:
+/// it consumes only that layer's published abstraction operations
+/// (`array_like_len_full`, `array_like_has`, `array_like_get`,
+/// `array_like_set`, `array_like_max_index`) plus the value layer's array
+/// factory. No dense `elems` access crosses the boundary.
+///
+/// The algorithm shape follows clause 23.1.3's abstract-operation sequence
+/// — LengthOfArrayLike, HasProperty, Get, Set(O, P, V, true),
+/// CreateDataPropertyOrThrow, ArraySpeciesCreate and FlattenIntoArray —
+/// reconstructed from the specification and cross-checked against the
+/// reference engine's `install_array_rest` / `array_species_create` design.
+/// It is a MoonBit rewrite, not a line-by-line translation: the reference
+/// engine's `Vec<Value>` loops and `Result<_, Value>` abrupt channel become
+/// `Array[Value]` passes and `Result[_, Flow]` completions, and its
+/// `set_throw` / `cdp_or_throw` helpers are expressed as named abstract
+/// operations below so every method shares one enforcement point.
+
+///|
+/// 7.3.20 ArraySpeciesCreate(O, length).
+///
+/// IsArray(O) is the branch point: a NON-Array receiver returns
+/// ArrayCreate(length) immediately, so `constructor` / `@@species` must never
+/// be read there. A real Array goes through Get(O, "constructor"),
+/// Get(C, @@species), the IsConstructor check and finally Construct(C,
+/// <<length>>). The reference engine implements exactly this in
+/// `array_species_create` (builtins/mod.rs ~2813) with its
+/// `json_is_array` early guard; this is the MoonBit rewrite of that
+/// abstract operation, using the value layer's `construct` and the
+/// shared `get_prop_accessor` so getter side effects happen once and in
+/// specification order.
+fn array_like_species_create(
+  rt : RT,
+  ov : Value,
+  length : Double,
+) -> Result[Value, Flow] {
+  if length > 4294967295.0 || length < 0.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+  }
+  let id = obj_id_of(ov)
+  let is_array = id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
+  if is_array == false {
+    // 7.3.20 step 2: ArrayCreate(length), a sparse array with no own
+    // index properties. make_sparse_array_result records the logical
+    // length without exposing hidden state through [[OwnPropertyKeys]].
+    return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
+  }
+  // 7.3.20 step 3: Get(O, "constructor") through [[Get]], so an own or
+  // inherited accessor is observed exactly once.
+  let mut ctor = match array_like_get(rt, ov, "constructor") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_nullish(ctor) == false {
+    // 7.3.20 step 6: only an Object-valued C is a candidate for
+    // @@species; a primitive C falls through to the IsConstructor check
+    // and becomes a TypeError. The symbol key is the engine's canonical
+    // property-key projection for @@species.
+    let is_obj = match ctor {
+      VObj(_) | VFunc(_) | VNative(_) => true
+      _ => false
+    }
+    if is_obj {
+      let tag = to_property_key(VSymbol("Symbol.species"), rt)
+      ctor = match array_like_get(rt, ctor, tag) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if ctor is VNull {
+        ctor = VUndefined
+      }
+    }
+  }
+  if ctor is VUndefined {
+    return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
+  }
+  // 7.3.20 step 9: IsConstructor(C).
+  let is_ctor = match ctor {
+    VFunc(_) | VNative(_) => true
+    _ => false
+  }
+  if is_ctor == false {
+    return Err(
+      array_like_type_error(rt, "Array @@species is not a constructor"),
+    )
+  }
+  // 7.3.20 step 10: Construct(C, <<length>>). A custom constructor is
+  // observable: test262 counts it exactly once and checks that an abrupt
+  // completion propagates before any element is copied.
+  match construct(rt, ctor, [VNum(length)]) {
+    Ok(__jsmb_v) => Ok(__jsmb_v)
+    Err(__jsmb_e) => Err(__jsmb_e)
+  }
+}
+
+///|
+/// 7.3.5 CreateDataPropertyOrThrow(O, P, V): a fresh result array has no
+/// inherited setters, so writing through its own property store is the
+/// observable equivalent of DefineOwnPropertyOrThrow here. Keeping it as a
+/// named operation makes the ordering of writes explicit at each call site.
+fn array_like_cdp(
+  rt : RT,
+  out : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  // 7.3.5 CreateDataPropertyOrThrow -> 10.1.6.3
+  // ValidateAndApplyPropertyDescriptor with the descriptor
+  // { [[Value]]: V, [[Writable]]: true, [[Enumerable]]: true,
+  //   [[Configurable]]: true }. An existing NON-CONFIGURABLE own
+  // property can never accept it: an accessor cannot become a data
+  // property, and a non-writable data property cannot become writable.
+  // The custom @@species constructor in
+  // slice/target-array-with-non-configurable-property.js relies on
+  // this TypeError; a silent write was a whole-family gap.
+  if spec_has_own_prop(rt, out, key) {
+    let cfg = ch20_flag_at(ch20_flags_of(rt, out, key), 2)
+    if cfg == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot create property '" + key + "'"),
+        ),
+      )
+    }
+  }
+  set_prop(rt, obj_id_of(out), key, v)
+  // 7.3.5 defines a NEW data property with all three attributes true;
+  // a configurable pre-existing property must be normalised too.
+  ch20_set_flags(rt, out, key, true, true, true)
+  Ok(())
+}
+
+///|
+/// 7.3.4 Set(O, P, V, true): Set-with-Throw. The receiver is the original
+/// array-like, so inherited setters and non-writable properties are enforced
+/// by the evaluator's [[Set]] path, exactly as clause 23.1.3 requires.
+fn array_like_set_throw(
+  rt : RT,
+  ov : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  // 23.1.3 uses Set(O, P, V, true), NOT PutValue: a false result must
+  // throw TypeError regardless of the surrounding strictness. The
+  // evaluator's [[Set]] path implements PutValue semantics (sloppy mode
+  // silently ignores a non-writable data property), so this layer checks
+  // the same invariant BEFORE the call and converts it to an abrupt
+  // completion. Accessor properties are NOT checked here: an inherited
+  // setter must still be invoked with the original receiver.
+  let oid = obj_id_of(ov)
+  let mut non_writable = false
+  if spec_has_own_prop(rt, ov, key) {
+    let is_acc = oid >= 0 &&
+      oid < rt.objs.length() &&
+      (rt.objs[oid].getters.contains(key) || rt.objs[oid].setters.contains(key))
+    non_writable = is_acc == false &&
+      ch20_flag_at(ch20_flags_of(rt, ov, key), 0) == false
+  } else {
+    let mut cur = oid
+    let mut hops = 0
+    while cur >= 0 &&
+          cur < rt.objs.length() &&
+          hops < 64 &&
+          non_writable == false {
+      let o = rt.objs[cur]
+      if o.props.contains(key) &&
+        o.getters.contains(key) == false &&
+        o.setters.contains(key) == false {
+        non_writable = ch20_flag_at(ch20_flags_of(rt, VObj(cur), key), 0) ==
+          false
+      }
+      cur = o.proto[0]
+      hops = hops + 1
+    }
+  }
+  if non_writable {
+    return Err(
+      array_like_type_error(
+        rt,
+        "Cannot assign to read only property '" + key + "'",
+      ),
+    )
+  }
+  array_like_set(rt, ov, key, v)
+}
+
+///|
+/// Materialise the present indices of `[0, span)` in ascending order. Every
+/// absent key is a hole: 23.1.3 methods must neither call Get nor pass the
+/// hole to a comparator or callback, and the resulting array carries only
+/// the present values in index order.
+fn array_like_present_values(
+  rt : RT,
+  ov : Value,
+  span : Int32,
+) -> Result[Array[Value], Flow] {
+  let out : Array[Value] = []
+  let mut k = 0
+  while k < span {
+    let key = k.to_string()
+    if array_like_has(rt, ov, key) {
+      let v = match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      out.push(v)
+    }
+    k = k + 1
+  }
+  Ok(out)
+}
+
+///|
+/// 23.1.3.2 Array.prototype.at: relative index is ToIntegerOrInfinity, and
+/// a negative index counts back from LengthOfArrayLike(O).
+fn array_like_at(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+) -> Result[Value, Flow] {
+  let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let k = if n < 0.0 { len + n } else { n }
+  if k < 0.0 || k >= len {
+    return Ok(VUndefined)
+  }
+  array_like_get(rt, ov, k.to_int().to_string())
+}
+
+///|
+/// 23.1.3.13 Array.prototype.includes: SameValueZero over present indices,
+/// starting at ToIntegerOrInfinity(fromIndex) clamped at zero. NaN matches
+/// NaN and -0 matches +0, unlike indexOf's strict equality.
+fn array_like_includes(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let target = arg(args, 0)
+  let mut n = match array_like_to_integer_checked(rt, arg(args, 1)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if n < 0.0 {
+    n = len + n
+  }
+  if n < 0.0 {
+    n = 0.0
+  }
+  if n >= len {
+    return Ok(VBool(false))
+  }
+  let mut k = if n > 2147483647.0 { 2147483647 } else { n.to_int() }
+  while k < span {
+    let key = k.to_string()
+    if array_like_has(rt, ov, key) {
+      let v = match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if spec_same_value_zero(v, target) {
+        return Ok(VBool(true))
+      }
+    }
+    k = k + 1
+  }
+  Ok(VBool(false))
+}
+
+///|
+/// 23.1.3.14 / 23.1.3.15: findLast and findLastIndex walk present indices
+/// in descending order, passing (value, index, O) to the callback.
+fn array_like_find_last(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Double,
+  _span : Int32,
+) -> Result[Value, Flow] {
+  let cb = match array_like_callback(args, rt) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let this_arg = arg(args, 1)
+  // 23.1.3.14 / 23.1.3.15: walk EVERY index from len-1 down to 0 with
+  // Get (no HasProperty), so holes are seen as undefined and the
+  // predicate is called for them. `len` is the full LengthOfArrayLike,
+  // not the sparse `span`.
+  let mut k = array_like_clamped_len(len) - 1
+  while k >= 0 {
+    let key = k.to_string()
+    let v = match array_like_get(rt, ov, key) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let r = match call_value(rt, this_arg, cb, [v, VNum(k.to_double()), ov]) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if to_boolean(r, rt) {
+      if m == "findLast" {
+        return Ok(v)
+      }
+      return Ok(VNum(k.to_double()))
+    }
+    k = k - 1
+  }
+  if m == "findLast" {
+    Ok(VUndefined)
+  } else {
+    Ok(VNum(-1.0))
+  }
+}
+
+///|
+/// 7.3.22 IsArray of a value: only a genuine Array exotic object is
+/// flattened by FlattenIntoArray; other array-likes are copied as elements.
+fn array_like_is_array(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(id) => id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
+    _ => false
+  }
+}
+
+///|
+/// 23.1.3.12.1 FlattenIntoArray (target, source, sourceLen, start, depth):
+/// an own recursive abstract operation. `mapperFunction` is present only for
+/// flatMap, where each present element is first replaced by
+/// Call(mapperFunction, thisArg, «element, index, O»).
+fn array_like_flatten_into(
+  rt : RT,
+  target : Value,
+  source : Value,
+  source_len : Double,
+  start_arg : Int32,
+  depth : Double,
+  mapper : Value?,
+  this_arg : Value,
+) -> Result[Int32, Flow] {
+  let mut start = start_arg
+  let span = array_like_scan_upper(rt, source, source_len)
+  let cap = array_like_clamped_len(source_len)
+  let bound = if span < cap { span } else { cap }
+  let mut k = 0
+  while k < bound {
+    let key = k.to_string()
+    if array_like_has(rt, source, key) {
+      let mut element = match array_like_get(rt, source, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      match mapper {
+        Some(cb) =>
+          element = match
+            call_value(rt, this_arg, cb, [element, VNum(k.to_double()), source]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        None => ()
+      }
+      let should_flatten = if depth > 0.0 && array_like_is_array(rt, element) {
+        true
+      } else {
+        false
+      }
+      if should_flatten {
+        let inner = match array_like_len_full(rt, element) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        start = match
+          array_like_flatten_into(
+            rt,
+            target,
+            element,
+            inner,
+            start,
+            depth - 1.0,
+            None,
+            VUndefined,
+          ) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        if start >= 2147483647 {
+          return Err(FThrow(error_obj(rt, "TypeError", "Invalid array length")))
+        }
+        let _ = match array_like_cdp(rt, target, start.to_string(), element) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        start = start + 1
+      }
+    }
+    k = k + 1
+  }
+  Ok(start)
+}
+
+///|
+/// 23.1.3.11 / 23.1.3.12: flat and flatMap. The depth default is 1;
+/// ToIntegerOrInfinity of a negative depth is clamped to 0 by the caller.
+fn array_like_flatten(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  len : Double,
+) -> Result[Value, Flow] {
+  let depth = if m == "flatMap" {
+    1.0
+  } else if args.length() == 0 || arg(args, 0) is VUndefined {
+    1.0
+  } else {
+    let d = match array_like_to_integer_checked(rt, arg(args, 0)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if d < 0.0 {
+      0.0
+    } else {
+      d
+    }
+  }
+  let mapper = if m == "flatMap" {
+    let cb = match array_like_callback(args, rt) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    Some(cb)
+  } else {
+    None
+  }
+  let out = match array_like_species_create(rt, ov, 0.0) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let n = match
+    array_like_flatten_into(rt, out, ov, len, 0, depth, mapper, arg(args, 1)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = array_like_set_throw(rt, out, "length", VNum(n.to_double()))
+  Ok(out)
+}
+
+///|
+/// 23.1.3.31 Array.prototype.toReversed: CreateDataPropertyOrThrow on a
+/// fresh array in descending index order. All positions `[0, len)` are
+/// filled, including holes, which become `undefined`.
+fn array_like_to_reversed(
+  rt : RT,
+  ov : Value,
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let out = match array_like_species_create(rt, ov, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let bound = array_like_clamped_len(len)
+  let mut k = bound - 1
+  let mut j = 0
+  while k >= 0 {
+    let key = k.to_string()
+    let v = if k < span && array_like_has(rt, ov, key) {
+      match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      VUndefined
+    }
+    let _ = match array_like_cdp(rt, out, j.to_string(), v) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    j = j + 1
+    k = k - 1
+  }
+  Ok(out)
+}
+
+///|
+/// 23.1.3.32 Array.prototype.toSorted: SortCompare over present elements
+/// (holes sorted to the end), then CreateDataPropertyOrThrow for the first
+/// n positions and `undefined` for the remaining holes.
+fn array_like_to_sorted(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let out = match array_like_species_create(rt, ov, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let values = match array_like_present_values(rt, ov, span) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let cmp = arg(args, 0)
+  if is_callable(cmp) == false && cmp is VUndefined {
+    // 23.1.3.30: an explicitly undefined comparator uses the default
+    // string comparison; a non-callable non-undefined one throws TypeError.
+  } else if is_callable(cmp) == false {
+    return Err(
+      array_like_type_error(
+        rt, "Array.prototype.sort comparator is not callable",
+      ),
+    )
+  }
+  let _ = match c23_sort(rt, values, cmp) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let mut i = 0
+  while i < values.length() {
+    let _ = match array_like_cdp(rt, out, i.to_string(), values[i]) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    i = i + 1
+  }
+  let bound = array_like_clamped_len(len)
+  let mut j = values.length()
+  while j < bound {
+    let _ = match array_like_cdp(rt, out, j.to_string(), VUndefined) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    j = j + 1
+  }
+  Ok(out)
+}
+
+///|
+/// 23.1.3.34 Array.prototype.with: relative integer index must lie in
+/// `[0, len)` or a RangeError is thrown before any property is written.
+fn array_like_with(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let out = match array_like_species_create(rt, ov, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let k = if n < 0.0 { len + n } else { n }
+  if k < 0.0 || k >= len {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid index")))
+  }
+  let bound = array_like_clamped_len(len)
+  let mut i = 0
+  while i < bound {
+    let key = i.to_string()
+    let v = if i.to_double() == k {
+      arg(args, 1)
+    } else if i < span && array_like_has(rt, ov, key) {
+      match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      VUndefined
+    }
+    let _ = match array_like_cdp(rt, out, key, v) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
+/// Shared start/delete-count arithmetic of 23.1.3.29 (splice) and
+/// 23.1.3.33 (toSpliced). Returns (actualStart, actualDeleteCount).
+fn array_like_splice_bounds(
+  rt : RT,
+  args : Array[Value],
+  len : Double,
+) -> Result[(Int32, Int32), Flow] {
+  let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let actual_start = if n < 0.0 {
+    let s = len + n
+    if s < 0.0 {
+      0.0
+    } else {
+      s
+    }
+  } else if n > len {
+    len
+  } else {
+    n
+  }
+  // 23.1.3.29 step 8 / 23.1.3.33 step 7: the arity decides the default
+  // deleteCount. argCount = 0 → 0; argCount = 1 → len - actualStart;
+  // argCount ≥ 2 → ToIntegerOrInfinity(deleteCount) clamped to
+  // [0, len - actualStart]. The reference implementation's `args.is_empty()`
+  // / `args.len() < 2` split encodes exactly this order.
+  let dc = if args.length() == 0 {
+    0.0
+  } else if args.length() == 1 {
+    len - actual_start
+  } else {
+    let d = match array_like_to_integer_checked(rt, arg(args, 1)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if d < 0.0 {
+      0.0
+    } else if d > len - actual_start {
+      len - actual_start
+    } else {
+      d
+    }
+  }
+  Ok((array_like_clamped_len(actual_start), array_like_clamped_len(dc)))
+}
+
+///|
+/// 23.1.3.33 Array.prototype.toSpliced: build a fresh array from the
+/// present source elements with the [start, start+deleteCount) span replaced
+/// by the item arguments, preserving hole-to-undefined conversion.
+fn array_like_to_spliced(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let (start, dc) = match array_like_splice_bounds(rt, args, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let items : Array[Value] = []
+  let mut ai = 2
+  while ai < args.length() {
+    items.push(args[ai])
+    ai = ai + 1
+  }
+  let new_len = len - dc.to_double() + items.length().to_double()
+  let out = match array_like_species_create(rt, ov, new_len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let bound = array_like_clamped_len(len)
+  let mut r = 0
+  let mut i = 0
+  while i < start {
+    let key = i.to_string()
+    let v = if i < span && array_like_has(rt, ov, key) {
+      match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      VUndefined
+    }
+    let _ = match array_like_cdp(rt, out, r.to_string(), v) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    r = r + 1
+    i = i + 1
+  }
+  let mut q = 0
+  while q < items.length() {
+    let _ = match array_like_cdp(rt, out, r.to_string(), items[q]) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    r = r + 1
+    q = q + 1
+  }
+  i = start + dc
+  while i < bound {
+    let key = i.to_string()
+    let v = if i < span && array_like_has(rt, ov, key) {
+      match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      VUndefined
+    }
+    let _ = match array_like_cdp(rt, out, r.to_string(), v) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    r = r + 1
+    i = i + 1
+  }
+  let _ = array_like_set_throw(rt, out, "length", VNum(r.to_double()))
+  Ok(out)
+}
+
+///|
+/// 23.1.3.29 Array.prototype.splice on a generic receiver. The removed
+/// elements go to an ArraySpeciesCreate(O, actualDeleteCount) result; the
+/// receiver itself is shifted with Set-with-Throw / DeletePropertyOrThrow
+/// and finally has its "length" set to len - dc + itemCount.
+fn array_like_splice(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let (start, dc) = match array_like_splice_bounds(rt, args, len) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let items : Array[Value] = []
+  let mut ai = 2
+  while ai < args.length() {
+    items.push(args[ai])
+    ai = ai + 1
+  }
+  let out = match array_like_species_create(rt, ov, dc.to_double()) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut k = 0
+  while k < dc {
+    let from = (start + k).to_string()
+    if start + k < span && array_like_has(rt, ov, from) {
+      let v = match array_like_get(rt, ov, from) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match array_like_cdp(rt, out, k.to_string(), v) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    }
+    k = k + 1
+  }
+  let _ = array_like_set_throw(rt, out, "length", VNum(dc.to_double()))
+  let bound = array_like_clamped_len(len)
+  let shift = items.length() - dc
+  if shift < 0 {
+    let mut i = start
+    while i < bound + shift {
+      let from = (i - shift).to_string()
+      let to = i.to_string()
+      if i - shift < span && array_like_has(rt, ov, from) {
+        let v = match array_like_get(rt, ov, from) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match array_like_set_throw(rt, ov, to, v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        let _ = match array_like_delete_or_throw(rt, ov, to) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      i = i + 1
+    }
+    let mut d = bound + shift
+    while d < bound {
+      let _ = match array_like_delete_or_throw(rt, ov, d.to_string()) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      d = d + 1
+    }
+  } else if shift > 0 {
+    let mut i = bound
+    while i > start {
+      let from = (i - 1).to_string()
+      let to = (i - 1 + shift).to_string()
+      if i - 1 < span && array_like_has(rt, ov, from) {
+        let v = match array_like_get(rt, ov, from) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match array_like_set_throw(rt, ov, to, v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        let _ = match array_like_delete_or_throw(rt, ov, to) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      i = i - 1
+    }
+  }
+  let mut q = 0
+  while q < items.length() {
+    let _ = match
+      array_like_set_throw(rt, ov, (start + q).to_string(), items[q]) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    q = q + 1
+  }
+  let _ = match
+    array_like_set_throw(
+      rt,
+      ov,
+      "length",
+      VNum(len - dc.to_double() + items.length().to_double()),
+    ) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(out)
+}
+
+///|
+/// 23.1.3.30 Array.prototype.sort on a generic receiver: present elements
+/// only, stable SortCompare, then Set-with-Throw writes back to `[0, n)`,
+/// DeletePropertyOrThrow for the trailing holes, and a final length write.
+fn array_like_sort(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+  len : Double,
+  span : Int32,
+) -> Result[Value, Flow] {
+  let cmp = arg(args, 0)
+  if is_callable(cmp) == false && cmp is VUndefined {
+
+  } else if is_callable(cmp) == false {
+    return Err(
+      array_like_type_error(
+        rt, "Array.prototype.sort comparator is not callable",
+      ),
+    )
+  }
+  let values = match array_like_present_values(rt, ov, span) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match c23_sort(rt, values, cmp) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let mut i = 0
+  while i < values.length() {
+    let _ = match array_like_set_throw(rt, ov, i.to_string(), values[i]) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    i = i + 1
+  }
+  let bound = array_like_clamped_len(len)
+  let mut d = values.length()
+  while d < bound {
+    let _ = match array_like_delete_or_throw(rt, ov, d.to_string()) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    d = d + 1
+  }
+  Ok(ov)
+}
+
+///|
+/// 23.1.3.x keys / values / entries: the Array Iterator object's result
+/// sequence. The engine models Iterators as a snapshot of result values via
+/// `ch27_make_iterator`; this is not a lazy view over later mutations, a
+/// documented host-level limitation. HasProperty is nevertheless evaluated
+/// per index so getter-installed properties are observed.
+fn array_like_iterator(
+  rt : RT,
+  ov : Value,
+  m : String,
+  len : Double,
+  _span : Int32,
+) -> Result[Value, Flow] {
+  let out : Array[Value] = []
+  let bound = array_like_clamped_len(len)
+  let mut k = 0
+  while k < bound {
+    let key = k.to_string()
+    let present = array_like_has(rt, ov, key)
+    let v = if present {
+      match array_like_get(rt, ov, key) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else {
+      VUndefined
+    }
+    if m == "keys" {
+      out.push(VNum(k.to_double()))
+    } else if m == "values" {
+      out.push(v)
+    } else {
+      let pair : Array[Value] = [VNum(k.to_double()), v]
+      out.push(make_array(rt, pair))
+    }
+    k = k + 1
+  }
+  Ok(ch27_make_iterator(rt, out))
+}
+
+///|
+/// Dispatch of the generic-receiver layer. Returns `Some(result)` when this
+/// layer owns the method, `None` for the core layer's methods.
+fn call_array_like_generic(
+  rt : RT,
+  ov : Value,
+  m : String,
+  args : Array[Value],
+  full : Double,
+  span : Int32,
+) -> Result[Value?, Flow] {
+  if m == "at" {
+    return match array_like_at(rt, ov, args, full) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "includes" {
+    return match array_like_includes(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "findLast" || m == "findLastIndex" {
+    return match array_like_find_last(rt, ov, m, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "flat" || m == "flatMap" {
+    return match array_like_flatten(rt, ov, m, args, full) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "toReversed" {
+    return match array_like_to_reversed(rt, ov, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "toSorted" {
+    return match array_like_to_sorted(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "toSpliced" {
+    return match array_like_to_spliced(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "with" {
+    return match array_like_with(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "splice" {
+    return match array_like_splice(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "sort" {
+    return match array_like_sort(rt, ov, args, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  if m == "keys" || m == "values" || m == "entries" {
+    return match array_like_iterator(rt, ov, m, full, span) {
+      Ok(v) => Ok(Some(v))
+      Err(e) => Err(e)
+    }
+  }
+  Ok(None)
+}

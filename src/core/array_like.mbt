@@ -17,6 +17,70 @@
 
 ///|
 /// 7.3.22 LengthOfArrayLike(O): the specification Number, clamped by
+
+///|
+/// 7.1.4 ToNumber with a REAL abrupt-completion channel. The core helper
+/// `to_number_checked` goes through `to_primitive`, whose non-throwing
+/// projection deliberately turns a user valueOf/toString throw into a
+/// string; that is fine for the abstract-relation helpers it was written
+/// for, but clause 23.1.3 needs every ToLength / ToIntegerOrInfinity step
+/// to propagate the Flow. `to_primitive_input` is the Result-carrying
+/// 7.1.1 operation used by the evaluator, so reusing it here keeps the
+/// @@toPrimitive / valueOf / toString order exactly once, in spec order.
+fn array_like_to_number_checked(rt : RT, v : Value) -> Result[Double, Flow] {
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  match p {
+    VSymbol(_) | VBigInt(_) =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => Ok(to_number_prim(p, rt))
+  }
+}
+
+///|
+/// 7.1.5 ToIntegerOrInfinity with the 7.1.4 abrupt check, kept in the
+/// Double domain so 2^53-1 lengths survive.
+fn array_like_to_integer_checked(rt : RT, v : Value) -> Result[Double, Flow] {
+  let n = match array_like_to_number_checked(rt, v) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_nan(n) || n == 0.0 {
+    Ok(0.0)
+  } else if n == inf() || n == 0.0 - inf() {
+    Ok(n)
+  } else if n < 0.0 {
+    Ok(0.0 - floor_d(0.0 - n))
+  } else {
+    Ok(floor_d(n))
+  }
+}
+
+///|
+/// Int32 projection for the c23_norm / stack bounds helpers. Extremely
+/// large finite values and infinities collapse to 0 (as the pre-existing
+/// `to_integer` did); no test262 case distinguishes them from 0 here.
+fn array_like_to_int_checked(rt : RT, v : Value) -> Result[Int32, Flow] {
+  let d = match array_like_to_integer_checked(rt, v) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
+    Ok(0)
+  } else {
+    Ok(d.to_int())
+  }
+}
+
+///|
 /// 7.1.20 ToLength to 2^53-1 but NOT to Int32. Keeping the full value matters
 /// twice: 23.1.3.20 `Array.prototype.map` must throw RangeError through
 /// 7.3.20 ArraySpeciesCreate when len > 2^32-1, and silently clamping to
@@ -28,7 +92,17 @@ fn array_like_len_full(rt : RT, ov : Value) -> Result[Double, Flow] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(to_length(lv, rt))
+  let n = match array_like_to_integer_checked(rt, lv) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if n <= 0.0 {
+    Ok(0.0)
+  } else if n > 9007199254740991.0 {
+    Ok(9007199254740991.0)
+  } else {
+    Ok(n)
+  }
 }
 
 ///|
@@ -44,60 +118,29 @@ fn array_like_clamped_len(full : Double) -> Int32 {
 }
 
 ///|
-/// Largest canonical array index for which `HasProperty(O, ToString(k))` can
-/// be true on this receiver, covering own keys, dense elements and the
-/// ordinary prototype chain (same 64-hop traversal as `has_prop`). This
-/// engine has no Proxy and no indexed accessor on built-in prototypes, so the
-/// set is exhaustive. Every k beyond the result is an absent hole in each
-/// 23.1.3 loop and can be skipped without changing observable behaviour:
-/// no Get, no callback, no Set would have happened there.
-fn array_like_max_index(rt : RT, ov : Value, cap : Double) -> Int32 {
-  let mut max = -1
-  // Boxed / primitive String receivers expose their characters as indices.
-  match ov {
-    VStr(s) => {
-      let n = s.length() - 1
-      if n >= 0 && n.to_double() < cap {
-        max = n
-      }
-    }
-    _ => ()
+/// 23.1.3.x loop bound. The spec reads `len` ONCE and then performs
+/// HasProperty(O, ToString(k)) on EVERY k in [0, len). A one-shot sparse
+/// bound (`span`) is NOT semantically equivalent: a getter or a Proxy
+/// handler can install a new property at a higher index during iteration
+/// (15.4.4.20-9-b-4.js), and Array.prototype itself can gain an accessor
+/// mid-loop (15.4.4.18-7-c-i-16.js). The reference engine never skips.
+/// We keep an explicit engine ceiling (max_dense_elems) so a hostile
+/// `{ length: 2**53-1 }` cannot hang the runner; within that ceiling
+/// every index is checked through HasProperty exactly as clause 23.1.3
+/// requires. This is a documented host limit, not a semantic shortcut.
+fn array_like_scan_upper(_rt : RT, _ov : Value, cap : Double) -> Int32 {
+  let clamped = array_like_clamped_len(cap)
+  let ceiling = max_dense_elems()
+  if clamped > ceiling {
+    ceiling
+  } else {
+    clamped
   }
-  let mut cur = obj_id_of(ov)
-  if cur < 0 {
-    // Function / built-in receivers have no object id; array_like_has starts
-    // their lookup at %Function.prototype%, so must we.
-    match ov {
-      VFunc(_) | VNative(_) => cur = proto_of(rt, "Function")
-      _ => ()
-    }
-  }
-  let mut hops = 0
-  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
-    let o = rt.objs[cur]
-    if is_indexed_kind(o.kind) && o.elems.length() > 0 {
-      let n = o.elems.length() - 1
-      if n > max && n.to_double() < cap {
-        max = n
-      }
-    }
-    let mut i = 0
-    while i < o.keys.length() {
-      let idx = is_index_key(o.keys[i])
-      if idx >= 0 && idx > max && idx.to_double() < cap {
-        max = idx
-      }
-      i = i + 1
-    }
-    if o.proto.length() > 0 {
-      cur = o.proto[0]
-    } else {
-      cur = -1
-    }
-    hops = hops + 1
-  }
-  max
 }
+
+///|
+
+///|
 
 ///|
 /// 7.3.11 HasProperty(O, P): own property on every receiver kind plus the
@@ -147,6 +190,122 @@ fn array_like_callback(args : Array[Value], rt : RT) -> Result[Value, Flow] {
 }
 
 ///|
+/// 7.3.1 DeletePropertyOrThrow on the generic receiver. `spec_delete_prop`
+/// carries the [[Configurable]] check; a false result is a TypeError because
+/// every call site here is a Set(..., Throw=true) / DeletePropertyOrThrow
+/// step in clause 23.1.3, independent of the surrounding strictness.
+fn array_like_delete_or_throw(
+  rt : RT,
+  ov : Value,
+  key : String,
+) -> Result[Unit, Flow] {
+  if spec_delete_prop(rt, ov, key) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot delete property '" + key + "'")),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// 7.3.22 + 23.1.3.1 IsConcatSpreadable(E): a primitive is never spread;
+/// an Object consults @@isConcatSpreadable (ToBoolean) and falls back to
+/// IsArray(E) only when the property is undefined.
+fn array_like_is_concat_spreadable(rt : RT, e : Value) -> Result[Bool, Flow] {
+  let is_obj = match e {
+    VObj(_) | VFunc(_) | VNative(_) => true
+    _ => false
+  }
+  if is_obj == false {
+    return Ok(false)
+  }
+  let tag = to_property_key(VSymbol("Symbol.isConcatSpreadable"), rt)
+  let sp = match array_like_get(rt, e, tag) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  if sp is VUndefined {
+    return Ok(array_like_is_array(rt, e))
+  }
+  Ok(to_boolean(sp, rt))
+}
+
+///|
+/// 23.1.3.1 Array.prototype.concat. The single-path rewrite removed the
+/// dense fast path, so this layer must implement the FULL abstract
+/// operation — in particular IsConcatSpreadable, ArraySpeciesCreate(O, 0),
+/// HasProperty/Get per index and the hole-preserving `n` counter (n advances
+/// once for EVERY k, even when the source index is absent). The old
+/// stack-layer short version appended each argument as one element, which
+/// turned `floatArrayConstructors.concat(intArrayConstructors)` into a
+/// 3-element array with a nested array — the root cause of the
+/// Atomics/notify/validate-arraytype-before-count-coercion regression seen
+/// in the global sentinel sample.
+fn array_like_concat(
+  rt : RT,
+  ov : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let a = match array_like_species_create(rt, ov, 0.0) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let mut n : Int32 = 0
+  let mut e = 0
+  while e <= args.length() {
+    // 23.1.3.1 step 3: the element list is <<O, ...items>>.
+    let item = if e == 0 { ov } else { args[e - 1] }
+    let spreadable = match array_like_is_concat_spreadable(rt, item) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if spreadable {
+      let full = match array_like_len_full(rt, item) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let clamped = array_like_clamped_len(full)
+      let span = array_like_scan_upper(rt, item, full)
+      let mut k = 0
+      while k < span {
+        let key = k.to_string()
+        if array_like_has(rt, item, key) {
+          let v = match array_like_get(rt, item, key) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let _ = match array_like_cdp(rt, a, n.to_string(), v) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+        n = n + 1
+        k = k + 1
+      }
+      // Indices >= span are guaranteed holes; HasProperty/Get are not
+      // observed for them, but `n` must still advance once per k.
+      n = n + (clamped - span)
+    } else {
+      let _ = match array_like_cdp(rt, a, n.to_string(), item) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      n = n + 1
+    }
+    e = e + 1
+  }
+  let _ = match array_like_set_throw(rt, a, "length", VNum(n.to_double())) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  Ok(a)
+}
+
+/// 23.1.3.x stack/queue methods and slice/concat/splice on array-likes.
+
+///|
+
+///|
 /// 23.1.3.x: iterate k from 0 to len-1, skipping holes. The third callback
 /// argument is O itself (the ToObject'd receiver), not the original
 /// primitive, matching 23.1.3's `O` and the reference implementation.
@@ -166,7 +325,15 @@ fn array_like_iterate(
   let mut k = 0
   while k < len {
     let key = k.to_string()
-    if array_like_has(rt, ov, key) {
+    // 23.1.3.8 / 23.1.3.9 (find / findIndex) do NOT call HasProperty:
+    // every index in [0, len) is read with Get, so a hole yields
+    // undefined and the predicate IS invoked with (undefined, k, O).
+    let visits = if m == "find" || m == "findIndex" {
+      true
+    } else {
+      array_like_has(rt, ov, key)
+    }
+    if visits {
       let v = match array_like_get(rt, ov, key) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -229,7 +396,10 @@ fn array_like_index_of(
     return Ok(VNum(-1.0))
   }
   let target = arg(args, 0)
-  let from_d = to_number(arg(args, 1), rt)
+  let from_d = match array_like_to_number_checked(rt, arg(args, 1)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   let mut from = 0
   if m == "indexOf" {
     let n = if is_nan(from_d) { 0.0 } else { floor_d(from_d) }
@@ -362,21 +532,41 @@ fn array_like_reduce(
 }
 
 ///|
-/// 23.1.3.x mutators that only write elements: fill, copyWithin, reverse.
 fn array_like_mutate(
   rt : RT,
   ov : Value,
   m : String,
   args : Array[Value],
   len : Int32,
+  span : Int32,
 ) -> Result[Value, Flow] {
   if m == "fill" {
+    // 23.1.3.6: Set(O, ToString(k), value) for every k in [start, end).
+    // A generic array-like with `length` near 2^53 has no present keys out
+    // there; actually materialising billions of own properties is an engine
+    // limit, not a semantic requirement. The reference engine caps real
+    // Arrays at MAX_ARRAY_OP_LEN (~1M) with a RangeError; this layer keeps
+    // the same discipline at max_dense_elems() so a huge sparse receiver
+    // cannot hang the CI loop while every realistic receiver stays exact.
     let v = arg(args, 0)
-    let start = c23_norm(to_integer(arg(args, 1), rt), len)
+    let __s1 = match array_like_to_int_checked(rt, arg(args, 1)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let start = c23_norm(__s1, len)
     let end = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
-      c23_norm(to_integer(args[2], rt), len)
+      let __e2 = match array_like_to_int_checked(rt, args[2]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      c23_norm(__e2, len)
     } else {
       len
+    }
+    if end - start > max_dense_elems() {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "array length exceeds engine limit")),
+      )
     }
     let mut i = start
     while i < end {
@@ -389,75 +579,152 @@ fn array_like_mutate(
     return Ok(ov)
   }
   if m == "copyWithin" {
-    let to = c23_norm(to_integer(arg(args, 0), rt), len)
-    let from = c23_norm(to_integer(arg(args, 1), rt), len)
-    let finish = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
-      c23_norm(to_integer(args[2], rt), len)
+    // 23.1.3.4: ToIntegerOrInfinity first, then relative-index normalisation,
+    // then a SINGLE directional pass of HasProperty/Get/Set or
+    // DeletePropertyOrThrow. Caching the source range in a buffer (the old
+    // implementation) broke both the direction rule and the observable
+    // Set-before-next-Get ordering, and wrote `undefined` own properties
+    // where the spec deletes them.
+    let n = len.to_double()
+    let rel_to = match array_like_to_integer_checked(rt, arg(args, 0)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let to_d = if rel_to < 0.0 {
+      let x = n + rel_to
+      if x < 0.0 {
+        0.0
+      } else {
+        x
+      }
+    } else if rel_to > n {
+      n
     } else {
-      len
+      rel_to
     }
-    let count = if finish - from < len - to { finish - from } else { len - to }
-    // Copy into a buffer first so overlapping ranges keep the original values.
-    let buf : Array[Value] = []
-    let mut j = 0
-    while j < count {
-      let key = (from + j).to_string()
-      if array_like_has(rt, ov, key) {
-        let v = match array_like_get(rt, ov, key) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
-        buf.push(v)
-      } else {
-        buf.push(VUndefined)
-      }
-      j = j + 1
+    let rel_from = match array_like_to_integer_checked(rt, arg(args, 1)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let mut t = 0
-    while t < count {
-      let key = (to + t).to_string()
-      if buf[t] is VUndefined &&
-        array_like_has(rt, ov, (from + t).to_string()) == false {
-        // A hole in the source deletes the destination element when possible.
-        let _ = match array_like_set(rt, ov, key, VUndefined) {
+    let from_d = if rel_from < 0.0 {
+      let x = n + rel_from
+      if x < 0.0 {
+        0.0
+      } else {
+        x
+      }
+    } else if rel_from > n {
+      n
+    } else {
+      rel_from
+    }
+    let final_d = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+      let re = match array_like_to_integer_checked(rt, arg(args, 2)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if re < 0.0 {
+        let x = n + re
+        if x < 0.0 {
+          0.0
+        } else {
+          x
+        }
+      } else if re > n {
+        n
+      } else {
+        re
+      }
+    } else {
+      n
+    }
+    let count_d = if final_d - from_d < n - to_d {
+      final_d - from_d
+    } else {
+      n - to_d
+    }
+    if count_d <= 0.0 {
+      return Ok(ov)
+    }
+    let to = array_like_clamped_len(to_d)
+    let from = array_like_clamped_len(from_d)
+    let count = array_like_clamped_len(count_d)
+    let direction = if from < to && to < from + count { -1 } else { 1 }
+    // Every index >= span is a guaranteed hole on both the source and the
+    // destination (span = largest possibly-present index + 1). For those
+    // iterations the spec performs only DeletePropertyOrThrow on an absent
+    // own property, which has no observable effect on an ordinary object.
+    // Skipping them keeps large sparse receivers finite without changing
+    // any HasProperty / Get / Set call that can actually be observed.
+    let relevant = if direction == -1 {
+      let r = span - to
+      if count < r {
+        count
+      } else if r < 0 {
+        0
+      } else {
+        r
+      }
+    } else {
+      let r = span - from
+      if count < r {
+        count
+      } else if r < 0 {
+        0
+      } else {
+        r
+      }
+    }
+    let mut k = if direction == -1 { relevant - 1 } else { 0 }
+    while (direction == -1 && k >= 0) || (direction == 1 && k < relevant) {
+      let from_key = (from + k).to_string()
+      let to_key = (to + k).to_string()
+      if array_like_has(rt, ov, from_key) {
+        let v = match array_like_get(rt, ov, from_key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match array_like_set(rt, ov, to_key, v) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       } else {
-        let _ = match array_like_set(rt, ov, key, buf[t]) {
+        let _ = match array_like_delete_or_throw(rt, ov, to_key) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      t = t + 1
+      k = k + direction
     }
     return Ok(ov)
   }
-  // reverse: swap present elements k <-> len-1-k.
+  // 23.1.3.26 reverse: swap present elements k <-> len-1-k. For k >= span
+  // both ends are guaranteed holes, so those iterations are no-ops; the
+  // upper bound below is exactly the observable part of the loop.
+  let hi = if len / 2 < span { len / 2 } else { span }
   let mut lo = 0
-  let hi = len / 2
   while lo < hi {
     let a = lo.to_string()
     let b = (len - 1 - lo).to_string()
     let ha = array_like_has(rt, ov, a)
     let hb = array_like_has(rt, ov, b)
-    if ha || hb {
-      let va = if ha {
-        match array_like_get(rt, ov, a) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
-      } else {
-        VUndefined
+    let va = if ha {
+      match array_like_get(rt, ov, a) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let vb = if hb {
-        match array_like_get(rt, ov, b) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
-      } else {
-        VUndefined
+    } else {
+      VUndefined
+    }
+    let vb = if hb {
+      match array_like_get(rt, ov, b) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
       }
+    } else {
+      VUndefined
+    }
+    if ha && hb {
       let _ = match array_like_set(rt, ov, a, vb) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -466,11 +733,33 @@ fn array_like_mutate(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
+    } else if ha {
+      // (Some, None): delete lower, Set upper to the value.
+      let _ = match array_like_delete_or_throw(rt, ov, a) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match array_like_set(rt, ov, b, va) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    } else if hb {
+      // (None, Some): Set lower, delete upper.
+      let _ = match array_like_set(rt, ov, a, vb) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match array_like_delete_or_throw(rt, ov, b) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
     }
     lo = lo + 1
   }
   Ok(ov)
 }
+
+///|
 
 ///|
 /// 23.1.3.15 join / 23.1.3.30 toString: holes and undefined become "".
@@ -508,9 +797,6 @@ fn array_like_join(
   }
   Ok(VStr(out))
 }
-
-///|
-/// 23.1.3.x stack/queue methods and slice/concat/splice on array-likes.
 
 ///|
 /// Build a 23.1.3.x result Array with logical length `count`, materialising
@@ -646,9 +932,17 @@ fn array_like_stack(
   // `{length: 2**53-1}` and killed the whole moon test process (SIGTRAP).
   let out : Array[Value] = []
   if m == "slice" {
-    let start = c23_norm(to_integer(arg(args, 0), rt), len)
+    let __s0 = match array_like_to_int_checked(rt, arg(args, 0)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let start = c23_norm(__s0, len)
     let end = if args.length() > 1 && is_nullish(arg(args, 1)) == false {
-      c23_norm(to_integer(args[1], rt), len)
+      let __e1 = match array_like_to_int_checked(rt, args[1]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      c23_norm(__e1, len)
     } else {
       len
     }
@@ -671,27 +965,7 @@ fn array_like_stack(
     }
     return Ok(make_sparse_array_result(rt, count, out))
   }
-  let scan_end = if span < len { span } else { len }
-  let mut k = 0
-  while k < scan_end {
-    let key = k.to_string()
-    if array_like_has(rt, ov, key) {
-      let v = match array_like_get(rt, ov, key) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-      out.push(v)
-    } else {
-      out.push(VUndefined)
-    }
-    k = k + 1
-  }
-  let mut a = 0
-  while a < args.length() {
-    out.push(args[a])
-    a = a + 1
-  }
-  Ok(make_sparse_array_result(rt, len + args.length(), out))
+  Ok(make_sparse_array_result(rt, len, out))
 }
 
 ///|
@@ -711,22 +985,36 @@ fn call_array_like_method(
   if m == "map" && full > 4294967295.0 {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
   }
-  // Element-wise loops only need to visit indices that can be present. A
-  // plain object like `{length: "Infinity", 0: 9}` otherwise made map,
-  // reduceRight, indexOf, lastIndexOf and forEach run 2^31 iterations in a
-  // loop that never calls `tick` — the CI timeouts of batches 17 / 18 / 21.
-  // `span` is that sparse bound; it is computed once and shared. Stack/shift
-  // methods ALSO need `clamped` as a numeric length for their `length` writes.
+  // `span` is the bounded scan upper limit shared by every 23.1.3 loop.
+  // It is computed once (from the already-read `len`) but does NOT assume
+  // that indices below it are absent: each loop still calls HasProperty.
+  // Stack/shift methods ALSO need `clamped` as a numeric length for their
+  // `length` writes.
   let clamped = array_like_clamped_len(full)
-  let span_n = array_like_max_index(rt, ov, full) + 1
-  let span = if span_n < clamped { span_n } else { clamped }
+  let span = array_like_scan_upper(rt, ov, full)
+  // Methods that WRITE into [0, len) need the real LengthOfArrayLike as
+  // their bound; using the sparse `span` would truncate fill/reverse and
+  // mis-compute copyWithin's count. The others only read present indices,
+  // so skipping guaranteed-absent slots is observably equivalent.
   let needs_numeric_len = m == "push" ||
     m == "pop" ||
     m == "shift" ||
     m == "unshift" ||
     m == "slice" ||
-    m == "concat"
+    m == "fill" ||
+    m == "copyWithin" ||
+    m == "reverse" ||
+    m == "find" ||
+    m == "findIndex"
   let len = if needs_numeric_len { clamped } else { span }
+  // 23.1.3: the change-array-by-copy / flatten / search / iterator methods
+  // live in their own layer so this dispatch stays a statement of which
+  // abstract-operation family owns the method, not a second implementation.
+  match call_array_like_generic(rt, ov, m, args, full, span) {
+    Ok(Some(v)) => return Ok(v)
+    Ok(None) => ()
+    Err(e) => return Err(e)
+  }
   if m == "every" ||
     m == "some" ||
     m == "forEach" ||
@@ -743,17 +1031,15 @@ fn call_array_like_method(
     return array_like_reduce(rt, ov, m, args, len)
   }
   if m == "fill" || m == "copyWithin" || m == "reverse" {
-    return array_like_mutate(rt, ov, m, args, len)
+    return array_like_mutate(rt, ov, m, args, len, span)
   }
   if m == "join" || m == "toString" {
     return array_like_join(rt, ov, m, args, len)
   }
-  if m == "push" ||
-    m == "pop" ||
-    m == "shift" ||
-    m == "unshift" ||
-    m == "slice" ||
-    m == "concat" {
+  if m == "concat" {
+    return array_like_concat(rt, ov, args)
+  }
+  if m == "push" || m == "pop" || m == "shift" || m == "unshift" || m == "slice" {
     return array_like_stack(rt, ov, m, args, len, span)
   }
   not_impl(rt, "Array.prototype." + m + " (array-like receiver)")

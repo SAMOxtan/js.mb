@@ -29,6 +29,12 @@ pub(all) struct Obj {
   /// 10.1.5 accessor descriptors: property key -> getter/setter function id.
   getters : Map[String, Int32]
   setters : Map[String, Int32]
+  /// 10.4.2: dense `elems` slots that are HOLES — absent own index
+  /// properties. A VUndefined in `elems` is ambiguous between "undefined
+  /// value" and "no property", so this set is the single source of truth for
+  // presence. It keeps [[Delete]], [[GetOwnProperty]], [[Get]] and
+  /// [[OwnPropertyKeys]] in agreement.
+  holes : Map[String, Bool]
   /// 10.4.6 Module Namespace Exotic Object. Empty for ordinary objects;
   /// one element holding the owning ModuleRecord id for a namespace. Held in
   /// an Array (not a scalar) so the value layer never needs mutable struct
@@ -398,6 +404,7 @@ fn new_obj(rt : RT, kind : String, proto : Int32) -> Int32 {
     elems: [],
     getters: Map::from_array([]),
     setters: Map::from_array([]),
+    holes: Map::from_array([]),
     ns_module: [],
   }
   rt.objs.push(o)
@@ -458,6 +465,9 @@ fn define_accessor(
     o.keys.push(key)
     o.props[key] = VUndefined
   }
+  // The key is now an own accessor property; it must no longer be
+  // recorded as a hole of the dense element store.
+  obj_unmark_hole(rt, id, key)
 }
 
 ///|
@@ -650,6 +660,45 @@ fn max_dense_elems() -> Int32 {
 }
 
 ///|
+/// Hole bookkeeping for the dense array store. All three live in value.mbt
+/// so no clause file reaches into the arena's representation directly.
+fn obj_is_hole(rt : RT, id : Int32, key : String) -> Bool {
+  id >= 0 && id < rt.objs.length() && rt.objs[id].holes.contains(key)
+}
+
+///|
+fn obj_mark_hole(rt : RT, id : Int32, key : String) -> Unit {
+  if id >= 0 &&
+    id < rt.objs.length() &&
+    rt.objs[id].holes.contains(key) == false {
+    rt.objs[id].holes[key] = true
+  }
+}
+
+///|
+fn obj_unmark_hole(rt : RT, id : Int32, key : String) -> Unit {
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].holes.contains(key) {
+    let _ = rt.objs[id].holes.remove(key)
+  }
+}
+
+///|
+/// 10.1.8.1 / 10.1.9: an own data property in the dense store shadows an
+/// inherited accessor. `props.contains` alone cannot see it.
+fn own_has_index_data(rt : RT, ov : Value, key : String) -> Bool {
+  let id = obj_id_of(ov)
+  if id < 0 || id >= rt.objs.length() {
+    return false
+  }
+  let o = rt.objs[id]
+  if o.kind != "Array" {
+    return false
+  }
+  let idx = is_index_key(key)
+  idx >= 0 && idx < o.elems.length() && obj_is_hole(rt, id, key) == false
+}
+
+///|
 /// The effective length is the larger of the physical dense store (which
 /// Array.prototype.push et al. grow directly) and any sparse logical length
 /// set through the `length` property.
@@ -686,12 +735,18 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
       }
       let idx = is_index_key(key)
       if idx >= 0 {
-        if idx < o.elems.length() {
+        // An explicitly defined own property shadows the dense slot.
+        let explicit = o.props.contains(key) ||
+          o.getters.contains(key) ||
+          o.setters.contains(key)
+        if explicit == false &&
+          idx < o.elems.length() &&
+          obj_is_hole(rt, cur, key) == false {
           return o.elems[idx]
         }
         match o.props.get(key) {
           Some(v) => return v
-          None => return VUndefined
+          None => ()
         }
       }
     }
@@ -748,9 +803,14 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
       o.props[lk] = VNum(target.to_double())
       while o.elems.length() > target {
         let _ = o.elems.pop()
+        obj_unmark_hole(rt, id, o.elems.length().to_string())
       }
       while o.elems.length() < target {
+        let k = o.elems.length()
         o.elems.push(VUndefined)
+        // 10.4.2.2 ArraySetLength grows the array WITHOUT creating own
+        // index properties; the new slots are holes.
+        obj_mark_hole(rt, id, k.to_string())
       }
       return
     }
@@ -776,9 +836,12 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
         return
       }
       while o.elems.length() <= idx {
+        let k = o.elems.length()
         o.elems.push(VUndefined)
+        obj_mark_hole(rt, id, k.to_string())
       }
       o.elems[idx] = v
+      obj_unmark_hole(rt, id, key)
       return
     }
   }
@@ -933,7 +996,9 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
         return true
       }
       let idx = is_index_key(key)
-      if idx >= 0 && idx < o.elems.length() {
+      if idx >= 0 &&
+        idx < o.elems.length() &&
+        obj_is_hole(rt, cur, key) == false {
         return true
       }
       // A sparse index past the dense ceiling is an ordinary own property;
@@ -966,6 +1031,12 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
     let idx = is_index_key(key)
     if idx < o.elems.length() {
       o.elems[idx] = VUndefined
+      if o.kind == "Array" {
+        // 10.1.10 OrdinaryDelete: the own index property is gone, but
+        // `length` is unchanged, so the dense slot becomes a HOLE rather
+        // than an own property holding undefined.
+        obj_mark_hole(rt, id, key)
+      }
     }
     return true
   }
@@ -996,7 +1067,10 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
   if is_indexed_kind(o.kind) {
     let mut i = 0
     while i < o.elems.length() {
-      out.push(i.to_string())
+      let k = i.to_string()
+      if obj_is_hole(rt, id, k) == false {
+        out.push(k)
+      }
       i = i + 1
     }
     // 10.4.2: array-exotic objects expose a non-enumerable "length" key.

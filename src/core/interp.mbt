@@ -219,7 +219,7 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   }
   let own_has_data = oid >= 0 &&
     oid < rt.objs.length() &&
-    rt.objs[oid].props.contains(key)
+    (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key))
   if own_has_data == false {
     let mut cur = oid
     let mut hops = 0
@@ -307,7 +307,7 @@ fn set_prop_accessor(
   // the chain when the receiver has no own property of this key.
   let own_has_data = oid >= 0 &&
     oid < rt.objs.length() &&
-    rt.objs[oid].props.contains(key) &&
+    (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key)) &&
     rt.objs[oid].getters.contains(key) == false &&
     rt.objs[oid].setters.contains(key) == false
   if own_has_data == false {
@@ -1105,7 +1105,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       let mut i = 0
       while i < items.length() {
         match items[i] {
-          EHole => rt.objs[id].elems.push(VUndefined)
+          EHole => {
+            // 13.2.3.4 ArrayAccumulation: an elision creates NO own
+            // property, only a hole in the dense store. Without the hole
+            // mark `[,,,]` looked like three own `undefined` properties,
+            // which shadows an inherited accessor on Array.prototype and
+            // makes HasProperty/Get/callback counts wrong across 23.1.3.
+            rt.objs[id].elems.push(VUndefined)
+            obj_mark_hole(rt, id, (rt.objs[id].elems.length() - 1).to_string())
+          }
           ESpread(x) => {
             let __c = eval_expr(rt, env, this_v, x)
             if is_abrupt(__c) {

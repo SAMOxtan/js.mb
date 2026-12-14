@@ -82,7 +82,10 @@ test "spec 7.2.9: SameValue" {
 ///|
 test "spec 7.2.10: SameValueZero via Array.prototype.includes" {
   assert_eq(sev("[NaN].includes(NaN)"), "true")
-  assert_eq(sev("[NaN].indexOf(NaN)"), "0")
+  // 23.1.3.14: indexOf uses strict equality, so NaN is never found.
+  // The old dense fast path used SameValueZero here and returned 0; the
+  // single generic path now matches the spec (and 15.4.4.14-9-10.js).
+  assert_eq(sev("[NaN].indexOf(NaN)"), "-1")
   assert_eq(sev("[1,2].includes(3)"), "false")
 }
 

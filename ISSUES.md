@@ -2349,3 +2349,32 @@ open **20** / fixed **6** / blocked **0** / regression 0，
 本地门禁（仅参考）：`moon fmt/check` 0 warning、
 `moon test` **2842/2842**、12,000 条零回归 **12001/12001**、
 `--neg-watch` 真实新增回归 **0**、p2/charter/shim 全绿。
+
+## R25 本地对账（无新 CI run，口径仍为 49194365590）
+
+**本轮不销账**：CI 口径未变，I-016 仍 `open`。本地定向集
+`test/built-ins/Array/prototype` 1,824 条固定集：
+**1,076 转绿 / 748 仍失败 / 0 regression**，
+不修改任何 ID 状态、不登记新问题（改动不产生 CI 失败）。
+
+| 项 | 值 |
+| --- | --- |
+| open | **20**（19 静态 + I-026） |
+| fixed | 6 |
+| blocked | 0（无解除条件待办） |
+| regression | 0 |
+| CI 有效口径 | run `49194365590`，62,638 / 89,403 = 70.06% |
+
+**根因归类**（全部归属既有 I-016，无 ORPHANS）：10 组条款级根因见
+`docs/M7-R25-arrayproto-single-path-and-methodology.md` §2，核心是
+「密集快路径 / 泛型路径」双实现分叉与 `span` 一次性稀疏上界违反
+23.1.3 的逐次 HasProperty 语义。中间态 20 条
+`return-abrupt-from-*` regression 已按 Step 2 ① 就地清零。
+
+**剩余 748 条的归属**：约 79 条 `resizable-arraybuffer`
+（`CreateRabForTest` 等 harness + 引擎能力，与 I-008 同域）、
+约 30 条迭代器惰性视图、其余为各方法长尾边界与 `@@species` 构造器
+自定义场景。下一轮按 ③ 选同一根因大块处理，并推送触发新 CI 复核。
+
+本地门禁（仅参考）：`moon fmt/check` 0 warning、`moon test`
+2842/2842、1,600 条哨兵仅 1 条既有 Date 项失败（HEAD A/B 确认）。
