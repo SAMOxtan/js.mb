@@ -63,7 +63,7 @@ FAILURES = os.path.join(HERE, "full_failures.json")    # committed
 # should stay small. FAILURES holds the statistics + a 200-case sample.
 CASES_GZ = os.path.join(HERE, "full_failures_cases.json.gz")
 RESULT_DIR = os.environ.get("FULL_GAP_DIR", "/tmp/full_gap")
-BATCH_SIZE = 300
+BATCH_SIZE = 360
 MAX_SOURCE_CHARS = 8000
 
 # Charter rule 3: ONLY these two exclusions are allowed. `test/intl` is named

@@ -104,9 +104,9 @@
   "staging": 2769
  },
  "batch": 0,
- "batch_cases": 300,
+ "batch_cases": 360,
  "batch_digest": "",
- "batch_size": 300,
- "batches": 299,
+ "batch_size": 360,
+ "batches": 249,
  "index_digest": "93969eb799659792"
 }

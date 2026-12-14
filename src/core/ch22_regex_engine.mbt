@@ -44,8 +44,11 @@ priv struct Ch22rCtx {
   fuel : Array[Int32]
   // O(1) UTF-16 code-unit view. MoonBit `s.at(i)` walks from the string
   // start (O(i)); a linear chain over a million-code-unit generated string
-  // would degrade to O(n^2). Built once per exec.
+  // would degrade to O(n^2). Built once per exec. `len` is cached for the
+  // same reason: the matcher must NEVER call `s.length()` / `s.at(i)` on
+  // the hot per-code-unit path.
   units : ArrayView[UInt16]
+  len : Int32
 }
 
 ///|
@@ -920,19 +923,19 @@ fn ch22r_compile_prog(
 /// Zero-width assertions: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`.
 fn ch22r_bound_ok(
   kind : Int32,
-  s : String,
   pos : Int32,
   multiline : Bool,
+  units : ArrayView[UInt16],
 ) -> Bool {
-  let len = s.length()
+  let len = units.length()
   if kind == 0 {
-    return pos == 0 || (multiline && pos > 0 && s.at(pos - 1).to_int() == 10)
+    return pos == 0 || (multiline && pos > 0 && units[pos - 1].to_int() == 10)
   }
   if kind == 1 {
-    return pos == len || (multiline && pos < len && s.at(pos).to_int() == 10)
+    return pos == len || (multiline && pos < len && units[pos].to_int() == 10)
   }
-  let before = pos > 0 && ch22r_is_word(s.at(pos - 1).to_int())
-  let after = pos < len && ch22r_is_word(s.at(pos).to_int())
+  let before = pos > 0 && ch22r_is_word(units[pos - 1].to_int())
+  let after = pos < len && ch22r_is_word(units[pos].to_int())
   if kind == 2 {
     return before != after
   }
@@ -975,7 +978,7 @@ fn ch22r_match_node(
     return false
   }
   ctx.fuel[0] = ctx.fuel[0] - 1
-  let len = s.length()
+  let len = ctx.len
   match n {
     Ch22rNEps => k(pos, caps)
     Ch22rNChar(c) =>
@@ -1012,7 +1015,7 @@ fn ch22r_match_node(
         }
       }
     Ch22rNBound(kind) =>
-      if ch22r_bound_ok(kind, s, pos, ctx.multiline) {
+      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.units) {
         k(pos, caps)
       } else {
         false
@@ -1132,11 +1135,11 @@ fn ch22r_is_simple_consuming(body : Ch22rNode) -> Bool {
 /// Advance one simple iteration; -1 means this iteration cannot match.
 fn ch22r_simple_step(
   body : Ch22rNode,
-  s : String,
+  _s : String,
   pos : Int32,
   ctx : Ch22rCtx,
 ) -> Int32 {
-  if pos >= s.length() {
+  if pos >= ctx.len {
     return -1
   }
   let (c, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
@@ -1395,6 +1398,7 @@ fn ch22r_exec_prog(
     unicode: prog.unicode,
     fuel: [if budget < 0 || budget > 2000000000 { 2000000000 } else { budget }],
     units: s.code_units(),
+    len: s.length(),
   }
   let n = s.length()
   let mut p = if from < 0 { 0 } else { from }
