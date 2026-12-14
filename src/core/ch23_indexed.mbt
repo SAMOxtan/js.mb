@@ -375,10 +375,20 @@ fn ta_convert(rt : RT, kind : String, v : Value) -> Value {
   } else if kind == "Float32Array" || kind == "Float64Array" {
     VNum(to_number(v, rt))
   } else {
-    // BigInt64/BigUint64: keep bigint if given, else store numeric.
-    match v {
-      VBigInt(_) => v
-      _ => VNum(to_number(v, rt))
+    // 23.2.6 ToBigInt64 / ToBigUint64: EVERY stored element of a BigInt
+    // view is a BigInt, and reads yield BigInt (not Number). Storing a
+    // VNum here made `new BigInt64Array([1,2])[0]` return 1 instead of
+    // 1n and broke the BigInt variants of every 23.2.3 method.
+    // dv_big_wrap applies the exact modulo-2^64 wrap; callers that must
+    // propagate a coercion error use ta_checked_convert instead.
+    match dv_big_wrap(v, rt) {
+      Ok(n) =>
+        if kind == "BigUint64Array" {
+          VBigInt(dv_u64_text(n))
+        } else {
+          VBigInt(n.to_string())
+        }
+      Err(_) => VBigInt("0")
     }
   }
 }
@@ -973,7 +983,7 @@ fn call_ta_method(
     }
     return Ok(elems[i])
   }
-  not_impl(rt, "TypedArray.prototype." + m)
+  call_ta_ext_method(rt, this_v, kind, tid, elems, m, args)
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,11 +1110,20 @@ fn init_ch23(rt : RT) -> Unit {
     "toString", "indexOf", "includes", "reverse", "sort", "at", "keys", "values",
     "entries",
   ]
+  let ext = ta_ext_method_names()
+  let mut ei = 0
+  while ei < ext.length() {
+    tm.push(ext[ei])
+    ei = ei + 1
+  }
   let mut mi = 0
   while mi < tm.length() {
     def(rt, tp, tm[mi], "TypedArray.prototype." + tm[mi])
     mi = mi + 1
   }
+  def_getter(
+    rt, tp, "Symbol.toStringTag", "TypedArray.prototype.Symbol.toStringTag",
+  )
   def_getter(rt, tp, "buffer", "TypedArray.prototype.buffer")
   def_getter(rt, tp, "byteLength", "TypedArray.prototype.byteLength")
   def_getter(rt, tp, "byteOffset", "TypedArray.prototype.byteOffset")

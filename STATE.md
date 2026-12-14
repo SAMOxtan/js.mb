@@ -2,7 +2,17 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R27：CI run `49246692214` = **71.85%**；更正 R26 本地「1824/1824 全绿」为统计假绿，恢复 E-min 修 62 条同源回归，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R28：CI run `49250464159` = **71.94%** 落账；三份深度研究审计 + 按 lumen 分层重建 %TypedArray%.prototype 方法层，本地 796 条定向集 555 转绿、0 回归，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+
+## R28 最新 CI 基线（唯一有效口径）
+
+**run `49250464159`（sha `fc4f117`，分支 `fix/builtins-i016-core-intrinsics`）= 64,313 / 89,403 = 71.94%**。
+75/75 batch、`excluded_batches: 0`、`excluded_cases: 0`、
+`integrity: []`、`charter_measured == 89,403`、ORPHANS 0、wall 325.7 s。
+分项：language 33,871/40,984 级别（以报告为准）、built-ins、annexB、harness 见报告。
+相对 R27 `49246692214`（64,235 / 71.85%）**+78 通过**；
+`close_issue.py` = **78 转绿 / 0 新失败**（I-007 −62、I-016 −16）。
+有效基线：`tools/t262/ci_failures_49250464159.json.gz`。
 
 ## R26 最新 CI 基线（唯一有效口径）
 
@@ -2190,3 +2200,56 @@ I-003 全批 1144/914/230。
 - **next_actions**：① 推送触发新 CI run 复核 62 条归零；
   ② I-016（3,832）继续消息级根因普查；
   ③ I-002（3,440）Temporal 命名时区 / relativeTo 日历平衡。
+
+
+## R28 轮次记录（Step 0→8 落盘）
+
+- **Step 1/2**：同步 run `49250464159`，78 转绿 / 0 新失败，
+  无复发、无 blocked、无新增登记问题；open 20 / fixed 6 / blocked 0。
+- **深度研究**：3 个并行子智能体分别做「失败清单语义根因分层」
+  「精读 lumen 对应层」「CI 链路与方法论审计」，后者落盘
+  `/data/workspace/r15_ids/methodology_audit.md`（42 KB，含 6 张表、
+  七道最小充分验证协议、选债三元组判据 ③′、8 项修复清单）。
+  lumen 侧结论：最该迁移的是「对象内部方法 + exotic 分派」连带
+  「数组元素存储」，js.mb 用字符串存属性标志、靠约定区分 Array 与
+  TypedArray 是成片失败的架构来源；不可直接迁移 NaN-boxing、裸指针、
+  Rc<RefCell>、线程局部、JIT 镜像。
+- **Step 3 选债**：③ 桶内再聚类。I-008（3,612）中
+  `test/built-ins/TypedArray/prototype` 独占 1,820 条、38 个方法族；
+  按 14 个未注册方法族取 796 条定向集（纯度最高的单一缺口）。
+- **Step 4 修**：新增 `src/core/ch23_ta_ops.mbt`（分派 + ValidateTypedArray /
+  ta_require_cb / ta_rel_index / ta_index_order / ta_create_like 共享抽象
+  操作），实现 every/some/find*/reduceRight/lastIndexOf/copyWithin/
+  toReversed/toSorted/with/toSpliced/toLocaleString/Symbol.toStringTag 共
+  15 个 23.2.3.x 算法；`ch23_indexed.mbt` 只做接线与注册（分层边界）。
+  对照 lumen `typedarray.rs::ta_native` 的单分派+共享 helper 结构重写，
+  非逐行翻译。另修两处共性根因：23.2.3.x callback 的 thisArg；
+  23.2.6 ToBigInt64/ToBigUint64 存储类型（BigInt 视图元素必须是 BigInt）。
+- **Step 5 本地验证**：`moon fmt/check/build` 0 warning、
+  `moon test` 2842/2842、796 条定向集 **555 转绿 / 241 仍失败**、
+  4,113 条回归哨兵中 625 失败全部可在 CI 基线找到（唯一「新增」
+  1 条经 HEAD A/B 确认是既有本地口径差异，真实新增回归 **0**）、
+  常规五门禁全绿。剩余 241 条主要是 resizable-arraybuffer 横切能力域
+  （`implements ArrayBuffer.prototype.resize`、`$DETACHBUFFER` 负例），
+  不是本层缺口。
+- **Step 6/7/8**：见本文件后续 CI 复核块与汇报。
+
+### next_actions（R28 之后）
+
+1. **推送触发新 CI run**：相对 `ci_failures_49250464159.json.gz` 跑
+   `close_issue.py`，验收定向集转绿、`new = 0`、分母 89,403、
+   `integrity: []`；据结果更新 I-008 余额。
+2. **I-008（3,612→待复核）**：resizable-arraybuffer 整块能力域
+   （`ArrayBuffer.prototype.resize` / transfer / 长度跟踪视图），
+   验收 `implements ArrayBuffer.prototype.resize` 族与 RAB 负例转绿。
+3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
+   验收 `test/built-ins/Temporal` 逐族转绿且零回归。
+
+### 方法论增量（本轮固化）
+
+- 验收一律**隔离批 + 逐条独立 evaluate 消息探针双通道**，
+  合批绿灯不作销账依据（R26 假绿事故）。
+- 回归判据机械化：本地失败集必须 ⊆ 上一轮 CI 失败集，
+  差集非空才 A/B 判断；不做「印象派零回归」。
+- 选债按 ③′ 三元组（兜底一票否决 ∧ p1 ≥ 0.90 ∧ c4 ≥ 0.60），
+  大杂桶先做桶内四级目录再聚类，不按裸条数盲选。

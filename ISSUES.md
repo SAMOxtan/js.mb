@@ -2439,3 +2439,30 @@ Array 索引 props/keys 记录。修复为恢复 R26 被误回滚的 E-min 补�
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0** / regression 0；71.85% ≠ 100%，
 阶段未完结，**不可合并主分支**。
+
+## R28 对账（run 49250464159，71.94%，唯一有效口径）
+
+`close_issue.py ci_failures_49246692214.json.gz ci_failures_49250464159.json.gz`：
+**64,313 / 89,403 = 71.94%**，相对 R27 **+78 通过**；
+**78 转绿 / 0 新失败**；75/75、`integrity: []`、分母完整、ORPHANS 0。
+I-007 716→654（green 62）、I-016 3,832→3,816（green 16），
+其余 17 个 ID `new = 0`、`still` 持平。
+
+**Step 2**：无复发、无新增登记问题、无 blocked。
+
+**Step 3/4**：③ 桶内再聚类选 I-008 的
+`test/built-ins/TypedArray/prototype` 14 个未注册方法族（796 条）。
+按 lumen `typedarray.rs::ta_native` 分层结构新建
+`src/core/ch23_ta_ops.mbt`，实现 15 个 23.2.3.x 算法并接线注册；
+另修 thisArg 与 ToBigInt64/ToBigUint64 存储类型两处共性根因。
+修复根因：%TypedArray%.prototype 只注册 18 个方法，14 个 23.2.3.x
+算法整体缺失（`undefined is not a function`）；BigInt 视图元素存成
+VNum 导致每个 BigInt 变体断言失败。
+
+**Step 5**：`moon fmt/check/build` 0 warning、`moon test` 2842/2842、
+796 条定向集 **555 转绿 / 241 仍失败**、4,113 条回归哨兵
+真实新增回归 **0**、常规五门禁全绿。
+
+**销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
+open **20** / fixed **6** / blocked **0** / regression 0。
+71.94% ≠ 100%，阶段未完结，**不可合并主分支**。
