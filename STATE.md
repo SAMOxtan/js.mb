@@ -2,7 +2,18 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R28：CI run `49250464159` = **71.94%** 落账；三份深度研究审计 + 按 lumen 分层重建 %TypedArray%.prototype 方法层，本地 796 条定向集 555 转绿、0 回归，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R29：CI run `49259235170` = **72.54%** 落账，573 转绿 / 31 新失败；31 条按条款分层修复并本地全绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+
+## R29 最新 CI 基线（唯一有效口径）
+
+**run `49259235170`（sha `a82ab20`，分支 `fix/builtins-i016-core-intrinsics`）= 64,855 / 89,403 = 72.54%**。
+75/75 batch、`excluded_batches: 0`、`excluded_cases: 0`、
+`integrity: []`、`charter_measured == 89,403`、ORPHANS 0、wall 342.1 s。
+分项：language 33,958/40,984、built-ins 30,049/46,826、
+annexB 631/1,376、harness 217/217。
+相对 R28 `49250464159`（64,313 / 71.94%）**+542 通过**；
+`close_issue.py` = **573 转绿 / 31 新失败**（I-008 3,612→3,070）。
+有效基线：`tools/t262/ci_failures_49259235170.json.gz`。
 
 ## R28 最新 CI 基线（唯一有效口径）
 
@@ -2253,3 +2264,35 @@ I-003 全批 1144/914/230。
   差集非空才 A/B 判断；不做「印象派零回归」。
 - 选债按 ③′ 三元组（兜底一票否决 ∧ p1 ≥ 0.90 ∧ c4 ≥ 0.60），
   大杂桶先做桶内四级目录再聚类，不按裸条数盲选。
+
+
+## R29 轮次记录（Step 0→8 落盘）
+
+- **Step 1/2**：同步 run `49259235170`，573 转绿 / 31 新失败，
+  全部归既有 I-008，无新增登记问题、无 blocked。
+  Step 2 优先级 ① 处理 31 条复发。
+- **Step 3/4**：逐条独立消息探针定位 31 条为 4 组同一层根因：
+  ① `to_integer` 用非 checked 版本，Symbol 参数不抛 TypeError（16 条）；
+  ② copyWithin 参数强制转换后 detach 未重做 ValidateTypedArray（6 条）；
+  ③ `ta_validate` 未排除「原型对象本身」（`Uint8Array.prototype` 等，6 条）；
+  ④ toSorted 未在读长度前校验 comparator 可调用（2 条）；
+  ⑤ 1 条 `HasProperty/BigInt/infinity-with-detached-buffer` 暴露
+  7.1.14 ToBigInt 缺 ToPrimitive 步骤，折回 `ch21_numbers.mbt` 修。
+  新增 `ta_to_int` 共享 checked 转换，copyWithin/lastIndexOf/with 统一调用。
+- **Step 5 本地验证**：`moon fmt/check` 0 warning、`moon test`
+  2842/2842、31 条隔离批 **31/31 全绿**（25 s）、4,910 条回归哨兵
+  859 失败中 858 条可在 CI 基线找到，唯一「新增」1 条
+  `Date/prototype/setDate/arg-to-number.js [strict]` 经 A/B 确认为
+  既有本地/CI 口径差异，**真实新增回归 0**；常规五门禁全绿。
+- **Step 6/7/8**：见本文件后续 CI 复核块与汇报。
+
+### next_actions（R29 之后）
+
+1. **推送触发新 CI run**：相对 `ci_failures_49259235170.json.gz` 跑
+   `close_issue.py`，验收 31 条新失败全部归零、其它 ID `new = 0`、
+   分母 89,403、`integrity: []`；据结果更新 I-008 余额。
+2. **I-008（3,070→待复核）**：resizable-arraybuffer 整块能力域
+   （`ArrayBuffer.prototype.resize` / transfer / 长度跟踪视图），
+   验收 `implements ArrayBuffer.prototype.resize` 族与 RAB 负例转绿。
+3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
+   验收 `test/built-ins/Temporal` 逐族转绿且零回归。

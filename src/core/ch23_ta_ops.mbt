@@ -12,7 +12,11 @@
 /// before any argument coercion, so a coercion hook that detaches the buffer
 /// is observable on the NEXT step instead of silently succeeding.
 fn ta_validate(rt : RT, tid : Int32, kind : String) -> Result[Unit, Flow] {
-  if is_ta_kind(kind) == false {
+  if is_ta_kind(kind) == false || tid == proto_of(rt, kind) {
+    // %TypedArray%.prototype and every concrete constructor's .prototype
+    // carry the kind name but have NO [[ViewedArrayBuffer]] /
+    // [[TypedArrayName]] slot. ValidateTypedArray must reject them
+    // (23.2.3.x this-value-invalid.js).
     return Err(
       FThrow(
         error_obj(
@@ -234,7 +238,14 @@ fn call_ta_ext_method(
     if n == 0 {
       return Ok(VNum(-1.0))
     }
-    let from = if args.length() > 1 { to_integer(args[1], rt) } else { n - 1 }
+    let from = if args.length() > 1 {
+      match ta_to_int(rt, args[1]) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+    } else {
+      n - 1
+    }
     let mut k = if from < 0 { n + from } else { from }
     if k >= n {
       k = n - 1
@@ -252,16 +263,41 @@ fn call_ta_ext_method(
   // copy from a snapshot so overlapping regions cannot be overwritten
   // before being read.
   if m == "copyWithin" {
-    let to = ta_rel_index(to_integer(arg(args, 0), rt), n)
-    let from = ta_rel_index(to_integer(arg(args, 1), rt), n)
+    let to = ta_rel_index(
+      match ta_to_int(rt, arg(args, 0)) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      },
+      n,
+    )
+    let from = ta_rel_index(
+      match ta_to_int(rt, arg(args, 1)) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      },
+      n,
+    )
     let fin = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
-      ta_rel_index(to_integer(args[2], rt), n)
+      ta_rel_index(
+        match ta_to_int(rt, args[2]) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        },
+        n,
+      )
     } else {
       n
     }
     let count = if fin - from < n - to { fin - from } else { n - to }
     if count <= 0 {
       return Ok(this_v)
+    }
+    // 23.2.3.5 step 11.c: IsDetachedBuffer(O.[[ViewedArrayBuffer]])
+    // AFTER all three ToIntegerOrInfinity coercions — a valueOf hook
+    // may detach the buffer mid-call.
+    let _ = match ta_validate(rt, tid, kind) {
+      Ok(v) => v
+      Err(e) => return Err(e)
     }
     let snapshot : Array[Value] = []
     let mut j = 0
@@ -289,20 +325,30 @@ fn call_ta_ext_method(
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "toSorted" {
+    // 23.2.3.x toSorted step 1: IsCallable check BEFORE reading length.
+    let cmpv = arg(args, 0)
+    if (cmpv is VUndefined) == false && is_callable(cmpv) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "comparator is not a function")),
+      )
+    }
     let vals : Array[Value] = []
     let mut k = 0
     while k < n {
       vals.push(elems[k])
       k = k + 1
     }
-    let _ = match c23_sort(rt, vals, arg(args, 0)) {
+    let _ = match c23_sort(rt, vals, cmpv) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "with" {
-    let idx = to_integer(arg(args, 0), rt)
+    let idx = match ta_to_int(rt, arg(args, 0)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     let k = if idx < 0 { n + idx } else { idx }
     if k < 0 || k >= n {
       return Err(
@@ -364,6 +410,15 @@ fn call_ta_ext_method(
   }
 
   not_impl(rt, "TypedArray.prototype." + m)
+}
+
+///|
+/// 7.1.5 ToIntegerOrInfinity with abrupt-completion propagation: a Symbol
+/// (or an object whose valueOf returns one) must throw TypeError instead
+/// of silently becoming 0. 23.2.3.x copyWithin / lastIndexOf / with run
+/// this on user-controlled arguments BEFORE any index arithmetic.
+fn ta_to_int(rt : RT, v : Value) -> Result[Int32, Flow] {
+  to_integer_checked(v, rt)
 }
 
 ///|

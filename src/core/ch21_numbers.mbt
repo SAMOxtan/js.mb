@@ -1195,6 +1195,26 @@ fn ch21_bigint_value(rt : RT, v : Value) -> Result[Value, Flow] {
       )
     VNull =>
       Err(FThrow(error_obj(rt, "TypeError", "Cannot convert null to a BigInt")))
+    VObj(_) | VFunc(_) | VNative(_) =>
+      // 7.1.14 ToBigInt step 1: ToPrimitive(argument, number) BEFORE the
+      // primitive conversion. An abrupt @@toPrimitive/valueOf must
+      // propagate, and the side effects (e.g. a valueOf counter) are
+      // observable exactly once.
+      match to_primitive_input(rt, v, "number") {
+        Err(e) => Err(e)
+        Ok(prim) =>
+          match prim {
+            VObj(_) | VFunc(_) | VNative(_) =>
+              Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Cannot convert object to a BigInt",
+                  ),
+                ),
+              )
+            _ => ch21_bigint_value(rt, prim)
+          }
+      }
     _ =>
       Err(
         FThrow(error_obj(rt, "TypeError", "Cannot convert value to a BigInt")),

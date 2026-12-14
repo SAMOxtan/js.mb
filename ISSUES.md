@@ -2466,3 +2466,27 @@ VNum 导致每个 BigInt 变体断言失败。
 **销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
 open **20** / fixed **6** / blocked **0** / regression 0。
 71.94% ≠ 100%，阶段未完结，**不可合并主分支**。
+
+## R29 对账（run 49259235170，72.54%，唯一有效口径）
+
+`close_issue.py ci_failures_49250464159.json.gz ci_failures_49259235170.json.gz`：
+**64,855 / 89,403 = 72.54%**，相对 R28 **+542 通过**；
+**573 转绿 / 31 新失败**；75/75、`integrity: []`、分母完整、ORPHANS 0。
+I-008 3,612→3,070（green 573、new 31），其余 18 个 ID
+`new = 0`、`still` 持平。
+
+**Step 2**：31 条新失败全部归既有 I-008，无新增登记问题；
+按 ① 全部处理。逐条独立消息探针定位为 4 组同一层根因 +
+1 处跨条款共性：非 checked 整数转换（Symbol 不抛 TypeError）、
+copyWithin 强制转换后未重验 detached buffer、
+`ta_validate` 未排除原型对象本身、toSorted 未提前校验 comparator、
+7.1.14 ToBigInt 缺 ToPrimitive。统一用 `ta_to_int` 与
+`to_primitive_input` 收口，不做逐例硬编码。
+
+**Step 5**：`moon fmt/check` 0 warning、`moon test` 2842/2842、
+31 条隔离批 31/31 全绿、4,910 条回归哨兵真实新增回归 **0**、
+常规五门禁全绿。
+
+**销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
+open **20** / fixed **6** / blocked **0** / regression 0。
+72.54% ≠ 100%，阶段未完结，**不可合并主分支**。
