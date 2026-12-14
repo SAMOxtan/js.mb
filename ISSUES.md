@@ -145,7 +145,7 @@
 | I-013 | open | 782 | Atomics / SharedArrayBuffer / ShadowRealm / $262 agent | — |
 | I-014 | open | 525 | Date 系统时钟与时区 | — |
 | I-015 | open | 808 | Map / Set / WeakMap / WeakSet 细化 | — |
-| I-016 | open | 7184 | 核心内建细化（Array/String/Number/Math/JSON/Object/Function/Error/BigInt/RegExp） | — |
+| I-016 | open | 7184（基线）→ **5699**（R23 CI 实测）→ 本地定向批 **564 转绿**，CI 待复核 | 核心内建细化（Array/String/Number/Math/JSON/Object/Function/Error/BigInt/RegExp）；R24 定位为「内建初始化表与抽象操作层」横切缺口 | R24 本地修复见 `docs/M7-R24-i016-core-intrinsics.md`（待 CI 复核后填 commit） |
 | I-017 | open | 782 | Annex B 语法与内建 | — |
 | I-018 | open | 957 | 严格模式 / this / arguments / eval / 作用域细化 | — |
 | I-019 | open | 6709 | 其它语言语法（解构 / 箭头 / 模板 / 运算符 / 字面量 / class 语义） | — |
@@ -2205,3 +2205,39 @@ fixed 6 / blocked 0 / open **20**。**当前阶段未完结**（68.90% ≠ 100%�
 **I-001 保持 fixed / open 总数 20 / fixed 6 / blocked 0**，
 阶段未完结（68.91% ≠ 100%），不可合并主分支。
 下轮按 ③/④ 选 I-016（5,699）、I-002（3,440）、I-008（3,638）。
+
+## R24 对账记录（I-016 核心内建细化，Step 0→5 落盘；Step 6 CI 待复核）
+
+| 字段 | 值 |
+| --- | --- |
+| ID | **I-016**（Step 2 ③ 唯一选中：5,699 条，同根因关联失败最多） |
+| 状态 | **open**（余额未清零，未经 CI 复核不销账） |
+| 现象 | I-016 全量消息普查 710 簇；最大簇 `TypeError: undefined is not a function` 386 条横跨 88 个用例文件；目录高度分散（Array 2155 / String 1457 / RegExp 613 / Object 481），证实按目录逐族修不可收敛 |
+| 复现用例（test262 路径） | `test/built-ins/Number/prototype/toString/S15.7.4.2_A1_T01.js`、`test/built-ins/String/prototype/search/S15.5.4.12_A1_T1.js`、`test/built-ins/Array/prototype/filter/15.4.4.20-10-3.js`、`test/built-ins/RegExp/escape/escaped-syntax-characters-simple.js`、`test/built-ins/Error/isError/errors.js`、`test/built-ins/JSON/isRawJSON/basic.js` 等（完整 5,699 条见 `ci_failures_49127178479.json.gz` + `issue_map.py`） |
+| 根因 | 不是几十个独立内建 bug，而是「内建对象初始化表 / 抽象操作层 / 语句求值文法层级」的横切缺口：原型 exotic 内部槽缺失、Number 无参语义、FunctionDeclaration 在 StatementList 层被重复创建、String.prototype 成片未注册、ES2025/26 新内建缺失、正则量词 CPS 递归溢出与 Int32 fuel 溢出、15.7/14.5 静态语义早错缺失 |
+| 修复方式 | 按 ecma262 条款分层重建（20.1.3/20.3.3、21.1.1.1、15.2.4 + Annex B.3.3/3.4、22.1.2/22.1.3、22.2 RegExp.escape、20.5 Error.isError、15.7、22.2.2.1、7.1.18、14.5/14.7/14.13），详见复盘 |
+| 回归测试 | 新增 `src/host/regression_r25_wbtest.mbt`（94 条 receiver 固定 id 集，harness 顶层符号改名避免与 CI 生成批冲突） |
+| 修复 commit | 待 Step 6 CI 复核后补入 |
+| 验证结果（本地，仅参考） | `moon fmt/check` 0 warning；`moon test` **2827/2827**；I-016 可跑定向批 5,675 条 **564 转绿**（24 条 `buildString` 巨型用例本地不宣称通过）；12,000 条零回归 **12001/12001**；`--neg-watch` 8,955 条 **真实新增回归 0**；`tools/p2/verify.py` / `verify_charter.py` / `verify_async_shim.py` 全绿。中间态 12 条 + 5 条回归按 Step 2 ① 就地修根因归零 |
+
+### Step 2 CI 对账（相对 `ci_failures_49127178479.json.gz`）
+
+- 复发问题：无（21 个静态 ID 的 `new` 列待新 run 复核；本地 12,000 零回归与 neg-watch 均无新增）。
+- blocked 解除条件满足者：无（blocked 0）。
+- 本轮新增登记问题：**0**；CI 上每个失败用例仍归属既有 ID，`issue_map.py` ORPHANS 0。
+- open 问题关联失败用例数：I-016 本地 5,699 → 5,135（564 转绿，CI 口径待复核）；其余 ID 待新清单更新。
+
+### 销账结论
+
+**本轮无 ID 从 open 变 fixed**：I-016 余额未清零且未经 CI 复核。
+open **20** / fixed **6** / blocked **0**，阶段未完结（≠ 100%），
+**不可合并主分支**。`main` 仅接受 CI 通过的 PR、禁止直接推送；
+本轮分支 `fix/builtins-i016-core-intrinsics` 未经 squash merge。
+
+### 附：p2 快照同步
+
+`conformance.json` 的 `core_public_symbols` 49 → 50，新增唯一公开符号
+`spec_check_field_definition_ee`（15.7 FieldDefinition 静态语义分层接口）。
+与 R23 同类做法，属快照同步，非放宽检查；未改任何 test262 文件 / harness、
+未加 skip/xfail、未缩分母、未放宽超时。允许排除仅 `test/staging`（2,769）
+与 `test/intl`（6,842），记录在 STATE.md 的 exclusions 段。

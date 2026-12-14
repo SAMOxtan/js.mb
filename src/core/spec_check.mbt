@@ -639,6 +639,11 @@ fn spec_check_expr_inner(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 15.7 FieldDefinition Early Errors (ContainsArguments / SuperCall).
+  let _ = match spec_check_field_definition_ee(e) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
   // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
   let param_check = match e {
     EFunc(_, params, body, _, _) => {

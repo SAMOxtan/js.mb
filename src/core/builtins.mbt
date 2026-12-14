@@ -533,6 +533,20 @@ fn bootstrap_protos(rt : RT) -> Unit {
     set_proto(rt, simple[si], p)
     si = si + 1
   }
+  // 20.1.3 / 20.3.3: Number.prototype and Boolean.prototype are themselves
+  // exotic objects holding [[NumberData]] = +0 and [[BooleanData]] = false.
+  // Their methods use thisNumberValue / thisBooleanValue, so calling them
+  // with the prototype as the receiver must succeed (e.g.
+  // `Number.prototype.toString()` returns "0"), not throw a TypeError.
+  // The hidden elems slot is invisible for these non-indexed kinds.
+  let np = proto_of(rt, "Number")
+  if np >= 0 {
+    rt.objs[np].elems.push(VNum(0.0))
+  }
+  let bp = proto_of(rt, "Boolean")
+  if bp >= 0 {
+    rt.objs[bp].elems.push(VBool(false))
+  }
 
   // %Iterator% specializations chain to Iterator.prototype.
   let ip = proto_of(rt, "Iterator")

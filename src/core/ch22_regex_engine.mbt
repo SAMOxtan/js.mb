@@ -40,7 +40,7 @@ priv struct Ch22rCtx {
   fold : Bool // `i`
   dotall : Bool // `s`
   multiline : Bool // `m`
-  fuel : Array[Int32]
+  fuel : Array[Double]
 }
 
 ///|
@@ -846,10 +846,10 @@ fn ch22r_match_node(
   ctx : Ch22rCtx,
   k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
-  if ctx.fuel[0] <= 0 {
+  if ctx.fuel[0] <= 0.0 {
     return false
   }
-  ctx.fuel[0] = ctx.fuel[0] - 1
+  ctx.fuel[0] = ctx.fuel[0] - 1.0
   let len = s.length()
   match n {
     Ch22rNEps => k(pos, caps)
@@ -958,9 +958,30 @@ fn ch22r_match_seq(
 }
 
 ///|
-/// 22.2.2.1 quantifier evaluation with a zero-width loop guard: an iteration
-/// that consumes nothing can never progress, so repetition stops there (it
-/// still counts toward `min`, which is what `/(a?){3}/.exec("")` observes).
+/// Explicit backtracking frames for the quantifier matcher.
+///
+/// 22.2.2.1 RepeatMatcher is specified recursively, but the recursion depth
+/// is proportional to the SUBJECT LENGTH (`/^\\D+$/` on a two-million-code-unit
+/// string), not to the pattern size. Hosting that recursion on the wasm call
+/// stack overflows it and aborts the whole test process. A backtracking VM
+/// keeps its state on an explicit heap stack instead, so the only host-stack
+/// depth left is the bounded nesting depth of the pattern tree.
+priv enum Ch22rRepFrame {
+  /// Continue the repetition at (count, pos, caps).
+  Ch22rFIter(Int32, Int32, Array[Int32])
+  /// Try the enclosing continuation at (pos, caps).
+  Ch22rFAccept(Int32, Array[Int32])
+}
+
+///|
+/// 22.2.2.1 quantifier evaluation with a zero-width loop guard.
+/// A body continuation returning false makes the body enumerate ALL its
+/// alternative matches; the resulting states are pushed in reverse priority
+/// order (LIFO), reproducing the CPS order exactly:
+///   greedy: body candidates (in order) > trailing accept
+///   non-greedy: leading accept > body candidates (in order)
+/// An iteration that consumes nothing cannot progress, so it stops there
+/// (it still counts toward `min`, which is what `/(a?){3}/.exec("")` sees).
 fn ch22r_match_rep(
   body : Ch22rNode,
   min : Int32,
@@ -973,31 +994,104 @@ fn ch22r_match_rep(
   ctx : Ch22rCtx,
   k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
-  if max >= 0 && count >= max {
-    return k(pos, caps)
-  }
-  if greedy == false && count >= min {
-    if k(pos, caps) {
-      return true
-    }
-  }
-  let iter = ch22r_match_node(body, s, pos, caps, ctx, fn(e, c2) {
-    if e == pos {
-      // Zero-width iteration: stop looping but still satisfy `min`.
-      if count + 1 >= min {
-        k(e, c2)
-      } else {
-        ch22r_match_rep(body, min, max, greedy, count + 1, s, e, c2, ctx, k)
+  let stack : Array[Ch22rRepFrame] = [Ch22rFIter(count, pos, caps)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      Some(Ch22rFAccept(p, cps)) => if k(p, cps) { return true }
+      Some(Ch22rFIter(c, p, cps)) => {
+        // Fast path: a greedy body with exactly one consuming candidate
+        // is a linear chain, not a search tree. Advancing it in a loop
+        // keeps one Accept frame per backtrack point instead of two
+        // frames per character, which is the difference between a few
+        // megabytes and nearly a gigabyte on million-character subjects.
+        let mut fc = c
+        let mut fp = p
+        let mut fcaps = cps
+        let mut chaining = greedy
+        while chaining {
+          if ctx.fuel[0] <= 0.0 {
+            return false
+          }
+          ctx.fuel[0] = ctx.fuel[0] - 1.0
+          if max >= 0 && fc >= max {
+            if k(fp, fcaps) {
+              return true
+            }
+            chaining = false
+            continue
+          }
+          let ce : Array[Int32] = []
+          let cc : Array[Array[Int32]] = []
+          let _ = ch22r_match_node(body, s, fp, fcaps, ctx, fn(e, c2) {
+            ce.push(e)
+            cc.push(c2)
+            false
+          })
+          if ce.length() == 1 && ce[0] != fp {
+            if fc >= min {
+              stack.push(Ch22rFAccept(fp, fcaps))
+            }
+            fc = fc + 1
+            fp = ce[0]
+            fcaps = cc[0]
+            continue
+          }
+          // General (branching or zero-width) case: reproduce CPS order.
+          let can_accept = fc >= min
+          if greedy && can_accept {
+            stack.push(Ch22rFAccept(fp, fcaps))
+          }
+          let mut ci = ce.length() - 1
+          while ci >= 0 {
+            let e = ce[ci]
+            let c2 = cc[ci]
+            if e == fp && fc + 1 >= min {
+              stack.push(Ch22rFAccept(e, c2))
+            } else {
+              stack.push(Ch22rFIter(fc + 1, e, c2))
+            }
+            ci = ci - 1
+          }
+          chaining = false
+        }
+        // Non-greedy: the leading accept has priority over body candidates.
+        if greedy == false {
+          if ctx.fuel[0] <= 0.0 {
+            return false
+          }
+          ctx.fuel[0] = ctx.fuel[0] - 1.0
+          if max >= 0 && c >= max {
+            if k(p, cps) {
+              return true
+            }
+            continue
+          }
+          let can_accept = c >= min
+          if can_accept && k(p, cps) {
+            return true
+          }
+          let ce : Array[Int32] = []
+          let cc : Array[Array[Int32]] = []
+          let _ = ch22r_match_node(body, s, p, cps, ctx, fn(e, c2) {
+            ce.push(e)
+            cc.push(c2)
+            false
+          })
+          let mut ci = ce.length() - 1
+          while ci >= 0 {
+            let e = ce[ci]
+            let c2 = cc[ci]
+            if e == p && c + 1 >= min {
+              stack.push(Ch22rFAccept(e, c2))
+            } else {
+              stack.push(Ch22rFIter(c + 1, e, c2))
+            }
+            ci = ci - 1
+          }
+        }
       }
-    } else {
-      ch22r_match_rep(body, min, max, greedy, count + 1, s, e, c2, ctx, k)
+      None => return false
     }
-  })
-  if iter {
-    return true
-  }
-  if greedy && count >= min {
-    return k(pos, caps)
   }
   false
 }
@@ -1072,7 +1166,10 @@ fn ch22r_exec_prog(
     fold: prog.fold,
     dotall: prog.dotall,
     multiline: prog.multiline,
-    fuel: [200000 + 2000 * s.length()],
+    // Double keeps the budget exact for multi-million-code-unit subjects;
+    // Int32 would wrap 2000 * length into a negative number and disable
+    // every match before it starts.
+    fuel: [200000.0 + 2000.0 * s.length().to_double()],
   }
   let n = s.length()
   let mut p = if from < 0 { 0 } else { from }

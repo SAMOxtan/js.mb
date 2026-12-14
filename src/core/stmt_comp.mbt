@@ -65,7 +65,20 @@ fn eval_stmt_list_comp(
   let mut sl = empty_c(CNormal, "")
   let mut i = 0
   while i < stmts.length() {
-    let s = eval_stmt_comp(rt, env, this_v, stmts[i])
+    // 16.1.5 GlobalDeclarationInstantiation / 13.2.13
+    // BlockDeclarationInstantiation already instantiated every
+    // FunctionDeclaration in this StatementList via hoist_func_decls.
+    // 15.2.4 Runtime Semantics: Evaluation of a FunctionDeclaration
+    // returns the empty Completion, so re-creating the function here
+    // would discard properties written to the hoisted object before the
+    // declaration's source position. A FunctionDeclaration reached through
+    // eval_stmt_comp is a *Statement*, not a StatementListItem: only
+    // Annex B.3.3 `if (...) function f(){}` has that shape, and B.3.3.2
+    // requires it to create and assign a fresh function on execution.
+    let s = match stmts[i] {
+      SFunc(_, _, _, _, _) => empty_c(CNormal, "")
+      _ => eval_stmt_comp(rt, env, this_v, stmts[i])
+    }
     // 13.1.7 step 3 applies UpdateEmpty to ABRUPT completions too: a
     // `break` after a valued statement carries the StatementList's value
     // onward (6.2.4.4 has no [[Type]] special case). This is what makes
@@ -948,6 +961,10 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
     STry(body, cc, fin) => eval_try_comp(rt, env, this_v, body, cc, fin)
     SSwitch(disc, cases) => eval_switch_comp(rt, env, this_v, disc, cases, "")
     SFunc(n, params, body, is_async, is_gen) => {
+      // Annex B.3.3: this branch is reached only for a FunctionDeclaration
+      // in Statement position (an if-clause / labelled item / loop body),
+      // never for a StatementListItem (handled by eval_stmt_list_comp).
+      // B.3.3.2 binds a fresh function on each execution.
       let f = make_func(
         rt,
         n,

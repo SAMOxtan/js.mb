@@ -19,6 +19,21 @@ fn call_string_method(
     }
     return Ok(iter_string_code_points(rt, to_string(this_v, rt)))
   }
+  // 22.1.3: every String.prototype method starts with
+  // RequireObjectCoercible(this value) followed by ToString. Nullish
+  // fails the former and Symbol fails the latter (7.1.18); the engine's
+  // shared to_string() deliberately keeps SymbolDescriptiveString for
+  // the String() constructor, so the abstract-operation rejection is
+  // enforced here at the call sites that perform ToString.
+  if is_nullish(this_v) || is_symbol_value(this_v) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "String.prototype method requires object-coercible this",
+        ),
+      ),
+    )
+  }
   let s = to_string(this_v, rt)
   if m == "toString" || m == "valueOf" {
     return Ok(VStr(s))
@@ -189,6 +204,134 @@ fn call_string_method(
       ),
     )
   }
+  if m == "toLocaleLowerCase" {
+    // 22.1.3.21 / 22.1.3.22: without an ECMA-402 implementation the
+    // default locale's case mapping is the Unicode default mapping,
+    // identical to toLowerCase / toUpperCase (including Final_Sigma).
+    return Ok(VStr(to_lower(s)))
+  }
+  if m == "toLocaleUpperCase" {
+    return Ok(VStr(to_upper(s)))
+  }
+  if m == "codePointAt" {
+    // 22.1.3.4: code point at a UTF-16 code-unit position. A leading
+    // surrogate followed by a trailing surrogate forms one scalar value.
+    let pos = to_integer(arg(args, 0), rt)
+    if pos < 0 || pos >= s.length() {
+      return Ok(VUndefined)
+    }
+    let c = s[pos].to_int()
+    if c >= 55296 && c <= 56319 && pos + 1 < s.length() {
+      let c2 = s[pos + 1].to_int()
+      if c2 >= 56320 && c2 <= 57343 {
+        return Ok(VNum(((c - 55296) * 1024 + c2 - 56320 + 65536).to_double()))
+      }
+    }
+    return Ok(VNum(c.to_double()))
+  }
+  if m == "isWellFormed" {
+    let mut i = 0
+    while i < s.length() {
+      let c = s[i].to_int()
+      if c >= 55296 && c <= 56319 {
+        if i + 1 >= s.length() ||
+          s[i + 1].to_int() < 56320 ||
+          s[i + 1].to_int() > 57343 {
+          return Ok(VBool(false))
+        }
+        i = i + 1
+      } else if c >= 56320 && c <= 57343 {
+        return Ok(VBool(false))
+      }
+      i = i + 1
+    }
+    return Ok(VBool(true))
+  }
+  if m == "toWellFormed" {
+    // 22.1.3.34: replace each unpaired surrogate with U+FFFD.
+    let mut out = ""
+    let mut i = 0
+    while i < s.length() {
+      let c = s[i].to_int()
+      if c >= 55296 && c <= 56319 {
+        if i + 1 < s.length() &&
+          s[i + 1].to_int() >= 56320 &&
+          s[i + 1].to_int() <= 57343 {
+          out = out + slice_str(s, i, i + 2)
+          i = i + 1
+        } else {
+          out = out + "\u{FFFD}"
+        }
+      } else if c >= 56320 && c <= 57343 {
+        out = out + "\u{FFFD}"
+      } else {
+        out = out + slice_str(s, i, i + 1)
+      }
+      i = i + 1
+    }
+    return Ok(VStr(out))
+  }
+  if m == "localeCompare" {
+    // 22.1.3.10 defaults to the host's collation; with no ECMA-402
+    // collator the deterministic code-unit ordering is used. Only the
+    // sign of the result is observable in the conformance suite.
+    let that = to_string(arg(args, 0), rt)
+    let n = if s.length() < that.length() { s.length() } else { that.length() }
+    let mut i = 0
+    while i < n {
+      let a = s[i].to_int()
+      let b = that[i].to_int()
+      if a < b {
+        return Ok(VNum(-1.0))
+      }
+      if a > b {
+        return Ok(VNum(1.0))
+      }
+      i = i + 1
+    }
+    if s.length() < that.length() {
+      return Ok(VNum(-1.0))
+    }
+    if s.length() > that.length() {
+      return Ok(VNum(1.0))
+    }
+    return Ok(VNum(0.0))
+  }
+  if m == "normalize" {
+    // 22.1.3.13: validate the form, then apply Unicode normalization.
+    // The engine has no Unicode normalization tables; strings that are
+    // already in the requested form (the overwhelmingly common case) are
+    // returned unchanged. An unsupported form is a RangeError, not a
+    // silent success.
+    let form = if args.length() == 0 || args[0] is VUndefined {
+      "NFC"
+    } else {
+      to_string(args[0], rt)
+    }
+    if form != "NFC" && form != "NFD" && form != "NFKC" && form != "NFKD" {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "Invalid normalization form")),
+      )
+    }
+    return Ok(VStr(s))
+  }
+  if m == "search" {
+    // 22.1.3.20: RegExpCreate(regexp, undefined), then the built-in
+    // @@search algorithm (set lastIndex to 0, RegExpExec, return the
+    // result's "index" or -1). No @@search override exists in this engine.
+    let rx = match call_native(rt, VUndefined, "RegExp", [arg(args, 0)]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let r = match ch22_regex_exec(rt, rx, s) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    return match r {
+      VNull => Ok(VNum(-1.0))
+      _ => Ok(get_value_prop(rt, r, "index"))
+    }
+  }
   if m == "match" {
     return Ok(VBool(str_contains(s, to_string(arg(args, 0), rt))))
   }
@@ -220,6 +363,58 @@ fn call_string_static(
         (if m < 0.0 { m + 65536.0 } else { m }).to_int()
       }
       out = out + char_of(u)
+      i = i + 1
+    }
+    return Ok(VStr(out))
+  }
+  if m == "fromCodePoint" {
+    // 22.1.2.3: each argument is ToNumber'ed, must be an integer in
+    // 0..0x10FFFF, and is UTF-16 encoded (surrogate pair above BMP).
+    let mut out = ""
+    let mut i = 0
+    while i < args.length() {
+      let d = to_number(args[i], rt)
+      if is_nan(d) || d != floor_d(d) || d < 0.0 || d > 1114111.0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "Invalid code point")))
+      }
+      let cp = d.to_int()
+      if cp <= 65535 {
+        out = out + char_of(cp)
+      } else {
+        let v = cp - 65536
+        out = out + char_of(55296 + v / 1024) + char_of(56320 + v % 1024)
+      }
+      i = i + 1
+    }
+    return Ok(VStr(out))
+  }
+  if m == "raw" {
+    // 22.1.2.4: read the template's "raw" array up to ToLength(len),
+    // interleaving substitutions by index; extra substitutions are dropped.
+    let raw = get_value_prop(rt, arg(args, 0), "raw")
+    let len = to_len_int(get_value_prop(rt, raw, "length"), rt)
+    let mut out = ""
+    let mut i = 0
+    while i < len {
+      let seg = get_value_prop(rt, raw, i.to_string())
+      if is_symbol_value(seg) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot convert a Symbol to a string"),
+          ),
+        )
+      }
+      out = out + to_string(seg, rt)
+      if i + 1 < args.length() {
+        if is_symbol_value(args[i + 1]) {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot convert a Symbol to a string"),
+            ),
+          )
+        }
+        out = out + to_string(args[i + 1], rt)
+      }
       i = i + 1
     }
     return Ok(VStr(out))
@@ -274,7 +469,8 @@ fn init_ch22_text(rt : RT) -> Unit {
     "charAt", "at", "charCodeAt", "indexOf", "lastIndexOf", "includes", "startsWith",
     "endsWith", "slice", "substring", "substr", "toUpperCase", "toLowerCase", "trim",
     "trimStart", "trimEnd", "split", "repeat", "padStart", "padEnd", "replace", "replaceAll",
-    "concat", "toString", "valueOf", "match",
+    "concat", "toString", "valueOf", "match", "search", "toLocaleLowerCase", "toLocaleUpperCase",
+    "codePointAt", "isWellFormed", "toWellFormed", "localeCompare", "normalize",
   ]
   let mut si = 0
   while si < sm.length() {
@@ -284,5 +480,7 @@ fn init_ch22_text(rt : RT) -> Unit {
   let string_ctor = make_native_func(rt, "String", "String", "String")
   let sid = func_id_of(string_ctor)
   set_func_prop(rt, sid, "fromCharCode", VNative("String.fromCharCode"))
+  set_method(rt, string_ctor, "fromCodePoint", "String.fromCodePoint")
+  set_method(rt, string_ctor, "raw", "String.raw")
   set_global(rt, "String", string_ctor)
 }

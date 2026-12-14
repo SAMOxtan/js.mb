@@ -835,14 +835,43 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
 /// them: the lexer emits no token for it. `let {}` / `let x = 1` after ASI
 /// remain legal ExpressionStatements, so only this exact lookahead is
 /// rejected.
+/// 14.5 / 14.7 / 14.13 / 16.2: a single-statement body is a Statement,
+/// not a StatementListItem, so no Declaration can appear there.
+/// `Declarations not allowed in statement position` is one grammar rule
+/// covering HoistableDeclaration, ClassDeclaration and LexicalDeclaration;
+/// implementing it once here keeps the lookahead out of every caller.
 fn parse_stmt_body(p : Parser) -> Result[Stmt, String] {
-  if kind(p, 0) == "keyword" &&
-    text(p, 0) == "let" &&
-    kind(p, 1) == "punct" &&
-    text(p, 1) == "[" {
-    return Err("SyntaxError: 'let [' is not allowed as a Statement body")
+  if kind(p, 0) == "keyword" {
+    let t = text(p, 0)
+    if t == "let" && kind(p, 1) == "punct" && text(p, 1) == "[" {
+      return Err("SyntaxError: 'let [' is not allowed as a Statement body")
+    }
+    if t == "class" ||
+      t == "const" ||
+      t == "function" ||
+      (t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function") {
+      return Err("SyntaxError: declaration not allowed in statement position")
+    }
   }
   parse_stmt(p)
+}
+
+///|
+/// Annex B.3.2 / B.3.3 relaxes the Statement-position rule ONLY for an
+/// ordinary FunctionDeclaration in a LabelledItem or an if-statement
+/// clause of non-strict code.
+/// Annex B.3.4 explicitly excludes AsyncFunctionDeclaration and
+/// GeneratorDeclaration from that extension, and strict code has no
+/// Annex B semantics at all.
+fn parse_annexb_stmt_body(p : Parser) -> Result[Stmt, String] {
+  if p.strict == false &&
+    kind(p, 0) == "keyword" &&
+    text(p, 0) == "function" &&
+    (kind(p, 1) == "punct" && text(p, 1) == "*") == false {
+    // `function*` is a GeneratorDeclaration, excluded by Annex B.3.4.
+    return parse_stmt(p)
+  }
+  parse_stmt_body(p)
 }
 
 ///|
@@ -953,7 +982,7 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     let label = text(p, 0)
     next(p)
     next(p)
-    let st = match parse_stmt_body(p) {
+    let st = match parse_annexb_stmt_body(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1485,14 +1514,14 @@ fn parse_if(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let a = match parse_stmt_body(p) {
+  let a = match parse_annexb_stmt_body(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let mut b : Stmt? = None
   if eat_kw(p, "else") {
     b = Some(
-      match parse_stmt_body(p) {
+      match parse_annexb_stmt_body(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       },

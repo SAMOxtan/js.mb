@@ -1807,6 +1807,20 @@ fn call_ch20(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if name == "Error.isError" {
+    // ES2026 Error.isError: true only for an object carrying the
+    // [[ErrorData]] internal slot (modelled by the "Error" object kind),
+    // NOT for an object merely inheriting from Error.prototype or a Proxy.
+    return Ok(
+      VBool(
+        match arg(args, 0) {
+          VObj(id) =>
+            id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Error"
+          _ => false
+        },
+      ),
+    )
+  }
   if name == "Object" {
     return Ok(ch20_to_object_value(rt, arg(args, 0)))
   }
@@ -2031,6 +2045,7 @@ fn init_ch20(rt : RT) -> Unit {
     set_prop(rt, pid, "constructor", c)
     if ei == 0 {
       def(rt, pid, "toString", "Error.prototype.toString")
+      set_method(rt, c, "isError", "Error.isError")
     }
     set_global(rt, ek[ei], c)
     ei = ei + 1

@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-13（R23 终局 CI `49127178479` = 68.91%，6 条 regression CI 归零、常规 CI 转 success）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R24 本地终局：I-016 定向批 564 转绿、12k 零回归 12001/12001、真实负例回归 0；CI 结果待新 run 对账）；本文件为跨轮唯一记忆载体。
 
 ## current_stage
 
@@ -21,11 +21,49 @@ built-ins 27,295/46,826、annexB 629/1,376、harness 217/217。
 此前连续三次 failure 的欠账已销）。有效基线：
 `tools/t262/ci_failures_49127178479.json.gz`。
 
+**R24 本地终局（分支 `fix/builtins-i016-core-intrinsics`，CI 待复核）**：
+按 Step 2 ③ 唯一处理 **I-016（5,699）**。方法论：不再按目录挑族，改做
+`actual × expected × 目录 × features` 四维画像 + I-016 全量 5,699 条
+消息级探针（710 簇），确认「目录高度分散、最大簇
+`undefined is not a function` 横跨 88 文件」= 横切能力缺口，选
+「内建初始化表与抽象操作层」为单一根因簇，每批改动后立即复跑验证。
+
+修复（全部挂 ecma262 条款，未按用例名打补丁）：
+① 20.1.3/20.3.3 Number/Boolean.prototype 的 [[NumberData]]/[[BooleanData]]；
+② 21.1.1.1 Number 无参 → +0；
+③ 15.2.4 FunctionDeclaration 求值为 EMPTY（收归 StatementList 层），
+Annex B.3.3 Statement position 每次新建（用文层级而非值标记区分）；
+④ 22.1.3 String.prototype 八个方法 + RequireObjectCoercible / ToString(Symbol)
+守卫；⑤ 22.1.2 fromCodePoint / raw；⑥ 22.2 RegExp.escape；
+⑦ 20.5 Error.isError；⑧ 15.7 FieldDefinition ContainsArguments /
+Contains SuperCall 早错（唯一新增 pub 符号，p2 快照 49→50）；
+⑨ 22.2.2.1 正则量词 CPS 递归改显式回溯栈 VM + 贪心单候选快速路径 +
+Double fuel；⑩ 14.5/14.7/14.13 Statement-position Declaration 早错与
+Annex B.3.3/B.3.4 边界；⑪ 7.1.18 Symbol 在 ToString 调用点拒绝。
+
+本地门禁（仅参考）：`moon fmt/check` 0 warning、`moon test`
+**2827/2827**（含新增 `src/host/regression_r25_wbtest.mbt` 94 条固定集）、
+I-016 可跑定向批 5,675 条 **564 转绿**（24 条 buildString 巨型用例本地
+不宣称通过）、12,000 条零回归 **12001/12001**、
+`--neg-watch` 8,955 条 **真实新增回归 0**、p2/charter/shim 全绿。
+中间态 12 条 + 5 条回归均按 Step 2 ① 就地把根因修到零。
+**I-016 余额未清零，保持 open、不销账**；按章程「CI 全量套件为唯一
+汇报口径」，本轮成绩以新 CI run 的 `close_issue.py` 对账为准。
+复盘：`docs/M7-R24-i016-core-intrinsics.md`。
+
+**分支偏离说明**：章程要求「每个分支只处理一个问题，命名
+`fix/<模块>-<描述>`」，本轮切 `fix/builtins-i016-core-intrinsics`
+且只处理 I-016；parser/spec_early/stmt_comp/ch22_regex_engine 的改动
+均为该根因簇的横切修复与 Step 5「相邻模块无新增失败」守卫，
+非另开问题。全量 CI 由 `workflow_dispatch` 指定该分支触发
+（与 R20–R23 一致的触发方式；push 自动触发仅对
+`feat/full-test262-gap` 生效）。
+
 **下轮计划（按章程 ③/④，均为 ISSUES.md 已存在 ID）**：
-1. **I-016（5,699）**：核心内建细化；先做消息级根因普查，选纯度最高的
-   单一子聚类一次修完。验收：`close_issue.py` 相对
-   `ci_failures_49127178479.json.gz` 给出该聚类明显转绿、其它 ID
-   `new = 0`、分母 89,403、12,000 条零回归门禁保持。
+1. **I-016（5,699 → 本地 564 转绿，CI 待复核）**：核心内建细化。
+   验收：`close_issue.py` 相对 `ci_failures_49127178479.json.gz`
+   给出该聚类明显转绿、其它 ID `new = 0`、分母 89,403、
+   12,000 条零回归门禁保持；余额归零才可转 fixed。
 2. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡 /
    214 条依赖 I-010 的 order-of-operations。验收：`test/built-ins/Temporal`
    逐族转绿且无新失败。

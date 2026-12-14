@@ -415,6 +415,63 @@ pub fn ch22_is_regexp(rt : RT, v : Value) -> Bool {
 }
 
 ///|
+
+///|
+/// 22.2.5.10 / ES2026 RegExp.escape ( S ): escape every character that
+/// could be significant in a regular expression pattern. Syntax characters
+/// and "/" get a backslash; control characters use their short escapes;
+/// all other punctuators, whitespace, line terminators, surrogates and an
+/// initial decimal digit are encoded as \xHH or \uHHHH.
+fn ch22r_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let s = to_string(arg(args, 0), rt)
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    let ch = slice_str(s, i, i + 1)
+    if str_contains("^$\\.*+?()[]{}|/", ch) {
+      out = out + "\\" + ch
+    } else if c == 9 {
+      out = out + "\\t"
+    } else if c == 10 {
+      out = out + "\\n"
+    } else if c == 11 {
+      out = out + "\\v"
+    } else if c == 12 {
+      out = out + "\\f"
+    } else if c == 13 {
+      out = out + "\\r"
+    } else if c <= 31 ||
+      c == 127 ||
+      (c >= 128 && c <= 160) ||
+      c == 8232 ||
+      c == 8233 ||
+      c == 8239 ||
+      c == 65279 ||
+      (c >= 55296 && c <= 57343) ||
+      str_contains(",-=<>#&!%:;@~'\"", ch) ||
+      (i == 0 && c >= 48 && c <= 57) ||
+      c == 32 ||
+      c == 160 {
+      if c <= 255 {
+        out = out + "\\x" + c23_hex_digit(c / 16) + c23_hex_digit(c % 16)
+      } else {
+        out = out +
+          "\\u" +
+          c23_hex_digit(c / 4096 % 16) +
+          c23_hex_digit(c / 256 % 16) +
+          c23_hex_digit(c / 16 % 16) +
+          c23_hex_digit(c % 16)
+      }
+    } else {
+      out = out + ch
+    }
+    i = i + 1
+  }
+  Ok(VStr(out))
+}
+
+///|
 fn call_ch22_regexp(
   rt : RT,
   this_v : Value,
@@ -423,6 +480,9 @@ fn call_ch22_regexp(
 ) -> Result[Value, Flow] {
   if name == "RegExp" {
     return ch22r_ctor(rt, args, false)
+  }
+  if name == "RegExp.escape" {
+    return ch22r_escape(rt, args)
   }
   if slice_str(name, 0, 17) == "RegExp.prototype." {
     return call_regexp_method(
@@ -492,6 +552,7 @@ fn init_ch22_regexp(rt : RT) -> Unit {
   }
   let ctor = make_native_func(rt, "RegExp", "RegExp", "RegExp")
   set_func_prop(rt, func_id_of(ctor), "length", VNum(2.0))
+  set_method(rt, ctor, "escape", "RegExp.escape")
   set_prop(rt, rp, "constructor", ctor)
   set_global(rt, "RegExp", ctor)
 }

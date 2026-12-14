@@ -2131,7 +2131,11 @@ fn call_ch21(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if name == "Number" {
-    return Ok(VNum(to_number(arg(args, 0), rt)))
+    // 21.1.1.1: "If value is not present, let n be +0". arg() pads with
+    // undefined, whose ToNumber is NaN — distinct from an absent argument.
+    return Ok(
+      VNum(if args.length() == 0 { 0.0 } else { to_number(args[0], rt) }),
+    )
   }
   if name == "BigInt" {
     return ch21_bigint_value(rt, arg(args, 0))
@@ -2186,7 +2190,9 @@ fn call_ch21(
 ///|
 fn new_ch21(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
   if name == "Number" {
-    let d = to_number(arg(args, 0), rt)
+    // 21.1.1.1: the Number exotic object's [[NumberData]] is +0 when
+    // no value argument was supplied, NaN only for an explicit undefined.
+    let d = if args.length() == 0 { 0.0 } else { to_number(args[0], rt) }
     let id = new_obj(rt, "Number", proto_of(rt, "Number"))
     rt.objs[id].elems.push(VNum(d))
     return Ok(VObj(id))

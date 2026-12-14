@@ -1336,6 +1336,18 @@ fn set_value_prop(rt : RT, v : Value, key : String, val : Value) -> Unit {
 }
 
 ///|
+/// 7.1.18 ToString: a Symbol is not implicitly convertible to a String.
+/// The String() constructor has an explicit SymbolDescriptiveString path,
+/// so this predicate is applied at ToString call sites instead of changing
+/// the shared conversion helper.
+fn is_symbol_value(v : Value) -> Bool {
+  match v {
+    VSymbol(_) => true
+    _ => false
+  }
+}
+
+///|
 fn is_nullish(v : Value) -> Bool {
   match v {
     VUndefined | VNull => true

@@ -538,3 +538,116 @@ fn spec_check_for_init_ee(e : Expr) -> Result[Unit, String] {
   }
   Ok(())
 }
+
+///|
+/// 15.7 Static Semantics: ContainsArguments.
+///
+/// `IdentifierReference : arguments` is true. A FunctionExpression /
+/// FunctionDeclaration / method body creates its own `arguments` binding,
+/// so Contains does NOT descend into it. An ArrowFunction has lexical
+/// `arguments`, so its body IS part of the enclosing Contains walk.
+/// ClassHeritage and computed ClassElementNames are expressions in the
+/// enclosing scope and therefore descend normally.
+fn spec_ee_contains_arguments(e : Expr) -> Bool {
+  match e {
+    EIdent(n) => n == "arguments"
+    EFunc(_, _, _, _, _) => false
+    EArrow(_, body, _) =>
+      match body {
+        ABExpr(x) => spec_ee_contains_arguments(x)
+        ABBlock(stmts) => spec_ee_contains_arguments_stmts(stmts)
+      }
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_ee_contains_arguments(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+/// Contains over a FunctionBody / ConciseBody statement list. Only
+/// expressions can contain IdentifierReferences; declarations' names are
+/// BindingIdentifiers, not references.
+fn spec_ee_contains_arguments_stmts(stmts : Array[Stmt]) -> Bool {
+  let out : Array[Expr] = []
+  spec_stmts_exprs(stmts, out)
+  let mut i = 0
+  while i < out.length() {
+    if spec_ee_contains_arguments(out[i]) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 15.7 Static Semantics: Contains (SuperCall).
+/// `super(...)` is represented as ECall whose callee is the `super`
+/// identifier. It is a grammar-level symbol, unlike `super.x`, so only
+/// the ECall form counts. A nested ordinary FunctionBody is a new
+/// SuperCall-free context and is not descended into.
+fn spec_ee_contains_super_call(e : Expr) -> Bool {
+  match e {
+    ECall(EIdent(n), _, _) if n == "super" => true
+    EFunc(_, _, _, _, _) => false
+    EArrow(_, ABBlock(_), _) => false
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_ee_contains_super_call(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+/// 15.7 Early Errors for FieldDefinition:
+///   FieldDefinition : ClassElementName Initializer[opt]
+///     - It is a Syntax Error if Initializer is present and
+///       ContainsArguments of Initializer is true.
+///     - It is a Syntax Error if Initializer is present and
+///       Initializer Contains SuperCall is true.
+///
+/// Field initializers run in an implicit function with no `arguments`
+/// binding and no active SuperCall, so both are unresolvable at runtime.
+/// Called once per EClass from the static-semantics layer.
+pub fn spec_check_field_definition_ee(e : Expr) -> Result[Unit, String] {
+  match e {
+    EClass(_, _, elems) => {
+      let mut i = 0
+      while i < elems.length() {
+        match elems[i] {
+          CEField(_, Some(init), _) => {
+            if spec_ee_contains_arguments(init) {
+              return Err(
+                "SyntaxError: arguments is not allowed in a class field initializer",
+              )
+            }
+            if spec_ee_contains_super_call(init) {
+              return Err(
+                "SyntaxError: super() is not allowed in a class field initializer",
+              )
+            }
+          }
+          _ => ()
+        }
+        i = i + 1
+      }
+      Ok(())
+    }
+    _ => Ok(())
+  }
+}
