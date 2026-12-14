@@ -2032,6 +2032,17 @@ I-003 全批 1144/914/230。
   销账结论）、`STATE.md`（本段 + 顶部 + next_actions）、
   `docs/M7-R24-i016-core-intrinsics.md`（§1~9）、
   `tools/t262/ci_failures_49194365590.json.gz` 已提交推送。
+- **常规 CI 补充验证**：`ci.yml` 的 push 触发仅覆盖
+  `[main, "feat/**", "spec/**"]`，本轮 `fix/**` 分支不自动触发，
+  故用 `workflow_dispatch` 手动触发 run `49194798496`（sha `b511a94`）。
+  其前 14 个门禁（fetch / toolchain / `moon fmt` / `run.py --verify` /
+  `p2/verify.py` / `module/verify.py` / `full_gap.py --verify-index` /
+  `verify_charter.py` / `moon check` / `moon build` 等）全部 success，
+  证明 `emit_batch(chosen=...)` 对 frozen single-batch 路径向后兼容；
+  串行全量 75 批步骤仍在运行，**不作本轮口径**（章程口径为
+  `test262-full` 的 run `49194365590`）。未改 ci.yml 触发范围：
+  加 `fix/**` 会让每次 push 触发 6 小时串行全量，属浪费而非加固。
+
 - **销账结论**：0 条销账、1,034 条净转绿、open **20**、
   fixed **6**、blocked **0**、regression 0；未 DONE、未合 main。
 
