@@ -2409,3 +2409,33 @@ open **20** / fixed **6** / blocked **0** / regression 0，
 **销账结论**：本轮无 ID 转 fixed；I-016 仍 `open`，待新 CI 复核。
 open **20** / fixed **6** / blocked **0** / regression 0。
 71.32% ≠ 100%，阶段未完结，**不可合并主分支**。
+
+## R27 对账（run 49246692214，71.85%，有效口径）
+
+`close_issue.py ci_failures_49228948180.json.gz ci_failures_49246692214.json.gz`：
+**64,235 / 89,403 = 71.85%**，**532 转绿 / 62 新失败**；
+75/75、`integrity: []`、分母完整、ORPHANS 0。
+
+I-016 4,036→3,832（green 204、new 0）；
+I-007 833→716（green 179、**new 62**）；
+I-008 3,640→3,612、I-019 4,369→4,297、
+I-021 368→334、I-004 764→754、I-018 675→670，
+其余 ID `new = 0`。
+
+**Step 2 优先级 ①**：62 条新失败全部归既有 I-007，无新增登记问题；
+消息探针 62/62 为同一断言 `N descriptor should be configurable`，
+根因 10.1.10 OrdinaryDelete 未清理由 defineProperty 安装的
+Array 索引 props/keys 记录。修复为恢复 R26 被误回滚的 E-min 补丁。
+
+**R26 结论更正**：R26 声称「定向集 1824/1824 全绿、净增 748、
+0 regression、哨兵 0」来自 SIGTRAP 且无 `Total tests` 行的崩溃日志，
+由 `verify_local_log.py` 判 INCOMPLETE，结论作废。
+真实完整测量：定向集 1,200/1,824 转绿、624 仍失败、
+哨兵 1 条既有 Date 项。
+
+本地验证（仅参考）：62 条独立批 750/750、119 条回归集 807/807、
+三 CI 批完整性恢复、`moon test` 2905/2905、常规门禁全绿。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0** / regression 0；71.85% ≠ 100%，
+阶段未完结，**不可合并主分支**。

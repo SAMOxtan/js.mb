@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-14（R26：CI 通道恢复，run `49228948180` = **71.32%**；99 条回归按条款分层修复并本地全绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-14（R27：CI run `49246692214` = **71.85%**；更正 R26 本地「1824/1824 全绿」为统计假绿，恢复 E-min 修 62 条同源回归，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R26 最新 CI 基线（唯一有效口径）
 
@@ -2155,3 +2155,38 @@ I-003 全批 1144/914/230。
 `incremental.py --focus` 与 `triage.py --messages` 组成双通道：
 前者秒级证伪，后者逐条独立求值定位真实断言。
 **合批绿灯不等于单条修复有效**，隔离批是验收硬条件。
+
+
+## R27 轮次记录
+
+- **有效 CI 基线**：run `49246692214`（sha `41a8000`）=
+  **64,235 / 89,403 = 71.85%**，75/75、`integrity: []`、
+  `excluded_batches: 0`、`charter_measured == 89,403`、ORPHANS 0。
+  分项：language 33,958/40,984、built-ins 29,429/46,826、
+  annexB 631/1,376、harness 217/217。
+  基线文件 `tools/t262/ci_failures_49246692214.json.gz`。
+- **Step 2 对账**：`close_issue.py` 相对 `49228948180` =
+  **532 转绿 / 62 新失败**（+470 通过）。62 条全归 I-007，
+  消息探针 62/62 同一断言 `N descriptor should be configurable`。
+- **根因**：10.1.10 OrdinaryDelete 对「Array 索引且由
+  Object.defineProperty 安装」的 props/keys 记录未清理，
+  `hasOwnProperty` 在 `delete` 后仍为 true，
+  `propertyHelper.js::isConfigurable` 把可配置描述符判为不可配置。
+  R26 曾写对该补丁（E-min），但用 SIGTRAP 崩溃日志做 A/B
+  对照误判为净负并回滚，本轮恢复。
+- **方法论纠错（工具化）**：新增
+  `tools/t262/verify_local_log.py`，强制
+  `Total tests` 行、无 crash marker、`passed+failed==total`、
+  失败行数一致。R26 声称的「定向集 1824/1824 全绿、
+  净增 748、哨兵 0」来自无 `Total tests` 行的崩溃日志，
+  **结论作废**；真实完整测量为 **1,200 / 1,824 转绿**、
+  624 仍失败、哨兵 1 条既有 Date 项。
+- **Step 5 本地验证**（仅参考）：62 条独立批 750/750、
+  119 条既有回归集 807/807、三 CI 批 57/58/59 完整性恢复
+  （非 SIGTRAP）、`moon test` 2905/2905、
+  定向集 1,200/1,824、门禁全绿。
+- **销账结论**：0 条销账；open **20** / fixed **6** /
+  blocked **0** / regression 0；未 DONE、未合 main。
+- **next_actions**：① 推送触发新 CI run 复核 62 条归零；
+  ② I-016（3,832）继续消息级根因普查；
+  ③ I-002（3,440）Temporal 命名时区 / relativeTo 日历平衡。

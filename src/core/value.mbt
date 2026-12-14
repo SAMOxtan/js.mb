@@ -1052,6 +1052,24 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
         // `length` is unchanged, so the dense slot becomes a HOLE rather
         // than an own property holding undefined.
         obj_mark_hole(rt, id, key)
+        // An accessor or explicit data descriptor installed by
+        // Object.defineProperty on this index also left a props/keys
+        // record. [[Delete]] removes the WHOLE own property: the hidden
+        // descriptor and getters/setters are cleared by spec_delete_prop,
+        // so clear the exposed record here or hasOwnProperty stays true
+        // afterwards and propertyHelper.js isConfigurable reports a
+        // configurable descriptor as non-configurable
+        // (Object/defineProperty 15.2.3.6-4-*.js, 62 CI regressions).
+        if o.props.contains(key) {
+          let _ = o.props.remove(key)
+        }
+        let mut j = o.keys.length() - 1
+        while j >= 0 {
+          if o.keys[j] == key {
+            let _ = o.keys.remove(j)
+          }
+          j = j - 1
+        }
       }
     } else if o.props.contains(key) {
       // An index key installed by Object.defineProperty on an object

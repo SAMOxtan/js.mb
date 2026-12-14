@@ -77,3 +77,26 @@ open **20** / fixed **6** / blocked **0** / regression 0。
 
 **唯一有效汇报口径**：run `49228948180` =
 **63,765 / 89,403 = 71.32%**，直到新 CI run 落账。
+
+## 6. R27 更正：R26 的「1824/1824 全绿」是统计脚本缺陷造成的假绿
+
+`r26_final2.log` 的 `moon test` 以 SIGTRAP 退出、无 `Total tests:` 行，
+本地统计脚本却把「失败行里没出现」当成「转绿」，得出
+「定向集 1824/1824 全绿、净增 748、0 regression、哨兵 0 失败」。
+新增 `tools/t262/verify_local_log.py` 强制断言
+`Total tests` 行存在、无 SIGTRAP / 0 执行、`passed+failed == total`、
+失败行数 == 报告失败数、`--expect` 执行数相符；
+该日志判为 INCOMPLETE，结论作废。
+
+**真实本地口径**（完整测量）：定向集 **1,200 / 1,824 转绿**、
+624 仍失败，哨兵 1 条既有 Date 项（`setDate/arg-to-number.js`）。
+
+用假绿做对照还误判了 E-min 补丁（`[[Delete]]` 清理 Array 索引的
+props/keys 记录）为净负并回滚；CI run `49246692214` 因此暴露
+**62 条同一根因回归**（全为 `N descriptor should be configurable`，
+Object/defineProperty 与 defineProperties），正是 E-min 修的
+10.1.10 OrdinaryDelete 语义。恢复后 62 条独立批 62/62、
+119 条既有回归集 807/807、三 CI 批完整性恢复、单测 2905/2905。
+
+**方法论固化**：任何本地绿灯必须先过 `verify_local_log.py`；
+合批绿灯不等于单条修复有效；不得用 SIGTRAP 崩溃日志做 A/B 对照。
