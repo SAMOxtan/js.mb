@@ -1,21 +1,1703 @@
 {
  "sha": "e6c3a0141f64e746b0df54f69dba7cd17791337f",
- "mode": "charter_index_rebuilt_awaiting_ci",
+ "run_id": "49194798496",
+ "mode": "single_ci_job_all_batches_sequential",
  "engine_exec_total": 89403,
- "charter_denominator": 89403,
- "charter_by_area": {
-  "annexB": 1376,
-  "built-ins": 46826,
-  "harness": 217,
-  "language": 40984
- },
- "charter_exclusions": {
-  "intl402": 6842,
-  "staging": 2769
- },
  "batches_total": 75,
- "batches_completed": 0,
- "failures": null,
- "passed": null,
- "note": "No charter-denominator CI result has been published yet. This asset is a denominator baseline, NOT a pass rate."
+ "batches_completed": 75,
+ "batches_truncated": [],
+ "moon_test_total_across_batches": 302628,
+ "failures": 26765,
+ "passed": 62638,
+ "by_group": {
+  "test/language/expressions": 3472,
+  "test/built-ins/Temporal": 3440,
+  "test/built-ins/RegExp": 2205,
+  "test/language/statements": 2192,
+  "test/built-ins/Array": 2063,
+  "test/built-ins/TypedArray": 1908,
+  "test/built-ins/Object": 1262,
+  "test/built-ins/String": 1141,
+  "test/built-ins/TypedArrayConstructors": 752,
+  "test/built-ins/Iterator": 746,
+  "test/built-ins/Atomics": 519,
+  "test/built-ins/Proxy": 495,
+  "test/built-ins/DataView": 488,
+  "test/built-ins/Promise": 436,
+  "test/language/module-code": 398,
+  "test/annexB/built-ins": 382,
+  "test/annexB/language": 363,
+  "test/built-ins/Set": 358,
+  "test/built-ins/Function": 336,
+  "test/built-ins/ArrayBuffer": 334,
+  "test/language/eval-code": 289,
+  "test/language/literals": 265,
+  "test/built-ins/Reflect": 212,
+  "test/language/import": 212,
+  "test/built-ins/DisposableStack": 186,
+  "test/built-ins/AsyncDisposableStack": 179,
+  "test/built-ins/SharedArrayBuffer": 156,
+  "test/built-ins/JSON": 156,
+  "test/built-ins/Map": 133,
+  "test/built-ins/ShadowRealm": 128,
+  "test/built-ins/Math": 118,
+  "test/built-ins/Error": 108,
+  "test/built-ins/WeakMap": 95,
+  "test/built-ins/Number": 86,
+  "test/built-ins/Date": 78,
+  "test/built-ins/BigInt": 76,
+  "test/built-ins/Symbol": 72,
+  "test/built-ins/Uint8Array": 60,
+  "test/built-ins/NativeErrors": 58,
+  "test/language/arguments-object": 56,
+  "test/language/function-code": 50,
+  "test/built-ins/SuppressedError": 44,
+  "test/built-ins/WeakSet": 38,
+  "test/built-ins/AsyncGeneratorPrototype": 36,
+  "test/language/global-code": 36,
+  "test/language/block-scope": 35,
+  "test/built-ins/RegExpStringIteratorPrototype": 34,
+  "test/language/computed-property-names": 32,
+  "test/language/types": 30,
+  "test/built-ins/AggregateError": 28,
+  "test/built-ins/GeneratorPrototype": 28,
+  "test/built-ins/AsyncGeneratorFunction": 24,
+  "test/built-ins/FinalizationRegistry": 24,
+  "test/built-ins/AsyncIteratorPrototype": 22,
+  "test/built-ins/GeneratorFunction": 22,
+  "test/built-ins/AsyncFromSyncIteratorPrototype": 22,
+  "test/built-ins/global": 20,
+  "test/built-ins/parseInt": 20,
+  "test/built-ins/ArrayIteratorPrototype": 16,
+  "test/built-ins/AsyncFunction": 16
+ },
+ "by_expected": {
+  "OK": 25747,
+  "THROW:SyntaxError:parse": 959,
+  "THROW:SyntaxError:resolution": 34,
+  "THROW:Test262Error:runtime": 10,
+  "THROW:TypeError:runtime": 4,
+  "THROW:ReferenceError:runtime": 4,
+  "THROW:EvalError:runtime": 3,
+  "THROW:SyntaxError:runtime": 3,
+  "THROW:RangeError:runtime": 1
+ },
+ "by_actual": {
+  "THROW:Test262Error:runtime": 17448,
+  "THROW:TypeError:runtime": 4266,
+  "THROW:SyntaxError:parse": 2315,
+  "THROW:Error:runtime": 980,
+  "THROW:ReferenceError:runtime": 728,
+  "THROW:RangeError:runtime": 531,
+  "THROW:TypeError:resolution": 409,
+  "THROW:SyntaxError:runtime": 77,
+  "OK": 5,
+  "THROW:InternalError:runtime": 4,
+  "THROW:URIError:runtime": 2
+ },
+ "per_batch": [
+  {
+   "batch": 0,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3662,
+   "failed": 381,
+   "harness_smoke": true
+  },
+  {
+   "batch": 1,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3582,
+   "failed": 461,
+   "harness_smoke": true
+  },
+  {
+   "batch": 2,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3631,
+   "failed": 412,
+   "harness_smoke": true
+  },
+  {
+   "batch": 3,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3630,
+   "failed": 413,
+   "harness_smoke": true
+  },
+  {
+   "batch": 4,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3613,
+   "failed": 430,
+   "harness_smoke": true
+  },
+  {
+   "batch": 5,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3577,
+   "failed": 466,
+   "harness_smoke": true
+  },
+  {
+   "batch": 6,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3597,
+   "failed": 446,
+   "harness_smoke": true
+  },
+  {
+   "batch": 7,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3576,
+   "failed": 467,
+   "harness_smoke": true
+  },
+  {
+   "batch": 8,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3520,
+   "failed": 523,
+   "harness_smoke": true
+  },
+  {
+   "batch": 9,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3520,
+   "failed": 523,
+   "harness_smoke": true
+  },
+  {
+   "batch": 10,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3587,
+   "failed": 456,
+   "harness_smoke": true
+  },
+  {
+   "batch": 11,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3567,
+   "failed": 476,
+   "harness_smoke": true
+  },
+  {
+   "batch": 12,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3562,
+   "failed": 481,
+   "harness_smoke": true
+  },
+  {
+   "batch": 13,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3638,
+   "failed": 405,
+   "harness_smoke": true
+  },
+  {
+   "batch": 14,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3589,
+   "failed": 454,
+   "harness_smoke": true
+  },
+  {
+   "batch": 15,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3569,
+   "failed": 474,
+   "harness_smoke": true
+  },
+  {
+   "batch": 16,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3590,
+   "failed": 453,
+   "harness_smoke": true
+  },
+  {
+   "batch": 17,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3586,
+   "failed": 457,
+   "harness_smoke": true
+  },
+  {
+   "batch": 18,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3591,
+   "failed": 452,
+   "harness_smoke": true
+  },
+  {
+   "batch": 19,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3611,
+   "failed": 432,
+   "harness_smoke": true
+  },
+  {
+   "batch": 20,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3566,
+   "failed": 477,
+   "harness_smoke": true
+  },
+  {
+   "batch": 21,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3621,
+   "failed": 422,
+   "harness_smoke": true
+  },
+  {
+   "batch": 22,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3580,
+   "failed": 463,
+   "harness_smoke": true
+  },
+  {
+   "batch": 23,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3454,
+   "failed": 589,
+   "harness_smoke": true
+  },
+  {
+   "batch": 24,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3581,
+   "failed": 462,
+   "harness_smoke": true
+  },
+  {
+   "batch": 25,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3613,
+   "failed": 430,
+   "harness_smoke": true
+  },
+  {
+   "batch": 26,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3485,
+   "failed": 558,
+   "harness_smoke": true
+  },
+  {
+   "batch": 27,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3490,
+   "failed": 553,
+   "harness_smoke": true
+  },
+  {
+   "batch": 28,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3519,
+   "failed": 524,
+   "harness_smoke": true
+  },
+  {
+   "batch": 29,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3474,
+   "failed": 569,
+   "harness_smoke": true
+  },
+  {
+   "batch": 30,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3579,
+   "failed": 464,
+   "harness_smoke": true
+  },
+  {
+   "batch": 31,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3553,
+   "failed": 490,
+   "harness_smoke": true
+  },
+  {
+   "batch": 32,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3783,
+   "failed": 260,
+   "harness_smoke": true
+  },
+  {
+   "batch": 33,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3738,
+   "failed": 305,
+   "harness_smoke": true
+  },
+  {
+   "batch": 34,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3676,
+   "failed": 367,
+   "harness_smoke": true
+  },
+  {
+   "batch": 35,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3670,
+   "failed": 373,
+   "harness_smoke": true
+  },
+  {
+   "batch": 36,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3680,
+   "failed": 363,
+   "harness_smoke": true
+  },
+  {
+   "batch": 37,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3694,
+   "failed": 349,
+   "harness_smoke": true
+  },
+  {
+   "batch": 38,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3724,
+   "failed": 319,
+   "harness_smoke": true
+  },
+  {
+   "batch": 39,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3582,
+   "failed": 461,
+   "harness_smoke": true
+  },
+  {
+   "batch": 40,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3645,
+   "failed": 398,
+   "harness_smoke": true
+  },
+  {
+   "batch": 41,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3656,
+   "failed": 387,
+   "harness_smoke": true
+  },
+  {
+   "batch": 42,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3766,
+   "failed": 277,
+   "harness_smoke": true
+  },
+  {
+   "batch": 43,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3716,
+   "failed": 327,
+   "harness_smoke": true
+  },
+  {
+   "batch": 44,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3855,
+   "failed": 188,
+   "harness_smoke": true
+  },
+  {
+   "batch": 45,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3851,
+   "failed": 192,
+   "harness_smoke": true
+  },
+  {
+   "batch": 46,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3868,
+   "failed": 175,
+   "harness_smoke": true
+  },
+  {
+   "batch": 47,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3825,
+   "failed": 218,
+   "harness_smoke": true
+  },
+  {
+   "batch": 48,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3787,
+   "failed": 256,
+   "harness_smoke": true
+  },
+  {
+   "batch": 49,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3675,
+   "failed": 368,
+   "harness_smoke": true
+  },
+  {
+   "batch": 50,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3732,
+   "failed": 311,
+   "harness_smoke": true
+  },
+  {
+   "batch": 51,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3731,
+   "failed": 312,
+   "harness_smoke": true
+  },
+  {
+   "batch": 52,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3795,
+   "failed": 248,
+   "harness_smoke": true
+  },
+  {
+   "batch": 53,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3771,
+   "failed": 272,
+   "harness_smoke": true
+  },
+  {
+   "batch": 54,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3881,
+   "failed": 162,
+   "harness_smoke": true
+  },
+  {
+   "batch": 55,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3878,
+   "failed": 165,
+   "harness_smoke": true
+  },
+  {
+   "batch": 56,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3833,
+   "failed": 210,
+   "harness_smoke": true
+  },
+  {
+   "batch": 57,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3808,
+   "failed": 235,
+   "harness_smoke": true
+  },
+  {
+   "batch": 58,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3540,
+   "failed": 503,
+   "harness_smoke": true
+  },
+  {
+   "batch": 59,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3712,
+   "failed": 331,
+   "harness_smoke": true
+  },
+  {
+   "batch": 60,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3896,
+   "failed": 147,
+   "harness_smoke": true
+  },
+  {
+   "batch": 61,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3823,
+   "failed": 220,
+   "harness_smoke": true
+  },
+  {
+   "batch": 62,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3845,
+   "failed": 198,
+   "harness_smoke": true
+  },
+  {
+   "batch": 63,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3858,
+   "failed": 185,
+   "harness_smoke": true
+  },
+  {
+   "batch": 64,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3689,
+   "failed": 354,
+   "harness_smoke": true
+  },
+  {
+   "batch": 65,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3662,
+   "failed": 381,
+   "harness_smoke": true
+  },
+  {
+   "batch": 66,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3980,
+   "failed": 63,
+   "harness_smoke": true
+  },
+  {
+   "batch": 67,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3656,
+   "failed": 387,
+   "harness_smoke": true
+  },
+  {
+   "batch": 68,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3872,
+   "failed": 171,
+   "harness_smoke": true
+  },
+  {
+   "batch": 69,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3900,
+   "failed": 143,
+   "harness_smoke": true
+  },
+  {
+   "batch": 70,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3734,
+   "failed": 309,
+   "harness_smoke": true
+  },
+  {
+   "batch": 71,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3826,
+   "failed": 217,
+   "harness_smoke": true
+  },
+  {
+   "batch": 72,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3984,
+   "failed": 59,
+   "harness_smoke": true
+  },
+  {
+   "batch": 73,
+   "status": "ok",
+   "tests": 4043,
+   "passed": 3728,
+   "failed": 315,
+   "harness_smoke": true
+  },
+  {
+   "batch": 74,
+   "status": "ok",
+   "tests": 3446,
+   "passed": 3201,
+   "failed": 245,
+   "harness_smoke": true
+  }
+ ],
+ "cases": [
+  {
+   "id": "full-gap: test/annexB/built-ins/Array/from/iterator-method-emulates-undefined.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/multi-line-html-close.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:Test262Error:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/length.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AggregateError/cause-property.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/property-descriptor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/constructor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [default]",
+   "actual": "THROW:SyntaxError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/invokes-return.js [async]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/BigInt/asIntN/arithmetic.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-does-not-have-arraybuffer-data-throws-sab.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/15.9.1.15-1.js [default]",
+   "actual": "THROW:RangeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/constructor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/cause_abrupt.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-10-6gs.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/arguments-checked-in-order.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/apply/arguments-realm.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Reflect/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExpStringIteratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/Symbol.species/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ShadowRealm/WrappedFunction/length-throws-typeerror.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/StringIteratorPrototype/Symbol.toStringTag.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SuppressedError/is-a-constructor.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/distinct-cross-realm.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArray/Symbol.species/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArrayConstructors/BigInt64Array/BYTES_PER_ELEMENT.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/global/10.2.1.1.3-4-16-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-1-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/export/escaped-as-export-specifier.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/annexB/built-ins/Array/from/iterator-method-emulates-undefined.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/multi-line-html-close.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:Test262Error:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/name.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AggregateError/cause-property.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/property-descriptor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/constructor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-construct.js [strict]",
+   "actual": "THROW:SyntaxError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/is-function.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/BigInt/asIntN/arithmetic.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-does-not-have-arraybuffer-data-throws-sab.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Date/15.9.1.15-1.js [strict]",
+   "actual": "THROW:RangeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/constructor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/cause_abrupt.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-11-1-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/arguments-checked-in-order.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/MapIteratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/apply/arguments-realm.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Reflect/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExpStringIteratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/Symbol.species/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SetIteratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ShadowRealm/WrappedFunction/length-throws-typeerror.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/StringIteratorPrototype/Symbol.toStringTag.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SuppressedError/is-a-constructor.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ThrowTypeError/distinct-cross-realm.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArray/Symbol.species/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArrayConstructors/BigInt64Array/BYTES_PER_ELEMENT.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakSet/add-not-callable-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/global/10.2.1.1.3-4-18-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-1gs.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-following-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/export/escaped-default.js [module]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/import/escaped-as-import-specifier.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/annexB/built-ins/Date/prototype/getYear/B.2.4.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/single-line-html-close-asi.js [default]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:Test262Error:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/proto.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AggregateError/errors-iterabletolist-failures.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/return-value.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/value-direct.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/instance-extensible.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorFunction/has-instance.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorPrototype/constructor.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/is-function.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/add/bad-range.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-does-not-have-arraybuffer-data-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/instance-extensible.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/cause_property.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorFunction/has-instance.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorPrototype/constructor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/completed-after-abrupt-completion.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/return-value.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/apply/call-parameters.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Reflect/apply/apply.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExpStringIteratorPrototype/ancestry.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/Symbol.species/return-value.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ShadowRealm/WrappedFunction/length.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SuppressedError/length.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Symbol/asyncDispose/no-key.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArray/Symbol.species/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-configurable.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/undefined/15.1.1.3-1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/arguments-object/10.5-7-b-1-s.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/export/escaped-from.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/global-code/S10.4.1_A1_T1.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/import/escaped-as-namespace-import.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/literals/bigint/exponent-part.js [default]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/annexB/built-ins/Date/prototype/getYear/B.2.4.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/single-line-html-close-asi.js [strict]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:Test262Error:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/prototype.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AggregateError/errors-iterabletolist-failures.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/return-value.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/value-direct.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/instance-extensible.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFromSyncIteratorPrototype/next/iterator-result-poisoned-done.js [async]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorFunction/has-instance.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorPrototype/constructor.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/add/bad-range.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DataView/buffer-does-not-have-arraybuffer-data-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/instance-extensible.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/cause_property.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorFunction/has-instance.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorPrototype/constructor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/completed-after-abrupt-completion.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/return-value.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/prop-desc.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/apply/call-parameters.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Reflect/apply/apply.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExpStringIteratorPrototype/ancestry.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/Symbol.species/return-value.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ShadowRealm/WrappedFunction/length.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SuppressedError/length.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Symbol/asyncDispose/no-key.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArray/Symbol.species/name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/eval/length-non-configurable.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/eval-code/direct/arrow-fn-a-preceding-parameter-is-named-arguments-arrow-func-declare-arguments-assign.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/import/escaped-from.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/language/literals/bigint/exponent-part.js [strict]",
+   "actual": "THROW:Error:runtime",
+   "expected": "THROW:SyntaxError:parse"
+  },
+  {
+   "id": "full-gap: test/annexB/built-ins/Date/prototype/getYear/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/single-line-html-close-first-line-1.js [raw]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:EvalError:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/prototype/Symbol.toStringTag.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/symbol-species-name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/value-from-to-string.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/is-a-constructor.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFromSyncIteratorPrototype/next/iterator-result-poisoned-value.js [async]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorFunction/instance-await-expr-in-param.js [async]",
+   "actual": "THROW:SyntaxError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/add/bigint/bad-range.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/BigInt/asIntN/bigint-tobigint-errors.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/is-a-constructor.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/constructor.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorFunction/instance-construct-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/fresh-iterator-result.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/symbol-species-name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A2_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/return-value.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Proxy/apply/call-result.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Reflect/apply/arguments-list-is-not-array-like-but-still-valid.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/RegExpStringIteratorPrototype/next/custom-regexpexec-call-throws.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Set/Symbol.species/symbol-species-name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ShadowRealm/WrappedFunction/name-throws-typeerror.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/SuppressedError/message-method-prop-cast.js [default]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Symbol/asyncDispose/prop-desc.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/TypedArray/Symbol.species/prop-desc.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Uint8Array/fromBase64/ignores-receiver.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/WeakMap/get-set-method-failure.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/import/import-attributes/json-extensibility-array.js [module]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/language/module-code/ambiguous-export-bindings/error-export-from-named-as.js [module]",
+   "actual": "THROW:TypeError:resolution",
+   "expected": "THROW:SyntaxError:resolution"
+  },
+  {
+   "id": "full-gap: test/annexB/built-ins/Date/prototype/getYear/length.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/annexB/language/comments/single-line-html-close-first-line-2.js [raw]",
+   "actual": "THROW:SyntaxError:parse",
+   "expected": "THROW:EvalError:runtime"
+  },
+  {
+   "id": "full-gap: test/built-ins/AbstractModuleSource/prototype/constructor.js [module]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayBuffer/Symbol.species/symbol-species-name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/ArrayIteratorPrototype/Symbol.toStringTag/value-from-to-string.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncDisposableStack/is-a-constructor.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFromSyncIteratorPrototype/next/iterator-result-poisoned-wrapper.js [async]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncFunction/AsyncFunction-is-subclass.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorFunction/instance-construct-throws.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncGeneratorPrototype/next/length.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/name.js [default]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Atomics/add/bigint/bad-range.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/BigInt/asIntN/bigint-tobigint-errors.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/DisposableStack/is-a-constructor.js [strict]",
+   "actual": "THROW:ReferenceError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Error/constructor.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Function/15.3.2.1-11-3-s.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/GeneratorFunction/instance-construct-throws.js [strict]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Infinity/S15.1.1.2_A3_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Iterator/concat/fresh-iterator-result.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Map/Symbol.species/symbol-species-name.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/NaN/S15.1.1.1_A3_T2.js [default]",
+   "actual": "THROW:Test262Error:runtime",
+   "expected": "OK"
+  },
+  {
+   "id": "full-gap: test/built-ins/Promise/Symbol.species/return-value.js [strict]",
+   "actual": "THROW:TypeError:runtime",
+   "expected": "OK"
+  }
+ ],
+ "executed": 89403
 }
