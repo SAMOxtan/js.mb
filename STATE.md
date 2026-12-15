@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,42 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R33 轮次记录（语法层杠杆，CI 复核待跑）
+
+**唯一有效口径：65,859 / 89,403 = 73.67%，CI run `49441481938`**
+（249/249 批、`integrity: []`、分母完整、ORPHANS 0、wall 569.0 s）。
+对比 `49431575135`（65,640 / 73.42%）：+219 转绿，
+即 R32 的 311 条复发修复在 CI 上确认 219 条，其余为同批波动。
+
+Step 2：`close_issue.py` 相对 `ci_failures_49431575135.json.gz`
+无新增失败、无 ID 复发、无 blocked。
+
+Step 3 偏离记录（章程要求）：本轮不按 ③ 选 I-002（3,440），
+而按 4 路深度研究给出的 EV 判据选 **Early Error 语法层**：
+`THROW:Error:runtime` 1,052（解析器漏拒）+ `THROW:SyntaxError:parse`
+1,379（解析器误拒）合计 2,431 条，同属 lexer + parser 单层，
+预期转绿/成本比最高；I-002 需 options + 日历算术两套新层，
+I-019 是零碎集合无单一开关。阶段不推进、分母与选债口径不变。
+
+Step 4 条款级修复：12.9.3 数字分隔符语法层（105 条纯度 1.00）、
+12.9.5/22.2.1.1 正则 Pattern 早错单一真源、12.1 U+205F <USP>、
+12.7.1 转义保留字 IdentifierReference 早错。
+
+Step 5：本地 `moon fmt/check` 0 warning、`moon test` 2842/2842、
+三道门禁全绿、1,050 条定向批 125 转绿、3,569 条 neg-watch
+真实新增假拒 0。
+
+### next_actions（R33 之后）
+
+1. **语法层余额（925 条漏拒 + 1,379 条误拒）**：按 EV 先做
+   「块级词法声明重复检查」与「class field Initializer Contains」；
+   验收：相对新 CI 基线 REGRESS 为空、相邻组逐组 `after <= before`、
+   分母 89,403、两次全量失败集合一致。
+2. **I-002（3,440）**：A1+A2 整层重建 options/校验层 + relativeTo
+   日历算术；验收：Temporal 组失败明显下降、其它 18 个 ID `new = 0`。
+3. **I-008（3,026）**：B1/B2 Data Block 块表 + witness 入口；
+   验收：DataView / SharedArrayBuffer / Atomics / Iterator 组计数不增。
 
 ## R32 最新 CI 基线（唯一有效口径）
 

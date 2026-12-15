@@ -437,6 +437,13 @@ fn regex_static_error(pat : String, flags : String) -> String {
   if str_contains(flags, "v") && str_contains(pat, "[/") {
     return "Invalid class set character"
   }
+  // 12.9.5: the Pattern grammar itself is an Early Error. Reuse the
+  // engine's own Pattern parser as the single source of truth instead of
+  // maintaining a second, necessarily incomplete, blacklist here.
+  let eng = regex_engine_static_error(pat, flags)
+  if eng.length() > 0 {
+    return eng
+  }
   ""
 }
 
@@ -3934,6 +3941,14 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return Ok(ELit(LRegex(pat, flags)))
   }
   if k == "ident" {
+    // 12.7.1 Identifier :: IdentifierName but not ReservedWord: the lexer
+    // decodes `\u0062reak` into the String value "break" but tags it
+    // `ident`, so a Reference written with an escape bypassed the keyword
+    // branch. AssignmentTargetType (13.15.1) therefore needs the same
+    // ReservedWord check that check_binding_id applies to bindings.
+    if is_reserved_word(t) {
+      return Err("reserved word '" + t + "' is not an identifier reference")
+    }
     // 12.7.2 / 11.2.2: FutureReservedWords are illegal as
     // IdentifierReferences in strict mode code too, not just as
     // BindingIdentifiers (check_binding_id). The lexer tags `yield` /

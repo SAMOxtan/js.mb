@@ -923,6 +923,25 @@ fn ch22r_norm_flags(flags : String) -> Result[String, String] {
 }
 
 ///|
+/// 12.9.5 / 22.2.1.1: a RegularExpressionLiteral is compiled (and its
+/// Pattern validated) during PARSING, not at execution. Returns a non-empty
+/// SyntaxError reason when the pattern or flags are invalid; the parser
+/// turns that into a parse-phase error. This is the single shared grammar
+/// between the parse-phase early error and the runtime RegExp compiler,
+/// so the two can never disagree about which patterns are legal.
+fn regex_engine_static_error(pattern : String, flags : String) -> String {
+  let norm = match ch22r_norm_flags(flags) {
+    Ok(v) => v
+    Err(_) => return "Invalid regular expression flags"
+  }
+  let unicode = str_contains(norm, "u") || str_contains(norm, "v")
+  match ch22r_parse(pattern, unicode) {
+    Ok(_) => ""
+    Err(_) => "Invalid regular expression"
+  }
+}
+
+///|
 /// Compile pattern + flags into a program (flags must already be normalized).
 fn ch22r_compile_prog(
   pattern : String,

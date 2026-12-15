@@ -132,6 +132,7 @@ fn is_id_start(c : Int32) -> Bool {
     c == 6158 ||
     (c >= 8192 && c <= 8207) ||
     (c >= 8232 && c <= 8239) ||
+    c == 8287 ||
     (c >= 8288 && c <= 8303) ||
     c == 12288 ||
     c == 65279 ||
@@ -292,7 +293,88 @@ fn clean_number(raw : String) -> String {
 }
 
 ///|
+/// 12.9.3 NumericLiteralSeparator grammar, checked once on the whole
+/// scanned token. A separator must sit strictly between two digits of the
+/// literal's base; a leading-zero legacy/non-octal decimal integer never
+/// admits separators at all. Centralising this here (rather than in each
+/// accumulation loop) keeps the numeric MV code free of grammar branches.
+fn num_digit(c : Int32, base : Int32) -> Bool {
+  if base == 16 {
+    return is_hex(c) >= 0
+  }
+  if base == 2 {
+    return c == 48 || c == 49
+  }
+  if base == 8 {
+    return c >= 48 && c <= 55
+  }
+  c >= 48 && c <= 57
+}
+
+///|
+fn numeric_separators_valid(raw : String) -> Bool {
+  let n = raw.length()
+  let mut has_sep = false
+  let mut si = 0
+  while si < n {
+    if raw[si].to_int() == 95 {
+      has_sep = true
+    }
+    si = si + 1
+  }
+  if has_sep == false {
+    return true
+  }
+  let mut base = 10
+  let mut digit_start = 0
+  if n >= 2 && raw[0].to_int() == 48 {
+    let c1 = raw[1].to_int()
+    if c1 == 120 || c1 == 88 {
+      base = 16
+      digit_start = 2
+    } else if c1 == 98 || c1 == 66 {
+      base = 2
+      digit_start = 2
+    } else if c1 == 111 || c1 == 79 {
+      base = 8
+      digit_start = 2
+    } else if (c1 >= 48 && c1 <= 57) || c1 == 95 {
+      // B.1.1 LegacyOctalLikeDecimalIntegerLiteral / 
+      // NonOctalDecimalIntegerLiteral: `0_1`, `00_0`, `08_0` are invalid.
+      return false
+    }
+  }
+  let mut i = digit_start
+  while i < n {
+    if raw[i].to_int() == 95 {
+      if i == 0 || i + 1 >= n {
+        return false
+      }
+      if num_digit(raw[i - 1].to_int(), base) == false ||
+        num_digit(raw[i + 1].to_int(), base) == false {
+        return false
+      }
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
 fn read_number(l : Lexer) -> Result[Token, String] {
+  let start = l.pos
+  let t = match read_number_raw(l) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if numeric_separators_valid(slice(l.src, start, l.pos)) == false {
+    return Err("Invalid numeric literal separator")
+  }
+  Ok(t)
+}
+
+///|
+fn read_number_raw(l : Lexer) -> Result[Token, String] {
   let start = l.pos
   let c0 = peek(l, 0)
   if c0 == 48 {
