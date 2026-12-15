@@ -597,14 +597,22 @@ fn ab_is_detached(rt : RT, id : Int32) -> Bool {
 ///|
 /// 6.2.9 Data Blocks. A byte Data Block is stored in the arena object’s
 /// `elems` field as one VNum per byte. Shared by clauses 23 and 25.
-fn ab_new(rt : RT, size : Int32) -> Int32 {
-  let id = new_obj(rt, "ArrayBuffer", proto_of(rt, "ArrayBuffer"))
+/// 6.2.9.1 CreateByteDataBlock / 25.3 SharedArrayBuffer: the Data Block
+/// owner carries its own intrinsic kind so IsSharedArrayBuffer and
+/// ValidateSharedIntegerTypedArray can observe it without a side table.
+fn ab_new_kind(rt : RT, size : Int32, kind : String) -> Int32 {
+  let id = new_obj(rt, kind, proto_of(rt, kind))
   let mut i = 0
   while i < size {
     rt.objs[id].elems.push(VNum(0.0))
     i = i + 1
   }
   id
+}
+
+///|
+fn ab_new(rt : RT, size : Int32) -> Int32 {
+  ab_new_kind(rt, size, "ArrayBuffer")
 }
 
 ///|
@@ -689,6 +697,7 @@ fn init_runtime(rt : RT) -> Unit {
   init_ch27(rt)
   init_gen(rt)
   init_ch28_temporal(rt)
+  init_ch29(rt)
 
   // Host console facility (not ECMA-262).
   let console = new_obj(rt, "console", proto_of(rt, "Object"))

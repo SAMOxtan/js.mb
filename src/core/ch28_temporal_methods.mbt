@@ -59,11 +59,20 @@ fn tm_opt_type(rt : RT, options : Value) -> Result[Unit, Flow] {
 
 ///|
 fn tm_iso_range(rt : RT, y : Int32, m : Int32, d : Int32) -> Result[Unit, Flow] {
-  if y > 275760 || y < -275760 {
+  // 28.x ISO date limits: ±100,000,000 days from the epoch are
+  // -271821-04-19 and +275760-09-13. A year-only comparison is not enough:
+  // the boundary years admit only part of their first / last month.
+  if y > 275760 || y < -271821 {
     return Err(FThrow(error_obj(rt, "RangeError", "ISO year out of range")))
   }
   if m < 1 || m > 12 {
     return Err(FThrow(error_obj(rt, "RangeError", "ISO month out of range")))
+  }
+  if y == 275760 && (m > 9 || (m == 9 && d > 13)) {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO date beyond maximum")))
+  }
+  if y == -271821 && (m < 4 || (m == 4 && d < 19)) {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO date before minimum")))
   }
   if d < 1 || d > tm_days_in_month(y, m) {
     return Err(FThrow(error_obj(rt, "RangeError", "ISO day out of range")))
@@ -83,7 +92,11 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if tm_calendar_value_ok(s) {
+  // ToTemporalCalendarIdentifier rejects ISO-date strings used as a
+  // calendar name ("1997-12-04[u-ca=iso8601]", "11111111", ...).
+  // tm_calendar_value_ok is for calendar ANNOTATIONS inside an ISO string,
+  // not for the identifier argument itself.
+  if tm_lower(s) == "iso8601" {
     return Ok("iso8601")
   }
   Err(FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)))

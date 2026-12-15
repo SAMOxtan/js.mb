@@ -182,6 +182,14 @@ fn tm_int_dec(d : Double) -> String {
 /// "-02:30"). Named zones (no host time-zone database in a zero-dependency
 /// engine) are treated as UTC.
 fn tm_fixed_offset_ns(tz : String) -> Double {
+  if tz.length() == 3 && (tz[0].to_int() == 43 || tz[0].to_int() == 45) {
+    let h = (tz[1].to_int() - 48) * 10 + (tz[2].to_int() - 48)
+    if tz[1].to_int() < 48 || tz[2].to_int() > 57 || h > 23 {
+      return 0.0
+    }
+    let v = (h * 3600).to_double() * 1000000000.0
+    return if tz[0].to_int() == 45 { 0.0 - v } else { v }
+  }
   if tz.length() != 6 ||
     (tz[0].to_int() != 43 && tz[0].to_int() != 45) ||
     tz[3].to_int() != 58 {

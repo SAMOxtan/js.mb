@@ -7,7 +7,7 @@
 /// machine, this layer keeps the generator's observable state in hidden
 /// slots of one `IteratorHelper`-shaped object:
 ///
-///   _skind   "concat" | "zip" | "zipKeyed" | "wrap"
+///   _skind   "concat" | "zip" | "zipKeyed"
 ///   _phase   0 suspended-start, 1 executing, 2 suspended-yield, 3 completed
 ///   _iters   underlying iterator records (objects) owned by this helper
 ///   _plan    sealed construction-time plan (open methods / iters / keys)
@@ -82,8 +82,8 @@ fn st_wrap_proto(rt : RT) -> Int32 {
   }
   let wp = new_obj(rt, name, proto_of(rt, "Iterator"))
   set_proto(rt, name, wp)
-  set_prop(rt, wp, "next", VNative("IteratorStatic.next"))
-  set_prop(rt, wp, "return", VNative("IteratorStatic.return"))
+  set_prop(rt, wp, "next", VNative("IteratorWrap.next"))
+  set_prop(rt, wp, "return", VNative("IteratorWrap.return"))
   wp
 }
 
@@ -876,7 +876,6 @@ fn st_from(rt : RT, v : Value) -> Result[Value, Flow] {
   // The record is the underlying iterator object itself: 7.4.1
   // [[NextMethod]] was captured by st_flatten -> st_direct.
   let wid = new_obj(rt, "IteratorWrapper", st_wrap_proto(rt))
-  set_prop(rt, wid, "_skind", VStr("wrap"))
   set_prop(rt, wid, "_iterated", iter)
   Ok(VObj(wid))
 }
@@ -904,6 +903,11 @@ fn ch27_wrap_next(rt : RT, this_v : Value) -> Result[Value, Flow] {
 /// a fresh CreateIterResultObject.
 fn ch27_wrap_return(rt : RT, this_v : Value) -> Result[Value, Flow] {
   let inner = get_prop(rt, st_oid(this_v), "_iterated")
+  // 27.1.3.1.2 step 2: RequireInternalSlot(O, [[Iterated]]). A plain
+  // object borrowed as the receiver has no wrapper internal slot.
+  if inner is VUndefined || iter_is_object(inner) == false {
+    return st_type_error(rt, "incompatible receiver")
+  }
   let m = match get_prop_accessor(rt, inner, "return") {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -925,10 +929,6 @@ fn ch27_wrap_return(rt : RT, this_v : Value) -> Result[Value, Flow] {
 /// %IteratorHelperPrototype%.next: phase validation followed by exactly
 /// one resumption of the generator closure.
 fn ch27_static_next(rt : RT, this_v : Value) -> Result[Value, Flow] {
-  // A wrapper is NOT a generator: it has no phase / reentrancy state.
-  if st_kind(rt, this_v) == "wrap" {
-    return ch27_wrap_next(rt, this_v)
-  }
   let phase = st_phase(rt, this_v)
   if phase == 3 {
     return Ok(helper_result(rt, VUndefined, true))
@@ -967,10 +967,6 @@ fn ch27_static_return(
   this_v : Value,
   _args : Array[Value],
 ) -> Result[Value, Flow] {
-  // A wrapper is NOT a generator: its return is a plain GetMethod+Call.
-  if st_kind(rt, this_v) == "wrap" {
-    return ch27_wrap_return(rt, this_v)
-  }
   let phase = st_phase(rt, this_v)
   if phase == 3 {
     return Ok(helper_result(rt, VUndefined, true))

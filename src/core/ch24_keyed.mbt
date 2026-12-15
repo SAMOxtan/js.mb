@@ -85,6 +85,74 @@ fn ch24_single_delete(rt : RT, id : Int32, idx : Int32) -> Unit {
 // Map.prototype
 
 ///|
+/// 24.1.3.x / 24.3.3.x GetOrInsert / GetOrInsertComputed. `weak` selects
+/// the CanBeHeldWeakly key restriction of WeakMap. The callback is only
+/// validated and invoked on a cache miss, matching the spec's Has-first
+/// ordering, so a poisoned callback on a present key is never observed.
+fn ch24_get_or_insert(
+  rt : RT,
+  id : Int32,
+  weak : Bool,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  // 24.1.3.x / 24.3.3.x RequireInternalSlot: the intrinsic prototype
+  // itself is not a Map/WeakMap instance and must be rejected.
+  if proto_of(rt, if weak { "WeakMap" } else { "Map" }) == id {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "getOrInsert called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  let key = arg(args, 0)
+  if weak && ch24_can_be_held_weakly(key) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Invalid key used in WeakMap")),
+    )
+  }
+  let idx = ch24_pair_find(rt, id, key)
+  if idx >= 0 {
+    return Ok(rt.objs[id].elems[idx + 1])
+  }
+  let val = if m == "getOrInsertComputed" {
+    let cb = arg(args, 1)
+    if c23_is_callable(cb) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "getOrInsertComputed callback is not callable",
+          ),
+        ),
+      )
+    }
+    let cb_args : Array[Value] = [key]
+    match call_value(rt, VUndefined, cb, cb_args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    arg(args, 1)
+  }
+  rt.objs[id].elems.push(key)
+  rt.objs[id].elems.push(val)
+  ch24_sync_size(rt, id, true)
+  Ok(val)
+}
+
+///|
+/// CanBeHeldWeakly (24.3.3.x): objects and registered symbols only.
+fn ch24_can_be_held_weakly(v : Value) -> Bool {
+  match v {
+    VObj(_) | VFunc(_) => true
+    VSymbol(_) => true
+    _ => false
+  }
+}
+
+///|
 fn call_map_method(
   rt : RT,
   this_v : Value,
@@ -201,11 +269,203 @@ fn call_map_method(
     }
     return Ok(ch27_make_iterator(rt, out))
   }
+  // 24.1.3.x / 24.3.3.x: getOrInsert and getOrInsertComputed share one
+  // algorithm — a Has lookup first, then either the supplied default or
+  // the callback's result is inserted and returned.
+  if m == "getOrInsert" || m == "getOrInsertComputed" {
+    return ch24_get_or_insert(rt, id, false, m, args)
+  }
   not_impl(rt, "Map.prototype." + m)
 }
 
 // ---------------------------------------------------------------------------
 // Set.prototype
+
+///|
+/// 24.2.3.x GetSetRecord: the argument must expose a numeric `size`,
+/// a callable `has` and a callable `keys`. Returns the object's iterable
+/// elements as a plain Array so the combination algorithms can stay in
+/// the SameValueZero domain of the engine's Set representation.
+fn ch24_set_record(rt : RT, v : Value) -> Result[Array[Value], Flow] {
+  if is_nullish(v) {
+    return Err(FThrow(error_obj(rt, "TypeError", "Set-like argument expected")))
+  }
+  let sz = get_value_prop(rt, v, "size")
+  let size = match to_number_checked(sz, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(size) || size < 0.0 || size != c25_floor(size) || size == 1.0 / 0.0 {
+    return Err(FThrow(error_obj(rt, "TypeError", "Invalid Set-like size")))
+  }
+  let has = get_value_prop(rt, v, "has")
+  let keys = get_value_prop(rt, v, "keys")
+  if c23_is_callable(has) == false || c23_is_callable(keys) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Set-like has/keys is not callable")),
+    )
+  }
+  let no_args : Array[Value] = []
+  let it = match call_value(rt, v, keys, no_args) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let out : Array[Value] = []
+  let mut gcount : Int32 = 0
+  while gcount < 100000 {
+    let step = match
+      call_value(rt, it, get_value_prop(rt, it, "next"), no_args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_nullish(step) {
+      break
+    }
+    let done = get_value_prop(rt, step, "done")
+    if to_boolean(done, rt) {
+      break
+    }
+    out.push(get_value_prop(rt, step, "value"))
+    gcount = gcount + 1
+  }
+  // An object that reports a size but yields a different number of keys
+  // violates GetSetRecord's invariant.
+  if out.length().to_double() > size {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Set-like size/keys mismatch")),
+    )
+  }
+  Ok(out)
+}
+
+///|
+/// 24.2.3.x: one algorithm layer for all seven combination methods.
+/// `result` methods return a fresh Set; `predicate` methods return a Bool.
+fn ch24_set_combine(
+  rt : RT,
+  id : Int32,
+  m : String,
+  other : Value,
+) -> Result[Value, Flow] {
+  let theirs = match ch24_set_record(rt, other) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mine = rt.objs[id].elems
+  let out : Array[Value] = []
+  // `isSupersetOf` swaps the roles; every other method keeps the receiver
+  // as the primary operand.
+  if m == "union" {
+    let mut i = 0
+    while i < mine.length() {
+      out.push(mine[i])
+      i = i + 1
+    }
+    let mut j = 0
+    while j < theirs.length() {
+      let v = theirs[j]
+      if ch24_array_has(out, v) == false {
+        out.push(v)
+      }
+      j = j + 1
+    }
+  } else if m == "intersection" {
+    let mut i = 0
+    while i < mine.length() {
+      let v = mine[i]
+      if ch24_array_has(theirs, v) {
+        out.push(v)
+      }
+      i = i + 1
+    }
+  } else if m == "difference" {
+    let mut i = 0
+    while i < mine.length() {
+      let v = mine[i]
+      if ch24_array_has(theirs, v) == false {
+        out.push(v)
+      }
+      i = i + 1
+    }
+  } else if m == "symmetricDifference" {
+    let mut i = 0
+    while i < mine.length() {
+      let v = mine[i]
+      if ch24_array_has(theirs, v) == false {
+        out.push(v)
+      }
+      i = i + 1
+    }
+    let mut j = 0
+    while j < theirs.length() {
+      let v = theirs[j]
+      if ch24_array_has(mine, v) == false {
+        out.push(v)
+      }
+      j = j + 1
+    }
+  } else {
+    // Predicate methods: short-circuit on the first failing element, as
+    // 24.2.3.x requires for `has` observation ordering.
+    if m == "isDisjointFrom" {
+      let mut q = 0
+      while q < mine.length() {
+        if ch24_array_has(theirs, mine[q]) {
+          return Ok(VBool(false))
+        }
+        q = q + 1
+      }
+      return Ok(VBool(true))
+    }
+    if m == "isSupersetOf" {
+      let mut q = 0
+      while q < theirs.length() {
+        if ch24_array_has(mine, theirs[q]) == false {
+          return Ok(VBool(false))
+        }
+        q = q + 1
+      }
+      return Ok(VBool(true))
+    }
+    // isSubsetOf: every receiver element must be present in `other`.
+    let mut q = 0
+    while q < mine.length() {
+      if ch24_array_has(theirs, mine[q]) == false {
+        return Ok(VBool(false))
+      }
+      q = q + 1
+    }
+    return Ok(VBool(true))
+  }
+  let rid = ch24_obj_from_values(rt, "Set", out)
+  Ok(VObj(rid))
+}
+
+///|
+/// SameValueZero membership over a plain Array of Values.
+fn ch24_array_has(a : Array[Value], v : Value) -> Bool {
+  let mut i = 0
+  while i < a.length() {
+    if spec_same_value_zero(a[i], v) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 24.2.3.x: allocate a fresh Set whose [[SetData]] is exactly `vals`.
+fn ch24_obj_from_values(rt : RT, kind : String, vals : Array[Value]) -> Int32 {
+  let id = new_obj(rt, kind, proto_of(rt, kind))
+  let mut i = 0
+  while i < vals.length() {
+    rt.objs[id].elems.push(vals[i])
+    i = i + 1
+  }
+  ch24_sync_size(rt, id, false)
+  id
+}
 
 ///|
 fn call_set_method(
@@ -300,6 +560,20 @@ fn call_set_method(
     }
     return Ok(ch27_make_iterator(rt, out))
   }
+  // 24.2.3.x Set methods (ES2025/2026): union, intersection, difference,
+  // symmetricDifference, isSubsetOf, isSupersetOf, isDisjointFrom.
+  // GetSetRecord reads `size`, `has`, `keys` from the argument, so a
+  // Set-like object is accepted; the result is always a fresh Set with
+  // this object's [[SetData]] insertion order preserved.
+  if m == "union" ||
+    m == "intersection" ||
+    m == "difference" ||
+    m == "symmetricDifference" ||
+    m == "isSubsetOf" ||
+    m == "isSupersetOf" ||
+    m == "isDisjointFrom" {
+    return ch24_set_combine(rt, id, m, arg(args, 0))
+  }
   not_impl(rt, "Set.prototype." + m)
 }
 
@@ -379,6 +653,9 @@ fn call_weakmap_method(
       return Ok(VBool(true))
     }
     return Ok(VBool(false))
+  }
+  if m == "getOrInsert" || m == "getOrInsertComputed" {
+    return ch24_get_or_insert(rt, id, true, m, args)
   }
   not_impl(rt, "WeakMap.prototype." + m)
 }
@@ -625,6 +902,7 @@ fn init_ch24(rt : RT) -> Unit {
   let mp = proto_of(rt, "Map")
   let mm : Array[String] = [
     "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries",
+    "getOrInsert", "getOrInsertComputed",
   ]
   let mut mi = 0
   while mi < mm.length() {
@@ -639,7 +917,9 @@ fn init_ch24(rt : RT) -> Unit {
 
   let stp = proto_of(rt, "Set")
   let stm : Array[String] = [
-    "add", "has", "delete", "clear", "forEach", "values", "keys", "entries",
+    "add", "has", "delete", "clear", "forEach", "values", "keys", "entries", "union",
+    "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf",
+    "isDisjointFrom",
   ]
   let mut sti = 0
   while sti < stm.length() {
@@ -655,6 +935,8 @@ fn init_ch24(rt : RT) -> Unit {
   def(rt, wmp, "set", "WeakMap.prototype.set")
   def(rt, wmp, "has", "WeakMap.prototype.has")
   def(rt, wmp, "delete", "WeakMap.prototype.delete")
+  def(rt, wmp, "getOrInsert", "WeakMap.prototype.getOrInsert")
+  def(rt, wmp, "getOrInsertComputed", "WeakMap.prototype.getOrInsertComputed")
   set_global(
     rt,
     "WeakMap",

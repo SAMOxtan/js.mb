@@ -1419,6 +1419,33 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if op == "!" {
         return normal_c(VBool(to_boolean(v, rt) == false))
       }
+      // 6.1.6.2.16 BigInt::unaryPlus throws TypeError (7.1.4 ToNumber);
+      // unaryMinus and bitwiseNOT stay in the BigInt domain. Routing a
+      // negative BigInt literal through ToNumber used to turn `-5n` into
+      // the Number -5, which cascaded into IntegerIndexedElementSet,
+      // Atomics BigInt channels and Temporal epoch arithmetic.
+      match v {
+        VBigInt(t) => {
+          if op == "+" {
+            return comp_of_result(
+              Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Cannot convert a BigInt value to a number",
+                  ),
+                ),
+              ),
+            )
+          }
+          if op == "-" {
+            return normal_c(VBigInt(ch21_bigint_neg(t)))
+          }
+          if op == "~" {
+            return normal_c(VBigInt(ch21_bigint_bitnot(t)))
+          }
+        }
+        _ => ()
+      }
       if op == "+" {
         return normal_c(VNum(to_number(v, rt)))
       }
@@ -2402,6 +2429,29 @@ fn call_value(
       // the base constructor returned an object). [[Construct]] adopts it.
       let mut super_this : Value = VUndefined
       rt.envs[env].this_mode_lexical = f.is_arrow
+      // 19.2.1.3 EvalDeclarationInstantiation: a parameter named
+      // `arguments` conflicts with a var-scoped `arguments` declared by a
+      // direct eval in a default-parameter expression. The parameter list
+      // is known BEFORE bind_params runs (the eval happens during binding),
+      // so record the fact as an internal environment marker. It is not a
+      // JS-visible property, and arrows (no arguments object) need it too.
+      let mut pi0 = 0
+      while pi0 < f.params.length() {
+        let pn : Array[String] = []
+        match f.params[pi0] {
+          PSimple(n) | PDefault(n, _) | PRest(n) => pn.push(n)
+          PPattern(pat) | PPatternDefault(pat, _) | PRestPattern(pat) =>
+            spec_pat_names(pat, pn)
+        }
+        let mut ni = 0
+        while ni < pn.length() {
+          if pn[ni] == "arguments" {
+            rt.envs[env].vars["_param_arguments"] = VBool(true)
+          }
+          ni = ni + 1
+        }
+        pi0 = pi0 + 1
+      }
       // 9.1.1.3.5 GetSuperBase: only methods defined in a class body
       // carry a [[HomeObject]]; the arrow-created lexical chain inherits it.
       if f.props.contains("_home_obj") {
@@ -2548,7 +2598,14 @@ fn call_value(
         let mut proceed = true
         match bind_params(rt, env, f.params, cur_args) {
           Err(e) => {
-            result = Err(e)
+            // 27.7.5.1 AsyncFunctionStart: an abrupt completion from
+            // FunctionDeclarationInstantiation (including a default
+            // parameter expression) rejects the async result promise;
+            // it never surfaces synchronously to the caller.
+            result = match e {
+              FThrow(v) if f.is_async => Ok(make_rejected_promise(rt, v))
+              _ => Err(e)
+            }
             proceed = false
           }
           Ok(_) => ()
@@ -2727,6 +2784,50 @@ fn construct_newtarget(
 }
 
 ///|
+/// 19.2.1.1 PerformEval / 19.2.1.3 EvalDeclarationInstantiation: a direct
+/// eval whose body declares `arguments` as a var-scoped name conflicts with
+/// an `arguments` binding already present in the caller's environment
+/// chain (a parameter named `arguments`, or the function arguments object).
+/// The conflict is a SyntaxError raised at declaration instantiation, before
+/// any binding creation or body evaluation. Arrows have no such binding, so
+/// their parameter-scope eval may declare a local `arguments`.
+fn eval_arguments_conflict(rt : RT, stmts : Array[Stmt], env : Int32) -> Bool {
+  let names : Array[String] = []
+  spec_top_level_var_declared_names(stmts, names)
+  let mut declares = false
+  let mut i = 0
+  while i < names.length() {
+    if names[i] == "arguments" {
+      declares = true
+    }
+    i = i + 1
+  }
+  if declares == false {
+    return false
+  }
+  let mut e = env
+  let mut hops = 0
+  while e >= 0 && e < rt.envs.length() && hops < 10000 {
+    let en = rt.envs[e]
+    // A non-arrow function environment owns an `arguments` object, and a
+    // parameter named `arguments` blocks the declaration in every function
+    // environment (including arrows). A mere var-hoisted placeholder from
+    // the function body is NOT such a binding: an arrow whose body declares
+    // `var arguments` may still run `eval("var arguments")` in its params.
+    if (en.kind == "function" && en.this_mode_lexical == false) ||
+      en.vars.contains("_param_arguments") {
+      return true
+    }
+    if en.parent.length() == 0 {
+      return false
+    }
+    e = en.parent[0]
+    hops = hops + 1
+  }
+  false
+}
+
+///|
 fn exec_program_in(
   rt : RT,
   src : String,
@@ -2736,6 +2837,20 @@ fn exec_program_in(
 ) -> Result[Value, Flow] {
   match parse_eval_program(src, allow_fun, frames) {
     Ok(stmts) => {
+      // 19.2.1.3: the check is performed by eval, not by the Script
+      // parser, so an indirect eval (which never inherits the caller's
+      // function environment) must not see it.
+      if rt.eval_direct.length() > 0 &&
+        rt.eval_direct[0] &&
+        eval_arguments_conflict(rt, stmts, env) {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "SyntaxError", "eval declaration of arguments conflicts with a binding",
+            ),
+          ),
+        )
+      }
       let gv = match rt.eval_this[0] {
         VUndefined => VObj(rt.global[0])
         v => v

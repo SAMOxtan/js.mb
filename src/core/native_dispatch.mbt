@@ -40,6 +40,10 @@ fn call_native(
   if name == "host.IsHTMLDDA" {
     return Ok(VNull)
   }
+  // ES2025/2026 intrinsics installed from the clause-17 declaration table.
+  if ch29_is_name(name) {
+    return ch29_dispatch(rt, this_v, name, args)
+  }
   if slice_str(name, 0, 9) == "Temporal." {
     return tm_dispatch(rt, this_v, name, args)
   }
@@ -61,6 +65,14 @@ fn call_native(
   }
   if name == "IteratorStatic.return" {
     return ch27_static_return(rt, this_v, args)
+  }
+  // 27.1.3.1: %WrapForValidIteratorPrototype% methods are NOT generator
+  // resumes; they require the [[Iterated]] slot and delegate verbatim.
+  if name == "IteratorWrap.next" {
+    return ch27_wrap_next(rt, this_v)
+  }
+  if name == "IteratorWrap.return" {
+    return ch27_wrap_return(rt, this_v)
   }
   // 13.3.7.1 SuperCall: Construct(GetSuperConstructor(), argList, newTarget)
   // and bind the resulting object as `this` of the derived constructor's

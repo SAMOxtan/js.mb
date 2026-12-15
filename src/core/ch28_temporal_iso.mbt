@@ -143,6 +143,13 @@ fn tm_time_zone_name_ok(v : String) -> Bool {
   if v.length() == 0 {
     return false
   }
+  // 28.x TimeZoneIdentifier: an offset may be ±HH, ±HHMM or ±HH:MM.
+  if v.length() == 3 && (v[0].to_int() == 43 || v[0].to_int() == 45) {
+    return v[1].to_int() >= 48 &&
+      v[1].to_int() <= 57 &&
+      v[2].to_int() >= 48 &&
+      v[2].to_int() <= 57
+  }
   if v.length() == 6 &&
     (v[0].to_int() == 43 || v[0].to_int() == 45) &&
     v[3].to_int() == 58 {

@@ -2920,3 +2920,23 @@ blocked **0**。75.61% ≠ 100%，阶段未完结，不可合并主分支。
 blocked **0**。所有余额以新 CI run 的 `close_issue.py` 为准，
 本地绿灯不作销账依据。下轮最大杠杆：direct-eval HostEvalContext
 （185 条）、生成器协议层（67 条）、Data Block 整层。
+
+
+## R43 对账结论（整层补齐，CI 待复核）
+
+Step 2 基线 `ci_failures_49571071775.json.gz`：18 条新失败全部归既有
+ID（I-002 14、I-012 2、I-013 2），已按 Step 2 ① 逐条本地复现并清零：
+13.5.1 delete Super Reference 不适用本轮；实际根因为 `toLocaleLowerCase`
+字段默认值、`Iterator.from` wrapper RequireInternalSlot、
+Temporal calendar-invalid-iso-string 标识校验、Atomics notify 类型门禁。
+706/706 定向批通过。
+
+本轮修复的四处横切根因与 34 行内建声明表见
+`docs/M7-R43-es2026-intrinsic-table.md`。本地验证：
+`moon fmt/check` 0 warning、`moon test` 2843/2843、
+direct-eval 185 条 184 转绿、Set 302 条 190 转绿、
+annexB HTML 202 条 130 转绿、9,152 条全域对拍真实新增回归 0 /
+绿灯变红 0 / 抽样转绿 456（外推约 2,471 条）、三门禁全绿。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。所有余额以新 CI run 的 `close_issue.py` 为准。

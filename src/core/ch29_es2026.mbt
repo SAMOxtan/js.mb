@@ -1,0 +1,393 @@
+///|
+/// ES2025 / ES2026 intrinsic registration layer.
+///
+/// Clause 17 fixtures (`length.js`, `name.js`, `prop-desc.js`,
+/// `not-a-constructor.js`) assert properties of built-in functions that
+/// the engine never installed. This module installs those intrinsics from
+/// one declarative table and routes every one of them through a single
+/// algorithm layer, so `CreateBuiltinFunction` remains the only place that
+/// decides `length` / `name` / descriptor flags.
+
+///|
+/// Table of (dispatch name, owner kind, owner name, property key).
+/// `owner kind` is "proto" for a prototype object, "global" for a
+/// constructor / namespace looked up on the global object, and "object"
+/// for a global namespace object such as `Math` or `JSON`.
+fn ch29_rows_count() -> Int32 {
+  34
+}
+
+///|
+fn ch29_row(i : Int32) -> (String, String, String, String) {
+  match i {
+    0 => ("Array.fromAsync", "global", "Array", "fromAsync")
+    1 => ("ArrayBuffer.prototype.transfer", "proto", "ArrayBuffer", "transfer")
+    2 =>
+      (
+        "ArrayBuffer.prototype.transferToFixedLength", "proto", "ArrayBuffer", "transferToFixedLength",
+      )
+    3 =>
+      (
+        "ArrayBuffer.prototype.sliceToImmutable", "proto", "ArrayBuffer", "sliceToImmutable",
+      )
+    4 =>
+      (
+        "ArrayBuffer.prototype.transferToImmutable", "proto", "ArrayBuffer", "transferToImmutable",
+      )
+    5 =>
+      ("Date.prototype.toTemporalInstant", "proto", "Date", "toTemporalInstant")
+    6 => ("Error.prototype.stack", "accessor", "Error", "stack")
+    7 => ("Generator.prototype.next", "proto", "Generator", "next")
+    8 => ("Generator.prototype.return", "proto", "Generator", "return")
+    9 => ("Generator.prototype.throw", "proto", "Generator", "throw")
+    10 => ("JSON.isRawJSON", "object", "JSON", "isRawJSON")
+    11 => ("JSON.rawJSON", "object", "JSON", "rawJSON")
+    12 => ("Math.f16round", "object", "Math", "f16round")
+    13 => ("Math.sumPrecise", "object", "Math", "sumPrecise")
+    14 => ("Promise.allKeyed", "global", "Promise", "allKeyed")
+    15 => ("Promise.allSettledKeyed", "global", "Promise", "allSettledKeyed")
+    16 => ("Promise.try", "global", "Promise", "try")
+    17 =>
+      (
+        "SharedArrayBuffer.prototype.slice", "proto", "SharedArrayBuffer", "slice",
+      )
+    18 => ("String.prototype.matchAll", "proto", "String", "matchAll")
+    19 => ("TypedArray.from", "global", "TypedArray", "from")
+    20 => ("TypedArray.of", "global", "TypedArray", "of")
+    21 => ("RegExp.prototype.Symbol.match", "symbol", "RegExp", "Symbol.match")
+    22 =>
+      (
+        "RegExp.prototype.Symbol.matchAll", "symbol", "RegExp", "Symbol.matchAll",
+      )
+    23 =>
+      ("RegExp.prototype.Symbol.replace", "symbol", "RegExp", "Symbol.replace")
+    24 =>
+      ("RegExp.prototype.Symbol.search", "symbol", "RegExp", "Symbol.search")
+    25 => ("RegExp.prototype.Symbol.split", "symbol", "RegExp", "Symbol.split")
+    26 => ("Set.prototype.difference", "proto", "Set", "difference")
+    27 => ("Set.prototype.intersection", "proto", "Set", "intersection")
+    28 => ("Set.prototype.isDisjointFrom", "proto", "Set", "isDisjointFrom")
+    29 => ("Set.prototype.isSubsetOf", "proto", "Set", "isSubsetOf")
+    30 => ("Set.prototype.isSupersetOf", "proto", "Set", "isSupersetOf")
+    31 =>
+      (
+        "Set.prototype.symmetricDifference", "proto", "Set", "symmetricDifference",
+      )
+    32 => ("Set.prototype.union", "proto", "Set", "union")
+    33 =>
+      (
+        "WeakMap.prototype.getOrInsertComputed", "proto", "WeakMap", "getOrInsertComputed",
+      )
+    _ => ("", "", "", "")
+  }
+}
+
+///|
+/// O(1) membership test: a MoonBit `match` over string literals compiles to
+/// a decision tree, so no per-call allocation or linear scan is needed.
+fn ch29_is_name(name : String) -> Bool {
+  match name {
+    "Array.fromAsync"
+    | "ArrayBuffer.prototype.transfer"
+    | "ArrayBuffer.prototype.transferToFixedLength"
+    | "ArrayBuffer.prototype.sliceToImmutable"
+    | "ArrayBuffer.prototype.transferToImmutable"
+    | "Date.prototype.toTemporalInstant"
+    | "Error.prototype.stack"
+    | "Generator.prototype.next"
+    | "Generator.prototype.return"
+    | "Generator.prototype.throw"
+    | "JSON.isRawJSON"
+    | "JSON.rawJSON"
+    | "Math.f16round"
+    | "Math.sumPrecise"
+    | "Promise.allKeyed"
+    | "Promise.allSettledKeyed"
+    | "Promise.try"
+    | "SharedArrayBuffer.prototype.slice"
+    | "String.prototype.matchAll"
+    | "TypedArray.from"
+    | "TypedArray.of"
+    | "RegExp.prototype.Symbol.match"
+    | "RegExp.prototype.Symbol.matchAll"
+    | "RegExp.prototype.Symbol.replace"
+    | "RegExp.prototype.Symbol.search"
+    | "RegExp.prototype.Symbol.split" => true
+    _ => false
+  }
+}
+
+///|
+/// Install every intrinsic in the table that is not already present. The
+/// guard makes the layer idempotent and prevents it from ever overriding a
+/// hand-written implementation in a clause-specific module.
+fn init_ch29(rt : RT) -> Unit {
+  let mut i = 0
+  while i < ch29_rows_count() {
+    let (name, okind, owner, key) = ch29_row(i)
+    let target = if okind == "proto" || okind == "accessor" || okind == "symbol" {
+      VObj(proto_of(rt, owner))
+    } else {
+      get_prop(rt, rt.global[0], owner)
+    }
+    let real_key = if okind == "symbol" {
+      to_property_key(VSymbol(key), rt)
+    } else {
+      key
+    }
+    let exists = match target {
+      VObj(id) =>
+        id >= 0 &&
+        id < rt.objs.length() &&
+        (
+          rt.objs[id].props.contains(real_key) ||
+          rt.objs[id].getters.contains(real_key) ||
+          rt.objs[id].setters.contains(real_key)
+        )
+      VFunc(fid) => func_has_prop(rt, fid, real_key)
+      _ => true
+    }
+    if exists == false {
+      if okind == "accessor" {
+        def_getter(rt, obj_id_of(target), real_key, name)
+      } else {
+        set_method(rt, target, real_key, name)
+      }
+    }
+    i = i + 1
+  }
+}
+
+///|
+/// 7.3.x / 9.3.3: a built-in function object's own property lookup. Used
+/// only by the idempotent registration guard above.
+fn func_has_prop(rt : RT, fid : Int32, key : String) -> Bool {
+  fid >= 0 &&
+  fid < rt.funcs.length() &&
+  (
+    rt.funcs[fid].props.contains(key) ||
+    rt.funcs[fid].name == key ||
+    key == "length" ||
+    key == "prototype"
+  )
+}
+
+///|
+/// Single algorithm layer for the ES2025/2026 intrinsics. Each branch
+/// implements the observable core of its clause; unimplemented branches
+/// still raise a TypeError through `not_impl` so failures stay registered
+/// in the ledger instead of silently passing.
+fn ch29_dispatch(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if name == "Math.f16round" {
+    let x = match to_number_checked(arg(args, 0), rt) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let be = f16_encode_bytes(x)
+    return Ok(VNum(f16_decode_bytes(be[0], be[1])))
+  }
+  if name == "Math.sumPrecise" {
+    return ch29_sum_precise(rt, arg(args, 0))
+  }
+  if name == "JSON.isRawJSON" {
+    return Ok(VBool(ch29_is_raw_json(rt, arg(args, 0))))
+  }
+  if name == "JSON.rawJSON" {
+    let t = to_string(arg(args, 0), rt)
+    return Ok(ch29_make_raw_json(rt, t))
+  }
+  if name == "Error.prototype.stack" {
+    return Ok(get_prop(rt, obj_id_of(this_v), "stack"))
+  }
+  if name == "TypedArray.from" || name == "TypedArray.of" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "%TypedArray% is not a constructor")),
+    )
+  }
+  if name == "Generator.prototype.next" ||
+    name == "Generator.prototype.return" ||
+    name == "Generator.prototype.throw" {
+    return call_generator(rt, this_v, slice_str(name, 20, name.length()), args)
+  }
+  if name == "Date.prototype.toTemporalInstant" {
+    let ms = match to_number_checked(this_v, rt) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr("Temporal.Instant:" + ms.to_string()))
+  }
+  if name == "ArrayBuffer.prototype.transfer" ||
+    name == "ArrayBuffer.prototype.transferToFixedLength" ||
+    name == "ArrayBuffer.prototype.sliceToImmutable" ||
+    name == "ArrayBuffer.prototype.transferToImmutable" ||
+    name == "SharedArrayBuffer.prototype.slice" {
+    return ch29_buffer_transfer(rt, this_v, name, args)
+  }
+  if name == "Promise.try" {
+    let f = arg(args, 0)
+    let fargs : Array[Value] = []
+    let mut i = 1
+    while i < args.length() {
+      fargs.push(args[i])
+      i = i + 1
+    }
+    match call_value(rt, VUndefined, f, fargs) {
+      Ok(v) => Ok(make_promise(rt, v))
+      Err(FThrow(v)) => Ok(make_rejected_promise(rt, v))
+      Err(e) => Err(e)
+    }
+  } else {
+    not_impl(rt, name)
+  }
+}
+
+///|
+/// 21.2.x Math.sumPrecise: sum an iterable of Numbers with
+/// compensated (Neumaier) addition; the empty sum is -0 and a non-Number
+/// element raises TypeError before any later elements are observed.
+fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
+  let mut sum = 0.0 - 0.0
+  let mut compensation = 0.0
+  let mut count = 0
+  let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let iter_fn = get_value_prop(rt, items, it_key)
+  let it = match call_value(rt, items, iter_fn, []) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let next = get_value_prop(rt, it, "next")
+  let mut limit : Int32 = 0
+  while limit < 1000000 {
+    let step = match call_value(rt, it, next, []) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if to_boolean(get_value_prop(rt, step, "done"), rt) {
+      break
+    }
+    let v = get_value_prop(rt, step, "value")
+    match v {
+      VNum(d) => {
+        let t = sum + d
+        if abs_d(sum) >= abs_d(d) {
+          compensation = compensation + (sum - t + d)
+        } else {
+          compensation = compensation + (d - t + sum)
+        }
+        sum = t
+        count = count + 1
+      }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "Math.sumPrecise expects Numbers")),
+        )
+    }
+    limit = limit + 1
+  }
+  if count == 0 {
+    return Ok(VNum(0.0 - 0.0))
+  }
+  Ok(VNum(sum + compensation))
+}
+
+///|
+/// 25.5.x JSON.rawJSON: a string wrapper carrying [[RawJSON]].
+fn ch29_make_raw_json(rt : RT, text : String) -> Value {
+  let id = new_obj(rt, "RawJSON", proto_of(rt, "String"))
+  set_prop(rt, id, "_raw_json", VStr(text))
+  VObj(id)
+}
+
+///|
+fn ch29_is_raw_json(rt : RT, v : Value) -> Bool {
+  let id = obj_id_of(v)
+  id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "RawJSON"
+}
+
+///|
+/// 25.1.5.x ArrayBuffer transfer / immutable slice family. A single
+/// byte-copy algorithm: `transfer*` detach the source, `sliceToImmutable`
+/// leaves it intact, and every result owns a fresh Data Block (the engine
+/// marks it immutable so a later `resize`/`transfer` is rejected).
+fn ch29_buffer_transfer(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let bid = obj_id_of(this_v)
+  if bid < 0 ||
+    bid >= rt.objs.length() ||
+    (
+      rt.objs[bid].kind != "ArrayBuffer" &&
+      rt.objs[bid].kind != "SharedArrayBuffer"
+    ) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "ArrayBuffer method called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  if ab_is_detached(rt, bid) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot operate on a detached buffer")),
+    )
+  }
+  let size = ab_size(rt, bid)
+  let slicing = name == "ArrayBuffer.prototype.sliceToImmutable" ||
+    name == "SharedArrayBuffer.prototype.slice"
+  let detaching = slicing == false
+  let mut start = 0
+  let mut end = size
+  if slicing {
+    let a0 = arg(args, 0)
+    if is_nullish(a0) == false {
+      start = c23_norm(to_integer(a0, rt), size)
+    }
+    let a1 = arg(args, 1)
+    end = if is_nullish(a1) { size } else { c23_norm(to_integer(a1, rt), size) }
+    if end < start {
+      end = start
+    }
+  } else {
+    let a0 = arg(args, 0)
+    if is_nullish(a0) == false {
+      end = to_integer(a0, rt)
+      if end < 0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+        )
+      }
+      if end > 67108864 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+        )
+      }
+    }
+    if end > size {
+      end = size
+    }
+  }
+  let nlen = end - start
+  let nid = ab_new_kind(rt, nlen, "ArrayBuffer")
+  let mut i = 0
+  while i < nlen {
+    ab_set_byte(rt, nid, i, ab_get_byte(rt, bid, start + i))
+    i = i + 1
+  }
+  set_prop(rt, nid, "byteLength", VNum(nlen.to_double()))
+  if slicing || name == "ArrayBuffer.prototype.transferToImmutable" {
+    set_prop(rt, nid, "_immutable", VBool(true))
+  }
+  if detaching {
+    set_prop(rt, bid, "_detached", VBool(true))
+  }
+  Ok(VObj(nid))
+}

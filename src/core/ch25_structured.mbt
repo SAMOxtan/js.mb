@@ -1426,7 +1426,196 @@ fn call_dataview(
 }
 
 // ===========================================================================
-// 25.5 Atomics — minimal deterministic implementation over a TypedArray's elems.
+// 25.5 Atomics — deterministic implementation over a TypedArray's elems.
+
+///|
+/// 25.5.x ValidateSharedIntegerTypedArray / ValidateIntegerTypedArray.
+/// Single entry point for every Atomics operation: brand, shared Data Block
+/// and waitable-type checks all happen BEFORE any ToIndex / ToBigInt64 of
+/// the remaining arguments, so a poisoned coercion hook is never evaluated
+/// when the view is invalid (non-shared-bufferdata-throws,
+/// null-bufferdata-throws, non-int32-typedarray-throws).
+fn atomics_check_view(rt : RT, m : String, ta : Value) -> Result[Int32, Flow] {
+  let tid = obj_id_of(ta)
+  if tid < 0 || !is_ta_kind(rt.objs[tid].kind) {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Atomics operation requires a TypedArray"),
+      ),
+    )
+  }
+  // ValidateIntegerTypedArray / ValidateSharedIntegerTypedArray step 5:
+  // with waitable = true only Int32Array and BigInt64Array are admitted.
+  // Atomics.notify uses ValidateIntegerTypedArray (a non-shared buffer is
+  // legal and makes the call return 0), while DoWait requires a Shared
+  // Data Block with non-null [[ArrayBufferData]].
+  if m == "wait" || m == "waitAsync" || m == "notify" {
+    if rt.objs[tid].kind != "Int32Array" && rt.objs[tid].kind != "BigInt64Array" {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ValidateSharedIntegerTypedArray: invalid view type",
+          ),
+        ),
+      )
+    }
+    if m != "notify" && atomics_is_shared(rt, tid) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ValidateSharedIntegerTypedArray: non-shared or detached buffer",
+          ),
+        ),
+      )
+    }
+  }
+  Ok(tid)
+}
+
+///|
+/// 25.5 IsSharedArrayBuffer on the view's [[ViewedArrayBuffer]], including
+/// the detached ([[ArrayBufferData]] = null) case.
+fn atomics_is_shared(rt : RT, tid : Int32) -> Bool {
+  let mut bid = -1
+  match get_prop(rt, tid, "_buf") {
+    VNum(d) => bid = d.to_int()
+    _ => ()
+  }
+  bid >= 0 &&
+  bid < rt.objs.length() &&
+  rt.objs[bid].kind == "SharedArrayBuffer" &&
+  ab_is_detached(rt, bid) == false
+}
+
+///|
+/// Integer-indexed BigInt kinds store VBigInt decimal text in `elems`.
+fn atomics_is_big(kind : String) -> Bool {
+  kind == "BigInt64Array" || kind == "BigUint64Array"
+}
+
+///|
+/// ToBigInt64 / ToBigUint64: wrap a BigInt-ish argument into the Int64
+/// domain (modulo 2^64) and back to canonical decimal text.
+fn atomics_big_coerce(rt : RT, v : Value) -> Result[Value, Flow] {
+  let t = match v {
+    VBigInt(x) => x
+    VBool(b) => if b { "1" } else { "0" }
+    VNum(d) =>
+      if d == c25_floor(d) {
+        ch21_int64_to_radix(d.to_int64(), 10)
+      } else {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "BigInt from non-integral Number")),
+        )
+      }
+    VStr(x) => x
+    VSymbol(_) | VUndefined | VNull =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot convert to a BigInt")),
+      )
+    _ =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot convert to a BigInt")),
+      )
+  }
+  let mut i = 0
+  let mut neg = false
+  if t.length() > 0 && t[0].to_int() == 45 {
+    neg = true
+    i = 1
+  }
+  let mut acc : Int64 = 0L
+  while i < t.length() {
+    let c = t[i].to_int()
+    if c < 48 || c > 57 {
+      return Err(FThrow(error_obj(rt, "SyntaxError", "invalid BigInt literal")))
+    }
+    acc = acc * 10L + (c - 48).to_int64()
+    i = i + 1
+  }
+  if neg {
+    acc = -acc
+  }
+  Ok(VBigInt(ch21_int64_to_radix(acc, 10)))
+}
+
+///|
+/// 25.5 AtomicReadModifyWrite over the BigInt64 channel. One algorithm for
+/// load / store / add / sub / and / or / xor / exchange / compareExchange;
+/// the old value is always returned from the same `elems` slot.
+fn atomics_big_op(
+  rt : RT,
+  m : String,
+  elems : Array[Value],
+  idx : Int32,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let cur = match elems[idx] {
+    VBigInt(t) => VBigInt(ch21_int64_to_radix(ch21_int64_of_str(t), 10))
+    _ => VBigInt("0")
+  }
+  if m == "load" {
+    return Ok(cur)
+  }
+  let v = match atomics_big_coerce(rt, arg(args, 2)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if m == "store" {
+    elems[idx] = v
+    return Ok(v)
+  }
+  let expected = if m == "compareExchange" {
+    match atomics_big_coerce(rt, arg(args, 3)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    VBigInt("0")
+  }
+  let c = match cur {
+    VBigInt(t) => ch21_int64_of_str(t)
+    _ => 0L
+  }
+  let y = match v {
+    VBigInt(t) => ch21_int64_of_str(t)
+    _ => 0L
+  }
+  let nv = if m == "add" {
+    c + y
+  } else if m == "sub" {
+    c - y
+  } else if m == "and" {
+    c & y
+  } else if m == "or" {
+    c | y
+  } else if m == "xor" {
+    c ^ y
+  } else if m == "exchange" {
+    y
+  } else if m == "compareExchange" {
+    let e = match expected {
+      VBigInt(t) => ch21_int64_of_str(t)
+      _ => 0L
+    }
+    if c == e {
+      let r = match atomics_big_coerce(rt, arg(args, 4)) {
+        Ok(x) => x
+        Err(er) => return Err(er)
+      }
+      match r {
+        VBigInt(t) => ch21_int64_of_str(t)
+        _ => 0L
+      }
+    } else {
+      c
+    }
+  } else {
+    return not_impl(rt, "Atomics." + m)
+  }
+  elems[idx] = VBigInt(ch21_int64_to_radix(nv, 10))
+  Ok(cur)
+}
 
 ///|
 fn call_atomics(
@@ -1438,19 +1627,27 @@ fn call_atomics(
     let n = to_integer(arg(args, 0), rt)
     return Ok(VBool(n == 4 || n == 8))
   }
-  let ta = arg(args, 0)
-  let tid = obj_id_of(ta)
-  if tid < 0 || !is_ta_kind(rt.objs[tid].kind) {
-    return Err(
-      FThrow(
-        error_obj(rt, "TypeError", "Atomics operation requires a TypedArray"),
-      ),
-    )
+  let tid = match atomics_check_view(rt, m, arg(args, 0)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
-  let idx = to_integer(arg(args, 1), rt)
+  let idx = match to_integer_checked(arg(args, 1), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // 25.5 Atomics.notify step 3: a non-shared Data Block returns +0
+  // after ToIndex(index), before the shared-buffer bounds check.
+  if m == "notify" && atomics_is_shared(rt, tid) == false {
+    return Ok(VNum(0.0))
+  }
   let elems = rt.objs[tid].elems
   if idx < 0 || idx >= elems.length() {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid atomic index")))
+  }
+  // 25.5: a single read-modify-write algorithm for the BigInt64 channel;
+  // the Number channel below keeps its established semantics unchanged.
+  if atomics_is_big(rt.objs[tid].kind) {
+    return atomics_big_op(rt, m, elems, idx, args)
   }
   let cur = match elems[idx] {
     VNum(d) => d
@@ -1616,7 +1813,7 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
         )
       }
     }
-    let id = ab_new(rt, size)
+    let id = ab_new_kind(rt, size, name)
     set_prop(rt, id, "byteLength", VNum(size.to_double()))
     return Ok(VObj(id))
   }

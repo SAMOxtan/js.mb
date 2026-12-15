@@ -1,4 +1,47 @@
 ///|
+/// B.2.3 CreateHTML: tag / attribute table for the 13 Annex B methods.
+fn ch22_html_tag(m : String) -> String {
+  match m {
+    "anchor" | "link" => "a"
+    "big" => "big"
+    "blink" => "blink"
+    "bold" => "b"
+    "fixed" => "tt"
+    "fontcolor" | "fontsize" => "font"
+    "italics" => "i"
+    "small" => "small"
+    "strike" => "strike"
+    "sub" => "sub"
+    "sup" => "sup"
+    _ => ""
+  }
+}
+
+///|
+fn ch22_html_attr(m : String) -> String {
+  match m {
+    "anchor" => "name"
+    "link" => "href"
+    "fontcolor" => "color"
+    "fontsize" => "size"
+    _ => ""
+  }
+}
+
+///|
+fn ch22_html_escape(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let ch = slice_str(s, i, i + 1)
+    let escaped = if ch == "\"" { "&quot;" } else { ch }
+    out = out + escaped
+    i = i + 1
+  }
+  out
+}
+
+///|
 fn call_string_method(
   rt : RT,
   this_v : Value,
@@ -35,6 +78,25 @@ fn call_string_method(
     )
   }
   let s = to_string(this_v, rt)
+  // B.2.3 CreateHTML: the Annex B String.prototype HTML methods share one
+  // algorithm — wrap the this string in a tag, optionally with a single
+  // attribute whose value has `"` escaped as `&quot;`. Undefined attribute
+  // arguments stringify to the empty string (7.1.18 via ToString).
+  if ch22_html_tag(m) != "" {
+    let tag = ch22_html_tag(m)
+    let attr = ch22_html_attr(m)
+    let av = if attr == "" {
+      ""
+    } else {
+      ch22_html_escape(to_string(arg(args, 0), rt))
+    }
+    let open = if attr == "" {
+      "<" + tag + ">"
+    } else {
+      "<" + tag + " " + attr + "=\"" + av + "\">"
+    }
+    return Ok(VStr(open + s + "</" + tag + ">"))
+  }
   if m == "toString" || m == "valueOf" {
     return Ok(VStr(s))
   }
@@ -519,6 +581,8 @@ fn init_ch22_text(rt : RT) -> Unit {
     "trimStart", "trimEnd", "split", "repeat", "padStart", "padEnd", "replace", "replaceAll",
     "concat", "toString", "valueOf", "match", "search", "toLocaleLowerCase", "toLocaleUpperCase",
     "codePointAt", "isWellFormed", "toWellFormed", "localeCompare", "normalize",
+    "anchor", "big", "blink", "bold", "fixed", "fontcolor", "fontsize", "italics",
+    "link", "small", "strike", "sub", "sup",
   ]
   let mut si = 0
   while si < sm.length() {

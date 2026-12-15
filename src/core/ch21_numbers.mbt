@@ -1115,6 +1115,26 @@ fn ch21_parse_bigint(s : String) -> Result[String, String] {
 }
 
 ///|
+/// Unary negation of a canonical decimal BigInt string. Kept in the
+/// arbitrary-precision decimal domain so large epoch-nanosecond values do
+/// not wrap through Int64 (7.1.x BigInt::unaryMinus).
+fn ch21_bigint_neg(t : String) -> String {
+  if t.length() == 0 || t == "0" || t == "-0" {
+    return "0"
+  }
+  if t[0].to_int() == 45 {
+    return slice_str(t, 1, t.length())
+  }
+  "-" + t
+}
+
+///|
+/// BigInt::bitwiseNOT: ~n is -(n + 1), in the decimal domain.
+fn ch21_bigint_bitnot(t : String) -> String {
+  ch21_bigint_neg(tm_dec_add(t, "1"))
+}
+
+///|
 fn ch21_int64_of_str(s : String) -> Int64 {
   let mut i = 0
   let mut neg = false
