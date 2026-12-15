@@ -71,3 +71,14 @@ literals|class/elements|dstr）报告 30 条失败，**与基线失败集逐条�
   不得逐例加白名单。
 - 唯一口径仍是 CI 全量；本地绿灯不销账、不缩小测试集、
   不改 harness、不放宽 420 s、100% 目标不变。
+
+## CI 终局复核（run `49446528591`）
+
+**65,984 / 89,403 = 73.81%**，249/249 批、`integrity: []`、
+`excluded_batches: 0`、分母完整、ORPHANS 0、wall 581.0 s。
+`close_issue.py` 相对 `ci_failures_49441481938.json.gz`：
+**125 转绿 / 0 新失败**，与本地 1,050 条定向批的 125 条预测**完全一致**
+（I-018 119、I-005 6），19 个静态 ID 的 `new` 列全 0。
+分项：language 13,569/20,428、built-ins 26,768/42,593、
+annexB 641/1,376、harness 168/168。
+本轮无 ID 转 fixed；open 20 / fixed 6 / blocked 0。
