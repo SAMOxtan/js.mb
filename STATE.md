@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R41 终局：CI `49526364457` = **75.61%**，262 转绿 / 0 新失败，19 个静态 ID `new` 全 0、ORPHANS 0，见 docs/M7-R41-iterator-static.md；R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,44 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R41 轮次记录（Iterator 静态方法惰性层，CI 已复核）
+
+**唯一有效口径 `49526364457`：67,597 / 89,403 = 75.61%**
+（249/249 批、`integrity: []`、`excluded_batches: 0`、分母完整、
+ORPHANS 0、wall 646.6 s）。分项：language 13,856/20,428、
+built-ins 28,072/42,593、annexB 663/1,376、harness 168/168。
+`close_issue.py` 相对 `ci_failures_49500169351.json.gz`：
+**262 转绿 / 0 新失败**（I-012 −198、I-016 −38、I-010 −20、
+I-004 −4、I-002 −2），19 个静态 ID `new` 全 0。
+
+本轮按 ③ 同根因 + EV 选中 I-012 静态方法族。口径纠正：
+上轮 `next_actions` 的「334 条」无法由任何精确目录前缀复现，
+四族 `full_suite` 文件数 40/38/44/19、双 realm 展开 **282 条**
+（基线 250 红 + 32 免费绿），以 282 为验收集；差的 52 条不采信、
+不摊薄分母。研究见 `docs/RESEARCH-R41-iterator-static-spec.md`
+与 `docs/RESEARCH-R41-lumen-iterator.md`。
+
+实现：新增 `src/core/ch27_iterator_static.mbt` 单一算法层 +
+惰性状态机（_skind/_phase/_iters/_plan 等隐藏槽），复用
+`iter_record_next` / `iter_step_value` / `iter_close`；删除
+`Iterator.from` 的急切快照。连带补齐 23.1.2.1 Array.from
+迭代器路径、10.5.8.1 Proxy [[Get]]、Realm 级
+%IteratorHelperPrototype%、String primitive GetMethod 边界。
+本地：282 验收集 194 转绿 / 56 仍红 / 0 原绿变红；
+6,400 条全域对拍 0 真实新增回归、283 抽样转绿、0 绿灯变红；
+`moon fmt/check` 0 warning、`moon test` 2843/2843、三门禁全绿。
+56 条红与 CI 实测逐条一致。复盘见 `docs/M7-R41-iterator-static.md`。
+
+### next_actions（R41 之后）
+
+1. **剩余 56 条**：收敛 harness `assert._toString` 与内建 ToString
+   在 Proxy 上的额外可观测 Get（`Symbol.toPrimitive`/`valueOf`/
+   `toString`/`Symbol.toStringTag`），并落实 Realm 级
+   %WrapForValidIteratorPrototype%；验收 56 条成批转绿且
+   其它 18 个 ID `new = 0`、分母 89,403。
+2. **I-008（2,896）**：B1/B2 Data Block 块表 + witness 入口。
+3. **I-012（439）**：静态方法族收尾后按消息普查重排。
 
 ## R39 轮次记录（IteratorRecord，CI 复核中）
 
