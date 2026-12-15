@@ -135,7 +135,16 @@ fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
     VUndefined,
     native,
   )
-  define_accessor(rt, owner, key, func_id_of(f), -1)
+  let fid = func_id_of(f)
+  // 9.3.3: an accessor function is itself a built-in Function object, so
+  // its `name` ("get <key>") and `length` (0) are own, non-enumerable,
+  // non-writable, configurable properties. `make_func` stores the name in
+  // the Func record only; property readers go through `props`.
+  set_func_prop(rt, fid, "name", VStr("get " + key))
+  set_func_prop(rt, fid, "length", VNum(0.0))
+  ch20_set_flags(rt, VFunc(fid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(fid), "length", false, false, true)
+  define_accessor(rt, owner, key, fid, -1)
   ch20_set_flags(rt, VObj(owner), key, false, false, true)
 }
 

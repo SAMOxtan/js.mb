@@ -2023,8 +2023,9 @@ fn init_ch20(rt : RT) -> Unit {
   // 20.4.2 well-known symbols: their descriptive Strings are exactly
   // "Symbol.<name>" per 20.4.2's table.
   let wk : Array[String] = [
-    "asyncIterator", "hasInstance", "isConcatSpreadable", "iterator", "match", "matchAll",
-    "replace", "search", "species", "split", "toPrimitive", "toStringTag", "unscopables",
+    "asyncDispose", "asyncIterator", "dispose", "hasInstance", "isConcatSpreadable",
+    "iterator", "match", "matchAll", "replace", "search", "species", "split", "toPrimitive",
+    "toStringTag", "unscopables",
   ]
   let mut wi = 0
   while wi < wk.length() {

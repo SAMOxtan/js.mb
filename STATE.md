@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,37 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R37 轮次记录（显式资源管理整层，CI 复核中）
+
+**唯一有效口径仍为 `49459265246`：66,555 / 89,403 = 74.44%**
+（249/249 批、`integrity: []`、分母完整、ORPHANS 0）。
+本轮尚未推送新 CI run，故成绩一分未动。
+
+Step 3 偏离记录：open=20 时按 `EV = n × P_close × (1−0.5R)/C`
+选中 27.4 显式资源管理整层（461 条定向集，主归 I-012 / I-013），
+而非 ③ 最大余额 I-019（纯度 62% 兜底桶）。阶段不推进、
+分母与选债口径不变、`new` 列必须全 0。
+
+Step 4 条款级实现见 `docs/M7-R37-explicit-resource-management.md`：
+新建 `ch27_disposable.mbt` 单一算法层（AddDisposableResource /
+DisposeResources / move / disposed / SuppressedError），
+并同轮修完 5 条横切依赖（well-known symbols、单一分派、
+newTarget 传播、Proxy [[Construct]]、SuperCall brand 泛化）。
+
+Step 5：`moon fmt/check` 0 warning、`moon test` 2842/2842、
+三门禁全绿、neg-watch 真实新增假拒 0、
+461 条定向批 384 转绿 / 77 仍失败、
+3,000 条零回归哨兵（有效 2,712 条）真实新增回归 0。
+
+### next_actions（R37 之后）
+
+1. **Step 2 ①**：新 CI run 后核对 19 个静态 ID `new` 全 0、
+   ORPHANS 0、分母 89,403、复发清零。
+2. **I-002（3,418）**：A1 options/校验层（≈1,050）；
+   验收 Temporal 组明显转绿、其它 18 个 ID `new = 0`。
+3. **I-008（2,948）**：B1/B2 Data Block 块表 + witness；
+   验收 DataView / SharedArrayBuffer / Atomics / Iterator 组计数不增。
 
 ## R36 轮次记录（CI 已复核 + 新能力域，终局）
 

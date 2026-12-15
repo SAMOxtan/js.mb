@@ -1395,6 +1395,7 @@ fn new_ch27(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
 /// 27.1 Promise / 27.2 Iterator Helpers / 27.4 GeneratorFunction /
 /// 27.5 AsyncFunction / 27.6 AsyncGeneratorFunction registration.
 fn init_ch27(rt : RT) -> Unit {
+  init_disposable(rt)
   let pp = proto_of(rt, "Promise")
   let promise_ctor = make_native_func(rt, "Promise", "Promise", "Promise")
   let pid = func_id_of(promise_ctor)

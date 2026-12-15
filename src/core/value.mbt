@@ -1158,7 +1158,9 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
       let private_key = is_private_prop_key(k) ||
         k == "_private_brand" ||
         k == "_proxy_target" ||
-        k == "_proxy_handler"
+        k == "_proxy_handler" ||
+        k == "_dispose_state" ||
+        k == "_dispose_stack"
       let hidden = private_key ||
         (o.kind == "RegExp" && (k == "_pattern" || k == "_flags"))
       if hidden == false {

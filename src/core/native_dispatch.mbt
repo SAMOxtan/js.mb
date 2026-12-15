@@ -95,11 +95,9 @@ fn call_native(
     // intrinsic internal slot; its result must become BindThisValue's
     // thisArgument instead of the derived [[Construct]]'s plain Object.
     let native_base = match sc {
-      VNative(n) => slice_str(n, 0, 9) == "Temporal."
+      VNative(n) => ds_native_ctor(n)
       VFunc(f) =>
-        f >= 0 &&
-        f < rt.funcs.length() &&
-        slice_str(rt.funcs[f].native, 0, 9) == "Temporal."
+        f >= 0 && f < rt.funcs.length() && ds_native_ctor(rt.funcs[f].native)
       _ => false
     }
     let result = if is_iterator_ctor {
@@ -323,6 +321,12 @@ fn call_native(
   if head == "Generator" {
     return call_generator(rt, this_v, slice_str(name, 20, name.length()), args)
   }
+  // ES2026 Explicit Resource Management.
+  if head == "DisposableStack" ||
+    head == "AsyncDisposableStack" ||
+    head == "SuppressedError" {
+    return call_disposable(rt, this_v, name, args)
+  }
   // Clause 27: Control Abstraction Objects.
   if head == "Promise" ||
     head == "Iterator" ||
@@ -353,6 +357,12 @@ fn call_native_new_t(
   }
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
+  }
+  if name == "DisposableStack" || name == "AsyncDisposableStack" {
+    return Ok(ds_new_stack_t(rt, name, new_target))
+  }
+  if head == "SuppressedError" {
+    return ds_suppressed_error(rt, args)
   }
   if head == "Object" ||
     head == "Function" ||
@@ -649,6 +659,17 @@ fn native_is_constructor(name : String) -> Bool {
 }
 
 ///|
+/// A native-backed base constructor whose [[Construct]] returns a fresh
+/// object carrying an intrinsic brand (28.x Temporal.* and the ES2026
+/// DisposableStack intrinsics). SuperCall must return that object as the
+/// derived constructor's this binding instead of its provisional Object.
+fn ds_native_ctor(n : String) -> Bool {
+  slice_str(n, 0, 9) == "Temporal." ||
+  n == "DisposableStack" ||
+  n == "AsyncDisposableStack"
+}
+
+///|
 fn is_constructor_value(rt : RT, v : Value) -> Bool {
   match v {
     VFunc(fid) => {
@@ -665,6 +686,14 @@ fn is_constructor_value(rt : RT, v : Value) -> Bool {
       f.props.contains("_is_generator") == false
     }
     VNative(n) => native_is_constructor(n)
+    // 10.5: a Proxy exotic object has [[Construct]] exactly when its
+    // [[ProxyTarget]] does.
+    VObj(id) =>
+      id >= 0 &&
+      id < rt.objs.length() &&
+      rt.objs[id].kind == "Proxy" &&
+      rt.objs[id].props.contains("_proxy_target") &&
+      is_constructor_value(rt, rt.objs[id].props["_proxy_target"])
     _ => false
   }
 }
@@ -708,7 +737,7 @@ fn reflect_construct(
     VFunc(fid) => {
       let f = rt.funcs[fid]
       if f.native.length() > 0 {
-        match call_native_new(rt, f.native, argv) {
+        match call_native_new_t(rt, f.native, argv, new_target) {
           Ok(v) => v
           Err(e) => return Err(e)
         }

@@ -1,0 +1,508 @@
+///|
+/// ES2026 Explicit Resource Management: `sec-disposablestack`,
+/// `sec-asyncdisposablestack`, `sec-suppressederror-constructor`.
+///
+/// A stack is an ordinary arena object whose `kind` is the intrinsic brand
+/// (`DisposableStack` / `AsyncDisposableStack`) and whose two hidden slots
+/// hold `[[DisposableState]]` and the resource list. Both slot keys are
+/// filtered at the [[OwnPropertyKeys]] projection boundary in value.mbt,
+/// so `Object.keys(stack)` and `getOwnPropertyNames` observe only the
+/// standard prototype chain. This module owns the complete algorithm layer;
+/// the dispatch layer routes fully-qualified native names to it through a
+/// single public entry point.
+
+///|
+fn ds_state_key() -> String {
+  "_dispose_state"
+}
+
+///|
+fn ds_stack_key() -> String {
+  "_dispose_stack"
+}
+
+///|
+fn ds_brand(cname : String) -> String {
+  cname
+}
+
+///|
+/// 7.3.x RequireInternalSlot for [[DisposableState]]. A prototype object or
+/// an ordinary object is not a stack, even if it carries a same-spelled key.
+fn ds_require(rt : RT, v : Value, cname : String) -> Result[Int32, Flow] {
+  match v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == ds_brand(cname) {
+        Ok(id)
+      } else {
+        Err(
+          FThrow(
+            error_obj(
+              rt,
+              "TypeError",
+              cname + " method called on incompatible receiver",
+            ),
+          ),
+        )
+      }
+    _ =>
+      Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            cname + " method called on incompatible receiver",
+          ),
+        ),
+      )
+  }
+}
+
+///|
+fn ds_is_disposed(rt : RT, id : Int32) -> Bool {
+  rt.objs[id].props.contains(ds_state_key()) &&
+  rt.objs[id].props[ds_state_key()] is VBool(true)
+}
+
+///|
+fn ds_entries(rt : RT, id : Int32) -> Array[Value] {
+  if rt.objs[id].props.contains(ds_stack_key()) {
+    array_elems(rt, rt.objs[id].props[ds_stack_key()])
+  } else {
+    []
+  }
+}
+
+///|
+fn ds_push(
+  rt : RT,
+  id : Int32,
+  tag : String,
+  value : Value,
+  on_dispose : Value,
+) -> Unit {
+  let arr = if rt.objs[id].props.contains(ds_stack_key()) {
+    match rt.objs[id].props[ds_stack_key()] {
+      VObj(a) => a
+      _ => -1
+    }
+  } else {
+    -1
+  }
+  let aid = if arr >= 0 && arr < rt.objs.length() {
+    arr
+  } else {
+    let nid = obj_id_of(make_array(rt, []))
+    set_prop(rt, id, ds_stack_key(), VObj(nid))
+    nid
+  }
+  rt.objs[aid].elems.push(make_array(rt, [VStr(tag), value, on_dispose]))
+}
+
+///|
+fn ds_new_stack_t(rt : RT, cname : String, new_target : Value) -> Value {
+  let default_proto = proto_of(rt, cname + ".prototype")
+  let pid = if new_target is VUndefined {
+    default_proto
+  } else {
+    // GetPrototypeFromConstructor: an accessor on newTarget.prototype
+    // must run exactly once and its abrupt completion must propagate.
+    match get_prop_accessor(rt, new_target, "prototype") {
+      Ok(pv) =>
+        match pv {
+          VObj(i) => i
+          _ => default_proto
+        }
+      Err(_) => default_proto
+    }
+  }
+  let id = new_obj(rt, ds_brand(cname), pid)
+  set_prop(rt, id, ds_state_key(), VBool(false))
+  set_prop(rt, id, ds_stack_key(), make_array(rt, []))
+  VObj(id)
+}
+
+///|
+fn ds_new_stack(rt : RT, cname : String) -> Value {
+  ds_new_stack_t(rt, cname, VUndefined)
+}
+
+///|
+/// `sec-get-disposablestack.prototype.disposed`: true once the stack has
+/// been disposed or its resources moved away.
+fn ds_get_disposed(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(VBool(ds_is_disposed(rt, id)))
+}
+
+///|
+/// AddDisposableResource(stack, V, hint, tail_name): `use` captures the
+/// @@dispose / @@asyncDispose tail_name at call time (GetMethod once), `adopt`
+/// captures a caller-supplied onDispose function, and `defer` captures a
+/// zero-argument function. Each entry is a 3-element array
+/// [tag, resource, onDispose] so DisposeResources has one uniform loop.
+fn ds_use(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ds_is_disposed(rt, id) {
+    return Err(
+      FThrow(error_obj(rt, "ReferenceError", "Cannot use a disposed stack")),
+    )
+  }
+  let v = arg(args, 0)
+  // null / undefined are accepted and NOT added to the resource list.
+  if v is VUndefined || v is VNull {
+    return Ok(v)
+  }
+  let sym = if cname == "AsyncDisposableStack" {
+    "Symbol(Symbol.asyncDispose)"
+  } else {
+    "Symbol(Symbol.dispose)"
+  }
+  let m = match get_prop_accessor(rt, v, sym) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // 27.4 AddDisposableResource with hint async-dispose: when the value has
+  // no @@asyncDispose method, GetDisposeMethod falls back to @@dispose and
+  // wraps its (synchronous) result. GetMethod is observed once per key.
+  let callable = if is_callable(m) {
+    m
+  } else if cname == "AsyncDisposableStack" && m is VUndefined {
+    match get_prop_accessor(rt, v, "Symbol(Symbol.dispose)") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    m
+  }
+  if is_callable(callable) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Resource does not have a callable dispose method",
+        ),
+      ),
+    )
+  }
+  ds_push(rt, id, "use", v, callable)
+  Ok(v)
+}
+
+///|
+fn ds_adopt(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ds_is_disposed(rt, id) {
+    return Err(
+      FThrow(
+        error_obj(rt, "ReferenceError", "Cannot adopt into a disposed stack"),
+      ),
+    )
+  }
+  let on_dispose = arg(args, 1)
+  if is_callable(on_dispose) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "onDispose is not callable")))
+  }
+  ds_push(rt, id, "adopt", arg(args, 0), on_dispose)
+  Ok(arg(args, 0))
+}
+
+///|
+fn ds_defer(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ds_is_disposed(rt, id) {
+    return Err(
+      FThrow(
+        error_obj(rt, "ReferenceError", "Cannot defer on a disposed stack"),
+      ),
+    )
+  }
+  let f = arg(args, 0)
+  if is_callable(f) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "onDispose is not callable")))
+  }
+  ds_push(rt, id, "defer", VUndefined, f)
+  Ok(VUndefined)
+}
+
+///|
+/// `sec-disposablestack.prototype.move`: the resource list is transferred
+/// to a fresh stack and this stack becomes disposed without running any
+/// disposer.
+fn ds_move(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if args.length() > 0 {
+    let _ = arg(args, 0)
+  }
+  if ds_is_disposed(rt, id) {
+    return Err(
+      FThrow(error_obj(rt, "ReferenceError", "Cannot move a disposed stack")),
+    )
+  }
+  // O(1) transfer: the new stack adopts the SAME resource list object;
+  // this stack keeps no reference to it after its state flips.
+  let new_stack = ds_new_stack(rt, cname)
+  let nid = obj_id_of(new_stack)
+  if rt.objs[id].props.contains(ds_stack_key()) {
+    set_prop(rt, nid, ds_stack_key(), rt.objs[id].props[ds_stack_key()])
+    let _ = rt.objs[id].props.remove(ds_stack_key())
+  }
+  rt.objs[id].props[ds_state_key()] = VBool(true)
+  Ok(new_stack)
+}
+
+///|
+/// 20.5.9 SuppressedError ( error, suppressed, message ): the two supplied
+/// values are own properties; `message` is only installed when the third
+/// argument is not undefined (ToString applied by the Error constructor).
+fn ds_suppressed_error(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let e = error_obj(rt, "SuppressedError", "")
+  let id = obj_id_of(e)
+  let _ = rt.objs[id].props.remove("message")
+  if rt.objs[id].keys.length() > 0 {
+    let mut i = rt.objs[id].keys.length() - 1
+    while i >= 0 {
+      if rt.objs[id].keys[i] == "message" {
+        let _ = rt.objs[id].keys.remove(i)
+      }
+      i = i - 1
+    }
+  }
+  set_prop(rt, id, "error", arg(args, 0))
+  ch20_set_flags(rt, VObj(id), "error", true, false, true)
+  set_prop(rt, id, "suppressed", arg(args, 1))
+  ch20_set_flags(rt, VObj(id), "suppressed", true, false, true)
+  let msg = arg(args, 2)
+  if (msg is VUndefined) == false {
+    set_prop(rt, id, "message", VStr(to_string(msg, rt)))
+    ch20_set_flags(rt, VObj(id), "message", true, false, true)
+  }
+  Ok(e)
+}
+
+///|
+/// DisposeResources: run the list in reverse insertion order, collecting
+/// every abrupt completion into a SuppressedError chain. The last error is
+/// the outer `error`; earlier ones become `suppressed`.
+fn ds_dispose(
+  rt : RT,
+  this_v : Value,
+  cname : String,
+  is_async : Bool,
+) -> Result[Value, Flow] {
+  let id = match ds_require(rt, this_v, cname) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ds_is_disposed(rt, id) {
+    return Ok(VUndefined)
+  }
+  rt.objs[id].props[ds_state_key()] = VBool(true)
+  let es = ds_entries(rt, id)
+  let mut completion : Value = VUndefined
+  let mut i = es.length() - 1
+  while i >= 0 {
+    let parts = array_elems(rt, es[i])
+    if parts.length() >= 3 {
+      let tag = match parts[0] {
+        VStr(s) => s
+        _ => ""
+      }
+      let call_res = if tag == "use" {
+        call_value(rt, parts[1], parts[2], [])
+      } else if tag == "adopt" {
+        call_value(rt, VUndefined, parts[2], [parts[1]])
+      } else if tag == "defer" {
+        call_value(rt, VUndefined, parts[2], [])
+      } else {
+        Ok(VUndefined)
+      }
+      match call_res {
+        Ok(_) => ()
+        Err(FThrow(v)) =>
+          if completion is VUndefined {
+            completion = v
+          } else {
+            let se = match
+              ds_suppressed_error(rt, [v, completion, VUndefined]) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            completion = se
+          }
+        Err(e) => return Err(e)
+      }
+    }
+    i = i - 1
+  }
+  if is_async {
+    if completion is VUndefined {
+      return Ok(make_promise(rt, VUndefined))
+    }
+    return Ok(make_rejected_promise(rt, completion))
+  }
+  if completion is VUndefined {
+    Ok(VUndefined)
+  } else {
+    Err(FThrow(completion))
+  }
+}
+
+///|
+/// Single dispatch entry for the three intrinsic namespaces. `name` is the
+/// fully-qualified native dispatch name; `m` is the tail_name tail.
+fn call_disposable(
+  rt : RT,
+  this_v : Value,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let mut di = 0
+  while di < name.length() && name[di].to_int() != 46 {
+    di = di + 1
+  }
+  let head = slice_str(name, 0, di)
+  let m = if di < name.length() {
+    slice_str(name, di + 1, name.length())
+  } else {
+    ""
+  }
+  if head == "SuppressedError" {
+    return ds_suppressed_error(rt, args)
+  }
+  let is_async = head == "AsyncDisposableStack"
+  let cname = head
+  let tail_name = if slice_str(m, 0, 10) == "prototype." {
+    slice_str(m, 10, m.length())
+  } else {
+    m
+  }
+  // Getter dispatch names carry a "get.<key>" suffix.
+  if slice_str(tail_name, 0, 4) == "get." {
+    let key = slice_str(tail_name, 4, tail_name.length())
+    if key == "disposed" {
+      return ds_get_disposed(rt, this_v, cname)
+    }
+    if key == "toStringTag" {
+      return Ok(VStr(cname))
+    }
+    return Ok(VUndefined)
+  }
+  if tail_name == "use" {
+    return ds_use(rt, this_v, cname, args)
+  }
+  if tail_name == "adopt" {
+    return ds_adopt(rt, this_v, cname, args)
+  }
+  if tail_name == "defer" {
+    return ds_defer(rt, this_v, cname, args)
+  }
+  if tail_name == "move" {
+    return ds_move(rt, this_v, cname, args)
+  }
+  if tail_name == "dispose" ||
+    tail_name == "disposeAsync" ||
+    tail_name == "Symbol(Symbol.dispose)" ||
+    tail_name == "Symbol(Symbol.asyncDispose)" {
+    return ds_dispose(rt, this_v, cname, is_async)
+  }
+  not_impl(rt, name)
+}
+
+///|
+/// Install the three ES2026 intrinsics. Constructor objects go through
+/// make_native_func so `length` / `name` / `prototype.constructor` observe
+/// the clause-17 declaration table; prototype methods go through `def`,
+/// accessors through `def_getter`, and well-known symbol methods through
+/// to_property_key of the corresponding VSymbol.
+fn init_disposable(rt : RT) -> Unit {
+  let names : Array[String] = ["DisposableStack", "AsyncDisposableStack"]
+  let mut ni = 0
+  while ni < names.length() {
+    let cname = names[ni]
+    let pname = cname + ".prototype"
+    let pid = new_obj(rt, pname, proto_of(rt, "Object"))
+    set_proto(rt, pname, pid)
+    let ctor = make_native_func(rt, cname, cname, pname)
+    set_prop(rt, pid, "constructor", ctor)
+    ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
+    let ms = if cname == "AsyncDisposableStack" {
+      ["adopt", "defer", "disposeAsync", "move", "use"]
+    } else {
+      ["adopt", "defer", "dispose", "move", "use"]
+    }
+    let mut mi = 0
+    while mi < ms.length() {
+      def(rt, pid, ms[mi], pname + "." + ms[mi])
+      mi = mi + 1
+    }
+    def_getter(rt, pid, "disposed", pname + ".get.disposed")
+    let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+    set_prop(rt, pid, tag_key, VStr(cname))
+    ch20_set_flags(rt, VObj(pid), tag_key, false, false, true)
+    let sym = if cname == "AsyncDisposableStack" {
+      to_property_key(VSymbol("Symbol.asyncDispose"), rt)
+    } else {
+      to_property_key(VSymbol("Symbol.dispose"), rt)
+    }
+    let dis = if cname == "AsyncDisposableStack" {
+      "disposeAsync"
+    } else {
+      "dispose"
+    }
+    def(rt, pid, sym, pname + "." + dis)
+    set_global(rt, cname, ctor)
+    ni = ni + 1
+  }
+  // 20.5.9 SuppressedError: an Error subtype with its own prototype.
+  let sep = new_obj(rt, "SuppressedError.prototype", proto_of(rt, "Error"))
+  set_proto(rt, "SuppressedError", sep)
+  let se_ctor = make_native_func(
+    rt, "SuppressedError", "SuppressedError", "SuppressedError",
+  )
+  set_prop(rt, sep, "constructor", se_ctor)
+  ch20_set_flags(rt, VObj(sep), "constructor", true, false, true)
+  set_prop(rt, sep, "name", VStr("SuppressedError"))
+  ch20_set_flags(rt, VObj(sep), "name", true, false, true)
+  set_prop(rt, sep, "message", VStr(""))
+  ch20_set_flags(rt, VObj(sep), "message", true, false, true)
+  set_global(rt, "SuppressedError", se_ctor)
+}
