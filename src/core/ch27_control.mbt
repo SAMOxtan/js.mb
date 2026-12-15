@@ -1100,7 +1100,10 @@ fn call_iterator_method(
     // observable equivalent of stepping-and-discarding.
     let mut skipped = 0
     if args.length() > 1 {
-      let d = to_number(arg(args, 1), rt)
+      let d = match to_number_checked(arg(args, 1), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_nan(d) {
         skipped = 0
       } else if d == inf() || d == 0.0 - inf() {

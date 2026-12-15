@@ -76,15 +76,17 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   if v is VUndefined {
     return Ok("iso8601")
   }
-  match v {
-    VStr(s) =>
-      if s == "iso8601" {
-        Ok(s)
-      } else {
-        Err(FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)))
-      }
-    _ => Err(FThrow(error_obj(rt, "RangeError", "invalid calendar")))
+  // 28.x ToTemporalCalendarIdentifier: ToString is a 7.1.18 [[Get]]-capable
+  // operation (Symbol -> TypeError, object with throwing toString -> that
+  // completion), then the identifier grammar gates RangeError.
+  let s = match to_string_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
+  if tm_calendar_value_ok(s) {
+    return Ok("iso8601")
+  }
+  Err(FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)))
 }
 
 ///|
@@ -151,18 +153,25 @@ fn tm_new_from_constructor(
   rt : RT,
   cname : String,
   new_target : Value,
-) -> Value {
+) -> Result[Value, Flow] {
   let default_proto = proto_of(rt, tm_brand(cname) + ".prototype")
   let nid = func_id_of(new_target)
+  // 10.2.2 / 9.1.??: GetPrototypeFromConstructor is a 10.1.8 [[Get]]
+  // through the constructor object. A throwing `prototype` accessor is an
+  // abrupt completion and must be propagated, not collapsed to VUndefined.
   let pid = if nid >= 0 && nid < rt.funcs.length() {
-    match get_func_prop(rt, nid, "prototype") {
-      VObj(i) => i
-      _ => default_proto
+    match get_prop_accessor(rt, VFunc(nid), "prototype") {
+      Ok(p) =>
+        match p {
+          VObj(i) => i
+          _ => default_proto
+        }
+      Err(e) => return Err(e)
     }
   } else {
     default_proto
   }
-  VObj(new_obj(rt, tm_brand(cname), pid))
+  Ok(VObj(new_obj(rt, tm_brand(cname), pid)))
 }
 
 ///|
@@ -197,7 +206,12 @@ fn tm_construct(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
+    let id = obj_id_of(
+      match tm_new_from_constructor(rt, cname, new_target) {
+        Ok(o) => o
+        Err(e) => return Err(e)
+      },
+    )
     tm_set(rt, id, "_ns", VStr(ns))
     return Ok(VObj(id))
   }
@@ -206,7 +220,12 @@ fn tm_construct(
       "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
       "microseconds", "nanoseconds",
     ]
-    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
+    let id = obj_id_of(
+      match tm_new_from_constructor(rt, cname, new_target) {
+        Ok(o) => o
+        Err(e) => return Err(e)
+      },
+    )
     let mut sign = 0
     let mut i = 0
     while i < 10 {
@@ -253,7 +272,12 @@ fn tm_construct(
     cname == "PlainMonthDay" ||
     cname == "PlainTime" ||
     cname == "ZonedDateTime" {
-    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
+    let id = obj_id_of(
+      match tm_new_from_constructor(rt, cname, new_target) {
+        Ok(o) => o
+        Err(e) => return Err(e)
+      },
+    )
     tm_set(rt, id, "calendarId", VStr("iso8601"))
     if cname == "PlainTime" {
       let t = match tm_time_fields(rt, args, 0) {
@@ -277,9 +301,14 @@ fn tm_construct(
       if tz is VUndefined {
         return tm_type(rt, "time zone is required")
       }
-      let tzid = match tz {
-        VStr(s) => s
-        _ => "UTC"
+      let tzid = match to_string_checked(tz, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if tm_time_zone_name_ok(tzid) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
+        )
       }
       tm_set(rt, id, "timeZoneId", VStr(tzid))
       let cal = match tm_calendar(rt, tm_arg(args, 2)) {

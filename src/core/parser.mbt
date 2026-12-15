@@ -297,6 +297,48 @@ fn regex_prop_escapes_ok(pat : String) -> Bool {
 }
 
 ///|
+/// 22.2.1.1 RegularExpressionModifiers early error: additions and
+/// removals are drawn from i/m/s, no code point may repeat across the whole
+/// modifiers segment, and the segment must terminate at the group colon.
+fn regex_inline_modifiers_ok(pat : String, start : Int32) -> Bool {
+  let n = pat.length()
+  let mut i = start + 2
+  let mut seen = 0
+  let mut had_dash = false
+  let mut any = false
+  while i < n {
+    let c = pat.at(i).to_int()
+    if c == 58 {
+      return any
+    }
+    if c == 45 {
+      if had_dash {
+        return false
+      }
+      had_dash = true
+      i = i + 1
+      continue
+    }
+    let bit = if c == 105 {
+      1
+    } else if c == 109 {
+      2
+    } else if c == 115 {
+      4
+    } else {
+      0
+    }
+    if bit == 0 || (seen & bit) != 0 {
+      return false
+    }
+    seen = seen | bit
+    any = true
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn regex_static_error(pat : String, flags : String) -> String {
   let u = str_contains(flags, "u") || str_contains(flags, "v")
   // 22.2.1.1: with u/v, `\p{...}` / `\P{...}` are Unicode property
@@ -311,8 +353,7 @@ fn regex_static_error(pat : String, flags : String) -> String {
     return "Invalid Unicode property escape"
   }
   // 22.2.1.1: every `(?` opener must be a known non-capturing group,
-  // lookahead/lookbehind, or a named group. Inline modifiers `(?ims-:`
-  // and other code points are not part of the supported grammar.
+  // lookahead/lookbehind, a named group, or a valid inline-modifier group.
   let n = pat.length()
   let mut qi = find_sub(pat, "(?")
   while qi >= 0 {
@@ -320,7 +361,11 @@ fn regex_static_error(pat : String, flags : String) -> String {
       return "Invalid regular expression group"
     }
     let c = pat[qi + 2]
-    if c != ':' && c != '=' && c != '!' && c != '<' {
+    if c != ':' &&
+      c != '=' &&
+      c != '!' &&
+      c != '<' &&
+      regex_inline_modifiers_ok(pat, qi) == false {
       return "Invalid regular expression modifiers"
     }
     let rest = slice_str(pat, qi + 2, n)

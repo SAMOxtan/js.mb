@@ -1460,17 +1460,26 @@ fn call_atomics(
     return Ok(VNum(cur))
   }
   if m == "store" {
-    let v = to_number(arg(args, 2), rt)
+    let v = match to_number_checked(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     elems[idx] = VNum(v)
     return Ok(VNum(v))
   }
   if m == "add" {
-    let v = to_number(arg(args, 2), rt)
+    let v = match to_number_checked(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     elems[idx] = VNum(cur + v)
     return Ok(VNum(cur))
   }
   if m == "sub" {
-    let v = to_number(arg(args, 2), rt)
+    let v = match to_number_checked(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     elems[idx] = VNum(cur - v)
     return Ok(VNum(cur))
   }
@@ -1490,13 +1499,22 @@ fn call_atomics(
     return Ok(VNum(cur))
   }
   if m == "exchange" {
-    let v = to_number(arg(args, 2), rt)
+    let v = match to_number_checked(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     elems[idx] = VNum(v)
     return Ok(VNum(cur))
   }
   if m == "compareExchange" {
-    let expected = to_number(arg(args, 2), rt)
-    let replacement = to_number(arg(args, 3), rt)
+    let expected = match to_number_checked(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let replacement = match to_number_checked(arg(args, 3), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if cur == expected {
       elems[idx] = VNum(replacement)
     }
@@ -1582,7 +1600,10 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
       // in an Array, so its real ceiling is far below 2^53-1; check in the
       // Double domain BEFORE ToInteger (an Int32 conversion of 7 PiB would
       // otherwise wrap into a small positive value and actually allocate).
-      let raw = to_number(a0, rt)
+      let raw = match to_number_checked(a0, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_nan(raw) == false && (raw < 0.0 || raw > 67108864.0) {
         return Err(
           FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
@@ -1695,7 +1716,7 @@ fn init_ch25(rt : RT) -> Unit {
   let atomics = new_obj(rt, "Atomics", proto_of(rt, "Object"))
   let am : Array[String] = [
     "load", "store", "add", "sub", "and", "or", "xor", "exchange", "compareExchange",
-    "isLockFree",
+    "isLockFree", "wait", "notify", "waitAsync", "pause",
   ]
   let mut ai = 0
   while ai < am.length() {

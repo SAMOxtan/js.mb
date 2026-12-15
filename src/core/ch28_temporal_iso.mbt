@@ -359,9 +359,12 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
   }
   let sep = s[i].to_int()
   if sep == 91 {
-    let _ = match tm_iso_annotations(rt, s, i) {
+    let end = match tm_iso_annotations(rt, s, i) {
       Ok(x) => x
       Err(e) => return Err(e)
+    }
+    if end != s.length() {
+      return tm_iso_err(rt, "trailing characters in ISO string")
     }
     return Ok(rec)
   }

@@ -2900,3 +2900,23 @@ I-010 433、I-005 414、I-021 326、I-003 220、I-014 44。
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。75.61% ≠ 100%，阶段未完结，不可合并主分支。
+
+
+## R42 对账结论（多子智能体分层修复，CI 待复核）
+
+本轮由 6 个只读深度研究子智能体各精读 200 条互不重叠的失败用例
+（共 1,200 条），产出函数级修复契约；主流程实现 7 个横切层：
+7.1 ToPrimitive/ToNumber/ToString 的 Result 通道与 25 个内建算法调用点、
+27.1.3.1 `%WrapForValidIteratorPrototype%`、12.5 Hashbang、
+22.2.1.1 内联修饰符、9.1 GetPrototypeFromConstructor abrupt 传播、
+28.x calendar/timezone 标识文法与 ISO 注解耗尽、25.5 Atomics 命名空间补齐。
+
+本地验证：`moon fmt/check` 0 warning、`moon test` 2843/2843、
+1,200 条域定向 39 转绿 / 0 集外失败、801 条负例门禁真回归 0、
+9,152 条全域对拍真实新增回归 0 / 绿灯变红 0 / 4,000 抽样转绿 339
+（外推约 1,848 条）、三道门禁全绿。分子分母与排除项未动。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。所有余额以新 CI run 的 `close_issue.py` 为准，
+本地绿灯不作销账依据。下轮最大杠杆：direct-eval HostEvalContext
+（185 条）、生成器协议层（67 条）、Data Block 整层。

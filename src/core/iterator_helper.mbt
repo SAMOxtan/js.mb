@@ -311,7 +311,10 @@ fn ch27_generic_consume(
   let target = if m == "includes" { arg(args, 0) } else { VUndefined }
   let mut skipped = 0
   if m == "includes" && args.length() > 1 {
-    let d = to_number(arg(args, 1), rt)
+    let d = match to_number_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if is_nan(d) {
       skipped = 0
     } else if d == inf() || d == 0.0 - inf() {

@@ -69,6 +69,25 @@ fn st_helper_proto(rt : RT) -> Int32 {
 }
 
 ///|
+/// 27.1.3.1 %WrapForValidIteratorPrototype%: one intrinsic object per
+/// Realm, with [[Prototype]] = %Iterator.prototype% and own `next` /
+/// `return` methods. It deliberately has NO own @@toStringTag (the
+/// "Iterator" tag is inherited), and is shared by every wrapper created
+/// by Iterator.from, including SubIterator.from.
+fn st_wrap_proto(rt : RT) -> Int32 {
+  let name = "WrapForValidIterator"
+  let p = proto_of(rt, name)
+  if p >= 0 {
+    return p
+  }
+  let wp = new_obj(rt, name, proto_of(rt, "Iterator"))
+  set_proto(rt, name, wp)
+  set_prop(rt, wp, "next", VNative("IteratorStatic.next"))
+  set_prop(rt, wp, "return", VNative("IteratorStatic.return"))
+  wp
+}
+
+///|
 fn st_oid(it : Value) -> Int32 {
   obj_id_of(it)
 }
@@ -848,87 +867,54 @@ fn st_from(rt : RT, v : Value) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // OrdinaryHasInstance(%Iterator%, record.[[Iterator]]): a generator
+  // object or an Iterator subclass instance is returned verbatim.
   if st_has_iterator_proto(rt, iter) {
     return Ok(iter)
   }
-  let h = st_new(rt, "wrap")
-  let its = st_arr(rt, h, "_iters")
-  its.push(iter)
-  // %WrapForValidIteratorPrototype% is a distinct intrinsic object whose
-  // [[Prototype]] is %Iterator.prototype%.
-  let wp = new_obj(
-    rt,
-    "WrapForValidIteratorPrototype",
-    proto_of(rt, "Iterator"),
-  )
-  rt.objs[st_oid(h)].proto[0] = wp
-  Ok(h)
+  // OrdinaryObjectCreate(%WrapForValidIteratorPrototype%, « [[Iterated]] »).
+  // The record is the underlying iterator object itself: 7.4.1
+  // [[NextMethod]] was captured by st_flatten -> st_direct.
+  let wid = new_obj(rt, "IteratorWrapper", st_wrap_proto(rt))
+  set_prop(rt, wid, "_skind", VStr("wrap"))
+  set_prop(rt, wid, "_iterated", iter)
+  Ok(VObj(wid))
 }
 
 ///|
-fn st_wrap_next(rt : RT, it : Value) -> Result[Value, Flow] {
-  if st_phase(rt, it) == 3 {
-    return Ok(helper_result(rt, VUndefined, true))
-  }
-  let its = st_arr(rt, it, "_iters")
-  if its.length() == 0 {
-    return Ok(helper_result(rt, VUndefined, true))
-  }
-  let next = match iter_record_next(rt, its[0]) {
+/// 27.1.3.1.1 %WrapForValidIteratorPrototype%.next: four steps —
+/// Call(record.[[NextMethod]], record.[[Iterator]]) and return the result
+/// VERBATIM. No done/value read, no object-shape check, no phase cache.
+fn ch27_wrap_next(rt : RT, this_v : Value) -> Result[Value, Flow] {
+  let inner = get_prop(rt, st_oid(this_v), "_iterated")
+  let next = match iter_record_next(rt, inner) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   if ch27_callable(next) == false {
     return st_type_error(rt, "iterator.next is not callable")
   }
-  let res = match call_value(rt, its[0], next, []) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if iter_is_object(res) == false {
-    return st_type_error(rt, "IteratorResult is not an object")
-  }
-  let done = match get_prop_accessor(rt, res, "done") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if to_boolean(done, rt) {
-    st_set_phase(rt, it, 3)
-    return Ok(helper_result(rt, VUndefined, true))
-  }
-  let v = match get_prop_accessor(rt, res, "value") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  Ok(helper_result(rt, v, false))
+  call_value(rt, inner, next, [])
 }
 
 ///|
-fn st_wrap_return(rt : RT, it : Value) -> Result[Value, Flow] {
-  let its = st_arr(rt, it, "_iters")
-  if its.length() == 0 {
-    return Ok(helper_result(rt, VUndefined, true))
-  }
-  let m = match get_prop_accessor(rt, its[0], "return") {
+/// 27.1.3.1.2 %WrapForValidIteratorPrototype%.return: GetMethod on the
+/// underlying iterator (a fresh observable Get, never cached), then Call
+/// and return the result VERBATIM. Only the undefined-method case builds
+/// a fresh CreateIterResultObject.
+fn ch27_wrap_return(rt : RT, this_v : Value) -> Result[Value, Flow] {
+  let inner = get_prop(rt, st_oid(this_v), "_iterated")
+  let m = match get_prop_accessor(rt, inner, "return") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   if is_nullish(m) {
-    st_set_phase(rt, it, 3)
-    return Ok(helper_result(rt, VUndefined, true))
+    return Ok(iter_result(rt, VUndefined, true))
   }
   if ch27_callable(m) == false {
     return st_type_error(rt, "iterator.return is not callable")
   }
-  let res = match call_value(rt, its[0], m, []) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if iter_is_object(res) == false {
-    return st_type_error(rt, "iterator.return must return an object")
-  }
-  st_set_phase(rt, it, 3)
-  Ok(res)
+  call_value(rt, inner, m, [])
 }
 
 // ---------------------------------------------------------------------------
@@ -939,6 +925,10 @@ fn st_wrap_return(rt : RT, it : Value) -> Result[Value, Flow] {
 /// %IteratorHelperPrototype%.next: phase validation followed by exactly
 /// one resumption of the generator closure.
 fn ch27_static_next(rt : RT, this_v : Value) -> Result[Value, Flow] {
+  // A wrapper is NOT a generator: it has no phase / reentrancy state.
+  if st_kind(rt, this_v) == "wrap" {
+    return ch27_wrap_next(rt, this_v)
+  }
   let phase = st_phase(rt, this_v)
   if phase == 3 {
     return Ok(helper_result(rt, VUndefined, true))
@@ -952,9 +942,6 @@ fn ch27_static_next(rt : RT, this_v : Value) -> Result[Value, Flow] {
     // %IteratorHelperPrototype% with the static-method helpers but has
     // its own `_helper_kind` state machine.
     return ch27_helper_next(rt, this_v)
-  }
-  if kind == "wrap" {
-    return st_wrap_next(rt, this_v)
   }
   st_set_phase(rt, this_v, 1)
   let r = if kind == "concat" {
@@ -980,6 +967,10 @@ fn ch27_static_return(
   this_v : Value,
   _args : Array[Value],
 ) -> Result[Value, Flow] {
+  // A wrapper is NOT a generator: its return is a plain GetMethod+Call.
+  if st_kind(rt, this_v) == "wrap" {
+    return ch27_wrap_return(rt, this_v)
+  }
   let phase = st_phase(rt, this_v)
   if phase == 3 {
     return Ok(helper_result(rt, VUndefined, true))
@@ -990,9 +981,6 @@ fn ch27_static_return(
   let kind = st_kind(rt, this_v)
   if kind == "" {
     return ch27_helper_return(rt, this_v, _args)
-  }
-  if kind == "wrap" {
-    return st_wrap_return(rt, this_v)
   }
   let iters = st_arr(rt, this_v, "_iters")
   let mut flags : Array[Bool] = []

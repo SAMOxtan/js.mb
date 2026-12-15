@@ -50,7 +50,10 @@ fn tm_rounding_increment(
   if v is VUndefined {
     return Ok(1.0)
   }
-  let d = to_number(v, rt)
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 || d != floor_d(d) {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingIncrement")))
   }

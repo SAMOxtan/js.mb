@@ -362,7 +362,10 @@ fn call_string_static(
     let mut out = ""
     let mut i = 0
     while i < args.length() {
-      let d = to_number(args[i], rt)
+      let d = match to_number_checked(args[i], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       let u = if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
         0
       } else {

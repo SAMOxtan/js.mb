@@ -1337,7 +1337,14 @@ fn to_number(v : Value, rt : RT) -> Double {
 /// for internal operator paths that handle NaN themselves and for the
 /// `Number()` constructor's explicit BigInt exception.
 fn to_number_checked(v : Value, rt : RT) -> Result[Double, Flow] {
-  let p = to_primitive(v, rt)
+  // 7.1.4: ToPrimitive(number) is an abrupt-capable step. Using the
+  // non-throwing projection here swallowed getter / valueOf / toString
+  // exceptions into a String value, which made every caller see NaN
+  // instead of propagating the user-visible completion.
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   match p {
     VSymbol(_) | VBigInt(_) =>
       Err(
@@ -1358,6 +1365,8 @@ fn to_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 7.1.5: ToIntegerOrInfinity preserves +/-Infinity; ToIndex callers
+  // apply the < 0 / +Infinity RangeError check themselves.
   if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
     return Ok(0)
   }
@@ -1369,20 +1378,16 @@ fn to_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
 /// yields one) is an abrupt TypeError. `String()` has its own explicit
 /// SymbolDescriptiveString path and does not use this channel.
 fn to_string_checked(v : Value, rt : RT) -> Result[String, Flow] {
-  let bad = if is_symbol_value(v) {
-    true
-  } else {
-    match v {
-      VObj(_) | VFunc(_) | VNative(_) => is_symbol_value(to_primitive(v, rt))
-      _ => false
-    }
+  let p = match to_primitive_input(rt, v, "string") {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
-  if bad {
+  if is_symbol_value(p) {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Cannot convert a Symbol to a string")),
     )
   }
-  Ok(to_string(v, rt))
+  Ok(to_string(p, rt))
 }
 
 ///|

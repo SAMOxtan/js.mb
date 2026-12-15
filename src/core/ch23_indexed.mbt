@@ -197,7 +197,10 @@ fn c23_call_cmp(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let d = to_number(r, rt)
+  let d = match to_number_checked(r, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if is_nan(d) {
     Ok(0.0)
   } else {

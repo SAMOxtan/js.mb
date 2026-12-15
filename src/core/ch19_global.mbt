@@ -336,7 +336,10 @@ fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// NaN is an expression of the form X !== X. The result will be true if and
 /// only if X is NaN." (Number.isNaN, clause 21, deliberately does not coerce.)
 fn ch19_is_nan(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let d = to_number(arg(args, 0), rt)
+  let d = match to_number_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   Ok(VBool(is_nan(d)))
 }
 
@@ -344,7 +347,10 @@ fn ch19_is_nan(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// 19.2.2 isFinite ( value ): "Let number be ? ToNumber(value). If number is
 /// a finite Number, return true. Return false."
 fn ch19_is_finite(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let d = to_number(arg(args, 0), rt)
+  let d = match to_number_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   Ok(VBool(is_nan(d) == false && d < inf() && d > 0.0 - inf()))
 }
 

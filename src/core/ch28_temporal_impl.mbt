@@ -96,7 +96,10 @@ fn tm_to_int(rt : RT, v : Value) -> Result[Int32, Flow] {
       )
     _ => ()
   }
-  let d = to_number(v, rt)
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if is_nan(d) || d == inf() || d == 0.0 - inf() {
     return Err(
       FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),

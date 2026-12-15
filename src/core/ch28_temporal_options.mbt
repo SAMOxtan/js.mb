@@ -214,7 +214,10 @@ fn tm_opt_read_with_conversion(
     if v is VUndefined {
       return Ok(())
     }
-    let _ = to_number(v, rt)
+    let _ = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(())
   }
   match tm_opt_read(rt, options, key, false) {

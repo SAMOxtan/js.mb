@@ -721,19 +721,31 @@ fn ch21_number_method(
 ) -> Result[Value, Flow] {
   // Statics that ignore the receiver.
   if m == "isNaN" {
-    let d = to_number(arg(args, 0), rt)
+    let d = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VBool(is_nan(d)))
   }
   if m == "isFinite" {
-    let d = to_number(arg(args, 0), rt)
+    let d = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VBool(is_nan(d) == false && d < inf() && d > 0.0 - inf()))
   }
   if m == "isInteger" {
-    let d = to_number(arg(args, 0), rt)
+    let d = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VBool(ch21_is_integral(d)))
   }
   if m == "isSafeInteger" {
-    let d = to_number(arg(args, 0), rt)
+    let d = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let safe = ch21_is_integral(d) && abs_d(d) <= 9007199254740991.0
     return Ok(VBool(safe))
   }
@@ -906,7 +918,10 @@ fn ch21_clz32(rt : RT, v : Value) -> Double {
 
 ///|
 fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
-  let a = to_number(arg(args, 0), rt)
+  let a = match to_number_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if m == "abs" {
     return Ok(VNum(abs_d(a)))
   }
@@ -933,7 +948,10 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     let mut r = if want_max { 0.0 - inf() } else { inf() }
     let mut i = 0
     while i < args.length() {
-      let d = to_number(args[i], rt)
+      let d = match to_number_checked(args[i], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_nan(d) {
         return Ok(VNum(nan()))
       }
@@ -948,7 +966,10 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(r))
   }
   if m == "pow" {
-    let b = to_number(arg(args, 1), rt)
+    let b = match to_number_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(ch21_pow(a, b)))
   }
   if m == "sqrt" {
@@ -961,7 +982,10 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     let mut sum = 0.0
     let mut i = 0
     while i < args.length() {
-      let d = to_number(args[i], rt)
+      let d = match to_number_checked(args[i], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_nan(d) {
         return Ok(VNum(nan()))
       }
@@ -1007,7 +1031,10 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_atan(a)))
   }
   if m == "atan2" {
-    let b = to_number(arg(args, 1), rt)
+    let b = match to_number_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(ch21_atan2(a, b)))
   }
   if m == "sinh" {

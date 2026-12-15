@@ -976,6 +976,15 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       continue
     }
 
+    // 12.5 HashbangComment: recognized only at the very start of the
+    // source, consumed through the first LineTerminator, producing no token.
+    if tok_start == 0 && c == 35 && peek(l, 1) == 33 {
+      while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
+        advance(l)
+      }
+      continue
+    }
+
     // comments
     if c == 47 && peek(l, 1) == 47 {
       while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {

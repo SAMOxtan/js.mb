@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R41 终局：CI `49526364457` = **75.61%**，262 转绿 / 0 新失败，19 个静态 ID `new` 全 0、ORPHANS 0，见 docs/M7-R41-iterator-static.md；R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R42：6 个只读深度研究子智能体各精读 200 条失败用例（共 1,200 条互不重叠），主流程按函数级契约实现 7.1 转换 Result 通道、27.1.3.1 Wrapper、12.5 Hashbang、22.2.1.1 内联修饰符、9.1 GetPrototypeFromConstructor、28.x 标识文法与 ISO 注解耗尽、25.5 Atomics 命名空间；本地全域对拍 9,152 条 0 真实新增回归、4,000 抽样转绿 339（外推约 1,848）、负例门禁 0 真回归、moon fmt/check/test 全绿，CI 待复核，见 docs/M7-R42-multi-agent-layers.md；R41 终局：CI `49526364457` = **75.61%**，262 转绿 / 0 新失败，19 个静态 ID `new` 全 0、ORPHANS 0，见 docs/M7-R41-iterator-static.md；R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,33 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R42 轮次记录（多子智能体分层归因，CI 待复核）
+
+**唯一有效口径仍为 R41：`49526364457` = 67,597 / 89,403 = 75.61%**，
+本轮尚未触发新 CI run，一分都不往上加。
+
+- **Step 1/2**：同步 `ci_failures_49526364457.json.gz`，无复发、
+  无新增登记问题、blocked 0。
+- **Step 3 偏离记录**：章程 ③ 应选同一根因最大聚类；本轮按用户指令
+  「派多个子智能体分别分析至少 100 个失败用例」，改为 6 个能力域并行
+  归因后按 EV 排序批量实现，阶段不推进、分母不变、不缩集。
+- **Step 4/5**：见 `docs/M7-R42-multi-agent-layers.md`。本地域定向
+  1,200 条 39 转绿 / 0 集外失败；负例门禁 801 条中 184 RED 全为基线
+  已红、真回归 0；全域对拍 4×2288 共 9,152 条：真实新增回归 0、
+  绿灯变红 0、抽样 4,000 条内 339 转绿（外推约 1,848）。
+  `moon fmt/check` 0 warning、`moon test` 2843/2843、三门禁全绿。
+- **Step 6/7**：推送后以新 CI run 的 `close_issue.py` 为唯一销账依据。
+
+### next_actions（R42 之后）
+
+1. **新 CI 对账**：相对 `ci_failures_49526364457.json.gz` 复核各 ID
+   `still/new`，ORPHANS 0、分母 89,403、`integrity: []`；据结果更新
+   余额并落盘新基线。
+2. **I-012 / I-019**：direct-eval `HostEvalContext`（185 条共享根因，
+   见 `RESEARCH-R42-module.md`）与生成器协议层（67 条）。
+3. **I-008**：Data Block 块表整层（1,250–1,550 条口径），
+   见 `docs/RESEARCH-R42-i008-datablock.md`。
 
 ## R41 轮次记录（Iterator 静态方法惰性层，CI 已复核）
 
