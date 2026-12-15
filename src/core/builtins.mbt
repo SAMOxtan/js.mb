@@ -696,8 +696,13 @@ fn init_runtime(rt : RT) -> Unit {
 
   // Clause 28 Reflection shim (outside the 18-27 scope, kept as-is).
   let reflect = new_obj(rt, "Reflect", proto_of(rt, "Object"))
+  // 28.1: the complete Reflect method set. Missing methods silently fell
+  // through to not_impl, which made the whole `test/built-ins/Reflect`
+  // subtree fail with TypeError instead of exercising the algorithms.
   let rm : Array[String] = [
-    "get", "set", "has", "deleteProperty", "ownKeys", "construct",
+    "apply", "construct", "defineProperty", "deleteProperty", "get", "getOwnPropertyDescriptor",
+    "getPrototypeOf", "has", "isExtensible", "ownKeys", "preventExtensions", "set",
+    "setPrototypeOf",
   ]
   let mut ri = 0
   while ri < rm.length() {

@@ -401,13 +401,109 @@ fn call_console(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+/// 28.1.x: target must be an Object for every Reflect method. VFunc /
+/// VNative / VObj are the three object representations of this engine;
+/// primitives are rejected before any ToPropertyKey conversion, so the
+/// observable order matches the spec.
+fn reflect_need_object(
+  rt : RT,
+  m : String,
+  target : Value,
+) -> Result[Unit, Flow] {
+  match target {
+    VObj(_) | VFunc(_) | VNative(_) => Ok(())
+    _ =>
+      Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Reflect." + m + " called on non-object"),
+        ),
+      )
+  }
+}
+
+///|
+/// 7.3.17 CreateListFromArrayLike for Reflect.apply: reads `length` once,
+/// then each own index in ascending order so getters observe spec order.
+fn reflect_arg_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
+  let n = match array_like_len_full(rt, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let len = array_like_clamped_len(n)
+  let out : Array[Value] = []
+  let mut i = 0
+  while i < len {
+    let x = match array_like_get(rt, v, i.to_string()) {
+      Ok(y) => y
+      Err(e) => return Err(e)
+    }
+    out.push(x)
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
 fn call_reflect(
   rt : RT,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let target = arg(args, 0)
-  let key = to_property_key(arg(args, 1), rt)
+  // 28.1.1 Reflect.apply: IsCallable(target) first, then the argument list.
+  if m == "apply" {
+    let callable = match target {
+      VObj(_) => false
+      _ => true
+    }
+    if callable == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Reflect.apply target is not callable"),
+        ),
+      )
+    }
+    let list = match reflect_arg_list(rt, arg(args, 2)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return call_value(rt, arg(args, 1), target, list)
+  }
+  let _ = match reflect_need_object(rt, m, target) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  // 28.1: ToPropertyKey is only performed by the methods that take a key;
+  // doing it unconditionally made `Reflect.ownKeys(proxy)` observe an
+  // extra Symbol.toPrimitive conversion.
+  let needs_key = m == "get" ||
+    m == "set" ||
+    m == "has" ||
+    m == "deleteProperty" ||
+    m == "defineProperty" ||
+    m == "getOwnPropertyDescriptor"
+  let key = if needs_key { to_property_key(arg(args, 1), rt) } else { "" }
+  if m == "defineProperty" {
+    match ch20_define_prop(rt, target, key, arg(args, 2)) {
+      Ok(_) => return Ok(VBool(true))
+      Err(_) => return Ok(VBool(false))
+    }
+  }
+  if m == "getOwnPropertyDescriptor" {
+    return Ok(ch20_own_desc(rt, target, key))
+  }
+  if m == "getPrototypeOf" {
+    return Ok(spec_get_prototype_of(rt, target))
+  }
+  if m == "setPrototypeOf" {
+    return Ok(VBool(spec_set_prototype_of(rt, target, arg(args, 1))))
+  }
+  if m == "isExtensible" {
+    return Ok(VBool(spec_is_extensible(rt, target)))
+  }
+  if m == "preventExtensions" {
+    return Ok(VBool(spec_prevent_extensions(rt, target)))
+  }
   if m == "get" {
     return Ok(get_value_prop(rt, target, key))
   }

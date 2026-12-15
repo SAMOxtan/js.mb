@@ -282,10 +282,13 @@ test "module-syntax:m_import_meta_bad_prop" {
 }
 
 ///|
-test "module-syntax:m_attrs_rejected" {
+test "module-syntax:m_attrs_accepted" {
+  // 13.3.10 ImportCall now admits the optional second (import attributes)
+  // argument; the old "rejected" expectation predates import attributes
+  // reaching Stage 4 in ECMA-262.
   assert_eq(
     ms_report("import(\"m\", { with: {} });", "module"),
-    "THROW:SyntaxError:parse",
+    "OK:module:req=|import=|export=|star=|default=0|tla=0",
   )
 }
 

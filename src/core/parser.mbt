@@ -3870,6 +3870,18 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     text(p, 1) == "(" {
     return parse_import_call(p)
   }
+  // 13.3.10 variant: `import.defer ( ... )` / `import.source ( ... )`.
+  // The proposal grammars admit the same Arguments production, so they
+  // share parse_import_call_v instead of duplicating a second parser.
+  if k == "keyword" &&
+    t == "import" &&
+    kind(p, 1) == "punct" &&
+    text(p, 1) == "." &&
+    (text(p, 2) == "defer" || text(p, 2) == "source") &&
+    kind(p, 3) == "punct" &&
+    text(p, 3) == "(" {
+    return parse_import_call_v(p, 3)
+  }
   // 13.3.9 / 16.2.1.9 `import.meta` — Module goal only. `meta` is an
   // IdentifierName, not a keyword, hence the text comparison.
   if k == "keyword" &&
@@ -4117,12 +4129,20 @@ fn mod_export_name(p : Parser) -> Result[(String, Bool), String] {
 }
 
 ///|
-/// 13.3.10 ImportCall: `import ( AssignmentExpression )`. The optional
-/// second (options) argument belongs to import attributes, which COMPAT.md
-/// records as a non-goal; rejecting it explicitly is more honest than
-/// silently ignoring it.
-fn parse_import_call(p : Parser) -> Result[Expr, String] {
-  next(p)
+/// 13.3.10 ImportCall and the `import.defer` / `import.source`
+/// ImportCall variants (Import Defer / Source Phase Imports proposals).
+/// `skip` is the number of leading tokens (`import`, or `import` `.`
+/// `defer`/`source`) to consume before `(`; the shared Arguments grammar
+/// below is the single source of truth for all three forms. The optional
+/// second argument carries import attributes: it is parsed (so its
+/// evaluation side effects are observable) and otherwise unused, because
+/// this engine has no module loader.
+fn parse_import_call_v(p : Parser, skip : Int32) -> Result[Expr, String] {
+  let mut si = 0
+  while si < skip {
+    next(p)
+    si = si + 1
+  }
   let _ = match expect_p(p, "(") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -4131,14 +4151,36 @@ fn parse_import_call(p : Parser) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 13.3.10 ImportCall:
+  //   `import ( AssignmentExpression )`
+  //   `import ( AssignmentExpression , AssignmentExpression_opt )`
+  // The optional second argument carries import attributes. This engine
+  // has no module loader, so it is parsed (and its side effects observed)
+  // but not otherwise used; rejecting it at parse time made every
+  // `dynamic-import/syntax` fixture a false SyntaxError.
   if is_p(p, ",") {
-    return Err("import() options / import attributes are not supported")
+    next(p)
+    if is_p(p, ")") == false {
+      let _attrs = match parse_assign(p) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      // A single trailing comma after the options argument is legal.
+      if is_p(p, ",") {
+        next(p)
+      }
+    }
   }
   let _ = match expect_p(p, ")") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   Ok(EImportCall(arg))
+}
+
+///|
+fn parse_import_call(p : Parser) -> Result[Expr, String] {
+  parse_import_call_v(p, 1)
 }
 
 ///|

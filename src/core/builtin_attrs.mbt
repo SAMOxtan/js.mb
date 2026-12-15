@@ -23,6 +23,13 @@
 /// parameters in the corresponding ECMA-262 subclause heading. Rest params
 /// are excluded, per clause 17.
 fn builtin_length_of(dispatch : String) -> Double {
+  // Clause 17 declaration table first: a fully-qualified intrinsic name
+  // (not its trailing method name) determines `length`. Everything below
+  // is only a fallback for dispatch names with no official fixture.
+  match intrinsic_attrs_of(dispatch) {
+    Some(r) => return r.0
+    None => ()
+  }
   let tail = ch20_tail_name(dispatch)
   // Prefix-specific overrides (checked first, O(1) on the common path).
   if dispatch == "Date.UTC" {
@@ -470,6 +477,17 @@ fn builtin_length_of(dispatch : String) -> Double {
 ///|
 /// Own `name` of a native function. `Object.getPrototypeOf` -> "getPrototypeOf".
 fn builtin_name_of(dispatch : String) -> String {
+  // 9.3.3 / clause 17: getters are named "get <key>", and some intrinsics
+  // (Symbol.iterator, %AbstractModuleSource%) do not derive their name from
+  // the trailing dispatch segment. The declaration table is authoritative.
+  match intrinsic_attrs_of(dispatch) {
+    Some(r) =>
+      match r.1 {
+        Some(n) => return n
+        None => ()
+      }
+    None => ()
+  }
   ch20_tail_name(dispatch)
 }
 
