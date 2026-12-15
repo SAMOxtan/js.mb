@@ -14,10 +14,23 @@
 /// `Duration.prototype.round` and `Duration.prototype.total`.
 
 ///|
-fn tm_opt_string(options : Value, key : String, rt : RT) -> String {
-  match get_value_prop(rt, options, key) {
-    VStr(s) => s
-    _ => ""
+fn tm_opt_string(
+  options : Value,
+  key : String,
+  rt : RT,
+) -> Result[String, Flow] {
+  // 13.43 GetOption: ToString is observable (`get <key>.toString`,
+  // `call <key>.toString`) and abrupt completions must propagate.
+  let v = match tm_get_value(rt, options, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match v {
+    VUndefined => Ok("")
+    VStr(x) => Ok(x)
+    VSymbol(_) =>
+      Err(FThrow(error_obj(rt, "TypeError", key + " cannot be a Symbol")))
+    _ => Ok(to_string(v, rt))
   }
 }
 
@@ -30,7 +43,10 @@ fn tm_rounding_increment(
   options : Value,
   smallest_ns : Double,
 ) -> Result[Double, Flow] {
-  let v = get_value_prop(rt, options, "roundingIncrement")
+  let v = match tm_get_value(rt, options, "roundingIncrement") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if v is VUndefined {
     return Ok(1.0)
   }
@@ -65,8 +81,14 @@ fn tm_diff_settings(
   options : Value,
   for_difference : Bool,
 ) -> Result[(Int32, Int32, String, Double), Flow] {
-  let mut largest = tm_opt_string(options, "largestUnit", rt)
-  let mut smallest = tm_opt_string(options, "smallestUnit", rt)
+  let mut largest = match tm_opt_string(options, "largestUnit", rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut smallest = match tm_opt_string(options, "smallestUnit", rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let smallest_explicit = smallest != ""
   if smallest == "" && for_difference {
     // 28.x default smallestUnit differs by type: PlainDate/PlainMonthDay
@@ -118,7 +140,10 @@ fn tm_diff_settings(
       ),
     )
   }
-  let mut mode = tm_opt_string(options, "roundingMode", rt)
+  let mut mode = match tm_opt_string(options, "roundingMode", rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if mode == "" {
     mode = if for_difference { "trunc" } else { "halfExpand" }
   }
@@ -485,7 +510,10 @@ fn tm_duration_round_total(
       _ => ""
     }
   } else {
-    tm_opt_string(arg0, "unit", rt)
+    match tm_opt_string(arg0, "unit", rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   // Duration.round("hours") is the same shorthand as total("hours").
   let round_shorthand = if is_total == false && total_unit != "" {
@@ -504,9 +532,17 @@ fn tm_duration_round_total(
       Err(e) => return Err(e)
     }
   }
-  let has_smallest = tm_opt_string(options, "smallestUnit", rt) != "" ||
+  let has_smallest = (match tm_opt_string(options, "smallestUnit", rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }) !=
+    "" ||
     round_shorthand != ""
-  let has_largest = tm_opt_string(options, "largestUnit", rt) != ""
+  let has_largest = (match tm_opt_string(options, "largestUnit", rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }) !=
+    ""
   if is_total == false && has_smallest == false && has_largest == false {
     return Err(
       FThrow(
@@ -525,7 +561,10 @@ fn tm_duration_round_total(
   // non-zero field of the SOURCE duration, not the smallestUnit. Otherwise
   // `P40D.round({smallestUnit:"seconds"})` would collapse into seconds.
   let explicit_largest = {
-    let l = tm_opt_string(options, "largestUnit", rt)
+    let l = match tm_opt_string(options, "largestUnit", rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     l != "" && l != "auto"
   }
   let auto_lr = {
@@ -627,7 +666,10 @@ fn tm_round_time_point(
   let smallest = if shorthand != "" {
     shorthand
   } else {
-    tm_opt_string(options, "smallestUnit", rt)
+    match tm_opt_string(options, "smallestUnit", rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if smallest == "" {
     return Err(FThrow(error_obj(rt, "RangeError", "smallestUnit is required")))
@@ -638,7 +680,10 @@ fn tm_round_time_point(
       FThrow(error_obj(rt, "RangeError", "calendar units are not allowed here")),
     )
   }
-  let mut mode = tm_opt_string(options, "roundingMode", rt)
+  let mut mode = match tm_opt_string(options, "roundingMode", rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if mode == "" {
     mode = "halfExpand"
   }
@@ -695,13 +740,65 @@ fn tm_round_time_point(
 /// is "auto" or an integer 0..9. The two are mutually exclusive.
 /// Returns (digits, unit_ns, mode): digits = -2 for "auto", -1 for
 /// "minute" (seconds omitted), 0..9 for a fixed fractional width.
+fn tm_to_string_order(cname : String) -> Array[String] {
+  // 28.x Temporal.prototype.toString: GetOption calls in the exact order
+  // asserted by the official order-of-operations fixtures. Keys with no
+  // value grammar are still read so their observable getter order holds.
+  if cname == "Duration" {
+    return ["fractionalSecondDigits", "roundingMode", "smallestUnit"]
+  }
+  if cname == "ZonedDateTime" {
+    return [
+      "calendarName", "fractionalSecondDigits", "offset", "roundingMode", "smallestUnit",
+      "timeZoneName",
+    ]
+  }
+  if cname == "Instant" {
+    return [
+      "fractionalSecondDigits", "roundingMode", "smallestUnit", "timeZone",
+    ]
+  }
+  if cname == "PlainDateTime" ||
+    cname == "PlainDate" ||
+    cname == "PlainYearMonth" ||
+    cname == "PlainMonthDay" {
+    return [
+      "calendarName", "fractionalSecondDigits", "roundingMode", "smallestUnit",
+    ]
+  }
+  ["fractionalSecondDigits", "roundingMode", "smallestUnit"]
+}
+
+///|
 fn tm_to_string_settings(
   rt : RT,
   options : Value,
-) -> Result[(Int32, Double, String), Flow] {
-  let su = tm_opt_string(options, "smallestUnit", rt)
-  let fd = get_value_prop(rt, options, "fractionalSecondDigits")
-  let has_fd = (fd is VUndefined) == false
+  cname : String,
+) -> Result[(Int32, Double, String, String), Flow] {
+  let keys = tm_to_string_order(cname)
+  let mut su = ""
+  let mut fd = ""
+  let mut mode = ""
+  let mut cal_name = ""
+  let mut i = 0
+  while i < keys.length() {
+    let k = keys[i]
+    let v = match tm_opt_read(rt, options, k) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if k == "smallestUnit" {
+      su = v
+    } else if k == "fractionalSecondDigits" {
+      fd = v
+    } else if k == "roundingMode" {
+      mode = v
+    } else if k == "calendarName" {
+      cal_name = v
+    }
+    i = i + 1
+  }
+  let has_fd = fd != ""
   if su != "" && has_fd {
     return Err(
       FThrow(
@@ -711,7 +808,6 @@ fn tm_to_string_settings(
       ),
     )
   }
-  let mut mode = tm_opt_string(options, "roundingMode", rt)
   if mode == "" {
     mode = "trunc"
   } else if tm_rounding_mode_valid(mode) == false {
@@ -742,44 +838,69 @@ fn tm_to_string_settings(
       )
     }
   } else if has_fd {
-    match fd {
-      VStr(t) =>
-        if t != "auto" {
-          return Err(
-            FThrow(
-              error_obj(
-                rt, "RangeError", "fractionalSecondDigits must be auto or 0..9",
-              ),
-            ),
-          )
-        }
-      VNum(d) =>
-        if is_nan(d) || d != floor_d(d) || d < 0.0 || d > 9.0 {
-          return Err(
-            FThrow(
-              error_obj(rt, "RangeError", "fractionalSecondDigits must be 0..9"),
-            ),
-          )
-        } else {
-          digits = d.to_int()
-          let mut k = 9 - digits
-          unit_ns = 1.0
-          while k > 0 {
-            unit_ns = unit_ns * 10.0
-            k = k - 1
-          }
-        }
-      _ =>
+    if fd == "auto" {
+      digits = -2
+    } else {
+      let d = tm_str_to_int(fd)
+      if d < 0 || d > 9 {
         return Err(
           FThrow(
-            error_obj(
-              rt, "RangeError", "fractionalSecondDigits must be a number or auto",
-            ),
+            error_obj(rt, "RangeError", "fractionalSecondDigits must be 0..9"),
           ),
         )
+      }
+      digits = d
+      let mut k = 9 - digits
+      unit_ns = 1.0
+      while k > 0 {
+        unit_ns = unit_ns * 10.0
+        k = k - 1
+      }
     }
   }
-  Ok((digits, unit_ns, mode))
+  Ok((digits, unit_ns, mode, cal_name))
+}
+
+///|
+/// 28.x TemporalYearMonthString / TemporalZonedDateTimeString: the
+/// calendar annotation is emitted for calendarName "always" / "critical",
+/// and PlainYearMonth additionally carries its referenceISODay.
+fn tm_calendar_annotation(
+  base : String,
+  cname : String,
+  cal_name : String,
+) -> String {
+  let ann = if cal_name == "critical" {
+    "[!u-ca=iso8601]"
+  } else if cal_name == "always" {
+    "[u-ca=iso8601]"
+  } else {
+    ""
+  }
+  if ann == "" {
+    return base
+  }
+  if cname == "PlainYearMonth" {
+    return base + "-01" + ann
+  }
+  if cname == "ZonedDateTime" {
+    // The time-zone bracket already terminates the string; the calendar
+    // annotation belongs inside the same bracket after the zone name.
+    let mut i = base.length() - 1
+    while i >= 0 {
+      if base[i].to_int() == 91 {
+        let inner = if cal_name == "critical" {
+          "[!u-ca=iso8601]"
+        } else {
+          "[u-ca=iso8601]"
+        }
+        return slice_str(base, 0, base.length() - 1) +
+          slice_str(inner, 1, inner.length())
+      }
+      i = i - 1
+    }
+  }
+  base + ann
 }
 
 ///|
@@ -856,7 +977,8 @@ fn tm_to_string_with_options(
   let mut digits = -2
   let mut ns = tm_point_ns(rt, id, cname)
   if has_options {
-    let (d, unit_ns, mode) = match tm_to_string_settings(rt, options) {
+    let (d, unit_ns, mode, cal_name) = match
+      tm_to_string_settings(rt, options, cname) {
       Ok(t) => t
       Err(e) => return Err(e)
     }
@@ -864,6 +986,16 @@ fn tm_to_string_with_options(
     if d != -2 {
       ns = tm_round_ns_for_string(ns, unit_ns, mode)
     }
+    let base = if cname == "PlainTime" {
+      tm_time_from_ns(ns, digits)
+    } else if cname == "PlainYearMonth" || cname == "PlainMonthDay" {
+      tm_to_string_value(rt, id, cname)
+    } else {
+      let date = tm_date_from_ns(ns)
+      let time = tm_time_from_ns(ns, digits)
+      tm_point_string_base(rt, id, cname, date, time)
+    }
+    return Ok(tm_calendar_annotation(base, cname, cal_name))
   }
   let time = tm_time_from_ns(ns, digits)
   if cname == "PlainTime" {

@@ -679,33 +679,36 @@ fn ch20_to_object_value(rt : RT, v : Value) -> Value {
 ///|
 /// 20.1.3.6 Object.prototype.toString tag: type-based built-in tag with the
 /// @@toStringTag value property taking precedence for objects.
-fn ch20_to_string_tag(rt : RT, this_v : Value) -> String {
+fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
   match this_v {
-    VUndefined => "Undefined"
-    VNull => "Null"
-    VBool(_) => "Boolean"
-    VNum(_) => "Number"
-    VStr(_) => "String"
-    VBigInt(_) => "BigInt"
-    VSymbol(_) => "Symbol"
-    VFunc(_) | VNative(_) => "Function"
+    VUndefined => Ok("Undefined")
+    VNull => Ok("Null")
+    VBool(_) => Ok("Boolean")
+    VNum(_) => Ok("Number")
+    VStr(_) => Ok("String")
+    VBigInt(_) => Ok("BigInt")
+    VSymbol(_) => Ok("Symbol")
+    VFunc(_) | VNative(_) => Ok("Function")
     VObj(id) => {
       if id < 0 || id >= rt.objs.length() {
-        return "Object"
+        return Ok("Object")
       }
       let o = rt.objs[id]
       if o.kind == "Array" {
-        return "Array"
+        return Ok("Array")
       }
       let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
-      match get_value_prop(rt, this_v, tag_key) {
-        VStr(s) => s
-        _ =>
-          if o.kind == "Object" || o.kind == "global" || o.kind == "console" {
-            "Object"
-          } else {
-            o.kind
-          }
+      match get_value_slot(rt, this_v, tag_key) {
+        Ok(VStr(x)) => Ok(x)
+        Ok(_) =>
+          Ok(
+            if o.kind == "Object" || o.kind == "global" || o.kind == "console" {
+              "Object"
+            } else {
+              o.kind
+            },
+          )
+        Err(e) => Err(e)
       }
     }
   }
@@ -898,7 +901,11 @@ fn call_object_method(
   // ---- 20.1.3 Object.prototype methods (receiver-based) ----
   if m == "toString" {
     // 20.1.3.6.
-    return Ok(VStr("[object " + ch20_to_string_tag(rt, this_v) + "]"))
+    let tag = match ch20_to_string_tag(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr("[object " + tag + "]"))
   }
   if m == "toLocaleString" {
     // 20.1.3.5: call the receiver's own toString method.
@@ -958,7 +965,12 @@ fn call_object_method(
         let mut j = 0
         while j < ks.length() {
           if ch20_is_enumerable(rt, src, ks[j]) {
-            ch20_store(rt, target, ks[j], get_value_prop(rt, src, ks[j]))
+            // 20.1.2.1: `? Get(from, nextKey)` — an accessor getter that
+            // throws must abort the assign, not write `undefined`.
+            match get_value_slot(rt, src, ks[j]) {
+              Ok(v) => ch20_store(rt, target, ks[j], v)
+              Err(e) => return Err(e)
+            }
           }
           j = j + 1
         }
@@ -1028,12 +1040,17 @@ fn call_object_method(
       if m == "keys" {
         out.push(VStr(ks[i]))
       } else if m == "values" {
-        out.push(get_value_prop(rt, target, ks[i]))
+        let v = match get_value_slot(rt, target, ks[i]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out.push(v)
       } else {
-        let pair : Array[Value] = [
-          VStr(ks[i]),
-          get_value_prop(rt, target, ks[i]),
-        ]
+        let v = match get_value_slot(rt, target, ks[i]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let pair : Array[Value] = [VStr(ks[i]), v]
         out.push(make_array(rt, pair))
       }
       i = i + 1
@@ -1800,13 +1817,15 @@ fn ch20_error_method(
 ) -> Result[Value, Flow] {
   if m == "toString" {
     // 20.5.3.4 Error.prototype.toString.
-    let nm = match get_value_prop(rt, this_v, "name") {
-      VStr(s) => s
-      _ => "Error"
+    let nm = match get_value_slot(rt, this_v, "name") {
+      Ok(VStr(x)) => x
+      Ok(_) => "Error"
+      Err(e) => return Err(e)
     }
-    let msg = match get_value_prop(rt, this_v, "message") {
-      VStr(s) => s
-      _ => ""
+    let msg = match get_value_slot(rt, this_v, "message") {
+      Ok(VStr(x)) => x
+      Ok(_) => ""
+      Err(e) => return Err(e)
     }
     if nm == "" {
       return Ok(VStr(msg))

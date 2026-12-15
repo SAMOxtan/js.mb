@@ -1486,6 +1486,16 @@ fn set_func_prop(rt : RT, fid : Int32, key : String, v : Value) -> Unit {
 }
 
 ///|
+/// 10.1.8 [[Get]] for user-observable property reads inside built-in
+/// algorithms. Unlike `get_value_prop` (a data-slot fast read), this runs
+/// accessor descriptors with the original receiver and propagates abrupt
+/// completions. Use ONLY where ecma262 writes `? Get(O, P)`; descriptor
+/// projection and internal-slot reads must keep the fast path.
+fn get_value_slot(rt : RT, v : Value, key : String) -> Result[Value, Flow] {
+  get_prop_accessor(rt, v, key)
+}
+
+///|
 fn get_value_prop(rt : RT, v : Value, key : String) -> Value {
   match v {
     VObj(id) => get_prop(rt, id, key)

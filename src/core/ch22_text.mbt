@@ -418,20 +418,30 @@ fn call_string_static(
         ),
       )
     }
-    let raw = get_value_prop(rt, template, "raw")
+    let raw = match get_value_slot(rt, template, "raw") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if is_nullish(raw) {
       return Err(
         FThrow(error_obj(rt, "TypeError", "String.raw requires an object raw")),
       )
     }
-    let len = match to_len_int_checked(get_value_prop(rt, raw, "length"), rt) {
+    let raw_len = match get_value_slot(rt, raw, "length") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let len = match to_len_int_checked(raw_len, rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     let mut out = ""
     let mut i = 0
     while i < len {
-      let seg = get_value_prop(rt, raw, i.to_string())
+      let seg = match get_value_slot(rt, raw, i.to_string()) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if is_symbol_value(seg) {
         return Err(
           FThrow(

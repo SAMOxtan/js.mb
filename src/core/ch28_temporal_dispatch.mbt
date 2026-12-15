@@ -261,6 +261,43 @@ fn tm_to_string_value(rt : RT, id : Int32, cname : String) -> String {
 }
 
 ///|
+/// 28.x toString base string for point-like types after rounding, before
+/// the calendar annotation. Kept in the dispatch/format layer so the
+/// round layer owns no object state.
+fn tm_point_string_base(
+  rt : RT,
+  id : Int32,
+  cname : String,
+  date : String,
+  time : String,
+) -> String {
+  if cname == "Instant" {
+    return date + "T" + time + "Z"
+  }
+  if cname == "PlainDate" {
+    return date
+  }
+  if cname == "PlainDateTime" {
+    return date + "T" + time
+  }
+  if cname == "ZonedDateTime" {
+    let tz = match tm_get(rt, id, "timeZoneId") {
+      VStr(t) => t
+      _ => "UTC"
+    }
+    let off = if tz == "UTC" || tz == "+00:00" || tz == "Z" {
+      "+00:00"
+    } else if tz.length() == 6 && (tz[0].to_int() == 43 || tz[0].to_int() == 45) {
+      tz
+    } else {
+      "+00:00"
+    }
+    return date + "T" + time + off + "[" + tz + "]"
+  }
+  tm_to_string_value(rt, id, cname)
+}
+
+///|
 fn tm_iso_fields(rt : RT, id : Int32, cname : String) -> Value {
   let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
   set_prop(rt, oid, "calendar", VStr("iso8601"))

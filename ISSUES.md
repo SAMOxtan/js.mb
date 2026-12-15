@@ -2725,3 +2725,25 @@ I-005 414、I-021 326、I-003 222、I-014 48、I-006 828。
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。74.92% ≠ 100%，阶段未完结，不可合并主分支。
+
+## R38 对账（定序 GetOption + 全域 [[Get]] 边界，CI 复核中）
+
+基线仍为 `ci_failures_49472340301.json.gz`：66,979 / 89,403 = 74.92%，
+249/249 批、`integrity: []`、排除仅 staging + intl402、ORPHANS 0。
+本轮未推送新 CI run，成绩未变。
+
+按 `EV` 判据选中 I-002 A1 options 层（3,418 条定向集）与
+`get_value_prop` 漏读 accessor 的横切根因（1,084 条定向集），
+**不登记新问题**；失败用例本就归属既有 ID。修复与撤回记录见
+`docs/M7-R38-get-boundary-and-temporal-options.md`。
+
+本地：I-002 定向批 **110 转绿 / 0 新增失败**；
+读取边界定向批 **38 转绿 / 0 新增失败**；
+6,400 条全域对拍（4,000 分层失败抽样 + 2,400 绿灯哨兵）
+**0 变红 / 0 真实新增回归**；`moon fmt/check` 0 warning、
+`moon test` 2842/2842、三门禁全绿、neg-watch 真实新增假拒 0。
+T4 迭代器协议 7 处因 wasm-gc OOM 整组撤回，不计入成果。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。74.92% ≠ 100%，不可合并主分支；
+新 CI run 后按 Step 2 复核。

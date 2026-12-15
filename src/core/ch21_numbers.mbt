@@ -2023,7 +2023,10 @@ fn ch21_date_method(
         }
       _ => ()
     }
-    let f = get_value_prop(rt, this_v, "toISOString")
+    let f = match get_value_slot(rt, this_v, "toISOString") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if (f is VFunc(_) || f is VNative(_)) == false {
       return Err(
         FThrow(error_obj(rt, "TypeError", "toISOString is not a function")),

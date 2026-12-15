@@ -95,10 +95,10 @@ fn tm_calendar_value_ok(t : String) -> Bool {
 }
 
 ///|
-fn tm_bag_value(rt : RT, bag : Value, key : String) -> Value {
+fn tm_bag_value(rt : RT, bag : Value, key : String) -> Result[Value, Flow] {
   match bag {
-    VObj(oid) if tm_is_temporal_obj(rt, bag) => tm_get(rt, oid, key)
-    _ => get_value_prop(rt, bag, key)
+    VObj(oid) if tm_is_temporal_obj(rt, bag) => Ok(tm_get(rt, oid, key))
+    _ => tm_get_value(rt, bag, key)
   }
 }
 
@@ -107,7 +107,10 @@ fn tm_bag_value(rt : RT, bag : Value, key : String) -> Value {
 /// every other value goes through ToIntegerWithTruncation, which rejects
 /// non-finite and non-integral values with RangeError (28.x).
 fn tm_bag_num(rt : RT, bag : Value, key : String) -> Result[Int32, Flow] {
-  let v = tm_bag_value(rt, bag, key)
+  let v = match tm_bag_value(rt, bag, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if v is VUndefined {
     return Ok(0)
   }
@@ -123,7 +126,10 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
   let mut present = false
   let mut i = 0
   while i < keys.length() {
-    let v = get_value_prop(rt, bag, keys[i])
+    let v = match tm_get_value(rt, bag, keys[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if (v is VUndefined) == false {
       present = true
     }
@@ -336,8 +342,9 @@ fn tm_plain_from_bag(
   let mut seen = false
   let mut ki = 0
   while ki < known.length() {
-    if (tm_bag_value(rt, bag, known[ki]) is VUndefined) == false {
-      seen = true
+    match tm_bag_value(rt, bag, known[ki]) {
+      Ok(v) => if (v is VUndefined) == false { seen = true }
+      Err(e) => return Err(e)
     }
     ki = ki + 1
   }
@@ -365,14 +372,23 @@ fn tm_plain_from_bag(
   while ri < required.length() && is_temporal == false {
     let k = required[ri]
     let v = if k == "monthCode" {
-      let mo = tm_bag_value(rt, bag, "month")
+      let mo = match tm_bag_value(rt, bag, "month") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if mo is VUndefined {
-        tm_bag_value(rt, bag, "monthCode")
+        match tm_bag_value(rt, bag, "monthCode") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
       } else {
         mo
       }
     } else {
-      tm_bag_value(rt, bag, k)
+      match tm_bag_value(rt, bag, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if v is VUndefined {
       return Err(
@@ -385,7 +401,10 @@ fn tm_plain_from_bag(
   // calendar identifier, an ISO date string, or another calendar-bearing
   // Temporal object. A plain object, Duration, null and other primitives
   // are TypeError; an empty or unknown identifier is RangeError.
-  let cal = tm_bag_value(rt, bag, "calendar")
+  let cal = match tm_bag_value(rt, bag, "calendar") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if (cal is VUndefined) == false {
     match cal {
       VStr(t) =>
@@ -409,7 +428,10 @@ fn tm_plain_from_bag(
     Ok(n) => n
     Err(e) => return Err(e)
   }
-  let mc = tm_bag_value(rt, bag, "monthCode")
+  let mc = match tm_bag_value(rt, bag, "monthCode") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if (mc is VUndefined) == false {
     // 28.x: monthCode must be a string; Number / BigInt / Boolean /
     // Symbol / null / arbitrary object are TypeError
@@ -472,7 +494,11 @@ fn tm_plain_from_bag(
     tm_set(rt, nid, "_ns", VStr("0"))
     // ToTemporalZonedDateTime reads the `timeZone` field; a fixed-offset
     // string becomes the zone identifier and shifts the local fields.
-    let tzid = match tm_bag_value(rt, bag, "timeZone") {
+    let tz_v = match tm_bag_value(rt, bag, "timeZone") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let tzid = match tz_v {
       VStr(t) => if tm_lower(t) == "utc" { "UTC" } else { t }
       _ => "UTC"
     }

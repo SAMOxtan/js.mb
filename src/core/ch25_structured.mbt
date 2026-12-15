@@ -857,7 +857,10 @@ fn c25_ser(
 ) -> Result[String?, Flow] {
   let mut v = value
   if obj_id_of(v) >= 0 {
-    let tj = get_value_prop(rt, v, "toJSON")
+    let tj = match get_value_slot(rt, v, "toJSON") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if c25_is_callable(tj) {
       v = match call_value(rt, v, tj, [VStr(key)]) {
         Ok(r) => r

@@ -66,25 +66,34 @@ fn c23_norm(i : Int32, n : Int32) -> Int32 {
 ///|
 /// Turn an array / array-like / string into a plain Value list by reading
 /// `length` and each index through the generic property accessor.
-fn c23_to_list(rt : RT, src : Value) -> Array[Value] {
+fn c23_to_list(rt : RT, src : Value) -> Result[Array[Value], Flow] {
   let out : Array[Value] = []
-  let len_d = to_number(get_value_prop(rt, src, "length"), rt)
+  let len_d = match get_value_slot(rt, src, "length") {
+    Ok(v) => to_number(v, rt)
+    Err(e) => return Err(e)
+  }
   if is_nan(len_d) || len_d <= 0.0 {
-    return out
+    return Ok(out)
   }
   // 23.2.5.1.3: a Length beyond Int32 cannot be materialised. Returning
   // an empty list keeps every other caller safe; the TypedArray constructor
   // checks the same bound and raises RangeError first.
   if len_d > 2147483647.0 {
-    return out
+    return Ok(out)
   }
   let n = len_d.to_int()
   let mut i = 0
   while i < n {
-    out.push(get_value_prop(rt, src, i.to_string()))
+    // 7.3.19 CreateListFromArrayLike: an abrupt Get(src, Pk) stops the
+    // loop immediately; TypedArray.prototype.set has already written the
+    // earlier elements, matching "values are set until exception".
+    match get_value_slot(rt, src, i.to_string()) {
+      Ok(v) => out.push(v)
+      Err(e) => return Err(e)
+    }
     i = i + 1
   }
-  out
+  Ok(out)
 }
 
 ///|
@@ -242,7 +251,10 @@ fn call_array_static(
   }
   if m == "from" {
     let src = arg(args, 0)
-    let items = c23_to_list(rt, src)
+    let items = match c23_to_list(rt, src) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mapfn = arg(args, 1)
     let out : Array[Value] = []
     if c23_is_callable(mapfn) {
@@ -540,14 +552,32 @@ fn new_typed_array(
             FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
           )
         }
-        Ok(ta_make(rt, kind, c23_to_list(rt, a0)))
+        Ok(
+          ta_make(
+            rt,
+            kind,
+            match c23_to_list(rt, a0) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            },
+          ),
+        )
       }
     }
     _ =>
       if c23_object_arg_len_too_large(rt, a0) {
         Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array length")))
       } else {
-        Ok(ta_make(rt, kind, c23_to_list(rt, a0)))
+        Ok(
+          ta_make(
+            rt,
+            kind,
+            match c23_to_list(rt, a0) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            },
+          ),
+        )
       }
   }
 }
@@ -563,7 +593,10 @@ fn call_ta_static(
     return Ok(ta_make(rt, kind, args))
   }
   if m == "from" {
-    let items = c23_to_list(rt, arg(args, 0))
+    let items = match c23_to_list(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mapfn = arg(args, 1)
     let out : Array[Value] = []
     if c23_is_callable(mapfn) {
@@ -766,7 +799,10 @@ fn call_ta_method(
     return Ok(ta_make(rt, kind, vals))
   }
   if m == "set" {
-    let src = c23_to_list(rt, arg(args, 0))
+    let src = match c23_to_list(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mut offset = to_integer(arg(args, 1), rt)
     if offset < 0 {
       offset = 0

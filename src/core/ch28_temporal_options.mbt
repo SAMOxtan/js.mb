@@ -8,6 +8,13 @@
 /// option-string tables and makes the generated `roundingmode-*`,
 /// `smallestunit-*`, `overflow-*` and `options-wrong-type` families
 /// observable without per-method duplication.
+///
+/// 13.42 GetOptionsObject / 13.43 GetOption: each option is read exactly
+/// once, in the order mandated by the calling abstract operation, and
+/// ToString is applied to every non-undefined value (Symbol throws
+/// TypeError first). `TemporalHelpers.checkStringOptionWrongType` asserts
+/// precisely this: null / Boolean / Number / BigInt / plain object become
+/// strings that fail the enum check (RangeError), Symbol is TypeError.
 
 ///|
 /// 28.x TemporalUnit names accepted by smallestUnit. `largestUnit` adds
@@ -46,21 +53,77 @@ fn tm_rounding_mode_valid(s : String) -> Bool {
 }
 
 ///|
-fn tm_opt_str_check(
-  rt : RT,
-  options : Value,
-  key : String,
-  valid : (String) -> Bool,
-) -> Result[Unit, Flow] {
-  let v = get_value_prop(rt, options, key)
-  if v is VUndefined {
-    return Ok(())
+/// 13.43 GetOption enum grammar for a key. Keys with no value grammar
+/// (`relativeTo`, `roundingIncrement`, `timeZone`, …) are read for their
+/// observable order but never range-checked here; their own abstract
+/// operation performs the conversion.
+fn tm_option_valid(key : String, s : String) -> Bool {
+  if key == "largestUnit" {
+    return tm_unit_valid(s, true)
   }
-  // 7.1.17 ToString is applied to every option value. A Symbol cannot be
-  // converted (TypeError); every other primitive becomes a string that
-  // fails the enum check (RangeError). TemporalHelpers.
-  // checkStringOptionWrongType asserts exactly this for null, Boolean,
-  // Number, BigInt and plain objects.
+  if key == "smallestUnit" {
+    return tm_unit_valid(s, false)
+  }
+  if key == "roundingMode" {
+    return tm_rounding_mode_valid(s)
+  }
+  if key == "overflow" {
+    return s == "constrain" || s == "reject"
+  }
+  if key == "disambiguation" {
+    return s == "compatible" || s == "earlier" || s == "later" || s == "reject"
+  }
+  if key == "offset" {
+    return s == "prefer" || s == "use" || s == "ignore" || s == "reject"
+  }
+  if key == "calendarName" {
+    return s == "auto" || s == "always" || s == "never" || s == "critical"
+  }
+  if key == "timeZoneName" {
+    return s == "auto" || s == "never" || s == "critical"
+  }
+  if key == "fractionalSecondDigits" {
+    return s == "auto" ||
+      s == "0" ||
+      s == "1" ||
+      s == "2" ||
+      s == "3" ||
+      s == "4" ||
+      s == "5" ||
+      s == "6" ||
+      s == "7" ||
+      s == "8" ||
+      s == "9"
+  }
+  true
+}
+
+///|
+/// 10.1.8 [[Get]] for every Temporal-observable property read. The plain
+/// `get_value_prop` fast path inspects data properties only; official
+/// `propertyBagObserver` / `toPrimitiveObserver` fixtures install accessor
+/// descriptors, so option bags and field bags MUST go through the accessor
+/// channel (getter runs with the original receiver, abrupt completions
+/// propagate). This is the single boundary between the Temporal algorithm
+/// layer and the object internal methods.
+fn tm_get_value(rt : RT, v : Value, key : String) -> Result[Value, Flow] {
+  get_prop_accessor(rt, v, key)
+}
+
+///|
+/// 13.43 GetOption: read one property, apply ToString, and validate the
+/// enum. Returns the converted String (empty when the option is absent).
+/// `get_value_prop` observes `get <key>`, `get <key>.toString`,
+/// `call <key>.toString` in that order, matching the official
+/// order-of-operations fixtures.
+fn tm_opt_read(rt : RT, options : Value, key : String) -> Result[String, Flow] {
+  let v = match tm_get_value(rt, options, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if v is VUndefined {
+    return Ok("")
+  }
   let s = match v {
     VSymbol(_) =>
       return Err(
@@ -69,8 +132,8 @@ fn tm_opt_str_check(
     VStr(x) => x
     _ => to_string(v, rt)
   }
-  if valid(s) {
-    Ok(())
+  if tm_option_valid(key, s) {
+    Ok(s)
   } else {
     Err(FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")))
   }
@@ -79,14 +142,10 @@ fn tm_opt_str_check(
 ///|
 /// Validate the observable options grammar of one Temporal call.
 /// `tm_opt_type` handles the primitive-options TypeError first, then each
-/// present key is read (in spec order) and validated. A missing key keeps
-/// its default, so an empty object or function object stays valid
-/// (`compare/options-object.js`).
-fn tm_options_check(
-  rt : RT,
-  _m : String,
-  options : Value,
-) -> Result[Unit, Flow] {
+/// key is read in the order of the calling abstract operation. A missing
+/// key keeps its default, so an empty object or function object stays
+/// valid (`compare/options-object.js`).
+fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] {
   match tm_opt_type(rt, options) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -94,33 +153,60 @@ fn tm_options_check(
   if options is VUndefined {
     return Ok(())
   }
-  match
-    tm_opt_str_check(rt, options, "largestUnit", fn(s) {
-      tm_unit_valid(s, true)
-    }) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // 13.46 GetDifferenceSettings and 13.47/13.48 read options in a fixed
+  // order (largestUnit, roundingIncrement, roundingMode, smallestUnit);
+  // Duration.prototype.round additionally reads relativeTo through
+  // ToRelativeTemporalObject before GetDifferenceSettings. The remaining
+  // operations expose only `overflow` (from) or `relativeTo` (compare).
+  let keys : Array[String] = if m == "since" ||
+    m == "until" ||
+    m == "difference" {
+    ["largestUnit", "roundingIncrement", "roundingMode", "smallestUnit"]
+  } else if m == "round" {
+    [
+      "largestUnit", "relativeTo", "roundingIncrement", "roundingMode", "smallestUnit",
+    ]
+  } else if m == "from" {
+    ["overflow"]
+  } else if m == "compare" {
+    ["relativeTo"]
+  } else {
+    []
   }
-  match
-    tm_opt_str_check(rt, options, "smallestUnit", fn(s) {
-      tm_unit_valid(s, false)
-    }) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  let mut i = 0
+  while i < keys.length() {
+    match tm_opt_read_with_conversion(rt, options, keys[i]) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    i = i + 1
   }
-  match tm_opt_str_check(rt, options, "roundingMode", tm_rounding_mode_valid) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  match
-    tm_opt_str_check(rt, options, "overflow", fn(s) {
-      s == "constrain" || s == "reject"
-    }) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  // `relativeTo` has no value grammar beyond object/string coercion; its
-  // presence is still observable (order-of-operations.js), so read it.
-  let _ = get_value_prop(rt, options, "relativeTo")
   Ok(())
+}
+
+///|
+/// `roundingIncrement` is a GetRoundingIncrementOption (ToNumber), not a
+/// string enum. Read it for observable order and let the operation layer
+/// perform the numeric validation, so an abrupt `valueOf` propagates in
+/// the same position as the official fixture expects.
+fn tm_opt_read_with_conversion(
+  rt : RT,
+  options : Value,
+  key : String,
+) -> Result[Unit, Flow] {
+  if key == "roundingIncrement" {
+    let v = match tm_get_value(rt, options, key) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if v is VUndefined {
+      return Ok(())
+    }
+    let _ = to_number(v, rt)
+    return Ok(())
+  }
+  match tm_opt_read(rt, options, key) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
 }

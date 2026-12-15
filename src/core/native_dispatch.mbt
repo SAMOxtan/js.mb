@@ -568,7 +568,9 @@ fn call_reflect(
     return Ok(VBool(spec_prevent_extensions(rt, target)))
   }
   if m == "get" {
-    return Ok(get_value_prop(rt, target, key))
+    // 28.1.3: `? target.[[Get]](key, receiver)` — accessor descriptors
+    // must run with the original receiver.
+    return get_value_slot(rt, target, key)
   }
   if m == "set" {
     set_value_prop(rt, target, key, arg(args, 2))
