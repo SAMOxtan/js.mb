@@ -64,7 +64,9 @@ fn gen_create(
     ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
     ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
   }
+  rt.envs[env].vars["_in_param_binding"] = VBool(true)
   let r0 = bind_params(rt, env, f.params, fargs)
+  let _ = rt.envs[env].vars.remove("_in_param_binding")
   rt.strict[0] = saved_strict
   rt.eval_env[0] = saved_eval_env
   match r0 {

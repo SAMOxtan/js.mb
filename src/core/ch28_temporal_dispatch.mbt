@@ -67,13 +67,20 @@ fn tm_ns_to_seconds(ns : String) -> Double {
 
 ///|
 fn tm_fraction(ns : String) -> String {
+  // GetISOPartsFromEpoch: the sub-second remainder is the NON-NEGATIVE
+  // mathematical modulo 10^9 of the signed epochNanoseconds, paired with
+  // tm_ns_to_seconds' floor division. Taking the absolute value's trailing
+  // digits made every pre-epoch instant report 999ms/999us instead of the
+  // correct complement (negative-epochnanoseconds.js family).
   let neg = ns.length() > 0 && ns[0].to_int() == 45
   let body = if neg { slice_str(ns, 1, ns.length()) } else { ns }
-  if body.length() <= 9 {
-    let p = "000000000" + body
-    return slice_str(p, p.length() - 9, p.length())
+  let tail = if body.length() <= 9 {
+    body
+  } else {
+    slice_str(body, body.length() - 9, body.length())
   }
-  slice_str(body, body.length() - 9, body.length())
+  let v = tm_str_to_int(tail)
+  tm_pad(if neg && v != 0 { 1000000000 - v } else { v }, 9)
 }
 
 ///|

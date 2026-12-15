@@ -224,6 +224,30 @@ fn tm_parse_year_month(
 }
 
 ///|
+/// First bare (non-key) ISO annotation value, i.e. the time zone
+/// annotation of a Temporal string. Returns "" when absent.
+fn tm_iso_zone_annotation(s : String) -> String {
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 91 {
+      let mut j = i + 1
+      if j < s.length() && s[j].to_int() == 33 {
+        j = j + 1
+      }
+      let start = j
+      while j < s.length() && s[j].to_int() != 93 && s[j].to_int() != 61 {
+        j = j + 1
+      }
+      if j < s.length() && s[j].to_int() == 93 && j > start {
+        return slice_str(s, start, j)
+      }
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
 /// Parse a Temporal ISO date-time string into its nine numeric components.
 /// The full grammar (extended years, separator variants, annotations, UTC
 /// offsets and leap seconds) lives in ch28_temporal_iso.mbt; this wrapper
@@ -319,6 +343,38 @@ fn tm_parse_iso_parts(
         }
       }
       return Ok((y, mo, 1, 0, 0, 0, 0, 0, 0))
+    }
+  }
+  // 28.x InterpretISODateTimeOffset / GetStartOfDay: the resulting
+  // epochNanoseconds must be within ±8.64e21 even when the ISO date
+  // itself is inside the ±275760-year ISO range. A date-only string with
+  // a fixed offset is a start-of-day whose instant can fall just outside.
+  if cname == "ZonedDateTime" {
+    let ns0 = tm_iso_epoch_ns(rt, r)
+    match tm_check_instant_range(rt, ns0) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    // InterpretISODateTimeOffset step 1: a date-only string is a
+    // start-of-day. With a bracketed UTC-offset time zone annotation the
+    // instant is (local start-of-day - offset), which can fall outside the
+    // 8.64e21 ns limit even though the ISO date itself is in range.
+    let off = tm_fixed_offset_ns(tm_iso_zone_annotation(s))
+    if off != 0.0 {
+      let d = match tm_dec_to_double(ns0) {
+        Some(x) => x
+        None => 0.0
+      }
+      let e = d - off
+      if e > 8640000000000000000000.0 || e < 0.0 - 8640000000000000000000.0 {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "RangeError", "start-of-day epochNanoseconds out of range",
+            ),
+          ),
+        )
+      }
     }
   }
   Ok(

@@ -108,18 +108,16 @@ fn ch24_get_or_insert(
     )
   }
   let key = arg(args, 0)
-  if weak && ch24_can_be_held_weakly(key) == false {
+  if weak && ch24_can_be_held_weakly(rt, key) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Invalid key used in WeakMap")),
     )
   }
-  let idx = ch24_pair_find(rt, id, key)
-  if idx >= 0 {
-    return Ok(rt.objs[id].elems[idx + 1])
-  }
-  let val = if m == "getOrInsertComputed" {
-    let cb = arg(args, 1)
-    if c23_is_callable(cb) == false {
+  // 24.1.3.x / 24.3.3.x: IsCallable(callbackfn) is checked BEFORE the
+  // Has lookup, so an already-present key does not skip the validation.
+  let cb = if m == "getOrInsertComputed" {
+    let c = arg(args, 1)
+    if c23_is_callable(c) == false {
       return Err(
         FThrow(
           error_obj(
@@ -128,6 +126,15 @@ fn ch24_get_or_insert(
         ),
       )
     }
+    c
+  } else {
+    VUndefined
+  }
+  let idx = ch24_pair_find(rt, id, key)
+  if idx >= 0 {
+    return Ok(rt.objs[id].elems[idx + 1])
+  }
+  let val = if m == "getOrInsertComputed" {
     let cb_args : Array[Value] = [key]
     match call_value(rt, VUndefined, cb, cb_args) {
       Ok(x) => x
@@ -143,11 +150,25 @@ fn ch24_get_or_insert(
 }
 
 ///|
-/// CanBeHeldWeakly (24.3.3.x): objects and registered symbols only.
-fn ch24_can_be_held_weakly(v : Value) -> Bool {
+/// CanBeHeldWeakly (24.3.3.x): objects, and symbols NOT in the
+/// GlobalSymbolRegistry. Symbol.for-registered symbols are globally
+/// reachable and therefore cannot be weakly held.
+fn ch24_can_be_held_weakly(rt : RT, v : Value) -> Bool {
   match v {
     VObj(_) | VFunc(_) => true
-    VSymbol(_) => true
+    VSymbol(s) => {
+      let reg = ch20_symbol_registry(rt)
+      let ks = own_keys(rt, reg)
+      let mut i = 0
+      while i < ks.length() {
+        match get_prop(rt, reg, ks[i]) {
+          VSymbol(x) if x == s => return false
+          _ => ()
+        }
+        i = i + 1
+      }
+      true
+    }
     _ => false
   }
 }

@@ -1419,41 +1419,54 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if op == "!" {
         return normal_c(VBool(to_boolean(v, rt) == false))
       }
-      // 6.1.6.2.16 BigInt::unaryPlus throws TypeError (7.1.4 ToNumber);
-      // unaryMinus and bitwiseNOT stay in the BigInt domain. Routing a
-      // negative BigInt literal through ToNumber used to turn `-5n` into
-      // the Number -5, which cascaded into IntegerIndexedElementSet,
-      // Atomics BigInt channels and Temporal epoch arithmetic.
-      match v {
-        VBigInt(t) => {
-          if op == "+" {
+      // 6.1.6.1 ToNumeric: unary + / - / ~ first ToPrimitive(number),
+      // then dispatch on the Number or BigInt type. BigInt object wrappers
+      // and @@toPrimitive hooks returning a BigInt land here; the old
+      // VBigInt-only match routed them through ToNumber and lost the type.
+      if op == "+" || op == "-" || op == "~" {
+        let prim = match to_primitive_input(rt, v, "number") {
+          Ok(x) => x
+          Err(e) => return comp_of_flow(e)
+        }
+        match prim {
+          VBigInt(t) => {
+            if op == "+" {
+              return comp_of_result(
+                Err(
+                  FThrow(
+                    error_obj(
+                      rt, "TypeError", "Cannot convert a BigInt value to a number",
+                    ),
+                  ),
+                ),
+              )
+            }
+            if op == "-" {
+              return normal_c(VBigInt(ch21_bigint_neg(t)))
+            }
+            return normal_c(VBigInt(ch21_bigint_bitnot(t)))
+          }
+          VSymbol(_) =>
             return comp_of_result(
               Err(
                 FThrow(
                   error_obj(
-                    rt, "TypeError", "Cannot convert a BigInt value to a number",
+                    rt, "TypeError", "Cannot convert a Symbol value to a number",
                   ),
                 ),
               ),
             )
-          }
-          if op == "-" {
-            return normal_c(VBigInt(ch21_bigint_neg(t)))
-          }
-          if op == "~" {
-            return normal_c(VBigInt(ch21_bigint_bitnot(t)))
+          _ => {
+            let d = to_number(prim, rt)
+            if op == "+" {
+              return normal_c(VNum(d))
+            }
+            if op == "-" {
+              return normal_c(VNum(-d))
+            }
+            return normal_c(VNum((-to_integer(prim, rt) - 1).to_double()))
           }
         }
-        _ => ()
-      }
-      if op == "+" {
-        return normal_c(VNum(to_number(v, rt)))
-      }
-      if op == "-" {
-        return normal_c(VNum(-to_number(v, rt)))
-      }
-      if op == "~" {
-        return normal_c(VNum((-to_integer(v, rt) - 1).to_double()))
       }
       internal_c("unsupported unary operator " + op)
     }
@@ -2596,6 +2609,7 @@ fn call_value(
           }
         }
         let mut proceed = true
+        rt.envs[env].vars["_in_param_binding"] = VBool(true)
         match bind_params(rt, env, f.params, cur_args) {
           Err(e) => {
             // 27.7.5.1 AsyncFunctionStart: an abrupt completion from
@@ -2610,6 +2624,7 @@ fn call_value(
           }
           Ok(_) => ()
         }
+        let _ = rt.envs[env].vars.remove("_in_param_binding")
         if proceed {
           // Tier-1 bytecode JIT: compile the FunctionBody once per function
           // id and dispatch it in tier1_vm.mbt. Uncompilable bodies stay on
@@ -2814,7 +2829,7 @@ fn eval_arguments_conflict(rt : RT, stmts : Array[Stmt], env : Int32) -> Bool {
     // environment (including arrows). A mere var-hoisted placeholder from
     // the function body is NOT such a binding: an arrow whose body declares
     // `var arguments` may still run `eval("var arguments")` in its params.
-    if (en.kind == "function" && en.this_mode_lexical == false) ||
+    if en.vars.contains("_in_param_binding") ||
       en.vars.contains("_param_arguments") {
       return true
     }

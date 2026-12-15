@@ -2940,3 +2940,20 @@ annexB HTML 202 条 130 转绿、9,152 条全域对拍真实新增回归 0 /
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。所有余额以新 CI run 的 `close_issue.py` 为准。
+
+
+## R44 对账结论（CI 复发整组收口，新 CI 待复核）
+
+Step 2 基线 `ci_failures_49598136595.json.gz`（run `49598136595`，
+68,644 / 89,403 = 76.78%，249/249 批、`integrity: []`、ORPHANS 0）。
+相对 `ci_failures_49571071775.json.gz`：950 转绿 / 31 新失败，
+31 条全部登记在既有 ID（I-002 6、I-008 6、I-009 4、I-013 4、
+I-015 8、I-019 3 等），无新增 ID。
+
+本轮按 Step 2 ① 修掉全部 31 条复发，5 组根因与验证细节见
+`docs/M7-R44-ci-regression-closure.md`。本地 31 条定向批 719/719、
+全域对拍 9,152 条真实新增回归 0 / 绿灯变红 0、抽样转绿 456、
+`moon fmt/check` 0 warning、`moon test` 4443/4443、三门禁全绿。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。余额以新 CI run 的 `close_issue.py` 为准，本地绿灯不销账。

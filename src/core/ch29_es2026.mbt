@@ -229,6 +229,17 @@ fn ch29_dispatch(
     return ch29_buffer_transfer(rt, this_v, name, args)
   }
   if name == "Promise.try" {
+    // 27.2.4: the receiver must have [[Construct]]; Promise.try.call(eval)
+    // throws TypeError before any argument is observed.
+    if is_constructor_value(rt, this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Promise.try called on incompatible receiver",
+          ),
+        ),
+      )
+    }
     let f = arg(args, 0)
     let fargs : Array[Value] = []
     let mut i = 1
@@ -327,6 +338,19 @@ fn ch29_buffer_transfer(
       rt.objs[bid].kind != "ArrayBuffer" &&
       rt.objs[bid].kind != "SharedArrayBuffer"
     ) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "ArrayBuffer method called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  // 25.3 / 24.1: ArrayBuffer.prototype.transfer* require a non-shared
+  // [[ArrayBufferData]] owner; SharedArrayBuffer.prototype.slice requires
+  // the SharedArrayBuffer brand. Both precede any argument coercion.
+  let want_shared = name == "SharedArrayBuffer.prototype.slice"
+  if want_shared != (rt.objs[bid].kind == "SharedArrayBuffer") {
     return Err(
       FThrow(
         error_obj(

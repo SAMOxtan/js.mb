@@ -1468,6 +1468,24 @@ fn atomics_check_view(rt : RT, m : String, ta : Value) -> Result[Int32, Flow] {
         ),
       )
     }
+    // 25.5 Atomics.notify uses ValidateIntegerTypedArray: a detached
+    // Data Block throws TypeError BEFORE ToIndex(index), so the poisoned
+    // valueOf in null-bufferdata-throws.js is never evaluated. A valid
+    // non-shared buffer is legal and returns +0 later (step 3).
+    if m == "notify" {
+      let mut bid = -1
+      match get_prop(rt, tid, "_buf") {
+        VNum(d) => bid = d.to_int()
+        _ => ()
+      }
+      if bid >= 0 && bid < rt.objs.length() && ab_is_detached(rt, bid) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot operate on a detached buffer"),
+          ),
+        )
+      }
+    }
   }
   Ok(tid)
 }
