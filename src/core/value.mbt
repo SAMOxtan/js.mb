@@ -1401,7 +1401,15 @@ fn to_integer(v : Value, rt : RT) -> Int32 {
 }
 
 ///|
+fn is_html_dda_value(v : Value) -> Bool {
+  v is VNative("host.IsHTMLDDA")
+}
+
+///|
 fn to_boolean(v : Value, _rt : RT) -> Bool {
+  if is_html_dda_value(v) {
+    return false
+  }
   match v {
     VUndefined | VNull => false
     VBool(b) => b
@@ -1414,6 +1422,9 @@ fn to_boolean(v : Value, _rt : RT) -> Bool {
 
 ///|
 fn js_typeof(v : Value, _rt : RT) -> String {
+  if is_html_dda_value(v) {
+    return "undefined"
+  }
   match v {
     VUndefined => "undefined"
     VNull => "object"
@@ -1560,6 +1571,9 @@ fn is_symbol_value(v : Value) -> Bool {
 
 ///|
 fn is_nullish(v : Value) -> Bool {
+  if is_html_dda_value(v) {
+    return true
+  }
   match v {
     VUndefined | VNull => true
     _ => false

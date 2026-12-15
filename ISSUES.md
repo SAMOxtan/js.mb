@@ -2809,3 +2809,28 @@ blocked **0**。75.12% ≠ 100%，阶段未完结，不可合并主分支。
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。75.12% ≠ 100%，不可合并主分支；
 新 CI run 后按 Step 2 复核。
+
+## R39 CI 复核与复发收口（run 49491529694 = 75.24%）
+
+67,264 / 89,403；language 13,852/20,428、built-ins 27,762/42,593、
+annexB 644/1,376、harness 168/168；249/249 批、`integrity: []`、
+排除仅 staging + intl402、ORPHANS 0、分母 89,403。
+
+`close_issue.py` 相对 `ci_failures_49484165365.json.gz`：
+**126 转绿 / 19 新失败**；按 ID：I-012 −84 / new 18、
+I-019 −30、I-004 −6、I-009 −4、I-003 −2 / new 1，
+其余静态 ID `new` 全 0。
+
+19 条复发（Step 2 ① 最优先）收敛为三组同层根因并已修复：
+27.1.2.x 参数校验须先于 GetIteratorDirect 的 `Get(O,"next")`
+且 consuming helpers 须校验 IsCallable；IteratorStep 的 abrupt
+completion 不触发 IteratorClose；`$262.IsHTMLDDA` host 契约
+与 Annex B.3.7 语义补齐（typeof/to_boolean/is_nullish/
+IsLooselyEqual 特判）。详见 `docs/M7-R39-iterator-record.md` 第 6 节。
+
+本地：19 条全绿、6,400 条全域对拍 33 抽样转绿 / 0 变红 /
+0 真实新增回归、三门禁全绿、neg-watch 真实新增假拒 0。
+待第二次 CI 复核后销账。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。75.24% ≠ 100%，阶段未完结，不可合并主分支。

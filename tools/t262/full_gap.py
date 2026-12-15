@@ -548,7 +548,8 @@ var $262 = {
     return { global: g };
   },
   gc: function () {},
-  detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); }
+  detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); },
+  IsHTMLDDA: __IsHTMLDDA
 };
 """
 

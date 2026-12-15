@@ -226,6 +226,19 @@ fn ch27_generic_consume(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let cb = arg(args, 0)
+  // 27.1.2.x: IsCallable(predicate/mapper/reducer) is checked before
+  // GetIteratorDirect, i.e. before any observable `Get(O, "next")`.
+  // Construction helpers already do this in ch27_generic_helper; consuming
+  // helpers must do it here at the same boundary.
+  if m == "every" ||
+    m == "some" ||
+    m == "find" ||
+    m == "forEach" ||
+    m == "reduce" {
+    if ch27_callable(cb) == false {
+      return Err(FThrow(error_obj(rt, "TypeError", "callback is not callable")))
+    }
+  }
   let target = if m == "includes" { arg(args, 0) } else { VUndefined }
   let mut skipped = 0
   if m == "includes" && args.length() > 1 {
@@ -274,10 +287,13 @@ fn ch27_generic_consume(
         VUndefined
       }
       Ok(Some(x)) => x
-      Err(e) => {
-        let _ = iter_close(rt, it)
+      Err(e) =>
+        // 7.4.2 IteratorStepValue's abrupt completion does NOT run
+        // IteratorClose: the iterator record failed to produce a result,
+        // so `Get(iterator, "return")` must stay unobserved
+        // (join/does-not-close-on-iterator-error.js and the
+        // -protocol-violation.js family).
         return Err(e)
-      }
     }
     if done {
       break

@@ -839,20 +839,25 @@ fn call_iterator_method(
   // driven by the real IteratorStepValue / IteratorClose protocol, and
   // iterator-valued helpers are LAZY — never drained into an array.
   if is_iter == false {
-    let next_m = match iter_record_next(rt, this_v) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if ch27_callable(next_m) == false {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Iterator helper called on incompatible receiver",
-          ),
-        ),
-      )
-    }
+    // 27.1.2.x: argument validation (IsCallable / ToIntegerOrInfinity)
+    // happens BEFORE GetIteratorDirect's `Get(O, "next")`. Do not read
+    // [[NextMethod]] here: `argument-effect-order.js` asserts the receiver's
+    // `get next` is untouched when the argument is invalid. iter_step_value
+    // reaches iter_record_next only after the arguments are accepted.
     if m == "next" {
+      let next_m = match iter_record_next(rt, this_v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ch27_callable(next_m) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Iterator helper called on incompatible receiver",
+            ),
+          ),
+        )
+      }
       // 21.1.5.3 / 27.1.2.1: an object that merely INHERITS the intrinsic
       // iterator's `next` does not own its internal slots. Re-entering the
       // same native through call_value would recurse forever, so brand-check

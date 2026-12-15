@@ -104,18 +104,22 @@ fn spec_is_strictly_equal(a : Value, b : Value) -> Bool {
 
 ///|
 fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
-  if spec_is_strictly_equal(a, b) {
+  // Annex B.3.7.1.1: in IsLooselyEqual an object with an [[IsHTMLDDA]]
+  // internal slot is treated exactly like null (before any other step).
+  let x = if is_html_dda_value(a) { VNull } else { a }
+  let y = if is_html_dda_value(b) { VNull } else { b }
+  if spec_is_strictly_equal(x, y) {
     return true
   }
-  match (a, b) {
+  match (x, y) {
     (VNull, VUndefined) => true
     (VUndefined, VNull) => true
     (VNum(x), VStr(y)) => x == spec_string_to_number(y)
     (VStr(x), VNum(y)) => spec_string_to_number(x) == y
-    (VBool(x), y) =>
-      spec_is_loosely_equal(VNum(if x { 1.0 } else { 0.0 }), y, rt)
-    (x, VBool(y)) =>
-      spec_is_loosely_equal(x, VNum(if y { 1.0 } else { 0.0 }), rt)
+    (VBool(bx), y) =>
+      spec_is_loosely_equal(VNum(if bx { 1.0 } else { 0.0 }), y, rt)
+    (x, VBool(by)) =>
+      spec_is_loosely_equal(x, VNum(if by { 1.0 } else { 0.0 }), rt)
     (VBigInt(x), VStr(y)) => x == y
     (VStr(x), VBigInt(y)) => x == y
     (x, y) => {

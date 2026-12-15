@@ -35,6 +35,11 @@ fn call_native(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // $262.IsHTMLDDA is called with the host object as `this` and no
+  // arguments; the host contract specifies it returns null.
+  if name == "host.IsHTMLDDA" {
+    return Ok(VNull)
+  }
   if slice_str(name, 0, 9) == "Temporal." {
     return tm_dispatch(rt, this_v, name, args)
   }

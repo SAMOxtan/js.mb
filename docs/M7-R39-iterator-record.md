@@ -134,3 +134,59 @@ toString 读改 `get_value_slot`。
 （消息普查中 118/400 为 `TypeError: undefined is not a function`，
 集中在这几族）；`Iterator/prototype/windows` 74、
 `chunks` 72、`includes` 48 是惰性视图语义缺口。
+
+## 6. CI 复核 `49491529694` 与 19 条复发收口
+
+先说明一次无效 run：`49489728913` 的 batch 230 在
+「Install MoonBit toolchain (official installer)」步骤失败（GitHub
+基础设施瞬时故障，非引擎），报告 248/249、`charter_measured`
+88,611 = INCOMPLETE，**不计入有效口径**；原样重跑同一 SHA
+`97e82a2c` 得到 `49491529694`。
+
+**67,264 / 89,403 = 75.24%**，249/249 批、`integrity: []`、
+`excluded_batches: 0`、分母完整、ORPHANS 0、wall 557.8 s。
+分项：language 13,852/20,428、built-ins 27,762/42,593、
+annexB 644/1,376、harness 168/168。
+`close_issue.py` 相对 `ci_failures_49484165365.json.gz`：
+**126 转绿 / 19 新失败**（I-012 −84 / new 18、I-019 −30、
+I-004 −6、I-009 −4、I-003 −2 / new 1）。
+
+按章程 Step 2 ①「复发最优先」，19 条收敛为三组同层根因：
+
+1. **27.1.2.x 参数校验时序（14 条 `argument-effect-order.js`）**：
+   建立 `iter_record_next` 后，`call_iterator_method` 在参数校验前
+   预读 `Get(O,"next")`，触发 `get next` 副作用；且 consuming helpers
+   缺 `IsCallable(predicate)` 校验（此前靠「快读看不到 getter」
+   误抛 TypeError 而假绿）。修复：删除预读，`m == "next"` 时局部
+   读；`ch27_generic_consume` 在 `iter_step_value` 之前补
+   every/some/find/forEach/reduce 的 IsCallable 校验。
+   规范依据 27.1.2.x step 3（IsCallable 先于 GetIteratorDirect）。
+2. **IteratorStep 的 abrupt completion 不触发 IteratorClose
+   （4 条 `join/does-not-close-on-*`）**：`ch27_generic_consume`
+   的 `iter_step_value` Err 分支原来无条件 `iter_close`，触发
+   `get return`。按 7.4.2 去掉该 close；回调抛错与提前返回
+   （some/every/find/includes）的 IteratorClose 保持不变。
+3. **`$262.IsHTMLDDA` host 契约缺失（1 条 annexB for-await-of）**：
+   shim 只有 createRealm/gc/detachArrayBuffer，没有 IsHTMLDDA，
+   用例的 `[Symbol.asyncIterator]` 落成 undefined → 回退同步
+   `Get(@@iterator)` → 触发 `get [Symbol.iterator]` 抛 Test262Error。
+   补齐 host 契约并落地 Annex B.3.7 语义：
+   `VNative("host.IsHTMLDDA")` 全局 `__IsHTMLDDA`，
+   `call_native` 返回 VNull，`js_typeof` → "undefined"、
+   `to_boolean` → false、`is_nullish` → true、
+   `spec_is_loosely_equal` 前置把该值按 VNull 处理
+   （B.3.7.1.1，保住 `equals/emulates-undefined.js` 绿灯）。
+   shim 由 runner 注入，源码注释明确「host-provided object,
+   not part of any harness file」；未改 test262 测试文件、
+   未改 harness 文件、未动索引与分母。
+
+修后验证：19 条全绿（707/707，18 s）；
+6,400 条全域对拍 33 抽样转绿、**0 变红 / 0 真实新增回归**
+（其中 IsHTMLDDA 语义连带转绿 annexB 与
+AsyncFromSyncIteratorPrototype 若干用例）；
+`moon fmt --check`/`moon check` 0 warning、`moon test` 2842/2842、
+三门禁全绿、neg-watch 真实新增假拒 0。
+
+**方法论**：这 19 条与此前 12 条同性质——建立 [[Get]] 边界后，
+原先被快读掩盖的「校验顺序 / close 边界 / host 契约」缺陷浮出
+水面。先复发清零、再谈转绿，是章程要求也是唯一收口顺序。
