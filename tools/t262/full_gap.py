@@ -745,9 +745,18 @@ def parse_failures(log_path):
     if not found:
         found = [{"id": m.group(1), "actual": "", "expected": ""}
                  for m in re.finditer(r'\("(full-gap: [^"]+)"\) failed', log)]
-    m = re.search(r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", log)
-    totals = {"total": int(m.group(1)), "passed": int(m.group(2)),
-              "failed": int(m.group(3))} if m else {}
+    # A cost-balanced batch may be executed as several `moon test` chunks
+    # with a fresh 420 s command timeout each. Sum EVERY `Total tests` line
+    # so the collected totals describe the whole batch, not its first chunk.
+    segs = list(re.finditer(
+        r"Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)", log))
+    totals = {}
+    if segs:
+        totals = {
+            "total": sum(int(m.group(1)) for m in segs),
+            "passed": sum(int(m.group(2)) for m in segs),
+            "failed": sum(int(m.group(3)) for m in segs),
+        }
     # `moon test` prints only failing tests. A passing smoke test therefore
     # leaves NO line at all; its absence of a failure line is the evidence.
     # The generated file's smoke test itself is checked by --verify.

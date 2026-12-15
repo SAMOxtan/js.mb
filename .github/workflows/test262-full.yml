@@ -104,44 +104,31 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
-      - name: Emit batch ${{ matrix.batch }} (same generator as the frozen path)
-        working-directory: src
-        run: |
-          python3 tools/t262/parallel_gap.py emit \
-            --archive /tmp/t262-full.tar.gz --batch ${{ matrix.batch }}
-
-      - name: Run the batch with release optimization + TLSF allocator
+      - name: Run the batch in cost-balanced chunks, one 420 s timeout each
         working-directory: src
         env:
           # MoonBit wasm build docs: TLSF allocator for wasm backends.
           MOON_WASM_NEW_ALLOCATOR: "1"
         run: |
           export PATH="$HOME/.moon/bin:$PATH"
-          timeout 180 moon fmt || true
-          # `-f` is a TEST-NAME glob, not a file name (moon test --help).
-          # The generated cases are all named `full-gap: ...`, so this runs
-          # exactly 1201 tests per batch. Passing the .mbt filename previously
-          # matched nothing and silently fell back to the full 3148-test suite
-          # in EVERY one of the 25 jobs — 1948 unrelated tests each time.
-          # `timeout` guarantees wasm-opt -O2 on a 3.8 MB literal-heavy module
-          # can never stall a matrix job; each layer falls back deterministically.
-          timeout 420 moon test --release -j "$(nproc)" \
-            -p host -f 'full-gap: *' > /tmp/attempt.log 2>&1 || true
-          # A test-name glob that matches nothing prints
-          # "Warning: no test entry found." AND "Total tests: 0, ...".
-          # Checking only for the LABEL accepted zero executions as a pass;
-          # each batch then reported 1200/1200 with moon_test_totals.total=0.
-          # Require at least one executed test (the real run is 1201+).
-          #
-          # The old two-layer fallback ("run the WHOLE 3148-test package, then
-          # retry in debug") was a 3x420s = 21-minute time bomb on top of a
-          # 20-minute job timeout. Run 48516771149 batch 68 took that path:
-          # the job was cancelled with no result and no `Active test` line.
-          # A fallback to the whole package is ALSO a wrong measurement — it
-          # is not this batch's 1201 cases. Fail fast and let collect() record
-          # an honest integrity_problem instead of burning the whole job.
-          if ! grep -Eq 'Total tests: [1-9][0-9]*' /tmp/attempt.log; then
-            echo "BATCH FAILED: no executed tests; tail of moon test log follows"
+          N=2
+          : > /tmp/attempt.log
+          # Each chunk is a DISJOINT subset of this batch; the union is the
+          # whole batch. The 420 s ceiling stays a per-command integrity
+          # bound (never relaxed), so a batch whose static cost exceeds one
+          # command's budget is split instead of being dropped or skipped.
+          for k in $(seq 0 $((N-1))); do
+            python3 tools/t262/parallel_gap.py emit-chunk \
+              --archive /tmp/t262-full.tar.gz --batch ${{ matrix.batch }} \
+              --chunk "$k" --nchunks "$N"
+            timeout 180 moon fmt || true
+            timeout 420 moon test --release -j "$(nproc)" \
+              -p host -f 'full-gap: *' >> /tmp/attempt.log 2>&1 || true
+          done
+          # One `Total tests:` line per chunk, each with executed tests.
+          segs=$(grep -Ec 'Total tests: [1-9][0-9]*' /tmp/attempt.log || true)
+          if [ "$segs" != "$N" ]; then
+            echo "BATCH FAILED: expected $N executed chunks, got $segs"
             tail -30 /tmp/attempt.log
             cp /tmp/attempt.log /tmp/jsmb-moon-test.log
             exit 1
@@ -156,9 +143,11 @@ jobs:
         run: |
           end=$(date +%s)
           start=${{ steps.timer.outputs.start }}
+          tc=$(python3 -c 'import json;print(json.load(open("/tmp/chunk_meta.json"))["total_cases"])' 2>/dev/null || echo 0)
           python3 tools/t262/parallel_gap.py collect \
             --log /tmp/jsmb-moon-test.log --batch ${{ matrix.batch }} \
-            --elapsed "$((end-start))" --out /tmp/result.json
+            --elapsed "$((end-start))" --out /tmp/result.json \
+            --total-cases "$tc"
 
       - name: Publish batch result (non-triggering branch, unique path per run)
         if: always()

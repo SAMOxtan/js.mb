@@ -76,17 +76,68 @@ def cmd_emit(archive, batch, out):
 
 
 # ---------------------------------------------------------------------------
+# emit-chunk: split ONE cost-balanced batch into sub-runs, each with its own
+# 420 s command timeout. The 420 s ceiling is a per-command integrity bound,
+# never a relaxed timeout: every chunk is a disjoint subset of the same
+# batch, so the union is exactly the original batch.
+# ---------------------------------------------------------------------------
+
+def split_chunks(bucket, files, nchunks):
+    import heapq
+    costs = {c["id"]: fg.case_cost(c, files) for c in bucket}
+    order = sorted(bucket, key=lambda c: (-costs[c["id"]], c["id"]))
+    out = [[] for _ in range(nchunks)]
+    heap = [(0, i) for i in range(nchunks)]
+    heapq.heapify(heap)
+    for c in order:
+        w, i = heapq.heappop(heap)
+        out[i].append(c)
+        heapq.heappush(heap, (w + costs[c["id"]], i))
+    return out
+
+
+def cmd_emit_chunk(archive, batch, chunk, nchunks, out):
+    files = fg.load_archive(archive)
+    with gzip.open(fg.INDEX, "rt", encoding="utf-8") as f:
+        idx = json.load(f)
+    manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
+    if (idx.get("sha") != fg.SHA or
+            idx.get("digest") != manifest.get("index_digest")):
+        raise SystemExit("index SHA/digest does not match the committed manifest")
+    cases = idx["cases"]
+    executables = [c for c in cases if c["tier"] == "engine_exec"]
+    total_batches = (len(executables) + fg.BATCH_SIZE - 1) // fg.BATCH_SIZE
+    if batch < 0 or batch >= total_batches:
+        raise SystemExit("batch %d out of range" % batch)
+    if chunk < 0 or chunk >= nchunks:
+        raise SystemExit("chunk %d out of range 0..%d" % (chunk, nchunks - 1))
+    buckets = fg.balanced_batches(executables, files, total_batches)
+    parts = split_chunks(buckets[batch], files, nchunks)
+    info = fg.emit_batch(files, cases, batch, out, chosen=parts[chunk])
+    meta = {"batch": batch, "nchunks": nchunks,
+            "total_cases": len(buckets[batch]),
+            "chunk_sizes": [len(x) for x in parts]}
+    with open("/tmp/chunk_meta.json", "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+    print("emit batch %d chunk %d/%d: %d cases, digest %s" %
+          (batch, chunk, nchunks, info["cases"], info["digest"]))
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # collect: one job, one result document
 # ---------------------------------------------------------------------------
 
-def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED):
+def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
+                total_cases=None):
     text = open(log_path, encoding="utf-8", errors="replace").read()
     failures, totals, smoke = fg.parse_failures(log_path)
     crash = [m for m in CRASH_MARKERS if m in text]
     gap_failed = len(re.findall(
         r'\("full-gap: (?!harness smoke)[^"]+"\) failed', text))
     src = open(generated, encoding="utf-8").read() if os.path.exists(generated) else ""
-    case_count = src.count('test "full-gap:') - 1
+    case_count = (total_cases if total_cases is not None
+                  else src.count('test "full-gap:') - 1)
 
     problems = []
     if crash:
@@ -403,6 +454,13 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    ec = sub.add_parser("emit-chunk")
+    ec.add_argument("--archive", required=True)
+    ec.add_argument("--batch", type=int, required=True)
+    ec.add_argument("--chunk", type=int, required=True)
+    ec.add_argument("--nchunks", type=int, default=2)
+    ec.add_argument("--out", default=GENERATED)
+
     e = sub.add_parser("emit")
     e.add_argument("--archive", required=True)
     e.add_argument("--batch", type=int, required=True)
@@ -414,6 +472,7 @@ def main():
     c.add_argument("--out", required=True)
     c.add_argument("--elapsed", default="0")
     c.add_argument("--generated", default=GENERATED)
+    c.add_argument("--total-cases", type=int, default=None)
 
     p = sub.add_parser("publish")
     p.add_argument("--file", required=True)
@@ -430,9 +489,12 @@ def main():
     args = ap.parse_args()
     if args.cmd == "emit":
         return cmd_emit(args.archive, args.batch, args.out)
+    if args.cmd == "emit-chunk":
+        return cmd_emit_chunk(args.archive, args.batch, args.chunk,
+                              args.nchunks, args.out)
     if args.cmd == "collect":
         return cmd_collect(args.log, args.batch, args.out, args.elapsed,
-                           args.generated)
+                           args.generated, args.total_cases)
     if args.cmd == "publish":
         return publish_batch(args.file, args.branch, args.remote_path,
                              os.environ.get("GH_TOKEN", ""),
