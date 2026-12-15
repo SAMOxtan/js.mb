@@ -190,3 +190,47 @@ AsyncFromSyncIteratorPrototype 若干用例）；
 **方法论**：这 19 条与此前 12 条同性质——建立 [[Get]] 边界后，
 原先被快读掩盖的「校验顺序 / close 边界 / host 契约」缺陷浮出
 水面。先复发清零、再谈转绿，是章程要求也是唯一收口顺序。
+
+## 6. CI 复核与两轮 19 / 20 条复发收口
+
+`49491529694`（97e82a2）：**67,264 / 89,403 = 75.24%**，
+相对 `ci_failures_49484165365.json.gz` 126 转绿 / 19 新失败。
+19 条按 Step 2 ① 收敛为 3 组：`argument-effect-order.js`
+的构造 helper 参数校验须先于 `Get(next)`；7.4.2 IteratorStepValue
+的 abrupt 不跑 IteratorClose；`$262.IsHTMLDDA` 的
+Annex B.3.7 nullish/toBoolean host 契约。已在 1e1fe50 修复。
+（另有一次 `49489728913` 因 run(230) 的 MoonBit 工具链安装步骤
+瞬时失败，248/249 批、分母 88,611 INCOMPLETE，按章程不得作为
+口径，直接重跑。）
+
+`49496869919`（1e1fe50）：**67,307 / 89,403 = 75.28%**，
+相对 R38 基线 160 转绿 / 10 新失败；相对中间 run 63 转绿 /
+20 新失败。集合分解：10 条是
+`{drop,filter,flatMap,map,take}/this-non-object.js`，
+另 10 条是同 5 个目录的 `get-next-method-throws.js`
+（B 转绿后又红，属 Step 2 ① 复发）。
+
+**同一个根因**：1e1fe50 把 `iter_record_next` 从
+`call_iterator_method` 里移走后，构造 helper 完全不再执行
+7.4.1 GetIteratorDirect 的 `Get(O,"next")`，于是
+`get next` 抛错用例不抛；而 primitive receiver 也没有在
+`Get(next)` 之前被 7.4.1 step 1 拦下，被投毒的
+`Number.prototype.next` getter 抢先抛出。
+
+**修复（R40 收口）**：`ch27_generic_helper` 建立
+27.1.2.x 构造 helper 的定序层：
+① `iter_is_object(it)` 守卫（primitive this → TypeError，
+先于任何参数转换与 `Get(next)`）；
+② mapper IsCallable / take-drop limit 的
+`? ToNumber` + integral·非负·≤2^53−1 校验（NaN / 超限
+→ RangeError，且不触碰 `get next`）；
+③ `iter_record_next` 执行 GetIteratorDirect 的一次
+`Get(O,"next")`，abrupt 原样传播；
+④ 才 `helper_new`。`ch27_generic_consume` 顶部同样加对象守卫。
+新增 `helper_limit` 用 `to_primitive_input` 的 Result 通道，
+让 `valueOf` 抛出的 Test262Error 不被 `to_primitive` 吞掉。
+
+本地：20 条待修全绿、160 条已转绿无回退、19 条旧复发无回退、
+2,400 绿灯哨兵 0 变红；2,599 条定向批 3,287/3,287；
+6,400 条全域对拍 0 真实新增回归；
+`moon fmt/check` 0 warning、`moon test` 2842/2842、三门禁全绿。

@@ -2834,3 +2834,28 @@ IsLooselyEqual 特判）。详见 `docs/M7-R39-iterator-record.md` 第 6 节。
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。75.24% ≠ 100%，阶段未完结，不可合并主分支。
+
+## R39 CI 复核与末轮 20 条收口（CI 复核中）
+
+`49491529694`（97e82a2）= 67,264 / 89,403 = 75.24%，
+相对 `ci_failures_49484165365.json.gz` 126 转绿 / 19 新失败；
+19 条按 Step 2 ① 已由 1e1fe50 收口（helper 参数校验定序、
+IteratorStepValue abrupt 不跑 IteratorClose、$262.IsHTMLDDA
+Annex B.3.7 host 契约）。`49489728913` 因 run(230) 工具链安装
+瞬时失败为 248/249 批、分母 88,611 INCOMPLETE，不作为口径。
+
+`49496869919`（1e1fe50）= 67,307 / 89,403 = 75.28%，
+相对 R38 基线 **160 转绿 / 10 新失败**（I-012 −100 / new 10、
+I-019 −30、I-017 −12、I-004 −12、I-009 −4、I-003 −2），
+其余 18 个静态 ID `new` 全 0；另有 10 条「B 转绿后再红」复发。
+末轮 20 条（10 新增 + 10 复发）全部为
+`{drop,filter,flatMap,map,take}/{this-non-object,get-next-method-throws}.js`
+× default/strict，同根因：构造 helper 缺少 7.4.1
+GetIteratorDirect 的定序（对象守卫 → 参数校验 → `Get(next)`）。
+已在 `ch27_generic_helper` 建立定序层并本地验证：
+20 条全绿、160 条转绿无回退、19 条旧复发无回退、
+2,400 绿灯哨兵 0 变红、6,400 条全域对拍 0 真实新增回归、
+三门禁全绿。待第二次 CI 复核后销账。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。75.28% ≠ 100%，阶段未完结，不可合并主分支。

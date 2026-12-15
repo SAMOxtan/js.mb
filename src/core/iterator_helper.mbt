@@ -198,22 +198,82 @@ fn ch27_generic_helper(
   m : String,
   args : Array[Value],
 ) -> Result[Value?, Flow] {
-  if m == "map" || m == "filter" || m == "flatMap" {
-    // 27.1.2.x step 3: If IsCallable(mapper) is false, throw a
-    // TypeError BEFORE GetIterator / any iterator step.
+  // 7.4.1 GetIteratorDirect step 1 / 27.1.2.x step 2: a primitive
+  // `this` is a TypeError before ANY argument conversion or `Get(next)`.
+  // this-non-object.js poisons Number.prototype.next to detect the
+  // opposite order.
+  if iter_is_object(it) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Iterator helper called on incompatible receiver",
+        ),
+      ),
+    )
+  }
+  let helper = if m == "map" || m == "filter" || m == "flatMap" {
+    // 27.1.2.x: If IsCallable(mapper) is false, throw a TypeError
+    // BEFORE GetIteratorDirect, i.e. before any observable `Get(next)`.
     let cb = arg(args, 0)
     if ch27_callable(cb) == false {
       return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
     }
-    return Ok(Some(helper_new(rt, m, it, cb, 0)))
+    Some(helper_new(rt, m, it, cb, 0))
+  } else if m == "take" || m == "drop" {
+    // 27.1.2.x: `? ToNumber(limit)` precedes GetIteratorDirect; a NaN,
+    // non-integral, negative or > 2^53-1 limit is a RangeError without
+    // any observable Get(next) (argument-effect-order.js).
+    let n = match helper_limit(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    Some(helper_new(rt, m, it, VUndefined, n))
+  } else {
+    None
   }
-  if m == "take" || m == "drop" {
-    let n = to_integer(arg(args, 0), rt)
-    return Ok(
-      Some(helper_new(rt, m, it, VUndefined, if n < 0 { 0 } else { n })),
-    )
+  match helper {
+    None => Ok(None)
+    Some(h) =>
+      // 7.4.1 GetIteratorDirect step 2: `? Get(O, "next")` happens at
+      // CONSTRUCTION time. A throwing `next` accessor must propagate
+      // here (get-next-method-throws.js), and [[NextMethod]] is cached so
+      // later IteratorStep calls do not read it again.
+      match iter_record_next(rt, it) {
+        Ok(_) => Ok(Some(h))
+        Err(e) => return Err(e)
+      }
   }
-  Ok(None)
+}
+
+///|
+/// 27.1.2.x take/drop limit validation: ToNumber with abrupt
+/// propagation, then the integral / non-negative / safe-integer bound.
+fn helper_limit(rt : RT, v : Value) -> Result[Int32, Flow] {
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match p {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+          ),
+        ),
+      )
+    _ => ()
+  }
+  let d = to_number_prim(p, rt)
+  if is_nan(d) ||
+    d == inf() ||
+    d == 0.0 - inf() ||
+    d < 0.0 ||
+    d > 9007199254740991.0 ||
+    d != floor_d(d) {
+    return Err(FThrow(error_obj(rt, "RangeError", "limit out of range")))
+  }
+  Ok(d.to_int())
 }
 
 ///|
@@ -225,6 +285,17 @@ fn ch27_generic_consume(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 7.4.1 GetIteratorDirect step 1: the receiver must be an Object
+  // before any argument conversion or iterator protocol read.
+  if iter_is_object(it) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Iterator helper called on incompatible receiver",
+        ),
+      ),
+    )
+  }
   let cb = arg(args, 0)
   // 27.1.2.x: IsCallable(predicate/mapper/reducer) is checked before
   // GetIteratorDirect, i.e. before any observable `Get(O, "next")`.

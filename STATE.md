@@ -69,14 +69,26 @@
 
 ## R39 轮次记录（IteratorRecord，CI 复核中）
 
-**唯一有效口径 `49491529694`：67,264 / 89,403 = 75.24%**
+**唯一有效口径 `49496869919`：67,307 / 89,403 = 75.28%**
+（249/249 批、`integrity: []`、`excluded_batches: 0`、分母完整、
+ORPHANS 0、wall 588.5 s）。分项：language 13,852/20,428、
+built-ins 27,786/42,593、annexB 663/1,376、harness 168/168。
+`close_issue.py` 相对 `ci_failures_49484165365.json.gz`：
+**160 转绿 / 10 新失败**（I-012 −100 / new 10、I-019 −30、
+I-017 −12、I-004 −12、I-009 −4、I-003 −2）；另外 10 条
+B 转绿后复发（`get-next-method-throws.js` 五目录 × 双批）。
+末轮 20 条同根因已在 `ch27_generic_helper` 定序层收口，
+本地 20 条全绿、160 条转绿无回退、0 真实新增回归，
+待第二次 CI 复核。
+
+（中间口径 `49491529694`：67,264 / 89,403 = 75.24%**
 （249/249 批、`integrity: []`、`excluded_batches: 0`、分母完整、
 ORPHANS 0、wall 557.8 s）。分项：language 13,852/20,428、
 built-ins 27,762/42,593、annexB 644/1,376、harness 168/168。
 `close_issue.py` 相对 `ci_failures_49484165365.json.gz`：
 **126 转绿 / 19 新失败**；19 条按 Step 2 ① 已三组根因收口，
 本地 19 条全绿、6,400 条全域对拍 0 变红 / 0 真实新增回归，
-待第二次 CI 复核。
+，19 条中间复发已收口。）
 
 Step 2 同步：R38 终局 `close_issue.py` 已确认 0 新失败、
 ORPHANS 0、19 个静态 ID `new` 全 0，无复发、无 blocked、
