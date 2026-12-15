@@ -342,6 +342,28 @@ fn ch22r_adv(p : Ch22rParser) -> Int32 {
 }
 
 ///|
+/// 22.2.1 ParsePattern with the [+U] grammar parameter: SourceCharacter is
+/// a Unicode code point, so an astral character in the pattern (or in a
+/// CharacterClass) is ONE class item / atom, not two surrogate code units.
+fn ch22r_peek_cp(p : Ch22rParser) -> Int32 {
+  let c = ch22r_peek(p)
+  if p.unicode && c >= 55296 && c <= 56319 {
+    let lo = ch22r_peek_at(p, 1)
+    if lo >= 56320 && lo <= 57343 {
+      return 65536 + (c - 55296) * 1024 + (lo - 56320)
+    }
+  }
+  c
+}
+
+///|
+fn ch22r_adv_cp(p : Ch22rParser) -> Int32 {
+  let cp = ch22r_peek_cp(p)
+  p.pos = p.pos + (if cp > 65535 { 2 } else { 1 })
+  cp
+}
+
+///|
 /// Disjunction :: Alternative ('|' Alternative)*
 fn ch22r_parse_alt(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let branches : Array[Ch22rNode] = []
@@ -557,8 +579,7 @@ fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
   if c == 41 {
     return Err("Unmatched ')'")
   }
-  p.pos = p.pos + 1
-  Ok(Ch22rNChar(c))
+  Ok(Ch22rNChar(ch22r_adv_cp(p)))
 }
 
 ///|
@@ -677,6 +698,32 @@ fn ch22r_parse_escape(
     }
     if ok {
       p.pos = p.pos + 4
+      // 22.2.1.1 [+U]: two consecutive `\u` surrogate escapes denote ONE
+      // code point, exactly like an astral SourceCharacter.
+      if p.unicode &&
+        v >= 55296 &&
+        v <= 56319 &&
+        ch22r_peek(p) == 92 &&
+        ch22r_peek_at(p, 1) == 117 {
+        p.pos = p.pos + 2
+        let mut lo = 0
+        let mut lok = true
+        let mut j = 0
+        while j < 4 {
+          let h = ch22r_peek_at(p, j)
+          if ch22r_is_hex(h) == false {
+            lok = false
+          } else {
+            lo = lo * 16 + ch22r_hex_val(h)
+          }
+          j = j + 1
+        }
+        if lok && lo >= 56320 && lo <= 57343 {
+          p.pos = p.pos + 4
+          return Ok(Ch22rNChar(65536 + (v - 55296) * 1024 + (lo - 56320)))
+        }
+        p.pos = p.pos - 2
+      }
       return Ok(Ch22rNChar(v))
     }
     return Ok(Ch22rNChar(117))
@@ -788,8 +835,7 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
   if c < 0 {
     return Err("Unterminated character class")
   }
-  p.pos = p.pos + 1
-  Ok(Ch22rNChar(c))
+  Ok(Ch22rNChar(ch22r_adv_cp(p)))
 }
 
 ///|
@@ -832,17 +878,23 @@ fn ch22r_flag_index(c : Int32) -> Int32 {
   if c == 117 {
     return 5
   }
-  if c == 121 {
+  if c == 118 {
     return 6
+  }
+  if c == 121 {
+    return 7
   }
   -1
 }
 
 ///|
-/// Validate a flags string and return it in canonical `dgimsuy` order.
-/// Duplicates and unknown letters are SyntaxError conditions.
+/// Validate a flags string and return it in canonical `dgimsuvy` order.
+/// Duplicates, unknown letters, and the mutually exclusive `u`/`v` pair
+/// (22.2.1.1 / 22.2.3.5) are SyntaxError conditions.
 fn ch22r_norm_flags(flags : String) -> Result[String, String] {
-  let seen : Array[Bool] = [false, false, false, false, false, false, false]
+  let seen : Array[Bool] = [
+    false, false, false, false, false, false, false, false,
+  ]
   let mut i = 0
   while i < flags.length() {
     let idx = ch22r_flag_index(flags.at(i).to_int())
@@ -855,10 +907,13 @@ fn ch22r_norm_flags(flags : String) -> Result[String, String] {
     seen[idx] = true
     i = i + 1
   }
-  let order = "dgimsuy"
+  if seen[5] && seen[6] {
+    return Err("Invalid regular expression flags: " + flags)
+  }
+  let order = "dgimsuvy"
   let mut out = ""
   let mut j = 0
-  while j < 7 {
+  while j < 8 {
     if seen[j] {
       out = out + slice_str(order, j, j + 1)
     }

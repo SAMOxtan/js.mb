@@ -9,15 +9,13 @@
 ///   _flags    — flags in canonical `dgimsuy` order (22.2.3.4 flags)
 ///   lastIndex — 22.2.3.16/22.2.5.2 own data property, ToLength'd on use
 ///
-/// NOTE(engine limitation): this engine has no accessor properties (reads go
-/// through plain `get_prop`), so the flag getters (`global`, `ignoreCase`,
-/// `multiline`, `dotAll`, `sticky`, `unicode`, `hasIndices`) plus `source` and
-/// `flags` are mirrored as eager data properties of each RegExp instance
-/// whenever the pattern/flags change (construction and `compile`).
-/// `%RegExp.prototype%` carries the spec defaults of a source-`"(?:)"` regexp
-/// (22.2.3 note), which doubles as the fallback for the RegExp literal
-/// instances that `interp.mbt` creates directly (those carry only `_pattern`;
-/// `ch22r_sync` upgrades them on first method contact).
+/// 22.2.6: `source`, `flags` and the per-flag getters are ACCESSOR properties
+/// of %RegExp.prototype%, not own data properties of an instance. They read
+/// the [[OriginalSource]] / [[OriginalFlags]] internal slots (`_pattern` /
+/// `_flags`) through `RegExp.getter.*` natives. `lastIndex` is the only own
+/// data property of a RegExp instance (22.2.3.16 / 22.2.5.2).
+/// %RegExp.prototype% is itself a RegExp with source `"(?:)"` and no flags,
+/// so the same accessors serve it directly.
 
 // ---------------------------------------------------------------------------
 // Instance slots.
@@ -85,27 +83,14 @@ fn ch22r_set_meta(
   set_prop(rt, id, "_pattern", VStr(pattern))
   set_prop(rt, id, "_flags", VStr(flags))
   set_prop(rt, id, "lastIndex", VNum(0.0))
-  set_prop(rt, id, "source", VStr(ch22r_source_str(pattern)))
-  set_prop(rt, id, "flags", VStr(flags))
-  set_prop(rt, id, "global", VBool(str_contains(flags, "g")))
-  set_prop(rt, id, "ignoreCase", VBool(str_contains(flags, "i")))
-  set_prop(rt, id, "multiline", VBool(str_contains(flags, "m")))
-  set_prop(rt, id, "dotAll", VBool(str_contains(flags, "s")))
-  set_prop(rt, id, "sticky", VBool(str_contains(flags, "y")))
-  set_prop(rt, id, "unicode", VBool(str_contains(flags, "u")))
-  set_prop(rt, id, "hasIndices", VBool(str_contains(flags, "d")))
   // 22.2.4 / clause 17: intrinsic own properties are NOT enumerable.
   // Without this, `Object.defineProperties(obj, new RegExp())` treated
-  // "source"/"flags"/"lastIndex" as descriptor objects and threw TypeError;
-  // `Object.keys(/x/)` also falsely listed them.
-  let meta : Array[String] = [
-    "_pattern", "_flags", "lastIndex", "source", "flags", "global", "ignoreCase",
-    "multiline", "dotAll", "sticky", "unicode", "hasIndices",
-  ]
+  // "lastIndex" as a descriptor object and `Object.keys(/x/)` listed slots.
+  let meta : Array[String] = ["_pattern", "_flags", "lastIndex"]
   let ov = VObj(id)
   let mut mi = 0
   while mi < meta.length() {
-    // lastIndex is writable; every other intrinsic field is read-only.
+    // lastIndex is writable; the two internal slots are read-only.
     ch20_set_flags(rt, ov, meta[mi], meta[mi] == "lastIndex", false, false)
     mi = mi + 1
   }
@@ -492,6 +477,9 @@ fn call_ch22_regexp(
       args,
     )
   }
+  if slice_str(name, 0, 14) == "RegExp.getter." {
+    return call_regexp_getter(rt, this_v, slice_str(name, 14, name.length()))
+  }
   not_impl(rt, name)
 }
 
@@ -508,6 +496,47 @@ fn new_ch22_regexp(
 }
 
 ///|
+/// 22.2.6.x: %RegExp.prototype% accessor properties. Each getter reads the
+/// internal slots; a non-RegExp receiver is a TypeError (22.2.6 note).
+fn call_regexp_getter(
+  rt : RT,
+  this_v : Value,
+  key : String,
+) -> Result[Value, Flow] {
+  let id = match ch22r_need_re(rt, key, this_v) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let fl = ch22r_flags_of(rt, id)
+  if key == "source" {
+    return Ok(VStr(ch22r_source_str(ch22r_pattern_of(rt, id))))
+  }
+  if key == "flags" {
+    return Ok(VStr(fl))
+  }
+  let letter = if key == "global" {
+    "g"
+  } else if key == "ignoreCase" {
+    "i"
+  } else if key == "multiline" {
+    "m"
+  } else if key == "dotAll" {
+    "s"
+  } else if key == "sticky" {
+    "y"
+  } else if key == "unicode" {
+    "u"
+  } else if key == "unicodeSets" {
+    "v"
+  } else if key == "hasIndices" {
+    "d"
+  } else {
+    ""
+  }
+  Ok(VBool(letter != "" && str_contains(fl, letter)))
+}
+
+///|
 /// 22.2 RegExp.
 fn init_ch22_regexp(rt : RT) -> Unit {
   let rp = proto_of(rt, "RegExp")
@@ -517,29 +546,41 @@ fn init_ch22_regexp(rt : RT) -> Unit {
     def(rt, rp, methods[mi], "RegExp.prototype." + methods[mi])
     mi = mi + 1
   }
-  // %RegExp.prototype% is itself a regexp with source "(?:)" and no flags;
-  // these eager defaults also serve literal-created instances (ch22r_sync).
-  set_prop(rt, rp, "source", VStr("(?:)"))
-  set_prop(rt, rp, "flags", VStr(""))
-  set_prop(rt, rp, "global", VBool(false))
-  set_prop(rt, rp, "ignoreCase", VBool(false))
-  set_prop(rt, rp, "multiline", VBool(false))
-  set_prop(rt, rp, "dotAll", VBool(false))
-  set_prop(rt, rp, "sticky", VBool(false))
-  set_prop(rt, rp, "unicode", VBool(false))
-  set_prop(rt, rp, "hasIndices", VBool(false))
+  // 22.2.6: %RegExp.prototype% carries the accessors, NOT eager data
+  // properties. Installing them as own non-configurable data properties of
+  // every instance made `Object.defineProperties(/x/, {flags:{get(){}}})`
+  // throw "Cannot redefine property" (B.2.5.1 pattern-regexp-props.js).
+  let accessors : Array[String] = [
+    "source", "flags", "global", "ignoreCase", "multiline", "dotAll", "sticky", "unicode",
+    "unicodeSets", "hasIndices",
+  ]
+  let mut ai = 0
+  while ai < accessors.length() {
+    let key = accessors[ai]
+    let gv = make_func(
+      rt,
+      "get " + key,
+      [],
+      [],
+      0,
+      false,
+      false,
+      VUndefined,
+      "RegExp.getter." + key,
+    )
+    let fid = match gv {
+      VFunc(x) => x
+      _ => -1
+    }
+    rt.objs[rp].getters[key] = fid
+    ch20_set_flags(rt, VObj(rp), key, false, false, true)
+    ai = ai + 1
+  }
   set_prop(rt, rp, "lastIndex", VNum(0.0))
   // Clause 17: intrinsic prototype fields are non-enumerable.
-  let proto_meta : Array[String] = [
-    "source", "flags", "global", "ignoreCase", "multiline", "dotAll", "sticky", "unicode",
-    "hasIndices", "lastIndex",
-  ]
+  let proto_meta : Array[String] = ["lastIndex"]
   let mut pi = 0
   while pi < proto_meta.length() {
-    // 22.2.6: the RegExp.prototype accessors (source/flags/global/...)
-    // are enumerable=false, configurable=TRUE; only `lastIndex` is a
-    // non-configurable own data property. `delete RegExp.prototype.global`
-    // must therefore return true.
     ch20_set_flags(
       rt,
       VObj(rp),

@@ -262,10 +262,19 @@ fn set_prop_accessor(
     let proto_clean = proto_id >= 0 &&
       proto_id < rt.objs.length() &&
       rt.objs[proto_id].getters.contains(key) == false &&
-      rt.objs[proto_id].setters.contains(key) == false
+      rt.objs[proto_id].setters.contains(key) == false &&
+      (
+        rt.objs[proto_id].props.contains(key) == false ||
+        ch20_flag_at(ch20_flags_of(rt, VObj(proto_id), key), 0)
+      )
+    // 10.1.9 [[Set]]: the receiver's own non-writable data property
+    // rejects the write (strict: TypeError, sloppy: silent). The fast path
+    // must mirror that invariant instead of calling set_prop directly.
+    let own_writable = ch20_flag_at(ch20_flags_of(rt, ov, key), 0)
     if fo.getters.contains(key) == false &&
       fo.setters.contains(key) == false &&
-      proto_clean {
+      proto_clean &&
+      own_writable {
       set_prop(rt, fast_id, key, v)
       return Ok(())
     }

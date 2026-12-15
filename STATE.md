@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,51 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R32 最新 CI 基线（唯一有效口径）
+
+**65,640 / 89,403 = 73.42%**，CI run **`49431575135`**（sha `76f7033`），
+249/249 批、`integrity: []`、`excluded_batches: 0`、
+`charter_denominator == charter_measured == 89,403`、ORPHANS 0，
+wall 625.5 s / 142.9 cases/s。
+分项：language 13,427/20,428、built-ins 26,570/42,593、
+annexB 637/1,376、harness 168/168。
+允许排除仅 staging 2,769 + intl402 6,842。
+
+对比 R30 `49283442689`（64,913 / 72.61%）：**+727 转绿**，
+`close_issue.py` 同时给出 **313 条新失败**（Step 2 ① 最高优先级），
+按 ID：I-007 +160、I-005 +94、I-016 +38、I-018 +13、I-019 +6、
+I-017 +2。逐簇独立消息探针后按条款修根因：
+- 171 条 Object/arguments 描述符：数组索引写快路径漏了
+  10.1.9 的 own non-writable 与原型 data 属性不变量；
+- 6 条 for-let：CreatePerIterationEnvironment 跳过条件漏了
+  init/test/update 三处闭包捕获；
+- 52 条 RegExp 语法：`v` 标志未纳入 flags 字母表、u/v 互斥；
+  `%RegExp.prototype%` 的标志属性应是 getter 而非实例 own data；
+  `[+U]` 语法下模式需按 CodePoint 而非码元解析；
+- 72 条 property-escapes 属同一 options/flags 根因。
+本轮提交包含了上述修复，本地定向批 171/171、6/6、52→50、
+`moon test` 2842/2842、三道门禁全绿；**剩 2 条
+`u-astral-char-class-invert.js` 待收口**，CI 复核结果以新 run 为准。
+
+**方法论反思与杠杆点**：4 路深度研究（失败清单语义分层、
+lumen 精读迁移、验证/CI 审计、最大能力域实现方案）一致结论：
+`n × purity` 选软柿子 + 定向集只装当前红 id（负例与邻域绿不可见）
+是「本地全绿、CI 漂移」的机制性根因；改用 EV 判据与七道门协议，
+主杠杆定为 **I-002 Temporal（3,440，两个同层缺口）**，
+次杠杆为 I-008 Data Block 存储层。详见
+`docs/M7-R32-methodology-and-leverage.md`。
+
+### next_actions（R32 之后）
+
+1. **I-002（3,440，③ 单一根因最大簇）**：按 A1+A2 整层重建
+   options/校验层 + relativeTo 日历算术，一次覆盖约 1,800 条；
+   验收：相对 `ci_failures_49431575135.json.gz` 的 REGRESS 集合为空、
+   相邻组逐组 `after <= before`、分母 89,403、两次全量失败集合一致。
+2. **I-008（2,384）**：B1/B2 重建 Data Block 块表与 witness 入口；
+   验收：DataView / SharedArrayBuffer / Atomics / Iterator 组计数不增。
+3. **横切 `.length` 签名表（约 1,271）**：一张声明表统一刷；
+   验收：其它 18 个 ID `new = 0`，12,000 条零回归保持。
 
 ## R30 最新 CI 基线（唯一有效口径）
 

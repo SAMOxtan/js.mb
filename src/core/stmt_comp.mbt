@@ -409,6 +409,22 @@ fn for_expr_can_capture(e : Expr) -> Bool {
 }
 
 ///|
+fn for_optional_stmt_can_capture(x : Stmt?) -> Bool {
+  match x {
+    Some(s) => for_body_can_capture(s)
+    None => false
+  }
+}
+
+///|
+fn for_optional_expr_can_capture(x : Expr?) -> Bool {
+  match x {
+    Some(e) => for_expr_can_capture(e)
+    None => false
+  }
+}
+
+///|
 fn for_exprs_can_capture(xs : Array[Expr]) -> Bool {
   let mut hit = false
   let mut i = 0
@@ -446,7 +462,17 @@ fn eval_for_comp(
     None => ()
   }
   let names = for_let_names(init)
-  let captures = names.length() > 0 && for_body_can_capture(body)
+  // 14.7.4.2: a closure in the TEST or UPDATE expression also captures the
+  // per-iteration binding (`let-closure-inside-condition.js`,
+  // `let-closure-inside-next-expression.js`). The predicate must cover all
+  // three expression positions, not only the loop body.
+  let captures = names.length() > 0 &&
+    (
+      for_body_can_capture(body) ||
+      for_optional_expr_can_capture(test_expr) ||
+      for_optional_expr_can_capture(update) ||
+      for_optional_stmt_can_capture(init)
+    )
   let mut active = loop_env
   let mut v = VUndefined
   let mut hops = 0
