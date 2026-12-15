@@ -783,7 +783,7 @@ fn tm_to_string_settings(
   let mut i = 0
   while i < keys.length() {
     let k = keys[i]
-    let v = match tm_opt_read(rt, options, k) {
+    let v = match tm_opt_read(rt, options, k, true) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

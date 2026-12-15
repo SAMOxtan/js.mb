@@ -51,13 +51,28 @@ fn tm_static(
     return Ok(VNum(tm_cmp_records(rt, ai, bi, cname).to_double()))
   }
   if m == "from" {
-    // `from(item, options)` observes the overflow option before the
-    // algorithmic conversion (from/overflow-invalid-string.js).
+    // 28.x ToTemporalX: an ISO string argument is parsed BEFORE the
+    // overflow option is observed (observable-get-overflow-argument-
+    // string-invalid.js asserts the options getter never runs when the
+    // string itself is out of range). Property-bag arguments keep the
+    // original order (from/overflow-invalid-string.js).
+    let item = tm_arg(args, 0)
+    if item is VStr(_) {
+      let id = match tm_to_temporal(rt, cname, item) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match tm_options_check(rt, "from", tm_arg(args, 1)) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(VObj(id))
+    }
     match tm_options_check(rt, "from", tm_arg(args, 1)) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    let id = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
+    let id = match tm_to_temporal(rt, cname, item) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

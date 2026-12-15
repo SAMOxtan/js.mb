@@ -799,9 +799,28 @@ fn call_ta_method(
     return Ok(ta_make(rt, kind, vals))
   }
   if m == "set" {
-    let src = match c23_to_list(rt, arg(args, 0)) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let src_v = arg(args, 0)
+    // 23.2.3.24: a TypedArray source uses the internal [[ArrayLength]] and
+    // element slots; Get(src, "length") is NOT observable
+    // (typedarray-arg-*-arraylength-internal.js). Only an array-like
+    // source goes through CreateListFromArrayLike's `? Get(src, Pk)`.
+    let src : Array[Value] = match src_v {
+      VObj(sid) if sid >= 0 &&
+        sid < rt.objs.length() &&
+        is_ta_kind(rt.objs[sid].kind) => {
+        let out : Array[Value] = []
+        let mut k = 0
+        while k < rt.objs[sid].elems.length() {
+          out.push(rt.objs[sid].elems[k])
+          k = k + 1
+        }
+        out
+      }
+      _ =>
+        match c23_to_list(rt, src_v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
     }
     let mut offset = to_integer(arg(args, 1), rt)
     if offset < 0 {

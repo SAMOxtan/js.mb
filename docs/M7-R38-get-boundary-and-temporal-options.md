@@ -117,3 +117,41 @@ wasm-gc heap OOM（`Ineffective mark-compacts near heap limit`），
   再动手，因此 25 处改动没有出现 R34–R36 那种装一层暴露邻层的复发。
 - OOM 组整组撤回而非局部调参：验证工具自身失败时，
   「无结果」不能被统计成「全绿」（上一轮曾出现过这种误读）。
+
+## 6. CI 复核 `49481381395` 与 12 条复发收口
+
+**67,133 / 89,403 = 75.09%**，249/249 批、`integrity: []`、
+`excluded_batches: 0`、分母完整、ORPHANS 0、wall 594.4 s。
+分项：language 13,814/20,428、built-ins 27,668/42,593、
+annexB 645/1,376、harness 168/168（净 +154 全在 built-ins）。
+`close_issue.py` 相对 `ci_failures_49472340301.json.gz`：
+**166 转绿 / 12 新失败**（I-002 −110、I-008 −24、I-016 −24、
+I-010 −4、I-014 −4；I-002 `new` 4、I-008 `new` 8）。
+
+按章程 Step 2 ①「复发最优先」，12 条收敛为三组同层根因：
+
+1. **ZonedDateTime.toString 的 offset 语法**（2 条）：
+   `tm_option_valid` 把 `offset` 只按 from/with 的
+   prefer/use/ignore/reject 校验，而
+   `TemporalZonedDateTimeString` 的 GetTemporalShowOffsetOption
+   只接受 `auto`/`never`。加 `for_to_string` 上下文参数，
+   `tm_to_string_settings` 传 true、选项层传 false。
+2. **from 的 ISO 字符串解析顺序**（2 条）：
+   `observable-get-overflow-argument-string-invalid.js` 要求
+   字符串参数解析先于 overflow 的 [[Get]]，否则 getter 被误触发。
+   `from` 对 VStr 第一参数改为先 `tm_to_temporal` 再
+   `tm_options_check`；property bag 维持原顺序，保住
+   `from/overflow-invalid-string.js`。
+3. **TypedArray.prototype.set 的 TA 源**（8 条）：
+   规范用内部 [[ArrayLength]]/元素槽，不读 `Get(src,"length")`。
+   T1 把 `c23_to_list` 改成 [[Get]] 后，TA 源也被读到了
+   投毒的 `length` getter。在 `set` 分支按 `is_ta_kind` 取内部
+   `elems`，仅 array-like 源走 `c23_to_list`。
+
+修后验证：12 条全绿、166 条转绿无回退、2,400 绿灯哨兵 0 变红、
+6,400 条全域对拍相对新 CI 基线 0 真实新增回归；
+`moon fmt/check` 0 warning、`moon test` 2842/2842、三门禁全绿。
+
+**方法论**：这三组全是「建立 [[Get]] 边界后，原本被快读掩盖的
+读取顺序/语法上下文错误浮出水面」，不是新缺陷。先修复发、
+再谈转绿，是章程要求也是本轮唯一的收口顺序。

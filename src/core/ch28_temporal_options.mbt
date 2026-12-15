@@ -57,7 +57,7 @@ fn tm_rounding_mode_valid(s : String) -> Bool {
 /// (`relativeTo`, `roundingIncrement`, `timeZone`, …) are read for their
 /// observable order but never range-checked here; their own abstract
 /// operation performs the conversion.
-fn tm_option_valid(key : String, s : String) -> Bool {
+fn tm_option_valid(key : String, s : String, for_to_string : Bool) -> Bool {
   if key == "largestUnit" {
     return tm_unit_valid(s, true)
   }
@@ -74,7 +74,14 @@ fn tm_option_valid(key : String, s : String) -> Bool {
     return s == "compatible" || s == "earlier" || s == "later" || s == "reject"
   }
   if key == "offset" {
-    return s == "prefer" || s == "use" || s == "ignore" || s == "reject"
+    // 28.x GetTemporalOffsetOption (from/with) accepts four values, while
+    // 28.x TemporalZonedDateTimeString's GetTemporalShowOffsetOption accepts
+    // only "auto" / "never". The same property key has two grammars.
+    return if for_to_string {
+      s == "auto" || s == "never"
+    } else {
+      s == "prefer" || s == "use" || s == "ignore" || s == "reject"
+    }
   }
   if key == "calendarName" {
     return s == "auto" || s == "always" || s == "never" || s == "critical"
@@ -116,7 +123,12 @@ fn tm_get_value(rt : RT, v : Value, key : String) -> Result[Value, Flow] {
 /// `get_value_prop` observes `get <key>`, `get <key>.toString`,
 /// `call <key>.toString` in that order, matching the official
 /// order-of-operations fixtures.
-fn tm_opt_read(rt : RT, options : Value, key : String) -> Result[String, Flow] {
+fn tm_opt_read(
+  rt : RT,
+  options : Value,
+  key : String,
+  for_to_string : Bool,
+) -> Result[String, Flow] {
   let v = match tm_get_value(rt, options, key) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -132,7 +144,7 @@ fn tm_opt_read(rt : RT, options : Value, key : String) -> Result[String, Flow] {
     VStr(x) => x
     _ => to_string(v, rt)
   }
-  if tm_option_valid(key, s) {
+  if tm_option_valid(key, s, for_to_string) {
     Ok(s)
   } else {
     Err(FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")))
@@ -205,7 +217,7 @@ fn tm_opt_read_with_conversion(
     let _ = to_number(v, rt)
     return Ok(())
   }
-  match tm_opt_read(rt, options, key) {
+  match tm_opt_read(rt, options, key, false) {
     Ok(_) => Ok(())
     Err(e) => Err(e)
   }

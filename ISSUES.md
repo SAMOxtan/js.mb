@@ -2747,3 +2747,26 @@ T4 迭代器协议 7 处因 wasm-gc OOM 整组撤回，不计入成果。
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。74.92% ≠ 100%，不可合并主分支；
 新 CI run 后按 Step 2 复核。
+
+## R38 CI 复核与复发收口（run 49481381395 = 75.09%）
+
+67,133 / 89,403；language 13,814/20,428、built-ins 27,668/42,593、
+annexB 645/1,376、harness 168/168；249/249 批、`integrity: []`、
+排除仅 staging + intl402、ORPHANS 0、分母 89,403。
+
+`close_issue.py` 相对 `ci_failures_49472340301.json.gz`：
+**166 转绿 / 12 新失败**；按 ID：I-002 −110 / new 4、
+I-008 −24 / new 8、I-016 −24、I-010 −4、I-014 −4，
+其余 14 个静态 ID `new` 全 0。
+
+12 条复发（Step 2 ① 最优先）收敛为三组同层根因并已修复：
+ZonedDateTime.toString 的 offset 语法应按 auto/never（非
+prefer/use/ignore/reject）；`from` 的 ISO 字符串参数解析须先于
+overflow 的 [[Get]]；`TypedArray.prototype.set` 的 TA 源须用内部
+[[ArrayLength]]/元素槽、不读 `Get(src,"length")`。
+本地：12 条全绿、166 条转绿无回退、2,400 绿灯哨兵 0 变红、
+6,400 条全域对拍 0 真实新增回归、三门禁全绿。
+待第二次 CI 复核后销账。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。75.09% ≠ 100%，阶段未完结，不可合并主分支。
