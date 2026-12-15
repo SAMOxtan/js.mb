@@ -84,3 +84,22 @@
   横切依赖再动手，避免 R34/R35/R36 那种「装一层、暴露邻层契约」的复发。
 - 剩余 77 条按层归位：`using`/`await-using` 是 15.9 语法产生式，
   异步时序是 9.5 Jobs；不塞进本层打补丁。
+
+## CI 终局复核（run `49472340301`）
+
+**66,979 / 89,403 = 74.92%**，249/249 批、`integrity: []`、
+`excluded_batches: 0`、分母完整、ORPHANS 0、wall 602.3 s。
+分项：language 13,814/20,428、built-ins 27,514/42,593、
+annexB 645/1,376、harness 168/168（+424 全部落在 built-ins）。
+
+`close_issue.py` 相对 `ci_failures_49459265246.json.gz`：
+**424 转绿 / 0 新失败**。按 ID：I-012 −339、I-013 −34、
+I-008 −28、I-011 −13、I-010 −6、I-021 −4；
+19 个静态 ID 的 `new` 列全 0，无复发、无 ORPHANS。
+
+本地 461 条定向批预测 384 转绿，CI 实测 424：
+多出的 40 条是同轮 5 条横切依赖的连带收益
+（accessor `get <key>` 名字与 length、Proxy [[Construct]]、
+SuperCall brand 泛化、newTarget 传播），
+方向一致且预测保守。0 新失败证明「先列全横切依赖再动手」
+确实堵住了 R34–R36 那种装一层暴露邻层的复发。

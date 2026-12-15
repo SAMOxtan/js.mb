@@ -2646,7 +2646,7 @@ Proxy [[SetPrototypeOf]] 不变式缺口。
 ## R36 对账（CI `49456446624` = 74.41%）
 
 66,529 / 89,403；language 13,814/20,428、
-built-ins 27,064/42,593、annexB 651/1,376、harness 168/168；
+built-ins 27,064/42,593、annexB 645/1,376、harness 168/168；
 249/249 批、`integrity: []`、排除仅 staging + intl402、ORPHANS 0。
 
 `close_issue.py` 相对 `ci_failures_49453892993.json.gz`：
@@ -2669,7 +2669,7 @@ neg-watch 真实新增假拒 0。
 ## R36 终局对账（CI run 49459265246 = 74.44%，新基线）
 
 66,555 / 89,403；language 13,814/20,428、built-ins 27,090/42,593、
-annexB 651/1,376、harness 168/168；249/249 批、`integrity: []`、
+annexB 645/1,376、harness 168/168；249/249 批、`integrity: []`、
 排除仅 staging + intl402、ORPHANS 0。
 
 `close_issue.py` 相对 `ci_failures_49456446624.json.gz`：
@@ -2706,3 +2706,22 @@ neg-watch 真实新增假拒 0。剩余 77 条按层归位：
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。74.44% ≠ 100%，不可合并主分支；
 新 CI run 后按 Step 2 复核。
+
+## R37 终局对账（CI run 49472340301 = 74.92%，新基线）
+
+66,979 / 89,403；language 13,814/20,428、built-ins 27,514/42,593、
+annexB 645/1,376、harness 168/168；249/249 批、`integrity: []`、
+排除仅 staging 2,769 + intl402 6,842、ORPHANS 0、分母 89,403。
+
+`close_issue.py` 相对 `ci_failures_49459265246.json.gz`：
+**424 转绿 / 0 新失败**；按 ID：I-012 −339、I-013 −34、
+I-008 −28、I-011 −13、I-010 −6、I-021 −4。
+19 个静态 ID 的 `new` 列全 0，无复发、无新增登记问题、无 blocked。
+
+当前余额：I-019 4,289、I-016 3,710、I-002 3,418、I-008 2,920、
+I-012 755、I-004 754、I-017 714、I-013 670、I-007 624、
+I-015 620、I-011 576、I-009 570、I-018 509、I-010 457、
+I-005 414、I-021 326、I-003 222、I-014 48、I-006 828。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。74.92% ≠ 100%，阶段未完结，不可合并主分支。

@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -69,9 +69,15 @@
 
 ## R37 轮次记录（显式资源管理整层，CI 复核中）
 
-**唯一有效口径仍为 `49459265246`：66,555 / 89,403 = 74.44%**
-（249/249 批、`integrity: []`、分母完整、ORPHANS 0）。
-本轮尚未推送新 CI run，故成绩一分未动。
+**唯一有效口径 `49472340301`：66,979 / 89,403 = 74.92%**
+（249/249 批、`integrity: []`、`excluded_batches: 0`、分母完整、
+ORPHANS 0、wall 602.3 s）。
+分项：language 13,814/20,428、built-ins 27,514/42,593、
+annexB 645/1,376、harness 168/168（+424 全在 built-ins）。
+`close_issue.py` 相对 `ci_failures_49459265246.json.gz`：
+**424 转绿 / 0 新失败**（I-012 −339、I-013 −34、I-008 −28、
+I-011 −13、I-010 −6、I-021 −4），19 个静态 ID `new` 全 0。
+本地定向批预测 384，CI 实测 424（+40 为横切依赖连带收益）。
 
 Step 3 偏离记录：open=20 时按 `EV = n × P_close × (1−0.5R)/C`
 选中 27.4 显式资源管理整层（461 条定向集，主归 I-012 / I-013），
@@ -91,9 +97,7 @@ Step 5：`moon fmt/check` 0 warning、`moon test` 2842/2842、
 
 ### next_actions（R37 之后）
 
-1. **Step 2 ①**：新 CI run 后核对 19 个静态 ID `new` 全 0、
-   ORPHANS 0、分母 89,403、复发清零。
-2. **I-002（3,418）**：A1 options/校验层（≈1,050）；
+1. **I-002（3,418）**：A1 options/校验层（≈1,050）；
    验收 Temporal 组明显转绿、其它 18 个 ID `new = 0`。
 3. **I-008（2,948）**：B1/B2 Data Block 块表 + witness；
    验收 DataView / SharedArrayBuffer / Atomics / Iterator 组计数不增。
@@ -104,7 +108,7 @@ Step 5：`moon fmt/check` 0 warning、`moon test` 2842/2842、
 （249/249 批、`integrity: []`、`excluded_batches: 0`、分母完整、
 ORPHANS 0、wall 606.7 s）。
 分项：language 13,814/20,428、built-ins 27,090/42,593、
-annexB 651/1,376、harness 168/168。
+annexB 645/1,376、harness 168/168。
 `close_issue.py` 相对 `ci_failures_49456446624.json.gz`：
 **26 转绿 / 0 新失败**（I-002 −22、I-016 −4），
 R36 的 4 条 ① 复发确认清零，19 个静态 ID `new` 全 0。
