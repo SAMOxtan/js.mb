@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -45,6 +45,16 @@
   `verify_charter.py` / `p2/verify.py` / `verify_async_shim.py` 全绿、
   `verify --index` 分母 89,403 与排除项不变。
 - **Step 6/7/8**：见后续 CI 复核块与汇报。
+
+### R31b 修正（CI 测量失效，已处理）
+
+`49425947437` 的 19 个 job 超时源于 `slice_str` 逐字符 O(n²) 拼接，
+非引擎能力缺口；不计入失败、不登记问题、不放宽 420 s。
+已改为 `code_units` 视图 + 一次 `String::from_array`；
+`parse_failures` 累加多段 `Total tests`，`emit-chunk` 把每批拆成
+2 个不相交子集各享独立 420 s。本地 100-case chunk 25 s、
+`moon test` 2842/2842、三道门禁全绿。有效口径仍为 72.61%，
+待新 CI run 复核。
 
 ### next_actions（R31 之后）
 

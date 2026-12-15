@@ -50,3 +50,20 @@
 420 s 超时未放宽，测试文件 / harness / 期望值未改动。
 
 CI 复核结果以 run 编号与 `close_issue.py` 对账为准；本地绿灯不销账。
+
+## R31b 追加复盘（CI 调度超时根因）
+
+第一次 249 批 CI（`49425947437`）有 19/20 个首批 job 在
+「Run the batch in cost-balanced chunks」步骤失败：不是能力缺口，
+而是单个 chunk 超过 420 s。分层诊断后定位到真实根因：
+`slice_str` 用 `out = out + char_of(...)` 逐字符拼接，
+`RegExp.prototype.exec` 要切出 1.1M 码元的完整匹配，
+复杂度 O(n²)。一个 Hex_Digit 生成用例从 168 s 降到 19 s，
+100-case chunk 从超时降到 25 s。
+
+修复：`slice_str` 改用 `s.code_units()` 视图 + 一次
+`String::from_array`；`parse_failures` 累加每个 chunk 的
+`Total tests` 行；`emit-chunk` 把一批拆成 2 个不相交子集，
+各自独立 420 s 超时（超时未放宽），collect 用 `--total-cases`
+核对整批。249 桶 × 2 chunk 的并集经自检为 89,403，无重叠、
+无遗漏，每 chunk 最多 1-2 个重量级用例、静态权重 ≤ 1298。

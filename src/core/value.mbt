@@ -305,13 +305,23 @@ pub fn char_of(code : Int32) -> String {
 
 ///|
 fn slice_str(s : String, start : Int32, end : Int32) -> String {
-  let mut out = ""
-  let mut i = start
-  while i < end && i < s.length() {
-    out = out + char_of(s[i].to_int())
+  // Build once with String::from_array. The old `out = out + char_of(...)`
+  // was O(n^2): RegExp.prototype.exec slices the full 1.1M-code-unit match
+  // of a generated property-escape subject, which took minutes per case.
+  let units = s.code_units()
+  let n = units.length().to_int()
+  let lo = if start < 0 { 0 } else { start }
+  let hi = if end > n { n } else { end }
+  if lo >= hi {
+    return ""
+  }
+  let out : Array[Char] = []
+  let mut i = lo
+  while i < hi {
+    out.push(Int32::unsafe_to_char(units[i].to_int()))
     i = i + 1
   }
-  out
+  String::from_array(out)
 }
 
 ///|

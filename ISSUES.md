@@ -2532,3 +2532,12 @@ Step 5：`moon fmt/check` 0 warning、`moon test` 2842/2842、
 **销账结论**：本轮无 ID 转 fixed，待新 CI 复核。
 open **20** / fixed **6** / blocked **0** / regression 0。
 72.61% ≠ 100%，阶段未完结，**不可合并主分支**。
+
+## R31b 对账（CI run 49425947437 作废，新基线待跑）
+
+`49425947437` 因 `slice_str` O(n²) 导致 19 个 job 的 chunk 超 420 s，
+属**测量失效**而非引擎失败，不登记新问题、不改分母、不放宽超时。
+根因已修（`src/core/value.mbt`），本地 100-case chunk 25 s / 689 单测全绿。
+新 CI run 触发后按 Step 2 正常对账；在此之前唯一有效口径仍为
+R30 的 64,913 / 89,403 = 72.61%（run 49283442689）。
+open 20 / fixed 6 / blocked 0；阶段未完结，不可合并主分支。
