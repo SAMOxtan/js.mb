@@ -27,7 +27,11 @@ fn builtin_length_of(dispatch : String) -> Double {
   // (not its trailing method name) determines `length`. Everything below
   // is only a fallback for dispatch names with no official fixture.
   match intrinsic_attrs_of(dispatch) {
-    Some(r) => return r.0
+    Some(r) =>
+      match r.0 {
+        Some(l) => return l
+        None => ()
+      }
     None => ()
   }
   let tail = ch20_tail_name(dispatch)

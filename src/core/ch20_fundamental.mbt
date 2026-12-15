@@ -1163,7 +1163,29 @@ fn call_object_method(
       VObj(_) | VFunc(_) => ()
       _ => return Ok(o)
     }
-    if spec_set_prototype_of(rt, o, arg(args, 1)) == false {
+    let proto = arg(args, 1)
+    match proto {
+      VObj(_) | VNull => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Object.setPrototypeOf: prototype must be an Object or null",
+            ),
+          ),
+        )
+    }
+    let ok = match o {
+      VObj(id) if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Proxy" =>
+        match proxy_set_prototype_of(rt, id, proto) {
+          Ok(b) => b
+          Err(e) => return Err(e)
+        }
+      _ => spec_set_prototype_of(rt, o, proto)
+    }
+    if ok == false {
       return Err(
         FThrow(
           error_obj(

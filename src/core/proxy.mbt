@@ -123,3 +123,53 @@ fn proxy_should_copy_key(rt : RT, id : Int32, k : String) -> Result[Bool, Flow] 
     }
   }
 }
+
+///|
+/// 10.5.6.1 [[SetPrototypeOf]] ( V ). A `false` result is returned as
+/// Ok(false); abrupt completions (non-callable trap, trap throw, invariant
+/// violation) propagate as Err(FThrow) so each caller applies its own
+/// clause-level mapping.
+fn proxy_set_prototype_of(rt : RT, id : Int32, v : Value) -> Result[Bool, Flow] {
+  let target = proxy_target(rt, id)
+  let handler = proxy_handler(rt, id)
+  // 10.5.5.1 GetMethod: an absent trap falls back to the target; a
+  // present but non-callable trap is a TypeError.
+  let t = match get_prop_accessor(rt, handler, "setPrototypeOf") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match t {
+    VUndefined | VNull => return Ok(spec_set_prototype_of(rt, target, v))
+    _ =>
+      if is_callable(t) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Proxy setPrototypeOf trap is not callable",
+            ),
+          ),
+        )
+      }
+  }
+  let r = match call_value(rt, handler, t, [target, v]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if to_boolean(r, rt) == false {
+    return Ok(false)
+  }
+  if spec_is_extensible(rt, target) {
+    return Ok(true)
+  }
+  let target_proto = spec_get_prototype_of(rt, target)
+  if spec_same_value(v, target_proto) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Proxy setPrototypeOf: non-extensible target prototype mismatch",
+        ),
+      ),
+    )
+  }
+  Ok(true)
+}

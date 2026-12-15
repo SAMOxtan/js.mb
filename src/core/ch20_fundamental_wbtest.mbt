@@ -149,7 +149,7 @@ test "ch20(Object.setPrototypeOf): 20.1.2.22" {
   assert_eq(ev("let o = {}; Object.setPrototypeOf(o, null) === o"), "true")
   assert_eq(
     ev("Object.setPrototypeOf({}, 5)"),
-    "ERR:Uncaught TypeError: Object.setPrototypeOf: prototype chain cycle or non-extensible object",
+    "ERR:Uncaught TypeError: Object.setPrototypeOf: prototype must be an Object or null",
   )
 }
 

@@ -2622,3 +2622,23 @@ neg-watch 真实新增假拒 0。
 
 **销账结论**：本轮无 ID 转 fixed；open 20 / fixed 6 / blocked 0。
 CI 口径仍以新 run 为准；73.81% ≠ 100%，不可合并主分支。
+
+## R35 对账（Step 2 ① 复发修复，CI 复核中）
+
+基线 `ci_failures_49453892993.json.gz`：66,449 / 89,403 = 74.33%，
+`close_issue.py` 给 533 转绿 / **68 新失败**（I-016 +54、I-010 +8、
+I-007 +4、I-008 +2）。68 条按章程为最高优先级复发，
+归属既有 ID，**不登记新问题、不删除任何条目**。
+
+根因两处：内建 length/name 派生表把缺失 length 夹具写成 0.0
+覆盖正确回退；Reflect.setPrototypeOf 安装后暴露 10.5.6.1
+Proxy [[SetPrototypeOf]] 不变式缺口。
+修复：声明表 length 改 `Double?`（673 条中 617 条有明确值），
+实现 10.5.6.1 完整算法并在 call_reflect / ch20_fundamental 路由。
+
+本地：68 条复发定向批 756/756 全绿、2,343 条综合定向批
+相对 R33 基线预测 559 转绿、`moon fmt/check` 0 warning、
+`moon test` 2842/2842、三门禁全绿、neg-watch 真实新增假拒 0。
+
+**销账结论**：本轮无 ID 转 fixed；open 20 / fixed 6 / blocked 0。
+74.33% ≠ 100%，不可合并主分支；新 CI run 后按 Step 2 复核。

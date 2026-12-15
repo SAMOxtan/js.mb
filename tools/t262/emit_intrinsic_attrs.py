@@ -98,20 +98,20 @@ def main():
     print("}")
     print("")
     print("///|")
-    print("fn intrinsic_attrs_row(i : Int32) -> (String, Double, String?) {")
+    print("fn intrinsic_attrs_row(i : Int32) -> (String, Double?, String?) {")
     print("  match i {")
     for k, (dispatch, ln, nm) in enumerate(rows):
-        l = "%.1f" % float(ln) if ln is not None else "0.0"
+        l = "Some(%.1f)" % float(ln) if ln is not None else "None"
         n = 'Some("%s")' % nm.replace("\\", "\\\\").replace('"', '\\"') if nm else "None"
         print('    %d => ("%s", %s, %s),' % (k, dispatch, l, n))
-    print('    _ => ("", 0.0, None)')
+    print('    _ => ("", None, None)')
     print("  }")
     print("}")
     print("")
     print("///|")
     print("/// O(log n) lookup by full dispatch name; None lets the caller fall")
     print("/// back to the clause-derived default when no fixture exists.")
-    print("fn intrinsic_attrs_of(dispatch : String) -> (Double, String?)? {")
+    print("fn intrinsic_attrs_of(dispatch : String) -> (Double?, String?)? {")
     print("  let mut lo = 0")
     print("  let mut hi = intrinsic_attrs_count() - 1")
     print("  while lo <= hi {")

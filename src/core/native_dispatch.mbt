@@ -496,7 +496,31 @@ fn call_reflect(
     return Ok(spec_get_prototype_of(rt, target))
   }
   if m == "setPrototypeOf" {
-    return Ok(VBool(spec_set_prototype_of(rt, target, arg(args, 1))))
+    // 28.1.9: proto must be an Object or null (TypeError otherwise), then
+    // the target's [[SetPrototypeOf]] internal method is invoked.
+    let proto = arg(args, 1)
+    match proto {
+      VObj(_) | VNull => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Reflect.setPrototypeOf: proto must be an Object or null",
+            ),
+          ),
+        )
+    }
+    let ok = match target {
+      VObj(id) if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Proxy" =>
+        match proxy_set_prototype_of(rt, id, proto) {
+          Ok(b) => b
+          Err(e) => return Err(e)
+        }
+      _ => spec_set_prototype_of(rt, target, proto)
+    }
+    return Ok(VBool(ok))
   }
   if m == "isExtensible" {
     return Ok(VBool(spec_is_extensible(rt, target)))
