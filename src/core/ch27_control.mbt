@@ -839,7 +839,10 @@ fn call_iterator_method(
   // driven by the real IteratorStepValue / IteratorClose protocol, and
   // iterator-valued helpers are LAZY — never drained into an array.
   if is_iter == false {
-    let next_m = get_value_prop(rt, this_v, "next")
+    let next_m = match iter_record_next(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if ch27_callable(next_m) == false {
       return Err(
         FThrow(

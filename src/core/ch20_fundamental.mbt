@@ -770,7 +770,10 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
     }
     _ => ()
   }
-  let meth = get_value_prop(rt, v, ch20_iterator_key(rt))
+  let meth = match get_value_slot(rt, v, ch20_iterator_key(rt)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch20_callable(meth) == false {
     return Err(FThrow(error_obj(rt, "TypeError", "value is not iterable")))
   }
@@ -778,7 +781,10 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let next_m = get_value_prop(rt, iter, "next")
+  let next_m = match iter_record_next(rt, iter) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch20_callable(next_m) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "iterator has no next method")),
@@ -909,7 +915,10 @@ fn call_object_method(
   }
   if m == "toLocaleString" {
     // 20.1.3.5: call the receiver's own toString method.
-    let ts = get_value_prop(rt, this_v, "toString")
+    let ts = match get_value_slot(rt, this_v, "toString") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if ch20_callable(ts) {
       return call_value(rt, this_v, ts, [])
     }

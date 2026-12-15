@@ -208,6 +208,13 @@ pub(all) struct RT {
   /// 27.4.1: reified [[GeneratorContext]] per Generator object id. The CEK
   /// machine's continuation stack is DATA owned by the Realm, so a suspended
   /// generator does not keep a MoonBit/wasm stack frame alive.
+  /// 7.4.1 GetIteratorFromMethod: a Record carrying the iterator object and
+  /// its [[NextMethod]], captured by exactly one `Get(iterator, "next")`.
+  /// Keyed by the iterator object's arena id (objs is append-only, so ids
+  /// are never reused). Without this cache every IteratorStep re-read
+  /// "next", which both violates GetIterator's observable operation order
+  /// and can restart a getter-produced closure indefinitely.
+  iter_next_method : Map[Int32, Value]
   gen_frames : Map[Int32, Array[GK]]
   /// 9.3.3 CreateBuiltinFunction: a `VNative` is a dispatch token with no
   /// per-instance property storage, so its derived own `length`/`name`
@@ -384,6 +391,7 @@ fn new_rt() -> RT {
     sym_counter: [0],
     tail_fn: [-1],
     tail_pos: [false],
+    iter_next_method: Map::from_array([]),
     gen_frames: Map::from_array([]),
     native_deleted: Map::from_array([]),
     // 8M is the measured value with zero regressions in batch 0 (282 real

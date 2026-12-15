@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-15（R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-15（R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -66,6 +66,41 @@
    验收该聚类 `still` 明显下降且零回归。
 3. **I-016（3,802）**：核心内建细化余额；验收
    `close_issue.py` 该聚类明显转绿、其它 ID `new = 0`。
+
+## R39 轮次记录（IteratorRecord，CI 复核中）
+
+**唯一有效口径仍为 `49484165365`：67,157 / 89,403 = 75.12%**
+（249/249 批、`integrity: []`、分母完整、ORPHANS 0）。
+本轮尚未推送新 CI run，成绩一分未动。
+
+Step 2 同步：R38 终局 `close_issue.py` 已确认 0 新失败、
+ORPHANS 0、19 个静态 ID `new` 全 0，无复发、无 blocked、
+无新增登记问题。Step 3 偏离记录：按 ③ 同根因 + EV 选中
+STATE.md 的「R39 议题」（上轮撤回的迭代器 OOM 组，主归
+I-012，横切 I-004），而非 I-019 兜底桶；阶段不推进、
+分母与选债口径不变、`new` 列必须全 0。
+
+Step 4 条款级实现见 `docs/M7-R39-iterator-record.md`：
+最小复现 + 二分证实根因是 `iter_step` 每次重读 `Get(next)`
+（getter 每次新建 counter=5 闭包 → 无限迭代 → 堆耗尽），
+而非调用栈递归；新增 `RT.iter_next_method` 与
+`iter_record_next` 单一入口实现 7.4.1 [[NextMethod]] 一次捕获，
+7 个调用点收口；`iter_close` 的 return 按 7.4.6 保持不缓存。
+
+Step 5：`moon fmt --check`/`moon check` 0 warning、
+`moon test` 2842/2842、三门禁全绿、neg-watch 真实新增假拒 0、
+1,748 条迭代器定向批 **100 转绿 / 0 新增失败**、
+6,400 条全域对拍 0 变红 / 0 真实新增回归、最小批 690/690
+且无 OOM（原 rc=255 SIGTRAP）。
+
+### next_actions（R39 之后）
+
+1. **Step 2 ①**：新 CI run 后核对 19 个静态 ID `new` 全 0、
+   ORPHANS 0、分母 89,403、复发清零。
+2. **I-012 静态方法族（334 条）**：`Iterator.concat` 74、
+   `Iterator/zip` 154、`Iterator/zipKeyed` 84、`Iterator/from` 22；
+   验收该族成批转绿且其它 18 个 ID `new = 0`。
+3. **I-008（2,896）**：B1/B2 Data Block 块表 + witness 入口。
 
 ## R38 轮次记录（定序 GetOption + 全域 [[Get]] 边界，CI 复核中）
 

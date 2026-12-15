@@ -1,0 +1,136 @@
+# R39 — 7.4.1 IteratorRecord 与 [[NextMethod]] 一次捕获
+
+基线 `49484165365`：67,157 / 89,403 = **75.12%**，22,246 失败。
+本轮处理上一轮撤回项（STATE.md 的「R39 议题」）：迭代器协议改走
+10.1.8 [[Get]] 后触发 wasm-gc OOM。选债按 ③ 同根因聚类 + EV 判据，
+主归 **I-012**（Iterator / IteratorPrototype / GeneratorPrototype，755），
+横切 I-004（for-of / dstr，754）。在 STATE.md 记录 Step 3 偏离：
+不取 I-019（4,289 的兜底桶，纯度低），取解除条件已满足的撤回项。
+
+## 1. 第一性原理：OOM 不是递归，是 [[NextMethod]] 被重复读取
+
+官方用例
+`test/built-ins/Iterator/prototype/toArray/get-next-method-only-once.js`：
+
+```js
+class TestIterator extends Iterator {
+  get next() {
+    ++nextGets;
+    let counter = 5;
+    return function () { /* counter 递减，到 0 返回 done */ };
+  }
+}
+assert.sameValue(nextGets, 1);
+```
+
+ecma262 7.4.1 GetIteratorFromMethod 返回
+`{ [[Iterator]], [[NextMethod]] }`，其中
+`[[NextMethod]] = ? Get(iterator, "next")` **只执行一次**；
+7.4.2 IteratorStep 用 `iteratorRecord.[[NextMethod]]` 调用，不再 Get。
+
+仓库原本没有 IteratorRecord 层：`iter_step` 每次都用
+`get_value_prop(rt, it, "next")` 快读。快读看不到 accessor，所以
+`get next()` 根本不执行（用例报
+`TypeError: Iterator helper called on incompatible receiver`）。
+上一轮把 7 处方法读直接换成 `get_prop_accessor` 后，getter 每次
+IteratorStep 都跑一遍、每次返回一个 **counter=5 的新闭包**，
+迭代器永不 done → 无限分配 → `Ineffective mark-compacts near heap
+limit` + SIGTRAP(5)。这与「call_value → getter 体 → for-of →
+iter_step」的调用栈递归假设不同，必须靠最小复现区分。
+
+### 最小复现与二分（本轮实跑）
+
+固定 2 条用例批（`toArray` / `every` 的
+`get-next-method-only-once.js [default]`）：
+
+| 改动集 | rc | 现象 |
+| --- | --- | --- |
+| 仅 `iter_step` 的 next 读改 [[Get]] | 2 | `THROW:TypeError:runtime`，22 s，无 OOM |
+| 仅 `ch27_control.call_iterator_method` 的 next 读改 [[Get]] | 2 | `THROW:TypeError:runtime`，18 s，无 OOM |
+| 上述两处同时改 | 255 | SIGTRAP / heap OOM，27 s |
+| 上一轮 T4 全 7 处 | 255 | SIGTRAP / heap OOM，28 s |
+
+消息探针：单处 `iter_step` 时为
+`TypeError: Iterator helper called on incompatible receiver`；
+两处时先变成 `Test262Error: Expected SameValue(«2», «1»)`（getter
+被读 2 次），证实「重复 Get」而非「无限调用栈」。
+
+## 2. 单一算法层：iter_record_next
+
+`RT` 增加 `iter_next_method : Map[Int32, Value]`
+（oid → [[NextMethod]]；`objs` append-only，id 不复用）。
+`src/core/iterator.mbt` 新增唯一入口：
+
+```
+fn iter_record_next(rt, it) -> Result[Value, Flow]
+  命中缓存 → 直接返回
+  未命中   → get_prop_accessor(rt, it, "next") 一次，写入缓存
+```
+
+四个调用方共享它，签名形态不变（调用点 diff 为零）：
+
+- `iter_get`（7.4.1 GetIteratorFromMethod）：@@iterator 读改
+  `get_value_slot`；返回 iterator 前捕获 [[NextMethod]]；
+  `iter_string_code_points` 分支同样注册。
+- `iter_step`（7.4.2）：用 `iter_record_next`，不再逐次 Get。
+- `ch27_control.call_iterator_method`（27.1.2 generic helper 分派）：
+  用 `iter_record_next`，避免 helper 路径二次读 getter。
+- `ch20_fundamental.ch20_collect_iterable`：@@iterator 读改
+  `get_value_slot`，next 读改 `iter_record_next`。
+
+**不缓存**的位置按规范保持每次 Get：
+`iter_close` 的 return 读改 `get_value_slot`（7.4.6 step 2 每次
+IteratorClose 都读）；`Object.prototype.toLocaleString` 的
+toString 读改 `get_value_slot`。
+
+修完最小批：**rc=0，690/690，17 s，无 OOM**。
+
+## 3. 与 lumen 设计的对照（用户提供的 README 精读结论）
+
+- lumen 报「100% = 53,400 / 53,400（含 annexB、intl402、staging）」，
+  是**用例文件数**口径；本仓库章程分母 89,403 是
+  default / strict / async 展开后的 **case 数**，且明确排除
+  staging 2,769 + intl402 6,842。两者不是同一分母，
+  不得用 53,400 替换或稀释本仓库分母。
+- lumen 的 JIT 模板「every baked offset is measured at runtime
+  against the live types and fails closed to the checked helper」，
+  与本仓库已落地的 tier-1 bytecode JIT 守卫失败退回
+  `eval_expr`/`eval_stmt_comp` 是同一条纪律：快路径只做优化，
+  语义标准始终只有一层。本轮把 `iter_record_next` 做成
+  IteratorRecord 的唯一入口，等价于给迭代器协议补上
+  lumen 那层 checked helper 边界，而不是在 7 个调用点各打补丁。
+- lumen 的三层 differential fuzzer 要求 completion value / 抛错 /
+  可观测副作用序列 / 最终全局状态四项一致；本轮验证采用同一
+  精神的「定向正批 + 全域失败集合对拍 + neg-watch 假拒监控」。
+- 未迁移的部分：lumen 的 stackful coroutine 生成器、ARM64 JIT
+  可执行页、runtime/event-loop 层。前者属 I-003/I-009 能力域，
+  后两者受零 FFI 与 wasm-gc 目标约束，保持既有结论。
+
+## 4. 验证（本地，CI 复核前）
+
+- `moon fmt --check` / `moon check` 0 warning；`moon test` 2842/2842
+- 三门禁（verify_charter / p2/verify / verify_async_shim）全绿
+- `triage.py --neg-watch`：真实新增假拒 **0**
+- 迭代器定向批 1,748 条（Iterator/、IteratorPrototype/、
+  GeneratorPrototype/、for-of/、yield/star、Array/from、
+  Promise/、TypedArray/prototype/set）：**100 转绿 / 0 新增失败**；
+  主力为 `Iterator/prototype/*/get-next-method-only-once` 族
+  （30 条）与 iterator-close / collect-iterable 横切族
+- 6,400 条全域对拍（4,000 分层失败抽样 + 2,400 绿灯哨兵）：
+  20 转绿、**0 变红 / 0 真实新增回归**
+- 未改测试文件、harness、420 s 超时、排除项与分母
+
+## 5. 方法论
+
+上一轮把 OOM 组整组撤回而非局部调参是对的：验证工具自身
+崩溃时「无结果」不能被统计成「全绿」。本轮先做最小复现 +
+二分定位致因集，再从 ecma262 7.4.1 的 IteratorRecord 抽象出
+单一缓存层，7 个调用点全部收口到同一入口——这是「先设计
+分层、再一次性替换」，不是逐例修补。
+
+**已定位但未动的下轮杠杆**（不做口头承诺，按依赖序整层推进）：
+`Iterator.concat` 74、`Iterator/zip` 154、`Iterator/zipKeyed` 84、
+`Iterator/from` 22 合计 **334 条**静态方法族仍是完整能力缺失
+（消息普查中 118/400 为 `TypeError: undefined is not a function`，
+集中在这几族）；`Iterator/prototype/windows` 74、
+`chunks` 72、`includes` 48 是惰性视图语义缺口。

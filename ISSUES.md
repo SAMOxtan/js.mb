@@ -2789,3 +2789,23 @@ I-005 414、I-021 326、I-003 222、I-014 44、I-006 828。
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。75.12% ≠ 100%，阶段未完结，不可合并主分支。
+
+## R39 对账（IteratorRecord 层，CI 复核中）
+
+基线仍为 `ci_failures_49484165365.json.gz`：67,157 / 89,403 = 75.12%，
+249/249 批、`integrity: []`、排除仅 staging + intl402、ORPHANS 0。
+本轮未推送新 CI run，成绩未变。
+
+按 ③ 同根因 + EV 选中 STATE.md 的「R39 议题」（上轮撤回的
+迭代器 OOM 组，主归 I-012、横切 I-004），**不登记新问题**；
+失败用例本就归属既有 ID。修复与最小复现证据见
+`docs/M7-R39-iterator-record.md`。
+
+本地：1,748 条迭代器定向批 **100 转绿 / 0 新增失败**；
+6,400 条全域对拍 0 变红 / 0 真实新增回归；最小批 690/690 且
+不再 OOM（原 rc=255 SIGTRAP）；`moon fmt/check` 0 warning、
+`moon test` 2842/2842、三门禁全绿、neg-watch 真实新增假拒 0。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。75.12% ≠ 100%，不可合并主分支；
+新 CI run 后按 Step 2 复核。

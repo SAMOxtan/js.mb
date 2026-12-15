@@ -66,15 +66,48 @@ fn iter_string_code_points(rt : RT, s : String) -> Value {
 }
 
 ///|
+/// 7.4.1 IteratorRecord: return the record's [[NextMethod]]. The first
+/// read goes through 10.1.8 [[Get]] and is cached on the Realm; every
+/// later IteratorStep of the same record reuses it. GetIteratorFromMethod,
+/// IteratorStep and the iterator-helper dispatcher share this single
+/// entry so a `next` accessor getter is observed exactly once.
+fn iter_record_next(rt : RT, it : Value) -> Result[Value, Flow] {
+  let oid = obj_id_of(it)
+  match rt.iter_next_method.get(oid) {
+    Some(cached) => Ok(cached)
+    None => {
+      let v = match get_prop_accessor(rt, it, "next") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if oid >= 0 {
+        rt.iter_next_method[oid] = v
+      }
+      Ok(v)
+    }
+  }
+}
+
+///|
 /// 7.4.1 GetIteratorFromMethod / GetIterator (hint = normal).
 /// The @@iterator method is looked up through the ordinary [[Get]] path so
 /// inherited, accessor and user-defined methods work. Primitive strings fall
 /// back to the intrinsic %StringIteratorPrototype% behaviour.
 fn iter_get(rt : RT, v : Value) -> Result[Value, Flow] {
-  let iter_method = get_value_prop(rt, v, ch20_iterator_key(rt))
+  let iter_method = match get_value_slot(rt, v, ch20_iterator_key(rt)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch27_callable(iter_method) == false {
     match v {
-      VStr(s) => return Ok(iter_string_code_points(rt, s))
+      VStr(s) => {
+        let it = iter_string_code_points(rt, s)
+        match iter_record_next(rt, it) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        return Ok(it)
+      }
       _ =>
         return Err(
           FThrow(
@@ -86,6 +119,13 @@ fn iter_get(rt : RT, v : Value) -> Result[Value, Flow] {
   match call_value(rt, v, iter_method, []) {
     Ok(it) =>
       if iter_is_object(it) {
+        // 7.4.1 GetIteratorFromMethod step 6: capture [[NextMethod]] now,
+        // before the first IteratorStep. Get(iterator, "next") is the last
+        // observable Get of GetIterator and happens exactly once.
+        match iter_record_next(rt, it) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
         Ok(it)
       } else {
         Err(
@@ -101,7 +141,12 @@ fn iter_get(rt : RT, v : Value) -> Result[Value, Flow] {
 ///|
 /// 7.4.2 IteratorStep: return the IteratorResult object, or None when done.
 fn iter_step(rt : RT, it : Value) -> Result[Value?, Flow] {
-  let next = get_value_prop(rt, it, "next")
+  // 7.4.1: [[NextMethod]] is captured once by GetIteratorFromMethod,
+  // via `? Get(iterator, "next")`, and reused by every IteratorStep.
+  let next = match iter_record_next(rt, it) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch27_callable(next) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
@@ -157,7 +202,12 @@ fn iter_step_value(rt : RT, it : Value) -> Result[Value?, Flow] {
 /// The `return` hook is invoked through the ordinary [[Get]] path; a
 /// non-object result is a TypeError (7.4.6 step 6).
 fn iter_close(rt : RT, it : Value) -> Result[Unit, Flow] {
-  let m = get_value_prop(rt, it, "return")
+  // 7.4.6 step 2: `Get(iterator, "return")` is a fresh observable read
+  // on every IteratorClose (unlike [[NextMethod]], it is NOT cached).
+  let m = match get_value_slot(rt, it, "return") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if is_nullish(m) {
     return Ok(())
   }
