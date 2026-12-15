@@ -1,5 +1,1 @@
-import {
-  "SAMOxtan/jsmb/core" @jsmb,
-}
-
 pkgtype(kind: "executable")

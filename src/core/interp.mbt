@@ -2609,7 +2609,13 @@ fn call_value(
           }
         }
         let mut proceed = true
-        rt.envs[env].vars["_in_param_binding"] = VBool(true)
+        // 19.2.1.3: an arrow function has NO VariableEnvironment of its
+        // own; a direct eval inside its parameter list declares vars in the
+        // enclosing varEnv. Only non-lexical function environments guard
+        // the `var arguments` conflict during parameter binding.
+        if f.is_arrow == false {
+          rt.envs[env].vars["_in_param_binding"] = VBool(true)
+        }
         match bind_params(rt, env, f.params, cur_args) {
           Err(e) => {
             // 27.7.5.1 AsyncFunctionStart: an abrupt completion from

@@ -54,3 +54,13 @@ Temporal 选项定序与 ISO 文法、DataBlock 视图状态是后续三个整�
 9,152 条 **真实新增回归 0 / 绿灯变红 0 / 抽样转绿 456**、
 三门禁全绿。测试文件、harness、420 s 超时、排除项（仅 staging 2,769
 + intl402 6,842）、分母 89,403 均未改动。
+
+## CI 复核与二次收口
+
+run `49637747684` = 68,728 / 89,403（76.87%），91 转绿 / 7 新失败。
+7 条全部落在 I-018 的 `arrow-...-declare-arguments-assign` 族，
+报 `THROW:SyntaxError:runtime`：R44 的 `_in_param_binding` 守卫误加在
+箭头函数的参数环境上。按 19.2.1.3 缩窄为「仅非箭头函数环境设置该标记」
+（箭头无自有 varEnv），并清理 `message_probe/moon.pkg` 的未用 import
+使 `moon check` 恢复 0 warning。本地 7 条定向 695/695、
+31+7 条合并批 726/726、`moon test` 2843/2843、三门禁全绿。

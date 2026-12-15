@@ -2957,3 +2957,22 @@ I-015 8、I-019 3 等），无新增 ID。
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。余额以新 CI run 的 `close_issue.py` 为准，本地绿灯不销账。
+
+
+## R44 CI 对账结论（run 49637747684，唯一有效基线）
+
+`ci_failures_49637747684.json.gz`：68,728 / 89,403 = **76.87%**，
+249/249 批、`integrity: []`、ORPHANS 0、分母完整。
+相对 `ci_failures_49598136595.json.gz`：**91 转绿 / 7 新失败**。
+按 ID：I-002 −52、I-019 −13、I-008 −10、I-015 −8、I-009 −4、
+I-013 −4；I-018 +7，其余 12 个 ID `new = 0`。
+
+7 条新失败全部是
+`test/language/eval-code/direct/arrow-...-declare-arguments-assign*`：
+19.2.1.3 箭头函数没有自己的 VariableEnvironment，参数默认值里的
+direct eval 声明 var 落在外层 varEnv；`_in_param_binding` 守卫只应
+施加于非词法（非箭头）函数环境。已修并本地验证 7/7 转绿、
+31 条上轮复发 + 7 条合并定向批 726/726、零回归。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**。余额以终局 CI run 的 `close_issue.py` 为准。
