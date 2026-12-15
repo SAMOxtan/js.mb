@@ -54,6 +54,14 @@ fn call_native(
   if name == "IteratorHelper.return" {
     return ch27_helper_return(rt, this_v, args)
   }
+  // 27.1.3 / 27.1.4 / 27.1.5: own methods of the lazy objects returned
+  // by Iterator.concat / zip / zipKeyed / from.
+  if name == "IteratorStatic.next" {
+    return ch27_static_next(rt, this_v)
+  }
+  if name == "IteratorStatic.return" {
+    return ch27_static_return(rt, this_v, args)
+  }
   // 13.3.7.1 SuperCall: Construct(GetSuperConstructor(), argList, newTarget)
   // and bind the resulting object as `this` of the derived constructor's
   // function environment. The environment chain (not a global) carries the

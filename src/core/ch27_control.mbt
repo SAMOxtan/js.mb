@@ -816,13 +816,6 @@ pub fn ch27_make_iterator(rt : RT, values : Array[Value]) -> Value {
 }
 
 ///|
-fn ch27_iterator_from(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let v = arg(args, 0)
-  let snap = ch27_iter_snapshot(rt, v)
-  Ok(ch27_make_iterator(rt, snap))
-}
-
-///|
 fn call_iterator_method(
   rt : RT,
   this_v : Value,
@@ -1352,8 +1345,11 @@ fn call_ch27(
       args,
     )
   }
-  if name == "Iterator.from" {
-    return ch27_iterator_from(rt, args)
+  if name == "Iterator.from" ||
+    name == "Iterator.concat" ||
+    name == "Iterator.zip" ||
+    name == "Iterator.zipKeyed" {
+    return ch27_iterator_static(rt, name, args)
   }
   if slice_str(name, 0, 19) == "Iterator.prototype." {
     return call_iterator_method(
@@ -1423,6 +1419,9 @@ fn init_ch27(rt : RT) -> Unit {
   let iterator_ctor = make_native_func(rt, "Iterator", "Iterator", "Iterator")
   let iid = func_id_of(iterator_ctor)
   set_func_prop(rt, iid, "from", VNative("Iterator.from"))
+  set_func_prop(rt, iid, "concat", VNative("Iterator.concat"))
+  set_func_prop(rt, iid, "zip", VNative("Iterator.zip"))
+  set_func_prop(rt, iid, "zipKeyed", VNative("Iterator.zipKeyed"))
   def(rt, ip, "next", "Iterator.prototype.next")
   def(rt, ip, "map", "Iterator.prototype.map")
   def(rt, ip, "filter", "Iterator.prototype.filter")

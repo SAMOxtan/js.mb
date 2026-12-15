@@ -27,15 +27,13 @@ fn helper_new(
   cb : Value,
   limit : Int32,
 ) -> Value {
-  let id = new_obj(rt, "IteratorHelper", proto_of(rt, "Iterator"))
+  let id = new_obj(rt, "IteratorHelper", st_helper_proto(rt))
   set_prop(rt, id, "_helper_kind", VStr(kind))
   set_prop(rt, id, "_inner", inner)
   set_prop(rt, id, "_cb", cb)
   set_prop(rt, id, "_limit", VNum(limit.to_double()))
   set_prop(rt, id, "_counter", VNum(0.0))
   set_prop(rt, id, "_done", VBool(false))
-  set_prop(rt, id, "next", VNative("IteratorHelper.next"))
-  set_prop(rt, id, "return", VNative("IteratorHelper.return"))
   VObj(id)
 }
 

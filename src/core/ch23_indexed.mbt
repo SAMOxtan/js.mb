@@ -49,6 +49,88 @@ fn c23_ends_with(s : String, suffix : String) -> Bool {
 }
 
 ///|
+/// 23.1.2.1 Array.from: GetMethod(items, @@iterator) chooses the
+/// iterator path or the array-like path; mapfn is applied PER ELEMENT in
+/// both paths so an infinite iterator stops at the first mapping error
+/// (iter-map-fn-err.js) with IteratorClose. Primitive receivers are boxed
+/// by ToObject for the method lookup only.
+fn ch23_from_items(
+  rt : RT,
+  src : Value,
+  mapfn : Value,
+  t : Value,
+) -> Result[Array[Value], Flow] {
+  let has_map = c23_is_callable(mapfn)
+  let boxed = ch20_to_object_value(rt, src)
+  let key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let meth = match get_prop_accessor(rt, boxed, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let out : Array[Value] = []
+  if is_nullish(meth) {
+    let items = match c23_to_list(rt, src) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mut i = 0
+    while i < items.length() {
+      if has_map {
+        let r = match
+          call_value(rt, t, mapfn, [items[i], VNum(i.to_double())]) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        out.push(r)
+      } else {
+        out.push(items[i])
+      }
+      i = i + 1
+    }
+    return Ok(out)
+  }
+  if c23_is_callable(meth) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "@@iterator is not callable")))
+  }
+  let it = match call_value(rt, boxed, meth, []) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if iter_is_object(it) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "@@iterator did not return an object")),
+    )
+  }
+  let mut k = 0
+  let mut loop_guard = 0
+  while loop_guard < 1000000 {
+    loop_guard = loop_guard + 1
+    match iter_step_value(rt, it) {
+      Ok(Some(v)) =>
+        if has_map {
+          let r = match call_value(rt, t, mapfn, [v, VNum(k.to_double())]) {
+            Ok(x) => x
+            Err(e) => {
+              let _ = iter_close(rt, it)
+              return Err(e)
+            }
+          }
+          out.push(r)
+        } else {
+          out.push(v)
+        }
+      Ok(None) => return Ok(out)
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
+    }
+    k = k + 1
+  }
+  Ok(out)
+}
+
+///|
 fn c23_norm(i : Int32, n : Int32) -> Int32 {
   let mut r = i
   if r < 0 {
@@ -251,29 +333,16 @@ fn call_array_static(
   }
   if m == "from" {
     let src = arg(args, 0)
-    let items = match c23_to_list(rt, src) {
+    let mapfn = arg(args, 1)
+    let t = arg(args, 2)
+    if (mapfn is VUndefined) == false && c23_is_callable(mapfn) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Array.from mapfn is not callable")),
+      )
+    }
+    let out = match ch23_from_items(rt, src, mapfn, t) {
       Ok(x) => x
       Err(e) => return Err(e)
-    }
-    let mapfn = arg(args, 1)
-    let out : Array[Value] = []
-    if c23_is_callable(mapfn) {
-      let mut i = 0
-      while i < items.length() {
-        let r = match
-          call_value(rt, VUndefined, mapfn, [items[i], VNum(i.to_double())]) {
-          Ok(v) => v
-          Err(e) => return Err(e)
-        }
-        out.push(r)
-        i = i + 1
-      }
-    } else {
-      let mut i = 0
-      while i < items.length() {
-        out.push(items[i])
-        i = i + 1
-      }
     }
     return Ok(make_array(rt, out))
   }

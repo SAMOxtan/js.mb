@@ -187,6 +187,22 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     _ => ()
   }
   let oid = obj_id_of(ov)
+  // 10.5.8.1 [[Get]] ( P, Receiver ): a Proxy redirects the read to
+  // the handler's "get" trap with (target, P, Receiver). Absent traps
+  // fall back to the target's ordinary [[Get]] with the ORIGINAL
+  // receiver, so getters on the target still see the Proxy.
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let target = proxy_target(rt, oid)
+    match proxy_trap(rt, oid, "get") {
+      Some(t) =>
+        return call_value(rt, proxy_handler(rt, oid), t, [
+          target,
+          proxy_key_value(key),
+          ov,
+        ])
+      None => return Ok(get_value_prop(rt, target, key))
+    }
+  }
   // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with
   // a real Result channel so an uninitialized cyclic binding raises
   // ReferenceError instead of silently yielding undefined.
