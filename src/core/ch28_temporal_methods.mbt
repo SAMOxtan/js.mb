@@ -142,10 +142,35 @@ fn tm_set_date(rt : RT, id : Int32, y : Int32, m : Int32, d : Int32) -> Unit {
 /// 28.x constructors. Every one throws TypeError when called without `new`
 /// (they are not callable without [[Construct]]), which is enforced by
 /// routing only through `call_native_new`.
+/// 9.1.?? / 10.2.2 OrdinaryCreateFromConstructor: when a Temporal
+/// intrinsic constructor is reached through `super()` of a derived class,
+/// the new object's [[Prototype]] comes from newTarget.prototype while its
+/// internal brand remains the intrinsic one. This is what makes subclass
+/// instances valid receivers for every 28.x method.
+fn tm_new_from_constructor(
+  rt : RT,
+  cname : String,
+  new_target : Value,
+) -> Value {
+  let default_proto = proto_of(rt, tm_brand(cname) + ".prototype")
+  let nid = func_id_of(new_target)
+  let pid = if nid >= 0 && nid < rt.funcs.length() {
+    match get_func_prop(rt, nid, "prototype") {
+      VObj(i) => i
+      _ => default_proto
+    }
+  } else {
+    default_proto
+  }
+  VObj(new_obj(rt, tm_brand(cname), pid))
+}
+
+///|
 fn tm_construct(
   rt : RT,
   name : String,
   args : Array[Value],
+  new_target : Value,
 ) -> Result[Value, Flow] {
   let cname = slice_str(name, 9, name.length())
   // 28.x: only the eight intrinsic constructors are [[Construct]]-able.
@@ -172,7 +197,7 @@ fn tm_construct(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    let id = obj_id_of(tm_new(rt, cname))
+    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
     tm_set(rt, id, "_ns", VStr(ns))
     return Ok(VObj(id))
   }
@@ -181,7 +206,7 @@ fn tm_construct(
       "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
       "microseconds", "nanoseconds",
     ]
-    let id = obj_id_of(tm_new(rt, cname))
+    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
     let mut sign = 0
     let mut i = 0
     while i < 10 {
@@ -228,7 +253,7 @@ fn tm_construct(
     cname == "PlainMonthDay" ||
     cname == "PlainTime" ||
     cname == "ZonedDateTime" {
-    let id = obj_id_of(tm_new(rt, cname))
+    let id = obj_id_of(tm_new_from_constructor(rt, cname, new_target))
     tm_set(rt, id, "calendarId", VStr("iso8601"))
     if cname == "PlainTime" {
       let t = match tm_time_fields(rt, args, 0) {

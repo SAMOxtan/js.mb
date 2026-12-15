@@ -2615,7 +2615,7 @@ fn construct(
     VFunc(fid) => {
       let f = rt.funcs[fid]
       if f.native.length() > 0 {
-        return call_native_new(rt, f.native, args)
+        return call_native_new_t(rt, f.native, args, callee)
       }
       let pv = get_func_prop(rt, fid, "prototype")
       let pid = match pv {
@@ -2668,7 +2668,7 @@ fn construct_newtarget(
     VFunc(fid) => {
       let f = rt.funcs[fid]
       if f.native.length() > 0 {
-        return call_native_new(rt, f.native, args)
+        return call_native_new_t(rt, f.native, args, new_target)
       }
       let nid = func_id_of(new_target)
       let pv = if nid >= 0 && nid < rt.funcs.length() {

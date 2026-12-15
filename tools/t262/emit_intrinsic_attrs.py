@@ -59,10 +59,26 @@ def normalize(expr):
     return e
 
 
+# Legacy Sputnik fixtures assert the intrinsic length directly:
+#   if (String.prototype.toLocaleLowerCase.length !== 0) ...
+# They are official fixtures too, so they are a second (equally mechanical)
+# source for the same declaration table — needed because the modern
+# length.js / name.js pair does not exist for every intrinsic.
+SPUTNIK = re.compile(r"if \((\w+(?:\.\w+)+)\.length\s*[!=]==?\s*(\d+)\)")
+
+
 def main():
     files = json.load(gzip.open(SUITE, "rt", encoding="utf-8"))["files"]
     out = {}
     conflicts = []
+    legacy = {}
+    for path, src in files.items():
+        body = src.split("---*/")[-1]
+        for sm in SPUTNIK.finditer(body):
+            e, n = sm.group(1), sm.group(2)
+            if is_intrinsic_expr(e):
+                prev = legacy.setdefault(normalize(e), set())
+                prev.add(n)
     for path, src in files.items():
         if not path.endswith(("/length.js", "/name.js")):
             continue
@@ -76,10 +92,20 @@ def main():
             )
             dispatch = normalize(expr)
             rec = out.setdefault(dispatch, {"length": None, "name": None})
+            lv = legacy.get(dispatch)
+            if lv is not None and len(lv) == 1:
+                inferred = next(iter(lv))
+                if rec["length"] is None:
+                    rec["length"] = inferred
+                elif rec["length"] != inferred:
+                    conflicts.append((dispatch, "length", rec["length"], inferred))
             old = rec[key]
             if old is not None and old != value:
                 conflicts.append((dispatch, key, old, value))
             rec[key] = value
+    for dispatch, vals in legacy.items():
+        if dispatch not in out and len(vals) == 1:
+            out[dispatch] = {"length": next(iter(vals)), "name": None}
     rows = sorted((k, v["length"], v["name"]) for k, v in out.items())
     if conflicts:
         print("// conflicts: %d" % len(conflicts), file=sys.stderr)

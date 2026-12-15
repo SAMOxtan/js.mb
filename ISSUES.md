@@ -2642,3 +2642,26 @@ Proxy [[SetPrototypeOf]] 不变式缺口。
 
 **销账结论**：本轮无 ID 转 fixed；open 20 / fixed 6 / blocked 0。
 74.33% ≠ 100%，不可合并主分支；新 CI run 后按 Step 2 复核。
+
+## R36 对账（CI `49456446624` = 74.41%）
+
+66,529 / 89,403；language 13,814/20,428、
+built-ins 27,064/42,593、annexB 651/1,376、harness 168/168；
+249/249 批、`integrity: []`、排除仅 staging + intl402、ORPHANS 0。
+
+`close_issue.py` 相对 `ci_failures_49453892993.json.gz`：
+**84 转绿 / 4 新失败**，R35 的 68 条 ① 复发全部在 CI 上确认清零。
+
+4 条新失败（`toLocaleLowerCase` / `toLocaleUpperCase` A11）
+按 Step 2 ① 修复，归属既有 I-016，**不登记新问题**；
+根因是声明表缺 Sputnik 官方夹具这一数据源，修复见
+`docs/M7-R36-super-call-brand-and-attr-sources.md`。
+另新增 Temporal 子类化能力域（13.3.7.1 / 10.2.2 / 7.3.13 三层），
+本地 114 条定向批 12 条转绿。
+
+本地：4 条复发定向批 692/692 全绿、2,461 条综合批预测 575 转绿、
+`moon fmt/check` 0 warning、`moon test` 2842/2842、三门禁全绿、
+neg-watch 真实新增假拒 0。
+
+**销账结论**：本轮无 ID 转 fixed；open 20 / fixed 6 / blocked 0。
+74.41% ≠ 100%，不可合并主分支；新 CI run 后按 Step 2 复核。

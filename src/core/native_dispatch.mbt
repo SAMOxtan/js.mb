@@ -90,6 +90,18 @@ fn call_native(
       }
     }
     let arena_before = rt.objs.length()
+    // 13.3.7.1 SuperCall: a native-backed base constructor (28.x
+    // Temporal.*) is the only base that produces a FRESH object with an
+    // intrinsic internal slot; its result must become BindThisValue's
+    // thisArgument instead of the derived [[Construct]]'s plain Object.
+    let native_base = match sc {
+      VNative(n) => slice_str(n, 0, 9) == "Temporal."
+      VFunc(f) =>
+        f >= 0 &&
+        f < rt.funcs.length() &&
+        slice_str(rt.funcs[f].native, 0, 9) == "Temporal."
+      _ => false
+    }
     let result = if is_iterator_ctor {
       VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
     } else {
@@ -152,7 +164,15 @@ fn call_native(
         // the derived [[Construct]] keeps the established arena receiver.
         let returned_external = obj_id_of(result) >= 0 &&
           obj_id_of(result) < arena_before
+        // 13.3.7.1 step 8: BindThisValue(F, result). A native-backed base
+        // constructor (28.x Temporal.*) returns a FRESH object carrying the
+        // intrinsic brand; the derived [[Construct]]'s provisional
+        // `_super_this` is a plain "Object" and must not shadow it, or
+        // every RequireInternalSlot on a subclass instance rejects it.
+        let fresh = obj_id_of(result) >= arena_before
         rt.envs[cur2].vars["_this_binding"] = if returned_external {
+          result
+        } else if native_base && fresh {
           result
         } else if e.vars.contains("_super_this") {
           e.vars["_super_this"]
@@ -172,6 +192,9 @@ fn call_native(
       }
       cur2 = e.parent[0]
       hops2 = hops2 + 1
+    }
+    if native_base && obj_id_of(result) >= arena_before {
+      return Ok(result)
     }
     if obj_id_of(result) >= 0 && obj_id_of(result) < arena_before {
       return Ok(result)
@@ -313,14 +336,20 @@ fn call_native(
 
 ///|
 /// `new X(...)` for built-in constructors. Names route exactly like call_native.
-fn call_native_new(
+/// 10.2.2 [[Construct]] for built-in functions: `new_target` is the
+/// constructor that started the chain (SuperCall passes the derived
+/// constructor). Only the Temporal intrinsic constructors currently need
+/// OrdinaryCreateFromConstructor-style prototype selection; other natives
+/// ignore it. VUndefined means no explicit newTarget.
+fn call_native_new_t(
   rt : RT,
   name : String,
   args : Array[Value],
+  new_target : Value,
 ) -> Result[Value, Flow] {
   let head = native_head(name)
   if slice_str(name, 0, 9) == "Temporal." {
-    return tm_construct(rt, name, args)
+    return tm_construct(rt, name, args, new_target)
   }
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
@@ -564,11 +593,38 @@ fn call_reflect(
 /// native name (with a ".") denotes a prototype METHOD, never a constructor.
 fn native_is_constructor(name : String) -> Bool {
   let mut i = 0
+  let mut dot = -1
   while i < name.length() {
     if name[i].to_int() == 46 {
-      return false
+      if dot >= 0 {
+        return false
+      }
+      dot = i
     }
     i = i + 1
+  }
+  // 28.x: the eight Temporal intrinsic constructors are installed via
+  // make_native_func with a fully-qualified dispatch name
+  // ("Temporal.<Ctor>"). They DO have [[Construct]], unlike prototype
+  // methods; `class extends Temporal.Duration {}` and every
+  // subclassing.js / not-a-constructor.js fixture depends on this.
+  if dot >= 0 {
+    let head = slice_str(name, 0, dot)
+    let tail = slice_str(name, dot + 1, name.length())
+    if head == "Temporal" {
+      let ctors : Array[String] = [
+        "Instant", "PlainDate", "PlainDateTime", "PlainTime", "PlainYearMonth", "PlainMonthDay",
+        "Duration", "ZonedDateTime",
+      ]
+      let mut ci = 0
+      while ci < ctors.length() {
+        if ctors[ci] == tail {
+          return true
+        }
+        ci = ci + 1
+      }
+    }
+    return false
   }
   if name.length() == 0 {
     return false
@@ -680,4 +736,13 @@ fn reflect_construct(
     VObj(_) | VFunc(_) | VNative(_) => Ok(r)
     _ => Ok(VObj(new_obj(rt, "Object", proto_of(rt, "Object"))))
   }
+}
+
+///|
+fn call_native_new(
+  rt : RT,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  call_native_new_t(rt, name, args, VUndefined)
 }
