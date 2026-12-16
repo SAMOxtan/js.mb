@@ -106,3 +106,29 @@ resizable/immutable 视图状态单一真相源（约 274/88）、
 TypedArray internals 的 [[Get]]/[[Set]] exotic 顺序（274）、
 DataView 的 resizable-buffer 越界（42）等。下一步仍按 ③ 在 I-008 内
 选可精确清零的抽象操作层。目标未降低，不缩集、不 xfail、不改 harness。
+
+## 六、CI `49731979736` 的 48 条复发与 Step 2 ① 收口
+
+CI `49731979736` = **69,871 / 89,403 = 78.15%**，249/249 批、
+`integrity: []`、ORPHANS 0。相对 R46 终局 `49721077703`：
+**524 转绿 / 48 新失败**（全部归 I-008，40 条 `RangeError:runtime`
++ 8 条 `Test262Error:runtime`，19 个静态 ID 的 `new` 列除 I-008 外全 0）。
+48 条按章程 Step 2 ① 优先收口，两组根因：
+
+| 族 | 条数 | 根因 | 处理 |
+| --- | --- | --- | --- |
+| `DataView/**/toindex-byteoffset*.js` | 40 | `ta_to_index` 把 `is_nan(d)` 当 RangeError，且用 `d < 0` 在截断前判负。7.1.21 是「先 ToIntegerOrInfinity 再拒 <0 / >2^53-1」：NaN→+0 合法，负小数（-0.1 / -0.99999）截断为 -0 也合法 | NaN → Ok(0)；先 `d.to_int()` 再判 `i < 0`；`d > 2147483647` 仍为 RangeError（+Infinity 族不受影响） |
+| `TypedArray/prototype/{includes,indexOf}/**/length-zero-returns-*` | 8 | 换成 abrupt ToInteger 通道后暴露规范定序：23.2.3.13/14 step 4 要求 len=0 在 ToIntegerOrInfinity(fromIndex) 之前返回，coercion hook 根本不该被调用 | `indexOf` 在 ta_to_int 前 `n==0 → -1`，`includes` 在 ta_to_int 前 `n==0 → false` |
+
+**假绿回退 2 条（如实留红）**：
+`TypedArrayConstructors/ctors/buffer-arg/resizable-out-of-bounds.js`
+在 ⑤ 阶段靠错误的 NaN→RangeError 恰好满足了
+`assert.throws(RangeError, ...)`；修正 NaN 语义后回到真实红色
+（根因是 `class MyUint8Array extends Uint8Array` 的静态
+`BYTES_PER_ELEMENT` 继承缺失，属另一能力域）。这两条本就在 R46
+基线失败集内，全域对拍不计为新增回归，不删除条目、不缩分母。
+
+收口后验证：48 条 CI 复发定向批 **736/736**、I-008 2596 条定向批
+**528 转绿 / 2 条假绿回退**、9,152 条全域对拍
+**0 真实新增回归 / 0 绿灯变红 / 抽样转绿 550（4000 抽样）**、
+`moon fmt --check` / `moon check` 0 warning、`moon test` 2376/2376。

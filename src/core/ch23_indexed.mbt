@@ -529,10 +529,21 @@ fn ta_to_index(v : Value, rt : RT) -> Result[Int32, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if is_nan(d) || d < 0.0 || d > 2147483647.0 {
+  // 7.1.21: ToIndex = ToIntegerOrInfinity THEN reject <0 / >2^53-1.
+  // NaN becomes +0 (valid); negative FRACTIONS (-0.1, -0.99999) truncate
+  // to -0 and are therefore valid index 0. Checking `d < 0` before the
+  // truncation broke the whole `toindex-byteoffset` positive family.
+  if is_nan(d) {
+    return Ok(0)
+  }
+  if d > 2147483647.0 {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array index")))
   }
-  Ok(d.to_int())
+  let i = d.to_int()
+  if i < 0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array index")))
+  }
+  Ok(i)
 }
 
 ///|
@@ -1275,6 +1286,11 @@ fn call_ta_method(
   }
   if m == "indexOf" {
     let target = arg(args, 0)
+    // 23.2.3.13 step 4: len = 0 returns -1 BEFORE
+    // ToIntegerOrInfinity(fromIndex), so the coercion hook is never called.
+    if n == 0 {
+      return Ok(VNum(-1.0))
+    }
     let mut from = if args.length() > 1 && !is_nullish(arg(args, 1)) {
       match ta_to_int(rt, args[1]) {
         Ok(x) => x
@@ -1308,6 +1324,11 @@ fn call_ta_method(
   }
   if m == "includes" {
     let target = arg(args, 0)
+    // 23.2.3.14 step 4: len = 0 returns false BEFORE
+    // ToIntegerOrInfinity(fromIndex), so the coercion hook is never called.
+    if n == 0 {
+      return Ok(VBool(false))
+    }
     let mut from = if args.length() > 1 {
       match ta_to_int(rt, args[1]) {
         Ok(x) => x
