@@ -2818,3 +2818,49 @@ R45 合计相对 R44 终局 `49679839763`（68,735 / 76.88%）净转绿
 3. I-012（433）：async `yield*` 的 CEK promise 驱动与
    `Symbol.asyncIterator` 540 条族；验收该族成批转绿、
    `AsyncGenerator` 相邻组 `after <= before`。
+
+## R46 终局（CI `49721077703`，唯一有效基线）
+
+**69,395 / 89,403 = 77.62%**，249/249 批、`integrity: []`、
+ORPHANS 0、分母完整。分项：language 14,406/20,428、
+built-ins 29,188/42,593、annexB 795/1,376、harness 168/168。
+相对 R45 终局 `49699835316`（68,975 / 77.15%）：**420 转绿 / 0 新失败**，
+19 个静态 ID 的 `new` 列全 0；按 ID 转绿 I-019 161、I-005 106、
+I-004 85、I-018 67、I-006 1。
+
+- 分支 `feat/core-iterator-static-methods`，HEAD `8b2e54f`，
+  实现提交 `9577fde`、复发收口 `8b2e54f`。阶段仍为 M7 收尾冲 100%，
+  未 DONE、未合 main。
+- 选债：`pick_debt.py` ③ 指向 I-008；按 R45 登记的 next_actions ①
+  转做 906 条 `expected=SyntaxError:parse` 早错漏拒（I-019 / I-018
+  主桶），方法是按规范条款补齐产生式级缺口，不是逐用例打补丁。
+- 实现：赋值目标保留字/转义关键字（13.15.1、12.7.2）、重复
+  HoistableDeclaration（15.1.1 + B.3.3.4）、正则 Pattern 语法层四规则
+  （22.2.1.1/22.2.1.2）、1722 条 canonical 属性拼写表、
+  BigInt 形态（12.9.3）、模板转义（12.9.5）、非法 return 与
+  Statement/Declaration 位置（14.6.1）。详见
+  `docs/M7-R46-early-error-grammar-layer.md`。
+- 中间态：`49713453505` 因 1 个 job 瞬时失败仅 248/249 批、
+  分母 89,204（INCOMPLETE），按章程不作有效基线，已重触发；
+  `49715049732` = 77.64%（465 转绿 / 25 新失败）为诊断中间态，
+  25 条按 Step 2 ① 分四族收口：ASI `let` 的 AST 歧义（9）、
+  `await` 误列 FutureReservedWord（3）、正则静态规则过宽（11）、
+  Annex B 重复函数声明豁免（2）。其中 14.6.1 位置检查因 parser
+  不携带行终止符信息而禁用，G12 37 条收益回退，属如实留红。
+- 验证：`moon fmt --check` / `moon check` 0 warning、
+  `moon test` 2376/2376、906 条负例定向批 406 转绿、
+  25 条 CI 复发批 713/713、62 条本地复发批 750/750、
+  9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红 / 抽样转绿 501。
+- 状态：open **20** / fixed **6** / blocked **0**，失败 20,008
+  全部有归属，**不可合并主分支**（77.62% ≠ 100%）。
+
+下轮计划（均为 ISSUES.md 既有 open ID）：
+1. I-008（2,596，③ 选中）：TypedArray species 构造、OOB 索引与
+   transfer/immutable 族；验收 `test/built-ins/TypedArray/` 与
+   `ArrayBuffer/prototype/` 定向批成批转绿且分母 89,403。
+2. I-019（4,050）/ I-018（254）：parser 携带行终止符信息后重做
+   14.6.1 Statement 位置检查（G12 37 条），以及 G04 class elements
+   ASI / private-name 早错 64 条、G22 52 条长尾；每条改动前跑
+   `--neg-watch` 预测「负例假绿转正例回归」。
+3. I-012（433）：async `yield*` 的 CEK promise 驱动与
+   `Symbol.asyncIterator` 族；验收相邻组逐组 `after <= before`。
