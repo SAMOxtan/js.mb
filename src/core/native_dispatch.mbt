@@ -408,7 +408,16 @@ fn ch23_apply_newtarget_proto(
 ) -> Value {
   match (v, new_target) {
     (VObj(id), VFunc(fid)) =>
-      if id >= 0 && id < rt.objs.length() {
+      // Only a DERIVED CLASS constructor (class S extends Intrinsic)
+      // supplies a custom .prototype here. A bound function used as
+      // Reflect.construct's newTarget must not have its .prototype read
+      // a second time (the getter's resize side effect is observable
+      // exactly once, in construct_newtarget).
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains("_super_ctor") {
         match get_func_prop(rt, fid, "prototype") {
           VObj(pp) => if pp != proto_of(rt, kind) { rt.objs[id].proto[0] = pp }
           _ => ()
