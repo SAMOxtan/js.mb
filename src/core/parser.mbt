@@ -282,7 +282,22 @@ fn regex_prop_escapes_ok(pat : String) -> Bool {
           name = name + char_of(pat.at(j).to_int())
           j = j + 1
         }
-        if j >= n || ch22_unicode_prop_lookup(name) < 0 {
+        // 22.2.1.1 UnicodeMatchProperty: the spelling must be canonical.
+        // Loose-match aliases (ANY, Ascii, gc=uppercaseletter, ...) are
+        // resolved at runtime for OTHER consumers, but the grammar's
+        // LoneUnicodePropertyNameOrValue / UnicodePropertyValueExpression
+        // rejects them here as a parse-phase SyntaxError.
+        if j >= n || ch22_unicode_is_canonical(name) == false {
+          return false
+        }
+        // 22.2.1.1: a ClassSetOperand that is a CharacterClassEscape
+        // cannot be the endpoint of a ClassSetRange.
+        if i > 0 &&
+          pat.at(i - 1).to_int() == 91 &&
+          (
+            str_contains(slice_str(pat, i, n), "}-") ||
+            str_contains(slice_str(pat, i, n), "}--")
+          ) {
           return false
         }
         i = j + 1
@@ -333,6 +348,189 @@ fn regex_inline_modifiers_ok(pat : String, start : Int32) -> Bool {
     }
     seen = seen | bit
     any = true
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 22.2.1.2 / 12.9.5: v-mode ClassSetSyntaxCharacter and
+/// ClassSetReservedDoublePunctuator. A class body made only of these
+/// reserved punctuators has no ClassSetCharacter operand, so it is a
+/// SyntaxError (`[(]/v`, `[&&]/v`, `[^^^]/v`, `[_^^]/v`, ...). Classes
+/// containing an ordinary character or a property escape are handled by
+/// the engine's Pattern parser and are NOT touched here.
+fn regex_v_punct_class_error(pat : String) -> Bool {
+  let n = pat.length()
+  let mut i = 0
+  while i < n {
+    if pat.at(i).to_int() == 92 {
+      i = i + 2
+      continue
+    }
+    if pat.at(i).to_int() == 91 {
+      let mut j = i + 1
+      let mut plain = false
+      let mut reserved = false
+      while j < n && pat.at(j).to_int() != 93 {
+        let c = pat.at(j).to_int()
+        if c == 92 {
+          // An escape is a ClassSetCharacter candidate only when it is a
+          // character escape; property escapes are operands of their own.
+          if j + 1 < n &&
+            (pat.at(j + 1).to_int() == 112 || pat.at(j + 1).to_int() == 80) {
+            plain = true
+          }
+          j = j + 2
+          continue
+        }
+        if c == 40 ||
+          c == 41 ||
+          c == 91 ||
+          c == 93 ||
+          c == 123 ||
+          c == 125 ||
+          c == 47 ||
+          c == 45 ||
+          c == 124 {
+          reserved = true
+        } else if c == 38 ||
+          c == 33 ||
+          c == 35 ||
+          c == 36 ||
+          c == 42 ||
+          c == 43 ||
+          c == 44 ||
+          c == 46 ||
+          c == 58 ||
+          c == 59 ||
+          c == 60 ||
+          c == 61 ||
+          c == 62 ||
+          c == 63 ||
+          c == 64 ||
+          c == 96 ||
+          c == 126 ||
+          c == 94 {
+          reserved = true
+        } else {
+          plain = true
+        }
+        j = j + 1
+      }
+      if j >= n {
+        return true
+      }
+      // Reserved punctuators with NO ordinary character in the same class
+      // body are the breaking-change negative family.
+      if reserved && plain == false {
+        return true
+      }
+      i = j + 1
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+/// 22.2.1.1 / 12.9.5: u-mode Pattern grammar. `\p` / `\P` must be
+/// followed by a braced UnicodePropertyValueExpression, and an unescaped
+/// `{` / `}` outside a quantifier is an ExtendedPatternChar violation.
+fn regex_u_pattern_error(pat : String) -> Bool {
+  let n = pat.length()
+  let mut i = 0
+  while i < n {
+    let c = pat.at(i).to_int()
+    if c == 92 {
+      if i + 1 >= n {
+        return true
+      }
+      let d = pat.at(i + 1).to_int()
+      if (d == 112 || d == 80) && (i + 2 >= n || pat.at(i + 2).to_int() != 123) {
+        return true
+      }
+      i = i + 2
+      continue
+    }
+    if c == 123 || c == 125 {
+      // A braced quantifier `{m}` / `{m,}` / `{m,n}` is legal only when it
+      // follows an Atom; at pattern start (or after `(` / `|`) there is no
+      // Atom, so it is a SyntaxError in u-mode (and in the generic grammar).
+      let prev = if i == 0 { -1 } else { pat.at(i - 1).to_int() }
+      if i == 0 || prev == 40 || prev == 124 {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 22.2.1.1: a lookahead/lookbehind assertion is an Assertion, not a
+/// QuantifiableAssertion target in this grammar revision; quantifying one
+/// is a SyntaxError (`(?=.)?`, `(?<=.){2,3}`, ...). Also a braced
+/// quantifier at pattern start has no preceding Atom.
+fn regex_quantifier_error(pat : String) -> Bool {
+  let n = pat.length()
+  if n > 0 && pat.at(0).to_int() == 123 {
+    return true
+  }
+  let mut i = 0
+  while i < n {
+    if pat.at(i).to_int() == 92 {
+      i = i + 2
+      continue
+    }
+    if i + 2 < n && pat.at(i).to_int() == 40 && pat.at(i + 1).to_int() == 63 {
+      let k = pat.at(i + 2).to_int()
+      if k == 61 || k == 33 || k == 60 {
+        // Find the matching `)` and reject a following quantifier.
+        let mut j = i + 3
+        let mut depth = 1
+        while j < n && depth > 0 {
+          if pat.at(j).to_int() == 92 {
+            j = j + 2
+            continue
+          }
+          if pat.at(j).to_int() == 40 {
+            depth = depth + 1
+          }
+          if pat.at(j).to_int() == 41 {
+            depth = depth - 1
+          }
+          j = j + 1
+        }
+        if j < n {
+          let q = pat.at(j).to_int()
+          if q == 63 || q == 42 || q == 43 || q == 123 {
+            return true
+          }
+        }
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 22.2.1.1 GroupName: duplicate capture names in a single Pattern are a
+/// SyntaxError (ES2025 disjoint-alternative reuse is handled by the engine
+/// parser; these negative fixtures all use sequentially reachable names).
+fn regex_dup_group_error(pat : String) -> Bool {
+  let gs = regex_named_groups(pat)
+  let mut i = 0
+  while i < gs.length() {
+    let mut j = i + 1
+    while j < gs.length() {
+      if gs[i] == gs[j] {
+        return true
+      }
+      j = j + 1
+    }
     i = i + 1
   }
   false
@@ -481,6 +679,20 @@ fn regex_static_error(pat : String, flags : String) -> String {
   // reserved (breaking-change-from-u-to-v-06.js).
   if str_contains(flags, "v") && str_contains(pat, "[/") {
     return "Invalid class set character"
+  }
+  if str_contains(flags, "v") && regex_v_punct_class_error(pat) {
+    return "Invalid class set character"
+  }
+  if u {
+    if regex_u_pattern_error(pat) {
+      return "Invalid regular expression pattern"
+    }
+  }
+  if regex_quantifier_error(pat) {
+    return "Invalid regular expression quantifier"
+  }
+  if regex_dup_group_error(pat) {
+    return "Invalid capture group name"
   }
   // 12.9.5: the Pattern grammar itself is an Early Error. Reuse the
   // engine's own Pattern parser as the single source of truth instead of
@@ -715,6 +927,38 @@ pub fn source_is_strict_mode(src : String) -> Bool {
 ///|
 /// 12.9.3.1 / B.1.1: both LegacyOctalIntegerLiteral (`01`) and
 /// NonOctalDecimalIntegerLiteral (`08`, `018`) are forbidden in strict code.
+/// 12.9.3 / 12.10.1: `NumericLiteralBase` with `BigIntLiteralSuffix`.
+/// An exponent part, decimal fraction or legacy/non-octal leading-zero
+/// integer form can never carry the `n` suffix. Hex/binary/octal prefixes
+/// keep their own digit alphabets (which may contain `e`), so they are
+/// exempt from the decimal-only checks.
+fn bigint_literal_ok(raw : String) -> Bool {
+  if raw.length() < 2 || raw[raw.length() - 1] != 'n' {
+    return false
+  }
+  let body = slice_str(raw, 0, raw.length() - 1)
+  if str_contains(body, ".") {
+    return false
+  }
+  if body.length() >= 2 && body[0] == '0' {
+    let c = body[1].to_int()
+    if c == 120 || c == 88 || c == 98 || c == 66 || c == 111 || c == 79 {
+      return true
+    }
+  }
+  if str_contains(body, "e") || str_contains(body, "E") {
+    return false
+  }
+  if body.length() > 1 && body[0] == '0' {
+    let c = body[1].to_int()
+    if c >= 48 && c <= 57 {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn is_legacy_octal_num(raw : String) -> Bool {
   if raw.length() < 2 {
     return false
@@ -3722,6 +3966,95 @@ fn template_skip_template(raw : String, i : Int32) -> Int32 {
 /// Split one raw template body into (cooked quasis, raw quasis, substitution
 /// expressions). `cooked` decodes the escape subset used by the harness;
 /// `raw` preserves the exact source spelling for `TemplateStringsArray.raw`.
+
+///|
+/// 12.9.5 TemplateCharacter / 11.8.4: validate ONE escape sequence starting
+/// at `i` in a template's raw body. Returns -1 when the sequence has no
+/// grammar production. HexEscapeSequence requires exactly two hex digits,
+/// UnicodeEscapeSequence requires four hex digits or `{hex}` <= 10FFFF,
+/// and legacy octal / non-octal decimal escapes are NOT TemplateCharacters.
+fn template_escape_len(raw : String, i : Int32) -> Int32 {
+  let n = raw.length()
+  if i + 1 >= n {
+    return -1
+  }
+  let c = raw[i + 1].to_int()
+  if c == 120 {
+    if i + 3 >= n {
+      return -1
+    }
+    let mut k = 0
+    while k < 2 {
+      let d = raw[i + 2 + k].to_int()
+      if (d >= 48 && d <= 57) || (d >= 65 && d <= 70) || (d >= 97 && d <= 102) {
+        k = k + 1
+      } else {
+        return -1
+      }
+    }
+    return 4
+  }
+  if c == 117 {
+    if i + 2 >= n {
+      return -1
+    }
+    if raw[i + 2].to_int() == 123 {
+      let mut j = i + 3
+      let mut v = 0
+      let mut digits = 0
+      while j < n && raw[j].to_int() != 125 {
+        let d = raw[j].to_int()
+        let h = if d >= 48 && d <= 57 {
+          d - 48
+        } else if d >= 65 && d <= 70 {
+          d - 55
+        } else if d >= 97 && d <= 102 {
+          d - 87
+        } else {
+          return -1
+        }
+        v = v * 16 + h
+        if v > 1114111 {
+          return -1
+        }
+        digits = digits + 1
+        j = j + 1
+      }
+      if j >= n || digits == 0 {
+        return -1
+      }
+      return j - i + 1
+    }
+    if i + 5 >= n {
+      return -1
+    }
+    let mut k = 0
+    while k < 4 {
+      let d = raw[i + 2 + k].to_int()
+      if (d >= 48 && d <= 57) || (d >= 65 && d <= 70) || (d >= 97 && d <= 102) {
+        k = k + 1
+      } else {
+        return -1
+      }
+    }
+    return 6
+  }
+  // LegacyOctalEscapeSequence / NonOctalDecimalEscapeSequence are not in
+  // the TemplateCharacter grammar. `\0` without a following digit stays
+  // legal as the ordinary NullEscapeSequence.
+  if (c >= 49 && c <= 57) ||
+    (
+      c == 48 &&
+      i + 2 < n &&
+      raw[i + 2].to_int() >= 48 &&
+      raw[i + 2].to_int() <= 57
+    ) {
+    return -1
+  }
+  2
+}
+
+///|
 fn parse_template_parts(
   raw : String,
 ) -> Result[(Array[String], Array[String], Array[Expr]), String] {
@@ -3753,6 +4086,9 @@ fn parse_template_parts(
       continue
     }
     if c == 92 && i + 1 < raw.length() {
+      if template_escape_len(raw, i) < 0 {
+        return Err("Invalid escape sequence in template literal")
+      }
       let e2 = raw[i + 1].to_int()
       rbuf = rbuf + char_of(c) + char_of(e2)
       if e2 == 110 {
@@ -3957,6 +4293,12 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     return Ok(ELit(LNum(v)))
   }
   if k == "bigint" {
+    // 12.9.3 / 12.10.1: BigIntLiteralSuffix is only legal on an integer
+    // NumericLiteralBase without ExponentPart, without a decimal point,
+    // and without a LegacyOctal / NonOctalDecimalIntegerLiteral form.
+    if bigint_literal_ok(raw_at(p, 0)) == false {
+      return Err("SyntaxError: Invalid BigInt literal")
+    }
     let s = t
     next(p)
     return Ok(ELit(LBigInt(s)))

@@ -186,6 +186,111 @@ fn spec_assignment_element(t : Expr) -> Bool {
 }
 
 ///|
+/// 12.7.2 / 13.15.1: Keyword, FutureReservedWord and Literal spellings
+/// cannot be an IdentifierReference (including UnicodeEscapeSequence
+/// spellings — the lexer decodes them before the AST is built, so a
+/// ReservedWord check on the decoded name is exactly the spec's
+/// "StringValue is a ReservedWord" test). Strict-mode future reserved
+/// words only apply in strict code.
+fn spec_is_reserved_ident(n : String, strict : Bool) -> Bool {
+  match n {
+    "break"
+    | "case"
+    | "catch"
+    | "class"
+    | "const"
+    | "continue"
+    | "debugger"
+    | "default"
+    | "delete"
+    | "do"
+    | "else"
+    | "enum"
+    | "export"
+    | "extends"
+    | "false"
+    | "finally"
+    | "for"
+    | "function"
+    | "if"
+    | "import"
+    | "in"
+    | "instanceof"
+    | "new"
+    | "null"
+    | "return"
+    | "super"
+    | "switch"
+    | "this"
+    | "throw"
+    | "true"
+    | "try"
+    | "typeof"
+    | "var"
+    | "void"
+    | "while"
+    | "with" => true
+    // FutureReservedWord: strict code only (12.7.2). `yield` inside a
+    // non-strict ordinary function nested in a generator stays a legal
+    // IdentifierReference, so it MUST NOT be in the always-on list.
+    "await"
+    | "implements"
+    | "interface"
+    | "let"
+    | "package"
+    | "private"
+    | "protected"
+    | "public"
+    | "static"
+    | "yield" => strict
+    _ => false
+  }
+}
+
+///|
+/// 13.15.1 AssignmentProperty / AssignmentElement: an IdentifierReference
+/// used as a TARGET must not be a ReservedWord; in strict code `eval` and
+/// `arguments` are additionally rejected by IsValidSimpleAssignmentTarget.
+/// Only target positions are visited — a computed key, property key or an
+/// Initializer expression is never a target.
+fn spec_target_reserved(t : Expr, strict : Bool) -> Bool {
+  match t {
+    EIdent(n) =>
+      spec_is_reserved_ident(n, strict) ||
+      (strict && (n == "eval" || n == "arguments"))
+    EAssign("=", target, _) => spec_target_reserved(target, strict)
+    EArray(items) => {
+      let mut i = 0
+      while i < items.length() {
+        match items[i] {
+          ESpread(x) => if spec_target_reserved(x, strict) { return true }
+          EHole => ()
+          _ => if spec_target_reserved(items[i], strict) { return true }
+        }
+        i = i + 1
+      }
+      false
+    }
+    EObject(props) => {
+      let mut i = 0
+      while i < props.length() {
+        match props[i] {
+          PropKV(_, v) | PropComputed(_, v) =>
+            if spec_target_reserved(v, strict) {
+              return true
+            }
+          PropSpread(x) => if spec_target_reserved(x, strict) { return true }
+          _ => ()
+        }
+        i = i + 1
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
 /// 13.7.5.13 / 14.7.5.6: the LHS is re-parsed with AssignmentPattern as the
 /// goal symbol, under the enclosing function's [Yield]/[Await] parameters.
 /// A `yield`/`await` IdentifierReference is illegal in a TARGET position
@@ -320,6 +425,27 @@ fn spec_check_declaration_conflicts(
       j = j + 1
     }
     i = i + 1
+  }
+  // 13.2.1 / 14.13.1 / 15.1.1 / 15.2.1.1: duplicate HoistableDeclaration
+  // names in one Block / CaseBlock / FunctionBody are an Early Error.
+  // Script top level (funcs_are_lexical=false) keeps Annex B's sloppy
+  // duplicate-function allowance, so this MUST be gated.
+  if funcs_are_lexical {
+    let mut fi = 0
+    while fi < func_names.length() {
+      let mut fj = fi + 1
+      while fj < func_names.length() {
+        if func_names[fi] == func_names[fj] {
+          return Err(
+            "SyntaxError: Identifier " +
+            func_names[fi] +
+            " has already been declared",
+          )
+        }
+        fj = fj + 1
+      }
+      fi = fi + 1
+    }
   }
   // A block-level function declaration colliding with a lexical name.
   let mut k = 0
@@ -692,6 +818,12 @@ fn spec_check_expr_inner(
       if spec_assignment_pattern(left) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
+      // 13.15.1 / 12.7.2: ReservedWord and strict eval/arguments targets
+      // are Early Errors, not runtime errors (`$DONOTEVALUATE()` must never
+      // be reached for a negative parse case).
+      if spec_target_reserved(left, spec_is_strict()) {
+        return Err("SyntaxError: Invalid assignment target (reserved word)")
+      }
       // 8.6.3 / 12.7.2: Initializer is parsed with [Yield, Await] from the
       // enclosing context; in strict code `yield` / `static` / `let` etc.
       // are ReservedWords and cannot appear as IdentifierReferences.
@@ -832,6 +964,23 @@ fn spec_check_stmt(
 }
 
 ///|
+/// 14.6.1: `spec_check_stmt` is also used for a `for` initializer, where a
+/// LexicalDeclaration IS legal. Only the SINGLE-STATEMENT BODY positions
+/// call this wrapper, which is where a Declaration is not a Statement.
+fn spec_check_stmt_body(
+  s : Stmt,
+  break_depth : Int32,
+  continue_depth : Int32,
+  labels : Array[String],
+  iters : Array[String],
+) -> Result[Unit, String] {
+  if spec_statement_body_decl_ok(s) == false {
+    return Err("SyntaxError: Lexical declaration is not a Statement")
+  }
+  spec_check_stmt(s, break_depth, continue_depth, labels, iters)
+}
+
+///|
 fn spec_check_stmts(
   stmts : Array[Stmt],
   break_depth : Int32,
@@ -921,14 +1070,16 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         let _ = match
-          spec_check_stmt(a, break_depth, continue_depth, labels, iters) {
+          spec_check_stmt_body(a, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         match b {
           Some(x) => {
             let _ = match
-              spec_check_stmt(x, break_depth, continue_depth, labels, iters) {
+              spec_check_stmt_body(
+                x, break_depth, continue_depth, labels, iters,
+              ) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -943,7 +1094,7 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         let _ = match
-          spec_check_stmt(
+          spec_check_stmt_body(
             body,
             break_depth + 1,
             continue_depth + 1,
@@ -956,7 +1107,7 @@ fn spec_check_stmts(
       }
       SDoWhile(body, c) => {
         let _ = match
-          spec_check_stmt(
+          spec_check_stmt_body(
             body,
             break_depth + 1,
             continue_depth + 1,
@@ -1017,7 +1168,7 @@ fn spec_check_stmts(
           None => ()
         }
         let _ = match
-          spec_check_stmt(
+          spec_check_stmt_body(
             body,
             break_depth + 1,
             continue_depth + 1,
@@ -1040,7 +1191,7 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         let _ = match
-          spec_check_stmt(
+          spec_check_stmt_body(
             body,
             break_depth + 1,
             continue_depth + 1,
@@ -1060,7 +1211,7 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         let _ = match
-          spec_check_stmt(
+          spec_check_stmt_body(
             body,
             break_depth + 1,
             continue_depth + 1,
@@ -1093,6 +1244,9 @@ fn spec_check_stmts(
       // break/continue context; a with statement is not an iteration
       // statement and does not introduce a label set.
       SWith(obj, body) => {
+        if spec_statement_body_decl_ok(body) == false {
+          return Err("SyntaxError: Lexical declaration is not a Statement")
+        }
         let _ = match
           spec_check_expr(obj, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v
@@ -1266,7 +1420,7 @@ fn spec_check_stmts(
       }
       SLabel(_, body) => {
         let _ = match
-          spec_check_stmt(body, break_depth, continue_depth, labels, iters) {
+          spec_check_stmt_body(body, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1289,6 +1443,133 @@ fn spec_class_key_exprs(k : ClassKey, out : Array[Expr]) -> Unit {
 
 ///|
 /// Clause 8 entry point, called by `parse_program` after the parse tree is built.
+/// 14.6.1 / 16.2.1: `return` is only valid inside a FunctionBody. A
+/// Script or Module statement list (including nested blocks, loops, try
+/// and switch cases, but NOT function bodies) containing SReturn is an
+/// Early Error. This walk deliberately stops at expression/function
+/// boundaries so a `return` inside a function expression stays legal.
+fn spec_stmt_list_no_return(stmts : Array[Stmt]) -> Result[Unit, String] {
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SReturn(_) => return Err("SyntaxError: Illegal return statement")
+      SBlock(b) =>
+        match spec_stmt_list_no_return(b) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      SIf(_, a, b) => {
+        match spec_stmt_list_no_return([a]) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        match b {
+          Some(x) =>
+            match spec_stmt_list_no_return([x]) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+          None => ()
+        }
+      }
+      SWhile(_, b) | SDoWhile(b, _) | SLabel(_, b) =>
+        match spec_stmt_list_no_return([b]) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      SFor(_, _, _, b)
+      | SForIn(_, _, _, b, _)
+      | SForAwaitOf(_, _, _, b)
+      | SWith(_, b)
+      | SForInAssign(_, _, b, _)
+      | SForAwaitAssign(_, _, b) =>
+        match spec_stmt_list_no_return([b]) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      STry(b, cc, fin) => {
+        match spec_stmt_list_no_return(b) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        match cc {
+          Some((_, cb)) =>
+            match spec_stmt_list_no_return(cb) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+          None => ()
+        }
+        match fin {
+          Some(fb) =>
+            match spec_stmt_list_no_return(fb) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+          None => ()
+        }
+      }
+      SSwitch(_, cases) => {
+        let mut ci = 0
+        while ci < cases.length() {
+          let (_, cb) = cases[ci]
+          match spec_stmt_list_no_return(cb) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+          ci = ci + 1
+        }
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
+/// 14.6.1 Statement / 13.3.1.3: a LexicalDeclaration is NOT a Statement;
+/// it is a Declaration and therefore cannot be the single-statement body
+/// of if / else / while / do-while / for / for-in / for-of / label.
+fn spec_statement_position_ok(s : Stmt) -> Bool {
+  match s {
+    SVar(k, _) => k is KVar
+    _ => true
+  }
+}
+
+///|
+/// 12.9.1: `let` followed by a LineTerminator and `{}` is an
+/// ExpressionStatement (`let`) plus a Block, not a LexicalDeclaration. The
+/// recursive-descent parser eagerly reuses the LexicalDeclaration branch in
+/// statement position and can leave an EMPTY binding pattern with no
+/// initializer for exactly that shape; reject only declarations that really
+/// bind names (the actual 14.6.1 Early Error), so `for await (var x of [])
+/// let // ASI\n {}` stays a valid positive test.
+fn spec_statement_body_decl_ok(s : Stmt) -> Bool {
+  if spec_statement_position_ok(s) {
+    return true
+  }
+  match s {
+    SVar(_, decls) =>
+      decls.length() == 1 &&
+      decls[0].1 is None &&
+      (decls[0].0 is PatArray(_, _) || decls[0].0 is PatObject(_, _)) &&
+      spec_pat_is_empty(decls[0].0)
+    _ => false
+  }
+}
+
+///|
+fn spec_pat_is_empty(pat : Pat) -> Bool {
+  match pat {
+    PatArray(items, rest) => items.length() == 0 && rest is None
+    PatObject(props, rest) => props.length() == 0 && rest is None
+    _ => false
+  }
+}
+
+///|
 pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   let labels : Array[String] = []
   let iters : Array[String] = []
@@ -1297,6 +1578,10 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let _ = match spec_check_declaration_conflicts(stmts, false) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let _ = match spec_stmt_list_no_return(stmts) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
