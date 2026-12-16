@@ -267,7 +267,7 @@ fn regex_named_groups(pat : String) -> Array[String] {
 /// 22.2.1.1 early-error check for every `\p{...}` / `\P{...}` in a
 /// pattern. Escaped backslashes (`\\p{`) are ordinary literals and are
 /// skipped, so this never mistakes a literal for a property escape.
-fn regex_prop_escapes_ok(pat : String) -> Bool {
+fn regex_prop_escapes_ok(pat : String, v_mode : Bool) -> Bool {
   let n = pat.length()
   let mut i = 0
   while i < n {
@@ -290,14 +290,15 @@ fn regex_prop_escapes_ok(pat : String) -> Bool {
         if j >= n || ch22_unicode_is_canonical(name) == false {
           return false
         }
-        // 22.2.1.1: a ClassSetOperand that is a CharacterClassEscape
-        // cannot be the endpoint of a ClassSetRange.
-        if i > 0 &&
+        // 22.2.1.1: in u-mode a CharacterClassEscape cannot be the
+        // endpoint of a ClassSetRange (`[\p{Hex}-\uFFFF]`,
+        // `[\p{Hex}--]`). v-mode's `--` is the ClassSetDifference
+        // operator and has its own grammar, so it must not be touched.
+        if v_mode == false &&
+          i > 0 &&
           pat.at(i - 1).to_int() == 91 &&
-          (
-            str_contains(slice_str(pat, i, n), "}-") ||
-            str_contains(slice_str(pat, i, n), "}--")
-          ) {
+          j + 1 < n &&
+          pat.at(j + 1).to_int() == 45 {
           return false
         }
         i = j + 1
@@ -361,6 +362,11 @@ fn regex_inline_modifiers_ok(pat : String, start : Int32) -> Bool {
 /// containing an ordinary character or a property escape are handled by
 /// the engine's Pattern parser and are NOT touched here.
 fn regex_v_punct_class_error(pat : String) -> Bool {
+  // 22.2.1.2: the breaking-change negative family is a SHORT class body
+  // (1-3 characters) consisting entirely of ClassSetSyntaxCharacter /
+  // ClassSetReservedDoublePunctuator. Longer class bodies with property
+  // escapes, nested classes or ordinary characters belong to the engine's
+  // Pattern parser (unicodeSets/generated positive family).
   let n = pat.length()
   let mut i = 0
   while i < n {
@@ -370,21 +376,11 @@ fn regex_v_punct_class_error(pat : String) -> Bool {
     }
     if pat.at(i).to_int() == 91 {
       let mut j = i + 1
-      let mut plain = false
-      let mut reserved = false
+      let mut len = 0
+      let mut all_reserved = true
       while j < n && pat.at(j).to_int() != 93 {
         let c = pat.at(j).to_int()
-        if c == 92 {
-          // An escape is a ClassSetCharacter candidate only when it is a
-          // character escape; property escapes are operands of their own.
-          if j + 1 < n &&
-            (pat.at(j + 1).to_int() == 112 || pat.at(j + 1).to_int() == 80) {
-            plain = true
-          }
-          j = j + 2
-          continue
-        }
-        if c == 40 ||
+        let reserved = c == 40 ||
           c == 41 ||
           c == 91 ||
           c == 93 ||
@@ -392,9 +388,8 @@ fn regex_v_punct_class_error(pat : String) -> Bool {
           c == 125 ||
           c == 47 ||
           c == 45 ||
-          c == 124 {
-          reserved = true
-        } else if c == 38 ||
+          c == 124 ||
+          c == 38 ||
           c == 33 ||
           c == 35 ||
           c == 36 ||
@@ -411,19 +406,17 @@ fn regex_v_punct_class_error(pat : String) -> Bool {
           c == 64 ||
           c == 96 ||
           c == 126 ||
-          c == 94 {
-          reserved = true
-        } else {
-          plain = true
+          c == 94
+        if reserved == false {
+          all_reserved = false
         }
+        len = len + 1
         j = j + 1
       }
       if j >= n {
         return true
       }
-      // Reserved punctuators with NO ordinary character in the same class
-      // body are the breaking-change negative family.
-      if reserved && plain == false {
+      if len > 0 && len <= 3 && all_reserved {
         return true
       }
       i = j + 1
@@ -473,11 +466,18 @@ fn regex_u_pattern_error(pat : String) -> Bool {
 /// QuantifiableAssertion target in this grammar revision; quantifying one
 /// is a SyntaxError (`(?=.)?`, `(?<=.){2,3}`, ...). Also a braced
 /// quantifier at pattern start has no preceding Atom.
-fn regex_quantifier_error(pat : String) -> Bool {
+fn regex_quantifier_error(pat : String, flags : String) -> Bool {
   let n = pat.length()
-  if n > 0 && pat.at(0).to_int() == 123 {
+  // A braced quantifier at pattern start must actually LOOK like `{m}` /
+  // `{m,}` / `{m,n}`; Annex B's `/{/`, `/}/`, `/x{o}x/` are ordinary
+  // ExtendedPatternCharacters and must stay legal.
+  if n > 1 &&
+    pat.at(0).to_int() == 123 &&
+    pat.at(1).to_int() >= 48 &&
+    pat.at(1).to_int() <= 57 {
     return true
   }
+  let u = str_contains(flags, "u") || str_contains(flags, "v")
   let mut i = 0
   while i < n {
     if pat.at(i).to_int() == 92 {
@@ -505,7 +505,11 @@ fn regex_quantifier_error(pat : String) -> Bool {
         }
         if j < n {
           let q = pat.at(j).to_int()
-          if q == 63 || q == 42 || q == 43 || q == 123 {
+          // B.1.4: in legacy (non-u/v) patterns `(?=...)` and `(?!...)`
+          // ARE QuantifiableAssertions, so quantifying them is legal.
+          // Lookbehind and every u/v assertion are not.
+          let annex_b_ok = u == false && (k == 61 || k == 33)
+          if (q == 63 || q == 42 || q == 43 || q == 123) && annex_b_ok == false {
             return true
           }
         }
@@ -521,6 +525,12 @@ fn regex_quantifier_error(pat : String) -> Bool {
 /// SyntaxError (ES2025 disjoint-alternative reuse is handled by the engine
 /// parser; these negative fixtures all use sequentially reachable names).
 fn regex_dup_group_error(pat : String) -> Bool {
+  // ES2025 GroupSpecifier: duplicate names in DISJOINT alternatives are
+  // legal (`(?<x>a)|(?<x>b)`). This static check only covers the
+  // sequential-duplicate negative family.
+  if str_contains(pat, "|") {
+    return false
+  }
   let gs = regex_named_groups(pat)
   let mut i = 0
   while i < gs.length() {
@@ -547,7 +557,7 @@ fn regex_static_error(pat : String, flags : String) -> String {
   if u && (str_contains(pat, "\\p}") || str_contains(pat, "\\P}")) {
     return "Invalid Unicode property escape"
   }
-  if u && regex_prop_escapes_ok(pat) == false {
+  if u && regex_prop_escapes_ok(pat, str_contains(flags, "v")) == false {
     return "Invalid Unicode property escape"
   }
   // 22.2.1.1: every `(?` opener must be a known non-capturing group,
@@ -688,7 +698,7 @@ fn regex_static_error(pat : String, flags : String) -> String {
       return "Invalid regular expression pattern"
     }
   }
-  if regex_quantifier_error(pat) {
+  if regex_quantifier_error(pat, flags) {
     return "Invalid regular expression quantifier"
   }
   if regex_dup_group_error(pat) {

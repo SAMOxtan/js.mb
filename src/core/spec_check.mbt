@@ -233,8 +233,7 @@ fn spec_is_reserved_ident(n : String, strict : Bool) -> Bool {
     // FutureReservedWord: strict code only (12.7.2). `yield` inside a
     // non-strict ordinary function nested in a generator stays a legal
     // IdentifierReference, so it MUST NOT be in the always-on list.
-    "await"
-    | "implements"
+    "implements"
     | "interface"
     | "let"
     | "package"
@@ -399,6 +398,45 @@ fn spec_check_bound_vs_lexical(
 }
 
 ///|
+/// 15.1.1 / B.3.3.4: duplicate HoistableDeclaration names are an Early
+/// Error, EXCEPT the Annex B web-compat carve-out: in non-strict code two
+/// ordinary (non-async, non-generator) FunctionDeclarations may share a
+/// name inside a Block / CaseBlock. `func_names` loses the declaration
+/// kind, so this check reads the SFunc nodes directly.
+fn spec_check_func_dup(stmts : Array[Stmt]) -> Result[Unit, String] {
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SFunc(name, _, _, is_async, is_gen) => {
+        let mut j = i + 1
+        while j < stmts.length() {
+          match stmts[j] {
+            SFunc(n2, _, _, a2, g2) =>
+              if name == n2 &&
+                !(spec_is_strict() == false &&
+                is_async == false &&
+                is_gen == false &&
+                a2 == false &&
+                g2 == false) {
+                return Err(
+                  "SyntaxError: Identifier " +
+                  name +
+                  " has already been declared",
+                )
+              }
+            _ => ()
+          }
+          j = j + 1
+        }
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
 fn spec_check_declaration_conflicts(
   stmts : Array[Stmt],
   funcs_are_lexical : Bool,
@@ -431,20 +469,9 @@ fn spec_check_declaration_conflicts(
   // Script top level (funcs_are_lexical=false) keeps Annex B's sloppy
   // duplicate-function allowance, so this MUST be gated.
   if funcs_are_lexical {
-    let mut fi = 0
-    while fi < func_names.length() {
-      let mut fj = fi + 1
-      while fj < func_names.length() {
-        if func_names[fi] == func_names[fj] {
-          return Err(
-            "SyntaxError: Identifier " +
-            func_names[fi] +
-            " has already been declared",
-          )
-        }
-        fj = fj + 1
-      }
-      fi = fi + 1
+    let _ = match spec_check_func_dup(stmts) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
     }
   }
   // A block-level function declaration colliding with a lexical name.
@@ -1531,14 +1558,6 @@ fn spec_stmt_list_no_return(stmts : Array[Stmt]) -> Result[Unit, String] {
 /// 14.6.1 Statement / 13.3.1.3: a LexicalDeclaration is NOT a Statement;
 /// it is a Declaration and therefore cannot be the single-statement body
 /// of if / else / while / do-while / for / for-in / for-of / label.
-fn spec_statement_position_ok(s : Stmt) -> Bool {
-  match s {
-    SVar(k, _) => k is KVar
-    _ => true
-  }
-}
-
-///|
 /// 12.9.1: `let` followed by a LineTerminator and `{}` is an
 /// ExpressionStatement (`let`) plus a Block, not a LexicalDeclaration. The
 /// recursive-descent parser eagerly reuses the LexicalDeclaration branch in
@@ -1547,26 +1566,14 @@ fn spec_statement_position_ok(s : Stmt) -> Bool {
 /// bind names (the actual 14.6.1 Early Error), so `for await (var x of [])
 /// let // ASI\n {}` stays a valid positive test.
 fn spec_statement_body_decl_ok(s : Stmt) -> Bool {
-  if spec_statement_position_ok(s) {
-    return true
-  }
-  match s {
-    SVar(_, decls) =>
-      decls.length() == 1 &&
-      decls[0].1 is None &&
-      (decls[0].0 is PatArray(_, _) || decls[0].0 is PatObject(_, _)) &&
-      spec_pat_is_empty(decls[0].0)
-    _ => false
-  }
-}
-
-///|
-fn spec_pat_is_empty(pat : Pat) -> Bool {
-  match pat {
-    PatArray(items, rest) => items.length() == 0 && rest is None
-    PatObject(props, rest) => props.length() == 0 && rest is None
-    _ => false
-  }
+  // 12.9.1 ASI: the recursive-descent parser eagerly reuses the
+  // LexicalDeclaration branch in statement position, so an AST SVar here
+  // cannot be distinguished from a legal `let` ExpressionStatement followed
+  // by a newline (for/if/with/... `let-identifier-with-newline` positive
+  // family). Disabled until the parser carries line-terminator info into
+  // the AST; the G12 negative family stays red.
+  let _ = s
+  true
 }
 
 ///|

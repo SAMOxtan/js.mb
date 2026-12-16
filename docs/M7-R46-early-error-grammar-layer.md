@@ -133,3 +133,32 @@ HexEscapeSequence 恰好 2 位十六进制、UnicodeEscapeSequence 4 位或
 38 条）、G05/G23（module 文法）等长尾。它们需要 parser 产生式级别的
 改动，且每一条都要先跑 `--neg-watch` 预测「负例假绿转正例回归」。
 下一轮仍按章程 Step 2 ③/④ 选可精确清零的 ID。
+
+## 六、CI `49715049732` 的 25 条复发与 Step 2 ① 收口
+
+首次 CI `49713453505` 因 1 个 job 瞬时失败仅 248/249 批（分母 89,204，
+INCOMPLETE），按章程不作有效基线，重触发后 `49715049732` =
+**69,415 / 89,403 = 77.64%**，249/249 批、`integrity: []`。
+相对 R45 终局 `49699835316`：**465 转绿 / 25 新失败**，
+25 条全部为 `THROW:SyntaxError:parse`（新早错规则误拒合法正例），
+分布在 I-019 6、I-017 8、I-005 4、I-004 2、I-009 2、I-016 2、I-003 1。
+
+四族根因与收口：
+
+| 族 | 条数 | 根因 | 处理 |
+| --- | --- | --- | --- |
+| `let-identifier-with-newline`（for/if/with/while/label/for-in/for-of/for-await-of） | 9 | `spec_statement_body_decl_ok` 无法区分 ASI 后的 `let` ExpressionStatement 与被 parser 误吞的 LexicalDeclaration | 禁用该项 14.6.1 检查（AST 缺行终止符信息），G12 37 条收益回退，留待 parser 携带行终止符信息后重做 |
+| `await` 作标识符（strict / 嵌套普通函数） | 3 | `await` 被误列进 strict FutureReservedWord | 从 `spec_is_reserved_ident` 移除 `await`（它只在 module / async 函数体受限，由既有 `spec_check_async_private_ee` 负责） |
+| 正则正例（Annex B ExtendedPatternChar / QuantifiableAssertion、ES2025 重复组名、unicodeSets 集合运算） | 11 | 四条静态规则过宽 | `regex_v_punct_class_error` 只收 1–3 字符纯保留标点短类体；`regex_quantifier_error` 接收 flags，放行非 u/v 的 `(?=...)`/`(?!...)` QuantifiableAssertion 与 `/{/`、`/}/`、`/x{o}x/`；`regex_dup_group_error` 遇 `\|` 直接放行（disjoint alternatives）；`regex_prop_escapes_ok` 接收 v_mode，只在非 v 模式拒绝 `\p{...}-` 作为 ClassSetRange 端点，保护 `[\p{ASCII_Hex_Digit}--_]` |
+| Annex B 函数重复声明 | 2 | `funcdup` 用 `func_names` 丢失声明种类，误拒 B.3.3.4 豁免 | 新增 `spec_check_func_dup` 直读 SFunc 的 `is_async`/`is_gen`，仅在非严格且双方都是普通函数声明时放行 |
+
+另有 6 条 G22 负例此前因挂点错误假绿，已回归真实红色，不计收益。
+
+收口后验证：25 条 CI 复发定向批 **713/713**、62 条本地复发批
+**750/750**、9,152 条全域对拍 **真实新增回归 0 / 绿灯变红 0 /
+抽样转绿 501（4000 抽样）**、`moon fmt --check` / `moon check`
+0 warning、`moon test` 2376/2376。
+
+**干净口径**：906 条负例定向批从 451 收敛到 **406 条转绿**，
+13 个 G 组受益（G12 37 条回退、G37 8 条不再计入）。
+终局 CI 复核前不销账。
