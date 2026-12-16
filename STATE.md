@@ -2794,3 +2794,27 @@ I-003 全批 1144/914/230。
   契约见 `r15_ids/r44/r45_root_causes.csv`）；async `yield*` CEK promise
   驱动剩余 ~540 条；RAB 剩余 714 条（species/OOB/transfer-immutable）。
 - 允许排除仅 staging 2,769 + intl402 6,842；不缩集、不 xfail、不改 harness。
+
+## R45 终局（CI `49699835316`，唯一有效基线）
+
+**68,975 / 89,403 = 77.15%**，249/249 批、`integrity: []`、
+ORPHANS 0、分母完整、wall 691.1 s。分项：language 14,092/20,428、
+built-ins 29,082/42,593、annexB 795/1,376、harness 168/168。
+相对 `49694580154`：**27 转绿 / 0 新失败**，19 个静态 ID 的 `new`
+列全 0；按 ID 转绿 I-008 12、I-019 9、I-009 4、I-017 2。
+R45 合计相对 R44 终局 `49679839763`（68,735 / 76.88%）净转绿
+**240 条**（+0.27pp），13 条复发全部收口，无新增 issue。
+
+状态：open **20** / fixed **6** / blocked **0**，失败 20,428 全部有归属，
+**不可合并主分支**（77.15% ≠ 100%）。
+
+下轮计划（均为 ISSUES.md 既有 open ID）：
+1. I-019 / I-018 早错漏拒族（906 条 `expected=SyntaxError:parse`）：
+   验收 G01/G02/G04/G17 四组结构性补齐后至少 600 条转绿、
+   其余 18 个 ID `new` 全 0、REGRESS 为空。
+2. I-008（2,596）：TypedArray species 构造、OOB 索引与
+   transfer/immutable 族；验收 `test/built-ins/TypedArray/` 与
+   `ArrayBuffer/prototype/` 定向批成批转绿且分母 89,403。
+3. I-012（433）：async `yield*` 的 CEK promise 驱动与
+   `Symbol.asyncIterator` 540 条族；验收该族成批转绿、
+   `AsyncGenerator` 相邻组 `after <= before`。
