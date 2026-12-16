@@ -1572,6 +1572,10 @@ fn call_function_method(
       _ => VUndefined
     }
     let bid = func_id_of(bound)
+    // 10.4.1: a BoundFunction has NO own "prototype" property. Mark it
+    // explicitly so [[Construct]] / GetPrototypeFromConstructor can tell
+    // a bound newTarget from an ordinary constructor.
+    set_func_prop(rt, bid, "_is_bound", VBool(true))
     rt.funcs[bid] = {
       ..rt.funcs[bid],
       private_names: target_frames,

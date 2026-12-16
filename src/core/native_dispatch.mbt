@@ -405,27 +405,42 @@ fn ch23_apply_newtarget_proto(
   v : Value,
   kind : String,
   new_target : Value,
-) -> Value {
+) -> Result[Value, Flow] {
   match (v, new_target) {
     (VObj(id), VFunc(fid)) =>
-      // Only a DERIVED CLASS constructor (class S extends Intrinsic)
-      // supplies a custom .prototype here. A bound function used as
-      // Reflect.construct's newTarget must not have its .prototype read
-      // a second time (the getter's resize side effect is observable
-      // exactly once, in construct_newtarget).
-      if id >= 0 &&
-        id < rt.objs.length() &&
-        fid >= 0 &&
-        fid < rt.funcs.length() &&
-        rt.funcs[fid].props.contains("_super_ctor") {
-        match get_func_prop(rt, fid, "prototype") {
+      if id >= 0 && id < rt.objs.length() && fid >= 0 && fid < rt.funcs.length() {
+        // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+        // intrinsicDefaultProto): one ordinary [[Get]] of "prototype".
+        // Only an OWN descriptor is consulted here — a bound function
+        // (and every constructor without its own "prototype") inherits
+        // %Function.prototype%, whose Get must NOT be used to stamp a
+        // native-backed object (Reflect.construct with a bound
+        // newTarget keeps the intrinsic default prototype).
+        // An own accessor getter runs exactly once; a non-Object result
+        // falls back to the intrinsic default proto already installed.
+        let f = rt.funcs[fid]
+        // 10.4.1: bound function newTargets have no own "prototype";
+        // GetPrototypeFromConstructor falls back to the intrinsic default.
+        if f.props.contains("_is_bound") {
+          return Ok(v)
+        }
+        if f.props.contains("prototype") == false &&
+          f.getters.contains("prototype") == false &&
+          f.setters.contains("prototype") == false {
+          return Ok(v)
+        }
+        let p = match get_prop_accessor(rt, new_target, "prototype") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match p {
           VObj(pp) => if pp != proto_of(rt, kind) { rt.objs[id].proto[0] = pp }
           _ => ()
         }
       }
     _ => ()
   }
-  v
+  Ok(v)
 }
 
 ///|
@@ -492,7 +507,7 @@ fn call_native_new_t(
     // intrinsicDefaultProto): a derived constructor's .prototype becomes
     // the instance's [[Prototype]] even when the base is a native-backed
     // intrinsic (23.2.5.1 AllocateTypedArray).
-    return Ok(ch23_apply_newtarget_proto(rt, r, head, new_target))
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "Map" || head == "Set" || head == "WeakMap" || head == "WeakSet" {
     return new_ch24(rt, name, args)
@@ -504,7 +519,7 @@ fn call_native_new_t(
     }
     // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
     // intrinsicDefaultProto) for native-backed derived constructors.
-    return Ok(ch23_apply_newtarget_proto(rt, r, head, new_target))
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "WeakRef" || head == "FinalizationRegistry" {
     return new_ch26(rt, name, args)
