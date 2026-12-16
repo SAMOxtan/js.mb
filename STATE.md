@@ -2864,3 +2864,45 @@ I-004 85、I-018 67、I-006 1。
    `--neg-watch` 预测「负例假绿转正例回归」。
 3. I-012（433）：async `yield*` 的 CEK promise 驱动与
    `Symbol.asyncIterator` 族；验收相邻组逐组 `after <= before`。
+
+## R47 终局（CI `49736779934`，唯一有效基线）
+
+**69,925 / 89,403 = 78.21%**，249/249 批、`integrity: []`、
+ORPHANS 0、分母完整。分项：language 14,406/20,428、
+built-ins 29,718/42,593、annexB 795/1,376、harness 168/168。
+相对 R46 终局 `49721077703`（69,395 / 77.62%）：**530 转绿 / 0 新失败**，
+19 个静态 ID 的 `new` 列全 0；按 ID：I-008 −528、I-013 −2。
+
+- 分支 `feat/core-iterator-static-methods`，HEAD `c4678e4`，
+  实现提交 `4d7d4dc`、复发收口 `c4678e4`。阶段仍为 M7 收尾冲 100%，
+  未 DONE、未合 main。
+- 选债：`pick_debt.py` ③ 命中 I-008（n=2596、purity 91.3%、score 2370）。
+  方法：600 条 I-008 消息普查 → 断言文本归 ecma262 抽象操作 → 整层修。
+- 实现（详见 `docs/M7-R47-typedarray-dataview-toindex-layer.md`）：
+  `ta_to_index`（7.1.21 + 7.1.4 abrupt）、`ta_from_buffer` 改 Result 通道、
+  `call_ta_method` 七处 ToIntegerOrInfinity 换 `ta_to_int`、
+  DataView/ArrayBuffer 构造 ToIndex 化并消除双重 ToPrimitive、
+  `_abData` 品牌槽与继承 accessor（byteLength/detached/immutable/
+  @@species）、transfer 尾长不 clamp、slice 品牌与 detach 检查。
+- 中间态 `49731979736` = 78.15%（524 转绿 / 48 新失败），48 条按 Step 2 ①
+  收敛为两组根因：ToIndex 的 NaN/负小数截断语义（40）、
+  len=0 先于 ToIntegerOrInfinity(fromIndex)（8），全部收口。
+  另有 2 条 `resizable-out-of-bounds.js` 属 R46 基线既有失败在中间态的
+  假绿回退（自定义子类静态 BYTES_PER_ELEMENT 缺失），如实留红，
+  相对 R46 终局不计新失败。
+- 验证：`moon fmt --check` / `moon check` 0 warning、`moon test` 2376/2376、
+  48 条 CI 复发批 736/736、I-008 2596 条定向批 528 转绿、
+  9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红 / 抽样转绿 550。
+- 状态：open **20** / fixed **6** / blocked **0**，失败 19,478
+  全部有归属，**不可合并主分支**（78.21% ≠ 100%）。
+
+下轮计划（均为 ISSUES.md 既有 open ID）：
+1. I-008（2,068，③ 仍选中，purity 90.3%）：species 自定义构造器定序
+   （约 304 条）与 TypedArray internals 的 [[Get]]/[[Set]] exotic 顺序
+   （274 条）；验收 I-008 定向批成批转绿、其它 18 个 ID `new` 全 0、
+   分母 89,403。
+2. I-019（4,050）/ I-016（3,532）：按「同一根因、关联失败最多」
+   做消息普查后选可整层清零的语法/内建抽象操作；
+   验收相邻组逐组 `after <= before`、REGRESS 为空。
+3. I-002（3,196）：Temporal options/校验层；验收 `Temporal/` 目录
+   失败集合不变或下降、`new` 全 0。
