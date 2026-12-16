@@ -308,6 +308,7 @@ fn call_ta_ext_method(
     let mut q = 0
     while q < count {
       elems[to + q] = ta_convert(rt, kind, snapshot[q])
+      ta_sync_elem(rt, tid, to + q)
       q = q + 1
     }
     return Ok(this_v)

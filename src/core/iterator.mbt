@@ -139,6 +139,57 @@ fn iter_get(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 7.4.1 GetIterator ( obj, hint = async ), used by `yield*` inside an
+/// AsyncGenerator (14.4.14 / 27.6.3.9) and ForIn/OfHeadEvaluation for
+/// for-await-of. GetMethod(obj, @@asyncIterator) runs first and a non-
+/// callable non-nullish value is a TypeError; when the method is absent,
+/// GetMethod(obj, @@iterator) supplies a synchronous iterator that
+/// CreateAsyncFromSyncIterator wraps. The returned iterator carries the
+/// internal `_agen_yield_async` marker so the CEK delegation frame knows
+/// whether `next` resolves to a Promise of an IteratorResult. Layer
+/// boundary: this file owns the GetIterator protocol only; awaiting the
+/// result belongs to the consumer's execution machine.
+fn iter_get_async(rt : RT, v : Value) -> Result[Value, Flow] {
+  let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+  let amethod = match get_value_slot(rt, v, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nullish(amethod) == false && ch27_callable(amethod) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "@@asyncIterator is not callable")),
+    )
+  }
+  if ch27_callable(amethod) {
+    let it = match call_value(rt, v, amethod, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if iter_is_object(it) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "@@asyncIterator did not return an object"),
+        ),
+      )
+    }
+    match iter_record_next(rt, it) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    set_prop(rt, obj_id_of(it), "_agen_yield_async", VBool(true))
+    return Ok(it)
+  }
+  // CreateAsyncFromSyncIterator: the deferred `next` result and its value
+  // are awaited by the consumer (AsyncFromSyncIteratorContinuation).
+  let it = match iter_get(rt, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  set_prop(rt, obj_id_of(it), "_agen_yield_async", VBool(false))
+  Ok(it)
+}
+
+///|
 /// 7.4.2 IteratorStep: return the IteratorResult object, or None when done.
 fn iter_step(rt : RT, it : Value) -> Result[Value?, Flow] {
   // 7.4.1: [[NextMethod]] is captured once by GetIteratorFromMethod,

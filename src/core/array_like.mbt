@@ -149,6 +149,12 @@ fn array_like_scan_upper(_rt : RT, _ov : Value, cap : Double) -> Int32 {
 /// own-property predicate first; otherwise every index reads as a hole and
 /// `Array.prototype.every.call(function(){}, cb)` silently vacuously passes.
 fn array_like_has(rt : RT, ov : Value, key : String) -> Bool {
+  // 10.4.5.8 [[HasProperty]]: a length-tracking TypedArray's index space
+  // is re-derived from its (possibly resized) Data Block on every lookup.
+  let tid = obj_id_of(ov)
+  if tid >= 0 && tid < rt.objs.length() && is_ta_kind(rt.objs[tid].kind) {
+    ta_resync_view(rt, tid)
+  }
   if spec_has_own_prop(rt, ov, key) {
     return true
   }

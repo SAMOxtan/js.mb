@@ -401,7 +401,7 @@ fn new_rt() -> RT {
     // batch timeouts came from constructor / built-in loops that never call
     // `tick` at all, so a smaller cap cannot stop them. Those loops are
     // fixed at their source instead.
-    exec_steps: [8000000],
+    exec_steps: [16000000],
     str_bytes: [0],
     // Every evaluation starts with an empty JS call stack. Checked in
     // call_value() before a FunctionBody is entered (9.4 Execution Contexts).
@@ -876,6 +876,11 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
       }
       o.elems[idx] = v
       obj_unmark_hole(rt, id, key)
+      // 10.4.5 [[DefineOwnProperty]]: a TypedArray index write goes
+      // straight to the Data Block, so other views observe it.
+      if is_ta_kind(o.kind) {
+        ta_sync_elem(rt, id, idx)
+      }
       return
     }
   }

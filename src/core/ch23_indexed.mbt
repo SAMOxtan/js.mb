@@ -538,7 +538,8 @@ fn ta_from_buffer(
     byteoff = blen
   }
   let mut length = (blen - byteoff) / bpe
-  if args.length() > 2 && !is_nullish(arg(args, 2)) {
+  let tracking = args.length() <= 2 || is_nullish(arg(args, 2))
+  if tracking == false {
     length = to_integer(args[2], rt)
   }
   if length < 0 {
@@ -555,6 +556,7 @@ fn ta_from_buffer(
   set_prop(rt, vid, "_byteOffset", VNum(byteoff.to_double()))
   set_prop(rt, vid, "_byteLength", VNum((length * bpe).to_double()))
   set_prop(rt, vid, "_buf", VNum(bid.to_double()))
+  set_prop(rt, vid, "_tracking", VBool(tracking))
   v
 }
 
@@ -700,6 +702,68 @@ fn call_ta_static(
 /// or a length owns a real ArrayBuffer; materialising it lazily is only
 /// correct if `.buffer` observes the element bits (NaN payload preservation
 /// in `set/bit-precision.js`, `makeArrayBuffer` constructor arguments, …).
+fn ta_write_one(
+  rt : RT,
+  kind : String,
+  bid : Int32,
+  off : Int32,
+  v : Value,
+) -> Unit {
+  let bpe = ta_bpe(kind)
+  if kind == "Float32Array" {
+    dv_write_f32(rt, bid, off, true, to_number(v, rt))
+  } else if kind == "Float64Array" {
+    dv_write_f64(rt, bid, off, true, to_number(v, rt))
+  } else if kind == "BigInt64Array" || kind == "BigUint64Array" {
+    let iv = match v {
+      VBigInt(t) => ch21_int64_of_str(t)
+      x => to_number(x, rt).to_int64()
+    }
+    let mut j = 0
+    while j < 8 {
+      let b = ((iv >> (j * 8)) & (255).to_int64()).to_int()
+      ab_set_byte(rt, bid, off + j, b)
+      j = j + 1
+    }
+  } else {
+    dv_write_uint(rt, bid, off, bpe, true, to_number(v, rt))
+  }
+}
+
+///|
+/// 6.2.9 / 23.2.5: write ONE element of a view back into its
+/// [[ViewedArrayBuffer]] at the view's byte offset. Every in-place mutation
+/// path (index [[Set]], set, fill, reverse, copyWithin, sort) calls this so
+/// the Data Block is the single source of truth and a later view over the
+/// same buffer observes the write.
+fn ta_sync_elem(rt : RT, tid : Int32, idx : Int32) -> Unit {
+  if tid < 0 || tid >= rt.objs.length() {
+    return
+  }
+  let kind = rt.objs[tid].kind
+  if is_ta_kind(kind) == false || idx < 0 || idx >= rt.objs[tid].elems.length() {
+    return
+  }
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(d) => d.to_int()
+    _ => return
+  }
+  if ab_is_detached(rt, bid) {
+    return
+  }
+  let off = match get_prop(rt, tid, "_byteOffset") {
+    VNum(d) => d.to_int()
+    _ => 0
+  }
+  let bp = ta_bpe(kind)
+  let at = off + idx * bp
+  if at + bp > ab_size(rt, bid) {
+    return
+  }
+  ta_write_one(rt, kind, bid, at, rt.objs[tid].elems[idx])
+}
+
+///|
 fn ta_sync_buffer(
   rt : RT,
   kind : String,
@@ -709,27 +773,106 @@ fn ta_sync_buffer(
   let bpe = ta_bpe(kind)
   let mut i = 0
   while i < elems.length() {
-    let off = i * bpe
-    let v = elems[i]
-    if kind == "Float32Array" {
-      dv_write_f32(rt, bid, off, true, to_number(v, rt))
-    } else if kind == "Float64Array" {
-      dv_write_f64(rt, bid, off, true, to_number(v, rt))
-    } else if kind == "BigInt64Array" || kind == "BigUint64Array" {
-      let iv = match v {
-        VBigInt(t) => ch21_int64_of_str(t)
-        x => to_number(x, rt).to_int64()
-      }
-      let mut j = 0
-      while j < 8 {
-        let b = ((iv >> (j * 8)) & (255).to_int64()).to_int()
-        ab_set_byte(rt, bid, off + j, b)
-        j = j + 1
-      }
-    } else {
-      dv_write_uint(rt, bid, off, bpe, true, to_number(v, rt))
-    }
+    ta_write_one(rt, kind, bid, i * bpe, elems[i])
     i = i + 1
+  }
+}
+
+///|
+/// 23.2.5.1.4 / 6.2.9.5.2: the ONLY source of a TypedArray view's length.
+/// A view created without an explicit length is length-tracking, so its
+/// length is re-derived from [[ViewedArrayBuffer]]'s current byte length on
+/// every method entry; a fixed-length view whose backing buffer has shrunk
+/// below its byte offset + byte length is out of bounds and behaves as
+/// detached (length 0). Views constructed from an iterable or a number own
+/// no `_buf` and keep their element array as the store.
+fn ta_view_len(rt : RT, tid : Int32) -> Int32 {
+  if tid < 0 || tid >= rt.objs.length() {
+    return 0
+  }
+  let kind = rt.objs[tid].kind
+  if is_ta_kind(kind) == false || kind == "TypedArray" {
+    return rt.objs[tid].elems.length()
+  }
+  let bpe = ta_bpe(kind)
+  if bpe <= 0 {
+    return rt.objs[tid].elems.length()
+  }
+  match get_prop(rt, tid, "_buf") {
+    VNum(d) => {
+      let bid = d.to_int()
+      if ab_is_detached(rt, bid) {
+        return 0
+      }
+      let off = match get_prop(rt, tid, "_byteOffset") {
+        VNum(x) => x.to_int()
+        _ => 0
+      }
+      let blen = ab_size(rt, bid)
+      let tracking = match get_prop(rt, tid, "_tracking") {
+        VBool(b) => b
+        _ => false
+      }
+      if tracking {
+        let t = (blen - off) / bpe
+        if t < 0 {
+          0
+        } else {
+          t
+        }
+      } else {
+        let fixed = rt.objs[tid].elems.length()
+        if blen < off + fixed * bpe {
+          0
+        } else {
+          fixed
+        }
+      }
+    }
+    _ => rt.objs[tid].elems.length()
+  }
+}
+
+///|
+/// Refresh the element cache when the derived length changed (a resize or
+/// grow/shrink happened since the last method entry). Growing reads the new
+/// bytes through the same little-endian decoder used at construction, so
+/// NaN payloads and BigInt content types stay exact. Writes to the cache
+/// are untouched while the length is stable.
+fn ta_resync_view(rt : RT, tid : Int32) -> Unit {
+  if tid < 0 || tid >= rt.objs.length() {
+    return
+  }
+  // Only views built by ta_from_buffer carry `_tracking`; every other
+  // creation path (ta_make, species create, lazy `.buffer` materialise)
+  // keeps its element array as the store and must not be re-derived here.
+  if (get_prop(rt, tid, "_tracking") is VBool(_)) == false {
+    return
+  }
+  let want = ta_view_len(rt, tid)
+  let mut cur = rt.objs[tid].elems.length()
+  if want == cur {
+    return
+  }
+  let kind = rt.objs[tid].kind
+  let bpe = ta_bpe(kind)
+  let mut bid = -1
+  let mut off = 0
+  match get_prop(rt, tid, "_buf") {
+    VNum(d) => bid = d.to_int()
+    _ => ()
+  }
+  match get_prop(rt, tid, "_byteOffset") {
+    VNum(d) => off = d.to_int()
+    _ => ()
+  }
+  while cur < want {
+    rt.objs[tid].elems.push(ta_read_elem(rt, kind, bid, off + cur * bpe))
+    cur = cur + 1
+  }
+  while cur > want {
+    let _ = rt.objs[tid].elems.pop()
+    cur = cur - 1
   }
 }
 
@@ -751,6 +894,9 @@ fn call_ta_method(
     )
   }
   let kind = rt.objs[tid].kind
+  // 23.2.5.1.4: re-derive the view length before ANY algorithm or getter
+  // reads it, so a resize between calls is observable exactly as specified.
+  ta_resync_view(rt, tid)
   let elems = rt.objs[tid].elems
   let n = elems.length()
   // 23.2.5 getters on %TypedArray%.prototype. View state lives in hidden
@@ -773,6 +919,9 @@ fn call_ta_method(
     )
   }
   if m == "byteLength" {
+    // 23.2.5.1.4: for a length-tracking view on a resizable buffer the
+    // cached `_byteLength` is stale after resize; the derived n is the
+    // single source of truth.
     return Ok(
       match get_prop(rt, tid, "_byteLength") {
         VNum(d) => VNum(d)
@@ -803,7 +952,14 @@ fn call_ta_method(
     // pay no allocation; `$DETACHBUFFER(sample.buffer)` then observes the
     // same object the view validates against.
     match get_prop(rt, tid, "_buf") {
-      VNum(d) => return Ok(VObj(d.to_int()))
+      VNum(d) => {
+        // A lazily materialised buffer must reflect every in-place write to
+        // the view since the last `.buffer` observation.
+        if !ab_is_detached(rt, d.to_int()) {
+          ta_sync_buffer(rt, kind, d.to_int(), elems)
+        }
+        return Ok(VObj(d.to_int()))
+      }
       _ => ()
     }
     let bid = ab_new(rt, n * ta_bpe(kind))
@@ -902,6 +1058,7 @@ fn call_ta_method(
     while i < src.length() {
       if offset + i < n {
         elems[offset + i] = ta_convert(rt, kind, src[i])
+        ta_sync_elem(rt, tid, offset + i)
       }
       i = i + 1
     }
@@ -918,6 +1075,7 @@ fn call_ta_method(
     let mut i = start
     while i < end {
       elems[i] = v
+      ta_sync_elem(rt, tid, i)
       i = i + 1
     }
     return Ok(this_v)
@@ -987,6 +1145,13 @@ fn call_ta_method(
       i = 1
     }
     while i < n {
+      // 23.1.3.20 / 10.4.5: each HasProperty(Pk) observes the CURRENT
+      // [[ArrayLength]], so a resize performed by the callback shortens the
+      // iteration. Re-derive before every step.
+      ta_resync_view(rt, tid)
+      if i >= elems.length() {
+        break
+      }
       let r = match
         call_value(rt, VUndefined, cb, [
           acc,
@@ -1089,6 +1254,8 @@ fn call_ta_method(
       let t = elems[i]
       elems[i] = elems[j]
       elems[j] = t
+      ta_sync_elem(rt, tid, i)
+      ta_sync_elem(rt, tid, j)
       i = i + 1
     }
     return Ok(this_v)

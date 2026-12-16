@@ -446,7 +446,13 @@ fn gen_step_stmt(
 
 ///|
 /// Apply a Value to the top continuation frame (already popped).
-fn gen_apply_frame(rt : RT, k : GK, v : Value, stack : Array[GK]) -> GC {
+fn gen_apply_frame(
+  rt : RT,
+  gid : Int32,
+  k : GK,
+  v : Value,
+  stack : Array[GK],
+) -> GC {
   match k {
     KSeq(ss, pc, env, tv) => CNext(ss, pc, env, tv)
     KBinA(op, b, env, tv) => {
@@ -572,27 +578,43 @@ fn gen_apply_frame(rt : RT, k : GK, v : Value, stack : Array[GK]) -> GC {
     KYieldStarOperand(env, tv) => {
       let _ = (env, tv)
       // 14.5.5 / 27.6.3.9: `yield* AssignmentExpression` begins with
-      // GetIterator(expr), NOT with the operand itself as the iterator.
-      // Without this, `yield* [1,2]` called `next` on the Array and
-      // threw "iterator.next is not callable".
-      match iter_get(rt, v) {
+      // GetIterator(value, generatorKind), NOT with the operand itself as
+      // the iterator. An AsyncGenerator uses hint=async, so
+      // GetMethod(obj, @@asyncIterator) and its IsCallable check come
+      // before any @@iterator observation.
+      let is_agen = gid >= 0 &&
+        gid < rt.objs.length() &&
+        rt.objs[gid].kind == "AsyncGenerator"
+      let got = if is_agen { iter_get_async(rt, v) } else { iter_get(rt, v) }
+      match got {
         Ok(it) => CYieldStar(it, VUndefined)
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
     }
     KYieldStar(iter, rval) => {
       let _ = rval
-      match gen_next_call(rt, iter, v) {
-        Ok(res) => {
-          let dv = get_value_prop(rt, res, "done")
-          if to_boolean(dv, rt) {
-            CValue(get_value_prop(rt, res, "value"))
-          } else {
+      if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+        match gen_yield_star_next(rt, iter, v) {
+          Ok(None) => CValue(get_prop(rt, obj_id_of(iter), "_agen_yield_value"))
+          Ok(Some(yv)) => {
             stack.push(KYieldStar(iter, VUndefined))
-            CYield(get_value_prop(rt, res, "value"))
+            CYield(yv)
           }
+          Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
         }
-        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      } else {
+        match gen_next_call(rt, iter, v) {
+          Ok(res) => {
+            let dv = get_value_prop(rt, res, "done")
+            if to_boolean(dv, rt) {
+              CValue(get_value_prop(rt, res, "value"))
+            } else {
+              stack.push(KYieldStar(iter, VUndefined))
+              CYield(get_value_prop(rt, res, "value"))
+            }
+          }
+          Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
       }
     }
     KLabel(_) => CValue(v)
@@ -620,6 +642,67 @@ fn gen_var_target(rt : RT, env : Int32, k : VarKind) -> Int32 {
     KVar => var_target_env(rt, env)
     _ => env
   }
+}
+
+///|
+/// 14.4.14 / 27.6.3.9 AsyncGeneratorYield delegation step: call the
+/// captured [[NextMethod]] with the received value, Await the result when
+/// the record came from @@asyncIterator, then Await the yielded value
+/// (AsyncFromSyncIteratorContinuation). `None` means done; the completion
+/// value is parked on the iterator record because the CEK frame carries
+/// only one Value slot.
+fn gen_yield_star_next(
+  rt : RT,
+  iter : Value,
+  arg : Value,
+) -> Result[Value?, Flow] {
+  let async_next = match get_prop(rt, obj_id_of(iter), "_agen_yield_async") {
+    VBool(b) => b
+    _ => false
+  }
+  let next = match iter_record_next(rt, iter) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ch27_callable(next) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
+    )
+  }
+  let raw = match call_value(rt, iter, next, [arg]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let res = if async_next {
+    match async_await_value(rt, raw) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    raw
+  }
+  if iter_is_object(res) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "IteratorResult is not an object")),
+    )
+  }
+  let done_v = match get_prop_accessor(rt, res, "done") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let value = match get_prop_accessor(rt, res, "value") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let awaited = match async_await_value(rt, value) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if to_boolean(done_v, rt) {
+    set_prop(rt, obj_id_of(iter), "_agen_yield_value", awaited)
+    return Ok(None)
+  }
+  Ok(Some(awaited))
 }
 
 ///|
@@ -940,7 +1023,7 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
         CEval(e, env, tv) => ctrl = gen_step_expr(rt, e, env, tv, stack)
         CValue(v) =>
           match stack.pop() {
-            Some(k) => ctrl = gen_apply_frame(rt, k, v, stack)
+            Some(k) => ctrl = gen_apply_frame(rt, gid, k, v, stack)
             None => {
               gen_complete(rt, gid)
               out = Ok(gen_iter_result(rt, VUndefined, true))

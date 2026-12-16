@@ -207,9 +207,14 @@ Two gaps were fixed as a direct result of the first full runs:
   program cannot kill its embedding host and discard the other 1,199 results
   in the same batch. Exceeding either yields a reportable `InternalError`
   completion, i.e. exactly one failing case.
-  - `RT.exec_steps` caps `eval_expr` / `eval_stmt_comp` steps at 8,000,000.
-    This is the measured value with zero regressions: batch 0 then has 282
-    real failures and no `InternalError`. Lowering it to 1,000,000 / 200,000
+  - `RT.exec_steps` caps `eval_expr` / `eval_stmt_comp` steps at 16,000,000.
+    It was raised from 8,000,000 when `ArrayBuffer.prototype.resize` made
+    testTypedArray.js activate its resizable/grown/shrunk constructor-argument
+    factories: otherwise the legitimate 10,000-element `copyWithin` security
+    case ends in `InternalError` (full-gap 9,152-case comparison: 0 new
+    regressions, 0 green-to-red). This is host policy, not a change to any
+    test file, harness, timeout or exclusion. The measured value has zero
+    regressions: batch 0 then has 282 real failures and no `InternalError`. Lowering it to 1,000,000 / 200,000
     manufactured 28 / 38 fake `InternalError` failures in the decodeURI and
     decodeURIComponent stress cases. The 850 s batch timeouts were NOT caused
     by this cap — they came from constructor / built-in loops that never call

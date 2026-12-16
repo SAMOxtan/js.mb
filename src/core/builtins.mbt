@@ -607,6 +607,11 @@ fn ab_new_kind(rt : RT, size : Int32, kind : String) -> Int32 {
     rt.objs[id].elems.push(VNum(0.0))
     i = i + 1
   }
+  // 25.1.4.1 / 25.3.4.1: EVERY Data Block owner — including the lazily
+  // materialised `.buffer` of a TypedArray built from an iterable/length —
+  // must expose byteLength. A missing slot made `new TA(arr).buffer` read
+  // undefined, poisoning the testTypedArray.js resizable-buffer factories.
+  set_prop(rt, id, "byteLength", VNum(size.to_double()))
   id
 }
 

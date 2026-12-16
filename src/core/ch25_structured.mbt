@@ -999,6 +999,88 @@ fn call_arraybuffer(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 25.2.3.x / 25.3.3.x: Resizable ArrayBuffer and Growable
+  // SharedArrayBuffer. The getter and the resize/grow operation both
+  // require the [[ArrayBufferMaxByteLength]] internal slot, encoded as
+  // `_maxByteLength` on the Data Block owner.
+  if m == "resizable" ||
+    m == "growable" ||
+    m == "maxByteLength" ||
+    m == "resize" ||
+    m == "grow" {
+    let id = obj_id_of(this_v)
+    let want_shared = m == "growable" || m == "grow"
+    let kind_ok = id >= 0 &&
+      id < rt.objs.length() &&
+      rt.objs[id].kind ==
+      (if want_shared { "SharedArrayBuffer" } else { "ArrayBuffer" })
+    if kind_ok == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ArrayBuffer method called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    let maxv = get_prop(rt, id, "_maxByteLength")
+    let max_len = match maxv {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    if m == "resizable" || m == "growable" {
+      return Ok(VBool(max_len >= 0))
+    }
+    if m == "maxByteLength" {
+      return Ok(
+        VNum((if max_len >= 0 { max_len } else { ab_size(rt, id) }).to_double()),
+      )
+    }
+    if max_len < 0 {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "ArrayBuffer is not resizable")),
+      )
+    }
+    if ab_is_detached(rt, id) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot operate on a detached buffer"),
+        ),
+      )
+    }
+    // 25.2.3.?? ArrayBuffer.prototype.resize step 4: ToIndex(newLength).
+    let nv = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_nan(nv) || nv == inf() || nv == 0.0 - inf() || nv < 0.0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+      )
+    }
+    let new_len = to_integer(arg(args, 0), rt)
+    if new_len > max_len {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "newLength exceeds maxByteLength")),
+      )
+    }
+    let mut cur = ab_size(rt, id)
+    if m == "grow" && new_len < cur {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "SharedArrayBuffer cannot shrink")),
+      )
+    }
+    while cur < new_len {
+      rt.objs[id].elems.push(VNum(0.0))
+      cur = cur + 1
+    }
+    while cur > new_len {
+      let _ = rt.objs[id].elems.pop()
+      cur = cur - 1
+    }
+    set_prop(rt, id, "byteLength", VNum(new_len.to_double()))
+    return Ok(VUndefined)
+  }
   if m == "isView" {
     let v = arg(args, 0)
     let id = obj_id_of(v)
@@ -1831,8 +1913,49 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
         )
       }
     }
+    // 25.2.1.1 AllocateArrayBuffer / 25.3.1.1 AllocateSharedArrayBuffer:
+    // the optional second argument carries `maxByteLength`. Get(options,
+    // "maxByteLength") is an observable [[Get]]; ToIndex rejects NaN,
+    // negative, infinite and out-of-arena values with RangeError.
+    let mut max_len = -1
+    if args.length() > 1 && is_nullish(arg(args, 1)) == false {
+      let ov = match get_value_slot(rt, arg(args, 1), "maxByteLength") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ov is VUndefined {
+        max_len = -1
+      } else {
+        let raw = match to_number_checked(ov, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if is_nan(raw) ||
+          raw == inf() ||
+          raw == 0.0 - inf() ||
+          raw < 0.0 ||
+          raw > 67108864.0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "Invalid maxByteLength")),
+          )
+        }
+        max_len = to_integer(ov, rt)
+        if max_len < size {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "RangeError", "maxByteLength is smaller than the initial length",
+              ),
+            ),
+          )
+        }
+      }
+    }
     let id = ab_new_kind(rt, size, name)
     set_prop(rt, id, "byteLength", VNum(size.to_double()))
+    if max_len >= 0 {
+      set_prop(rt, id, "_maxByteLength", VNum(max_len.to_double()))
+    }
     return Ok(VObj(id))
   }
   if name == "DataView" {
@@ -1892,6 +2015,9 @@ fn init_ch25(rt : RT) -> Unit {
   let abp = proto_of(rt, "ArrayBuffer")
   if abp >= 0 {
     def(rt, abp, "slice", "ArrayBuffer.prototype.slice")
+    def(rt, abp, "resize", "ArrayBuffer.prototype.resize")
+    def_getter(rt, abp, "resizable", "ArrayBuffer.prototype.resizable")
+    def_getter(rt, abp, "maxByteLength", "ArrayBuffer.prototype.maxByteLength")
   }
 
   // SharedArrayBuffer (shares the ArrayBuffer prototype methods).
@@ -1902,6 +2028,14 @@ fn init_ch25(rt : RT) -> Unit {
       rt, "SharedArrayBuffer", "SharedArrayBuffer", "SharedArrayBuffer",
     ),
   )
+  let sbp = proto_of(rt, "SharedArrayBuffer")
+  if sbp >= 0 {
+    def(rt, sbp, "grow", "SharedArrayBuffer.prototype.grow")
+    def_getter(rt, sbp, "growable", "SharedArrayBuffer.prototype.growable")
+    def_getter(
+      rt, sbp, "maxByteLength", "SharedArrayBuffer.prototype.maxByteLength",
+    )
+  }
 
   // DataView.
   set_global(
