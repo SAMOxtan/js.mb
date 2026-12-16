@@ -400,41 +400,6 @@ fn trim_str(s : String) -> String {
 }
 
 ///|
-fn split_str(s : String, sep : String) -> Array[String] {
-  let out : Array[String] = []
-  if sep.length() == 0 {
-    let mut i = 0
-    while i < s.length() {
-      out.push(slice_str(s, i, i + 1))
-      i = i + 1
-    }
-    return out
-  }
-  let mut start = 0
-  let mut i = 0
-  while i + sep.length() <= s.length() {
-    let mut j = 0
-    let mut ok = true
-    while j < sep.length() {
-      if s[i + j] != sep[j] {
-        ok = false
-        break
-      }
-      j = j + 1
-    }
-    if ok {
-      out.push(slice_str(s, start, i))
-      i = i + sep.length()
-      start = i
-    } else {
-      i = i + 1
-    }
-  }
-  out.push(slice_str(s, start, s.length()))
-  out
-}
-
-///|
 fn repeat_str(s : String, n : Int32) -> String {
   let mut out = ""
   let mut i = 0

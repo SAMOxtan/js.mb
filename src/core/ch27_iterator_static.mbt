@@ -558,7 +558,13 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
       Err(e) => return Err(e)
     }
     if (mv is VUndefined) == false {
-      mode = to_string(mv, rt)
+      // 27.1.3.x GetOptions: mode must be a String primitive (or
+      // undefined). A String wrapper or any object is a TypeError
+      // WITHOUT ToString — toString/valueOf/@@toPrimitive must not run.
+      match mv {
+        VStr(t) => mode = t
+        _ => return st_type_error(rt, "invalid zip mode")
+      }
     }
   }
   if mode != "shortest" && mode != "strict" && mode != "longest" {

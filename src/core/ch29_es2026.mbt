@@ -183,6 +183,16 @@ fn ch29_dispatch(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // Clause 22.2.6 algorithms live in their own layer; the declaration
+  // table only owns the intrinsic names and the forwarding boundary.
+  if slice_str(name, 0, 24) == "RegExp.prototype.Symbol." {
+    return rs_symbol_dispatch(
+      rt,
+      this_v,
+      slice_str(name, 17, name.length()),
+      args,
+    )
+  }
   if name == "Math.f16round" {
     let x = match to_number_checked(arg(args, 0), rt) {
       Ok(v) => v

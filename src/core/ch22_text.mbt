@@ -77,7 +77,41 @@ fn call_string_method(
       ),
     )
   }
-  let s = to_string(this_v, rt)
+  // 22.1.3.28 / 22.1.3.33: toString / valueOf accept ONLY a string
+  // primitive or a String exotic object. Handling them BEFORE ToString(O)
+  // is essential: ToPrimitive(string) calls this very method as its
+  // "toString" step, so any object whose toString is String.prototype.toString
+  // would otherwise recurse forever. Here the StringData slot is read
+  // directly, which is also the spec's [[StringData]] behaviour.
+  if m == "toString" || m == "valueOf" {
+    match this_v {
+      VStr(t) => return Ok(VStr(t))
+      VObj(id) =>
+        if id >= 0 &&
+          id < rt.objs.length() &&
+          rt.objs[id].kind == "String" &&
+          rt.objs[id].elems.length() > 0 {
+          return Ok(VStr(to_string(rt.objs[id].elems[0], rt)))
+        }
+      _ => ()
+    }
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "TypeError",
+          "String.prototype." + m + " requires a String",
+        ),
+      ),
+    )
+  }
+  // 22.1.3: ToString(O) is an abrupt completion for a Symbol-valued
+  // primitive or an object whose ToPrimitive(string) throws. The checked
+  // channel is the single entry for every method below.
+  let s = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   // B.2.3 CreateHTML: the Annex B String.prototype HTML methods share one
   // algorithm — wrap the this string in a tag, optionally with a single
   // attribute whose value has `"` escaped as `&quot;`. Undefined attribute
@@ -88,7 +122,11 @@ fn call_string_method(
     let av = if attr == "" {
       ""
     } else {
-      ch22_html_escape(to_string(arg(args, 0), rt))
+      let raw = match sp_arg_string(rt, args, 0) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      ch22_html_escape(raw)
     }
     let open = if attr == "" {
       "<" + tag + ">"
@@ -97,11 +135,11 @@ fn call_string_method(
     }
     return Ok(VStr(open + s + "</" + tag + ">"))
   }
-  if m == "toString" || m == "valueOf" {
-    return Ok(VStr(s))
-  }
   if m == "charAt" || m == "at" {
-    let mut i = to_integer(arg(args, 0), rt)
+    let mut i = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if m == "at" && i < 0 {
       i = s.length() + i
     }
@@ -111,48 +149,109 @@ fn call_string_method(
     return Ok(VStr(slice_str(s, i, i + 1)))
   }
   if m == "charCodeAt" {
-    let i = to_integer(arg(args, 0), rt)
+    let i = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if i < 0 || i >= s.length() {
       return Ok(VNum(nan()))
     }
     return Ok(VNum(s[i].to_int().to_double()))
   }
   if m == "indexOf" || m == "lastIndexOf" || m == "includes" {
-    let needle = to_string(arg(args, 0), rt)
-    let pos = str_index_of(s, needle, 0)
+    // 22.1.3.7: IsRegExp(searchString) precedes ToString(searchString)
+    // and ToIntegerOrInfinity(position); @@match is observable.
     if m == "includes" {
-      return Ok(VBool(pos >= 0))
+      let isre = match sp_is_reg_exp(rt, arg(args, 0)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if isre {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "includes does not accept a RegExp"),
+          ),
+        )
+      }
+    }
+    let needle = match sp_arg_string(rt, args, 0) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let posv = arg(args, 1)
+    let mut start = match sp_position(rt, posv, s.length()) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if m == "lastIndexOf" && posv is VUndefined {
+      start = s.length()
+    }
+    if m == "includes" {
+      return Ok(VBool(str_index_of(s, needle, start) >= 0))
     }
     if m == "lastIndexOf" {
-      let mut last = -1
-      let mut i = 0
-      while i + needle.length() <= s.length() {
-        if str_index_of(slice_str(s, i, s.length()), needle, 0) == 0 {
-          last = i
-        }
-        i = i + 1
+      let lim = if start > s.length() - needle.length() {
+        s.length() - needle.length()
+      } else {
+        start
       }
-      return Ok(VNum(last.to_double()))
+      let mut i = lim
+      while i >= 0 {
+        if str_index_of(s, needle, i) == i {
+          return Ok(VNum(i.to_double()))
+        }
+        i = i - 1
+      }
+      return Ok(VNum(-1.0))
     }
-    return Ok(VNum(pos.to_double()))
+    return Ok(VNum(str_index_of(s, needle, start).to_double()))
   }
-  if m == "startsWith" {
-    let needle = to_string(arg(args, 0), rt)
-    return Ok(VBool(slice_str(s, 0, needle.length()) == needle))
-  }
-  if m == "endsWith" {
-    let needle = to_string(arg(args, 0), rt)
-    if needle.length() > s.length() {
+  if m == "startsWith" || m == "endsWith" {
+    // 22.1.3.x: IsRegExp(searchString) is checked before ToString and
+    // before ToIntegerOrInfinity(position).
+    let isre = match sp_is_reg_exp(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if isre {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", m + " does not accept a RegExp")),
+      )
+    }
+    let needle = match sp_arg_string(rt, args, 0) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let pos = match sp_position(rt, arg(args, 1), s.length()) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if m == "startsWith" {
+      if pos + needle.length() > s.length() {
+        return Ok(VBool(false))
+      }
+      return Ok(VBool(slice_str(s, pos, pos + needle.length()) == needle))
+    }
+    let end = if arg(args, 1) is VUndefined { s.length() } else { pos }
+    if end < needle.length() {
       return Ok(VBool(false))
     }
-    return Ok(
-      VBool(slice_str(s, s.length() - needle.length(), s.length()) == needle),
-    )
+    return Ok(VBool(slice_str(s, end - needle.length(), end) == needle))
   }
   if m == "slice" || m == "substring" {
     let n = s.length()
-    let mut a = to_integer(arg(args, 0), rt)
-    let mut b = if args.length() > 1 { to_integer(arg(args, 1), rt) } else { n }
+    let mut a = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mut b = if args.length() > 1 {
+      match sp_integer_checked(arg(args, 1), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      n
+    }
     if a < 0 {
       a = n + a
     }
@@ -174,8 +273,18 @@ fn call_string_method(
   }
   if m == "substr" {
     let n = s.length()
-    let mut a = to_integer(arg(args, 0), rt)
-    let len = if args.length() > 1 { to_integer(arg(args, 1), rt) } else { n }
+    let mut a = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let len = if args.length() > 1 {
+      match sp_integer_checked(arg(args, 1), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      n
+    }
     if a < 0 {
       a = n + a
     }
@@ -191,29 +300,34 @@ fn call_string_method(
     return Ok(VStr(to_lower(s)))
   }
   if m == "trim" || m == "trimStart" || m == "trimEnd" {
-    return Ok(VStr(trim_str(s)))
+    return Ok(VStr(sp_trim(s, m)))
   }
   if m == "split" {
-    let sep = if args.length() == 0 { "" } else { to_string(args[0], rt) }
-    let parts = split_str(s, sep)
-    let out : Array[Value] = []
-    let mut i = 0
-    while i < parts.length() {
-      out.push(VStr(parts[i]))
-      i = i + 1
-    }
-    return Ok(make_array(rt, out))
+    return sp_split(rt, s, args)
   }
   if m == "repeat" {
-    let n = to_integer(arg(args, 0), rt)
+    let n = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if n < 0 {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid repeat count")))
     }
     return Ok(VStr(repeat_str(s, n)))
   }
   if m == "padStart" || m == "padEnd" {
-    let target = to_integer(arg(args, 0), rt)
-    let fill = if args.length() > 1 { to_string(args[1], rt) } else { " " }
+    let target = match sp_integer_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let fill = if args.length() > 1 {
+      match sp_arg_string(rt, args, 1) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      " "
+    }
     if target <= s.length() {
       return Ok(VStr(s))
     }
@@ -228,43 +342,17 @@ fn call_string_method(
     let mut out = s
     let mut i = 0
     while i < args.length() {
-      out = out + to_string(args[i], rt)
+      let part = match sp_arg_string(rt, args, i) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      out = out + part
       i = i + 1
     }
     return Ok(VStr(out))
   }
   if m == "replace" || m == "replaceAll" {
-    let needle = to_string(arg(args, 0), rt)
-    let pos = str_index_of(s, needle, 0)
-    if pos < 0 {
-      return Ok(VStr(s))
-    }
-    // 22.2.3.16: a callable replacement is invoked with
-    // (matched, offset, string) and thisArgument undefined; its result is
-    // ToString'ed. Coercing the function itself to a string (the old
-    // behaviour) never called it, which broke every strict-mode `this`
-    // assertion that passes a function to String.prototype.replace.
-    let rep_value = arg(args, 1)
-    let rep = match rep_value {
-      VFunc(_) | VNative(_) =>
-        match
-          call_value(rt, VUndefined, rep_value, [
-            VStr(needle),
-            VNum(pos.to_double()),
-            VStr(s),
-          ]) {
-          Ok(v) => to_string(v, rt)
-          Err(e) => return Err(e)
-        }
-      _ => to_string(rep_value, rt)
-    }
-    return Ok(
-      VStr(
-        slice_str(s, 0, pos) +
-        rep +
-        slice_str(s, pos + needle.length(), s.length()),
-      ),
-    )
+    return sp_replace(rt, s, args, m == "replaceAll")
   }
   if m == "toLocaleLowerCase" {
     // 22.1.3.21 / 22.1.3.22: without an ECMA-402 implementation the
@@ -341,7 +429,10 @@ fn call_string_method(
     // 22.1.3.10 defaults to the host's collation; with no ECMA-402
     // collator the deterministic code-unit ordering is used. Only the
     // sign of the result is observable in the conformance suite.
-    let that = to_string(arg(args, 0), rt)
+    let that = match sp_arg_string(rt, args, 0) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let n = if s.length() < that.length() { s.length() } else { that.length() }
     let mut i = 0
     while i < n {
@@ -386,24 +477,10 @@ fn call_string_method(
     return Ok(VStr(s))
   }
   if m == "search" {
-    // 22.1.3.20: RegExpCreate(regexp, undefined), then the built-in
-    // @@search algorithm (set lastIndex to 0, RegExpExec, return the
-    // result's "index" or -1). No @@search override exists in this engine.
-    let rx = match call_native(rt, VUndefined, "RegExp", [arg(args, 0)]) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let r = match ch22_regex_exec(rt, rx, s) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    return match r {
-      VNull => Ok(VNum(-1.0))
-      _ => Ok(get_value_prop(rt, r, "index"))
-    }
+    return sp_search(rt, s, args)
   }
   if m == "match" {
-    return Ok(VBool(str_contains(s, to_string(arg(args, 0), rt))))
+    return sp_match(rt, s, args)
   }
   not_impl(rt, "String.prototype." + m)
 }
@@ -563,10 +640,23 @@ fn call_ch22_text(
 fn new_ch22_text(
   rt : RT,
   name : String,
-  _args : Array[Value],
+  args : Array[Value],
 ) -> Result[Value, Flow] {
   if name == "String" {
-    return Ok(VObj(new_obj(rt, "String", proto_of(rt, "String"))))
+    // 22.1.1.1: String(value) with `new` creates a String exotic object
+    // whose [[StringData]] is ToString(value) (or "" when absent). The
+    // hidden primitive slot in elems[0] is the single source of truth for
+    // both ToPrimitive(string) and the length/index exotic properties.
+    let v = if args.length() == 0 {
+      VStr("")
+    } else {
+      let x = match to_string_checked(args[0], rt) {
+        Ok(t) => t
+        Err(e) => return Err(e)
+      }
+      VStr(x)
+    }
+    return Ok(ch20_wrap_primitive(rt, v))
   }
   not_impl(rt, name)
 }
@@ -595,4 +685,15 @@ fn init_ch22_text(rt : RT) -> Unit {
   set_method(rt, string_ctor, "fromCodePoint", "String.fromCodePoint")
   set_method(rt, string_ctor, "raw", "String.raw")
   set_global(rt, "String", string_ctor)
+}
+
+///|
+/// 7.1.18 ToString(argument) with the abrupt channel, used by the
+/// String.prototype methods whose arguments are stringified.
+fn sp_arg_string(
+  rt : RT,
+  args : Array[Value],
+  i : Int32,
+) -> Result[String, Flow] {
+  to_string_checked(arg(args, i), rt)
 }

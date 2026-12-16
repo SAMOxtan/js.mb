@@ -1,0 +1,422 @@
+// ---------------------------------------------------------------------------
+// Clause 22.1.3: String.prototype spec-algorithm layer.
+//
+// Design discipline (mirrors the reference engine's "one interpreter, checked
+// helpers" rule): fast projections such as to_string / to_integer swallow
+// user-observable abrupt completions, so every method's observable steps go
+// through the checked abstract-operation entry points here. The symbol-method
+// protocol (@@split / @@match / @@replace / @@search) resolves through one
+// GetMethod boundary before any built-in branch is taken.
+
+///|
+/// 6.1.6.1 WhiteSpace + LineTerminator: TrimString's character set.
+/// <USP> is the whole Unicode Space_Separator category (Zs), not just U+205F.
+fn sp_trim_ws(c : Int32) -> Bool {
+  c == 9 ||
+  c == 11 ||
+  c == 12 ||
+  c == 32 ||
+  c == 160 ||
+  c == 65279 ||
+  c == 10 ||
+  c == 13 ||
+  c == 8232 ||
+  c == 8233 ||
+  c == 5760 ||
+  (c >= 8192 && c <= 8202) ||
+  c == 8239 ||
+  c == 8287 ||
+  c == 12288
+}
+
+///|
+/// 22.1.3.29 TrimString ( S, whereStart, whereEnd ).
+fn sp_trim(s : String, mode : String) -> String {
+  let mut a = 0
+  let mut b = s.length()
+  if mode != "trimEnd" {
+    while a < b && sp_trim_ws(s[a].to_int()) {
+      a = a + 1
+    }
+  }
+  if mode != "trimStart" {
+    while b > a && sp_trim_ws(s[b - 1].to_int()) {
+      b = b - 1
+    }
+  }
+  slice_str(s, a, b)
+}
+
+///|
+/// 7.3.11 GetMethod through one ordinary [[Get]] boundary.
+fn sp_get_method(rt : RT, v : Value, name : String) -> Result[Value, Flow] {
+  let key = to_property_key(VSymbol(name), rt)
+  let m = match get_prop_accessor(rt, v, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nullish(m) {
+    return Ok(VUndefined)
+  }
+  if is_callable(m) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", name + " is not callable")))
+  }
+  Ok(m)
+}
+
+///|
+/// 7.2.8 IsRegExp: @@match is a Boolean-valued override; when @@match is
+/// true the argument is a RegExp for String method purposes. When the symbol
+/// is absent, fall back to the engine's internal RegExp brand.
+fn sp_is_reg_exp(rt : RT, v : Value) -> Result[Bool, Flow] {
+  let key = to_property_key(VSymbol("Symbol.match"), rt)
+  let m = match get_prop_accessor(rt, v, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if m is VUndefined {
+    return Ok(ch22_is_regexp(rt, v))
+  }
+  Ok(is_callable(m) == false)
+}
+
+///|
+/// 7.1.7 ToUint32 with the 7.1.4 abrupt check (ToNumber on a Symbol or
+/// BigInt primitive must propagate, not be swallowed by to_uint32).
+fn sp_to_uint32_checked(v : Value, rt : RT) -> Result[Double, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 {
+    return Ok(0.0)
+  }
+  let i = if d < 0.0 { 0.0 - floor_d(0.0 - d) } else { floor_d(d) }
+  Ok(mod_u(i, 4294967296.0))
+}
+
+///|
+/// 22.1.3.x: position = ToIntegerOrInfinity, clamped to [0, len].
+fn sp_position(rt : RT, v : Value, len : Int32) -> Result[Int32, Flow] {
+  let p = match to_integer_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if p < 0 {
+    Ok(0)
+  } else if p > len {
+    Ok(len)
+  } else {
+    Ok(p)
+  }
+}
+
+///|
+/// 7.1.5 ToIntegerOrInfinity with an abrupt channel, then clamp negatives to
+/// zero (the String.prototype.slice/substring family). Infinity is clamped to
+/// the string's length by the callers.
+fn sp_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
+  to_integer_checked(v, rt)
+}
+
+///|
+/// 22.2.6.x RegExp.prototype[@@split] reached as a checked helper when the
+/// RegExp prototype has no @@split method registered yet. Iterates
+/// RegExpExec on a sticky clone, preserving captures and the limit, then
+/// restores the receiver's lastIndex.
+fn sp_regexp_split(
+  rt : RT,
+  rx : Value,
+  s : String,
+  limit : Value,
+) -> Result[Value, Flow] {
+  let lim = match sp_limit(limit, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let out : Array[Value] = []
+  if lim == 0.0 {
+    return Ok(make_array(rt, out))
+  }
+  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let sticky = str_contains(flags, "y")
+  let new_flags = if sticky { flags } else { flags + "y" }
+  let splitter = match
+    call_native(rt, VUndefined, "RegExp", [rx, VStr(new_flags)]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let size = s.length()
+  let mut p = 0
+  while p < size {
+    let z = match ch22_regex_exec(rt, splitter, s) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if z is VNull {
+      break
+    }
+    let e = match get_value_slot(rt, splitter, "lastIndex") {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let e_len = match to_len_int_checked(e, rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let end = if e_len > size { size } else { e_len }
+    let idx = match to_integer_checked(get_value_prop(rt, z, "index"), rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    if end == p {
+      p = p + 1
+    } else {
+      out.push(VStr(slice_str(s, p, idx)))
+      if out.length().to_double() == lim {
+        return Ok(make_array(rt, out))
+      }
+      p = end
+      let ncap = array_elems(rt, z).length() - 1
+      let mut ci = 1
+      while ci <= ncap {
+        out.push(array_elems(rt, z)[ci])
+        ci = ci + 1
+      }
+      if out.length().to_double() == lim {
+        return Ok(make_array(rt, out))
+      }
+    }
+  }
+  if out.length().to_double() < lim {
+    out.push(VStr(slice_str(s, p, size)))
+  }
+  Ok(make_array(rt, out))
+}
+
+///|
+/// limit = 2^32−1 when undefined, otherwise ToUint32(limit).
+fn sp_limit(limit : Value, rt : RT) -> Result[Double, Flow] {
+  if limit is VUndefined {
+    Ok(4294967295.0)
+  } else {
+    sp_to_uint32_checked(limit, rt)
+  }
+}
+
+///|
+/// 22.1.3.24 String.prototype.split ( separator, limit ).
+/// Observable order: GetMethod(separator, @@split) → ToUint32(limit) →
+/// ToString(separator) → SplitMatch. The @@split branch is the only entry for
+/// custom splitters; the built-in string/RegExp branches are checked helpers.
+fn sp_split(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+  let separator = arg(args, 0)
+  let limit = arg(args, 1)
+  let splitter = match sp_get_method(rt, separator, "Symbol.split") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let custom = match splitter {
+    VUndefined => false
+    _ => true
+  }
+  if custom {
+    return call_value(rt, separator, splitter, [VStr(s), limit])
+  }
+  if ch22_is_regexp(rt, separator) {
+    return sp_regexp_split(rt, separator, s, limit)
+  }
+  let lim = match sp_limit(limit, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let r = match to_string_checked(separator, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let out : Array[Value] = []
+  if lim == 0.0 {
+    return Ok(make_array(rt, out))
+  }
+  if separator is VUndefined {
+    out.push(VStr(s))
+    return Ok(make_array(rt, out))
+  }
+  let size = s.length()
+  if r.length() == 0 {
+    let mut i = 0
+    while i < size && out.length().to_double() < lim {
+      out.push(VStr(slice_str(s, i, i + 1)))
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  let mut p = 0
+  let mut q = 0
+  while q <= size {
+    if str_index_of(s, r, q) == q {
+      if out.length().to_double() == lim {
+        return Ok(make_array(rt, out))
+      }
+      out.push(VStr(slice_str(s, p, q)))
+      q = q + r.length()
+      p = q
+    } else {
+      q = q + 1
+    }
+  }
+  if out.length().to_double() < lim {
+    out.push(VStr(slice_str(s, p, size)))
+  }
+  Ok(make_array(rt, out))
+}
+
+///|
+/// 22.1.3.x RegExpCreate: the base RegExp constructor is the single entry
+/// for creating the built-in matcher when @@match/@@replace/@@search is
+/// absent on the argument.
+fn sp_regexp_create(rt : RT, pattern : Value) -> Result[Value, Flow] {
+  call_native(rt, VUndefined, "RegExp", [pattern])
+}
+
+///|
+/// 22.1.3.?? String.prototype.match ( regexp ): GetMethod(@@match) is the
+/// only protocol entry; an absent method falls back to the built-in @@match
+/// algorithm on a freshly constructed RegExp.
+fn sp_match(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+  let regexp = arg(args, 0)
+  let m = match sp_get_method(rt, regexp, "Symbol.match") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let custom = match m {
+    VUndefined => false
+    _ => true
+  }
+  if custom {
+    return call_value(rt, regexp, m, [VStr(s)])
+  }
+  let rx = match sp_regexp_create(rt, regexp) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  rs_match(rt, rx, [VStr(s)])
+}
+
+///|
+/// 22.1.3.?? String.prototype.search ( regexp ).
+fn sp_search(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+  let regexp = arg(args, 0)
+  let m = match sp_get_method(rt, regexp, "Symbol.search") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let custom = match m {
+    VUndefined => false
+    _ => true
+  }
+  if custom {
+    return call_value(rt, regexp, m, [VStr(s)])
+  }
+  let rx = match sp_regexp_create(rt, regexp) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  rs_search(rt, rx, [VStr(s)])
+}
+
+///|
+/// 22.1.3.x String.prototype.replace / replaceAll. The @@replace protocol
+/// is reached first; the string branch implements GetSubstitution and a
+/// functional replacer through the same checked abstract operations.
+fn sp_replace(
+  rt : RT,
+  s : String,
+  args : Array[Value],
+  replace_all : Bool,
+) -> Result[Value, Flow] {
+  let search = arg(args, 0)
+  let rep = arg(args, 1)
+  // replaceAll with a RegExp searchValue requires the global flag BEFORE
+  // GetMethod(@@replace) (22.1.3.?), observable through the flags getter.
+  if replace_all {
+    let isre = match sp_is_reg_exp(rt, search) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if isre {
+      let flags = match
+        to_string_checked(get_value_prop(rt, search, "flags"), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if str_contains(flags, "g") == false {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "replaceAll requires a global RegExp"),
+          ),
+        )
+      }
+    }
+  }
+  let m = match sp_get_method(rt, search, "Symbol.replace") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let custom = match m {
+    VUndefined => false
+    _ => true
+  }
+  if custom {
+    return call_value(rt, search, m, [VStr(s), rep])
+  }
+  let needle = match to_string_checked(search, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let functional = is_callable(rep)
+  let template = if functional {
+    ""
+  } else {
+    match to_string_checked(rep, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  let mut out = ""
+  let mut next = 0
+  let mut pos = str_index_of(s, needle, next)
+  while pos >= 0 {
+    out = out + slice_str(s, next, pos)
+    let replacement = if functional {
+      let rv = match
+        call_value(rt, VUndefined, rep, [
+          VStr(needle),
+          VNum(pos.to_double()),
+          VStr(s),
+        ]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match to_string_checked(rv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      rs_get_substitution(needle, s, pos, [], template)
+    }
+    out = out + replacement
+    next = pos + needle.length()
+    if replace_all == false {
+      break
+    }
+    if needle.length() == 0 {
+      next = rs_advance(s, next, false)
+    }
+    pos = str_index_of(s, needle, next)
+  }
+  Ok(VStr(out + slice_str(s, next, s.length())))
+}
