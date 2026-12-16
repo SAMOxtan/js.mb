@@ -1013,10 +1013,7 @@ fn call_arraybuffer(
     let has_slot = id >= 0 &&
       id < rt.objs.length() &&
       get_prop(rt, id, "_abData") is VBool(true) &&
-      (
-        rt.objs[id].kind == "ArrayBuffer" ||
-        rt.objs[id].kind == "SharedArrayBuffer"
-      )
+      rt.objs[id].kind == "ArrayBuffer"
     if has_slot == false {
       return Err(
         FThrow(
@@ -1054,6 +1051,18 @@ fn call_arraybuffer(
       rt.objs[id].kind ==
       (if want_shared { "SharedArrayBuffer" } else { "ArrayBuffer" })
     if kind_ok == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ArrayBuffer method called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    // 25.2.4.x: these getters/methods require the [[ArrayBufferData]]
+    // internal slot as well as the right intrinsic kind, so calling the
+    // getter with ArrayBuffer.prototype as `this` throws TypeError.
+    if (get_prop(rt, id, "_abData") is VBool(true)) == false {
       return Err(
         FThrow(
           error_obj(
@@ -1171,14 +1180,10 @@ fn call_arraybuffer(
       end = start
     }
     let newlen = end - start
-    let nid = ab_new(rt, newlen)
-    let mut i = 0
-    while i < newlen {
-      ab_set_byte(rt, nid, i, ab_get_byte(rt, id, start + i))
-      i = i + 1
-    }
-    set_prop(rt, nid, "byteLength", VNum(newlen.to_double()))
-    return Ok(VObj(nid))
+    // 25.2.3.13 step 13-25: SpeciesConstructor → Construct → validate
+    // the result → copy. SharedArrayBuffer.prototype.slice is the same
+    // algorithm with %SharedArrayBuffer% as the default constructor.
+    return ab_species_slice(rt, this_v, id, start, newlen)
   }
   not_impl(rt, "ArrayBuffer." + m)
 }
@@ -1428,6 +1433,17 @@ fn call_dataview(
     return Ok(VNum(len.to_double()))
   }
   let nbytes = dv_byte_size(m)
+  // 6.2.9 IsViewOutOfBounds + 25.3.x: a resize that shrinks the Data Block
+  // below byteOffset + byteLength makes EVERY GetViewValue/SetViewValue
+  // throw TypeError. SetViewValue additionally rejects an immutable Data
+  // Block BEFORE ToIndex(byteOffset) / ToNumber(value) / ToBoolean — the
+  // coercion hooks must not run at all on an immutable view.
+  let is_set = slice_str(m, 0, 3) == "set"
+  if is_set && ab_is_immutable(rt, bufid) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot write to an immutable buffer")),
+    )
+  }
   // 7.1.21 ToIndex (with the 7.1.4 abrupt channel): Symbol / BigInt,
   // negative, NaN, infinite and out-of-range byteOffsets all throw BEFORE
   // any detached-buffer or bounds check. `to_integer` folded infinity and
@@ -1438,10 +1454,42 @@ fn call_dataview(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // 25.4.4.x GetViewValue step 7: IsDetachedBuffer is checked before the
-  // out-of-range byteOffset test, so a detached view always throws.
+  // For getters `littleEndian` is the 2nd argument (index 1); for setters the
+  // value is 2nd (index 1) and `littleEndian` is the 3rd (index 2).
+  let is_get = slice_str(m, 0, 3) == "get"
+  let le_v = if is_get { arg(args, 1) } else { arg(args, 2) }
+  let one_byte = m == "getInt8" ||
+    m == "getUint8" ||
+    m == "setInt8" ||
+    m == "setUint8"
+  // 25.3.x SetViewValue step 4: ToBigInt / ToNumber(value) happens BEFORE
+  // the Detach / out-of-bounds checks and exactly ONCE. Doing it inside the
+  // write branches inverted `detached-buffer-after-*`,
+  // `range-check-after-value-conversion` and `return-abrupt-from-tonumber-value`
+  // families, and repeated ToPrimitive for Float16/Float32/Float64.
+  let mut number_val = 0.0
+  let mut big_bits : Int64 = 0L
+  if is_get == false {
+    if m == "setBigInt64" || m == "setBigUint64" {
+      big_bits = match dv_big_wrap(arg(args, 1), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      number_val = match to_number_checked(arg(args, 1), rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  // 25.3.x SetViewValue step 5: ToBoolean(littleEndian).
+  let little = if one_byte { false } else { to_boolean(le_v, rt) }
+  // 25.3.x step 6-7: IsDetachedBuffer / OOB checks precede the bounds test.
   if ab_is_detached(rt, bufid) {
     return Err(FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")))
+  }
+  if base + len > ab_size(rt, bufid) {
+    return Err(FThrow(error_obj(rt, "TypeError", "DataView is out of bounds")))
   }
   if rel < 0 || rel + nbytes > len {
     return Err(
@@ -1453,15 +1501,6 @@ fn call_dataview(
     )
   }
   let abs_off = base + rel
-  // For getters `littleEndian` is the 2nd argument (index 1); for setters the
-  // value is 2nd (index 1) and `littleEndian` is the 3rd (index 2).
-  let is_get = slice_str(m, 0, 3) == "get"
-  let le_v = if is_get { arg(args, 1) } else { arg(args, 2) }
-  let one_byte = m == "getInt8" ||
-    m == "getUint8" ||
-    m == "setInt8" ||
-    m == "setUint8"
-  let little = if one_byte { false } else { to_boolean(le_v, rt) }
   // Reads.
   if m == "getInt8" {
     return Ok(
@@ -1506,29 +1545,12 @@ fn call_dataview(
   // 25.4.4.x BigInt setters: ToBigInt64 / ToBigUint64 wrap modulo 2^64,
   // so the raw Int64 bit pattern can be written directly.
   if m == "setBigInt64" || m == "setBigUint64" {
-    let bits = match dv_big_wrap(arg(args, 1), rt) {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
-    dv_write_u64(rt, bufid, abs_off, little, bits)
+    dv_write_u64(rt, bufid, abs_off, little, big_bits)
     return Ok(VUndefined)
   }
-  // ToNumber(value): a Symbol or BigInt setter operand throws TypeError.
-  let valv = arg(args, 1)
-  match valv {
-    VSymbol(_) | VBigInt(_) =>
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
-          ),
-        ),
-      )
-    _ => ()
-  }
-  // Writes: value is args[1]; littleEndian is args[2].
+  // Writes: the ToNumber(value) result above is the single source.
   let raw = c25_mod_u(
-    c25_to_uint32(arg(args, 1), rt),
+    c25_to_uint32(VNum(number_val), rt),
     pow_d(2.0, (nbytes * 8).to_double()),
   )
   if m == "setInt8" || m == "setUint8" {
@@ -1544,15 +1566,15 @@ fn call_dataview(
     return Ok(VUndefined)
   }
   if m == "setFloat32" {
-    dv_write_f32(rt, bufid, abs_off, little, to_number(arg(args, 1), rt))
+    dv_write_f32(rt, bufid, abs_off, little, number_val)
     return Ok(VUndefined)
   }
   if m == "setFloat64" {
-    dv_write_f64(rt, bufid, abs_off, little, to_number(arg(args, 1), rt))
+    dv_write_f64(rt, bufid, abs_off, little, number_val)
     return Ok(VUndefined)
   }
   if m == "setFloat16" {
-    let be = f16_encode_bytes(to_number(arg(args, 1), rt))
+    let be = f16_encode_bytes(number_val)
     let bb = if little { [be[1], be[0]] } else { be }
     ab_set_byte(rt, bufid, abs_off, bb[0])
     ab_set_byte(rt, bufid, abs_off + 1, bb[1])
@@ -2084,7 +2106,9 @@ fn init_ch25(rt : RT) -> Unit {
     def_getter(rt, abp, "immutable", "ArrayBuffer.prototype.immutable")
   }
   // 25.2.3.x: get ArrayBuffer [ @@species ] returns the constructor.
-  def_getter(rt, abfid, "Symbol.species", "ArrayBuffer.Symbol.species")
+  // `abfid` is a FUNC id, not an rt.objs index — def_getter would have
+  // installed the accessor on an unrelated arena object.
+  def_getter_func(rt, abfid, "Symbol.species", "ArrayBuffer.Symbol.species")
 
   // SharedArrayBuffer (shares the ArrayBuffer prototype methods).
   set_global(

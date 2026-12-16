@@ -224,9 +224,14 @@ fn ch29_dispatch(
   if name == "ArrayBuffer.prototype.transfer" ||
     name == "ArrayBuffer.prototype.transferToFixedLength" ||
     name == "ArrayBuffer.prototype.sliceToImmutable" ||
-    name == "ArrayBuffer.prototype.transferToImmutable" ||
-    name == "SharedArrayBuffer.prototype.slice" {
+    name == "ArrayBuffer.prototype.transferToImmutable" {
     return ch29_buffer_transfer(rt, this_v, name, args)
+  }
+  if name == "SharedArrayBuffer.prototype.slice" {
+    // 25.3.3.4 shares the 25.2.3.13 species-aware algorithm. The old
+    // byte-copy branch here produced an ArrayBuffer (wrong brand) and
+    // marked it immutable (wrong mutability).
+    return call_arraybuffer(rt, this_v, "slice", args)
   }
   if name == "Promise.try" {
     // 27.2.4: the receiver must have [[Construct]]; Promise.try.call(eval)

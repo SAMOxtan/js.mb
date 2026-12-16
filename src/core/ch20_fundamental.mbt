@@ -305,8 +305,43 @@ fn ch20_make_accessor_desc(
 /// projected from the object's getter/setter tables, not from the plain value
 /// slot (which is VUndefined for an accessor).
 fn ch20_own_desc(rt : RT, target : Value, key : String) -> Value {
+  // 10.4.5.1 [[GetOwnProperty]] for a canonical TypedArray index.
+  let (ta_handled, ta_desc) = ta_exotic_own_desc(rt, obj_id_of(target), key)
+  if ta_handled {
+    return ta_desc
+  }
   if spec_has_own_prop(rt, target, key) == false {
     return VUndefined
+  }
+  // 9.3.3 / 15.7: accessor descriptors on a FUNCTION object (get
+  // @@species on %TypedArray% / ArrayBuffer) live in the Func record,
+  // not in rt.objs. `get_prop_accessor` already routes reads through
+  // them; Object.getOwnPropertyDescriptor must describe the same slot.
+  match target {
+    VFunc(fid) if fid >= 0 && fid < rt.funcs.length() => {
+      let f = rt.funcs[fid]
+      if f.getters.contains(key) || f.setters.contains(key) {
+        let g = if f.getters.contains(key) {
+          VFunc(f.getters[key])
+        } else {
+          VUndefined
+        }
+        let s = if f.setters.contains(key) {
+          VFunc(f.setters[key])
+        } else {
+          VUndefined
+        }
+        let fl = ch20_flags_of(rt, target, key)
+        return ch20_make_accessor_desc(
+          rt,
+          g,
+          s,
+          ch20_flag_at(fl, 1),
+          ch20_flag_at(fl, 2),
+        )
+      }
+    }
+    _ => ()
   }
   let oid = obj_id_of(target)
   if oid >= 0 && oid < rt.objs.length() {
@@ -377,6 +412,13 @@ fn ch20_define_prop(
   let d = match to_property_descriptor(rt, desc) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 10.4.5.3 [[DefineOwnProperty]] is decided by IsValidIntegerIndex and
+  // the descriptor invariants, NOT by ordinary ValidateAndApply.
+  match ta_exotic_define(rt, obj_id_of(target), key, d) {
+    Ok(true) => return Ok(())
+    Ok(false) => ()
+    Err(e) => return Err(e)
   }
   // 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
   if spec_has_own_prop(rt, target, key) {

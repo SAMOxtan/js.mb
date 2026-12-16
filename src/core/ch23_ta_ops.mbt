@@ -36,6 +36,18 @@ fn ta_validate(rt : RT, tid : Int32, kind : String) -> Result[Unit, Flow] {
       }
     _ => ()
   }
+  // 23.2.5.1.1 / 6.2.9: ValidateTypedArray checks IsTypedArrayOutOfBounds
+  // too. A fixed-length view whose Data Block shrank below byteOffset +
+  // byteLength behaves like a detached buffer at method entry.
+  if ta_view_oob(rt, tid) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot operate on an out-of-bounds TypedArray",
+        ),
+      ),
+    )
+  }
   Ok(())
 }
 
@@ -137,7 +149,11 @@ fn call_ta_ext_method(
     let mut i = 0
     while i < n {
       let r = match
-        call_value(rt, this_arg, cb, [elems[i], VNum(i.to_double()), this_v]) {
+        call_value(rt, this_arg, cb, [
+          ta_elem_at(rt, tid, i),
+          VNum(i.to_double()),
+          this_v,
+        ]) {
         Ok(v) => v
         Err(e) => return Err(e)
       }
@@ -166,7 +182,7 @@ fn call_ta_ext_method(
     let mut j = 0
     while j < order.length() {
       let k = order[j]
-      let v = elems[k]
+      let v = ta_elem_at(rt, tid, k)
       let r = match
         call_value(rt, this_arg, cb, [v, VNum(k.to_double()), this_v]) {
         Ok(x) => x
@@ -251,7 +267,7 @@ fn call_ta_ext_method(
       k = n - 1
     }
     while k >= 0 {
-      if strict_eq(elems[k], target) {
+      if strict_eq(ta_elem_at(rt, tid, k), target) {
         return Ok(VNum(k.to_double()))
       }
       k = k - 1
@@ -320,7 +336,7 @@ fn call_ta_ext_method(
     let vals : Array[Value] = []
     let mut k = n - 1
     while k >= 0 {
-      vals.push(elems[k])
+      vals.push(ta_elem_at(rt, tid, k))
       k = k - 1
     }
     return Ok(ta_create_like(rt, kind, vals))
@@ -336,7 +352,7 @@ fn call_ta_ext_method(
     let vals : Array[Value] = []
     let mut k = 0
     while k < n {
-      vals.push(elems[k])
+      vals.push(ta_elem_at(rt, tid, k))
       k = k + 1
     }
     let _ = match c23_sort(rt, vals, cmpv) {
@@ -359,7 +375,7 @@ fn call_ta_ext_method(
     let vals : Array[Value] = []
     let mut j = 0
     while j < n {
-      vals.push(elems[j])
+      vals.push(ta_elem_at(rt, tid, j))
       j = j + 1
     }
     vals[k] = arg(args, 1)
@@ -369,7 +385,7 @@ fn call_ta_ext_method(
     let vals : Array[Value] = []
     let mut j = 0
     while j < n {
-      vals.push(elems[j])
+      vals.push(ta_elem_at(rt, tid, j))
       j = j + 1
     }
     return Ok(ta_create_like(rt, kind, vals))
@@ -384,30 +400,33 @@ fn call_ta_ext_method(
       if i > 0 {
         out = out + ","
       }
-      let f = match get_prop_accessor(rt, elems[i], "toLocaleString") {
+      let f = match
+        get_prop_accessor(rt, ta_elem_at(rt, tid, i), "toLocaleString") {
         Ok(v) => v
         Err(e) => return Err(e)
       }
       if is_callable(f) {
-        let s = match call_value(rt, elems[i], f, []) {
+        let s = match call_value(rt, ta_elem_at(rt, tid, i), f, []) {
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        out = out + to_string(s, rt)
+        // 7.1.18: ToString on the toLocaleString result is abrupt-capable;
+        // a valueOf/toString hook that throws must propagate.
+        let str = match to_string_checked(s, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out = out + str
       } else {
-        out = out + to_string(elems[i], rt)
+        let str = match to_string_checked(ta_elem_at(rt, tid, i), rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out = out + str
       }
       i = i + 1
     }
     return Ok(VStr(out))
-  }
-
-  // 23.2.5.x @@toStringTag: the getter on %TypedArray%.prototype returns
-  // the intrinsic name; on a concrete instance it reports that instance's
-  // [[TypedArrayName]], so a plain `kind == "TypedArray"` receiver yields
-  // "TypedArray".
-  if m == "Symbol.toStringTag" {
-    return Ok(VStr(if kind == "TypedArray" { "TypedArray" } else { kind }))
   }
 
   not_impl(rt, "TypedArray.prototype." + m)

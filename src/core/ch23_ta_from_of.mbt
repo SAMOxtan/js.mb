@@ -1,0 +1,179 @@
+///|
+/// 23.2.4.3 %TypedArray%.from / 23.2.4.4 %TypedArray%.of.
+///
+/// Both are generic factory methods: the receiver `C` is the constructor,
+/// the result is produced by TypedArrayCreate(C) (IsConstructor →
+/// Construct(C, «len») → ValidateTypedArray), and every element is written
+/// with Set(A, Pk, value, true). This layer is the single implementation
+/// shared by %TypedArray%.from/of and the eleven concrete constructors'
+/// inherited copies.
+
+///|
+/// 23.2.4.2 TypedArrayCreate: one Construct, one validation exit.
+fn ta_typed_array_create(
+  rt : RT,
+  ctor : Value,
+  len : Int32,
+) -> Result[Value, Flow] {
+  if is_constructor_value(rt, ctor) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "C is not a constructor")))
+  }
+  let a = match construct(rt, ctor, [VNum(len.to_double())]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  ta_validate_created(rt, a, "", [], true)
+}
+
+///|
+/// 7.4.1 GetIterator / 7.4.2 IteratorStepValue, specialised to the
+/// from() source: an iterable takes priority over an array-like object.
+/// The list is materialised before Construct, matching 23.2.4.3 steps 6-12.
+fn ta_from_items(
+  rt : RT,
+  items_v : Value,
+  mapfn : Value,
+  this_arg : Value,
+) -> Result[Array[Value], Flow] {
+  let out : Array[Value] = []
+  let iter_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let iter_method = match get_value_slot(rt, items_v, iter_key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut items : Array[Value] = []
+  if c23_is_callable(iter_method) {
+    items = match ch20_collect_iterable(rt, items_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    items = match c23_to_list(rt, items_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  let use_map = c23_is_callable(mapfn)
+  if mapfn is VUndefined {
+    // 23.2.4.3 step 8: an explicitly supplied non-callable mapfn is a
+    // TypeError; undefined (absent or explicit) means no mapping.
+    let _ = ()
+  } else if use_map == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "mapfn is not callable")))
+  }
+  let mut i = 0
+  while i < items.length() {
+    if use_map {
+      let r = match
+        call_value(rt, this_arg, mapfn, [items[i], VNum(i.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      out.push(r)
+    } else {
+      out.push(items[i])
+    }
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
+/// 23.2.4.3 / 23.2.4.4 dispatch. `ctor` is the receiver of the static
+/// method; `fallback_kind` is the intrinsic name when the receiver is the
+/// %TypedArray% intrinsic itself (which has no [[Construct]]).
+fn call_ta_from_of(
+  rt : RT,
+  ctor : Value,
+  fallback_kind : String,
+  m : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let mut vals : Array[Value] = []
+  if m == "of" {
+    let mut i = 0
+    while i < args.length() {
+      vals.push(args[i])
+      i = i + 1
+    }
+  } else {
+    vals = match ta_from_items(rt, arg(args, 0), arg(args, 1), arg(args, 2)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  let c = if is_constructor_value(rt, ctor) {
+    ctor
+  } else {
+    get_prop(rt, rt.global[0], fallback_kind)
+  }
+  let a = match ta_typed_array_create(rt, c, vals.length()) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let aid = obj_id_of(a)
+  let mut j = 0
+  while j < vals.length() {
+    let _ = match ta_set_created_elem(rt, aid, j, vals[j]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    j = j + 1
+  }
+  Ok(a)
+}
+
+///|
+/// 23.2.5.1.3 InitializeTypedArrayFromList / 23.2.5.1.4 FromArrayLike /
+/// 23.2.5.1.5 FromIterable: one channel for the object argument of a
+/// TypedArray constructor. GetMethod(@@iterator) decides the source, and
+/// every element is written through Set(O, Pk, value, true), so a Symbol /
+/// mismatched content type or an abrupt valueOf / @@toPrimitive is an
+/// observable completion rather than a silently coerced zero.
+fn ta_from_object_arg(rt : RT, kind : String, v : Value) -> Result[Value, Flow] {
+  let key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let iter_method = match get_value_slot(rt, v, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let use_iter = c23_is_callable(iter_method)
+  // 7.3.10 GetMethod: a non-undefined, non-callable @@iterator is a
+  // TypeError before any length or element access.
+  if use_iter == false && (iter_method is VUndefined) == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "@@iterator is not callable")))
+  }
+  if use_iter == false && c23_object_arg_len_too_large(rt, v) {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
+    )
+  }
+  let items = if use_iter {
+    match ch20_collect_iterable(rt, v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    match c23_to_list(rt, v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  let zero = if ta_content_is_big(kind) { VBigInt("0") } else { VNum(0.0) }
+  let zeros : Array[Value] = []
+  let mut z = 0
+  while z < items.length() {
+    zeros.push(zero)
+    z = z + 1
+  }
+  let view = ta_make(rt, kind, zeros)
+  let tid = obj_id_of(view)
+  let mut i = 0
+  while i < items.length() {
+    let _ = match ta_set_created_elem(rt, tid, i, items[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    i = i + 1
+  }
+  Ok(view)
+}

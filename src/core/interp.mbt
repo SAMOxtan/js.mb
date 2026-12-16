@@ -155,6 +155,13 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  // 10.4.5.6 [[Get]]: canonical integer indices bypass the ordinary
+  // accessor resolution, so an inherited getter on the same key is never
+  // called ("OrdinaryGet was called!" sentinel family).
+  let (g_handled, g_val) = ta_exotic_get(rt, obj_id_of(ov), key)
+  if g_handled {
+    return Ok(g_val)
+  }
   // 15.7 PrivateFieldGet: a private name resolves only on an object that
   // carries the class's brand. Anything else is a TypeError, not a
   // prototype-chain lookup returning undefined.
@@ -182,6 +189,34 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
             }
           }
           return Ok(VUndefined)
+        }
+        // 23.2.2 / 10.1.8: concrete TypedArray constructors inherit from
+        // %TypedArray% (a function object), so an inherited accessor such
+        // as get @@species must resolve through the [[Prototype]] chain
+        // while the getter still runs with the ORIGINAL receiver.
+        let mut cur = spec_get_prototype_of(rt, ov)
+        let mut hops = 0
+        while hops < 16 {
+          match cur {
+            VFunc(pid) =>
+              if pid >= 0 && pid < rt.funcs.length() {
+                let p = rt.funcs[pid]
+                if p.getters.contains(key) || p.setters.contains(key) {
+                  if p.getters.contains(key) {
+                    let g = p.getters[key]
+                    if g >= 0 {
+                      return call_value(rt, ov, VFunc(g), [])
+                    }
+                  }
+                  return Ok(VUndefined)
+                }
+              } else {
+                break
+              }
+            _ => break
+          }
+          cur = spec_get_prototype_of(rt, cur)
+          hops = hops + 1
         }
       }
     _ => ()
@@ -275,11 +310,16 @@ fn set_prop_accessor(
   // chain. The ordinary [[Set]] resolution below would observe that setter
   // (e.g. Object.defineProperty(TypedArray.prototype, "0", {set}) and
   // testTypedArray.js's internal Uint8Array copies would call it).
-  if fast_id >= 0 &&
-    fast_id < rt.objs.length() &&
-    is_ta_kind(rt.objs[fast_id].kind) &&
-    is_index_key(key) >= 0 {
-    set_prop(rt, fast_id, key, v)
+  let (s_handled, s_ok) = match ta_exotic_set(rt, fast_id, key, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if s_handled {
+    // A soft failure (canonical key out of bounds) is a silent no-op in
+    // sloppy assignment code; strict-mode TypeError is handled by put_value.
+    if s_ok == false {
+      return Ok(())
+    }
     return Ok(())
   }
   if fast_id >= 0 &&
@@ -767,6 +807,41 @@ fn apply_binop(
   a : Value,
   b : Value,
 ) -> Result[Value, Flow] {
+  // 6.1.6.2: when BOTH operands are BigInts the exact decimal-string
+  // arithmetic layer owns the result. A mixed Number/BigInt arithmetic
+  // operand is a TypeError (13.x), never an implicit ToNumber conversion.
+  let big_pair = match (a, b) {
+    (VBigInt(x), VBigInt(y)) => Some((x, y))
+    _ => None
+  }
+  let arith = op == "+" ||
+    op == "-" ||
+    op == "*" ||
+    op == "/" ||
+    op == "%" ||
+    op == "**"
+  if arith {
+    match big_pair {
+      Some((x, y)) =>
+        match bigint_binop(rt, op, x, y) {
+          Ok(Some(r)) => return Ok(VBigInt(r))
+          Ok(None) => ()
+          Err(e) => return Err(e)
+        }
+      None =>
+        match (a, b) {
+          (VBigInt(_), _) | (_, VBigInt(_)) =>
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
+                ),
+              ),
+            )
+          _ => ()
+        }
+    }
+  }
   if op == "+" {
     // 13.8.1: ToPrimitive with the default hint ("default", not "number").
     // A throwing valueOf/@@toPrimitive must propagate, so use the Flow-aware
@@ -1488,8 +1563,17 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         Ok(v) => v
         Err(f) => return comp_of_flow(f)
       }
-      let d = to_number(old, rt)
-      let nv = VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
+      // 13.4.?? Postfix/Update: ToNumeric(old) then +1n for a BigInt,
+      // +1 (Number) otherwise. Coercing BigInt through ToNumber here made
+      // `i++` on a BigInt loop variable silently leave the BigInt domain.
+      let nv = match old {
+        VBigInt(s) =>
+          VBigInt(tm_dec_add(s, if op == "++" { "1" } else { "-1" }))
+        _ => {
+          let d = to_number(old, rt)
+          VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
+        }
+      }
       let _ = match assign_target(rt, env, this_v, x, nv) {
         Ok(v) => v
         Err(f) => return comp_of_flow(f)
@@ -2713,6 +2797,41 @@ fn call_value(
 }
 
 ///|
+/// 10.2.2 [[Construct]] / 13.3.7.1: recover BindThisValue's result for a
+/// derived constructor. The function environment created by OrdinaryCall
+/// stays in rt.envs after the body completes, so walk from the newest env
+/// backwards and match the constructor id.
+fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
+  let mut i = rt.envs.length() - 1
+  let mut hops = 0
+  while i >= 0 && hops < 128 {
+    let e = rt.envs[i]
+    if e.vars.contains("_derived_ctor") && e.vars.contains("_this_binding") {
+      if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
+        let b = e.vars["_this_binding"]
+        match b {
+          VObj(bid) =>
+            if bid >= 0 &&
+              bid < rt.objs.length() &&
+              (
+                is_ta_kind(rt.objs[bid].kind) ||
+                rt.objs[bid].kind == "DataView" ||
+                rt.objs[bid].kind == "ArrayBuffer" ||
+                rt.objs[bid].kind == "SharedArrayBuffer"
+              ) {
+              return b
+            }
+          _ => ()
+        }
+      }
+    }
+    i = i - 1
+    hops = hops + 1
+  }
+  fallback
+}
+
+///|
 fn construct(
   rt : RT,
   callee : Value,
@@ -2744,7 +2863,16 @@ fn construct(
       }
       match r {
         VObj(_) | VFunc(_) => Ok(r)
-        _ => Ok(VObj(obj))
+        _ =>
+          // 10.2.2 [[Construct]] step 10: for a derived constructor the
+          // result of SuperCall (BindThisValue) is the new object, even
+          // though OrdinaryCallEvaluateBody returned undefined. Otherwise
+          // the provisional plain Object leaks out as the instance.
+          if f.props.contains("_super_ctor") {
+            Ok(derived_bound_this(rt, fid, VObj(obj)))
+          } else {
+            Ok(VObj(obj))
+          }
       }
     }
     VNative(n) => call_native_new(rt, n, args)
@@ -2800,7 +2928,16 @@ fn construct_newtarget(
       }
       match r {
         VObj(_) | VFunc(_) => Ok(r)
-        _ => Ok(VObj(obj))
+        _ =>
+          // 10.2.2 [[Construct]] step 10: for a derived constructor the
+          // result of SuperCall (BindThisValue) is the new object, even
+          // though OrdinaryCallEvaluateBody returned undefined. Otherwise
+          // the provisional plain Object leaks out as the instance.
+          if f.props.contains("_super_ctor") {
+            Ok(derived_bound_this(rt, fid, VObj(obj)))
+          } else {
+            Ok(VObj(obj))
+          }
       }
     }
     VNative(n) => call_native_new(rt, n, args)

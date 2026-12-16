@@ -1,0 +1,263 @@
+///|
+/// 10.4.5 Integer-Indexed Exotic Objects: the six internal methods that
+/// differ from OrdinaryObject, expressed once and dispatched from the
+/// engine's existing property entry points.
+///
+/// 7.1.20 CanonicalNumericIndexString is the gate: only keys whose
+/// StringNumericLiteral value round-trips through ToString(Number) are
+/// canonical. Non-canonical keys ("1.0", "x", symbols already projected)
+/// keep the ordinary object semantics unchanged, so this layer cannot
+/// regress non-TypedArray objects.
+
+///|
+fn ta_is_instance(rt : RT, id : Int32) -> Bool {
+  if id < 0 || id >= rt.objs.length() {
+    return false
+  }
+  let kind = rt.objs[id].kind
+  is_ta_kind(kind) && kind != "TypedArray" && id != proto_of(rt, kind)
+}
+
+///|
+/// 7.1.20 CanonicalNumericIndexString, projected to (isCanonical, index).
+/// `index >= 0` means a valid Int32 integer index; `index == -1` means a
+/// canonical numeric key that IsIntegerIndex rejects ("-0", "1.5",
+/// "Infinity", "NaN", "1e+21", negative integers).
+fn ta_canonical_index(key : String) -> (Bool, Int32) {
+  if key == "-0" {
+    return (true, -1)
+  }
+  let d = spec_string_to_number(key)
+  if format_num(d) != key {
+    return (false, 0)
+  }
+  if is_nan(d) || d != floor_d(d) || d < 0.0 || d > 2147483647.0 {
+    return (true, -1)
+  }
+  (true, d.to_int())
+}
+
+///|
+/// 10.4.5.9 IsValidIntegerIndex: detached / out-of-bounds views and
+/// out-of-range indices all fail; length-tracking length is re-derived
+/// from the Data Block on every call.
+fn ta_valid_index(rt : RT, tid : Int32, idx : Int32) -> Bool {
+  idx >= 0 && idx < ta_view_len(rt, tid) && ta_view_oob(rt, tid) == false
+}
+
+///|
+/// 10.4.5.1 [[GetOwnProperty]].
+fn ta_exotic_own_desc(rt : RT, tid : Int32, key : String) -> (Bool, Value) {
+  if ta_is_instance(rt, tid) == false {
+    return (false, VUndefined)
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return (false, VUndefined)
+  }
+  if ta_valid_index(rt, tid, idx) == false {
+    return (true, VUndefined)
+  }
+  // 10.4.5.1: { value, writable: true, enumerable: true,
+  //             configurable: false }.
+  (true, ch20_make_desc(rt, ta_elem_at(rt, tid, idx), true, true, false))
+}
+
+///|
+/// 10.4.5.2 [[HasProperty]] / `in` / Reflect.has.
+fn ta_exotic_has(rt : RT, tid : Int32, key : String) -> (Bool, Bool) {
+  if ta_is_instance(rt, tid) == false {
+    return (false, false)
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return (false, false)
+  }
+  (true, ta_valid_index(rt, tid, idx))
+}
+
+///|
+/// 10.4.5.6 [[Get]] for canonical keys. An out-of-range canonical key
+/// returns undefined WITHOUT consulting the prototype chain.
+fn ta_exotic_get(rt : RT, tid : Int32, key : String) -> (Bool, Value) {
+  if ta_is_instance(rt, tid) == false {
+    return (false, VUndefined)
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return (false, VUndefined)
+  }
+  if ta_valid_index(rt, tid, idx) == false {
+    return (true, VUndefined)
+  }
+  (true, ta_elem_at(rt, tid, idx))
+}
+
+///|
+/// 10.4.5.3 [[DefineOwnProperty]]. Failure is reported as an abrupt
+/// TypeError from this layer: `Object.defineProperty` propagates it while
+/// `Reflect.defineProperty` converts it to false (28.1.5).
+fn ta_exotic_define(
+  rt : RT,
+  tid : Int32,
+  key : String,
+  d : Desc,
+) -> Result[Bool, Flow] {
+  if ta_is_instance(rt, tid) == false {
+    return Ok(false)
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return Ok(false)
+  }
+  let fail = FThrow(
+    error_obj(rt, "TypeError", "Cannot define a TypedArray index property"),
+  )
+  if ta_valid_index(rt, tid, idx) == false {
+    return Err(fail)
+  }
+  if is_accessor_descriptor(d) {
+    return Err(fail)
+  }
+  if d.has_configurable && d.configurable {
+    return Err(fail)
+  }
+  if d.has_enumerable && d.enumerable == false {
+    return Err(fail)
+  }
+  if d.has_writable && d.writable == false {
+    return Err(fail)
+  }
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(x) => x.to_int()
+    _ => -1
+  }
+  if bid >= 0 && ab_is_immutable(rt, bid) {
+    return Err(fail)
+  }
+  if d.has_value {
+    let kind = rt.objs[tid].kind
+    if ta_content_is_big(kind) {
+      let bits = match dv_big_wrap(d.value, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let off = match get_prop(rt, tid, "_byteOffset") {
+        VNum(x) => x.to_int()
+        _ => 0
+      }
+      // The ToBigInt hook may detach the buffer; the write is then dropped.
+      if ab_is_detached(rt, bid) == false {
+        dv_write_u64(rt, bid, off + idx * ta_bpe(kind), true, bits)
+      }
+      rt.objs[tid].elems[idx] = ta_convert(rt, kind, d.value)
+    } else {
+      let num = match to_number_checked(d.value, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ta_valid_index(rt, tid, idx) == false {
+        // A ToNumber hook may detach the buffer; the descriptor is still
+        // accepted but the write is dropped (align-detached semantics).
+        return Ok(true)
+      }
+      rt.objs[tid].elems[idx] = ta_convert(rt, kind, VNum(num))
+      ta_sync_elem(rt, tid, idx)
+    }
+  }
+  Ok(true)
+}
+
+///|
+/// 10.4.5.4 [[Delete]]: a valid index is non-configurable; out-of-range
+/// canonical keys are absent and therefore deletable.
+fn ta_exotic_delete(rt : RT, tid : Int32, key : String) -> (Bool, Bool) {
+  if ta_is_instance(rt, tid) == false {
+    return (false, false)
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return (false, false)
+  }
+  (true, ta_valid_index(rt, tid, idx) == false)
+}
+
+///|
+/// 10.4.5.8 [[OwnPropertyKeys]]: integer indices first, in ascending
+/// order, then the ordinary own keys.
+fn ta_exotic_own_keys(rt : RT, tid : Int32) -> Array[String] {
+  let out : Array[String] = []
+  let n = ta_view_len(rt, tid)
+  let mut i = 0
+  while i < n {
+    out.push(i.to_string())
+    i = i + 1
+  }
+  let ks = own_keys(rt, tid)
+  let mut j = 0
+  while j < ks.length() {
+    let (canon, _) = ta_canonical_index(ks[j])
+    if canon == false {
+      out.push(ks[j])
+    }
+    j = j + 1
+  }
+  out
+}
+
+///|
+/// 10.4.5.5 [[Set]] on canonical keys. `Ok((handled, success))`: success
+/// false is a soft failure for Reflect.set and a strict-mode TypeError for
+/// an assignment expression.
+fn ta_exotic_set(
+  rt : RT,
+  tid : Int32,
+  key : String,
+  v : Value,
+) -> Result[(Bool, Bool), Flow] {
+  if ta_is_instance(rt, tid) == false {
+    return Ok((false, false))
+  }
+  let (canon, idx) = ta_canonical_index(key)
+  if canon == false {
+    return Ok((false, false))
+  }
+  if ta_valid_index(rt, tid, idx) == false {
+    // 10.4.5.5 step 2: an invalid integer index is a SUCCESSFUL no-op;
+    // the value is never coerced (valueOf hooks must not run). Reflect.set
+    // therefore returns true and a strict assignment does not throw.
+    return Ok((true, true))
+  }
+  let kind = rt.objs[tid].kind
+  if ta_content_is_big(kind) {
+    if v is VNum(_) || v is VSymbol(_) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "cannot store a Number in a BigInt view"),
+        ),
+      )
+    }
+    match dv_big_wrap(v, rt) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  } else {
+    if v is VBigInt(_) || v is VSymbol(_) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "cannot store a BigInt in a Number view"),
+        ),
+      )
+    }
+    let num = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    rt.objs[tid].elems[idx] = ta_convert(rt, kind, VNum(num))
+    ta_sync_elem(rt, tid, idx)
+    return Ok((true, true))
+  }
+  rt.objs[tid].elems[idx] = ta_convert(rt, kind, v)
+  ta_sync_elem(rt, tid, idx)
+  Ok((true, true))
+}

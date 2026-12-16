@@ -124,17 +124,19 @@ fn def(rt : RT, id : Int32, key : String, native : String) -> Unit {
 /// so `Object.getOwnPropertyDescriptor(Proto, key).get` is callable and
 /// `instance.key` runs the getter with `this` bound to the instance.
 fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
-  let f = make_func(
-    rt,
-    "get " + key,
-    [],
-    [],
-    0,
-    false,
-    false,
-    VUndefined,
-    native,
-  )
+  // A @@well-known-symbol accessor is read by JS through the projected
+  // descriptive key (to_property_key), not the bare intrinsic label.
+  let label = if slice_str(key, 0, 7) == "Symbol." {
+    "get [" + key + "]"
+  } else {
+    "get " + key
+  }
+  let key = if slice_str(key, 0, 7) == "Symbol." {
+    to_property_key(VSymbol(key), rt)
+  } else {
+    key
+  }
+  let f = make_func(rt, label, [], [], 0, false, false, VUndefined, native)
   let fid = func_id_of(f)
   // 9.3.3: an accessor function is itself a built-in Function object, so
   // its `name` ("get <key>") and `length` (0) are own, non-enumerable,
@@ -146,6 +148,30 @@ fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
   ch20_set_flags(rt, VFunc(fid), "length", false, false, true)
   define_accessor(rt, owner, key, fid, -1)
   ch20_set_flags(rt, VObj(owner), key, false, false, true)
+}
+
+///|
+/// Install an accessor getter on a FUNCTION object (9.3.3 / 15.7). Function
+/// values are not Obj ids, so `def_getter`'s owner (an rt.objs index) cannot
+/// be used: `get @@species` on %TypedArray% / ArrayBuffer must live in the
+/// Func record's getters map, which `get_prop_accessor` already consults.
+fn def_getter_func(rt : RT, fid : Int32, key : String, native : String) -> Unit {
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  // JS computed access `C[Symbol.species]` projects to a descriptive
+  // String key; intrinsic registration must use the SAME key or the
+  // accessor is invisible to user code and Object.getOwnPropertyDescriptor.
+  let label = "get [" + key + "]"
+  let key = to_property_key(VSymbol(key), rt)
+  let f = make_func(rt, label, [], [], 0, false, false, VUndefined, native)
+  let gid = func_id_of(f)
+  set_func_prop(rt, gid, "name", VStr(label))
+  set_func_prop(rt, gid, "length", VNum(0.0))
+  ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
+  rt.funcs[fid].getters[key] = gid
+  ch20_set_flags(rt, VFunc(fid), key, false, false, true)
 }
 
 ///|

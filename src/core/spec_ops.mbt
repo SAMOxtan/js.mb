@@ -539,6 +539,10 @@ fn spec_own_property_keys(rt : RT, v : Value) -> Array[String] {
       if id < 0 || id >= rt.objs.length() {
         return []
       }
+      // 10.4.5.8 [[OwnPropertyKeys]]: indices precede ordinary own keys.
+      if ta_is_instance(rt, id) {
+        return ta_exotic_own_keys(rt, id)
+      }
       own_keys(rt, id)
     }
     VNative(dispatch) => {
@@ -726,6 +730,11 @@ fn to_uint8_clamp(v : Value, rt : RT) -> Int32 {
 /// turns that into a TypeError); a configurable one is removed together with
 /// its hidden attribute record so a later defineProperty starts clean.
 fn spec_delete_prop(rt : RT, v : Value, key : String) -> Bool {
+  // 10.4.5.4 [[Delete]]: a valid TypedArray index is non-configurable.
+  let (d_handled, d_ok) = ta_exotic_delete(rt, obj_id_of(v), key)
+  if d_handled {
+    return d_ok
+  }
   if spec_has_own_prop(rt, v, key) == false {
     return true
   }

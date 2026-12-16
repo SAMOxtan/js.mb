@@ -193,9 +193,32 @@ fn call_native(
         // `_super_this` is a plain "Object" and must not shadow it, or
         // every RequireInternalSlot on a subclass instance rejects it.
         let fresh = obj_id_of(result) >= arena_before
-        rt.envs[cur2].vars["_this_binding"] = if returned_external {
-          result
-        } else if native_base && fresh {
+        // 13.3.7.1 step 8: BindThisValue(F, result). Construct(base,
+        // args, newTarget) returns the newly allocated object, so ANY
+        // fresh result is the this binding — including native-backed
+        // TypedArray / ArrayBuffer products. Binding the derived
+        // [[Construct]]'s provisional plain Object instead made
+        // `class MyArray extends Int8Array {}` instances lose their
+        // [[TypedArrayName]] / [[ViewedArrayBuffer]] slots.
+        // Narrow the fresh-result binding to native objects that OWN
+        // intrinsic internal slots (TypedArray / DataView / ArrayBuffer).
+        // Plain derived classes (e.g. class X extends Iterator) keep the
+        // established receiver so the Iterator chapter does not regress.
+        let brand_result = match result {
+          VObj(rid) =>
+            rid >= 0 &&
+            rid < rt.objs.length() &&
+            (
+              is_ta_kind(rt.objs[rid].kind) ||
+              rt.objs[rid].kind == "DataView" ||
+              rt.objs[rid].kind == "ArrayBuffer" ||
+              rt.objs[rid].kind == "SharedArrayBuffer"
+            )
+          _ => false
+        }
+        rt.envs[cur2].vars["_this_binding"] = if returned_external ||
+          (native_base && fresh) ||
+          (brand_result && fresh) {
           result
         } else if e.vars.contains("_super_this") {
           e.vars["_super_this"]
@@ -599,6 +622,34 @@ fn call_reflect(
     return get_value_slot(rt, target, key)
   }
   if m == "set" {
+    // 28.1.6 Reflect.set(target, P, V [, Receiver]): Receiver defaults to
+    // target. 10.4.5.5 [[Set]] writes into the exotic object only when
+    // SameValue(O, Receiver); otherwise it falls back to OrdinarySet,
+    // which creates the property on Receiver.
+    let receiver = if args.length() > 3 { arg(args, 3) } else { target }
+    let (canon, cidx) = ta_canonical_index(key)
+    let same = strict_eq(target, receiver)
+    if canon && same == false {
+      if ta_is_instance(rt, obj_id_of(target)) &&
+        ta_valid_index(rt, obj_id_of(target), cidx) == false {
+        return Ok(VBool(true))
+      }
+      let _ = match set_prop_accessor(rt, receiver, key, arg(args, 2)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(true))
+    }
+    // 28.1.6: preserve the exotic soft-failure `false` result instead of
+    // the ordinary "always true" shim.
+    let (handled, ok) = match
+      ta_exotic_set(rt, obj_id_of(target), key, arg(args, 2)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if handled {
+      return Ok(VBool(ok))
+    }
     set_value_prop(rt, target, key, arg(args, 2))
     return Ok(VBool(true))
   }
@@ -610,7 +661,13 @@ fn call_reflect(
   }
   if m == "ownKeys" {
     let id = obj_id_of(target)
-    let ks = if id >= 0 { own_keys(rt, id) } else { [] }
+    let ks = if ta_is_instance(rt, id) {
+      ta_exotic_own_keys(rt, id)
+    } else if id >= 0 {
+      own_keys(rt, id)
+    } else {
+      []
+    }
     let out : Array[Value] = []
     let mut i = 0
     while i < ks.length() {

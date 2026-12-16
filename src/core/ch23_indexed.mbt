@@ -463,8 +463,7 @@ fn ta_convert(rt : RT, kind : String, v : Value) -> Value {
     // view is a BigInt, and reads yield BigInt (not Number). Storing a
     // VNum here made `new BigInt64Array([1,2])[0]` return 1 instead of
     // 1n and broke the BigInt variants of every 23.2.3 method.
-    // dv_big_wrap applies the exact modulo-2^64 wrap; callers that must
-    // propagate a coercion error use ta_checked_convert instead.
+    // dv_big_wrap applies the exact modulo-2^64 wrap.
     match dv_big_wrap(v, rt) {
       Ok(n) =>
         if kind == "BigUint64Array" {
@@ -475,6 +474,42 @@ fn ta_convert(rt : RT, kind : String, v : Value) -> Value {
       Err(_) => VBigInt("0")
     }
   }
+}
+
+///|
+/// 10.4.5.9 IntegerIndexedElementSet / 23.2.5.1.1: the ONLY abrupt-aware
+/// numeric conversion channel for a TypedArray element write. ToNumber /
+/// ToBigInt (and their ToPrimitive step) run exactly once, and a user
+/// valueOf / toString / @@toPrimitive completion propagates instead of
+/// being silently collapsed into NaN or 0n.
+fn ta_checked_convert(rt : RT, kind : String, v : Value) -> Result[Value, Flow] {
+  if ta_content_is_big(kind) {
+    // IsBigIntElementType: a Number or Symbol is rejected BEFORE the
+    // ToBigInt conversion (23.2.3.30 Set(..., true) semantics).
+    match v {
+      VNum(_) | VSymbol(_) =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "cannot store a Number/Symbol in a BigInt view",
+            ),
+          ),
+        )
+      _ => ()
+    }
+    let p = match ch21_bigint_value(rt, v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(ta_convert(rt, kind, p))
+  }
+  // 7.1.4 ToNumber rejects Symbol/BigInt with TypeError and propagates
+  // abrupt ToPrimitive completions from objects.
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(ta_convert(rt, kind, VNum(d)))
 }
 
 ///|
@@ -666,35 +701,9 @@ fn new_typed_array(
       if bk == "ArrayBuffer" || bk == "SharedArrayBuffer" {
         ta_from_buffer(rt, kind, bid, args)
       } else {
-        // 23.2.5.1.3 / 7.4.1: an iterable source uses GetIterator +
-        // IteratorStepValue (IterableToList); only a non-iterable object
-        // falls back to LengthOfArrayLike. The array-like-only path made
-        // `new TA(iterable)` a zero-length view and broke the whole
-        // `makeIterable` argument-factory family.
-        let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
-        let iter_method = get_value_prop(rt, a0, it_key)
-        if c23_is_callable(iter_method) {
-          let items = match ch20_collect_iterable(rt, a0) {
-            Ok(x) => x
-            Err(e) => return Err(e)
-          }
-          return Ok(ta_make(rt, kind, items))
-        }
-        if c23_object_arg_len_too_large(rt, a0) {
-          return Err(
-            FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
-          )
-        }
-        Ok(
-          ta_make(
-            rt,
-            kind,
-            match c23_to_list(rt, a0) {
-              Ok(x) => x
-              Err(e) => return Err(e)
-            },
-          ),
-        )
+        // 23.2.5.1.3/.4/.5: GetMethod(@@iterator), IterableToList or
+        // CreateListFromArrayLike, then Set per element (abrupt-aware).
+        ta_from_object_arg(rt, kind, a0)
       }
     }
     _ =>
@@ -716,43 +725,18 @@ fn new_typed_array(
 }
 
 ///|
+
+///|
+/// 23.2.4.3 / 23.2.4.4: the static factory layer owns Construct and Set
+/// semantics; `kind` is only the intrinsic fallback name for %TypedArray%.
 fn call_ta_static(
   rt : RT,
+  this_v : Value,
   kind : String,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  if m == "of" {
-    return Ok(ta_make(rt, kind, args))
-  }
-  if m == "from" {
-    let items = match c23_to_list(rt, arg(args, 0)) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let mapfn = arg(args, 1)
-    let out : Array[Value] = []
-    if c23_is_callable(mapfn) {
-      let mut i = 0
-      while i < items.length() {
-        let r = match
-          call_value(rt, VUndefined, mapfn, [items[i], VNum(i.to_double())]) {
-          Ok(v) => v
-          Err(e) => return Err(e)
-        }
-        out.push(r)
-        i = i + 1
-      }
-    } else {
-      let mut i = 0
-      while i < items.length() {
-        out.push(items[i])
-        i = i + 1
-      }
-    }
-    return Ok(ta_make(rt, kind, out))
-  }
-  not_impl(rt, kind + "." + m)
+  call_ta_from_of(rt, this_v, kind, m, args)
 }
 
 ///|
@@ -945,6 +929,10 @@ fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
   if tid < 0 || tid >= rt.objs.length() || idx < 0 {
     return VUndefined
   }
+  // 10.4.5.6: the view length is derived from the Data Block on EVERY
+  // read. Re-sync the element cache first so a resize between iterations
+  // is immediately observable (grow → new bytes, shrink → undefined).
+  ta_resync_view(rt, tid)
   if idx >= ta_view_len(rt, tid) || idx >= rt.objs[tid].elems.length() {
     return VUndefined
   }
@@ -969,9 +957,68 @@ fn call_ta_method(
     )
   }
   let kind = rt.objs[tid].kind
+  // 23.2.3.33 get %TypedArray%.prototype [ @@toStringTag ]: this is a
+  // BRAND-ONLY getter, not a ValidateTypedArray method. A receiver without
+  // [[TypedArrayName]] (including the intrinsic prototypes themselves)
+  // yields undefined, with no detach / out-of-bounds check.
+  if m == "Symbol.toStringTag" {
+    if is_ta_kind(kind) == false ||
+      kind == "TypedArray" ||
+      tid == proto_of(rt, kind) {
+      return Ok(VUndefined)
+    }
+    return Ok(VStr(kind))
+  }
+  // 23.2.5.1.1 ValidateTypedArray: EVERY %TypedArray%.prototype method
+  // (not only the ext-method layer) requires [[TypedArrayName]] /
+  // [[ViewedArrayBuffer]]. Without this brand check, `TypedArray.prototype.map.call({})`
+  // created a zero-length view instead of throwing TypeError
+  // (invoked-as-method.js / not-typedarray-object.js families).
+  if is_ta_kind(kind) == false ||
+    kind == "TypedArray" ||
+    tid == proto_of(rt, kind) {
+    let msg = if m == "byteLength" ||
+      m == "byteOffset" ||
+      m == "length" ||
+      m == "buffer" {
+      "TypedArray.prototype getter requires a TypedArray receiver"
+    } else {
+      "TypedArray method called on incompatible receiver"
+    }
+    return Err(FThrow(error_obj(rt, "TypeError", msg)))
+  }
+  // 23.2.5.1.1: ValidateTypedArray rejects an out-of-bounds view at
+  // method entry. The four inherited getters use web-reality zeros
+  // instead, and @@toStringTag is a brand-only getter.
+  let is_view_getter = m == "byteLength" ||
+    m == "byteOffset" ||
+    m == "length" ||
+    m == "buffer" ||
+    m == "Symbol.toStringTag"
+  // 23.2.3.29 subarray uses TypedArrayGetLengthOrOutOfBounds instead of
+  // ValidateTypedArray: an OOB receiver yields length 0 and the parameter
+  // coercion hooks may grow the buffer back in bounds (coerced-*-grow.js).
+  if is_view_getter == false && m != "subarray" && ta_view_oob(rt, tid) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot operate on an out-of-bounds TypedArray",
+        ),
+      ),
+    )
+  }
   // 23.2.5.1.4: re-derive the view length before ANY algorithm or getter
   // reads it, so a resize between calls is observable exactly as specified.
   ta_resync_view(rt, tid)
+  // 23.2.4.1: the species channel and its ordered validation boundary own
+  // these five algorithms; every other method keeps the cached view store.
+  if m == "slice" ||
+    m == "subarray" ||
+    m == "map" ||
+    m == "filter" ||
+    m == "set" {
+    return call_ta_species_method(rt, this_v, kind, tid, m, args)
+  }
   let elems = rt.objs[tid].elems
   let n = elems.length()
   // 23.2.5 getters on %TypedArray%.prototype. View state lives in hidden
@@ -993,15 +1040,17 @@ fn call_ta_method(
       ),
     )
   }
-  if m == "byteLength" {
-    // 23.2.5.1.4: for a length-tracking view on a resizable buffer the
-    // cached `_byteLength` is stale after resize; the derived n is the
-    // single source of truth.
+  if m == "byteLength" || m == "length" {
+    // 23.2.5.1.4 get byteLength / 23.2.5.1.5 get length: both derive
+    // from TypedArrayByteLength / TypedArrayLength, which are 0 for a
+    // detached or out-of-bounds view and re-derived from the Data Block
+    // for a length-tracking view. The cached `_byteLength` is NOT a
+    // source of truth after a resize.
+    let len = ta_view_len(rt, tid)
     return Ok(
-      match get_prop(rt, tid, "_byteLength") {
-        VNum(d) => VNum(d)
-        _ => VNum((n * ta_bpe(kind)).to_double())
-      },
+      VNum(
+        (if m == "byteLength" { len * ta_bpe(kind) } else { len }).to_double(),
+      ),
     )
   }
   if m == "byteOffset" {
@@ -1017,9 +1066,6 @@ fn call_ta_method(
         _ => VNum(0.0)
       },
     )
-  }
-  if m == "length" {
-    return Ok(VNum(n.to_double()))
   }
   if m == "buffer" {
     // 23.2.5.1.2 get buffer: a view created from an iterable/length still
@@ -1074,88 +1120,18 @@ fn call_ta_method(
       if m == "keys" {
         out.push(VNum(i.to_double()))
       } else if m == "values" {
-        out.push(elems[i])
+        out.push(ta_elem_at(rt, tid, i))
       } else {
-        let pair : Array[Value] = [VNum(i.to_double()), elems[i]]
+        let pair : Array[Value] = [VNum(i.to_double()), ta_elem_at(rt, tid, i)]
         out.push(make_array(rt, pair))
       }
       i = i + 1
     }
     return Ok(ch27_make_iterator(rt, out))
   }
-  if m == "subarray" || m == "slice" {
-    let start = c23_norm(
-      match ta_to_int(rt, arg(args, 0)) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      },
-      n,
-    )
-    let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      c23_norm(
-        match ta_to_int(rt, args[1]) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        },
-        n,
-      )
-    } else {
-      n
-    }
-    if end < start {
-      end = start
-    }
-    let vals : Array[Value] = []
-    let mut i = start
-    while i < end {
-      vals.push(elems[i])
-      i = i + 1
-    }
-    return Ok(ta_make(rt, kind, vals))
-  }
-  if m == "set" {
-    let src_v = arg(args, 0)
-    // 23.2.3.24: a TypedArray source uses the internal [[ArrayLength]] and
-    // element slots; Get(src, "length") is NOT observable
-    // (typedarray-arg-*-arraylength-internal.js). Only an array-like
-    // source goes through CreateListFromArrayLike's `? Get(src, Pk)`.
-    let src : Array[Value] = match src_v {
-      VObj(sid) if sid >= 0 &&
-        sid < rt.objs.length() &&
-        is_ta_kind(rt.objs[sid].kind) => {
-        let out : Array[Value] = []
-        let mut k = 0
-        while k < rt.objs[sid].elems.length() {
-          out.push(rt.objs[sid].elems[k])
-          k = k + 1
-        }
-        out
-      }
-      _ =>
-        match c23_to_list(rt, src_v) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-    }
-    let offset = match ta_to_int(rt, arg(args, 1)) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if offset < 0 {
-      return Err(FThrow(error_obj(rt, "RangeError", "offset out of bounds")))
-    }
-    let mut i = 0
-    while i < src.length() {
-      if offset + i < n {
-        elems[offset + i] = ta_convert(rt, kind, src[i])
-        ta_sync_elem(rt, tid, offset + i)
-      }
-      i = i + 1
-    }
-    return Ok(VUndefined)
-  }
   if m == "fill" {
-    let v = ta_convert(rt, kind, arg(args, 0))
+    // 23.2.3.9: ToIntegerOrInfinity(start/end) precedes the value
+    // conversion; only then is ToNumber / ToBigInt(value) performed.
     let start = c23_norm(
       match ta_to_int(rt, arg(args, 1)) {
         Ok(x) => x
@@ -1174,6 +1150,10 @@ fn call_ta_method(
     } else {
       n
     }
+    let v = match ta_checked_convert(rt, kind, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mut i = start
     while i < end {
       elems[i] = v
@@ -1184,48 +1164,23 @@ fn call_ta_method(
   }
   if m == "forEach" {
     let cb = arg(args, 0)
+    // 23.2.3.7: thisArg is the callback's this value; reduce/reduceRight
+    // deliberately keep undefined, so only this method consumes args[1].
+    let this_arg = arg(args, 1)
     let mut i = 0
     while i < n {
       let _ = match
-        call_value(rt, VUndefined, cb, [elems[i], VNum(i.to_double()), this_v]) {
+        call_value(rt, this_arg, cb, [
+          ta_elem_at(rt, tid, i),
+          VNum(i.to_double()),
+          this_v,
+        ]) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
       i = i + 1
     }
     return Ok(VUndefined)
-  }
-  if m == "map" {
-    let cb = arg(args, 0)
-    let vals : Array[Value] = []
-    let mut i = 0
-    while i < n {
-      let r = match
-        call_value(rt, VUndefined, cb, [elems[i], VNum(i.to_double()), this_v]) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      vals.push(r)
-      i = i + 1
-    }
-    return Ok(ta_make(rt, kind, vals))
-  }
-  if m == "filter" {
-    let cb = arg(args, 0)
-    let vals : Array[Value] = []
-    let mut i = 0
-    while i < n {
-      let r = match
-        call_value(rt, VUndefined, cb, [elems[i], VNum(i.to_double()), this_v]) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      if to_boolean(r, rt) {
-        vals.push(elems[i])
-      }
-      i = i + 1
-    }
-    return Ok(ta_make(rt, kind, vals))
   }
   if m == "reduce" {
     let cb = arg(args, 0)
@@ -1243,7 +1198,7 @@ fn call_ta_method(
           ),
         )
       }
-      acc = elems[0]
+      acc = ta_elem_at(rt, tid, 0)
       i = 1
     }
     while i < n {
@@ -1269,7 +1224,10 @@ fn call_ta_method(
     let sep = if m == "join" &&
       args.length() > 0 &&
       (args[0] is VUndefined) == false {
-      to_string(args[0], rt)
+      match to_string_checked(args[0], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     } else {
       ","
     }
@@ -1279,7 +1237,7 @@ fn call_ta_method(
       if i > 0 {
         out = out + sep
       }
-      out = out + to_string(elems[i], rt)
+      out = out + to_string(ta_elem_at(rt, tid, i), rt)
       i = i + 1
     }
     return Ok(VStr(out))
@@ -1314,7 +1272,7 @@ fn call_ta_method(
     let mut found = -1
     let mut i = from
     while i < n {
-      if spec_same_value_zero(elems[i], target) {
+      if spec_same_value_zero(ta_elem_at(rt, tid, i), target) {
         found = i
         break
       }
@@ -1354,7 +1312,7 @@ fn call_ta_method(
     let mut hit = false
     let mut i = from
     while i < n {
-      if spec_same_value_zero(elems[i], target) {
+      if spec_same_value_zero(ta_elem_at(rt, tid, i), target) {
         hit = true
         break
       }
@@ -1366,8 +1324,8 @@ fn call_ta_method(
     let mut i = 0
     while i < n / 2 {
       let j = n - 1 - i
-      let t = elems[i]
-      elems[i] = elems[j]
+      let t = ta_elem_at(rt, tid, i)
+      elems[i] = ta_elem_at(rt, tid, j)
       elems[j] = t
       ta_sync_elem(rt, tid, i)
       ta_sync_elem(rt, tid, j)
@@ -1393,7 +1351,7 @@ fn call_ta_method(
     if i < 0 || i >= n {
       return Ok(VUndefined)
     }
-    return Ok(elems[i])
+    return Ok(ta_elem_at(rt, tid, i))
   }
   call_ta_ext_method(rt, this_v, kind, tid, elems, m, args)
 }
@@ -1408,6 +1366,12 @@ fn call_ch23(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 23.2.3 get %TypedArray% [ @@species ]: return the receiver. The
+  // getter is installed on the %TypedArray% intrinsic (not a global), and
+  // concrete constructors inherit it via rt.func_prototypes.
+  if name == "TypedArray.Symbol.species" {
+    return Ok(this_v)
+  }
   if name == "Array" {
     return new_ch23(rt, name, args)
   }
@@ -1437,7 +1401,7 @@ fn call_ch23(
     let head = native_head(name)
     if ta_ctor(head) {
       let m = if c23_ends_with(name, ".from") { "from" } else { "of" }
-      return call_ta_static(rt, head, m, args)
+      return call_ta_static(rt, this_v, head, m, args)
     }
   }
   not_impl(rt, name)
@@ -1545,6 +1509,14 @@ fn init_ch23(rt : RT) -> Unit {
   // is tp and which is the [[Prototype]] of every concrete constructor.
   // It is NOT installed as a global.
   let ta_ctor = make_native_func(rt, "TypedArray", "TypedArray", "TypedArray")
+  // 23.2.3 get %TypedArray% [ @@species ]: inherited by every concrete
+  // constructor through rt.func_prototypes, and returns `this`.
+  def_getter_func(
+    rt,
+    func_id_of(ta_ctor),
+    "Symbol.species",
+    "TypedArray.Symbol.species",
+  )
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
     "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",
@@ -1558,10 +1530,14 @@ fn init_ch23(rt : RT) -> Unit {
     set_func_prop(rt, cfid, "from", VNative(tn + ".from"))
     set_func_prop(rt, cfid, "of", VNative(tn + ".of"))
     let bpe = ta_bpe(tn)
-    set_func_prop(rt, cfid, "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
+    // 23.2.4: BYTES_PER_ELEMENT is {w:false,e:false,c:false} on BOTH the
+    // constructor and its .prototype. Plain set_prop made it writable and
+    // enumerable, and the descriptor fixtures (prop-desc.js) saw a data
+    // property with the wrong flags.
+    set_const(rt, VFunc(cfid), "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
     let cproto = proto_of(rt, tn)
     if cproto >= 0 {
-      set_prop(rt, cproto, "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
+      set_const(rt, VObj(cproto), "BYTES_PER_ELEMENT", VNum(bpe.to_double()))
     }
     if tn == "Uint8Array" {
       let u8m : Array[String] = [

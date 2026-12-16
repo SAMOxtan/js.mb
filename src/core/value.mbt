@@ -1023,6 +1023,12 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
   if is_private_prop_key(key) {
     return false
   }
+  // 10.4.5.2 [[HasProperty]]: a canonical index on a TypedArray is
+  // decided by IsValidIntegerIndex alone; no prototype chain walk.
+  let (handled, ok) = ta_exotic_has(rt, id, key)
+  if handled {
+    return ok
+  }
   if id >= 0 && id < rt.objs.length() && rt.objs[id].ns_module.length() > 0 {
     return module_ns_has(rt, rt.objs[id].ns_module[0], key)
   }
@@ -1494,6 +1500,36 @@ fn get_func_prop(rt : RT, fid : Int32, key : String) -> Value {
   let f = rt.funcs[fid]
   if f.props.contains(key) {
     return f.props[key]
+  }
+  // 10.1.8 [[Get]] for a function object walks the [[Prototype]] chain
+  // (15.7.14 derived class → superclass constructor, 23.2.2 concrete
+  // TypedArray constructor → %TypedArray%). Static properties such as
+  // BYTES_PER_ELEMENT, @@species and static methods are all inherited
+  // through this chain, not through %Function.prototype% directly.
+  let mut cur = spec_get_prototype_of(rt, VFunc(fid))
+  let mut hops = 0
+  while hops < 32 {
+    match cur {
+      VFunc(pid) =>
+        if pid >= 0 && pid < rt.funcs.length() {
+          let pf = rt.funcs[pid]
+          if pf.getters.contains(key) || pf.setters.contains(key) {
+            // Accessor descriptors on a prototype are resolved by
+            // get_prop_accessor (which can run the getter); the plain
+            // fast read must not silently return undefined here.
+            return get_prop(rt, proto_of(rt, "Function"), key)
+          }
+          if pf.props.contains(key) {
+            return pf.props[key]
+          }
+        } else {
+          break
+        }
+      VObj(id) => return get_prop(rt, id, key)
+      _ => break
+    }
+    cur = spec_get_prototype_of(rt, cur)
+    hops = hops + 1
   }
   let fp = proto_of(rt, "Function")
   if fp >= 0 {
