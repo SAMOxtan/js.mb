@@ -262,18 +262,16 @@ fn call_ta_ext_method(
     } else {
       n - 1
     }
-    // 23.2.3.17: the fromIndex valueOf hook may detach the buffer or
-    // shrink the view; re-derive the length before scanning.
-    let len = ta_view_len(rt, tid)
-    if len == 0 {
-      return Ok(VNum(-1.0))
-    }
-    let mut k = if from < 0 { len + from } else { from }
-    if k >= len {
-      k = len - 1
+    // 23.2.3.17 step 3/7: len is captured BEFORE the fromIndex coercion,
+    // so a resize inside valueOf cannot change the relative index space.
+    // The detach/OOB effect is observed per element through
+    // 10.4.5.2 [[HasProperty]] (ta_valid_index), not by re-deriving len.
+    let mut k = if from < 0 { n + from } else { from }
+    if k >= n {
+      k = n - 1
     }
     while k >= 0 {
-      if strict_eq(ta_elem_at(rt, tid, k), target) {
+      if ta_valid_index(rt, tid, k) && strict_eq(ta_elem_at(rt, tid, k), target) {
         return Ok(VNum(k.to_double()))
       }
       k = k - 1

@@ -828,7 +828,24 @@ fn apply_binop(
           Ok(None) => ()
           Err(e) => return Err(e)
         }
-      None => ()
+      None =>
+        if op != "+" {
+          // 13.x / 6.1.6.2: for every arithmetic operator other than +
+          // the ToNumeric step rejects a mixed BigInt/Number pair (and a
+          // Symbol operand reached through ToBigInt/ToNumber) BEFORE any
+          // non-checked ToNumber projection can swallow the TypeError.
+          match (a, b) {
+            (VBigInt(_), _) | (_, VBigInt(_)) =>
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
+                  ),
+                ),
+              )
+            _ => ()
+          }
+        }
     }
   }
   // 13.8.1: ApplyStringOrNumericBinaryOperator runs ToPrimitive FIRST.
