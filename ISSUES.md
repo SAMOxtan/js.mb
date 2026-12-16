@@ -2976,3 +2976,19 @@ direct eval 声明 var 落在外层 varEnv；`_in_param_binding` 守卫只应
 
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**。余额以终局 CI run 的 `close_issue.py` 为准。
+
+
+## R44 终局对账结论（run 49679839763，唯一有效基线）
+
+`ci_failures_49679839763.json.gz`：68,735 / 89,403 = **76.88%**，
+249/249 批、`integrity: []`、ORPHANS 0、分母完整。
+相对 `ci_failures_49637747684.json.gz`：**7 转绿 / 0 新失败**，
+全部 19 个静态 ID 的 `new` 列为 0，I-018 余额 328 → 321。
+
+无效 run `49641276690`（同 sha `aef9f8f`）因 batch-137 的 codeload
+瞬时失败、report 聚合仅有 248/249 批而不计入；其已发布 248 批的
+独立预对账显示 0 新失败，与终局一致。
+
+**销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**，余额以本 run 为准。R44 共清掉 31 + 7 = 38 条复发，
+净转绿 950 + 91 + 7 = **1,048 条**（75.75% → 76.88%）。
