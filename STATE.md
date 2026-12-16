@@ -2760,3 +2760,37 @@ I-003 全批 1144/914/230。
    验收 `implements ArrayBuffer.prototype.resize` 族与 RAB 负例转绿。
 3. **I-002（3,440）**：Temporal 命名时区 / relativeTo 日历平衡；
    验收 `test/built-ins/Temporal` 逐族转绿且零回归。
+
+## R45 轮次记录（CI `49694580154`，13 条复发已本地收口，终局 CI 待复核）
+
+- 分支 `feat/core-iterator-static-methods`，commit `348550d`（实现）+
+  复发收口提交。阶段仍为 M7 收尾冲 100%，未 DONE、未合 main。
+- **CI `49694580154` = 77.12%（68,948 / 89,403）**，249/249 批、
+  `integrity: []`、ORPHANS 0、分母 89,403、wall 661.5 s；相对
+  `49679839763`：226 转绿 / **13 新失败**，分项
+  language 14,081→14,081、built-ins 28,855→29,068、
+  annexB 793→793、harness 168/168（以报告为准）。
+- 本轮选杠杆方法：用 `full_index.json.gz` 的 `features` 对 20,668 条失败
+  做「失败率×规模」差集，命中 `resizable-arraybuffer` 918/936=0.98、
+  `Symbol.asyncIterator` 541/544=0.99、`Symbol.species` 432/568=0.76，
+  而非按目录名逐个打补丁。
+- 实现：25.2/25.3 RAB/Growable 整层（options.maxByteLength、resize/grow、
+  resizable/growable/maxByteLength getter）、7.4.1 GetIterator(hint=async)、
+  TypedArray 视图状态单一真相源（ta_view_len/ta_resync_view/ta_sync_elem/
+  ta_elem_at）、ab_new_kind 统一 byteLength、host 执行步预算 8M→16M
+  （COMPAT.md 记为 host policy）。详见
+  `docs/M7-R45-resizable-buffer-and-getiterator.md`。
+- 13 条新失败按 Step 2 ① 分三族收口：① 整数索引 exotic [[Set]] 不得
+  走原型 setter（4 条）；② 迭代中 resize/detach 后 OOB [[Get]] 应为
+  undefined、且 TypedArray.reduce 固定捕获 [[ArrayLength]]（4 条）；
+  ③ async `yield*` 的 `throw` 委托需调用 iterator.throw 并传播
+  IteratorValue 的 abrupt（1 条），另 4 条 detach 由移除 reduce 循环内
+  resync 一并修复。修复落点 `interp.mbt` / `ch23_indexed.mbt` /
+  `ch23_ta_ops.mbt` / `gen_machine.mbt`。
+- 验证：`moon fmt --check` / `moon check` 0 warning、`moon test` 2376/2376、
+  13 条定向 701/701、51 条新增测试面 739/739、RAB 918 条定向 204 转绿、
+  9,152 条全域对拍真实新增回归 0 / 绿灯变红 0 / 抽样转绿 487。
+- 下轮计划：906 条 early-error 漏拒（G01/G02/G04/G17 前四组 >600 条，
+  契约见 `r15_ids/r44/r45_root_causes.csv`）；async `yield*` CEK promise
+  驱动剩余 ~540 条；RAB 剩余 714 条（species/OOB/transfer-immutable）。
+- 允许排除仅 staging 2,769 + intl402 6,842；不缩集、不 xfail、不改 harness。

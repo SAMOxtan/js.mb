@@ -90,3 +90,23 @@ CEK 的 promise 驱动 / abrupt 传播尚未贯通，540 条仍红。这一层�
 2. async `yield*` 的 CEK promise 驱动（540 条）；
 3. RAB 剩余 714 条里的 species 构造、out-of-bounds 索引与
    transfer/immutable 族。
+
+## 七、CI `49694580154` 与 13 条复发收口
+
+终局 CI：**68,948 / 89,403 = 77.12%**，226 转绿 / 13 新失败
+（I-008 12、I-019 1）。三组根因与修复：
+
+1. 10.4.5.5 [[Set]]：`set_prop_accessor` 增加整数索引 exotic 早分支，
+   绕过原型链 setter；修掉 4 条 `internals/Set/indexed-value`。
+2. 10.4.5.6 [[Get]]：新增 `ta_elem_at`，OOB 返回 undefined；
+   `TypedArray.prototype.reduce` 移除循环内 resync（固定捕获
+   [[ArrayLength]]），`reduceRight` 改走同一边界；修掉 8 条
+   resize/detach 迭代族，同时保住 `Array/prototype/reduce/
+   callbackfn-resize-arraybuffer.js` 的 [[HasProperty]] 语义。
+3. 14.4.14 / 27.6.3.9：新增 `gen_delegated_throw`，调用委托迭代器
+   `throw`、Await async 结果、传播 IteratorValue 的 abrupt，
+   `done:false` 保留委托帧；修掉 1 条 async yield* 用例。
+
+复核：13 条 701/701、51 条 739/739、RAB 918 定向 204 转绿、
+9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红、`moon fmt --check` /
+`moon check` 0 warning、`moon test` 2376/2376。

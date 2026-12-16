@@ -218,7 +218,7 @@ fn call_ta_ext_method(
       let r = match
         call_value(rt, this_arg, cb, [
           acc,
-          elems[k],
+          ta_elem_at(rt, tid, k),
           VNum(k.to_double()),
           this_v,
         ]) {

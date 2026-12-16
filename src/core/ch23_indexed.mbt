@@ -877,6 +877,22 @@ fn ta_resync_view(rt : RT, tid : Int32) -> Unit {
 }
 
 ///|
+/// 10.4.5.6 [[Get]] / 10.4.5.7: an integer index outside the CURRENT view
+/// length (buffer shrunk or detached mid-iteration) reads as undefined.
+/// TypedArray.prototype.reduce captures [[ArrayLength]] once and keeps
+/// calling the callback for every k < len; the value itself must come from
+/// this boundary instead of the stale element cache.
+fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
+  if tid < 0 || tid >= rt.objs.length() || idx < 0 {
+    return VUndefined
+  }
+  if idx >= ta_view_len(rt, tid) || idx >= rt.objs[tid].elems.length() {
+    return VUndefined
+  }
+  rt.objs[tid].elems[idx]
+}
+
+///|
 fn call_ta_method(
   rt : RT,
   this_v : Value,
@@ -1145,17 +1161,10 @@ fn call_ta_method(
       i = 1
     }
     while i < n {
-      // 23.1.3.20 / 10.4.5: each HasProperty(Pk) observes the CURRENT
-      // [[ArrayLength]], so a resize performed by the callback shortens the
-      // iteration. Re-derive before every step.
-      ta_resync_view(rt, tid)
-      if i >= elems.length() {
-        break
-      }
       let r = match
         call_value(rt, VUndefined, cb, [
           acc,
-          elems[i],
+          ta_elem_at(rt, tid, i),
           VNum(i.to_double()),
           this_v,
         ]) {

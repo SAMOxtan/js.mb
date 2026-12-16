@@ -269,6 +269,19 @@ fn set_prop_accessor(
   // no accessor for this index, all of that resolves to an ordinary
   // DefineOwnProperty, which `set_prop` already implements.
   let fast_id = obj_id_of(ov)
+  // 10.4.5.5 [[Set]]: for an Integer-Indexed exotic object a canonical
+  // numeric index goes straight to IntegerIndexedElementSet and returns
+  // true, regardless of any accessor with the same key on the prototype
+  // chain. The ordinary [[Set]] resolution below would observe that setter
+  // (e.g. Object.defineProperty(TypedArray.prototype, "0", {set}) and
+  // testTypedArray.js's internal Uint8Array copies would call it).
+  if fast_id >= 0 &&
+    fast_id < rt.objs.length() &&
+    is_ta_kind(rt.objs[fast_id].kind) &&
+    is_index_key(key) >= 0 {
+    set_prop(rt, fast_id, key, v)
+    return Ok(())
+  }
   if fast_id >= 0 &&
     fast_id < rt.objs.length() &&
     rt.objs[fast_id].kind == "Array" &&

@@ -858,6 +858,70 @@ fn gen_after_try(
 }
 
 ///|
+/// 14.4.14 / 27.6.3.9: `throw` delegation through a yield* frame. Returns
+/// the next CEK control and whether the delegation frame must be consumed:
+/// an abrupt IteratorValue (or a missing `throw` method) ends delegation;
+/// `done: false` keeps the frame so the next resume drives the iterator
+/// again; `done: true` completes the yield* expression with the value.
+fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
+  let m = get_value_prop(rt, iter, "throw")
+  if ch27_callable(m) == false {
+    match iter_close(rt, iter) {
+      Err(FThrow(te)) => (CThrow(te), true)
+      _ =>
+        (
+          CThrow(
+            error_obj(
+              rt, "TypeError", "delegated iterator does not have a throw method",
+            ),
+          ),
+          true,
+        )
+    }
+  } else {
+    let res = match call_value(rt, iter, m, [val]) {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) =>
+        return (
+          CThrow(error_obj(rt, "TypeError", "delegated iterator throw failed")),
+          true,
+        )
+    }
+    let r = if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+      match async_await_value(rt, res) {
+        Ok(x) => x
+        Err(FThrow(e)) => return (CThrow(e), true)
+        Err(_) => return (CThrow(res), true)
+      }
+    } else {
+      res
+    }
+    if iter_is_object(r) == false {
+      return (
+        CThrow(error_obj(rt, "TypeError", "IteratorResult is not an object")),
+        true,
+      )
+    }
+    let value = match get_prop_accessor(rt, r, "value") {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => VUndefined
+    }
+    let done = match get_prop_accessor(rt, r, "done") {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => VUndefined
+    }
+    if to_boolean(done, rt) {
+      (CThrow(value), true)
+    } else {
+      (CYield(value), false)
+    }
+  }
+}
+
+///|
 /// 14.15.3 / 27.4.3.4: unwind the continuation stack for an abrupt
 /// completion, executing `catch` / `finally` clauses and honouring loop and
 /// label boundaries. `None` means no boundary remains: the driver terminates
@@ -948,24 +1012,15 @@ fn gen_unwind(
               _ => ()
             }
           } else if kind == "throw" {
-            // 25.1.4.2 / 14.4.5 8.b: a delegated iterator without a
-            // `throw` method is closed and the rejection reason becomes a
-            // TypeError (AsyncFromSyncIteratorPrototype.throw, steps 6-8).
-            let m = get_value_prop(rt, iter, "throw")
-            if ch27_callable(m) == false {
-              match iter_close(rt, iter) {
-                Err(FThrow(te)) => out = Some(CThrow(te))
-                _ =>
-                  out = Some(
-                    CThrow(
-                      error_obj(
-                        rt, "TypeError", "delegated iterator does not have a throw method",
-                      ),
-                    ),
-                  )
-              }
-              searching = false
+            // 14.4.14 step 7.b / 25.1.4.2: call the iterator's `throw`
+            // method, Await the result for an async record, then propagate
+            // an abrupt IteratorValue or resume the delegation.
+            let (next_ctrl, drop_frame) = gen_delegated_throw(rt, iter, val)
+            if drop_frame {
+              let _ = stack.pop()
             }
+            out = Some(next_ctrl)
+            searching = false
           }
         KWhileCond(_, _, _, _) | KLabel(_) => {
           let lbl = match frame {

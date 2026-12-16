@@ -2992,3 +2992,29 @@ blocked **0**。余额以终局 CI run 的 `close_issue.py` 为准。
 **销账结论**：本轮无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**，余额以本 run 为准。R44 共清掉 31 + 7 = 38 条复发，
 净转绿 950 + 91 + 7 = **1,048 条**（75.75% → 76.88%）。
+
+## R45 对账结论（run 49694580154，当前唯一有效 CI 基线）
+
+`ci_failures_49694580154.json.gz`：68,948 / 89,403 = **77.12%**，
+20,455 失败，249/249 批、`integrity: []`、ORPHANS 0、分母完整。
+相对 `ci_failures_49679839763.json.gz`：**226 转绿 / 13 新失败**。
+按 ID 余额（close_issue.py）：I-002 3196、I-003 220、I-004 738、
+I-005 414、I-006 828、I-007 624、I-008 2608、I-009 526、
+I-010 433、I-011 544、I-012 433、I-013 566、I-014 36、
+I-015 352、I-016 3532、I-017 572、I-018 321、I-019 4220、
+I-021 292；19 个静态 ID 的 `new` 列仅 I-008 为 12、I-019 为 1。
+
+**13 条新增失败全部登记到既有 open ID，不允许未登记失败**：
+- I-008（12 条）：`TypedArrayConstructors/internals/Set/indexed-value.js`
+  与 BigInt 版（4）、`TypedArray/prototype/reduce/callbackfn-detachbuffer.js`
+  与 BigInt 版（4）、`reduce/callbackfn-resize.js`（2）、
+  `reduceRight/callbackfn-resize.js`（2）。根因为 RAB 注册后 harness 激活
+  makeGrown/makeResizable 工厂，暴露整数索引 exotic [[Set]] 与 OOB [[Get]]
+  两条 10.4.5 契约缺失。
+- I-019（1 条）：`test/language/statements/async-generator/yield-star-throw-notdone-iter-value-throws.js [async]`，
+  根因为 GetIterator(hint=async) 补齐后 yield* 的 throw 委托未调用
+  iterator.throw / 未传播 IteratorValue abrupt。
+
+按 Step 2 ① 已在本地三族收口，13 条定向 701/701、51 条新增测试面
+739/739、全域对拍 0 真实新增回归；**终局 CI 复核前不销账**，
+open **20** / fixed **6** / blocked **0** 不变。
