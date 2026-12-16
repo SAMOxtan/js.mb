@@ -334,6 +334,7 @@ fn ch29_buffer_transfer(
   let bid = obj_id_of(this_v)
   if bid < 0 ||
     bid >= rt.objs.length() ||
+    (get_prop(rt, bid, "_abData") is VBool(true)) == false ||
     (
       rt.objs[bid].kind != "ArrayBuffer" &&
       rt.objs[bid].kind != "SharedArrayBuffer"
@@ -395,9 +396,10 @@ fn ch29_buffer_transfer(
         )
       }
     }
-    if end > size {
-      end = size
-    }
+    // 25.2.3.?? step 9: copyLength = min(newByteLength, oldByteLength),
+    // but the NEW buffer really is newByteLength bytes long (zero-filled
+    // beyond the copied prefix). Clamping `end` to the old size made
+    // `transfer(5)` on a 4-byte buffer return a 4-byte buffer.
   }
   let nlen = end - start
   let nid = ab_new_kind(rt, nlen, "ArrayBuffer")
@@ -412,6 +414,8 @@ fn ch29_buffer_transfer(
   }
   if detaching {
     set_prop(rt, bid, "_detached", VBool(true))
+    // DetachArrayBuffer: [[ArrayBufferByteLength]] becomes 0.
+    set_prop(rt, bid, "byteLength", VNum(0.0))
   }
   Ok(VObj(nid))
 }

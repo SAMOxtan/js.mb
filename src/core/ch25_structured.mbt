@@ -999,6 +999,45 @@ fn call_arraybuffer(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 25.2.4.x get ArrayBuffer.prototype.{byteLength,detached,immutable} and
+  // get ArrayBuffer [ @@species ]. RequireInternalSlot([[ArrayBufferData]])
+  // rejects the prototype object and Object.create(ArrayBuffer.prototype).
+  if m == "byteLength" ||
+    m == "detached" ||
+    m == "immutable" ||
+    m == "Symbol.species" {
+    if m == "Symbol.species" {
+      return Ok(this_v)
+    }
+    let id = obj_id_of(this_v)
+    let has_slot = id >= 0 &&
+      id < rt.objs.length() &&
+      get_prop(rt, id, "_abData") is VBool(true) &&
+      (
+        rt.objs[id].kind == "ArrayBuffer" ||
+        rt.objs[id].kind == "SharedArrayBuffer"
+      )
+    if has_slot == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ArrayBuffer getter called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    if m == "detached" {
+      return Ok(VBool(ab_is_detached(rt, id)))
+    }
+    if m == "immutable" {
+      return Ok(VBool(get_prop(rt, id, "_immutable") is VBool(true)))
+    }
+    // 25.2.4.1: a detached buffer's [[ArrayBufferByteLength]] is 0.
+    if ab_is_detached(rt, id) {
+      return Ok(VNum(0.0))
+    }
+    return Ok(VNum(ab_size(rt, id).to_double()))
+  }
   // 25.2.3.x / 25.3.3.x: Resizable ArrayBuffer and Growable
   // SharedArrayBuffer. The getter and the resize/grow operation both
   // require the [[ArrayBufferMaxByteLength]] internal slot, encoded as
@@ -1058,7 +1097,8 @@ fn call_arraybuffer(
         FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
       )
     }
-    let new_len = to_integer(arg(args, 0), rt)
+    // Reuse `nv`: a second ToPrimitive would double user valueOf calls.
+    let new_len = nv.to_int()
     if new_len > max_len {
       return Err(
         FThrow(error_obj(rt, "RangeError", "newLength exceeds maxByteLength")),
@@ -1092,7 +1132,14 @@ fn call_arraybuffer(
   }
   if m == "slice" {
     let id = obj_id_of(this_v)
-    if id < 0 {
+    let ok = id >= 0 &&
+      id < rt.objs.length() &&
+      get_prop(rt, id, "_abData") is VBool(true) &&
+      (
+        rt.objs[id].kind == "ArrayBuffer" ||
+        rt.objs[id].kind == "SharedArrayBuffer"
+      )
+    if ok == false || ab_is_detached(rt, id) {
       return Err(
         FThrow(
           error_obj(
@@ -1102,9 +1149,21 @@ fn call_arraybuffer(
       )
     }
     let size = ab_size(rt, id)
-    let start = c23_norm(to_integer(arg(args, 0), rt), size)
+    let start = c23_norm(
+      match ta_to_int(rt, arg(args, 0)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      },
+      size,
+    )
     let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      c23_norm(to_integer(args[1], rt), size)
+      c23_norm(
+        match ta_to_int(rt, args[1]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        },
+        size,
+      )
     } else {
       size
     }
@@ -1369,21 +1428,16 @@ fn call_dataview(
     return Ok(VNum(len.to_double()))
   }
   let nbytes = dv_byte_size(m)
-  // 7.1.20 ToIndex / 7.1.4 ToNumber: Symbol or BigInt byteOffset throws
-  // TypeError BEFORE any detached-buffer or bounds check.
+  // 7.1.21 ToIndex (with the 7.1.4 abrupt channel): Symbol / BigInt,
+  // negative, NaN, infinite and out-of-range byteOffsets all throw BEFORE
+  // any detached-buffer or bounds check. `to_integer` folded infinity and
+  // swallowed valueOf completions, which made a whole family of
+  // `getIndex == Infinity` / `-Infinity` negative tests see no exception.
   let idxv = arg(args, 0)
-  match idxv {
-    VSymbol(_) | VBigInt(_) =>
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
-          ),
-        ),
-      )
-    _ => ()
+  let rel = match ta_to_index(idxv, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
-  let rel = to_integer(idxv, rt)
   // 25.4.4.x GetViewValue step 7: IsDetachedBuffer is checked before the
   // out-of-range byteOffset test, so a detached view always throws.
   if ab_is_detached(rt, bufid) {
@@ -1906,7 +1960,10 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
           FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
         )
       }
-      size = to_integer(a0, rt)
+      // Reuse the ALREADY-computed `raw`: calling to_integer(a0) again
+      // would run ToPrimitive a second time, which is observable in the
+      // `valueOf`/`toString` call-count negative family.
+      size = if is_nan(raw) { 0 } else { raw.to_int() }
       if size < 0 {
         return Err(
           FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
@@ -1939,7 +1996,7 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
             FThrow(error_obj(rt, "RangeError", "Invalid maxByteLength")),
           )
         }
-        max_len = to_integer(ov, rt)
+        max_len = raw.to_int()
         if max_len < size {
           return Err(
             FThrow(
@@ -1973,16 +2030,17 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     let blen = ab_size(rt, bid)
     let mut off = 0
     if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      off = to_integer(args[1], rt)
-      if off < 0 {
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "Invalid DataView byteOffset")),
-        )
+      off = match ta_to_index(args[1], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
       }
     }
     let mut len = blen - off
     if args.length() > 2 && !is_nullish(arg(args, 2)) {
-      len = to_integer(args[2], rt)
+      len = match ta_to_index(args[2], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if off + len > blen {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid DataView length")))
@@ -2018,7 +2076,15 @@ fn init_ch25(rt : RT) -> Unit {
     def(rt, abp, "resize", "ArrayBuffer.prototype.resize")
     def_getter(rt, abp, "resizable", "ArrayBuffer.prototype.resizable")
     def_getter(rt, abp, "maxByteLength", "ArrayBuffer.prototype.maxByteLength")
+    // 25.2.4.x: inherited accessors. The engine also keeps a convenience
+    // own `byteLength` data property on each Data Block owner for internal
+    // readers; the prototype getter still owns the semantic brand check.
+    def_getter(rt, abp, "byteLength", "ArrayBuffer.prototype.byteLength")
+    def_getter(rt, abp, "detached", "ArrayBuffer.prototype.detached")
+    def_getter(rt, abp, "immutable", "ArrayBuffer.prototype.immutable")
   }
+  // 25.2.3.x: get ArrayBuffer [ @@species ] returns the constructor.
+  def_getter(rt, abfid, "Symbol.species", "ArrayBuffer.Symbol.species")
 
   // SharedArrayBuffer (shares the ArrayBuffer prototype methods).
   set_global(
@@ -2035,6 +2101,9 @@ fn init_ch25(rt : RT) -> Unit {
     def_getter(
       rt, sbp, "maxByteLength", "SharedArrayBuffer.prototype.maxByteLength",
     )
+    def_getter(rt, sbp, "byteLength", "ArrayBuffer.prototype.byteLength")
+    def_getter(rt, sbp, "detached", "ArrayBuffer.prototype.detached")
+    def_getter(rt, sbp, "immutable", "ArrayBuffer.prototype.immutable")
   }
 
   // DataView.

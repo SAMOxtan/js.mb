@@ -612,6 +612,11 @@ fn ab_new_kind(rt : RT, size : Int32, kind : String) -> Int32 {
   // must expose byteLength. A missing slot made `new TA(arr).buffer` read
   // undefined, poisoning the testTypedArray.js resizable-buffer factories.
   set_prop(rt, id, "byteLength", VNum(size.to_double()))
+  // 25.2.1.1: [[ArrayBufferData]] internal slot marker. An empty Data
+  // Block owner is otherwise indistinguishable from ArrayBuffer.prototype
+  // / Object.create(ArrayBuffer.prototype), which must fail
+  // RequireInternalSlot in every getter's Early Error check.
+  set_prop(rt, id, "_abData", VBool(true))
   id
 }
 

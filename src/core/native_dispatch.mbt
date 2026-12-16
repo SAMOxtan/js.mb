@@ -234,6 +234,7 @@ fn call_native(
         rt.objs[bid].kind == "SharedArrayBuffer"
       ) {
       set_prop(rt, bid, "_detached", VBool(true))
+      set_prop(rt, bid, "byteLength", VNum(0.0))
       let e = rt.objs[bid].elems
       while e.length() > 0 {
         let _ = e.pop()

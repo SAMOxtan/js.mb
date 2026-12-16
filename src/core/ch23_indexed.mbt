@@ -519,31 +519,76 @@ fn ta_read_elem(rt : RT, kind : String, bufid : Int32, off : Int32) -> Value {
 }
 
 ///|
+/// 7.1.21 ToIndex with the 7.1.4 abrupt channel. `to_integer` silently
+/// swallows getter / valueOf / toString completions and folds infinity, so
+/// EVERY buffer-view constructor boundary must use this instead. Values
+/// above Int32 range cannot possibly fit in a Data Block and are RangeError
+/// by ToIndex (or by the length check that follows).
+fn ta_to_index(v : Value, rt : RT) -> Result[Int32, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d < 0.0 || d > 2147483647.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array index")))
+  }
+  Ok(d.to_int())
+}
+
+///|
+/// 23.2.5.1.3 InitializeTypedArrayFromArrayBuffer. The old `Value`-only
+/// implementation clamped negative / out-of-range offsets and lengths to
+/// zero and used the non-abrupt `to_integer`, which swallowed ToPrimitive
+/// completions: every `byteoffset-to-number-throws`,
+/// `byteoffset-is-negative-throws`, `detachedbuffer` negative test saw no
+/// exception at all. Now all spec-ordered checks are Result-carrying.
 fn ta_from_buffer(
   rt : RT,
   kind : String,
   bid : Int32,
   args : Array[Value],
-) -> Value {
+) -> Result[Value, Flow] {
   let bpe = ta_bpe(kind)
-  let blen = ab_size(rt, bid)
   let mut byteoff = 0
   if args.length() > 1 && !is_nullish(arg(args, 1)) {
-    byteoff = to_integer(args[1], rt)
-    if byteoff < 0 {
-      byteoff = 0
+    byteoff = match ta_to_index(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
   }
+  // Step 3: IsDetachedBuffer is checked AFTER ToIndex(byteOffset), so a
+  // user valueOf that throws still wins over the detach TypeError.
+  if ab_is_detached(rt, bid) {
+    return Err(FThrow(error_obj(rt, "TypeError", "detached buffer")))
+  }
+  let blen = ab_size(rt, bid)
   if byteoff > blen {
-    byteoff = blen
+    return Err(FThrow(error_obj(rt, "RangeError", "byteOffset out of bounds")))
   }
-  let mut length = (blen - byteoff) / bpe
+  if byteoff % bpe != 0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "byteOffset not element-aligned")),
+    )
+  }
   let tracking = args.length() <= 2 || is_nullish(arg(args, 2))
-  if tracking == false {
-    length = to_integer(args[2], rt)
-  }
-  if length < 0 {
-    length = 0
+  let mut length = 0
+  if tracking {
+    if (blen - byteoff) % bpe != 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "buffer length not element-aligned")),
+      )
+    }
+    length = (blen - byteoff) / bpe
+  } else {
+    length = match ta_to_index(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if length > (blen - byteoff) / bpe {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "typed array length out of bounds")),
+      )
+    }
   }
   let vals : Array[Value] = []
   let mut i = 0
@@ -557,7 +602,7 @@ fn ta_from_buffer(
   set_prop(rt, vid, "_byteLength", VNum((length * bpe).to_double()))
   set_prop(rt, vid, "_buf", VNum(bid.to_double()))
   set_prop(rt, vid, "_tracking", VBool(tracking))
-  v
+  Ok(v)
 }
 
 ///|
@@ -588,7 +633,10 @@ fn new_typed_array(
   }
   match a0 {
     VNum(_) => {
-      let n = to_integer(a0, rt)
+      let n = match ta_to_index(a0, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if n < 0 {
         return Err(
           FThrow(error_obj(rt, "RangeError", "Invalid typed array length")),
@@ -605,7 +653,7 @@ fn new_typed_array(
     VObj(bid) => {
       let bk = rt.objs[bid].kind
       if bk == "ArrayBuffer" || bk == "SharedArrayBuffer" {
-        Ok(ta_from_buffer(rt, kind, bid, args))
+        ta_from_buffer(rt, kind, bid, args)
       } else {
         // 23.2.5.1.3 / 7.4.1: an iterable source uses GetIterator +
         // IteratorStepValue (IterableToList); only a non-iterable object
@@ -1025,9 +1073,21 @@ fn call_ta_method(
     return Ok(ch27_make_iterator(rt, out))
   }
   if m == "subarray" || m == "slice" {
-    let start = c23_norm(to_integer(arg(args, 0), rt), n)
+    let start = c23_norm(
+      match ta_to_int(rt, arg(args, 0)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      },
+      n,
+    )
     let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      c23_norm(to_integer(args[1], rt), n)
+      c23_norm(
+        match ta_to_int(rt, args[1]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        },
+        n,
+      )
     } else {
       n
     }
@@ -1066,9 +1126,12 @@ fn call_ta_method(
           Err(e) => return Err(e)
         }
     }
-    let mut offset = to_integer(arg(args, 1), rt)
+    let offset = match ta_to_int(rt, arg(args, 1)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if offset < 0 {
-      offset = 0
+      return Err(FThrow(error_obj(rt, "RangeError", "offset out of bounds")))
     }
     let mut i = 0
     while i < src.length() {
@@ -1082,9 +1145,21 @@ fn call_ta_method(
   }
   if m == "fill" {
     let v = ta_convert(rt, kind, arg(args, 0))
-    let start = c23_norm(to_integer(arg(args, 1), rt), n)
+    let start = c23_norm(
+      match ta_to_int(rt, arg(args, 1)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      },
+      n,
+    )
     let end = if args.length() > 2 && !is_nullish(arg(args, 2)) {
-      c23_norm(to_integer(args[2], rt), n)
+      c23_norm(
+        match ta_to_int(rt, args[2]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        },
+        n,
+      )
     } else {
       n
     }
@@ -1201,7 +1276,10 @@ fn call_ta_method(
   if m == "indexOf" {
     let target = arg(args, 0)
     let mut from = if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      to_integer(args[1], rt)
+      match ta_to_int(rt, args[1]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     } else {
       0
     }
@@ -1230,7 +1308,14 @@ fn call_ta_method(
   }
   if m == "includes" {
     let target = arg(args, 0)
-    let mut from = if args.length() > 1 { to_integer(args[1], rt) } else { 0 }
+    let mut from = if args.length() > 1 {
+      match ta_to_int(rt, args[1]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      0
+    }
     if from < 0 {
       from = n + from
       if from < 0 {
@@ -1277,7 +1362,10 @@ fn call_ta_method(
     return Ok(this_v)
   }
   if m == "at" {
-    let mut i = to_integer(arg(args, 0), rt)
+    let mut i = match ta_to_int(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if i < 0 {
       i = n + i
     }
