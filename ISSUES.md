@@ -3067,3 +3067,35 @@ blocked **0**，余额以本 run 为准。R46 净转绿 **420 条**
 **本轮关闭**：无 ID 转 fixed；open **20** / fixed **6** /
 blocked **0**，余额以本 run 为准。R47 净转绿 **530 条**
 （77.62% → 78.21%）。
+
+
+## R48–R52 终局销账（run 49832309355）
+
+`ci_failures_49832309355.json.gz`：**71,409 / 89,403 = 79.87%**，
+17,994 失败，249/249 批、`integrity: []`、ORPHANS 0、分母完整。
+相对 `ci_failures_49794713762.json.gz`：**26 转绿 / 0 新失败**，
+19 个静态 ID 的 `new` 列全 0（I-008 −26）。
+
+R48 的 I-008 整层修复在 CI `49777140738`（79.78%）兑现 1,404 净转绿，
+同时产生 54 条新增失败；按 Step 2 ① 全部登记到既有 ID
+（I-013 22、I-008 16、I-019 14、I-021 2），逐组根因收口：
+`1f9f7aa` 修 10 组（13.8.1 ToPrimitive 定序、10.4.5.3 configurable
+描述符、7.1.14 空串 ToBigInt、7.3.10 GetMethod null、25.3.3.4 SAB
+slice 品牌、23.1.3.13 join separator abrupt 通道、23.2.3.17
+lastIndexOf 长度、9.1.1.3.3 派生类原型、25.5 Atomics 元素单一通道、
+%GeneratorFunction% [[Construct]]）→ `49784471529` 80 转绿 /
+16 新失败；`e7cced8` 修 2 组（混合 BigInt 类型检查覆盖除 `+` 外全部
+算术运算符、lastIndexOf 使用转换前捕获的长度 + 逐元素
+HasProperty）→ `49794713762` 16 转绿 / 26 新失败；
+`a750cf4` 把 GetPrototypeFromConstructor 精确为「仅 own 描述符、
+一次普通 [[Get]]、bound function 跳过」→ 终局 26 转绿 / **0 新失败**。
+详见 `docs/M7-R49-ci-regression-closure.md` 与
+`docs/M7-R52-getprototypefromconstructor.md`。
+
+无效 run `49828538084`（batch-224 瞬时失败、248/249 批、分母 88,611
+INCOMPLETE）不作口径、不销账，已重触发 `49832309355` 复核。
+
+**本轮关闭**：无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**，余额以本 run 为准。R48–R52 累计净转绿 **1,484 条**
+（78.21% → 79.87%）。26 条新增失败全部有归属且已转绿，
+无未登记失败、不删除条目、不缩分母。

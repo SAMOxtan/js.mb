@@ -2,7 +2,7 @@
 
 > 本文件每轮结束前必须更新并提交。回复中出现的任何关键结论都必须能在此找到。
 > 章程依据：tc39/ecma262 main 为唯一语义基准；tc39/test262 main 为一致性基准。
-> 上一次更新：2026-12-16（R44：CI `49598136595` 新基线 **76.78%（68,644/89,403）**，950 转绿 / 31 新失败；31 条按 Step 2 ① 分 5 组函数级根因整组收口，本地 719/719、全域对拍 9,152 条 0 真实新增回归、绿灯变红 0；CI `49637747684` 复核 **76.87%（68,728/89,403）**，91 转绿 / 7 新失败（全在 I-018：箭头函数参数默认值 direct-eval 的 varEnv 规则），7 条已按 Step 2 ① 收口为「箭头不设 _in_param_binding」并本地 726/726、moon fmt/check 0 warning、moon test 2843/2843、三门禁全绿；**R44 终局 CI `49679839763` = 76.88%（68,735/89,403）**，7 转绿 / 0 新失败、19 个静态 ID `new` 全 0、ORPHANS 0、249/249 批、`integrity: []`；无效 run `49641276690` 因 batch-137 codeload 瞬时失败且 report 聚合失败不计入，已重触发复核，见 docs/M7-R44-ci-regression-closure.md；4 个深度研究子智能体穿透分析产出三大后续杠杆（语言覆盖文法、Temporal 选项/ISO 层、DataBlock 视图状态）；此前 R43 整层补齐 ES2025/2026 内建声明表、BigInt 一元通道、Data Block 共享身份、direct-eval arguments 冲突；本地全域对拍 9,152 条 0 真实新增回归、2,000 抽样转绿 456（外推约 2,471），CI 待复核，见 docs/M7-R43-es2026-intrinsic-table.md；基线 CI `49571071775` = **75.75%（67,725/89,403）**；此前 R42：6 个只读深度研究子智能体各精读 200 条失败用例（共 1,200 条互不重叠），主流程按函数级契约实现 7.1 转换 Result 通道、27.1.3.1 Wrapper、12.5 Hashbang、22.2.1.1 内联修饰符、9.1 GetPrototypeFromConstructor、28.x 标识文法与 ISO 注解耗尽、25.5 Atomics 命名空间；本地全域对拍 9,152 条 0 真实新增回归、4,000 抽样转绿 339（外推约 1,848）、负例门禁 0 真回归、moon fmt/check/test 全绿，CI 待复核，见 docs/M7-R42-multi-agent-layers.md；R41 终局：CI `49526364457` = **75.61%**，262 转绿 / 0 新失败，19 个静态 ID `new` 全 0、ORPHANS 0，见 docs/M7-R41-iterator-static.md；R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
+> 上一次更新：2026-12-16（**R52 终局：CI `49832309355` = 79.87%（71,409/89,403）**，249/249 批、`integrity: []`、分母完整、26 转绿 / 0 新失败、19 个静态 ID `new` 全 0；R48 I-008 整层 + 三轮 CI 复发按根因收口共净转绿 **1,484 条**（78.21% → 79.87%），见 docs/M7-R49-ci-regression-closure.md 与 docs/M7-R52-getprototypefromconstructor.md；无效 run `49828538084` 因 batch-224 瞬时失败 248/249 批、分母 88,611 INCOMPLETE 不作口径，已重触发复核；此前 R44：CI `49598136595` 新基线 **76.78%（68,644/89,403）**，950 转绿 / 31 新失败；31 条按 Step 2 ① 分 5 组函数级根因整组收口，本地 719/719、全域对拍 9,152 条 0 真实新增回归、绿灯变红 0；CI `49637747684` 复核 **76.87%（68,728/89,403）**，91 转绿 / 7 新失败（全在 I-018：箭头函数参数默认值 direct-eval 的 varEnv 规则），7 条已按 Step 2 ① 收口为「箭头不设 _in_param_binding」并本地 726/726、moon fmt/check 0 warning、moon test 2843/2843、三门禁全绿；**R44 终局 CI `49679839763` = 76.88%（68,735/89,403）**，7 转绿 / 0 新失败、19 个静态 ID `new` 全 0、ORPHANS 0、249/249 批、`integrity: []`；无效 run `49641276690` 因 batch-137 codeload 瞬时失败且 report 聚合失败不计入，已重触发复核，见 docs/M7-R44-ci-regression-closure.md；4 个深度研究子智能体穿透分析产出三大后续杠杆（语言覆盖文法、Temporal 选项/ISO 层、DataBlock 视图状态）；此前 R43 整层补齐 ES2025/2026 内建声明表、BigInt 一元通道、Data Block 共享身份、direct-eval arguments 冲突；本地全域对拍 9,152 条 0 真实新增回归、2,000 抽样转绿 456（外推约 2,471），CI 待复核，见 docs/M7-R43-es2026-intrinsic-table.md；基线 CI `49571071775` = **75.75%（67,725/89,403）**；此前 R42：6 个只读深度研究子智能体各精读 200 条失败用例（共 1,200 条互不重叠），主流程按函数级契约实现 7.1 转换 Result 通道、27.1.3.1 Wrapper、12.5 Hashbang、22.2.1.1 内联修饰符、9.1 GetPrototypeFromConstructor、28.x 标识文法与 ISO 注解耗尽、25.5 Atomics 命名空间；本地全域对拍 9,152 条 0 真实新增回归、4,000 抽样转绿 339（外推约 1,848）、负例门禁 0 真回归、moon fmt/check/test 全绿，CI 待复核，见 docs/M7-R42-multi-agent-layers.md；R41 终局：CI `49526364457` = **75.61%**，262 转绿 / 0 新失败，19 个静态 ID `new` 全 0、ORPHANS 0，见 docs/M7-R41-iterator-static.md；R39 CI：run `49491529694` = **75.24%**，126 转绿 / 19 新失败；19 条复发已三组根因收口并本地全绿，见 docs/M7-R39-iterator-record.md；无效 run `49489728913` 因 GitHub 工具链安装失败 248/249 不计入；R39：7.4.1 IteratorRecord 层落地，撤回项 OOM 根因定位并修复，本地迭代器定向 1,748 条 +100 转绿 / 0 新增失败、6,400 条全域对拍 0 回归，见 docs/M7-R39-iterator-record.md；lumen README 口径对照结论已落盘；R38 终局：CI `49484165365` = **75.12%**，178 转绿 / 0 新失败、12 条复发确认清零；R38 CI：run `49481381395` = **75.09%**，166 转绿 / 12 新失败；12 条复发已三组根因收口并本地全绿，见 docs/M7-R38-get-boundary-and-temporal-options.md；R38：定序 GetOption 与全域 [[Get]] 边界，本地 I-002 定向 3,418 条 +110、读取边界定向 1,084 条 +38、6,400 条全域对拍 0 新增回归；迭代器协议组因 OOM 整组撤回，见 docs/M7-R38-get-boundary-and-temporal-options.md；R37 终局：CI `49472340301` = **74.92%**，424 转绿 / 0 新失败；R37：显式资源管理整层落地，本地 461 条定向批 384 转绿 / 0 新增回归，见 docs/M7-R37-explicit-resource-management.md；R36 终局：CI `49459265246` = **74.44%**，26 转绿 / 0 新失败、4 条复发确认清零；R36：CI `49456446624` = **74.41%**，R35 的 68 条复发确认清零；修 4 条新失败并新增 Temporal 子类化能力域，见 `docs/M7-R36-super-call-brand-and-attr-sources.md`）；R35：修复 R34 的 68 条 CI 复发并修正声明表口径；R34：多杠杆整层推进（内建 length/name 声明表、13.3.10 ImportCall、28.1 Reflect 方法集），80% 目标口径澄清见 docs/M7-R34-multi-lever.md）；R33 终局：CI run `49446528591` = **73.81%**，125 转绿 / 0 新失败；R33：4 路深度研究后重选杠杆为 Early Error 语法层，落 `docs/M7-R33-early-error-layer.md`）；此前 R32：CI run `49431575135` = **73.42%** 落账；4 路深度研究重估杠杆点，方法论反思与整层重建路线见 `docs/M7-R32-methodology-and-leverage.md`）；此前 R31b：修掉 `slice_str` O(n²) 与分块调度；R31：按 ③ 选中 I-005 的 900 条 `RegExp/property-escapes` 单一根因簇，重建 UCD v17 属性数据层 + 22.2.1.1 / 22.2.2.1 语义层；本地 900 条定向集转绿，待新 CI 复核）；本文件为跨轮唯一记忆载体。
 
 ## R31 轮次记录（Step 0→8，CI 复核待跑）
 
@@ -2906,3 +2906,48 @@ built-ins 29,718/42,593、annexB 795/1,376、harness 168/168。
    验收相邻组逐组 `after <= before`、REGRESS 为空。
 3. I-002（3,196）：Temporal options/校验层；验收 `Temporal/` 目录
    失败集合不变或下降、`new` 全 0。
+
+
+## R52 终局（CI `49832309355`，唯一有效基线）
+
+**71,409 / 89,403 = 79.87%**，249/249 批、`integrity: []`、
+ORPHANS 0、分母完整、wall 873.4 s。分项：language 14,452/20,428、
+built-ins 31,154/42,593、annexB 797/1,376、harness 168/168。
+允许排除仅 staging 2,769 + intl402 6,842。
+
+- 分支 `feat/core-iterator-static-methods`，HEAD `a750cf4`，
+  未合 main；阶段仍为 M7 收尾冲 100%，未 DONE。
+- 本轮主线：R48 的 I-008 整层修复（`80a1e5a` / `8f853f3a`，
+  见 `docs/M7-R48-i008-whole-domain.md`）在 CI 兑现后，
+  三轮 CI 复发全部按 Step 2 ① 依 ecma262 抽象操作归函数、整组收口：
+  `1f9f7aa`（54 条，10 组根因）、`e7cced8`（16 条，2 组根因）、
+  `a750cf4`（26 条，GetPrototypeFromConstructor 精确定义）。
+  中间态依次为 `49777140738`=79.78%（1,404 净增 / 54 新失败）、
+  `49784471529`=79.86%（80 转绿 / 16 新失败）、
+  `49794713762`=79.84%（16 转绿 / 26 新失败），
+  终局 26 转绿 / **0 新失败**。相对 R47 终局 `49736779934`
+  净转绿 **1,484 条（+1.66pp）**。
+- `49828538084` 因 run(224) 瞬时失败导致 1 批 / 792 条被 integrity
+  gate 排除、分母 88,611 INCOMPLETE，按章程不作口径直接重跑；
+  重复 run `49828334028` 已取消。
+- 验证：`moon fmt --check` / `moon check` 0 warning、
+  `moon test` 2843/2843、三门禁全绿、96 条合并复发哨兵 784/784、
+  9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红 / 抽样转绿 581。
+  测试文件、harness、420 s 超时、排除项与分母均未改。
+- 状态：open **20** / fixed **6** / blocked **0**，失败 17,994
+  全部有归属，**不可合并主分支**（79.87% ≠ 100%）。
+- 当前余额（按 ID）：I-019 4,006、I-016 3,446、I-002 3,162、
+  I-008 758、I-013 564、I-017 568、I-011 544、I-009 522、
+  I-004 651、I-006 827、I-007 624、I-005 308、I-003 220、
+  I-010 433、I-012 431、I-015 352、I-021 288、I-018 254、I-014 36。
+
+下轮计划（均为 ISSUES.md 既有 open ID，按 ③ 关联失败数排序）：
+1. **I-019（4,006）/ I-016（3,446）**：先做各自 600 条消息普查，
+   把断言文本归到 ecma262 抽象操作，选可整层清零的最大同根因族；
+   验收目标为单轮千级转绿、其余 18 个 ID `new` 全 0、分母 89,403、
+   两次全量失败集合一致、REGRESS 为空。
+2. **I-002（3,162）**：Temporal options / 校验定序与 ISO 文法整层；
+   验收 `Temporal/` 失败集合明显下降、`new` 全 0。
+3. **I-008（758）**：species 自定义构造器定序与 internals
+   [[Get]]/[[Set]] exotic 顺序；验收成批转绿、相邻组逐组
+   `after <= before`。
