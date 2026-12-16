@@ -394,6 +394,32 @@ fn call_native(
 /// constructor). Only the Temporal intrinsic constructors currently need
 /// OrdinaryCreateFromConstructor-style prototype selection; other natives
 /// ignore it. VUndefined means no explicit newTarget.
+
+///|
+/// 9.1.1.3.3 / 23.2.5.1: stamp the derived newTarget's prototype onto a
+/// freshly allocated intrinsic object. When newTarget IS the intrinsic
+/// constructor, its .prototype already equals the default and this is a
+/// no-op, so ordinary constructed paths are untouched.
+fn ch23_apply_newtarget_proto(
+  rt : RT,
+  v : Value,
+  kind : String,
+  new_target : Value,
+) -> Value {
+  match (v, new_target) {
+    (VObj(id), VFunc(fid)) =>
+      if id >= 0 && id < rt.objs.length() {
+        match get_func_prop(rt, fid, "prototype") {
+          VObj(pp) => if pp != proto_of(rt, kind) { rt.objs[id].proto[0] = pp }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  v
+}
+
+///|
 fn call_native_new_t(
   rt : RT,
   name : String,
@@ -449,7 +475,15 @@ fn call_native_new_t(
     head == "Float64Array" ||
     head == "BigInt64Array" ||
     head == "BigUint64Array" {
-    return new_ch23(rt, name, args)
+    let r = match new_ch23(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+    // intrinsicDefaultProto): a derived constructor's .prototype becomes
+    // the instance's [[Prototype]] even when the base is a native-backed
+    // intrinsic (23.2.5.1 AllocateTypedArray).
+    return Ok(ch23_apply_newtarget_proto(rt, r, head, new_target))
   }
   if head == "Map" || head == "Set" || head == "WeakMap" || head == "WeakSet" {
     return new_ch24(rt, name, args)
