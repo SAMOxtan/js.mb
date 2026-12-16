@@ -139,7 +139,11 @@ fn ta_from_object_arg(rt : RT, kind : String, v : Value) -> Result[Value, Flow] 
   let use_iter = c23_is_callable(iter_method)
   // 7.3.10 GetMethod: a non-undefined, non-callable @@iterator is a
   // TypeError before any length or element access.
-  if use_iter == false && (iter_method is VUndefined) == false {
+  // 7.3.10 GetMethod: null/undefined mean "no method"; anything else
+  // non-callable is a TypeError.
+  if use_iter == false &&
+    (iter_method is VUndefined) == false &&
+    (iter_method is VNull) == false {
     return Err(FThrow(error_obj(rt, "TypeError", "@@iterator is not callable")))
   }
   if use_iter == false && c23_object_arg_len_too_large(rt, v) {

@@ -1139,15 +1139,14 @@ fn call_arraybuffer(
     let k = rt.objs[id].kind
     return Ok(VBool((is_ta_kind(k) && k != "TypedArray") || k == "DataView"))
   }
-  if m == "slice" {
+  if m == "slice" || m == "SharedArrayBuffer.slice" {
+    let want_shared = m == "SharedArrayBuffer.slice"
     let id = obj_id_of(this_v)
     let ok = id >= 0 &&
       id < rt.objs.length() &&
       get_prop(rt, id, "_abData") is VBool(true) &&
-      (
-        rt.objs[id].kind == "ArrayBuffer" ||
-        rt.objs[id].kind == "SharedArrayBuffer"
-      )
+      rt.objs[id].kind ==
+      (if want_shared { "SharedArrayBuffer" } else { "ArrayBuffer" })
     if ok == false || ab_is_detached(rt, id) {
       return Err(
         FThrow(
@@ -1716,18 +1715,56 @@ fn atomics_big_coerce(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 25.5 / 6.2.9: every atomic write goes through IntegerIndexedElementSet —
+/// convert to the view's ContentType, update the element cache AND the
+/// Data Block (single source of truth), so a later view over the same
+/// SharedArrayBuffer observes exactly the same bits.
+fn atomics_convert_elem(rt : RT, tid : Int32, v : Value) -> Result[Value, Flow] {
+  ta_checked_convert(rt, rt.objs[tid].kind, v)
+}
+
+///|
+fn atomics_write_elem(
+  rt : RT,
+  tid : Int32,
+  idx : Int32,
+  v : Value,
+) -> Result[Value, Flow] {
+  let cv = match atomics_convert_elem(rt, tid, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  rt.objs[tid].elems[idx] = cv
+  ta_sync_elem(rt, tid, idx)
+  Ok(cv)
+}
+
+///|
+/// 6.1.6.2.3 / 6.1.6.2.4: canonical BigInt element text for the
+/// BigInt64Array (signed) or BigUint64Array (unsigned) content type.
+fn atomics_big_text(kind : String, n : Int64) -> String {
+  if kind == "BigUint64Array" {
+    dv_u64_text(n)
+  } else {
+    n.to_string()
+  }
+}
+
+///|
 /// 25.5 AtomicReadModifyWrite over the BigInt64 channel. One algorithm for
 /// load / store / add / sub / and / or / xor / exchange / compareExchange;
 /// the old value is always returned from the same `elems` slot.
 fn atomics_big_op(
   rt : RT,
+  tid : Int32,
   m : String,
   elems : Array[Value],
   idx : Int32,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  let kind = rt.objs[tid].kind
   let cur = match elems[idx] {
-    VBigInt(t) => VBigInt(ch21_int64_to_radix(ch21_int64_of_str(t), 10))
+    VBigInt(t) => VBigInt(atomics_big_text(kind, ch21_int64_of_str(t)))
     _ => VBigInt("0")
   }
   if m == "load" {
@@ -1738,7 +1775,10 @@ fn atomics_big_op(
     Err(e) => return Err(e)
   }
   if m == "store" {
-    elems[idx] = v
+    let _ = match atomics_write_elem(rt, tid, idx, v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(v)
   }
   let expected = if m == "compareExchange" {
@@ -1789,7 +1829,11 @@ fn atomics_big_op(
   } else {
     return not_impl(rt, "Atomics." + m)
   }
-  elems[idx] = VBigInt(ch21_int64_to_radix(nv, 10))
+  let _ = match
+    atomics_write_elem(rt, tid, idx, VBigInt(atomics_big_text(kind, nv))) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   Ok(cur)
 }
 
@@ -1823,7 +1867,7 @@ fn call_atomics(
   // 25.5: a single read-modify-write algorithm for the BigInt64 channel;
   // the Number channel below keeps its established semantics unchanged.
   if atomics_is_big(rt.objs[tid].kind) {
-    return atomics_big_op(rt, m, elems, idx, args)
+    return atomics_big_op(rt, tid, m, elems, idx, args)
   }
   let cur = match elems[idx] {
     VNum(d) => d
@@ -1837,7 +1881,10 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    elems[idx] = VNum(v)
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(v)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(v))
   }
   if m == "add" {
@@ -1845,7 +1892,10 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    elems[idx] = VNum(cur + v)
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(cur + v)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "sub" {
@@ -1853,22 +1903,34 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    elems[idx] = VNum(cur - v)
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(cur - v)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "and" {
     let nv = c25_to_int32(VNum(cur), rt) & c25_to_int32(arg(args, 2), rt)
-    elems[idx] = VNum(nv.to_double())
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(nv.to_double())) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "or" {
     let nv = c25_to_int32(VNum(cur), rt) | c25_to_int32(arg(args, 2), rt)
-    elems[idx] = VNum(nv.to_double())
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(nv.to_double())) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "xor" {
     let nv = c25_to_int32(VNum(cur), rt) ^ c25_to_int32(arg(args, 2), rt)
-    elems[idx] = VNum(nv.to_double())
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(nv.to_double())) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "exchange" {
@@ -1876,20 +1938,33 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    elems[idx] = VNum(v)
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(v)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(cur))
   }
   if m == "compareExchange" {
-    let expected = match to_number_checked(arg(args, 2), rt) {
+    // 25.5.11: the expected value is converted to the view's ContentType
+    // BEFORE comparison (IntegerIndexedElementSet conversion), so
+    // 123456789 on an Int16Array compares equal to its wrapped -13035.
+    let expected_v = match atomics_convert_elem(rt, tid, arg(args, 2)) {
       Ok(x) => x
       Err(e) => return Err(e)
+    }
+    let expected = match expected_v {
+      VNum(d) => d
+      _ => 0.0
     }
     let replacement = match to_number_checked(arg(args, 3), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if cur == expected {
-      elems[idx] = VNum(replacement)
+      let _ = match atomics_write_elem(rt, tid, idx, VNum(replacement)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     return Ok(VNum(cur))
   }

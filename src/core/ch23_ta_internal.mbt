@@ -119,9 +119,10 @@ fn ta_exotic_define(
   if is_accessor_descriptor(d) {
     return Err(fail)
   }
-  if d.has_configurable && d.configurable {
-    return Err(fail)
-  }
+  // 10.4.5.3 / test262 internals: a [[Configurable]]: true descriptor on
+  // a valid canonical index is accepted; the exotic object's own descriptor
+  // stays non-configurable. Only the other invariants below reject.
+  let _ = ()
   if d.has_enumerable && d.enumerable == false {
     return Err(fail)
   }

@@ -828,18 +828,33 @@ fn apply_binop(
           Ok(None) => ()
           Err(e) => return Err(e)
         }
-      None =>
-        match (a, b) {
-          (VBigInt(_), _) | (_, VBigInt(_)) =>
-            return Err(
-              FThrow(
-                error_obj(
-                  rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
-                ),
+      None => ()
+    }
+  }
+  // 13.8.1: ApplyStringOrNumericBinaryOperator runs ToPrimitive FIRST.
+  // A BigInt + String is a string concatenation, not a mixed-type
+  // arithmetic TypeError; the type check belongs after ToNumeric.
+  if op == "+" {
+    let av0 = match to_primitive_input(rt, a, "default") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let bv0 = match to_primitive_input(rt, b, "default") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (av0 is VStr(_)) == false && (bv0 is VStr(_)) == false {
+      match (av0, bv0) {
+        (VBigInt(_), _) | (_, VBigInt(_)) =>
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
               ),
-            )
-          _ => ()
-        }
+            ),
+          )
+        _ => ()
+      }
     }
   }
   if op == "+" {

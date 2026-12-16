@@ -489,7 +489,13 @@ fn call_native_new_t(
     return new_ch24(rt, name, args)
   }
   if head == "ArrayBuffer" || head == "SharedArrayBuffer" || head == "DataView" {
-    return new_ch25(rt, name, args)
+    let r = match new_ch25(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+    // intrinsicDefaultProto) for native-backed derived constructors.
+    return Ok(ch23_apply_newtarget_proto(rt, r, head, new_target))
   }
   if head == "WeakRef" || head == "FinalizationRegistry" {
     return new_ch26(rt, name, args)
@@ -765,7 +771,7 @@ fn native_is_constructor(name : String) -> Bool {
   let non_ctors : Array[String] = [
     "%ThrowTypeError%", "BigInt", "eval", "parseInt", "parseFloat", "isFinite", "isNaN",
     "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape",
-    "unescape", "GeneratorFunction", "AsyncFunction", "AsyncGeneratorFunction", "TypedArray",
+    "unescape", "AsyncFunction", "AsyncGeneratorFunction", "TypedArray",
   ]
   let mut k = 0
   while k < non_ctors.length() {

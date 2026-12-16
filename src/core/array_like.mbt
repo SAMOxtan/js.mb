@@ -781,10 +781,15 @@ fn array_like_join(
 ) -> Result[Value, Flow] {
   // 23.1.3.13 step 4: ONLY an undefined separator selects ",";
   // ToString(null) is "null" (unlike the old is_nullish shortcut).
+  // 23.1.3.13: ToString(separator) exactly once, with the 7.1.18
+  // abrupt channel (a throwing toString must propagate).
   let sep = if m == "join" &&
     args.length() > 0 &&
     (arg(args, 0) is VUndefined) == false {
-    to_string(arg(args, 0), rt)
+    match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   } else {
     ","
   }

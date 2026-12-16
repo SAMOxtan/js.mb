@@ -231,7 +231,7 @@ fn ch29_dispatch(
     // 25.3.3.4 shares the 25.2.3.13 species-aware algorithm. The old
     // byte-copy branch here produced an ArrayBuffer (wrong brand) and
     // marked it immutable (wrong mutability).
-    return call_arraybuffer(rt, this_v, "slice", args)
+    return call_arraybuffer(rt, this_v, "SharedArrayBuffer.slice", args)
   }
   if name == "Promise.try" {
     // 27.2.4: the receiver must have [[Construct]]; Promise.try.call(eval)

@@ -1078,7 +1078,8 @@ fn ch21_parse_bigint(s : String) -> Result[String, String] {
   let t = trim_str(s)
   let n = t.length()
   if n == 0 {
-    return Err("Cannot convert empty string to BigInt")
+    // 7.1.14 StringToBigInt: an empty or all-whitespace string is 0n.
+    return Ok("0")
   }
   let mut i = 0
   let mut neg = false
