@@ -3148,3 +3148,17 @@ strings 属性、Proxy 内部方法、源码 span），不存在覆盖数千条�
 22.2.1.1 ClassSetExpression 整层落地后定向批 **92 转绿 / 0 原绿变红**，
 全部归 I-019 / I-011 既有 ID；无新登记问题、无删除条目、分母不变。
 全域对拍与 CI 复核完成后按章程销账。
+
+
+## R56 终局销账（CI `49970489831`）
+
+`ci_failures_49970489831.json.gz`：**73,319 / 89,403 = 82.01%**，
+16,084 失败，249/249 批、`integrity: []`、ORPHANS 0、分母完整。
+相对 R54 终局 `ci_failures_49962819681.json.gz`：**96 转绿 /
+0 新失败**，全部归 I-005（304 → 208），19 个静态 ID 的 `new` 列全 0。
+
+**本轮关闭**：无 ID 转 fixed；open **20** / fixed **6** /
+blocked **0**，余额以本 run 为准。无新登记问题、无未登记失败、
+不删除条目、不缩分母。四路深度研究结论（Temporal C1/C2、异步生成器、
+字段 eval 早错、源码 span、Proxy 全路由、语义长度 Double 域、UCD 字符串
+属性）已写入 STATE.md 下轮计划与 docs/M7-R56-parallel-analysis-and-vset.md。

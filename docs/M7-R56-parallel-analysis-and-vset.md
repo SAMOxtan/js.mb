@@ -48,3 +48,27 @@
 - 9,152 条全域对拍（4 × 2,288）：真实新增回归 / 绿灯变红以 `r56_verify.log` 为准；
 - 未改 test262 测试文件、harness、420 s 超时、排除项与分母 89,403；
 - 正式成绩以 CI 复核 run 为准，目标仍为 100%。
+
+## 六、终局
+
+CI `49970489831` = **73,319 / 89,403 = 82.01%**：相对 R54 终局
+**96 转绿 / 0 新失败**，全部归 I-005，19 个静态 ID 的 `new` 列全 0。
+本地定向预测 92，CI 实测 96，多出 4 条为连带收益，方向一致、无意外。
+I-002 本轮未动（3,162 → 3,162），其 C1/C2 契约已完整登记下轮，
+按章程 Step 3 偏离原因见 STATE.md。目标未降低。
+
+## 五、CI 等待期的追加归因：v 模式剩余 90 条的精确缺口
+
+对照已下载的 ecma262 main `spec.html`（3,094,226 B）与 `ch22_unicode_props.mbt`：
+属性别名表**已列出** `Emoji_Keycap_Sequence`、`RGI_Emoji`、`RGI_Emoji_Flag_Sequence`、
+`RGI_Emoji_Modifier_Sequence`、`RGI_Emoji_Tag_Sequence`、`RGI_Emoji_ZWJ_Sequence`
+等 canonical 名，但 `ch22_unicode_decode_set(id, out)` 只产出 `Array[(Int32,Int32)]`
+码点区间——**字符串值属性没有数据层**。规范侧 `MaybeSimpleCaseFolding` /
+`CharacterComplement` 与 `CharacterClassEscape :: W` 的条文明确要求
+CharSet 可含字符串元素；`testPropertyOfStrings` 夹具会串联断言，无法靠
+"只匹配单码点"骗绿。另有属性别名 `Greek` 查表返回 -1（`Lu` 返回 63），
+属别名表缺口，可与数据层同轮补齐。
+
+零第三方依赖约束下，UCD v17 的 emoji 序列必须内置为数据表（由生成脚本
+从官方 UCD 文本一次性生成，非逐用例硬编码），这是下一轮独立契约，
+预计覆盖剩余 90 条中的大部分；不伪造 DST/emoji 边界、不改 harness。
