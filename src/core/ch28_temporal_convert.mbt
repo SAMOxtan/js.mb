@@ -360,7 +360,16 @@ fn tm_fields_num(rt : RT, v : Value) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  Ok(VNum(d))
+  // 28.x ToIntegerWithTruncation: NaN / ±Infinity are a RangeError at
+  // the field-conversion step (with/infinity-throws-rangeerror.js), and
+  // the observable toPrimitiveObserver valueOf call must happen first.
+  // No Int32 upper bound here — Duration fields may exceed 2^31.
+  if is_nan(d) || d == inf() || d == 0.0 - inf() {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
+    )
+  }
+  Ok(VNum(if d < 0.0 { ceil_d(d) } else { floor_d(d) }))
 }
 
 ///|

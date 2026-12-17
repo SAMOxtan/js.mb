@@ -945,15 +945,21 @@ fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
     VNum(d) => d.to_int()
     _ => -1
   }
-  if bid >= 0 && ab_is_detached(rt, bid) == false {
+  // Only float views need a live Data Block decode (cross-view bit
+  // reinterpretation such as BigUint64Array over a Float64Array buffer).
+  // Integer views keep the element cache, which is the store used by
+  // Atomics and %TypedArray%.prototype.sort internals.
+  let kind = rt.objs[tid].kind
+  let live_float = kind == "Float64Array" || kind == "Float32Array"
+  if bid >= 0 && live_float && ab_is_detached(rt, bid) == false {
     let off = match get_prop(rt, tid, "_byteOffset") {
       VNum(d) => d.to_int()
       _ => 0
     }
-    let bpe = ta_bpe(rt.objs[tid].kind)
+    let bpe = ta_bpe(kind)
     let at = off + idx * bpe
     if at + bpe <= ab_size(rt, bid) {
-      return ta_read_elem(rt, rt.objs[tid].kind, bid, at)
+      return ta_read_elem(rt, kind, bid, at)
     }
   }
   rt.objs[tid].elems[idx]
@@ -1357,6 +1363,16 @@ fn call_ta_method(
     let _ = match c23_sort(rt, elems, arg(args, 0)) {
       Ok(_) => ()
       Err(e) => return Err(e)
+    }
+    // 23.2.3.x: c23_sort reorders `elems` in place. Float views read
+    // through the Data Block on every [[Get]] (ta_elem_at), so sync the
+    // sorted cache back into the shared buffer, exactly as reverse does.
+    // Integer views keep the cache as the authoritative store; the sync
+    // is a harmless no-op-equivalent write for them.
+    let mut si = 0
+    while si < n {
+      ta_sync_elem(rt, tid, si)
+      si = si + 1
     }
     return Ok(this_v)
   }

@@ -697,6 +697,15 @@ fn tm_with(
     Err(e) => return Err(e)
   }
   if cname == "ZonedDateTime" {
+    // 28.x RejectObjectWithCalendarOrTimeZone: an object carrying a
+    // Temporal internal slot is rejected even when it has no enumerable
+    // `calendar` / `timeZone` property (this engine exposes calendarId /
+    // timeZoneId), so property-bag checks alone cannot detect it.
+    if tm_is_temporal_obj(rt, bag) {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "with() rejects Temporal objects")),
+      )
+    }
     if (f.calendar is VUndefined) == false ||
       (f.timeZone is VUndefined) == false {
       return Err(

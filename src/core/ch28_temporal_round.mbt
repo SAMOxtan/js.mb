@@ -63,10 +63,17 @@ fn tm_rounding_increment(
 /// observable Get per key).
 fn tm_check_increment_value(
   rt : RT,
-  d : Double,
+  d0 : Double,
   smallest : String,
 ) -> Result[Double, Flow] {
-  if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 || d != floor_d(d) {
+  // 28.x GetRoundingIncrementOption: ToIntegerWithTruncation happens
+  // BEFORE the range check, so 2.5 -> 2 and 1e9+0.5 -> 1e9 are valid.
+  let d = if is_nan(d0) || d0 == inf() || d0 == 0.0 - inf() {
+    d0
+  } else {
+    floor_d(d0)
+  }
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingIncrement")))
   }
   // 28.x GetRoundingIncrementOption: the increment must divide the
@@ -348,13 +355,17 @@ fn tm_calendar_ymd(
   let (by, bm, bd) = b
   let mut years = by - ay
   let mut mid = tm_add_ym(ay, am, ad, years, 0)
-  while tm_date_cmp(mid, b) > 0 && years > 0 {
+  // 28.x DifferenceISODateTime: the trial quotient is decremented
+  // UNCONDITIONALLY while the candidate is past the upper bound. The
+  // `years > 0` guard made negative differences and month-end clamps
+  // stop early instead of falling back below zero.
+  while tm_date_cmp(mid, b) > 0 {
     years = years - 1
     mid = tm_add_ym(ay, am, ad, years, 0)
   }
   let mut months = (by - mid.0) * 12 + (bm - mid.1)
   let mut mid2 = tm_add_ym(mid.0, mid.1, mid.2, 0, months)
-  while tm_date_cmp(mid2, b) > 0 && months > 0 {
+  while tm_date_cmp(mid2, b) > 0 {
     months = months - 1
     mid2 = tm_add_ym(mid.0, mid.1, mid.2, 0, months)
   }

@@ -228,17 +228,24 @@ fn spec_string_to_number(s : String) -> Double {
   }
   if i < n && t[i].to_int() == 46 {
     i = i + 1
+    // 7.1.4.1 / 12.9.3: the MV of a decimal literal is the nearest
+    // Double to the exact mathematical value. Accumulating each digit as
+    // `value + d/scale` rounds once per digit and drifts by one ULP
+    // (4000.0000000000005 -> 4000.000000000001). Keep the fraction as an
+    // integral mantissa over an integral scale, then round ONCE.
+    let mut frac_acc = 0.0
     let mut scale = 1.0
     while i < n {
       let c = t[i].to_int()
       if c < 48 || c > 57 {
         break
       }
+      frac_acc = frac_acc * 10.0 + (c - 48).to_double()
       scale = scale * 10.0
-      value = value + (c - 48).to_double() / scale
       digits = digits + 1
       i = i + 1
     }
+    value = value + frac_acc / scale
   }
   if digits == 0 {
     return nan()

@@ -450,7 +450,9 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
   // 12.9.3.3 MV: build the mantissa as an integer-scaled Double, then apply
   // a single power of ten. Repeated per-digit accumulation and repeated
   // multiplication by 0.1 lose an ulp and break `1e-1 === 0.1` assertions.
-  let mut mantissa = 0.0
+  let mut int_part = 0.0
+  let mut frac_part = 0.0
+  let mut concat = 0.0
   let mut frac = 0
   while true {
     let d = peek(l, 0)
@@ -461,7 +463,8 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
     if is_digit(d) == false {
       break
     }
-    mantissa = mantissa * 10.0 + (d - 48).to_double()
+    int_part = int_part * 10.0 + (d - 48).to_double()
+    concat = concat * 10.0 + (d - 48).to_double()
     advance(l)
   }
   if peek(l, 0) == 46 {
@@ -475,10 +478,20 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
       if is_digit(d) == false {
         break
       }
-      mantissa = mantissa * 10.0 + (d - 48).to_double()
+      frac_part = frac_part * 10.0 + (d - 48).to_double()
+      concat = concat * 10.0 + (d - 48).to_double()
       frac = frac + 1
       advance(l)
     }
+  }
+  // 12.9.3.3 MV: ONE scaling of an exact integer mantissa. Only when
+  // concatenation itself exceeds 2^53 do we fall back to splitting the
+  // integer and fractional parts (each then exactly representable).
+  let exact_concat = concat <= 9007199254740992.0
+  let mantissa = if exact_concat {
+    concat
+  } else {
+    int_part + frac_part / pow10(frac)
   }
   let mut exp10 = 0
   if peek(l, 0) == 101 || peek(l, 0) == 69 {
@@ -511,7 +524,7 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
     }
     exp10 = sign * exp10
   }
-  let e = exp10 - frac
+  let e = if exact_concat { exp10 - frac } else { exp10 }
   let value = if e == 0 {
     mantissa
   } else if e > 0 && e <= 22 {

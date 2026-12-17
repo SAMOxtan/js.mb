@@ -137,7 +137,11 @@ fn f64_encode_bytes(d : Double) -> Array[Int32] {
     }
     if e >= -1022 {
       expi = (e + 1023).to_int64()
-      manti = ((x - 1.0) * two52 + 0.5).to_int64()
+      // For a normal double, (x - 1.0) * 2^52 is EXACTLY the integer
+      // mantissa field (already < 2^52). Adding 0.5 at the 2^52 scale
+      // (ULP == 1) rounds to the next even integer and shifts the value
+      // by one ULP — e.g. 4000.0000000000005 became 4000.000000000001.
+      manti = ((x - 1.0) * two52).to_int64()
       if manti >= two52.to_int64() {
         manti = (0).to_int64()
         expi = expi + (1).to_int64()
