@@ -936,6 +936,26 @@ fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
   if idx >= ta_view_len(rt, tid) || idx >= rt.objs[tid].elems.length() {
     return VUndefined
   }
+  // 10.4.5.6: [[Get]] reads from [[ViewedArrayBuffer]]'s Data Block, not
+  // from a per-view element cache. ta_resync_view only fixes the LENGTH,
+  // so a same-length write by another view over the same buffer would
+  // otherwise stay invisible (BigUint64Array bit tricks over a
+  // Float64Array buffer). Views without a real buffer keep their elems.
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  if bid >= 0 && ab_is_detached(rt, bid) == false {
+    let off = match get_prop(rt, tid, "_byteOffset") {
+      VNum(d) => d.to_int()
+      _ => 0
+    }
+    let bpe = ta_bpe(rt.objs[tid].kind)
+    let at = off + idx * bpe
+    if at + bpe <= ab_size(rt, bid) {
+      return ta_read_elem(rt, rt.objs[tid].kind, bid, at)
+    }
+  }
   rt.objs[tid].elems[idx]
 }
 

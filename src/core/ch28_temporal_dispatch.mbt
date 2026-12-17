@@ -660,11 +660,45 @@ fn tm_with(
     _ => return tm_type(rt, "with() requires an object")
   }
   let nid = obj_id_of(tm_new_like(rt, id, cname))
+  let mut present = false
+  if cname == "Duration" {
+    // 28.x ToTemporalDurationRecord: ten fields, lexicographic order,
+    // each Get followed immediately by ToNumber (single observable pass).
+    let dkeys = tm_dur_keys()
+    let mut di = 0
+    while di < dkeys.length() {
+      let v = match tm_bag_value(rt, bag, dkeys[di]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        present = true
+        let n = match tm_fields_num(rt, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        tm_set(rt, nid, dkeys[di], n)
+      }
+      di = di + 1
+    }
+    if present == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "at least one Temporal field is required"),
+        ),
+      )
+    }
+    return Ok(VObj(nid))
+  }
+  // 28.x PrepareTemporalFields / RejectObjectWithCalendarOrTimeZone:
+  // one lexicographic pass of Get + interleaved conversion, cached once.
+  let f = match tm_read_fields(rt, cname, bag) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if cname == "ZonedDateTime" {
-    // 28.x RejectObjectWithCalendarOrTimeZone reads these two FIRST.
-    let cal = get_value_prop(rt, bag, "calendar")
-    let tz = get_value_prop(rt, bag, "timeZone")
-    if (cal is VUndefined) == false || (tz is VUndefined) == false {
+    if (f.calendar is VUndefined) == false ||
+      (f.timeZone is VUndefined) == false {
       return Err(
         FThrow(
           error_obj(
@@ -674,40 +708,40 @@ fn tm_with(
       )
     }
   }
-  let keys : Array[String] = [
-    "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
-    "nanosecond", "years", "months", "weeks", "days", "hours", "minutes", "seconds",
-    "milliseconds", "microseconds", "nanoseconds",
+  let iso : Array[(String, Value)] = [
+    ("year", f.year),
+    ("month", f.month),
+    ("day", f.day),
+    ("hour", f.hour),
+    ("minute", f.minute),
+    ("second", f.second),
+    ("millisecond", f.millisecond),
+    ("microsecond", f.microsecond),
+    ("nanosecond", f.nanosecond),
   ]
   let time_limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
   let mut i = 0
-  let mut present = false
-  while i < keys.length() {
-    let v = get_value_prop(rt, bag, keys[i])
-    if v is VUndefined {
-      ()
-    } else {
-      if i < 9 {
-        present = true
-      }
-      let n = match tm_to_int(rt, v) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+  while i < iso.length() {
+    let v = iso[i].1
+    if (v is VUndefined) == false {
+      present = true
+      let n = match v {
+        VNum(d) => d.to_int()
+        _ =>
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "field must be a number")),
+          )
       }
       // 28.x CalendarDateFromFields / ToTemporalTimeRecord: overflow
       // "reject" throws, "constrain" clamps each time field into range.
-      // The ten Duration fields (i >= 9) are NOT ISO fields: their sign
-      // is significant and must be preserved (with/sign-replace.js).
-      let val = if i >= 9 {
-        n
-      } else if n < 0 {
+      let val = if n < 0 {
         if overflow == "reject" {
           return Err(
             FThrow(error_obj(rt, "RangeError", "time field out of range")),
           )
         }
         0
-      } else if i >= 3 && i <= 8 && n > time_limits[i - 3] {
+      } else if i >= 3 && n > time_limits[i - 3] {
         if overflow == "reject" {
           return Err(
             FThrow(error_obj(rt, "RangeError", "time field out of range")),
@@ -717,27 +751,25 @@ fn tm_with(
       } else {
         n
       }
-      tm_set(rt, nid, keys[i], VNum(val.to_double()))
+      tm_set(rt, nid, iso[i].0, VNum(val.to_double()))
     }
     i = i + 1
   }
   if cname == "ZonedDateTime" {
     // 28.x CalendarResolveFields: monthCode wins over month; a conflict
-    // or an invalid code is RangeError.
-    let mc = get_value_prop(rt, bag, "monthCode")
-    if (mc is VUndefined) == false {
+    // or an invalid code is RangeError. Read from the cache, never twice.
+    if (f.monthCode is VUndefined) == false {
       present = true
-      match mc {
+      match f.monthCode {
         VStr(t) if t.length() >= 3 && t[0].to_int() == 77 => {
           let mcv = tm_str_to_int(slice_str(t, 1, 3))
           if mcv < 1 || mcv > 12 || t.length() > 3 {
             return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
           }
-          let mo_v = get_value_prop(rt, bag, "month")
-          if (mo_v is VUndefined) == false {
-            let mon = match tm_to_int(rt, mo_v) {
-              Ok(x) => x
-              Err(e) => return Err(e)
+          if (f.month is VUndefined) == false {
+            let mon = match f.month {
+              VNum(d) => d.to_int()
+              _ => 0
             }
             if mon != mcv {
               return Err(
@@ -772,8 +804,7 @@ fn tm_with(
     }
   }
   // 28.x CalendarDateFromFields with the given overflow: the merged
-  // record must be a valid ISO date (with() on PlainDate/DateTime/
-  // YearMonth/MonthDay) or a valid time-of-day.
+  // record must be a valid ISO date or a valid time-of-day.
   let y = tm_num_field(rt, nid, "year")
   let mo = tm_num_field(rt, nid, "month")
   let d = tm_num_field(rt, nid, "day")

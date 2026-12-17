@@ -368,11 +368,17 @@ fn tm_fields_str(rt : RT, v : Value) -> Result[Value, Flow] {
   if v is VUndefined {
     return Ok(VUndefined)
   }
-  let t = match to_string_checked(v, rt) {
+  // 28.x CalendarResolveFields requires monthCode to BE a String after
+  // ToPrimitive(hint=string). Keep the resulting primitive as-is: coercing
+  // 5 / 5n / false / null / {toString:()=>5} with ToString here would turn
+  // the mandatory TypeError into a later RangeError (month-code-wrong-type).
+  // A toPrimitiveObserver("M06") correctly yields VStr("M06"), preserving
+  // the observable get/call toString sequence.
+  let p = match to_primitive_input(rt, v, "string") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  Ok(VStr(t))
+  Ok(p)
 }
 
 ///|

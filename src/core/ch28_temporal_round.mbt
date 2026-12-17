@@ -621,9 +621,13 @@ fn tm_duration_ns(rt : RT, id : Int32, relative_ns : String) -> String {
   let mut total = relative_ns
   let mut i = 0
   while i < keys.length() {
-    let v = tm_num_field(rt, id, keys[i]).to_double()
-    if v != 0.0 && factors[i] > 0.0 {
-      total = tm_dec_add(total, tm_int_dec(v * factors[i]))
+    let v = tm_num_field(rt, id, keys[i])
+    if v != 0 && factors[i] > 0.0 {
+      // 28.x: intermediate values are exact mathematical integers. A
+      // Double product v*factor overflows the 2^53 exact-integer range
+      // (4000 hours = 1.44e16 ns), so accumulate in the decimal-string
+      // domain and only project to Number at the total() exit.
+      total = tm_dec_add(total, tm_dec_mul_small(v.to_string(), factors[i]))
     }
     i = i + 1
   }
