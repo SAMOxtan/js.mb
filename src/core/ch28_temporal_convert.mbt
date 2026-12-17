@@ -498,7 +498,11 @@ fn tm_plain_from_bag(
       Err(e) => return Err(e)
     }
     let tzid = match tz_v {
-      VStr(t) => tm_normalize_tzid(t)
+      VStr(t) =>
+        match tm_parse_time_zone_identifier(rt, VStr(t)) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
       _ => "UTC"
     }
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
@@ -838,8 +842,7 @@ fn tm_add_duration(
   if d > maxd {
     d = maxd
   }
-  let days = tm_days_from_civil(y, mo, d) + nw * 7 + nd
-  let (cy, cm, cd) = tm_civil_from_days(days)
+  let mut days = tm_days_from_civil(y, mo, d) + nw * 7 + nd
   // Time-of-day arithmetic as an (seconds, nanoseconds) pair; no single
   // Int32 ever holds a nanosecond-of-day value (which would overflow).
   let (as_, af) = tm_plain_time_pair(rt, id)
@@ -854,10 +857,14 @@ fn tm_add_duration(
     frac = frac - 1000000000
     sec_total = sec_total + 1
   }
-  while sec_total < 0 {
-    sec_total = sec_total + 86400
-  }
-  sec_total = sec_total % 86400
+  // 28.x AddDuration: whole-day carries from the time part MUST be
+  // added back into the date part. Dropping them made a 240-hour
+  // subtract keep the same calendar day (hidden by the old epoch=0
+  // placeholder).
+  let day_carry = tm_floor_div(sec_total, 86400)
+  sec_total = sec_total - day_carry * 86400
+  days = days + day_carry
+  let (cy, cm, cd) = tm_civil_from_days(days)
   let h = sec_total / 3600
   let mi = sec_total % 3600 / 60
   let se = sec_total % 60

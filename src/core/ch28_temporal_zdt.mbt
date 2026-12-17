@@ -209,3 +209,14 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
   }
   Err(FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")))
 }
+
+///|
+/// Inverse of the epoch derivation: localNs = epochNs + offset(tz).
+/// All callers that FORMAT civil fields must use this exit.
+fn tm_zdt_local_ns(rt : RT, id : Int32) -> String {
+  let ns = match tm_get(rt, id, "_ns") {
+    VStr(s) => s
+    _ => "0"
+  }
+  tm_dec_add(ns, tm_int_dec(tm_fixed_offset_ns(tm_zdt_tzid(rt, id))))
+}

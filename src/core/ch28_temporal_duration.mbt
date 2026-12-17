@@ -357,10 +357,14 @@ fn tm_decompose(
   let smallest_ns = tm_unit_ns(tm_unit_at(smallest_rank))
   let mut remaining = tm_dec_abs(q)
   let mut r = largest_rank
-  while r <= 9 {
+  // BalanceTimeDuration only balances down to `smallestUnit`; finer
+  // units are exactly zero in the result. Iterating past smallest_rank
+  // produced ratio < 1 and crashed the exact decimal long division.
+  while r <= smallest_rank {
     let unit_ns = tm_unit_ns(tm_unit_at(r))
-    if unit_ns < 0.0 {
-      // Calendar units are handled by the relative-date path.
+    if unit_ns < 0.0 || unit_ns < smallest_ns {
+      // Calendar units are handled by the relative-date path; units
+      // finer than smallestUnit cannot hold a balanced remainder.
       r = r + 1
       continue
     }

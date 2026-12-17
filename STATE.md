@@ -3141,3 +3141,25 @@ B ZonedDateTime 730、C Plain*/Instant/Now 1,902），主流程同步做实现�
 **收口记录**：全域对拍 9,152 条曾发现 4 条真实新增回归
 （复数单位名 + 日历单位整除要求过严 + withPlainTime 误用位置参数读取），
 按 Step 2 ① 收口后 8 个 case 定向批 8/8 全绿，复核对拍结果见 `R57_verify2.log`。
+
+## CI 等待期的下轮契约整理（基于 R57_i002_run3.log 剩余 1,463 唯一用例粗分）
+
+按三路报告的函数级契约把剩余红归族（唯一用例数，CI 条数约 ×2）：
+- A-S4 相对化轴 137（`tm_to_relative_temporal_object` + RoundDuration/
+  TotalDuration 日历分支 + NudgeToCalendarUnit，约 500–700 行）
+- C-S7 差值主算法 296 + 加法主算法 244（DifferenceISODateTime /
+  CalendarDateAdd，约 600 行，与 A-S4 同源，放最后）
+- C-S6 属性包定序 312（`tm_read_date_bag` 字母序键表、monthCode 优先、
+  weekOfYear/yearOfWeek、with 单数键 TypeError）
+- C-S5 toString 选项 98（options 记录化 + 键序收敛，依赖 S1）
+- 其余长尾 376（文法/极限、Instant 构造入类型、品牌与子类等）
+
+执行序沿用报告建议：S1（选项记录化，收敛三条读取路径）→ S3 → S2 →
+S4 → S5 → S6 → S7；A-S4 与 C-S7 共用相对化轴，最后一起落地。
+
+**CI `49981852098` 终局与收口**：73,527 / 89,403 = 82.24%，相对 R56
+222 转绿 / 14 新失败（均归 I-002，抽样对拍未覆盖、原为假绿）。
+按 Step 2 ① 逐根因收口（增量表规范表、时区标识符单一解析入口、
+bag bracket 注解、add 跨日进位、toString 本地轴、withPlainTime 三形态、
+BalanceTimeDuration 迭代边界、auto largest clamp），14 个 case 定向批
+14/14 全绿；复盘见 docs/M7-R57-... 第六章。终局以复核 CI 为准。

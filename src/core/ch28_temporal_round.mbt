@@ -61,19 +61,40 @@ fn tm_rounding_increment(
   // amount of `smallest` in the next coarser unit and be strictly less
   // than it. Calendar units have no coarser unit, so the absolute
   // maximum of 1e9 applies.
-  let next = match smallest {
+  if d > 1000000000.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
+    )
+  }
+  // 28.x GetRoundingIncrementOption / ToTemporalRoundingOptions:
+  //   maximum  = the amount of `smallest` in the next coarser unit
+  //   solar    = the amount of `smallest` in one solar day
+  // An increment is legal iff (a) it is strictly below `solar`, (b) it
+  // is NOT exactly `maximum` (that is the next coarser unit), and
+  // (c) it divides `maximum` when below it, or divides `solar` when
+  // above it ("allow increments that divide evenly into solar days").
+  // Calendar units have no coarser unit: only the 1e9 cap applies.
+  let maximum = match smallest {
     "hour" | "hours" => 24.0
-    "minute" | "minutes" => 60.0
-    "second" | "seconds" => 60.0
-    "millisecond" | "milliseconds" => 1000.0
-    "microsecond" | "microseconds" => 1000.0
-    "nanosecond" | "nanoseconds" => 1000.0
+    "minute" | "minutes" | "second" | "seconds" => 60.0
+    "millisecond"
+    | "milliseconds"
+    | "microsecond"
+    | "microseconds"
+    | "nanosecond"
+    | "nanoseconds" => 1000.0
     _ => 1000000000.0
   }
-  // Calendar units have no coarser unit: only the absolute 1e9 cap
-  // applies (no divisibility requirement). Time units must divide the
-  // amount of `smallest` in the next coarser unit.
-  let divides = smallest == "hour" ||
+  let solar = match smallest {
+    "hour" | "hours" => 24.0
+    "minute" | "minutes" => 1440.0
+    "second" | "seconds" => 86400.0
+    "millisecond" | "milliseconds" => 86400000.0
+    "microsecond" | "microseconds" => 86400000000.0
+    "nanosecond" | "nanoseconds" => 86400000000000.0
+    _ => 1000000000.0
+  }
+  let time_unit = smallest == "hour" ||
     smallest == "hours" ||
     smallest == "minute" ||
     smallest == "minutes" ||
@@ -85,10 +106,19 @@ fn tm_rounding_increment(
     smallest == "microseconds" ||
     smallest == "nanosecond" ||
     smallest == "nanoseconds"
-  if d >= next || (divides && next % d != 0.0) {
-    return Err(
-      FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
-    )
+  if time_unit {
+    let bad = if d >= solar || d == maximum {
+      true
+    } else if d > maximum {
+      solar % d != 0.0
+    } else {
+      maximum % d != 0.0
+    }
+    if bad {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
+      )
+    }
   }
   Ok(d)
 }
@@ -611,7 +641,10 @@ fn tm_duration_round_total(
     let r = tm_unit_rank(round_shorthand)
     (r, r, "halfExpand")
   } else if explicit_largest == false && is_total == false {
-    (auto_lr, sr0, mode0)
+    // 28.x: an auto largestUnit can never be FINER than smallestUnit;
+    // clamp it to the smallest unit so BalanceTimeDuration has a valid
+    // coarse -> fine range to decompose into.
+    (if auto_lr > sr0 { sr0 } else { auto_lr }, sr0, mode0)
   } else {
     (lr0, sr0, mode0)
   }
@@ -1009,7 +1042,14 @@ fn tm_to_string_with_options(
   has_options : Bool,
 ) -> Result[String, Flow] {
   let mut digits = -2
-  let mut ns = tm_point_ns(rt, id, cname)
+  // ZonedDateTime's [[EpochNanoseconds]] is the UTC axis; the ISO string
+  // must show the LOCAL axis (epoch + offset), via the single derivation
+  // exit's inverse.
+  let mut ns = if cname == "ZonedDateTime" {
+    tm_zdt_local_ns(rt, id)
+  } else {
+    tm_point_ns(rt, id, cname)
+  }
   if has_options {
     let (d, unit_ns, mode, cal_name) = match
       tm_to_string_settings(rt, options, cname) {

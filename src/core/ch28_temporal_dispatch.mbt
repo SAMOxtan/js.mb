@@ -494,14 +494,9 @@ fn tm_dispatch(
     if tzarg is VUndefined {
       return tm_type(rt, "time zone is required")
     }
-    let tzid = match to_string_checked(tzarg, rt) {
-      Ok(x) => tm_normalize_tzid(x)
+    let tzid = match tm_parse_time_zone_identifier(rt, tzarg) {
+      Ok(x) => x
       Err(e) => return Err(e)
-    }
-    if tm_time_zone_name_ok(tzid) == false {
-      return Err(
-        FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
-      )
     }
     let ns = match tm_get(rt, id, "_ns") {
       VStr(s) => s
@@ -520,36 +515,61 @@ fn tm_dispatch(
     // / plural keys are simply absent and therefore ignored.
     let tzid = tm_zdt_tzid(rt, id)
     let tv = tm_arg(args, 0)
-    let keys : Array[String] = [
-      "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
-    ]
-    let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
-    let t : Array[Int32] = []
-    let mut ki = 0
-    while ki < keys.length() {
-      let v = if tv is VUndefined {
-        VUndefined
-      } else {
-        match tm_get_value(rt, tv, keys[ki]) {
+    let t : Array[Int32] = match tv {
+      VUndefined => [0, 0, 0, 0, 0, 0]
+      VStr(s) => {
+        // ToTemporalTime(string): TemporalTimeString has no date part;
+        // reuse the shared ISO scanner with a fixed date prefix.
+        let parts = match
+          tm_parse_iso_parts(rt, "1970-01-01T" + s, "PlainDateTime") {
           Ok(x) => x
           Err(e) => return Err(e)
         }
+        [parts.3, parts.4, parts.5, parts.6, parts.7, parts.8]
       }
-      let n = if v is VUndefined {
-        0
-      } else {
-        match tm_to_int(rt, v) {
-          Ok(x) => x
-          Err(e) => return Err(e)
+      VObj(oid) if oid >= 0 &&
+        oid < rt.objs.length() &&
+        rt.objs[oid].kind == tm_brand("PlainTime") => {
+        let (ss, ff) = tm_plain_time_pair(rt, oid)
+        [
+          ss / 3600,
+          ss % 3600 / 60,
+          ss % 60,
+          ff / 1000000 % 1000,
+          ff / 1000 % 1000,
+          ff % 1000,
+        ]
+      }
+      _ => {
+        let keys : Array[String] = [
+          "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
+        ]
+        let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
+        let out : Array[Int32] = []
+        let mut ki = 0
+        while ki < keys.length() {
+          let v = match tm_get_value(rt, tv, keys[ki]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          let n = if v is VUndefined {
+            0
+          } else {
+            match tm_to_int(rt, v) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+          }
+          if n < 0 || n > limits[ki] {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "time field out of range")),
+            )
+          }
+          out.push(n)
+          ki = ki + 1
         }
+        out
       }
-      if n < 0 || n > limits[ki] {
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "time field out of range")),
-        )
-      }
-      t.push(n)
-      ki = ki + 1
     }
     let nid = obj_id_of(tm_new_like(rt, id, cname))
     tm_set_time(rt, nid, t)

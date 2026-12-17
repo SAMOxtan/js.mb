@@ -90,3 +90,21 @@ C 契约 S7 差值/加法主算法（约 420 条，与 S4 同源）、以及无 
   改为按 28.x ToTemporalTime 读六个单数键，错拼 / 复数键自然缺席被忽略。
 
 收口后 8 个 case 定向批 **8/8 全绿**，再跑全域对拍复核。
+
+## 六、CI `49981852098` 的 14 条复发收口（Step 2 ①）
+
+CI 终局 73,527 / 89,403 = 82.24%，相对 R56 **222 转绿 / 14 新失败**。
+本地全域对拍（9,152 条抽样）为 0 回归，14 条落在抽样之外；定向批里也
+本来是绿，因此按「补齐一层后原本假绿的真语义浮出水面」处理，逐条按
+根因收口到 0：
+
+| 根因 | 用例族 | 修法 |
+| --- | --- | --- |
+| 增量表把「上一级量」当上限，且日历单位误加整除要求 | `out-of-range-nudged-epochns`、`allow-increments-that-divide-evenly-into-solar-days` | 重建 `GetRoundingIncrementOption`：maximum=上一级量、solar=一天内本级量；`d==maximum` 或 `d>=solar` 报错，低于 maximum 时要求整除 maximum，高于时要求整除 solar；日历单位只受 1e9 绝对上限 |
+| `withTimeZone("+0000")` 未走标识符归一，被当 IANA 名拒绝 | `equals/argument-object` | 统一走 `tm_parse_time_zone_identifier` |
+| 属性包 ZDT 的 `timeZone` 是 ISO 串时未解析 bracket 注解 | `equals/argument-propertybag-timezone-string-multiple-offsets` | bag 路径复用同一解析器 |
+| `tm_add_duration` 时间进位丢掉跨日数（原被 `_ns=0` 占位掩盖） | `subtract/casts-argument`、`subtract-duration-object` | `day_carry = floor(sec_total/86400)` 回写 `days` 后再 `tm_civil_from_days` |
+| toString 把 epoch 轴当本地轴格式化；`withPlainTime` 只认位置参数 | `withPlainTime/basic` | 新增 `tm_zdt_local_ns`（派生出口的逆），`withPlainTime` 支持 PlainTime 实例/字符串/属性包三形态 |
+| `tm_decompose` 迭代越过 smallest_rank 导致 ratio<1 崩；auto largest 细于 smallest | `out-of-range-nudged-epochns` | 循环止于 `smallest_rank`、跳过 ratio<1，auto largest clamp 到 smallest |
+
+收口后 14 个 case 定向批 **14/14 全绿**，无 test262/harness 改动。
