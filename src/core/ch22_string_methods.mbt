@@ -124,6 +124,11 @@ fn sp_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
 /// RegExp prototype has no @@split method registered yet. Iterates
 /// RegExpExec on a sticky clone, preserving captures and the limit, then
 /// restores the receiver's lastIndex.
+/// 22.2.6.13 RegExp.prototype [ @@split ] ( string, limit ).
+/// One algorithm layer shared by String.prototype.split's RegExp branch and
+/// the RegExp.prototype[@@split] intrinsic. SpeciesConstructor, flags Get,
+/// Construct, Set(lastIndex, q, true), RegExpExec and the result Get order
+/// all go through the engine's checked abstract-operation channels.
 fn sp_regexp_split(
   rt : RT,
   rx : Value,
@@ -138,36 +143,71 @@ fn sp_regexp_split(
   if lim == 0.0 {
     return Ok(make_array(rt, out))
   }
-  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+  // 7.3.20: Get(rx,"constructor") → Get(C,@@species) → IsConstructor.
+  // 7.3.20 defaultConstructor is the %RegExp% intrinsic itself, not the
+  // result of calling it. The global environment holds the constructor.
+  let default_ctor = rt.envs[0].vars["RegExp"]
+  let c = match ab_species_constructor(rt, rx, default_ctor) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let sticky = str_contains(flags, "y")
-  let new_flags = if sticky { flags } else { flags + "y" }
-  let splitter = match
-    call_native(rt, VUndefined, "RegExp", [rx, VStr(new_flags)]) {
+  let flags_v = match get_prop_accessor(rt, rx, "flags") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let flags = match to_string_checked(flags_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let new_flags = if str_contains(flags, "y") { flags } else { flags + "y" }
+  let splitter = match construct(rt, c, [rx, VStr(new_flags)]) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   let size = s.length()
+  let unicode = str_contains(flags, "u") || str_contains(flags, "v")
+  // 22.2.6.13 step 15: size 0 does ONE RegExpExec before appending S.
+  if size == 0 {
+    let z0 = match rs_exec(rt, splitter, s) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (z0 is VNull) == false {
+      return Ok(make_array(rt, out))
+    }
+    out.push(VStr(s))
+    return Ok(make_array(rt, out))
+  }
+  let mut q = 0
   let mut p = 0
-  while p < size {
-    let z = match ch22_regex_exec(rt, splitter, s) {
+  while q < size {
+    // step 17.a: Set(splitter, "lastIndex", q, true) — Throw is TRUE.
+    match rs_set_last_index(rt, splitter, q) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    // step 17.b: RegExpExec is Get(exec) + Call, not a fast projection.
+    let z = match rs_exec(rt, splitter, s) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if z is VNull {
-      break
+      q = rs_advance(s, q, unicode)
+      continue
     }
-    let e = match get_value_slot(rt, splitter, "lastIndex") {
+    let e_slot = match get_value_slot(rt, splitter, "lastIndex") {
       Ok(x) => x
       Err(f) => return Err(f)
     }
-    let e_len = match to_len_int_checked(e, rt) {
+    let e_len = match to_len_int_checked(e_slot, rt) {
       Ok(x) => x
       Err(f) => return Err(f)
     }
     let end = if e_len > size { size } else { e_len }
+    if end == p {
+      q = rs_advance(s, q, unicode)
+      continue
+    }
     let idxv = match get_value_slot(rt, z, "index") {
       Ok(x) => x
       Err(f) => return Err(f)
@@ -176,38 +216,38 @@ fn sp_regexp_split(
       Ok(x) => x
       Err(f) => return Err(f)
     }
-    if end == p {
-      p = p + 1
-    } else {
-      out.push(VStr(slice_str(s, p, idx)))
-      if out.length().to_double() == lim {
-        return Ok(make_array(rt, out))
-      }
-      p = end
-      let zn = match rs_result_len(rt, z) {
+    let t = if idx > size { size } else { idx }
+    out.push(VStr(slice_str(s, p, t)))
+    if out.length().to_double() == lim {
+      return Ok(make_array(rt, out))
+    }
+    let zn = match rs_result_len(rt, z) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let ncap = zn - 1
+    let mut ci = 1
+    while ci <= ncap {
+      let ev = match rs_result_elem(rt, z, ci) {
         Ok(x) => x
         Err(f) => return Err(f)
       }
-      let ncap = zn - 1
-      let mut ci = 1
-      while ci <= ncap {
-        let ev = match rs_result_elem(rt, z, ci) {
-          Ok(x) => x
-          Err(f) => return Err(f)
-        }
-        out.push(ev)
-        ci = ci + 1
-      }
+      out.push(ev)
       if out.length().to_double() == lim {
         return Ok(make_array(rt, out))
       }
+      ci = ci + 1
     }
+    q = end
+    p = end
   }
   if out.length().to_double() < lim {
     out.push(VStr(slice_str(s, p, size)))
   }
   Ok(make_array(rt, out))
 }
+
+///|
 
 ///|
 /// limit = 2^32−1 when undefined, otherwise ToUint32(limit).

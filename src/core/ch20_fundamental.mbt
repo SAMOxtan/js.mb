@@ -1000,6 +1000,26 @@ fn call_object_method(
     )
   }
 
+  // ---- B.2.2 legacy Object.prototype accessors ----
+  if m == "__defineGetter__" {
+    return anxb_define(rt, this_v, args, true)
+  }
+  if m == "__defineSetter__" {
+    return anxb_define(rt, this_v, args, false)
+  }
+  if m == "__lookupGetter__" {
+    return anxb_lookup(rt, this_v, args, true)
+  }
+  if m == "__lookupSetter__" {
+    return anxb_lookup(rt, this_v, args, false)
+  }
+  if m == "get __proto__" {
+    return anxb_proto_get(rt, this_v)
+  }
+  if m == "set __proto__" {
+    return anxb_proto_set(rt, this_v, arg(args, 0))
+  }
+
   // ---- 20.1.2 Object static methods (argument-based) ----
   if m == "assign" {
     // 20.1.2.1 Object.assign ( target, ...sources ): every enumerable own
@@ -2050,6 +2070,14 @@ fn init_ch20(rt : RT) -> Unit {
   def(rt, op, "toLocaleString", "Object.prototype.toLocaleString")
   def(rt, op, "toString", "Object.prototype.toString")
   def(rt, op, "valueOf", "Object.prototype.valueOf")
+  // B.2.2: the five legacy accessor intrinsics. They were present in the
+  // clause-17 declaration table but had no dispatch body, so every
+  // Object.prototype.__* fixture failed with "is not a function".
+  def(rt, op, "__defineGetter__", "Object.prototype.__defineGetter__")
+  def(rt, op, "__defineSetter__", "Object.prototype.__defineSetter__")
+  def(rt, op, "__lookupGetter__", "Object.prototype.__lookupGetter__")
+  def(rt, op, "__lookupSetter__", "Object.prototype.__lookupSetter__")
+  anxb_install_proto_accessor(rt, op)
 
   // ---- 20.1.2 Object constructor + statics ----
   let object_ctor = make_native_func(rt, "Object", "Object", "Object")

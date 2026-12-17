@@ -1851,18 +1851,34 @@ fn call_atomics(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let idx = match to_integer_checked(arg(args, 1), rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  // 25.5 Atomics.notify step 3: a non-shared Data Block returns +0
-  // after ToIndex(index), before the shared-buffer bounds check.
-  if m == "notify" && atomics_is_shared(rt, tid) == false {
-    return Ok(VNum(0.0))
+  // 25.5: ToIndex(index) (7.1.21) applies to every atomic method. The
+  // wait/notify family additionally has fixtures with Infinity / Symbol /
+  // poisoned valueOf indices, so ta_to_index's checked channel is used for
+  // those; the RMW family keeps its established ToIntegerOrInfinity path.
+  let idx = if m == "wait" || m == "waitAsync" || m == "notify" {
+    match ta_to_index(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    match to_integer_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   let elems = rt.objs[tid].elems
   if idx < 0 || idx >= elems.length() {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid atomic index")))
+  }
+  // 25.5 wait / waitAsync / notify: their own DoWait algorithm layer. The
+  // generic RMW dispatcher must never see these method names; previously
+  // they fell through to not_impl, which made every validation fixture fail
+  // with a TypeError instead of the expected result.
+  if m == "wait" || m == "waitAsync" {
+    return atm_do_wait(rt, tid, m, elems, idx, args)
+  }
+  if m == "notify" {
+    return atm_do_notify(rt, args)
   }
   // 25.5: a single read-modify-write algorithm for the BigInt64 channel;
   // the Number channel below keeps its established semantics unchanged.

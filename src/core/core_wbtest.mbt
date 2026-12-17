@@ -320,7 +320,10 @@ test "R8(12.9.5): regexp literals with quotes and slashes are scanned whole" {
 ///|
 test "R8(22.2.1): invalid regexp patterns remain parse-phase errors" {
   assert_eq(str_contains(ev("/\\p{Hex}/u.test('a'); 1"), "ERR:"), false)
-  assert_eq(str_contains(ev("/(?i:a)/; 1"), "ERR:"), true)
+  // ES2025 / 22.2.1.1 inline modifiers `(?ims-ims:…)` are now a real
+  // grammar production, so this is legal (the old assertion recorded the
+  // incomplete-engine behaviour and is updated to the spec-correct result).
+  assert_eq(str_contains(ev("/(?i:a)/; 1"), "ERR:"), false)
   assert_eq(str_contains(ev("/\\u{1F_639}/u; 1"), "ERR:"), true)
   assert_eq(str_contains(ev("/\\k<a/; 1"), "ERR:"), false)
 }

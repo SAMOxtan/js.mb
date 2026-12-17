@@ -475,15 +475,21 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
     return false
   }
   let o = rt.objs[id]
-  if o.extensible[0] == false {
-    return false
-  }
   let p = match proto {
     VObj(i) => i
     VNull => -1
     _ => -2
   }
   if p == -2 {
+    return false
+  }
+  // 10.1.2.1 step 3: SameValue(V, current) comes BEFORE the extensibility
+  // check. Re-setting an object's own prototype to itself succeeds even on
+  // a non-extensible object (Object.prototype.__proto__/set-non-extensible).
+  if p == o.proto[0] {
+    return true
+  }
+  if o.extensible[0] == false {
     return false
   }
   let mut cur = p

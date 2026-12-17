@@ -2317,21 +2317,11 @@ fn make_class_inner(
           }
           ch20_set_flags(rt, VObj(proto), bk, false, false, true)
         }
-      CEStaticBlock(stmts) => {
-        // 15.7: a class static block is an implicit function with
-        // [[NewTarget]] = undefined, distinct from the enclosing context.
-        let se = new_env_kind(rt, class_env, "function")
-        rt.envs[se].new_target = VUndefined
-        let saved_eval_env = rt.eval_env[0]
-        rt.eval_env[0] = se
-        // 15.7.14: a ClassStaticBlock runs with `this` = F.
-        let r = unit_of_comp(eval_block_comp(rt, se, ctor, stmts))
-        rt.eval_env[0] = saved_eval_env
-        let _ = match r {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
-      }
+      CEStaticBlock(_) => ()
+      // 15.7.14: ClassStaticBlock evaluation belongs to the STATIC element
+      // pass, in source order together with static fields / methods /
+      // accessors. Running it in the instance-element pass meant the block
+      // saw an empty constructor object, which is the wrong order.
     }
     i = i + 1
   }
@@ -2405,6 +2395,22 @@ fn make_class_inner(
           set_func_prop(rt, cid, bk, v)
         }
       CEDecoratorList(_) => ()
+      CEStaticBlock(stmts) => {
+        // 15.7: a class static block is an implicit function with
+        // [[NewTarget]] = undefined, distinct from the enclosing context.
+        // It runs HERE (static pass, source order) with `this` = F, after
+        // already-installed static elements and before later ones.
+        let se = new_env_kind(rt, class_env, "function")
+        rt.envs[se].new_target = VUndefined
+        let saved_eval_env = rt.eval_env[0]
+        rt.eval_env[0] = se
+        let r = unit_of_comp(eval_block_comp(rt, se, ctor, stmts))
+        rt.eval_env[0] = saved_eval_env
+        let _ = match r {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
       CEAccessor(_, is_get, params, b, st) =>
         if st {
           // Static accessors live on the constructor (a Func value, which has
@@ -2431,7 +2437,6 @@ fn make_class_inner(
           }
           ch20_set_flags(rt, VFunc(cid), bk, false, false, true)
         }
-      _ => ()
     }
     i2 = i2 + 1
   }

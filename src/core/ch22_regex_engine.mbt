@@ -31,6 +31,7 @@ priv enum Ch22rNode {
   Ch22rNGroup(Int32, Ch22rNode) // capture index, -1 = non-capturing `(?:…)`
   Ch22rNRepeat(Ch22rNode, Int32, Int32, Bool) // body, min, max (-1 = unbounded), greedy
   Ch22rNLook(Ch22rNode, Int32) // body; 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`
+  Ch22rNModifiers(Ch22rNode, Int32, Int32) // body, enable mask, disable mask
 }
 
 ///|
@@ -82,6 +83,11 @@ fn ch22r_upper(c : Int32) -> Int32 {
   } else {
     c
   }
+}
+
+///|
+fn ch22r_is_line_terminator(c : Int32) -> Bool {
+  c == 10 || c == 13 || c == 8232 || c == 8233
 }
 
 ///|
@@ -533,6 +539,60 @@ fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
           }
           p.pos = p.pos + 1
         }
+      } else if c2 == 105 || c2 == 109 || c2 == 115 || c2 == 45 {
+        // 22.2.1.1 GroupSpecifier ::= Modifiers — `(?ims-ims:Disjunction)`.
+        // Only the enable/disable MASKS are stored; the effective flags are
+        // resolved against the immediately enclosing modifier scope at
+        // match time (a nested modifier group may already have changed i/m/s).
+        let mut add = 0
+        let mut rem = 0
+        let mut dash = false
+        let mut colon = false
+        while ch22r_peek(p) >= 0 && colon == false {
+          let mc = ch22r_peek(p)
+          if mc == 58 {
+            p.pos = p.pos + 1
+            colon = true
+          } else if mc == 45 {
+            if dash {
+              return Err("Invalid group modifiers")
+            }
+            dash = true
+            p.pos = p.pos + 1
+          } else {
+            let bit = if mc == 105 {
+              1
+            } else if mc == 109 {
+              2
+            } else if mc == 115 {
+              4
+            } else {
+              0
+            }
+            if bit == 0 || (add & bit) != 0 || (rem & bit) != 0 {
+              return Err("Invalid group modifiers")
+            }
+            if dash {
+              rem = rem | bit
+            } else {
+              add = add | bit
+            }
+            p.pos = p.pos + 1
+          }
+        }
+        if colon == false {
+          return Err("Invalid group modifiers")
+        }
+        capture = false
+        let inner = match ch22r_parse_alt(p) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        if ch22r_peek(p) != 41 {
+          return Err("Unterminated group")
+        }
+        p.pos = p.pos + 1
+        return Ok(Ch22rNModifiers(inner, add, rem))
       } else {
         return Err("Invalid group")
       }
@@ -1071,7 +1131,10 @@ fn ch22r_match_node(
         false
       } else {
         let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ctx.dotall || cp != 10 {
+        // 22.2.2.8: without `s`, `.` excludes every LineTerminator
+        // (LF, CR, LS, PS), not just LF. Modifier groups can turn `s` off,
+        // which makes this visible even when the global flags have `s`.
+        if ctx.dotall || ch22r_is_line_terminator(cp) == false {
           k(pos + w, caps)
         } else {
           false
@@ -1157,6 +1220,42 @@ fn ch22r_match_node(
       ch22r_match_rep(body, min, max, greedy, 0, s, pos, caps, ctx, k)
     Ch22rNLook(inner, kind) =>
       ch22r_match_look(inner, kind, s, pos, caps, ctx, k)
+    Ch22rNModifiers(inner, add, rem) => {
+      // 22.2.1.1 Modifiers change i/m/s for the group's Disjunction only.
+      // fuel / units are shared references; continuation k is owned by the
+      // enclosing scope, so it keeps seeing the outer flags unchanged.
+      let fold = if (add & 1) != 0 {
+        true
+      } else if (rem & 1) != 0 {
+        false
+      } else {
+        ctx.fold
+      }
+      let multiline = if (add & 2) != 0 {
+        true
+      } else if (rem & 2) != 0 {
+        false
+      } else {
+        ctx.multiline
+      }
+      let dotall = if (add & 4) != 0 {
+        true
+      } else if (rem & 4) != 0 {
+        false
+      } else {
+        ctx.dotall
+      }
+      let inner_ctx : Ch22rCtx = {
+        fold,
+        dotall,
+        multiline,
+        unicode: ctx.unicode,
+        fuel: ctx.fuel,
+        units: ctx.units,
+        len: ctx.len,
+      }
+      ch22r_match_node(inner, s, pos, caps, inner_ctx, k)
+    }
   }
 }
 
@@ -1219,7 +1318,12 @@ fn ch22r_simple_step(
   let (c, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
   match body {
     Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + w } else { -1 }
-    Ch22rNAny => if ctx.dotall || c != 10 { pos + w } else { -1 }
+    Ch22rNAny =>
+      if ctx.dotall || ch22r_is_line_terminator(c) == false {
+        pos + w
+      } else {
+        -1
+      }
     Ch22rNClass(rs, negated) =>
       if ch22r_class_has(rs, negated, c, ctx.fold) {
         pos + w
