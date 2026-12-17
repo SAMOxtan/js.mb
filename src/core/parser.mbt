@@ -548,7 +548,8 @@ fn regex_dup_group_error(pat : String) -> Bool {
 
 ///|
 fn regex_static_error(pat : String, flags : String) -> String {
-  let u = str_contains(flags, "u") || str_contains(flags, "v")
+  let v_mode = str_contains(flags, "v")
+  let u = str_contains(flags, "u") || v_mode
   // 22.2.1.1: with u/v, `\p{...}` / `\P{...}` are Unicode property
   // escapes. Their property name/value must resolve in the UCD data layer;
   // an unknown name is a parse-phase SyntaxError (negative-parse templates
@@ -557,7 +558,11 @@ fn regex_static_error(pat : String, flags : String) -> String {
   if u && (str_contains(pat, "\\p}") || str_contains(pat, "\\P}")) {
     return "Invalid Unicode property escape"
   }
-  if u && regex_prop_escapes_ok(pat, str_contains(flags, "v")) == false {
+  // [+UnicodeSets] property names are resolved by the engine's own
+  // ClassSetExpression parser against the UCD data layer (single source
+  // of truth); the u-mode canonical-spelling blacklist must not reject
+  // `\p{RGI_Emoji}` / `\p{Emoji_Keycap_Sequence}` / `\p{Greek}` in v mode.
+  if v_mode == false && u && regex_prop_escapes_ok(pat, false) == false {
     return "Invalid Unicode property escape"
   }
   // 22.2.1.1: every `(?` opener must be a known non-capturing group,
@@ -641,7 +646,7 @@ fn regex_static_error(pat : String, flags : String) -> String {
       ki = if nxt >= 0 { ki + 3 + nxt } else { -1 }
     }
   }
-  if u {
+  if u && v_mode == false {
     // u-mode class ranges with class escapes are SyntaxErrors (22.2.1.1).
     if str_contains(pat, "[\\d-") || str_contains(pat, "-\\d]") {
       return "Invalid regular expression escape"

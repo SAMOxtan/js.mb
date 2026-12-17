@@ -32,6 +32,7 @@ priv enum Ch22rNode {
   Ch22rNRepeat(Ch22rNode, Int32, Int32, Bool) // body, min, max (-1 = unbounded), greedy
   Ch22rNLook(Ch22rNode, Int32) // body; 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`
   Ch22rNModifiers(Ch22rNode, Int32, Int32) // body, enable mask, disable mask
+  Ch22rNSet(Array[(Int32, Int32)], Array[String], Bool) // v-mode ClassSet: cps, strings, negated
 }
 
 ///|
@@ -319,6 +320,7 @@ priv struct Ch22rParser {
   mut ngroup : Int32
   src : String
   unicode : Bool
+  vmode : Bool
 }
 
 ///|
@@ -830,6 +832,11 @@ fn ch22r_parse_escape(
 /// ClassRanges: `[` `^`? (item (`-` item)?)* `]` (strict `]` closing; use
 /// `\]` for a literal right bracket).
 fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
+  if p.vmode {
+    // 22.2.1.1 [+UnicodeSets]: the whole class is a ClassSetExpression,
+    // compiled by the dedicated algebra layer.
+    return ch22r_parse_v_class(p)
+  }
   p.pos = p.pos + 1 // '['
   let mut negated = false
   if ch22r_peek(p) == 94 {
@@ -905,8 +912,9 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
 fn ch22r_parse(
   pattern : String,
   unicode : Bool,
+  vmode : Bool,
 ) -> Result[(Ch22rNode, Int32), String] {
-  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, unicode, }
+  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, unicode, vmode, }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -997,7 +1005,8 @@ fn regex_engine_static_error(pattern : String, flags : String) -> String {
     Err(_) => return "Invalid regular expression flags"
   }
   let unicode = str_contains(norm, "u") || str_contains(norm, "v")
-  match ch22r_parse(pattern, unicode) {
+  let vmode = str_contains(norm, "v")
+  match ch22r_parse(pattern, unicode, vmode) {
     Ok(_) => ""
     Err(_) => "Invalid regular expression"
   }
@@ -1014,7 +1023,8 @@ fn ch22r_compile_prog(
     Err(e) => return Err(e)
   }
   let unicode = str_contains(norm, "u") || str_contains(norm, "v")
-  let pair = match ch22r_parse(pattern, unicode) {
+  let vmode = str_contains(norm, "v")
+  let pair = match ch22r_parse(pattern, unicode, vmode) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -1222,6 +1232,55 @@ fn ch22r_match_node(
       ch22r_match_rep(body, min, max, greedy, 0, s, pos, caps, ctx, k)
     Ch22rNLook(inner, kind) =>
       ch22r_match_look(inner, kind, s, pos, caps, ctx, k)
+    Ch22rNSet(cps, strs, neg) => {
+      // 22.2.1.1: CharSetElement is a code point OR a string. String
+      // elements are tried longest-first before a single code point; a
+      // negated set never consumes a string and fails when one starts here.
+      let mut best = 0
+      let mut si = 0
+      while si < strs.length() {
+        let sl = strs[si].length()
+        if sl > best && sl <= len - pos {
+          let mut ok = true
+          let mut j = 0
+          while j < sl {
+            if ctx.units[pos + j].to_int() != strs[si][j].to_int() {
+              ok = false
+            }
+            j = j + 1
+          }
+          if ok {
+            best = sl
+          }
+        }
+        si = si + 1
+      }
+      if neg {
+        if best > 0 {
+          return false
+        }
+        if pos >= len {
+          return false
+        }
+        let (cp2, w2) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
+        if ch22r_class_has(cps, false, cp2, ctx.fold) {
+          return false
+        }
+        return k(pos + w2, caps)
+      }
+      if best > 0 {
+        return k(pos + best, caps)
+      }
+      if pos >= len {
+        return false
+      }
+      let (cp3, w3) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
+      if ch22r_class_has(cps, false, cp3, ctx.fold) {
+        k(pos + w3, caps)
+      } else {
+        false
+      }
+    }
     Ch22rNModifiers(inner, add, rem) => {
       // 22.2.1.1 Modifiers change i/m/s for the group's Disjunction only.
       // fuel / units are shared references; continuation k is owned by the

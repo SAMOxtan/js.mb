@@ -3058,3 +3058,27 @@ D Iterator/ShadowRealm/Atomics 桩，各精读 240 条失败用例（共 960 条
 3. **I-016（2,238）**：Proxy trap abrupt 通道（Annex B 残余 30）、
    `array_like_clamped_len` Double 化（18）、`Function.prototype.toString`
    源码区间；验收成批转绿、分母 89,403。
+
+## R56 轮次记录（后台长任务 + 四路并行分析 + 会师后整层修复）
+
+方法：长命令（ecma262 `spec.html` 下载 3,094,226 B + 16,180 条清单聚类
+与 2,400 条源码语料生成）放后台执行；等待期间四路深度研究各精读
+≥150 条（A Temporal 全量 3,162、B v 模式 192、C class 600、D Proxy/长度 600），
+主流程同步做实现侧归因；结果会师后一次性落地选定的整层。
+复盘见 `docs/M7-R56-parallel-analysis-and-vset.md`，语料与报告见
+`/data/workspace/r15_ids/r44/R56_*` 与
+`/data/workspace/dr:r15_ids/r44/R56_report_A_temporal.md`。
+
+- 实现：`ch22_regex_vset.mbt`（22.2.1.1 ClassSetExpression 编译期集合代数 +
+  递归下降解析 + 十字符/双标点早错）、`ch22_regex_engine.mbt`
+  （`Ch22rParser.vmode`、`Ch22rNSet` 节点与字符串最长优先匹配分支）、
+  `parser.mbt`（u-mode 启发式不再误拒 v 模式正例，引擎解析器作单一真源）。
+- 定向：240 条 v 模式验收集 **92 转绿 / 0 原绿变红**；剩余 90 条根因为
+  UCD 数据层缺字符串值属性（`\p{RGI_Emoji}` 等）与部分属性别名，登记下轮。
+- 四路契约写入下轮计划：Temporal C1 偏移语义层（466→约 500）与 C2
+  本地轴/relativeTo（448→约 718，C1 为前置）；异步生成器语义层（260+277
+  同因）；字段初始化器 eval 早错（184）；`Function.prototype.toString`
+  源码 span（120）；Proxy 内部方法全路由（68+30）；语义长度 Double 域
+  （132）；v 模式 strings 属性数据层（约 90 条）。
+- 口径：分母 89,403、排除项、420 s 超时、test262 文件与 harness 均未改；
+  正式成绩以 CI 复核 run 为准。当前阶段仍 M7 收尾冲 100%，未合 main。
