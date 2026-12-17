@@ -1270,6 +1270,58 @@ fn tm_to_string_with_options(
   options : Value,
   has_options : Bool,
 ) -> Result[String, Flow] {
+  if cname == "Duration" && has_options {
+    // 28.x TemporalDurationToString with ToTemporalDurationToStringPrecision:
+    // only the TIME part is rounded; calendar fields are emitted unchanged.
+    let (digits, unit_ns, mode, _, _, _) = match
+      tm_to_string_settings(rt, options, cname) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let tkeys : Array[String] = [
+      "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds",
+    ]
+    let factors : Array[Double] = [
+      3600000000000.0, 60000000000.0, 1000000000.0, 1000000.0, 1000.0, 1.0,
+    ]
+    let mut ns = "0"
+    let mut ti = 0
+    while ti < tkeys.length() {
+      let v = tm_num_field(rt, id, tkeys[ti])
+      if v != 0 {
+        ns = tm_dec_add(ns, tm_dec_mul_small(v.to_string(), factors[ti]))
+      }
+      ti = ti + 1
+    }
+    let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+    let rounded = tm_round_ns_for_string(ns, unit_ns, mode)
+    let (q, _) = tm_dec_div_small(rounded, unit_ns)
+    let sr = if unit_ns == 60000000000.0 {
+      5
+    } else if unit_ns == 1000000000.0 {
+      6
+    } else if unit_ns == 1000000.0 {
+      7
+    } else if unit_ns == 1000.0 {
+      8
+    } else {
+      9
+    }
+    let tf = tm_decompose(q, 4, sr, sign)
+    let keys = tm_dur_keys()
+    let out : Array[Double] = []
+    let mut k = 0
+    while k < 10 {
+      if k < 4 {
+        out.push(tm_num_field(rt, id, keys[k]).to_double())
+      } else {
+        out.push(tf[k])
+      }
+      k = k + 1
+    }
+    let tmp = obj_id_of(tm_make_duration(rt, out))
+    return Ok(tm_duration_string_ex(rt, tmp, digits))
+  }
   let mut digits = -2
   // ZonedDateTime's [[EpochNanoseconds]] is the UTC axis; the ISO string
   // must show the LOCAL axis (epoch + offset), via the single derivation

@@ -139,7 +139,7 @@ fn tm_time_string(rt : RT, id : Int32) -> String {
 }
 
 ///|
-fn tm_duration_string(rt : RT, id : Int32) -> String {
+fn tm_duration_string_ex(rt : RT, id : Int32, digits : Int32) -> String {
   // 28.x TemporalDurationToString: date units before `T`, time units
   // after it, fractional seconds folded into a single 9-digit tail with
   // trailing zeros removed. `PT0S` is the canonical zero duration. A
@@ -190,8 +190,29 @@ fn tm_duration_string(rt : RT, id : Int32) -> String {
   if mi != 0 {
     time_part = time_part + mi.to_string() + "M"
   }
-  let frac_total = ams * 1000000 + aus * 1000 + ans
-  if frac_total != 0 {
+  // 28.x: subseconds are concatenated as TEXT. The old Int32 product
+  // ams*1000000+aus*1000+ans overflowed for legitimate 9-digit tails.
+  let has_frac = ams != 0 || aus != 0 || ans != 0
+  if digits >= 0 && digits <= 9 {
+    // ToTemporalDurationToStringPrecision with an explicit precision:
+    // fixed width, trailing zeros kept (FSD / smallestUnit cases).
+    let frac = tm_pad(ams, 3) + tm_pad(aus, 3) + tm_pad(ans, 3)
+    if digits > 0 {
+      time_part = time_part +
+        se.to_string() +
+        "." +
+        slice_str(frac, 0, digits) +
+        "S"
+    } else if se != 0 || has_frac {
+      time_part = time_part + se.to_string() + "S"
+    }
+  } else if digits == -1 {
+    // smallestUnit minute: seconds and finer are zeroed by the caller.
+    if se != 0 {
+      time_part = time_part + se.to_string() + "S"
+    }
+  } else if has_frac {
+    // auto: drop trailing zeros, keep the exact 9-digit tail otherwise.
     let frac = tm_pad(ams, 3) + tm_pad(aus, 3) + tm_pad(ans, 3)
     let mut end = 9
     while end > 0 && frac[end - 1].to_int() == 48 {
@@ -227,7 +248,7 @@ fn tm_to_string_value(rt : RT, id : Int32, cname : String) -> String {
     return tm_instant_string(ns)
   }
   if cname == "Duration" {
-    return tm_duration_string(rt, id)
+    return tm_duration_string_ex(rt, id, -2)
   }
   if cname == "PlainTime" {
     return tm_time_string(rt, id)
