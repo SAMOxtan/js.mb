@@ -348,6 +348,34 @@ priv struct TMFields {
 }
 
 ///|
+/// 28.x PrepareTemporalFields: each field's value is converted as soon as
+/// it is read (ToNumber for numeric fields, ToString for monthCode), so
+/// the observable Get / valueOf / toString sequence is one lexicographic
+/// pass. Absent fields stay undefined and are NOT converted.
+fn tm_fields_num(rt : RT, v : Value) -> Result[Value, Flow] {
+  if v is VUndefined {
+    return Ok(VUndefined)
+  }
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(VNum(d))
+}
+
+///|
+fn tm_fields_str(rt : RT, v : Value) -> Result[Value, Flow] {
+  if v is VUndefined {
+    return Ok(VUndefined)
+  }
+  let t = match to_string_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(VStr(t))
+}
+
+///|
 fn tm_read_fields(
   rt : RT,
   cname : String,
@@ -390,9 +418,17 @@ fn tm_read_fields(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    day = match tm_fields_num(rt, day) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if want_time {
     hour = match tm_bag_value(rt, bag, "hour") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    hour = match tm_fields_num(rt, hour) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -400,11 +436,23 @@ fn tm_read_fields(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    microsecond = match tm_fields_num(rt, microsecond) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     millisecond = match tm_bag_value(rt, bag, "millisecond") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    millisecond = match tm_fields_num(rt, millisecond) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     minute = match tm_bag_value(rt, bag, "minute") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    minute = match tm_fields_num(rt, minute) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -414,13 +462,25 @@ fn tm_read_fields(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    month = match tm_fields_num(rt, month) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     monthCode = match tm_bag_value(rt, bag, "monthCode") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    monthCode = match tm_fields_str(rt, monthCode) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
   }
   if want_time {
     nanosecond = match tm_bag_value(rt, bag, "nanosecond") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    nanosecond = match tm_fields_num(rt, nanosecond) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -436,9 +496,17 @@ fn tm_read_fields(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    second = match tm_fields_num(rt, second) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if want_date {
     year = match tm_bag_value(rt, bag, "year") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    year = match tm_fields_num(rt, year) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -552,7 +620,17 @@ fn tm_plain_from_bag(
     Err(e) => return Err(e)
   }
   if (f.monthCode is VUndefined) == false {
-    match f.monthCode {
+    // 28.x CalendarResolveFields: monthCode is obtained by
+    // ToPrimitive(fields, string); the RESULT must be a String. The
+    // cached Value may be an object (propertyBagObserver wraps every
+    // primitive in a toPrimitiveObserver with toString/valueOf getters),
+    // so a plain VStr match would reject valid strings and lose the
+    // observable `get x.toString` / `call x.toString` sequence.
+    let mc = match to_primitive_input(rt, f.monthCode, "string") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match mc {
       VStr(t) =>
         if t.length() >= 2 && t[0].to_int() == 77 {
           // 28.x CalendarResolveFields: monthCode wins over month, and

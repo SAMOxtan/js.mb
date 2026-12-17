@@ -142,7 +142,11 @@ fn tm_opt_read(
         FThrow(error_obj(rt, "TypeError", key + " cannot be a Symbol")),
       )
     VStr(x) => x
-    _ => to_string(v, rt)
+    _ =>
+      match to_string_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
   }
   if tm_option_valid(key, s, for_to_string) {
     Ok(s)
