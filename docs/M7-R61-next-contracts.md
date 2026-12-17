@@ -57,3 +57,99 @@ PlainDate 250、PlainYearMonth 240、Instant 218、PlainMonthDay 152、其他 22
 - 本地 I-002 定向批 **1086 / 3520**（相对 R58 基线累计 +398 转绿、
   0 相对正式 CI 49986013926 的新红）；全域对拍与三门禁复核中。
 - 正式 CI 复核后按 `close_issue.py` 对账并更新 STATE.md。
+
+## 等待期量化基线（R60_i002_run1.log，2434 条红）
+
+失败文本：`THROW:Test262Error` 1658、`THROW:RangeError` 606、
+`THROW:TypeError` 170。
+
+下轮杠杆目标族精确规模（CI 条）：
+杠杆 1 的 ZDT 五方法 252、PlainDateTime 四方法 162、
+PlainTime since/until 120；杠杆 4 的 Duration 数值域 180；
+杠杆 2 的 options 定序/枚举 548（族间与杠杆 1 重叠，不可相加）。
+
+验收门禁：任一批次须 I-002 定向批净转绿、0 相对正式 CI 的新红，
+9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红。
+
+## 等待期精读的族归因修正
+
+- `PlainTime/prototype/since|until/argument-string-{calendar-annotation,
+  critical-unknown, multiple-calendar, multiple-time-zone, ...}.js`
+  不是「跨午夜轴」问题，而是 **ToTemporalTime(string) 的 ISO
+  注解文法未在 since/until 的参数转换上复用**：应走与
+  `tm_temporal_time_fields` 相同的单一字符串解析出口（含 T 前缀
+  歧义、annotation key 小写规则、闰秒、UTC offset）。归入杠杆 2
+  的接口文法层，预计比轴改造更早转绿、风险更低。
+- `ZonedDateTime/prototype/until/roundingmode-ceil.js` 是三轴选择 +
+  舍入模式的组合用例：UTC 区可完整支持，正好作为杠杆 1 的验收锚点。
+- `Duration/compare/argument-duration-max.js` 的
+  `P104249991374DT7H36M31.999999999S` 证实 `tm_num_field` 的 Int32
+  截断是数值域改造（杠杆 4 批次 A）的直接触发点。
+
+## 落地顺序修正建议（等待期二次精读）
+
+`ZonedDateTime/prototype/{since,until}` 剩余 63 唯一 / 126 CI 条中，
+多数不是轴问题，而是**参数转换与 options 定序**：
+`argument-propertybag-{invalid-offset-string, offset-not-agreeing-with-timezone,
+timezone-string-datetime, timezone-wrong-type}.js`、
+`largestunit-wrong-type.js`、`options-read-before-algorithmic-validation.js`、
+`order-of-operations.js` 等。结合 `PlainTime/since|until/argument-string-*`
+实为 ParseTemporalTimeString 文法未复用，建议把**接口文法/定序层
+（杠杆 2）提到语义轴（杠杆 1）之前**：它风险低、可独立验收、
+不会与轴改造互相旁路，且能先清掉数百条分散失败。轴改造随后以
+`ZonedDateTime/prototype/until/roundingmode-ceil.js` 等固定偏移用例
+作锚点，避免把「接口类红」误算进轴修复的 KPI。
+
+## 下轮首补丁的演练预演（等待期实跑，未应用主仓库）
+
+在演练副本对 `r62_patch1.py` 做 60 个
+`PlainTime/{since,until}/argument-string-*` id 的定向批对比：
+基线 712/748，补丁后 732/748 → **28 转绿 / 8 新红（净 +20）**。
+新红 8 条的根因已定位，下轮补丁必须配套修掉：
+
+1. `argument-string-calendar-annotation.js`（4 CI 条）：
+   `[u-ca=hebrew]` / `[u-ca=unknown]` / `[!u-ca=unknown]` /
+   第二个 `[u-ca=discord]` 在 ParseTemporalTimeString 中应**忽略**，
+   但 `tm_iso_annotations` 用 `tm_calendar_id_ok` 拒绝非 ISO 值。
+   需要「时间串文法」与「日期串文法」的 calendar 校验分档。
+2. `argument-string-minus-sign.js`（4 CI 条）：
+   `"−009999-11-18T15:23:30.12"`（U+2212 变体减号）在截取
+   T 之后的时间部分时被丢掉，导致不抛 RangeError；
+   `"1976-11-18T15:23:30.12−02:00"` 同理。截取前须对整串做
+   U+2212 / 非法字符的拒绝。
+
+结论：`r62_patch1.py` 不能单独应用，须与这两条配套修正一起落地，
+验收按「净转绿 ≥ 28、0 新红」口径。
+
+## 配套修正已在演练副本验收通过
+
+`r62_patch2.py`（整串 ASCII 检查 + 时间串 u-ca 值归一化）与
+`r62_patch1.py` 一起在演练副本实跑：60 个 PlainTime
+argument-string id 的定向批从基线 712/748 提升到 **740/748**，
+**28 转绿 / 0 新红**；`moon check` 0 error / 0 warning。
+两脚本待正式 CI 复核结束后一起应用。
+
+## 下轮第二个杠杆的目标族规模（等待期统计）
+
+`R60_i002_run1.log` 中 options 定序/枚举/文法关键词族：
+**394 唯一 / 788 CI 条**，按目录 TOP 为 Duration/round 18、
+Duration/toString 17、PlainDateTime/{since,until} 各 16、
+ZonedDateTime/{round,since,until} 各 16、PlainTime/{since,until} 各 15、
+PlainYearMonth/{since,until} 各 14。
+`PlainDateTime/prototype/since/order-of-operations.js` 的期望是
+ToTemporalDateTime 的 30 次字母序 Get 后接 GetDifferenceSettings 的
+12 次 Get；`tm_read_fields` + `tm_read_diff_settings` 的单次读取层
+理论上已满足，下轮需实测差异点（疑似 `offset`/`timeZone` 额外读取
+或 `tm_to_temporal` 的 VObj 分支旁路）。
+
+## 等待期对 options 族的实测诊断
+
+`PlainDateTime/prototype/since/order-of-operations.js` 的 2 条定向
+批失败文本是 `THROW:TypeError:runtime`（不是 assert.compareArray 差异），
+说明不是纯粹的 Get 次序错。调试副本用等价普通对象跑
+`since(other,{largestUnit:'years',...})` 正常返回
+`-P1Y1MT10H48M16.737153571S`，故疑点收敛到
+`TemporalHelpers.propertyBagObserver` 的 Proxy 路径：
+`additional` 属性、`["calendar"]` 排除列表、或 `assert.compareArray`
+前的 `actual.splice(0)`。下轮先定位 Proxy trap 的具体 TypeError，
+再决定是否属于杠杆 2 的 options 描述符层，避免误改读取层。

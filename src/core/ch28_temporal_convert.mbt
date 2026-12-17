@@ -732,39 +732,18 @@ fn tm_to_temporal(
     return Ok(nid)
   }
   match v {
-    VStr(s) if cname == "PlainTime" && s.length() >= 5 && s[2].to_int() == 58 => {
-      // ParseTemporalTimeString accepts a bare HH:MM[:SS[.fffffffff]]
-      // form; the general ISO parser below requires a full date prefix.
-      let h = tm_str_to_int(slice_str(s, 0, 2))
-      let mi = tm_str_to_int(slice_str(s, 3, 5))
-      let mut se = 0
-      let mut ms = 0
-      let mut us = 0
-      let mut ns = 0
-      if s.length() >= 8 && s[5].to_int() == 58 {
-        se = tm_str_to_int(slice_str(s, 6, 8))
-      }
-      if s.length() > 9 && s[8].to_int() == 46 {
-        let mut frac = ""
-        let mut k = 9
-        while k < s.length() && s[k].to_int() >= 48 && s[k].to_int() <= 57 {
-          if frac.length() < 9 {
-            frac = frac + char_of(s[k].to_int())
-          }
-          k = k + 1
-        }
-        while frac.length() < 9 {
-          frac = frac + "0"
-        }
-        ms = tm_str_to_int(slice_str(frac, 0, 3))
-        us = tm_str_to_int(slice_str(frac, 3, 6))
-        ns = tm_str_to_int(slice_str(frac, 6, 9))
-      }
-      if h > 23 || mi > 59 || se > 59 {
-        return Err(FThrow(error_obj(rt, "RangeError", "invalid time string")))
+    VStr(_) if cname == "PlainTime" => {
+      // 28.x ParseTemporalTimeString: ToTemporalTime's shared string exit
+      // owns the full grammar (T-prefix disambiguation, annotation keys,
+      // UTC offsets, leap seconds, >9 decimals). The old hand-rolled
+      // HH:MM parser silently ignored every annotation, which made
+      // since/until/argument-string-* families disagree with the spec.
+      let t = match tm_temporal_time_fields(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
       }
       let nid = obj_id_of(tm_new(rt, "PlainTime"))
-      tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
+      tm_set_time(rt, nid, t)
       Ok(nid)
     }
     VStr(s) =>

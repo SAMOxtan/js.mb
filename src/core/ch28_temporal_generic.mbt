@@ -81,9 +81,75 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
         }
         k = k + 1
       }
+      // 28.x ParseTemporalTimeString: the whole string is ASCII-only.
+      // Checking BEFORE the cut at T is essential — a U+2212 variant
+      // minus sign in the date prefix would otherwise be thrown away
+      // and the invalid string would silently parse as a valid time
+      // (argument-string-minus-sign.js).
+      let mut ci = 0
+      while ci < s.length() {
+        if s[ci].to_int() > 127 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid ISO time string")),
+          )
+        }
+        ci = ci + 1
+      }
+      // 28.x ParseTemporalTimeString still validates the whole DATE
+      // prefix of a `date T time` string. Cutting at T and discarding it
+      // would let an illegal extended year such as -000000 through
+      // (withPlainTime/year-zero.js).
+      if j >= 0 {
+        let probe = slice_str(s, 0, j) + "T00:00"
+        match tm_scan_iso(rt, probe, false) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
       let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
+      // 28.x ParseTemporalTimeString ignores calendar annotation VALUES:
+      // `[u-ca=hebrew]`, `[u-ca=unknown]`, `[!u-ca=unknown]` and a
+      // second `[u-ca=discord]` are all legal. The general ISO scanner
+      // (used by date/zoned strings) validates the first u-ca value, so
+      // normalise every u-ca value to a valid placeholder while keeping
+      // the key syntax / critical / duplicate checks intact.
+      let mut norm = ""
+      let mut ai = 0
+      while ai < time_part.length() {
+        if time_part[ai].to_int() == 91 {
+          let mut bj = ai + 1
+          while bj < time_part.length() && time_part[bj].to_int() != 93 {
+            bj = bj + 1
+          }
+          let inner = slice_str(time_part, ai + 1, bj)
+          let stripped = if inner.length() > 0 && inner[0].to_int() == 33 {
+            slice_str(inner, 1, inner.length())
+          } else {
+            inner
+          }
+          if stripped.length() > 5 && slice_str(stripped, 0, 5) == "u-ca=" {
+            norm = norm +
+              "[" +
+              (if inner.length() > 0 && inner[0].to_int() == 33 {
+                "!"
+              } else {
+                ""
+              }) +
+              "u-ca=iso8601]"
+          } else {
+            norm = norm + "[" + inner
+            if bj < time_part.length() {
+              norm = norm + "]"
+            }
+          }
+          ai = bj + 1
+        } else {
+          norm = norm + char_of(time_part[ai].to_int())
+          ai = ai + 1
+        }
+      }
       let parts = match
-        tm_parse_iso_parts(rt, "1970-01-01T" + time_part, "PlainDateTime") {
+        tm_parse_iso_parts(rt, "1970-01-01T" + norm, "PlainDateTime") {
         Ok(x) => x
         Err(e) => return Err(e)
       }
