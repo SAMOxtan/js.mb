@@ -153,3 +153,20 @@ ToTemporalDateTime 的 30 次字母序 Get 后接 GetDifferenceSettings 的
 `additional` 属性、`["calendar"]` 排除列表、或 `assert.compareArray`
 前的 `actual.splice(0)`。下轮先定位 Proxy trap 的具体 TypeError，
 再决定是否属于杠杆 2 的 options 描述符层，避免误改读取层。
+
+## R62 等待期：options 族 788 条可能的共同 blocker（待验证假设）
+
+`TemporalHelpers.propertyBagObserver`（`harness/temporalHelpers.js`）用
+`new Proxy` 的 `ownKeys` / `getOwnPropertyDescriptor` / `get` / `has`
+四个陷阱，并把每个原始值包装成 `toPrimitiveObserver`（getter 返回
+函数、内含 `call` 日志）。`formatPropertyName` 还依赖
+`Symbol.keyFor` 与 `Symbol.prototype.description`。
+
+`PlainDateTime/prototype/since/order-of-operations.js` 的失败文本是
+`THROW:TypeError:runtime`，而等价普通对象调用正常 —— 这提示
+**788 条 options 定序/枚举族里相当一部分可能不是 Temporal 语义缺口，
+而是 Proxy trap / getter-function / Symbol.description 的组合能力缺口**。
+这不是 R61 报告里「声明式 options 编译器」能修的；下轮应先用
+`docs` 外的调试副本复现该 Proxy 用例的最小 TypeError，若确属
+通用 Proxy 能力，则修一处可带动多个目录族，收益可能高于
+options 描述符层。验证前不得把它计入任何转绿预测。

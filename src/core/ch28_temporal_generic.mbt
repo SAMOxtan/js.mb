@@ -99,7 +99,9 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
       // prefix of a `date T time` string. Cutting at T and discarding it
       // would let an illegal extended year such as -000000 through
       // (withPlainTime/year-zero.js).
-      if j >= 0 {
+      // j == 0 is the `T time` / `t time` form: there is no date prefix
+      // to validate (argument-string-time-separators.js).
+      if j >= 4 {
         let probe = slice_str(s, 0, j) + "T00:00"
         match tm_scan_iso(rt, probe, false) {
           Ok(_) => ()
