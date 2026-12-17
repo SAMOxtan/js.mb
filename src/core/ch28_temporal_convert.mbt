@@ -585,6 +585,12 @@ fn tm_plain_from_bag(
   if mo == 0 {
     mo = 1
   }
+  // 28.x CalendarDateFromFields: negative month / day is a RangeError
+  // under BOTH overflow modes; "constrain" only clamps values above the
+  // range (negative-month-or-day.js, negative-month.js).
+  if mo < 0 || d < 0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+  }
   // 28.x CalendarDateFromFields with the given overflow.
   if overflow == "reject" {
     if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(y, mo) {

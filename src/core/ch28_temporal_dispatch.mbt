@@ -393,7 +393,11 @@ fn tm_dispatch(
     } else {
       true
     }
-    if m == opt_methods[oi] && reads_options {
+    // ZDT with() reads its options INSIDE tm_with (after the field bag),
+    // so the generic pre-check must not read them first.
+    if m == opt_methods[oi] &&
+      reads_options &&
+      (m != "with" || cname != "ZonedDateTime") {
       match
         tm_options_check(
           rt,
@@ -489,7 +493,7 @@ fn tm_dispatch(
       "constrain"
     }
     if m == "with" {
-      return tm_with(rt, id, cname, tm_arg(args, 0), ov)
+      return tm_with(rt, id, cname, tm_arg(args, 0), ov, tm_arg(args, 1))
     }
     let did = match tm_duration_from(rt, tm_arg(args, 0)) {
       Ok(x) => x
@@ -565,67 +569,13 @@ fn tm_dispatch(
     return Ok(VObj(nid))
   }
   if m == "withPlainTime" {
-    // Replace the time-of-day while keeping the local date and zone.
-    // ToTemporalTime reads the six singular time keys from the argument
-    // (or a PlainTime instance through its getters); incorrectly spelled
-    // / plural keys are simply absent and therefore ignored.
+    // 28.x ToTemporalTime: one shared conversion exit for the string,
+    // PlainTime instance and property-bag forms (T-prefix disambiguation,
+    // annotation grammar, leap seconds and lexicographic Get order).
     let tzid = tm_zdt_tzid(rt, id)
-    let tv = tm_arg(args, 0)
-    let t : Array[Int32] = match tv {
-      VUndefined => [0, 0, 0, 0, 0, 0]
-      VStr(s) => {
-        // ToTemporalTime(string): TemporalTimeString has no date part;
-        // reuse the shared ISO scanner with a fixed date prefix.
-        let parts = match
-          tm_parse_iso_parts(rt, "1970-01-01T" + s, "PlainDateTime") {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        [parts.3, parts.4, parts.5, parts.6, parts.7, parts.8]
-      }
-      VObj(oid) if oid >= 0 &&
-        oid < rt.objs.length() &&
-        rt.objs[oid].kind == tm_brand("PlainTime") => {
-        let (ss, ff) = tm_plain_time_pair(rt, oid)
-        [
-          ss / 3600,
-          ss % 3600 / 60,
-          ss % 60,
-          ff / 1000000 % 1000,
-          ff / 1000 % 1000,
-          ff % 1000,
-        ]
-      }
-      _ => {
-        let keys : Array[String] = [
-          "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
-        ]
-        let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
-        let out : Array[Int32] = []
-        let mut ki = 0
-        while ki < keys.length() {
-          let v = match tm_get_value(rt, tv, keys[ki]) {
-            Ok(x) => x
-            Err(e) => return Err(e)
-          }
-          let n = if v is VUndefined {
-            0
-          } else {
-            match tm_to_int(rt, v) {
-              Ok(x) => x
-              Err(e) => return Err(e)
-            }
-          }
-          if n < 0 || n > limits[ki] {
-            return Err(
-              FThrow(error_obj(rt, "RangeError", "time field out of range")),
-            )
-          }
-          out.push(n)
-          ki = ki + 1
-        }
-        out
-      }
+    let t = match tm_temporal_time_fields(rt, tm_arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
     let nid = obj_id_of(tm_new_like(rt, id, cname))
     tm_set_time(rt, nid, t)
@@ -703,30 +653,123 @@ fn tm_with(
   cname : String,
   bag : Value,
   overflow : String,
+  options : Value,
 ) -> Result[Value, Flow] {
   match bag {
     VObj(_) | VFunc(_) | VNative(_) => ()
     _ => return tm_type(rt, "with() requires an object")
   }
   let nid = obj_id_of(tm_new_like(rt, id, cname))
+  if cname == "ZonedDateTime" {
+    // 28.x RejectObjectWithCalendarOrTimeZone reads these two FIRST.
+    let cal = get_value_prop(rt, bag, "calendar")
+    let tz = get_value_prop(rt, bag, "timeZone")
+    if (cal is VUndefined) == false || (tz is VUndefined) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "with() rejects calendar or timeZone field",
+          ),
+        ),
+      )
+    }
+  }
   let keys : Array[String] = [
     "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
     "nanosecond", "years", "months", "weeks", "days", "hours", "minutes", "seconds",
     "milliseconds", "microseconds", "nanoseconds",
   ]
+  let time_limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
   let mut i = 0
+  let mut present = false
   while i < keys.length() {
     let v = get_value_prop(rt, bag, keys[i])
     if v is VUndefined {
       ()
     } else {
+      if i < 9 {
+        present = true
+      }
       let n = match tm_to_int(rt, v) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      tm_set(rt, nid, keys[i], VNum(n.to_double()))
+      // 28.x CalendarDateFromFields / ToTemporalTimeRecord: overflow
+      // "reject" throws, "constrain" clamps each time field into range.
+      // The ten Duration fields (i >= 9) are NOT ISO fields: their sign
+      // is significant and must be preserved (with/sign-replace.js).
+      let val = if i >= 9 {
+        n
+      } else if n < 0 {
+        if overflow == "reject" {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "time field out of range")),
+          )
+        }
+        0
+      } else if i >= 3 && i <= 8 && n > time_limits[i - 3] {
+        if overflow == "reject" {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "time field out of range")),
+          )
+        }
+        time_limits[i - 3]
+      } else {
+        n
+      }
+      tm_set(rt, nid, keys[i], VNum(val.to_double()))
     }
     i = i + 1
+  }
+  if cname == "ZonedDateTime" {
+    // 28.x CalendarResolveFields: monthCode wins over month; a conflict
+    // or an invalid code is RangeError.
+    let mc = get_value_prop(rt, bag, "monthCode")
+    if (mc is VUndefined) == false {
+      present = true
+      match mc {
+        VStr(t) if t.length() >= 3 && t[0].to_int() == 77 => {
+          let mcv = tm_str_to_int(slice_str(t, 1, 3))
+          if mcv < 1 || mcv > 12 || t.length() > 3 {
+            return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+          }
+          let mo_v = get_value_prop(rt, bag, "month")
+          if (mo_v is VUndefined) == false {
+            let mon = match tm_to_int(rt, mo_v) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            if mon != mcv {
+              return Err(
+                FThrow(
+                  error_obj(rt, "RangeError", "month and monthCode conflict"),
+                ),
+              )
+            }
+          }
+          tm_set(rt, nid, "month", VNum(mcv.to_double()))
+        }
+        _ =>
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
+          )
+      }
+    }
+    if present == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "at least one Temporal field is required"),
+        ),
+      )
+    }
+    if tm_num_field(rt, nid, "month") < 0 || tm_num_field(rt, nid, "day") < 0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+    }
+    // Options are read AFTER the field bag (order-of-operations.js).
+    match tm_options_check(rt, "withZDT", options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   // 28.x CalendarDateFromFields with the given overflow: the merged
   // record must be a valid ISO date (with() on PlainDate/DateTime/
@@ -758,6 +801,12 @@ fn tm_with(
   match tm_iso_range(rt, y, cmo, cd) {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  if cname == "ZonedDateTime" {
+    match tm_zdt_recompute_epoch_ns(rt, nid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   Ok(VObj(nid))
 }

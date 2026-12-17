@@ -178,6 +178,11 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     [
       "largestUnit", "relativeTo", "roundingIncrement", "roundingMode", "smallestUnit",
     ]
+  } else if m == "withZDT" {
+    // 28.x ZonedDateTime.prototype.with: GetTemporalDisambiguationOption,
+    // GetTemporalOffsetOption, GetTemporalOverflowOption in that order,
+    // AFTER the field bag has been read.
+    ["disambiguation", "offset", "overflow"]
   } else if m == "from" || m == "add" || m == "subtract" || m == "with" {
     // 28.x GetTemporalOverflowOption is read by from(), the plain-type
     // add()/subtract() pair and with(). Duration/Instant/ZonedDateTime

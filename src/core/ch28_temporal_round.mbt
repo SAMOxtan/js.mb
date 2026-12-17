@@ -152,7 +152,7 @@ fn tm_check_increment_value(
 priv struct TMDiffOpts {
   rel_value : Value
   largest : String
-  smallest : String
+  smallest_explicit : Bool
   mode : String
   increment : Double
   lr : Int32
@@ -226,15 +226,30 @@ fn tm_read_diff_settings(
     }
   }
   if largest == "" || largest == "auto" {
-    largest = if smallest_explicit {
+    // 13.46 GetDifferenceSettings promotes an auto largestUnit to the
+    // smallestUnit, but 13.4x ToTemporalRoundingOptions (the
+    // with_relative_to=true pass used by Duration.round/total) keeps
+    // "auto": RoundDuration chooses the largest non-zero source field.
+    largest = if with_relative_to {
+      // Keep "" (absent) distinct from an explicit "auto": the caller
+      // rejects a missing smallestUnit + missing largestUnit but must
+      // accept an explicit largestUnit: "auto".
+      largest
+    } else if smallest_explicit {
       smallest
     } else {
       tm_default_largest(cname)
     }
   }
-  let lr = tm_unit_rank(largest)
+  // "auto" has no rank; its lr/sr relation is checked by the caller
+  // after the source duration is known.
+  let lr = if largest == "auto" || largest == "" {
+    0
+  } else {
+    tm_unit_rank(largest)
+  }
   let mut sr = if smallest == "" { 10 } else { tm_unit_rank(smallest) }
-  if lr > sr {
+  if largest != "auto" && lr > sr {
     return Err(
       FThrow(
         error_obj(
@@ -275,7 +290,15 @@ fn tm_read_diff_settings(
     Err(e) => return Err(e)
   }
   let _ = ri
-  Ok({ rel_value: rel_v, largest, smallest, mode, increment: inc, lr, sr, })
+  Ok({
+    rel_value: rel_v,
+    largest,
+    smallest_explicit,
+    mode,
+    increment: inc,
+    lr,
+    sr,
+  })
 }
 
 ///|
@@ -643,7 +666,7 @@ fn tm_duration_round_total(
     Ok(o) => o
     Err(e) => return Err(e)
   }
-  let has_smallest = opts.smallest != "" || round_shorthand != ""
+  let has_smallest = opts.smallest_explicit || round_shorthand != ""
   let has_largest = opts.largest != ""
   if is_total == false && has_smallest == false && has_largest == false {
     return Err(
@@ -683,7 +706,10 @@ fn tm_duration_round_total(
   }
   let (lr, sr, mode) = if round_shorthand != "" {
     let r = tm_unit_rank(round_shorthand)
-    (r, r, "halfExpand")
+    // 28.x: the string shorthand is exactly { smallestUnit: u }, so the
+    // largestUnit stays "auto" (largest non-zero field of the SOURCE).
+    // Using sr collapsed P4DT5H6M... into PT101H for round("hour").
+    (if auto_lr > r { r } else { auto_lr }, r, "halfExpand")
   } else if explicit_largest == false && is_total == false {
     // 28.x: an auto largestUnit can never be FINER than smallestUnit;
     // clamp it to the smallest unit so BalanceTimeDuration has a valid
@@ -914,27 +940,56 @@ fn tm_to_string_settings(
   rt : RT,
   options : Value,
   cname : String,
-) -> Result[(Int32, Double, String, String), Flow] {
+) -> Result[(Int32, Double, String, String, String, String), Flow] {
   let keys = tm_to_string_order(cname)
   let mut su = ""
   let mut fd = ""
   let mut mode = ""
   let mut cal_name = ""
+  let mut offset_opt = ""
+  let mut tzname = ""
   let mut i = 0
   while i < keys.length() {
     let k = keys[i]
-    let v = match tm_opt_read(rt, options, k, true) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if k == "smallestUnit" {
-      su = v
-    } else if k == "fractionalSecondDigits" {
-      fd = v
-    } else if k == "roundingMode" {
-      mode = v
-    } else if k == "calendarName" {
-      cal_name = v
+    // 28.x GetTemporalShowOffsetOption / ToTemporalToStringPrecision:
+    // fractionalSecondDigits is ToString'd (Symbol TypeError) but then
+    // interpreted as a NUMBER and floored; "2.5" -> 2, "-0.6" -> -1
+    // (RangeError). The other keys keep the string-enum GetOption path.
+    if k == "fractionalSecondDigits" {
+      let raw = match tm_get_value(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (raw is VUndefined) == false {
+        fd = match raw {
+          VSymbol(_) =>
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "fractionalSecondDigits cannot be a Symbol",
+                ),
+              ),
+            )
+          VStr(x) => x
+          _ => to_string(raw, rt)
+        }
+      }
+    } else {
+      let v = match tm_opt_read(rt, options, k, true) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if k == "smallestUnit" {
+        su = v
+      } else if k == "roundingMode" {
+        mode = v
+      } else if k == "calendarName" {
+        cal_name = v
+      } else if k == "offset" {
+        offset_opt = v
+      } else if k == "timeZoneName" {
+        tzname = v
+      }
     }
     i = i + 1
   }
@@ -976,8 +1031,14 @@ fn tm_to_string_settings(
     if fd == "auto" {
       digits = -2
     } else {
-      let d = tm_str_to_int(fd)
-      if d < 0 || d > 9 {
+      // ToIntegerOrInfinity on the (stringified) number: floor toward
+      // -inf, so "-0.6" becomes -1 and is out of range.
+      let dnum = match tm_parse_fd_number(fd) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let d = floor_d(dnum).to_int()
+      if is_nan(dnum) || d < 0 || d > 9 {
         return Err(
           FThrow(
             error_obj(rt, "RangeError", "fractionalSecondDigits must be 0..9"),
@@ -993,7 +1054,53 @@ fn tm_to_string_settings(
       }
     }
   }
-  Ok((digits, unit_ns, mode, cal_name))
+  Ok((digits, unit_ns, mode, cal_name, offset_opt, tzname))
+}
+
+///|
+/// Parse a canonical numeric string produced by ToString of a Number.
+/// Returns NaN for anything else (null / true / BigInt / plain object
+/// stringify to non-numeric text and become RangeError downstream).
+fn tm_parse_fd_number(s : String) -> Result[Double, Flow] {
+  if s.length() == 0 {
+    return Ok(nan())
+  }
+  let mut i = 0
+  let mut neg = false
+  if s[0].to_int() == 45 {
+    neg = true
+    i = 1
+  } else if s[0].to_int() == 43 {
+    i = 1
+  }
+  let mut v = 0.0
+  let mut seen = false
+  let mut frac = 0.0
+  let mut scale = 1.0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 46 {
+      frac = 1.0
+      i = i + 1
+      continue
+    }
+    if c < 48 || c > 57 {
+      return Ok(nan())
+    }
+    let d = (c - 48).to_double()
+    if frac == 0.0 {
+      v = v * 10.0 + d
+    } else {
+      scale = scale * 10.0
+      v = v + d / scale
+    }
+    seen = true
+    i = i + 1
+  }
+  if seen == false {
+    return Ok(nan())
+  }
+  Ok(if neg { 0.0 - v } else { v })
 }
 
 ///|
@@ -1019,21 +1126,10 @@ fn tm_calendar_annotation(
     return base + "-01" + ann
   }
   if cname == "ZonedDateTime" {
-    // The time-zone bracket already terminates the string; the calendar
-    // annotation belongs inside the same bracket after the zone name.
-    let mut i = base.length() - 1
-    while i >= 0 {
-      if base[i].to_int() == 91 {
-        let inner = if cal_name == "critical" {
-          "[!u-ca=iso8601]"
-        } else {
-          "[u-ca=iso8601]"
-        }
-        return slice_str(base, 0, base.length() - 1) +
-          slice_str(inner, 1, inner.length())
-      }
-      i = i - 1
-    }
+    // 28.x TemporalZonedDateTimeString: the calendar annotation is a
+    // SEPARATE bracket after the time-zone annotation
+    // (calendarname-always.js / calendarname-critical.js).
+    return base + ann
   }
   base + ann
 }
@@ -1100,6 +1196,56 @@ fn tm_date_from_ns(ns : String) -> String {
 }
 
 ///|
+/// 28.x GetTemporalShowOffsetOption / GetTemporalShowTimeZoneNameOption:
+/// `offset: "never"` drops the numeric UTC offset, `timeZoneName: "never"`
+/// drops the bracketed zone annotation. Applied AFTER formatting so the
+/// canonical auto string stays the single source of the base.
+fn tm_zdt_show_options(
+  base : String,
+  cname : String,
+  offset_opt : String,
+  tzname : String,
+) -> String {
+  if cname != "ZonedDateTime" {
+    return base
+  }
+  let mut out = base
+  if tzname == "never" {
+    let mut i = out.length() - 1
+    while i >= 0 {
+      if out[i].to_int() == 91 {
+        out = slice_str(out, 0, i)
+        break
+      }
+      i = i - 1
+    }
+  }
+  if offset_opt == "never" {
+    // The offset immediately precedes the zone bracket: search for its
+    // sign backwards, but never inside the bracketed zone annotation.
+    let mut limit = out.length()
+    let mut k = out.length() - 1
+    while k >= 0 {
+      if out[k].to_int() == 91 {
+        limit = k
+        break
+      }
+      k = k - 1
+    }
+    let mut j = limit - 1
+    while j >= 0 {
+      let c = out[j].to_int()
+      if c == 43 || c == 45 {
+        out = slice_str(out, 0, j)
+        break
+      }
+      j = j - 1
+    }
+  }
+  out
+}
+
+///|
 /// 28.x Temporal.prototype.toString with options. `toJSON` and
 /// `toLocaleString` keep the canonical auto formatting (no options).
 fn tm_to_string_with_options(
@@ -1119,7 +1265,7 @@ fn tm_to_string_with_options(
     tm_point_ns(rt, id, cname)
   }
   if has_options {
-    let (d, unit_ns, mode, cal_name) = match
+    let (d, unit_ns, mode, cal_name, offset_opt, tzname) = match
       tm_to_string_settings(rt, options, cname) {
       Ok(t) => t
       Err(e) => return Err(e)
@@ -1137,7 +1283,8 @@ fn tm_to_string_with_options(
       let time = tm_time_from_ns(ns, digits)
       tm_point_string_base(rt, id, cname, date, time)
     }
-    return Ok(tm_calendar_annotation(base, cname, cal_name))
+    let shown = tm_zdt_show_options(base, cname, offset_opt, tzname)
+    return Ok(tm_calendar_annotation(shown, cname, cal_name))
   }
   let time = tm_time_from_ns(ns, digits)
   if cname == "PlainTime" {

@@ -184,21 +184,55 @@ fn tm_rel_nudge(
   inc : Double,
 ) -> Result[String, Flow] {
   let ns = tm_rel_duration_ns(rt, id, rel)
-  let unit_ns = if smallest == 0 {
-    // A year is 365 or 366 local days; resolve against the anchor year.
-    let days = tm_days_from_civil(rel.year + 1, rel.month, rel.day) -
-      tm_days_from_civil(rel.year, rel.month, rel.day)
-    days.to_double() * 86400000000000.0
-  } else if smallest == 1 {
-    let maxd = tm_days_in_month(rel.year, rel.month)
-    maxd.to_double() * 86400000000000.0
-  } else if smallest == 2 {
-    604800000000000.0
-  } else {
-    86400000000000.0
-  }
-  let div = unit_ns * inc
+  let anchor = (rel.year, rel.month, rel.day)
   let sign = if tm_dec_cmp(ns, "0") < 0 { 0.0 - 1.0 } else { 1.0 }
+  if smallest <= 3 {
+    // 28.x NudgeToCalendarUnit: calendar units are NOT fixed-length.
+    // Compare the exact local-axis duration against the two neighbouring
+    // AddISODate boundaries of `inc` smallestUnits; the spec rounding
+    // mode decides which boundary wins. A month of 31 days followed by
+    // a month of 30 days must not be rounded with the anchor month's
+    // length (end-of-month-round-up.js).
+    let anchor_ns = tm_rel_local_ns(rel, anchor)
+    let end_ns = tm_dec_add(anchor_ns, tm_dec_abs(ns))
+    let inc_i = inc.to_int()
+    let mut n = 0
+    while tm_dec_cmp(
+            tm_rel_local_ns(
+              rel,
+              tm_rel_add_units(anchor, smallest, (n + 1) * inc_i),
+            ),
+            end_ns,
+          ) <=
+          0 {
+      n = n + 1
+    }
+    let lo = tm_rel_local_ns(rel, tm_rel_add_units(anchor, smallest, n * inc_i))
+    let hi = tm_rel_local_ns(
+      rel,
+      tm_rel_add_units(anchor, smallest, (n + 1) * inc_i),
+    )
+    let r = tm_dec_number(tm_dec_sub(end_ns, lo))
+    let div = tm_dec_number(tm_dec_sub(hi, lo))
+    // 28.x NudgeToCalendarUnit works on the absolute progress and
+    // negates the rounding mode for a negative duration: floor/ceil
+    // (and halfFloor/halfCeil) swap, the symmetric modes stay.
+    let eff_mode = if sign < 0.0 {
+      match mode {
+        "floor" => "ceil"
+        "ceil" => "floor"
+        "halfFloor" => "halfCeil"
+        "halfCeil" => "halfFloor"
+        _ => mode
+      }
+    } else {
+      mode
+    }
+    let q2 = tm_apply_rounding("0", r, div, eff_mode, 1.0)
+    return Ok(tm_dec_sub(if q2 == "0" { lo } else { hi }, anchor_ns))
+  }
+  let unit_ns = 86400000000000.0
+  let div = unit_ns * inc
   let (q, r) = tm_dec_div_small(ns, div)
   Ok(tm_dec_mul_small(tm_apply_rounding(q, r, div, mode, sign), div))
 }

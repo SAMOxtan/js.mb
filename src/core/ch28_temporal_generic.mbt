@@ -105,7 +105,11 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
       let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
       let out : Array[Int32] = []
       let mut i = 0
+      let mut present = false
       while i < keys.length() {
+        if (keys[i] is VUndefined) == false {
+          present = true
+        }
         let n = match tm_field_int(rt, keys[i]) {
           Ok(x) => x
           Err(e) => return Err(e)
@@ -118,6 +122,17 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
           out.push(n)
         }
         i = i + 1
+      }
+      // 28.x ToTemporalTimeRecord: at least one correctly spelled
+      // singular time field must be present.
+      if present == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "at least one Temporal field is required",
+            ),
+          ),
+        )
       }
       Ok(out)
     }
