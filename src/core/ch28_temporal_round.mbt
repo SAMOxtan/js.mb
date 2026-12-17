@@ -733,6 +733,24 @@ fn tm_duration_round_total(
   } else {
     (lr0, sr0, mode0)
   }
+  // 28.x ToTemporalRoundingOptions / round: rounding a calendar unit to
+  // an increment other than 1 is only allowed when the resolved largest
+  // unit is NOT coarser than smallestUnit (no balancing across a rounded
+  // calendar increment). lr/sr/inc are all values already read by the
+  // single options pass; this adds NO observable Get.
+  //   weeks + 99, auto largest -> months/weeks or years/weeks: RangeError
+  //   weeks + 99, largestUnit weeks -> legal
+  //   months + 8, largestUnit years -> RangeError ; months + 8, auto -> legal
+  //   days + 1e7, auto largest clamped to days -> legal
+  if sr >= 0 && sr <= 3 && inc != 1.0 && lr < sr {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "cannot balance with a calendar rounding increment",
+        ),
+      ),
+    )
+  }
   // 28.x ToRelativeTemporalObject -> RoundDuration / TotalDuration on
   // the civil axis. Calendar units are only resolvable when a relativeTo
   // was supplied; the epoch-nanosecond axis below stays authoritative for

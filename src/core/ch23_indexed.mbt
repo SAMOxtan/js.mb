@@ -1371,17 +1371,32 @@ fn call_ta_method(
     return Ok(this_v)
   }
   if m == "sort" {
-    let _ = match c23_sort(rt, elems, arg(args, 0)) {
+    // 23.2.3.27 / SortIndexedProperties: collect the items ONCE, before
+    // any comparator call. Sorting a private snapshot keeps the domain
+    // stable even when the comparator resizes the backing buffer and
+    // ta_resync_view truncates the view's element cache mid-sort.
+    let snap : Array[Value] = []
+    let mut k = 0
+    while k < n {
+      snap.push(ta_elem_at(rt, tid, k))
+      k = k + 1
+    }
+    let _ = match c23_sort(rt, snap, arg(args, 0)) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    // 23.2.3.x: c23_sort reorders `elems` in place. Float views read
-    // through the Data Block on every [[Get]] (ta_elem_at), so sync the
-    // sorted cache back into the shared buffer, exactly as reverse does.
-    // Integer views keep the cache as the authoritative store; the sync
-    // is a harmless no-op-equivalent write for them.
+    // A comparator may shrink the buffer enough to make this view out of
+    // bounds; then the sorted result is not written back at all.
+    if ta_view_oob(rt, tid) {
+      return Ok(this_v)
+    }
+    // Commit through the element cache + ta_sync_elem so the Data Block
+    // stays the single source of truth; out-of-range slots are no-ops.
     let mut si = 0
     while si < n {
+      if si < rt.objs[tid].elems.length() {
+        rt.objs[tid].elems[si] = snap[si]
+      }
       ta_sync_elem(rt, tid, si)
       si = si + 1
     }
