@@ -1762,12 +1762,14 @@ fn atomics_big_op(
   rt : RT,
   tid : Int32,
   m : String,
-  elems : Array[Value],
+  _elems : Array[Value],
   idx : Int32,
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let kind = rt.objs[tid].kind
-  let cur = match elems[idx] {
+  // 25.5: the old value must come from the CURRENT Data Block, not from
+  // a per-view cache that a different view over the same buffer wrote.
+  let cur = match ta_elem_at(rt, tid, idx) {
     VBigInt(t) => VBigInt(atomics_big_text(kind, ch21_int64_of_str(t)))
     _ => VBigInt("0")
   }
@@ -1889,7 +1891,7 @@ fn call_atomics(
   if atomics_is_big(rt.objs[tid].kind) {
     return atomics_big_op(rt, tid, m, elems, idx, args)
   }
-  let cur = match elems[idx] {
+  let cur = match ta_elem_at(rt, tid, idx) {
     VNum(d) => d
     _ => 0.0
   }

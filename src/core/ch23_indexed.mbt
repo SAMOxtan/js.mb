@@ -544,7 +544,15 @@ fn ta_read_elem(rt : RT, kind : String, bufid : Int32, off : Int32) -> Value {
       iv = iv | (ab_get_byte(rt, bufid, off + j).to_int64() << (j * 8))
       j = j + 1
     }
-    VBigInt(ch21_int64_to_radix(iv, 10))
+    // 23.2.6 GetValueFromBuffer: BigUint64 is UNSIGNED. The raw Int64
+    // bit pattern must be projected through dv_u64_text, otherwise
+    // negative bit patterns decode as -5 instead of 2^64-5 and the
+    // Atomics good-views assertions see a stale signed text.
+    if kind == "BigUint64Array" {
+      VBigInt(dv_u64_text(iv))
+    } else {
+      VBigInt(ch21_int64_to_radix(iv, 10))
+    }
   } else {
     let bpe = ta_bpe(kind)
     let u = dv_read_uint(rt, bufid, off, bpe, true)
@@ -945,13 +953,14 @@ fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
     VNum(d) => d.to_int()
     _ => -1
   }
-  // Only float views need a live Data Block decode (cross-view bit
-  // reinterpretation such as BigUint64Array over a Float64Array buffer).
-  // Integer views keep the element cache, which is the store used by
-  // Atomics and %TypedArray%.prototype.sort internals.
+  // 10.4.5.6: every view with a real Data Block decodes the CURRENT
+  // bytes on each [[Get]]. Restricting this to float views made cross-view
+  // writes invisible for integer views (28 CI regressions); keeping the
+  // cache as authority made Atomics/sort see stale values (42 regressions).
+  // The cache is only a mirror: refresh it from the decoded value so all
+  // in-place algorithms share one source of truth.
   let kind = rt.objs[tid].kind
-  let live_float = kind == "Float64Array" || kind == "Float32Array"
-  if bid >= 0 && live_float && ab_is_detached(rt, bid) == false {
+  if bid >= 0 && ab_is_detached(rt, bid) == false {
     let off = match get_prop(rt, tid, "_byteOffset") {
       VNum(d) => d.to_int()
       _ => 0
@@ -959,7 +968,9 @@ fn ta_elem_at(rt : RT, tid : Int32, idx : Int32) -> Value {
     let bpe = ta_bpe(kind)
     let at = off + idx * bpe
     if at + bpe <= ab_size(rt, bid) {
-      return ta_read_elem(rt, kind, bid, at)
+      let v = ta_read_elem(rt, kind, bid, at)
+      rt.objs[tid].elems[idx] = v
+      return v
     }
   }
   rt.objs[tid].elems[idx]
