@@ -118,6 +118,14 @@ fn atm_do_wait(
     }
     return Ok(VStr("not-equal"))
   }
+  // 25.5.x DoWait mode=sync: the calling agent cannot be suspended, so
+  // once the value is equal the algorithm throws TypeError (CannotSuspend)
+  // BEFORE blocking. waitAsync has no such restriction.
+  if m == "wait" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Atomics.wait: cannot suspend")),
+    )
+  }
   // No other agent exists in this implementation, so the blocking phase
   // cannot be woken; DoWait reports "timed-out". waitAsync wraps that in a
   // Promise (its `async` flag is true in this branch).

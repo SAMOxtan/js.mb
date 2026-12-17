@@ -580,7 +580,9 @@ fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
             p.pos = p.pos + 1
           }
         }
-        if colon == false {
+        if colon == false || (add | rem) == 0 {
+          // 22.2.1.1: Modifiers must contain at least one [ims] letter.
+          // `(?-:a)` is a SyntaxError (not an empty modifier group).
           return Err("Invalid group modifiers")
         }
         capture = false
