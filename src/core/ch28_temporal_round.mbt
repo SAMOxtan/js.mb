@@ -41,7 +41,7 @@ fn tm_opt_string(
 fn tm_rounding_increment(
   rt : RT,
   options : Value,
-  smallest_ns : Double,
+  smallest : String,
 ) -> Result[Double, Flow] {
   let v = match tm_get_value(rt, options, "roundingIncrement") {
     Ok(x) => x
@@ -57,16 +57,35 @@ fn tm_rounding_increment(
   if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 || d != floor_d(d) {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingIncrement")))
   }
-  // The maximum legal increment is 1e9 for sub-second units and the
-  // number of nanoseconds in the next coarser unit otherwise.
-  let cap = if smallest_ns < 0.0 {
-    1000000000.0
-  } else if smallest_ns >= 1000000000.0 {
-    1000000000.0
-  } else {
-    1000000000.0 / smallest_ns
+  // 28.x GetRoundingIncrementOption: the increment must divide the
+  // amount of `smallest` in the next coarser unit and be strictly less
+  // than it. Calendar units have no coarser unit, so the absolute
+  // maximum of 1e9 applies.
+  let next = match smallest {
+    "hour" | "hours" => 24.0
+    "minute" | "minutes" => 60.0
+    "second" | "seconds" => 60.0
+    "millisecond" | "milliseconds" => 1000.0
+    "microsecond" | "microseconds" => 1000.0
+    "nanosecond" | "nanoseconds" => 1000.0
+    _ => 1000000000.0
   }
-  if d > cap {
+  // Calendar units have no coarser unit: only the absolute 1e9 cap
+  // applies (no divisibility requirement). Time units must divide the
+  // amount of `smallest` in the next coarser unit.
+  let divides = smallest == "hour" ||
+    smallest == "hours" ||
+    smallest == "minute" ||
+    smallest == "minutes" ||
+    smallest == "second" ||
+    smallest == "seconds" ||
+    smallest == "millisecond" ||
+    smallest == "milliseconds" ||
+    smallest == "microsecond" ||
+    smallest == "microseconds" ||
+    smallest == "nanosecond" ||
+    smallest == "nanoseconds"
+  if d >= next || (divides && next % d != 0.0) {
     return Err(
       FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
     )
@@ -157,8 +176,7 @@ fn tm_diff_settings(
     smallest = "nanosecond"
     sr = 9
   }
-  let smallest_ns = tm_unit_ns(smallest)
-  let inc = match tm_rounding_increment(rt, options, smallest_ns) {
+  let inc = match tm_rounding_increment(rt, options, smallest) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -550,7 +568,13 @@ fn tm_duration_round_total(
     return Err(
       FThrow(
         error_obj(
-          rt, "RangeError", "either smallestUnit or largestUnit is required",
+          rt,
+          if arg0 is VUndefined {
+            "TypeError"
+          } else {
+            "RangeError"
+          },
+          "either smallestUnit or largestUnit is required",
         ),
       ),
     )
@@ -675,7 +699,19 @@ fn tm_round_time_point(
     }
   }
   if smallest == "" {
-    return Err(FThrow(error_obj(rt, "RangeError", "smallestUnit is required")))
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          if arg0 is VUndefined {
+            "TypeError"
+          } else {
+            "RangeError"
+          },
+          "smallestUnit is required",
+        ),
+      ),
+    )
   }
   let unit_ns = tm_unit_ns(smallest)
   if unit_ns < 0.0 {
@@ -690,7 +726,7 @@ fn tm_round_time_point(
   if mode == "" {
     mode = "halfExpand"
   }
-  let inc = match tm_rounding_increment(rt, options, unit_ns) {
+  let inc = match tm_rounding_increment(rt, options, smallest) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -802,15 +838,10 @@ fn tm_to_string_settings(
     i = i + 1
   }
   let has_fd = fd != ""
-  if su != "" && has_fd {
-    return Err(
-      FThrow(
-        error_obj(
-          rt, "RangeError", "smallestUnit and fractionalSecondDigits conflict",
-        ),
-      ),
-    )
-  }
+  // 28.x ToTemporalDurationToStringPrecision: smallestUnit WINS over
+  // fractionalSecondDigits (it is still validated, so an invalid
+  // smallestUnit such as "hour" is a RangeError). `has_fd` is only used
+  // when no smallestUnit was given.
   if mode == "" {
     mode = "trunc"
   } else if tm_rounding_mode_valid(mode) == false {

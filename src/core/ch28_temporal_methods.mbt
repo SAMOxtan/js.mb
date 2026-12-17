@@ -329,25 +329,9 @@ fn tm_construct(
         Err(e) => return Err(e)
       }
       tm_set(rt, id, "calendarId", VStr(cal))
-      // 28.x ZonedDateTime: local ISO fields derive from epochNanoseconds
-      // and the time zone's fixed offset. Without this the 1,554-case
-      // ZonedDateTime family saw 1970-01-01T00:00:00 for every instance.
-      let local_ns = tm_dec_add(ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
-      let (iy, im, idd, ih, imi, isec) = tm_iso_from_seconds(
-        tm_ns_to_seconds(local_ns),
-      )
-      let frac = tm_fraction(local_ns)
-      let fms = (frac[0].to_int() - 48) * 100 +
-        (frac[1].to_int() - 48) * 10 +
-        (frac[2].to_int() - 48)
-      let fus = (frac[3].to_int() - 48) * 100 +
-        (frac[4].to_int() - 48) * 10 +
-        (frac[5].to_int() - 48)
-      let fns = (frac[6].to_int() - 48) * 100 +
-        (frac[7].to_int() - 48) * 10 +
-        (frac[8].to_int() - 48)
-      tm_set_date(rt, id, iy, im, idd)
-      tm_set_time(rt, id, [ih, imi, isec, fms, fus, fns])
+      // 28.x ZonedDateTime: civil fields derive from (epoch, timeZone)
+      // through the single derivation exit.
+      tm_zdt_localize(rt, id, ns, tm_normalize_tzid(tzid))
       return Ok(VObj(id))
     }
     // PlainDate / PlainDateTime / PlainYearMonth / PlainMonthDay

@@ -411,10 +411,30 @@ fn tm_parse_instant_string(rt : RT, s : String) -> Result[String, Flow] {
 fn tm_now_method(
   rt : RT,
   m : String,
-  _args : Array[Value],
+  args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "timeZoneId" {
     return Ok(VStr("UTC"))
+  }
+  // 28.x Temporal.Now.*(temporalTimeZoneLike): the ISO convenience
+  // methods take the time zone as their first argument. With no host
+  // clock the instant is deterministic; the identifier is still fully
+  // validated (wrong-type / sub-minute / bare-datetime families).
+  let tzid = if m == "plainDateISO" ||
+    m == "plainDateTimeISO" ||
+    m == "plainTimeISO" ||
+    m == "zonedDateTimeISO" {
+    let a = tm_arg(args, 0)
+    if a is VUndefined {
+      "UTC"
+    } else {
+      match tm_parse_time_zone_identifier(rt, a) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+  } else {
+    "UTC"
   }
   let cname = if m == "instant" {
     "Instant"
@@ -434,6 +454,9 @@ fn tm_now_method(
   tm_set_date(rt, id, 1970, 1, 1)
   tm_set_time(rt, id, [0, 0, 0, 0, 0, 0])
   tm_set(rt, id, "calendarId", VStr("iso8601"))
-  tm_set(rt, id, "timeZoneId", VStr("UTC"))
+  tm_set(rt, id, "timeZoneId", VStr(tzid))
+  if cname == "ZonedDateTime" {
+    tm_zdt_localize(rt, id, "0", tzid)
+  }
   Ok(VObj(id))
 }

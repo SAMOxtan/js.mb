@@ -491,7 +491,6 @@ fn tm_plain_from_bag(
     i = i + 1
   }
   if cname == "ZonedDateTime" {
-    tm_set(rt, nid, "_ns", VStr("0"))
     // ToTemporalZonedDateTime reads the `timeZone` field; a fixed-offset
     // string becomes the zone identifier and shifts the local fields.
     let tz_v = match tm_bag_value(rt, bag, "timeZone") {
@@ -499,10 +498,14 @@ fn tm_plain_from_bag(
       Err(e) => return Err(e)
     }
     let tzid = match tz_v {
-      VStr(t) => if tm_lower(t) == "utc" { "UTC" } else { t }
+      VStr(t) => tm_normalize_tzid(t)
       _ => "UTC"
     }
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    match tm_zdt_recompute_epoch_ns(rt, nid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   Ok(nid)
 }
@@ -608,8 +611,20 @@ fn tm_to_temporal(rt : RT, cname : String, v0 : Value) -> Result[Int32, Flow] {
         tm_set(rt, nid, "calendarId", VStr("iso8601"))
         tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
         if cname == "ZonedDateTime" {
-          tm_set(rt, nid, "_ns", VStr("0"))
-          tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+          // InterpretISODateTimeOffset: the bracketed time-zone annotation
+          // wins, and the epoch is localNs minus the string's UTC offset.
+          let tzid = tm_resolve_zdt_tzid(s)
+          tm_set(rt, nid, "timeZoneId", VStr(tzid))
+          let r = match tm_scan_iso(rt, s, true) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          let ns = tm_iso_epoch_ns(rt, r)
+          match tm_check_instant_range(rt, ns) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+          tm_set(rt, nid, "_ns", VStr(ns))
         }
         Ok(nid)
       }
@@ -730,7 +745,83 @@ fn tm_add_duration(
       tm_set(rt, nid, "_ns", VStr(ns))
       return Ok(VObj(nid))
     }
-    return Ok(tm_new_like(rt, did, "Duration"))
+    // 28.x AddDuration(y1..y10, sign): component-wise sum of the
+    // calendar units, exact sum of the time units, then
+    // BalanceTimeDuration to the largest non-zero time unit of either
+    // operand. Mixed signs and out-of-range results are RangeError.
+    let keys = tm_dur_keys()
+    let f : Array[Double] = []
+    let mut i = 0
+    while i < keys.length() {
+      let a = match tm_get(rt, id, keys[i]) {
+        VNum(d) => d
+        _ => 0.0
+      }
+      let b = match tm_get(rt, did, keys[i]) {
+        VNum(d) => d
+        _ => 0.0
+      }
+      f.push(a + b * sign.to_double())
+      i = i + 1
+    }
+    let mut sg = 0.0
+    i = 0
+    while i < f.length() {
+      if f[i] > 0.0 {
+        if sg < 0.0 {
+          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+        }
+        sg = 1.0
+      } else if f[i] < 0.0 {
+        if sg > 0.0 {
+          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+        }
+        sg = 0.0 - 1.0
+      }
+      i = i + 1
+    }
+    let largest_time = {
+      let mut k = 9
+      let mut j = 4
+      while j < 10 {
+        let a = match tm_get(rt, id, keys[j]) {
+          VNum(d) => d
+          _ => 0.0
+        }
+        let b = match tm_get(rt, did, keys[j]) {
+          VNum(d) => d
+          _ => 0.0
+        }
+        if (a != 0.0 || b != 0.0) && j < k {
+          k = j
+        }
+        j = j + 1
+      }
+      k
+    }
+    let units : Array[Double] = [
+      3600000000000.0, 60000000000.0, 1000000000.0, 1000000.0, 1000.0, 1.0,
+    ]
+    let mut rem = f[4] * 3600000000000.0 +
+      f[5] * 60000000000.0 +
+      f[6] * 1000000000.0 +
+      f[7] * 1000000.0 +
+      f[8] * 1000.0 +
+      f[9]
+    let mut k = 4
+    while k < 10 {
+      if k < largest_time {
+        f[k] = 0.0
+      } else {
+        let u = units[k - 4]
+        let x = rem / u
+        let q = if x < 0.0 { 0.0 - floor_d(0.0 - x) } else { floor_d(x) }
+        f[k] = q
+        rem = rem - q * u
+      }
+      k = k + 1
+    }
+    return Ok(tm_make_duration(rt, f))
   }
   let mut y = tm_num_field(rt, id, "year")
   let mut mo = tm_num_field(rt, id, "month")
@@ -778,8 +869,12 @@ fn tm_add_duration(
   tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
   tm_set(rt, nid, "calendarId", VStr("iso8601"))
   if cname == "ZonedDateTime" {
-    tm_set(rt, nid, "_ns", VStr("0"))
-    tm_set(rt, nid, "timeZoneId", VStr("UTC"))
+    let tzid = tm_zdt_tzid(rt, id)
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    match tm_zdt_recompute_epoch_ns(rt, nid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   Ok(VObj(nid))
 }

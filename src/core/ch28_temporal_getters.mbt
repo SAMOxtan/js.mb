@@ -114,6 +114,17 @@ fn tm_month_code(m : Int32) -> String {
 /// Read a Temporal getter. `cname`/`key` come from the dispatch name;
 /// `tm_require` guarantees the receiver has the correct internal slots.
 fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
+  // 28.x ZonedDateTime offset getters derive from (epoch, timeZone).
+  // With no time-zone database, UTC / fixed-offset zones are exact.
+  if key == "offset" {
+    return VStr(tm_zdt_offset_string(rt, id))
+  }
+  if key == "offsetNanoseconds" {
+    return VNum(tm_fixed_offset_ns(tm_zdt_tzid(rt, id)))
+  }
+  if key == "hoursInDay" {
+    return VNum(24.0)
+  }
   // Derived epoch getters share the _ns slot with Instant/ZonedDateTime.
   if key == "epochNanoseconds" {
     return VBigInt(

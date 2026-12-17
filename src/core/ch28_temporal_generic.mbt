@@ -55,6 +55,71 @@ fn tm_method_generic(
   // 28.x ZonedDateTime.prototype.getTimeZoneTransition returns null when
   // no transition exists for a fixed-offset / UTC time zone. Its
   // direction parameter must be a string ("next"/"previous").
+  if m == "toZonedDateTimeISO" {
+    let tzid = match tm_parse_time_zone_identifier(rt, tm_arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let local_ns = tm_point_ns(rt, id, cname)
+    let ns = tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    let nid = obj_id_of(tm_new(rt, "ZonedDateTime"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    tm_set(rt, nid, "calendarId", VStr("iso8601"))
+    tm_zdt_localize(rt, nid, ns, tzid)
+    return Ok(VObj(nid))
+  }
+  if m == "toZonedDateTime" {
+    let arg0 = tm_arg(args, 0)
+    let tz_v = if arg0 is VObj(_) || arg0 is VFunc(_) || arg0 is VNative(_) {
+      match tm_get_value(rt, arg0, "timeZone") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      arg0
+    }
+    let tzid = match tm_parse_time_zone_identifier(rt, tz_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let t = if cname == "PlainDateTime" {
+      let (ss, ff) = tm_plain_time_pair(rt, id)
+      let sec = ss % 86400
+      [
+        sec / 3600,
+        sec % 3600 / 60,
+        sec % 60,
+        ff / 1000000 % 1000,
+        ff / 1000 % 1000,
+        ff % 1000,
+      ]
+    } else {
+      [0, 0, 0, 0, 0, 0]
+    }
+    let day = tm_days_from_civil(
+      tm_num_field(rt, id, "year"),
+      tm_num_field(rt, id, "month"),
+      tm_num_field(rt, id, "day"),
+    )
+    let local_ns = tm_dec_add(
+      tm_dec_mul_small(tm_norm_dec(day.to_string()), 86400000000000.0),
+      tm_dec_add(
+        tm_dec_mul_pow10(
+          tm_int_dec((t[0] * 3600 + t[1] * 60 + t[2]).to_double()),
+          9,
+        ),
+        tm_norm_dec((t[3] * 1000000 + t[4] * 1000 + t[5]).to_string()),
+      ),
+    )
+    let ns = tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    let nid = obj_id_of(tm_new(rt, "ZonedDateTime"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    tm_set(rt, nid, "calendarId", VStr("iso8601"))
+    tm_zdt_localize(rt, nid, ns, tzid)
+    return Ok(VObj(nid))
+  }
   if m == "getTimeZoneTransition" {
     match tm_arg(args, 0) {
       VStr(_) => ()

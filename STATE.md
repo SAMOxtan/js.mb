@@ -3113,3 +3113,31 @@ annexB 839/1,376、harness 168/168。相对 R54 `49962819681`
 3. **I-016（2,238）/ I-005 残余**：v 模式 UCD 字符串值属性数据层（约 90
    条）、`Function.prototype.toString` 源码 span（120）、Proxy 内部方法
    全路由（68+30）、`array_like_clamped_len` Double 域（132）；验收成批转绿。
+
+## R57 轮次记录（I-002 整层推进，CI 复核待落账）
+
+方法：长命令（3,162 条 I-002 语料生成 + 3,850 条定向基线）后台执行；
+等待期三路深度研究各精读 ≥120 条产出函数级契约（A Duration 532、
+B ZonedDateTime 730、C Plain*/Instant/Now 1,902），主流程同步做实现侧归因；
+结果会师后分三批一起修复，每批 `moon fmt` / `moon check` 0 warning 并跑
+定向批验证。复盘见 `docs/M7-R57-temporal-epoch-and-timezone-layer.md`，
+语料与报告见 `/data/workspace/r15_ids/r44/R57_*`。
+
+- 批 1（144 转绿 / 0 新失败）：新 `ch28_temporal_zdt.mbt` 单一派生出口 +
+  C3 五处 `_ns="0"` 接线 + startOfDay/withTimeZone/withPlainTime 三个桩 +
+  offset getter + getTimeZone。
+- 批 2（+78 / 0 新失败）：时区标识符解析层、Now.* 接 args、
+  `toZonedDateTime(ISO)` 真实化、roundingIncrement 单位名整除表、
+  无参 round/total 的 TypeError。
+- 批 3（+14 / 0 新失败）：smallestUnit 覆盖 fractionalSecondDigits、
+  Duration.add/subtract 真 AddDuration。
+- 定向批累计 **236 转绿 / 0 新失败**（3,162 → 2,926）。
+- **I-002 未全部修复**：剩余主战场为 A 契约 S4 相对化轴（约 268 条）、
+  S5 数值域、C 契约 S7 差值/加法主算法（约 420 条）、无 tzdb 的 DST 类；
+  均为下一轮完整能力域，不缩集、不 xfail、不改 harness。
+- 口径：分母 89,403、排除项、420 s 超时、test262 文件与 harness 均未改；
+  正式成绩以 CI 复核 run 为准。当前阶段仍 M7 收尾冲 100%，未合 main。
+
+**收口记录**：全域对拍 9,152 条曾发现 4 条真实新增回归
+（复数单位名 + 日历单位整除要求过严 + withPlainTime 误用位置参数读取），
+按 Step 2 ① 收口后 8 个 case 定向批 8/8 全绿，复核对拍结果见 `R57_verify2.log`。

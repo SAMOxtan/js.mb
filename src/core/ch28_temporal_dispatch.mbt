@@ -456,13 +456,109 @@ fn tm_dispatch(
     return Ok(VStr("iso8601"))
   }
   if m == "getTimeZone" {
-    return Ok(VStr("UTC"))
+    return Ok(VStr(tm_zdt_tzid(rt, id)))
   }
   if m == "abs" || m == "negated" {
     return tm_duration_unary(rt, id, cname, m == "negated")
   }
   if m == "startOfDay" {
-    return Ok(tm_new_like(rt, id, cname))
+    // 28.x GetStartOfDay: truncate to the LOCAL day boundary, then map
+    // back to the epoch axis. UTC / fixed-offset zones are exact.
+    let tzid = tm_zdt_tzid(rt, id)
+    let day = tm_days_from_civil(
+      tm_num_field(rt, id, "year"),
+      tm_num_field(rt, id, "month"),
+      tm_num_field(rt, id, "day"),
+    )
+    let local_midnight = tm_dec_mul_small(
+      tm_norm_dec(day.to_string()),
+      86400000000000.0,
+    )
+    let epoch_ns = tm_dec_sub(
+      local_midnight,
+      tm_int_dec(tm_fixed_offset_ns(tzid)),
+    )
+    match tm_check_instant_range(rt, epoch_ns) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, cname))
+    tm_set(rt, nid, "_ns", VStr(epoch_ns))
+    tm_set_time(rt, nid, [0, 0, 0, 0, 0, 0])
+    return Ok(VObj(nid))
+  }
+  if m == "withTimeZone" {
+    // Preserve the instant; only the zone and the derived civil fields
+    // change. ToTemporalTimeZone performs ToString on the argument.
+    let tzarg = tm_arg(args, 0)
+    if tzarg is VUndefined {
+      return tm_type(rt, "time zone is required")
+    }
+    let tzid = match to_string_checked(tzarg, rt) {
+      Ok(x) => tm_normalize_tzid(x)
+      Err(e) => return Err(e)
+    }
+    if tm_time_zone_name_ok(tzid) == false {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
+      )
+    }
+    let ns = match tm_get(rt, id, "_ns") {
+      VStr(s) => s
+      _ => "0"
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, cname))
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    tm_zdt_localize(rt, nid, ns, tzid)
+    return Ok(VObj(nid))
+  }
+  if m == "withPlainTime" {
+    // Replace the time-of-day while keeping the local date and zone.
+    // ToTemporalTime reads the six singular time keys from the argument
+    // (or a PlainTime instance through its getters); incorrectly spelled
+    // / plural keys are simply absent and therefore ignored.
+    let tzid = tm_zdt_tzid(rt, id)
+    let tv = tm_arg(args, 0)
+    let keys : Array[String] = [
+      "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
+    ]
+    let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
+    let t : Array[Int32] = []
+    let mut ki = 0
+    while ki < keys.length() {
+      let v = if tv is VUndefined {
+        VUndefined
+      } else {
+        match tm_get_value(rt, tv, keys[ki]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+      let n = if v is VUndefined {
+        0
+      } else {
+        match tm_to_int(rt, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+      if n < 0 || n > limits[ki] {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "time field out of range")),
+        )
+      }
+      t.push(n)
+      ki = ki + 1
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, cname))
+    tm_set_time(rt, nid, t)
+    tm_set(rt, nid, "timeZoneId", VStr(tzid))
+    match tm_zdt_recompute_epoch_ns(rt, nid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    return Ok(VObj(nid))
   }
   if m == "toInstant" {
     let ns = match tm_get(rt, id, "_ns") {

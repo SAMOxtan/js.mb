@@ -1,0 +1,211 @@
+// ---------------------------------------------------------------------------
+// 28.x ZonedDateTime: the single derivation layer.
+//
+// A ZonedDateTime record is (epochNanoseconds, timeZone); its civil fields
+// are DERIVED quantities. This module owns both directions of that
+// derivation so that every construction path (constructor, from string,
+// from property bag, add/subtract, with*, startOfDay, withTimeZone) writes
+// the same invariant and no downstream algorithm has to guess.
+//
+// Zero third-party dependencies: no time-zone database is available. UTC,
+// `Z` and fixed-offset identifiers (±HH, ±HHMM, ±HH:MM) are exact; named
+// IANA zones have no DST/history data and must not fabricate an offset.
+
+///|
+/// TimeZoneIdentifier case normalization: the UTC designator is canonically
+/// `UTC` regardless of input casing (28.x ToTemporalTimeZone).
+fn tm_normalize_tzid(s : String) -> String {
+  if tm_lower(s) == "utc" {
+    "UTC"
+  } else {
+    s
+  }
+}
+
+///|
+fn tm_zdt_tzid(rt : RT, id : Int32) -> String {
+  match tm_get(rt, id, "timeZoneId") {
+    VStr(t) => t
+    _ => "UTC"
+  }
+}
+
+///|
+/// The ONE [[EpochNanoseconds]] derivation exit. `tm_point_ns` computes
+/// localNs - fixedOffset(timeZone) from the civil fields, which is exactly
+/// InterpretISODateTimeOffset for fixed-offset / UTC zones.
+fn tm_zdt_recompute_epoch_ns(rt : RT, nid : Int32) -> Result[Unit, Flow] {
+  let ns = tm_point_ns(rt, nid, "ZonedDateTime")
+  match tm_check_instant_range(rt, ns) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  tm_set(rt, nid, "_ns", VStr(ns))
+  Ok(())
+}
+
+///|
+/// The ONE civil-field derivation exit: localNs = epochNs + offset(tz).
+/// All callers MUST use this instead of inlining the epoch arithmetic.
+fn tm_zdt_localize(rt : RT, nid : Int32, ns : String, tzid : String) -> Unit {
+  let local_ns = tm_dec_add(ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+  let (y, mo, d, h, mi, se) = tm_iso_from_seconds(tm_ns_to_seconds(local_ns))
+  let frac = tm_fraction(local_ns)
+  let fms = (frac[0].to_int() - 48) * 100 +
+    (frac[1].to_int() - 48) * 10 +
+    (frac[2].to_int() - 48)
+  let fus = (frac[3].to_int() - 48) * 100 +
+    (frac[4].to_int() - 48) * 10 +
+    (frac[5].to_int() - 48)
+  let fns = (frac[6].to_int() - 48) * 100 +
+    (frac[7].to_int() - 48) * 10 +
+    (frac[8].to_int() - 48)
+  tm_set_date(rt, nid, y, mo, d)
+  tm_set_time(rt, nid, [h, mi, se, fms, fus, fns])
+}
+
+///|
+/// BuiltinTimeZoneGetOffsetStringFor: the canonical ±HH:MM offset string of
+/// a fixed-offset / UTC zone. Sub-minute offsets are not representable by
+/// this zero-database host and are reported at minute precision.
+fn tm_zdt_offset_string(rt : RT, id : Int32) -> String {
+  let ns = tm_fixed_offset_ns(tm_zdt_tzid(rt, id))
+  if ns == 0.0 {
+    return "+00:00"
+  }
+  let sign = if ns < 0.0 { "-" } else { "+" }
+  let a = if ns < 0.0 { 0.0 - ns } else { ns }
+  let total_min = (a / 60000000000.0).to_int()
+  sign + tm_pad(total_min / 60, 2) + ":" + tm_pad(total_min % 60, 2)
+}
+
+///|
+/// TemporalZonedDateTimeString: the time-zone annotation is the bracketed
+/// `[...]` value. It takes precedence over any numeric UTC offset suffix.
+fn tm_resolve_zdt_tzid(s : String) -> String {
+  let z = tm_iso_zone_annotation(s)
+  if z.length() > 0 {
+    tm_normalize_tzid(z)
+  } else {
+    "UTC"
+  }
+}
+
+///|
+/// Normalize an offset-only TimeZoneIdentifier (±HH, ±HHMM, ±HH:MM) to
+/// its canonical ±HH:MM form. Returns "" for an out-of-range offset.
+fn tm_normalize_offset_id(s : String) -> String {
+  let n = s.length()
+  if n != 3 && n != 5 && n != 6 {
+    return ""
+  }
+  if s[0].to_int() != 43 && s[0].to_int() != 45 {
+    return ""
+  }
+  let h = tm_iso_digits(s, 1, 2)
+  let mi = if n == 3 {
+    0
+  } else if n == 5 {
+    tm_iso_digits(s, 3, 2)
+  } else {
+    tm_iso_digits(s, 4, 2)
+  }
+  if h < 0 || h > 23 || mi < 0 || mi > 59 {
+    return ""
+  }
+  slice_str(s, 0, 1) + tm_pad(h, 2) + ":" + tm_pad(mi, 2)
+}
+
+///|
+fn tm_offset_id_from_seconds(sec : Int32) -> String {
+  let a = if sec < 0 { 0 - sec } else { sec }
+  let sign = if sec < 0 { "-" } else { "+" }
+  sign + tm_pad(a / 3600, 2) + ":" + tm_pad(a % 3600 / 60, 2)
+}
+
+///|
+fn tm_tz_string_has_z(s : String) -> Bool {
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 91 {
+      return false
+    }
+    if c == 90 || c == 122 {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// 28.x ToTemporalTimeZone / ParseTimeZoneIdentifier: resolve a time-zone
+/// argument to a canonical identifier. With no time-zone database only UTC
+/// and fixed-offset identifiers are available; named zones and DST strings
+/// are reported as RangeError rather than silently treated as UTC.
+fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
+  let s = match v {
+    VStr(x) => x
+    VNum(_) | VBigInt(_) =>
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
+      )
+    _ =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
+      )
+  }
+  if tm_lower(s) == "utc" {
+    return Ok("UTC")
+  }
+  // A bare offset identifier.
+  if s.length() > 0 &&
+    (s[0].to_int() == 43 || s[0].to_int() == 45) &&
+    s.length() <= 6 {
+    let o = tm_normalize_offset_id(s)
+    if o.length() > 0 {
+      return Ok(o)
+    }
+  }
+  // An ISO date-time string used as a time-zone identifier: its bracket
+  // annotation wins, otherwise its UTC designator / offset is the zone.
+  if s.length() >= 11 &&
+    s[4].to_int() == 45 &&
+    s[7].to_int() == 45 &&
+    (s[10].to_int() == 84 || s[10].to_int() == 116 || s[10].to_int() == 32) {
+    let r = match tm_scan_iso(rt, s, true) {
+      Ok(x) => x
+      Err(_) =>
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
+        )
+    }
+    // Sub-minute offsets are not TimeZoneIdentifiers.
+    if r.offset_seconds % 60 != 0 || r.offset_nanos != 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "sub-minute time zone offset")),
+      )
+    }
+    let z = tm_iso_zone_annotation(s)
+    if z.length() > 0 {
+      if tm_lower(z) == "utc" {
+        return Ok("UTC")
+      }
+      let o = tm_normalize_offset_id(z)
+      if o.length() > 0 {
+        return Ok(o)
+      }
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "unavailable named time zone")),
+      )
+    }
+    if r.offset_seconds != 0 {
+      return Ok(tm_offset_id_from_seconds(r.offset_seconds))
+    }
+    if tm_tz_string_has_z(s) {
+      return Ok("UTC")
+    }
+  }
+  Err(FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")))
+}
