@@ -168,7 +168,11 @@ fn sp_regexp_split(
       Err(f) => return Err(f)
     }
     let end = if e_len > size { size } else { e_len }
-    let idx = match to_integer_checked(get_value_prop(rt, z, "index"), rt) {
+    let idxv = match get_value_slot(rt, z, "index") {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let idx = match to_integer_checked(idxv, rt) {
       Ok(x) => x
       Err(f) => return Err(f)
     }
@@ -180,10 +184,18 @@ fn sp_regexp_split(
         return Ok(make_array(rt, out))
       }
       p = end
-      let ncap = array_elems(rt, z).length() - 1
+      let zn = match rs_result_len(rt, z) {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
+      let ncap = zn - 1
       let mut ci = 1
       while ci <= ncap {
-        out.push(array_elems(rt, z)[ci])
+        let ev = match rs_result_elem(rt, z, ci) {
+          Ok(x) => x
+          Err(f) => return Err(f)
+        }
+        out.push(ev)
         ci = ci + 1
       }
       if out.length().to_double() == lim {

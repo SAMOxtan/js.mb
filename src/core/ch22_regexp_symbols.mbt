@@ -32,21 +32,78 @@ fn rs_last_index(rt : RT, rx : Value) -> Result[Int32, Flow] {
 
 ///|
 fn rs_set_last_index(rt : RT, rx : Value, n : Int32) -> Result[Unit, Flow] {
-  let id = obj_id_of(rx)
-  if id < 0 || id >= rt.objs.length() {
+  // 22.2.6.x Set(rx, "lastIndex", value, true): the Throw flag is TRUE
+  // regardless of the caller's strictness, so a non-writable own
+  // lastIndex must raise TypeError even from sloppy test262 variants.
+  if spec_has_own_prop(rt, rx, "lastIndex") &&
+    ch20_flag_at(ch20_flags_of(rt, rx, "lastIndex"), 0) == false {
     return Err(
-      FThrow(error_obj(rt, "TypeError", "RegExp lastIndex requires a RegExp")),
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
     )
   }
-  set_prop(rt, id, "lastIndex", VNum(n.to_double()))
-  Ok(())
+  match set_prop_accessor(rt, rx, "lastIndex", VNum(n.to_double())) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
 }
 
 ///|
-/// 22.2.6.x RegExpExec is the engine's single checked exec entry; grants the
-/// same abrupt channel as a user-visible @@exec override would.
+/// 22.2.6.2 RegExpExec ( R, S ): Get(R, "exec") is observable, and a
+/// callable override's result must be an Object or null. When exec is not
+/// callable the engine's built-in RegExpBuiltinExec is the single fallback.
 fn rs_exec(rt : RT, rx : Value, s : String) -> Result[Value, Flow] {
+  let exec = match get_prop_accessor(rt, rx, "exec") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_callable(exec) {
+    let r = match call_value(rt, rx, exec, [VStr(s)]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match r {
+      VObj(_) | VFunc(_) | VNative(_) | VNull => return Ok(r)
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "RegExp exec must return an Object or null",
+            ),
+          ),
+        )
+    }
+  }
   ch22_regex_exec(rt, rx, s)
+}
+
+///|
+/// 22.2.6.x: exec result properties are read through Get, not a fast array
+/// projection — element 0 / length / index / groups can be accessors.
+fn rs_result_len(rt : RT, z : Value) -> Result[Int32, Flow] {
+  let v = match get_value_slot(rt, z, "length") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  to_len_int_checked(v, rt)
+}
+
+///|
+fn rs_result_elem(rt : RT, z : Value, i : Int32) -> Result[Value, Flow] {
+  get_value_slot(rt, z, i.to_string())
+}
+
+///|
+/// 22.2.6.x GetSubstitution / @@replace: when namedCaptures is not
+/// undefined, ToObject(namedCaptures) is an abrupt TypeError for null.
+fn rs_named_captures(rt : RT, z : Value) -> Result[Unit, Flow] {
+  let g = match get_value_slot(rt, z, "groups") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (g is VUndefined) == false && is_nullish(g) {
+    return Err(FThrow(error_obj(rt, "TypeError", "namedCaptures is nullish")))
+  }
+  Ok(())
 }
 
 ///|
@@ -99,14 +156,16 @@ fn rs_match(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     if z is VNull {
       break
     }
-    let e = array_elems(rt, z)
-    let matched = if e.length() > 0 {
-      match to_string_checked(e[0], rt) {
-        Ok(x) => x
-        Err(f) => return Err(f)
-      }
-    } else {
-      ""
+    // 22.2.6.x: Get(result, "0") is unconditional — an exec override may
+    // expose it as an accessor whose side effects are observable (e.g.
+    // redefining lastIndex as non-writable), regardless of "length".
+    let e0 = match rs_result_elem(rt, z, 0) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let matched = match to_string_checked(e0, rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
     }
     out.push(VStr(matched))
     if matched.length() == 0 {
@@ -266,14 +325,13 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
         break
       }
       results.push(z)
-      let e = array_elems(rt, z)
-      let matched = if e.length() > 0 {
-        match to_string_checked(e[0], rt) {
-          Ok(x) => x
-          Err(f) => return Err(f)
-        }
-      } else {
-        ""
+      let e0 = match rs_result_elem(rt, z, 0) {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
+      let matched = match to_string_checked(e0, rt) {
+        Ok(x) => x
+        Err(f) => return Err(f)
       }
       if matched.length() == 0 {
         let li = match rs_last_index(rt, rx) {
@@ -305,18 +363,31 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
   let mut ri = 0
   while ri < results.length() {
     let z = results[ri]
-    let e = array_elems(rt, z)
-    let matched = if e.length() > 0 {
-      match to_string_checked(e[0], rt) {
-        Ok(x) => x
-        Err(f) => return Err(f)
-      }
-    } else {
-      ""
-    }
-    let position = match
-      to_integer_checked(get_value_prop(rt, z, "index"), rt) {
+    let ncap_len = match rs_result_len(rt, z) {
       Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    // 22.2.6.x: Get(result, "0") is unconditional — an exec override may
+    // expose it as an accessor whose side effects are observable (e.g.
+    // redefining lastIndex as non-writable), regardless of "length".
+    let e0 = match rs_result_elem(rt, z, 0) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let matched = match to_string_checked(e0, rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let idxv = match get_value_slot(rt, z, "index") {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    let position = match to_integer_checked(idxv, rt) {
+      Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    match rs_named_captures(rt, z) {
+      Ok(_) => ()
       Err(f) => return Err(f)
     }
     let pos = if position < 0 {
@@ -326,14 +397,18 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     } else {
       position
     }
-    let ncap = e.length() - 1
+    let ncap = ncap_len - 1
     let caps : Array[String] = []
     let mut ci = 1
     while ci <= ncap {
-      let cv = if e[ci] is VUndefined {
+      let ev = match rs_result_elem(rt, z, ci) {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
+      let cv = if ev is VUndefined {
         ""
       } else {
-        match to_string_checked(e[ci], rt) {
+        match to_string_checked(ev, rt) {
           Ok(x) => x
           Err(f) => return Err(f)
         }

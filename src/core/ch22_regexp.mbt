@@ -220,14 +220,24 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   let ok = ch22r_exec_prog(prog, s, start, has_y, out, out_caps)
   if ok == false {
     if has_g || has_y {
-      set_prop(rt, id, "lastIndex", VNum(0.0))
+      // 22.2.6.2 RegExpBuiltinExec step 8: Set(R, "lastIndex", 0, true).
+      // The Throw flag makes a non-writable lastIndex raise TypeError
+      // even from sloppy callers, which a bare set_prop would swallow.
+      match rs_set_last_index(rt, re, 0) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
     return Ok(VNull)
   }
   let ms = out[0]
   let me = out[1]
   if has_g || has_y {
-    set_prop(rt, id, "lastIndex", VNum(me.to_double()))
+    // 22.2.6.2 step 17: Set(R, "lastIndex", e, true).
+    match rs_set_last_index(rt, re, me) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   // 22.2.3.3 steps 13-16: the match array holds the full match followed by
   // one entry per capture group (undefined for unmatched groups) with the

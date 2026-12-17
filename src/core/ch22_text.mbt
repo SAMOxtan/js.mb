@@ -239,6 +239,10 @@ fn call_string_method(
     return Ok(VBool(slice_str(s, end - needle.length(), end) == needle))
   }
   if m == "slice" || m == "substring" {
+    // 22.1.3.? String.prototype.slice: clamps both ends but NEVER swaps
+    // them (a > b yields the empty string). 22.1.3.? substring swaps
+    // before clamping. Sharing one body incorrectly gave slice the
+    // substring swap and broke slice/S15.5.4.13_A2_T8.
     let n = s.length()
     let mut a = match sp_integer_checked(arg(args, 0), rt) {
       Ok(x) => x
@@ -264,7 +268,7 @@ fn call_string_method(
     if b > n {
       b = n
     }
-    if a > b {
+    if m == "substring" && a > b {
       let t = a
       a = b
       b = t
