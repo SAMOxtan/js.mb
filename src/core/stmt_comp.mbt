@@ -673,7 +673,11 @@ fn async_iter_next_value(
   it : Value,
   is_async : Bool,
 ) -> Result[Value?, Flow] {
-  let next = get_value_prop(rt, it, "next")
+  // 7.4.1: [[NextMethod]] is captured once by GetIteratorFromMethod.
+  let next = match iter_record_next(rt, it) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch27_callable(next) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
@@ -735,7 +739,11 @@ fn eval_for_await_comp(
     Err(out) => return out
   }
   let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
-  let amethod = get_value_prop(rt, rv, key)
+  // 7.3.1 GetMethod: an ordinary [[Get]] whose accessor may throw.
+  let amethod = match get_prop_accessor(rt, rv, key) {
+    Ok(x) => x
+    Err(e) => return comp_of_flow(e)
+  }
   let is_async = ch27_callable(amethod)
   if is_async == false && is_nullish(amethod) == false {
     return comp_of_flow(

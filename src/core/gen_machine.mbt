@@ -282,7 +282,14 @@ fn gen_complete(rt : RT, gid : Int32) -> Unit {
 ///|
 /// 7.4.2 IteratorStepValue for `yield*`.
 fn gen_next_call(rt : RT, iter : Value, arg : Value) -> Result[Value, Flow] {
-  let f = get_value_prop(rt, iter, "next")
+  // 7.4.1 GetIteratorFromMethod captured [[NextMethod]] exactly once via
+  // iter_record_next (which goes through get_prop_accessor). Re-reading
+  // Get(iterator, "next") here would be a SECOND observable Get and would
+  // bypass an accessor getter / its abrupt completion.
+  let f = match iter_record_next(rt, iter) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if ch27_callable(f) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
@@ -604,15 +611,29 @@ fn gen_apply_frame(
         }
       } else {
         match gen_next_call(rt, iter, v) {
-          Ok(res) => {
-            let dv = get_value_prop(rt, res, "done")
-            if to_boolean(dv, rt) {
-              CValue(get_value_prop(rt, res, "value"))
-            } else {
-              stack.push(KYieldStar(iter, VUndefined))
-              CYield(get_value_prop(rt, res, "value"))
+          Ok(res) =>
+            // 7.4.3 IteratorStepValue: Get(iterResult,"done") then, if
+            // not done, Get(iterResult,"value"). Both are ordinary [[Get]]s
+            // whose accessor getters may throw; get_value_prop silently
+            // swallowed those completions (the *-iter-step-err.js family).
+            match get_prop_accessor(rt, res, "done") {
+              Ok(dv) =>
+                if to_boolean(dv, rt) {
+                  match get_prop_accessor(rt, res, "value") {
+                    Ok(x) => CValue(x)
+                    Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
+                  }
+                } else {
+                  match get_prop_accessor(rt, res, "value") {
+                    Ok(x) => {
+                      stack.push(KYieldStar(iter, VUndefined))
+                      CYield(x)
+                    }
+                    Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
+                  }
+                }
+              Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
             }
-          }
           Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
         }
       }

@@ -334,19 +334,29 @@ fn ch24_set_record(rt : RT, v : Value) -> Result[Array[Value], Flow] {
   let out : Array[Value] = []
   let mut gcount : Int32 = 0
   while gcount < 100000 {
-    let step = match
-      call_value(rt, it, get_value_prop(rt, it, "next"), no_args) {
+    let next = match iter_record_next(rt, it) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let step = match call_value(rt, it, next, no_args) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if is_nullish(step) {
       break
     }
-    let done = get_value_prop(rt, step, "done")
+    let done = match get_prop_accessor(rt, step, "done") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     if to_boolean(done, rt) {
       break
     }
-    out.push(get_value_prop(rt, step, "value"))
+    let value = match get_prop_accessor(rt, step, "value") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    out.push(value)
     gcount = gcount + 1
   }
   // An object that reports a size but yields a different number of keys

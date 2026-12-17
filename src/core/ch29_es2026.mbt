@@ -281,22 +281,35 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
   let mut compensation = 0.0
   let mut count = 0
   let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
-  let iter_fn = get_value_prop(rt, items, it_key)
+  let iter_fn = match get_prop_accessor(rt, items, it_key) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let it = match call_value(rt, items, iter_fn, []) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let next = get_value_prop(rt, it, "next")
   let mut limit : Int32 = 0
   while limit < 1000000 {
+    let next = match iter_record_next(rt, it) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     let step = match call_value(rt, it, next, []) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    if to_boolean(get_value_prop(rt, step, "done"), rt) {
+    let done = match get_prop_accessor(rt, step, "done") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if to_boolean(done, rt) {
       break
     }
-    let v = get_value_prop(rt, step, "value")
+    let v = match get_prop_accessor(rt, step, "value") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     match v {
       VNum(d) => {
         let t = sum + d
