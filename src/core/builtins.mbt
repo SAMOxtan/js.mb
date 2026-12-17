@@ -733,6 +733,7 @@ fn init_runtime(rt : RT) -> Unit {
   // delegates to this non-enumerable-free, engine-owned native so a detached
   // Data Block is a real state change instead of a no-op.
   set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
+  set_global(rt, "__setCanBlock", VNative("host.setCanBlock"))
   // Annex B.3.7 / test262 $262 host contract: the IsHTMLDDA value has an
   // [[IsHTMLDDA]] internal slot. It is callable, but typeof is "undefined",
   // ToBoolean is false and it compares as nullish.

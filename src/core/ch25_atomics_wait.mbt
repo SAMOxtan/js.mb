@@ -106,6 +106,14 @@ fn atm_do_wait(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 25.5.10 DoWait step 6-7: AgentCanSuspend() is checked AFTER the
+  // argument coercions but BEFORE the atomic load / value comparison.
+  // A host with [[CanBlock]] = false throws TypeError for sync waits.
+  if m == "wait" && rt.agent_can_block[0] == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Atomics.wait: cannot suspend")),
+    )
+  }
   let cur = elems[idx]
   let equal = match (cur, expected) {
     (VNum(a), VNum(b)) => a == b
@@ -117,14 +125,6 @@ fn atm_do_wait(
       return atm_async_result(rt, false, VStr("not-equal"))
     }
     return Ok(VStr("not-equal"))
-  }
-  // 25.5.x DoWait mode=sync: the calling agent cannot be suspended, so
-  // once the value is equal the algorithm throws TypeError (CannotSuspend)
-  // BEFORE blocking. waitAsync has no such restriction.
-  if m == "wait" {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "Atomics.wait: cannot suspend")),
-    )
   }
   // No other agent exists in this implementation, so the blocking phase
   // cannot be woken; DoWait reports "timed-out". waitAsync wraps that in a

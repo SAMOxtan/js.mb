@@ -248,6 +248,13 @@ fn call_native(
     return Ok(VUndefined)
   }
   // INTERPRETING.md host hook, used by harness/detachArrayBuffer.js.
+  if name == "host.setCanBlock" {
+    // 25.5 DoWait: AgentCanSuspend() is implementation-defined; the
+    // test262 host contract expresses it as flags: [CanBlockIsFalse] /
+    // [CanBlockIsTrue]. This is the single writer of that host state.
+    rt.agent_can_block[0] = to_boolean(arg(args, 0), rt)
+    return Ok(VUndefined)
+  }
   if name == "host.detachArrayBuffer" {
     let bid = obj_id_of(arg(args, 0))
     if bid >= 0 &&

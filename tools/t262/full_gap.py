@@ -549,6 +549,12 @@ var $262 = {
   },
   gc: function () {},
   detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); },
+  // 25.5 DoWait: AgentCanSuspend() is implementation-defined. The runner
+  // sets the host state for flags: [CanBlockIsFalse] / [CanBlockIsTrue]
+  // cases; no test or harness file is edited.
+  agent: {
+    setCanBlock: function (v) { __setCanBlock(v); }
+  },
   IsHTMLDDA: __IsHTMLDDA
 };
 """
@@ -605,11 +611,17 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
     # labelled `module-fixture`/`async-DONE` yet must keep the Module goal).
     async_ids = set()
     strict_ids = set()
+    can_block_false_ids = set()
+    can_block_true_ids = set()
     for c in chosen:
         fm = parse_frontmatter(by_path[c["path"]])
         flags = fm.get("flags") or []
         if "async" in flags:
             async_ids.add(c["id"])
+        if "CanBlockIsFalse" in flags:
+            can_block_false_ids.add(c["id"])
+        if "CanBlockIsTrue" in flags:
+            can_block_true_ids.add(c["id"])
         # INTERPRETING.md: `onlyStrict` is independent of `async`. modes_of()
         # must return ["async"] for the goal, but that MUST NOT discard the
         # strictness of the source: Promise reaction handlers are called with
@@ -659,7 +671,18 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         prefix = '"use strict";\n' if c["mode"] == "strict" or c[
             "id"
         ] in strict_ids else ""
-        body = mb_wrapped(inc + src)
+        # 25.5 DoWait host hook: flags: [CanBlockIsFalse] cases expect
+        # AgentCanSuspend() to be false. Injected uniformly by the runner
+        # for those cases only, exactly as a conforming test262 host does.
+        # It must come AFTER the harness (where $262 is defined) and BEFORE
+        # the test source, so `prefix` (which precedes the harness) is not
+        # the right place.
+        host_prefix = ""
+        if c["id"] in can_block_false_ids:
+            host_prefix = "$262.agent.setCanBlock(false);\n"
+        elif c["id"] in can_block_true_ids:
+            host_prefix = "$262.agent.setCanBlock(true);\n"
+        body = mb_wrapped(host_prefix + inc + src)
         is_async = c["id"] in async_ids
         # Module ParseGoal always wins over the async observer: top-level
         # `await`, `import defer` and module link/evaluate semantics are only

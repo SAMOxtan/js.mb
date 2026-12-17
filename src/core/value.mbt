@@ -179,6 +179,9 @@ pub(all) struct RT {
   module_ready : Array[Int32]
   /// [[TopLevelCapability]] promise of the entry Evaluate() call.
   module_capability : Array[Value]
+  /// 25.5 DoWait: AgentCanSuspend() is implementation-defined. The host
+  /// shim sets it for `flags: [CanBlockIsFalse]` / [CanBlockIsTrue] cases.
+  agent_can_block : Array[Bool]
   /// Monotonic execution counter, exposed as an observable in the P3 corpus.
   module_exec_seq : Array[Int32]
   /// ParseModule results cached by the facade so a source is lexed exactly
@@ -407,6 +410,7 @@ fn new_rt() -> RT {
     // call_value() before a FunctionBody is entered (9.4 Execution Contexts).
     call_depth: [0],
     t1_gen: [t1_next_gen()],
+    agent_can_block: [true],
   }
 }
 

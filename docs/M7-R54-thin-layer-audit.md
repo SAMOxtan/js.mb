@@ -60,3 +60,28 @@
 - 9,152 条全域对拍（4 × 2,288 定向批，按 CI 清单+抽样+绿灯哨兵）：**0 真实新增回归、0 绿灯变红**；
 - 未改 test262 测试文件、harness、420 s 超时、排除项与分母 89,403；
 - 正式成绩以 CI 复核 run 为准，不降低 100% 目标、不 skip/xfail/缩集。
+
+## 终章：CI 复发收口与 AgentCanSuspend 宿主钩子
+
+**CI `49954074558` = 73,217 / 89,403 = 81.90%**：424 转绿 / 6 新失败。
+6 条复发归 I-013（4）/ I-016（2），收敛为两组根因：
+22.2.1.1 `Modifiers` 至少一个 ims 字母（`(?-:a)` 必须 SyntaxError）；
+25.5 DoWait(mode=sync) 的 AgentCanSuspend 检查（`cannot-suspend-throws`）。
+
+**CI `49958813762` = 73,209 / 89,403 = 81.89%**：6 条复发全清，
+但 14 条 `Atomics/wait/*-for-timeout.js` 变红——把 CannotSuspend
+放在值相等之后过宽，错误地让所有 timeout=0 的同步等待抛 TypeError。
+
+按第一性原理回到 test262 宿主契约：`flags: [CanBlockIsFalse]` 是
+`AgentCanSuspend()` 的宿主开关（规范 25.5.10 step 6-7，检查在参数
+强制之后、原子读之前），并非引擎策略。因此：
+- RT 新增 `agent_can_block`；`host.setCanBlock` 是唯一写入口，
+  `$262.agent.setCanBlock` 由 runner 按 frontmatter 标志注入到 harness
+  之后、测试源码之前（未改任何 test262 文件与 harness/*.js）；
+- `atm_do_wait` 在 ToIndex / ContentType / ToNumber(timeout) 之后、
+  值比较之前检查 `mode=sync && !agent_can_block` → TypeError；
+- 默认 CanBlock=true，其余同步等待按 timeout=0 正常返回 "timed-out"。
+
+复核：20 条相关定向批 969/969、20 条全转绿；`moon test` 2843/2843、
+三门禁全绿、9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红 /
+抽样转绿 713。终局 CI 以复核 run 为准，不降低 100% 目标。
