@@ -98,3 +98,34 @@ String/prototype 子族，理由：该族 1,017 条、五种方法占 51%、前�
 2. I-002 Temporal C1/C2/C3（ZDT 偏移语义层 110–135 条，牵动 730 条族）。
 3. I-019/I-016 的 class async generator 层（A 契约 88 条）与
    Unicode 大小写/规范化层（本轮剩余小族）。
+
+## CI 结果与 22 条复发收口（R53 终章）
+
+**CI `49846037728` = 72,709 / 89,403 = 81.33%**（249/249 批、
+`integrity: []`、分母完整、wall 897.1 s）：相对 R52 终局
+1,322 转绿 / 22 新失败，净 +1,300 passed（+1.46pp）。
+分项 language 14,694 / built-ins 32,170 / annexB 839 / harness 168。
+
+22 条新失败是「整层补齐后原本靠 `not_impl` 恰好抛 TypeError 而假绿」
+的典型：基线里 `RegExp.prototype.Symbol.match` 未实现，`assert.throws(
+TypeError, ...)` 恰好通过；真算法落地后若 lastIndex 写绕过描述符标志，
+就不再抛错。按 Step 2 ① 全数登记到 I-011（20）/ I-016（2），收敛为
+四组 ecma262 根因并一次修完（`62cb2b8`）：
+
+1. **7.3.4 `Set(rx,"lastIndex",n,true)`**：Throw 标志与调用方 strictness
+   无关。`rs_set_last_index` 改为先查 own `lastIndex` 的 writable 标志、
+   再走 `set_prop_accessor`；`ch22r_exec` 的失败复位与成功推进两处
+   `set_prop` 全部改走这一通道（22.2.3.3 step 8 / 17、22.2.6.x）。
+2. **22.2.6.2 RegExpExec**：`Get(R,"exec")` 可观察，callable override
+   的结果必须是 Object 或 null；`rs_exec` 走普通 [[Get]] 与 `call_value`，
+   内置 `ch22_regex_exec` 只作为无 override 时的唯一回退。
+   exec 结果的 `0` / `length` / `index` / `groups` 一律经
+   `get_value_slot` 读取，不再用 `array_elems` 快投影。
+3. **namedCaptures**：`@@replace` 收集结果时读 `groups`，非 undefined
+   且 nullish 时按 GetSubstitution 的 ToObject 抛 TypeError。
+4. **22.1.3 slice**：两端只 clamp、绝不交换（交换是 substring 的规则），
+   修 `slice/S15.5.4.13_A2_T8.js` 2 条。
+
+复核验证：22 条复发批 710/710、`moon test` 2865/2865、
+9,152 条全域对拍 0 真实新增回归 / 0 绿灯变红 / 抽样转绿 645。
+复核 CI `49940606763` 待跑，落账以其结果为准；不降低 100% 目标。
