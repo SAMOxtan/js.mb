@@ -106,16 +106,6 @@ fn tm_bag_value(rt : RT, bag : Value, key : String) -> Result[Value, Flow] {
 /// Read one numeric field from a property bag. `undefined` means "absent";
 /// every other value goes through ToIntegerWithTruncation, which rejects
 /// non-finite and non-integral values with RangeError (28.x).
-fn tm_bag_num(rt : RT, bag : Value, key : String) -> Result[Int32, Flow] {
-  let v = match tm_bag_value(rt, bag, key) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if v is VUndefined {
-    return Ok(0)
-  }
-  tm_to_int(rt, v)
-}
 
 ///|
 /// 28.x ToTemporalDurationRecord: at least one of the ten fields must be
@@ -124,19 +114,28 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
   let keys = tm_dur_keys()
   let vals : Array[Int32] = []
   let mut present = false
+  // 28.x ToTemporalDurationRecord: each field is read EXACTLY ONCE, in
+  // lexicographic order of the ten field names. Reading a field twice
+  // (probe + conversion) duplicates the observable Get / valueOf / call
+  // triple asserted by order-of-operations.js.
   let mut i = 0
   while i < keys.length() {
-    let v = match tm_get_value(rt, bag, keys[i]) {
+    let v = match tm_bag_value(rt, bag, keys[i]) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if (v is VUndefined) == false {
       present = true
     }
-    match tm_bag_num(rt, bag, keys[i]) {
-      Ok(n) => vals.push(n)
-      Err(e) => return Err(e)
+    let n = if v is VUndefined {
+      0
+    } else {
+      match tm_to_int(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
+    vals.push(n)
     i = i + 1
   }
   if present == false {
@@ -326,87 +325,211 @@ fn tm_duration_from(rt : RT, v : Value) -> Result[Int32, Flow] {
 ///|
 /// Build an ISO date/time record from a property bag. `monthCode` is
 /// accepted as an alias for `month` (28.x ToTemporalDateRecord).
+/// One PrepareTemporalFields pass: every field is read exactly once, in
+/// the observable order mandated by 28.x (calendar / timeZone first via
+/// RejectObjectWithCalendarOrTimeZone, then the field names in
+/// lexicographic order). All downstream validation and conversion reads
+/// the cached values, so `propertyBagObserver` fixtures see one Get per
+/// key and can assert the exact `valueOf` / `toString` sequence.
+priv struct TMFields {
+  calendar : Value
+  timeZone : Value
+  offset : Value
+  day : Value
+  hour : Value
+  microsecond : Value
+  millisecond : Value
+  minute : Value
+  month : Value
+  monthCode : Value
+  nanosecond : Value
+  second : Value
+  year : Value
+}
+
+///|
+fn tm_read_fields(
+  rt : RT,
+  cname : String,
+  bag : Value,
+) -> Result[TMFields, Flow] {
+  let mut calendar = VUndefined
+  let mut timeZone = VUndefined
+  let mut offset = VUndefined
+  let mut day = VUndefined
+  let mut hour = VUndefined
+  let mut microsecond = VUndefined
+  let mut millisecond = VUndefined
+  let mut minute = VUndefined
+  let mut month = VUndefined
+  let mut monthCode = VUndefined
+  let mut nanosecond = VUndefined
+  let mut second = VUndefined
+  let mut year = VUndefined
+  // RejectObjectWithCalendarOrTimeZone reads these two first.
+  if cname != "PlainTime" {
+    calendar = match tm_bag_value(rt, bag, "calendar") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if cname == "ZonedDateTime" {
+    timeZone = match tm_bag_value(rt, bag, "timeZone") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  // PrepareTemporalFields: lexicographic order of the required field
+  // names for this type. An absent field stays `undefined`.
+  let want_date = cname != "PlainTime"
+  let want_time = cname == "PlainTime" ||
+    cname == "PlainDateTime" ||
+    cname == "ZonedDateTime"
+  if want_date {
+    day = match tm_bag_value(rt, bag, "day") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if want_time {
+    hour = match tm_bag_value(rt, bag, "hour") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    microsecond = match tm_bag_value(rt, bag, "microsecond") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    millisecond = match tm_bag_value(rt, bag, "millisecond") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    minute = match tm_bag_value(rt, bag, "minute") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if want_date {
+    month = match tm_bag_value(rt, bag, "month") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    monthCode = match tm_bag_value(rt, bag, "monthCode") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if want_time {
+    nanosecond = match tm_bag_value(rt, bag, "nanosecond") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if cname == "ZonedDateTime" {
+    offset = match tm_bag_value(rt, bag, "offset") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if want_time {
+    second = match tm_bag_value(rt, bag, "second") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if want_date {
+    year = match tm_bag_value(rt, bag, "year") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  Ok({
+    calendar,
+    timeZone,
+    offset,
+    day,
+    hour,
+    microsecond,
+    millisecond,
+    minute,
+    month,
+    monthCode,
+    nanosecond,
+    second,
+    year,
+  })
+}
+
+///|
+fn tm_field_int(rt : RT, v : Value) -> Result[Int32, Flow] {
+  if v is VUndefined {
+    return Ok(0)
+  }
+  tm_to_int(rt, v)
+}
+
+///|
+/// Build an ISO date/time record from a property bag (28.x
+/// ToTemporalXRecord + CalendarDateFromFields / CalendarResolveFields).
 fn tm_plain_from_bag(
   rt : RT,
   cname : String,
   bag : Value,
+  overflow : String,
 ) -> Result[Int32, Flow] {
-  // 28.x ToTemporalXRecord: at least one correctly spelled field must be
-  // present, and every required field must be present AND not undefined
-  // (from/fields-missing-properties.js,
-  // from/argument-propertybag-required-prop-undefined-throws.js).
-  let known : Array[String] = [
-    "year", "month", "monthCode", "day", "hour", "minute", "second", "millisecond",
-    "microsecond", "nanosecond", "calendar", "timeZone", "offset", "era", "eraYear",
-  ]
-  let mut seen = false
-  let mut ki = 0
-  while ki < known.length() {
-    match tm_bag_value(rt, bag, known[ki]) {
-      Ok(v) => if (v is VUndefined) == false { seen = true }
-      Err(e) => return Err(e)
-    }
-    ki = ki + 1
+  let f = match tm_read_fields(rt, cname, bag) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
-  // A Temporal object of another brand carries internal slots (and its
-  // getters may be overridden by a subclass to throw); it is always a
-  // valid field source, so the "at least one field" probe is skipped.
   let is_temporal = tm_is_temporal_obj(rt, bag)
-  if seen == false && is_temporal == false {
+  // 28.x ToTemporalXRecord: at least one correctly spelled field must be
+  // present, and every required field must be present AND not undefined.
+  let any = (f.calendar is VUndefined) == false ||
+    (f.timeZone is VUndefined) == false ||
+    (f.offset is VUndefined) == false ||
+    (f.day is VUndefined) == false ||
+    (f.hour is VUndefined) == false ||
+    (f.microsecond is VUndefined) == false ||
+    (f.millisecond is VUndefined) == false ||
+    (f.minute is VUndefined) == false ||
+    (f.month is VUndefined) == false ||
+    (f.monthCode is VUndefined) == false ||
+    (f.nanosecond is VUndefined) == false ||
+    (f.second is VUndefined) == false ||
+    (f.year is VUndefined) == false
+  if any == false && is_temporal == false {
     return Err(
       FThrow(
         error_obj(rt, "TypeError", "at least one Temporal field is required"),
       ),
     )
   }
-  let required : Array[String] = if cname == "PlainYearMonth" {
-    ["year", "monthCode"]
-  } else if cname == "PlainMonthDay" {
-    ["monthCode", "day"]
-  } else if cname == "PlainTime" {
-    []
-  } else {
-    ["year", "monthCode", "day"]
-  }
-  let mut ri = 0
-  while ri < required.length() && is_temporal == false {
-    let k = required[ri]
-    let v = if k == "monthCode" {
-      let mo = match tm_bag_value(rt, bag, "month") {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      if mo is VUndefined {
-        match tm_bag_value(rt, bag, "monthCode") {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-      } else {
-        mo
-      }
-    } else {
-      match tm_bag_value(rt, bag, k) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-    }
-    if v is VUndefined {
+  if is_temporal == false {
+    let need_year = cname != "PlainTime" && cname != "PlainMonthDay"
+    let need_day = cname == "PlainDate" ||
+      cname == "PlainDateTime" ||
+      cname == "PlainMonthDay" ||
+      cname == "ZonedDateTime"
+    let need_month = cname != "PlainTime"
+    if need_year && f.year is VUndefined {
       return Err(
-        FThrow(error_obj(rt, "TypeError", "missing required field: " + k)),
+        FThrow(error_obj(rt, "TypeError", "missing required field: year")),
       )
     }
-    ri = ri + 1
+    if need_day && f.day is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "missing required field: day")),
+      )
+    }
+    if need_month && f.month is VUndefined && f.monthCode is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "missing required field: monthCode")),
+      )
+    }
   }
-  // 28.x ToTemporalCalendarIdentifier: the `calendar` field may be a
-  // calendar identifier, an ISO date string, or another calendar-bearing
-  // Temporal object. A plain object, Duration, null and other primitives
-  // are TypeError; an empty or unknown identifier is RangeError.
-  let cal = match tm_bag_value(rt, bag, "calendar") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if (cal is VUndefined) == false {
-    match cal {
+  // 28.x ToTemporalCalendarIdentifier.
+  if (f.calendar is VUndefined) == false {
+    match f.calendar {
       VStr(t) =>
         if tm_calendar_value_ok(t) == false {
           return Err(
@@ -420,26 +543,31 @@ fn tm_plain_from_bag(
         )
     }
   }
-  let y = match tm_bag_num(rt, bag, "year") {
+  let y = match tm_field_int(rt, f.year) {
     Ok(n) => n
     Err(e) => return Err(e)
   }
-  let mut mo = match tm_bag_num(rt, bag, "month") {
+  let mut mo = match tm_field_int(rt, f.month) {
     Ok(n) => n
     Err(e) => return Err(e)
   }
-  let mc = match tm_bag_value(rt, bag, "monthCode") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if (mc is VUndefined) == false {
-    // 28.x: monthCode must be a string; Number / BigInt / Boolean /
-    // Symbol / null / arbitrary object are TypeError
-    // (from/month-code-wrong-type.js).
-    match mc {
+  if (f.monthCode is VUndefined) == false {
+    match f.monthCode {
       VStr(t) =>
-        if t.length() >= 2 && t[0].to_int() == 77 && mo == 0 {
-          mo = tm_str_to_int(slice_str(t, 1, t.length()))
+        if t.length() >= 2 && t[0].to_int() == 77 {
+          // 28.x CalendarResolveFields: monthCode wins over month, and
+          // an explicit conflict is a RangeError under either overflow.
+          let mcv = tm_str_to_int(slice_str(t, 1, t.length()))
+          if mo != 0 && mo != mcv {
+            return Err(
+              FThrow(
+                error_obj(rt, "RangeError", "month and monthCode conflict"),
+              ),
+            )
+          }
+          mo = mcv
+        } else {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
       _ =>
         return Err(
@@ -447,7 +575,7 @@ fn tm_plain_from_bag(
         )
     }
   }
-  let mut d = match tm_bag_num(rt, bag, "day") {
+  let mut d = match tm_field_int(rt, f.day) {
     Ok(n) => n
     Err(e) => return Err(e)
   }
@@ -456,6 +584,24 @@ fn tm_plain_from_bag(
   }
   if mo == 0 {
     mo = 1
+  }
+  // 28.x CalendarDateFromFields with the given overflow.
+  if overflow == "reject" {
+    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(y, mo) {
+      return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+    }
+  } else {
+    if mo < 1 {
+      mo = 1
+    } else if mo > 12 {
+      mo = 12
+    }
+    let maxd = tm_days_in_month(y, mo)
+    if d < 1 {
+      d = 1
+    } else if d > maxd {
+      d = maxd
+    }
   }
   match tm_iso_range(rt, y, mo, d) {
     Ok(_) => ()
@@ -467,37 +613,46 @@ fn tm_plain_from_bag(
   let time_keys : Array[String] = [
     "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
   ]
-  // ToTemporalXRecord reads ONLY the fields relevant to the target type:
-  // PlainDate / PlainYearMonth / PlainMonthDay ignore time fields, while
-  // PlainTime ignores date fields. Reading everything would leak a stray
-  // `second: 60` into a date difference (argument-leap-second.js).
-  let want_time = cname == "PlainTime" ||
-    cname == "PlainDateTime" ||
-    cname == "ZonedDateTime"
+  let time_vals : Array[Value] = [
+    f.hour,
+    f.minute,
+    f.second,
+    f.millisecond,
+    f.microsecond,
+    f.nanosecond,
+  ]
+  let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
   let mut i = 0
   while i < time_keys.length() {
-    let n = if want_time {
-      match tm_bag_num(rt, bag, time_keys[i]) {
+    let n = if cname == "PlainTime" ||
+      cname == "PlainDateTime" ||
+      cname == "ZonedDateTime" {
+      match tm_field_int(rt, time_vals[i]) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
     } else {
       0
     }
-    // 28.x ToTemporalTimeRecord with "constrain" overflow: a `second:
-    // 60` leap-second value in a property bag is clamped to 59.
-    let val = if time_keys[i] == "second" && n == 60 { 59 } else { n }
+    let val = if overflow == "reject" {
+      if n < 0 || n > limits[i] {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "time field out of range")),
+        )
+      }
+      n
+    } else if n < 0 {
+      0
+    } else if n > limits[i] {
+      limits[i]
+    } else {
+      n
+    }
     tm_set(rt, nid, time_keys[i], VNum(val.to_double()))
     i = i + 1
   }
   if cname == "ZonedDateTime" {
-    // ToTemporalZonedDateTime reads the `timeZone` field; a fixed-offset
-    // string becomes the zone identifier and shifts the local fields.
-    let tz_v = match tm_bag_value(rt, bag, "timeZone") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let tzid = match tz_v {
+    let tzid = match f.timeZone {
       VStr(t) =>
         match tm_parse_time_zone_identifier(rt, VStr(t)) {
           Ok(x) => x
@@ -518,7 +673,12 @@ fn tm_plain_from_bag(
 /// Unified 28.x ToTemporalX conversion. `Instant` accepts an epoch-
 /// nanoseconds BigInt / integer string; every other type accepts an ISO
 /// string or a property bag.
-fn tm_to_temporal(rt : RT, cname : String, v0 : Value) -> Result[Int32, Flow] {
+fn tm_to_temporal(
+  rt : RT,
+  cname : String,
+  v0 : Value,
+  overflow : String,
+) -> Result[Int32, Flow] {
   // ParseTemporalTimeString accepts an optional leading "T"/"t".
   let v = match v0 {
     VStr(s) if cname == "PlainTime" &&
@@ -632,7 +792,7 @@ fn tm_to_temporal(rt : RT, cname : String, v0 : Value) -> Result[Int32, Flow] {
         }
         Ok(nid)
       }
-    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v)
+    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v, overflow)
     _ =>
       Err(
         FThrow(
@@ -721,6 +881,7 @@ fn tm_add_duration(
   cname : String,
   did : Int32,
   sign : Int32,
+  overflow : String,
 ) -> Result[Value, Flow] {
   if cname == "Instant" || cname == "Duration" {
     // Instant.add / Duration.add need a relativeTo for calendar units;
@@ -840,6 +1001,9 @@ fn tm_add_duration(
   mo = total - y * 12 + 1
   let maxd = tm_days_in_month(y, mo)
   if d > maxd {
+    if overflow == "reject" {
+      return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+    }
     d = maxd
   }
   let mut days = tm_days_from_civil(y, mo, d) + nw * 7 + nd

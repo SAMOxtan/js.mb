@@ -178,7 +178,11 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     [
       "largestUnit", "relativeTo", "roundingIncrement", "roundingMode", "smallestUnit",
     ]
-  } else if m == "from" {
+  } else if m == "from" || m == "add" || m == "subtract" || m == "with" {
+    // 28.x GetTemporalOverflowOption is read by from(), the plain-type
+    // add()/subtract() pair and with(). Duration/Instant/ZonedDateTime
+    // add()/subtract() do NOT take an options argument; their dispatch
+    // entry is excluded below.
     ["overflow"]
   } else if m == "compare" {
     ["relativeTo"]

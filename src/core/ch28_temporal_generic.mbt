@@ -45,6 +45,90 @@ fn tm_target_class(cname : String, m : String) -> String {
 /// receiver type (28.x DifferenceTemporalX).
 
 ///|
+/// 28.x ToTemporalTime shared by toPlainDateTime(item) and
+/// toZonedDateTime({ timeZone, plainTime }). Accepts a PlainTime
+/// instance, an ISO time string (with optional date part, UTC offset and
+/// annotations), or a property bag of time fields; everything else is a
+/// TypeError. The ISO grammar / annotations are validated by the shared
+/// scanner, so both entry points reject the same invalid strings.
+fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
+  match v {
+    VUndefined => Ok([0, 0, 0, 0, 0, 0])
+    VObj(oid) if oid >= 0 &&
+      oid < rt.objs.length() &&
+      rt.objs[oid].kind == tm_brand("PlainTime") => {
+      let (ss, ff) = tm_plain_time_pair(rt, oid)
+      Ok([
+        ss / 3600,
+        ss % 3600 / 60,
+        ss % 60,
+        ff / 1000000 % 1000,
+        ff / 1000 % 1000,
+        ff % 1000,
+      ])
+    }
+    VStr(s) => {
+      let mut j = -1
+      let mut k = 0
+      while k < s.length() {
+        let c = s[k].to_int()
+        if c == 84 || c == 116 || c == 32 {
+          j = k
+          break
+        }
+        if c == 91 {
+          break
+        }
+        k = k + 1
+      }
+      let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
+      let parts = match
+        tm_parse_iso_parts(rt, "1970-01-01T" + time_part, "PlainDateTime") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      Ok([parts.3, parts.4, parts.5, parts.6, parts.7, parts.8])
+    }
+    VObj(_) | VFunc(_) | VNative(_) => {
+      let f = match tm_read_fields(rt, "PlainTime", v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let keys : Array[Value] = [
+        f.hour,
+        f.minute,
+        f.second,
+        f.millisecond,
+        f.microsecond,
+        f.nanosecond,
+      ]
+      let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
+      let out : Array[Int32] = []
+      let mut i = 0
+      while i < keys.length() {
+        let n = match tm_field_int(rt, keys[i]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if n < 0 {
+          out.push(0)
+        } else if n > limits[i] {
+          out.push(limits[i])
+        } else {
+          out.push(n)
+        }
+        i = i + 1
+      }
+      Ok(out)
+    }
+    _ =>
+      Err(
+        FThrow(error_obj(rt, "TypeError", "invalid Temporal.PlainTime value")),
+      )
+  }
+}
+
+///|
 fn tm_method_generic(
   rt : RT,
   id : Int32,
@@ -95,7 +179,21 @@ fn tm_method_generic(
         ff % 1000,
       ]
     } else {
-      [0, 0, 0, 0, 0, 0]
+      // 28.x: the `item` object supplies `timeZone` (already read
+      // above) and, optionally, `plainTime` (ToTemporalTime). A bare
+      // string item is only a time-zone identifier and means midnight.
+      let pt = if arg0 is VObj(_) || arg0 is VFunc(_) || arg0 is VNative(_) {
+        match tm_get_value(rt, arg0, "plainTime") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      } else {
+        VUndefined
+      }
+      match tm_temporal_time_fields(rt, pt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     let day = tm_days_from_civil(
       tm_num_field(rt, id, "year"),
@@ -118,6 +216,95 @@ fn tm_method_generic(
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
     tm_set(rt, nid, "calendarId", VStr("iso8601"))
     tm_zdt_localize(rt, nid, ns, tzid)
+    return Ok(VObj(nid))
+  }
+  if m == "toPlainDateTime" && cname != "ZonedDateTime" {
+    // 28.x Temporal.PlainDate.prototype.toPlainDateTime:
+    // ToTemporalTime(item) where item is a PlainTime instance, an
+    // ISO time string (with optional date part, UTC offset and
+    // annotations), or a property bag of time fields. The date part of
+    // the receiver is preserved; a missing item defaults to midnight.
+    let arg = tm_arg(args, 0)
+    let t : Array[Int32] = match arg {
+      VUndefined => [0, 0, 0, 0, 0, 0]
+      VObj(oid) if oid >= 0 &&
+        oid < rt.objs.length() &&
+        rt.objs[oid].kind == tm_brand("PlainTime") => {
+        let (ss, ff) = tm_plain_time_pair(rt, oid)
+        [
+          ss / 3600,
+          ss % 3600 / 60,
+          ss % 60,
+          ff / 1000000 % 1000,
+          ff / 1000 % 1000,
+          ff % 1000,
+        ]
+      }
+      VStr(s) => {
+        // ParseTemporalTimeString: a leading date / time designator is
+        // ignored here (the receiver supplies the date), but the ISO
+        // grammar, annotations, UTC offsets and leap seconds are all
+        // validated by the shared scanner.
+        let mut j = -1
+        let mut k = 0
+        while k < s.length() {
+          let c = s[k].to_int()
+          if c == 84 || c == 116 || c == 32 {
+            j = k
+            break
+          }
+          if c == 91 {
+            break
+          }
+          k = k + 1
+        }
+        let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
+        let parts = match
+          tm_parse_iso_parts(rt, "1970-01-01T" + time_part, "PlainDateTime") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        [parts.3, parts.4, parts.5, parts.6, parts.7, parts.8]
+      }
+      VObj(_) | VFunc(_) | VNative(_) => {
+        let f = match tm_read_fields(rt, "PlainTime", arg) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let keys : Array[Value] = [
+          f.hour,
+          f.minute,
+          f.second,
+          f.millisecond,
+          f.microsecond,
+          f.nanosecond,
+        ]
+        let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
+        let out : Array[Int32] = []
+        let mut i = 0
+        while i < keys.length() {
+          let n = match tm_field_int(rt, keys[i]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if n < 0 {
+            out.push(0)
+          } else if n > limits[i] {
+            out.push(limits[i])
+          } else {
+            out.push(n)
+          }
+          i = i + 1
+        }
+        out
+      }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "invalid Temporal.PlainTime value")),
+        )
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, "PlainDateTime"))
+    tm_set_time(rt, nid, t)
     return Ok(VObj(nid))
   }
   if m == "getTimeZoneTransition" {

@@ -54,6 +54,18 @@ fn tm_rounding_increment(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  tm_check_increment_value(rt, d, smallest)
+}
+
+///|
+/// Validate an ALREADY READ roundingIncrement value. The single options
+/// pass uses this so that no property is read twice (13.46 requires one
+/// observable Get per key).
+fn tm_check_increment_value(
+  rt : RT,
+  d : Double,
+  smallest : String,
+) -> Result[Double, Flow] {
   if is_nan(d) || d == inf() || d == 0.0 - inf() || d < 1.0 || d != floor_d(d) {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid roundingIncrement")))
   }
@@ -127,33 +139,92 @@ fn tm_rounding_increment(
 /// 28.x GetDifferenceSettings: resolve largest/smallest/roundingMode and
 /// reject a `largestUnit` finer than `smallestUnit`. `default_mode` is
 /// "trunc" for differences and "halfExpand" for explicit round/total.
-fn tm_diff_settings(
+
+///|
+/// 13.46 GetDifferenceSettings / 13.4x ToTemporalRoundingOptions, as ONE
+/// observable pass. The official `propertyBagObserver` fixtures assert the
+/// exact order `largestUnit -> relativeTo -> roundingIncrement ->
+/// roundingMode -> smallestUnit`, and `options-read-before-algorithmic-
+/// validation` asserts that every key is read BEFORE any algorithmic
+/// validation throws. Reading the same bag again in a different order
+/// (or discarding the values) fails both families, so this is the only
+/// entry that consumes a difference/round options bag.
+priv struct TMDiffOpts {
+  rel_value : Value
+  largest : String
+  smallest : String
+  mode : String
+  increment : Double
+  lr : Int32
+  sr : Int32
+}
+
+///|
+fn tm_read_diff_settings(
   rt : RT,
   cname : String,
   options : Value,
   for_difference : Bool,
-) -> Result[(Int32, Int32, String, Double), Flow] {
-  let mut largest = match tm_opt_string(options, "largestUnit", rt) {
-    Ok(x) => x
+  with_relative_to : Bool,
+) -> Result[TMDiffOpts, Flow] {
+  match tm_opt_type(rt, options) {
+    Ok(_) => ()
     Err(e) => return Err(e)
   }
-  let mut smallest = match tm_opt_string(options, "smallestUnit", rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  let keys : Array[String] = if with_relative_to {
+    [
+      "largestUnit", "relativeTo", "roundingIncrement", "roundingMode", "smallestUnit",
+    ]
+  } else {
+    ["largestUnit", "roundingIncrement", "roundingMode", "smallestUnit"]
   }
+  let vals : Array[String] = ["", "", "", "", ""]
+  let mut inc_v = 1.0
+  let mut rel_v : Value = VUndefined
+  let mut i = 0
+  while i < keys.length() {
+    let k = keys[i]
+    if k == "roundingIncrement" {
+      let v = match tm_get_value(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        inc_v = match to_number_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+    } else if k == "relativeTo" {
+      // ToRelativeTemporalObject reads the property for its observable
+      // order; the conversion itself is performed by the caller after
+      // every option has been read. Keep the value so it is read ONCE.
+      rel_v = match tm_get_value(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      vals[i] = match tm_opt_read(rt, options, k, false) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    i = i + 1
+  }
+  let li = if with_relative_to { 0 } else { 0 }
+  let ri = if with_relative_to { 3 } else { 2 }
+  let si = if with_relative_to { 4 } else { 3 }
+  let mi = if with_relative_to { 3 } else { 2 }
+  let mut largest = vals[li]
+  let mut smallest = vals[si]
   let smallest_explicit = smallest != ""
   if smallest == "" && for_difference {
-    // 28.x default smallestUnit differs by type: PlainDate/PlainMonthDay
-    // → day, PlainYearMonth → month, everything else → nanosecond.
     smallest = match cname {
       "PlainDate" | "PlainMonthDay" => "day"
       "PlainYearMonth" => "month"
       _ => "nanosecond"
     }
   }
-  // 28.x GetDifferenceSettings: an EXPLICIT smallestUnit promotes an
-  // "auto" largestUnit to that same unit; otherwise the type-specific
-  // default largestUnit wins (until/smallestunit-* cases).
   if largest == "" || largest == "auto" {
     largest = if smallest_explicit {
       smallest
@@ -172,9 +243,6 @@ fn tm_diff_settings(
       ),
     )
   }
-  // 28.x: each Temporal type admits only a contiguous range of units.
-  // Instant/PlainTime have no calendar fields (rank >= 4 only); PlainDate
-  // caps at day (rank <= 3); PlainYearMonth admits only year/month.
   let min_rank = if cname == "Instant" || cname == "PlainTime" { 4 } else { 0 }
   let max_rank = if cname == "PlainDate" {
     3
@@ -192,26 +260,25 @@ fn tm_diff_settings(
       ),
     )
   }
-  let mut mode = match tm_opt_string(options, "roundingMode", rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
+  let mut mode = vals[mi]
   if mode == "" {
     mode = if for_difference { "trunc" } else { "halfExpand" }
   }
   if smallest == "" {
-    // round/total require either smallestUnit or largestUnit to be given;
-    // the caller checks that separately. Resolve to nanosecond so the
-    // arithmetic layer always has a finite unit.
     smallest = "nanosecond"
     sr = 9
   }
-  let inc = match tm_rounding_increment(rt, options, smallest) {
+  // Validate the already-read number in place; reading the property a
+  // second time would duplicate the observable Get.
+  let inc = match tm_check_increment_value(rt, inc_v, smallest) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  Ok((lr, sr, mode, inc))
+  let _ = ri
+  Ok({ rel_value: rel_v, largest, smallest, mode, increment: inc, lr, sr, })
 }
+
+///|
 
 ///|
 /// Add whole years/months to an ISO date with "constrain" day clamping
@@ -433,16 +500,16 @@ fn tm_difference(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let options = tm_arg(args, 1)
-  match tm_options_check(rt, "difference", options) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let (lr, sr, mode, inc) = match tm_diff_settings(rt, cname, options, true) {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
+  // 28.x DifferenceTemporalX: ToTemporalX(other) happens BEFORE
+  // GetOptionsObject / GetDifferenceSettings reads the options bag.
+  // The official order-of-operations fixtures observe exactly this order.
+  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
     Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let (lr, sr, mode, inc) = match
+    tm_read_diff_settings(rt, cname, options, true, false) {
+    Ok(o) => (o.lr, o.sr, o.mode, o.increment)
     Err(e) => return Err(e)
   }
   // Calendar-unit differences need the relative ISO dates, not just an
@@ -572,28 +639,12 @@ fn tm_duration_round_total(
   } else {
     ""
   }
-  if is_total == false {
-    match tm_options_check(rt, "round", options) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
-    }
-  } else {
-    match tm_opt_type(rt, options) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
-    }
+  let opts = match tm_read_diff_settings(rt, "Duration", options, false, true) {
+    Ok(o) => o
+    Err(e) => return Err(e)
   }
-  let has_smallest = (match tm_opt_string(options, "smallestUnit", rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }) !=
-    "" ||
-    round_shorthand != ""
-  let has_largest = (match tm_opt_string(options, "largestUnit", rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }) !=
-    ""
+  let has_smallest = opts.smallest != "" || round_shorthand != ""
+  let has_largest = opts.largest != ""
   if is_total == false && has_smallest == false && has_largest == false {
     return Err(
       FThrow(
@@ -609,21 +660,14 @@ fn tm_duration_round_total(
       ),
     )
   }
-  let (lr0, sr0, mode0, inc) = match
-    tm_diff_settings(rt, "Duration", options, false) {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
+  let lr0 = opts.lr
+  let sr0 = opts.sr
+  let mode0 = opts.mode
+  let inc = opts.increment
   // 28.x: for Duration.round an "auto" largestUnit means the largest
   // non-zero field of the SOURCE duration, not the smallestUnit. Otherwise
   // `P40D.round({smallestUnit:"seconds"})` would collapse into seconds.
-  let explicit_largest = {
-    let l = match tm_opt_string(options, "largestUnit", rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    l != "" && l != "auto"
-  }
+  let explicit_largest = opts.largest != "" && opts.largest != "auto"
   let auto_lr = {
     let keys = tm_dur_keys()
     let mut r = 0
@@ -647,6 +691,30 @@ fn tm_duration_round_total(
     (if auto_lr > sr0 { sr0 } else { auto_lr }, sr0, mode0)
   } else {
     (lr0, sr0, mode0)
+  }
+  // 28.x ToRelativeTemporalObject -> RoundDuration / TotalDuration on
+  // the civil axis. Calendar units are only resolvable when a relativeTo
+  // was supplied; the epoch-nanosecond axis below stays authoritative for
+  // purely time-based durations.
+  let rel = match tm_resolve_relative(rt, opts.rel_value) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match rel {
+    Some(r) => {
+      let v = match
+        tm_rel_round_or_total(
+          rt, id, r, lr, sr, mode, inc, is_total, total_unit,
+        ) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match v {
+        Some(x) => return Ok(x)
+        None => ()
+      }
+    }
+    None => ()
   }
   let ns = tm_duration_ns(rt, id, "0")
   let smallest_ns = tm_unit_ns(tm_unit_at(sr))

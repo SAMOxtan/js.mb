@@ -13,19 +13,18 @@ fn tm_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "compare" {
-    // 28.x GetOptionsObject on the third argument: null, primitives and
-    // symbols are TypeError; unknown unit/rounding/overflow values are
-    // RangeError (compare/options-wrong-type.js and the generated families).
+    // 28.x: ToTemporalX on both arguments happens BEFORE
+    // GetOptionsObject reads the third argument (order-of-operations.js).
+    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1), "constrain") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     match tm_options_check(rt, "compare", tm_arg(args, 2)) {
       Ok(_) => ()
-      Err(e) => return Err(e)
-    }
-    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1)) {
-      Ok(x) => x
       Err(e) => return Err(e)
     }
     // 28.x: calendar units cannot be compared without a relativeTo, so
@@ -58,7 +57,7 @@ fn tm_static(
     // original order (from/overflow-invalid-string.js).
     let item = tm_arg(args, 0)
     if item is VStr(_) {
-      let id = match tm_to_temporal(rt, cname, item) {
+      let id = match tm_to_temporal(rt, cname, item, "constrain") {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -72,7 +71,11 @@ fn tm_static(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    let id = match tm_to_temporal(rt, cname, item) {
+    let ov = match tm_opt_read(rt, tm_arg(args, 1), "overflow", false) {
+      Ok(x) => if x == "" { "constrain" } else { x }
+      Err(e) => return Err(e)
+    }
+    let id = match tm_to_temporal(rt, cname, item, ov) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

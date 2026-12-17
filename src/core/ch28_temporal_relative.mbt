@@ -1,0 +1,335 @@
+// ---------------------------------------------------------------------------
+// 28.x Duration relative-date axis (ToRelativeTemporalObject,
+// AddDurationToDate / AddDurationToDateTime, DifferenceISODate,
+// RoundDuration and TotalDuration with a relativeTo).
+//
+// Calendar units have no fixed length. The epoch-nanosecond axis used by
+// the time-unit path is therefore not a valid truth source once years,
+// months, weeks or days must be balanced against a civil date. This layer
+// owns the single civil-axis derivation; the rest of clause 28 keeps its
+// exact epoch axis for time units.
+//
+// Zero third-party dependencies: no time-zone database. A ZonedDateTime
+// relativeTo is resolved with its exact UTC / fixed-offset semantics;
+// named IANA zones never fabricate DST transitions.
+
+///|
+/// The resolved relative axis: an ISO civil date plus the time-of-day
+/// fields of a PlainDateTime / ZonedDateTime relativeTo.
+priv struct TMRel {
+  year : Int32
+  month : Int32
+  day : Int32
+  hour : Int32
+  minute : Int32
+  second : Int32
+  millisecond : Int32
+  microsecond : Int32
+  nanosecond : Int32
+}
+
+///|
+/// 28.x ToRelativeTemporalObject. `undefined` yields no axis; primitives
+/// that cannot denote an ISO date-time are TypeError; a property bag goes
+/// through the shared ToTemporalX conversion. A ZonedDateTime annotation
+/// selects the zoned axis; calendar annotations other than iso8601 are
+/// RangeError in the shared scanner.
+fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
+  if v is VUndefined {
+    return Ok(None)
+  }
+  match v {
+    VNum(_) | VBigInt(_) | VBool(_) | VSymbol(_) | VNull =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "relativeTo must be a Temporal object or string",
+          ),
+        ),
+      )
+    _ => ()
+  }
+  let is_zdt = match v {
+    VStr(s) => tm_iso_zone_annotation(s).length() > 0 || tm_tz_string_has_z(s)
+    VObj(oid) if oid >= 0 && oid < rt.objs.length() =>
+      rt.objs[oid].kind == tm_brand("ZonedDateTime")
+    _ => false
+  }
+  let cname = if is_zdt { "ZonedDateTime" } else { "PlainDateTime" }
+  let id = match tm_to_temporal(rt, cname, v, "constrain") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(
+    Some({
+      year: tm_num_field(rt, id, "year"),
+      month: tm_num_field(rt, id, "month"),
+      day: tm_num_field(rt, id, "day"),
+      hour: tm_num_field(rt, id, "hour"),
+      minute: tm_num_field(rt, id, "minute"),
+      second: tm_num_field(rt, id, "second"),
+      millisecond: tm_num_field(rt, id, "millisecond"),
+      microsecond: tm_num_field(rt, id, "microsecond"),
+      nanosecond: tm_num_field(rt, id, "nanosecond"),
+    }),
+  )
+}
+
+///|
+/// 28.x AddISODate: add years / months / weeks / days to an ISO date,
+/// clamping the day into the target month ("constrain").
+fn tm_add_iso_date(
+  y0 : Int32,
+  m0 : Int32,
+  d0 : Int32,
+  years : Int32,
+  months : Int32,
+  weeks : Int32,
+  days : Int32,
+) -> (Int32, Int32, Int32) {
+  let total = (y0 + years) * 12 + (m0 - 1) + months
+  let y = tm_floor_div(total, 12)
+  let m = total - y * 12 + 1
+  let maxd = tm_days_in_month(y, m)
+  let d = if d0 > maxd { maxd } else { d0 }
+  let daynum = tm_days_from_civil(y, m, d) + weeks * 7 + days
+  tm_civil_from_days(daynum)
+}
+
+///|
+/// Local civil fields of a relative axis as an exact nanosecond value on
+/// the ISO day axis (no epoch offset applied).
+fn tm_rel_local_ns(rel : TMRel, date : (Int32, Int32, Int32)) -> String {
+  let day = tm_days_from_civil(date.0, date.1, date.2)
+  let sod = rel.hour * 3600 + rel.minute * 60 + rel.second
+  tm_dec_add(
+    tm_dec_mul_small(tm_norm_dec(day.to_string()), 86400000000000.0),
+    tm_int_dec(
+      sod.to_double() * 1000000000.0 +
+      (rel.millisecond * 1000000 + rel.microsecond * 1000 + rel.nanosecond).to_double(),
+    ),
+  )
+}
+
+///|
+/// 28.x DifferenceISODate for the requested largestUnit, returning the
+/// ten Duration fields (only calendar fields are populated).
+fn tm_rel_date_diff(
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+  largest : Int32,
+) -> Array[Double] {
+  let (y, m, d) = tm_calendar_ymd(lo, hi)
+  let out : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  if largest == 0 {
+    out[0] = y.to_double()
+    out[1] = m.to_double()
+    out[3] = d.to_double()
+  } else if largest == 1 {
+    out[1] = (y * 12 + m).to_double()
+    out[3] = d.to_double()
+  } else if largest == 2 {
+    let days = tm_days_from_civil(hi.0, hi.1, hi.2) -
+      tm_days_from_civil(lo.0, lo.1, lo.2)
+    out[2] = (days / 7).to_double()
+    out[3] = (days % 7).to_double()
+  } else {
+    let days = tm_days_from_civil(hi.0, hi.1, hi.2) -
+      tm_days_from_civil(lo.0, lo.1, lo.2)
+    out[3] = days.to_double()
+  }
+  out
+}
+
+///|
+/// The exact local-axis nanosecond distance between the relative anchor
+/// and `anchor + duration`. Calendar fields are resolved with AddISODate
+/// against the anchor's civil date; time fields use fixed rates.
+fn tm_rel_duration_ns(rt : RT, id : Int32, rel : TMRel) -> String {
+  let f = tm_dur_keys()
+  let years = tm_num_field(rt, id, f[0])
+  let months = tm_num_field(rt, id, f[1])
+  let weeks = tm_num_field(rt, id, f[2])
+  let days = tm_num_field(rt, id, f[3])
+  let end_date = tm_add_iso_date(
+    rel.year,
+    rel.month,
+    rel.day,
+    years,
+    months,
+    weeks,
+    days,
+  )
+  let (ss, ff) = tm_duration_time_pair(rt, id)
+  let time_ns = tm_dec_add(
+    tm_int_dec(ss.to_double() * 1000000000.0),
+    tm_norm_dec(ff.to_string()),
+  )
+  tm_dec_sub(
+    tm_dec_add(tm_rel_local_ns(rel, end_date), time_ns),
+    tm_rel_local_ns(rel, (rel.year, rel.month, rel.day)),
+  )
+}
+
+///|
+/// NudgeToCalendarUnit: round a local-axis duration to `smallestUnit`
+/// (year / month / week / day) by comparing the two adjacent unit
+/// boundaries of the relative calendar axis. `inc` multiplies the unit.
+fn tm_rel_nudge(
+  rt : RT,
+  id : Int32,
+  rel : TMRel,
+  smallest : Int32,
+  mode : String,
+  inc : Double,
+) -> Result[String, Flow] {
+  let ns = tm_rel_duration_ns(rt, id, rel)
+  let unit_ns = if smallest == 0 {
+    // A year is 365 or 366 local days; resolve against the anchor year.
+    let days = tm_days_from_civil(rel.year + 1, rel.month, rel.day) -
+      tm_days_from_civil(rel.year, rel.month, rel.day)
+    days.to_double() * 86400000000000.0
+  } else if smallest == 1 {
+    let maxd = tm_days_in_month(rel.year, rel.month)
+    maxd.to_double() * 86400000000000.0
+  } else if smallest == 2 {
+    604800000000000.0
+  } else {
+    86400000000000.0
+  }
+  let div = unit_ns * inc
+  let sign = if tm_dec_cmp(ns, "0") < 0 { 0.0 - 1.0 } else { 1.0 }
+  let (q, r) = tm_dec_div_small(ns, div)
+  Ok(tm_dec_mul_small(tm_apply_rounding(q, r, div, mode, sign), div))
+}
+
+///|
+/// The single relative-axis exit for RoundDuration / TotalDuration.
+/// Returns `None` when the caller's unit set is purely time-based and the
+/// exact epoch axis remains authoritative.
+
+///|
+/// Add `n` calendar units of rank `rank` to an ISO date (28.x
+/// AddISODate with "constrain"). rank: 0=year, 1=month, 2=week, 3=day.
+fn tm_rel_add_units(
+  d : (Int32, Int32, Int32),
+  rank : Int32,
+  n : Int32,
+) -> (Int32, Int32, Int32) {
+  if rank == 0 {
+    tm_add_iso_date(d.0, d.1, d.2, n, 0, 0, 0)
+  } else if rank == 1 {
+    tm_add_iso_date(d.0, d.1, d.2, 0, n, 0, 0)
+  } else if rank == 2 {
+    tm_add_iso_date(d.0, d.1, d.2, 0, 0, n, 0)
+  } else {
+    tm_add_iso_date(d.0, d.1, d.2, 0, 0, 0, n)
+  }
+}
+
+///|
+/// 28.x TotalDuration with a calendar `unit`: whole units are counted by
+/// walking the relative calendar axis (so a year may be 365 or 366 days),
+/// and the remainder is a fraction of the NEXT unit's exact local length.
+fn tm_rel_total_units(
+  rel : TMRel,
+  anchor : (Int32, Int32, Int32),
+  end_date : (Int32, Int32, Int32),
+  rem_ns : String,
+  rank : Int32,
+  neg : Bool,
+) -> Double {
+  let mut n = 0
+  while tm_date_cmp(tm_rel_add_units(anchor, rank, n + 1), end_date) <= 0 {
+    n = n + 1
+  }
+  let base_date = tm_rel_add_units(anchor, rank, n)
+  let next_date = tm_rel_add_units(anchor, rank, n + 1)
+  let base_ns = tm_rel_local_ns(rel, base_date)
+  let unit_ns = tm_dec_sub(tm_rel_local_ns(rel, next_date), base_ns)
+  let end_ns = tm_dec_add(tm_rel_local_ns(rel, end_date), rem_ns)
+  let frac = tm_dec_number(tm_dec_sub(end_ns, base_ns)) / tm_dec_number(unit_ns)
+  let v = n.to_double() + frac
+  if neg {
+    0.0 - v
+  } else {
+    v
+  }
+}
+
+///|
+/// The single relative-axis exit for RoundDuration / TotalDuration.
+/// Returns `None` when neither the smallest / total unit nor the largest
+/// unit is a calendar unit: then the exact epoch-nanosecond axis is
+/// authoritative. Otherwise the civil axis supplies the calendar fields
+/// and the fixed-rate axis supplies the time fields.
+fn tm_rel_round_or_total(
+  rt : RT,
+  id : Int32,
+  rel : TMRel,
+  lr : Int32,
+  sr : Int32,
+  mode : String,
+  inc : Double,
+  is_total : Bool,
+  total_unit : String,
+) -> Result[Value?, Flow] {
+  let total_rank = if total_unit != "" { tm_unit_rank(total_unit) } else { sr }
+  let cal_smallest = sr <= 3
+  let cal_total = total_rank <= 3
+  let cal_largest = lr <= 3
+  if cal_smallest == false && cal_total == false && cal_largest == false {
+    return Ok(None)
+  }
+  let ns = tm_rel_duration_ns(rt, id, rel)
+  let neg = tm_dec_cmp(ns, "0") < 0
+  let abs_ns = if neg { tm_dec_neg(ns) } else { ns }
+  // Calendar smallestUnit: nudge to the nearest calendar-unit boundary
+  // on the local axis before balancing back to largestUnit.
+  let eff_ns = if cal_smallest {
+    match tm_rel_nudge(rt, id, rel, sr, mode, inc) {
+      Ok(x) => tm_dec_abs(x)
+      Err(e) => return Err(e)
+    }
+  } else {
+    abs_ns
+  }
+  let (whole_days, rem_d) = tm_dec_div_small(eff_ns, 86400000000000.0)
+  let day_count = tm_dec_number(whole_days).to_int()
+  let rem_ns = tm_int_dec(rem_d)
+  let anchor = (rel.year, rel.month, rel.day)
+  let anchor_day = tm_days_from_civil(rel.year, rel.month, rel.day)
+  let end_date = tm_civil_from_days(anchor_day + day_count)
+  if is_total {
+    if cal_total {
+      return Ok(
+        Some(
+          VNum(
+            tm_rel_total_units(rel, anchor, end_date, rem_ns, total_rank, neg),
+          ),
+        ),
+      )
+    }
+    let u = if total_unit != "" {
+      tm_unit_ns(total_unit)
+    } else {
+      tm_unit_ns(tm_unit_at(sr))
+    }
+    let (q, r) = tm_dec_div_small(abs_ns, u)
+    let v = tm_dec_number(q) + r / u
+    return Ok(Some(VNum(if neg { 0.0 - v } else { v })))
+  }
+  let f = tm_rel_date_diff(anchor, end_date, lr)
+  let folded = if cal_smallest {
+    f
+  } else {
+    tm_round_and_decompose(rem_ns, 3, sr, mode, inc, f)
+  }
+  let out : Array[Double] = []
+  let mut i = 0
+  while i < folded.length() {
+    out.push(folded[i] * (if neg { 0.0 - 1.0 } else { 1.0 }))
+    i = i + 1
+  }
+  Ok(Some(tm_make_duration(rt, out)))
+}

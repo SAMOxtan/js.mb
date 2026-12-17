@@ -375,15 +375,41 @@ fn tm_dispatch(
     Err(e) => return Err(e)
   }
   // Options-bearing methods must reject primitive options first.
-  let opt_methods : Array[String] = ["since", "until", "toZonedDateTime"]
+  // since/until own their single options pass in tm_difference; reading
+  // them here as well would duplicate every observable Get.
+  let opt_methods : Array[String] = [
+    "toZonedDateTime", "add", "subtract", "with",
+  ]
   let mut oi = 0
   while oi < opt_methods.length() {
-    if m == opt_methods[oi] {
+    // PlainTime / Duration / Instant / ZonedDateTime add()/subtract()
+    // do NOT take an options argument; their second parameter is ignored
+    // and must not be observably read (options-ignored.js).
+    let reads_options = if m == "add" || m == "subtract" {
+      cname == "PlainDate" ||
+      cname == "PlainDateTime" ||
+      cname == "PlainYearMonth" ||
+      cname == "PlainMonthDay"
+    } else {
+      true
+    }
+    if m == opt_methods[oi] && reads_options {
       match
         tm_options_check(
           rt,
           m,
-          tm_arg(args, if m == "since" || m == "until" { 1 } else { 0 }),
+          tm_arg(
+            args,
+            if m == "since" ||
+              m == "until" ||
+              m == "add" ||
+              m == "subtract" ||
+              m == "with" {
+              1
+            } else {
+              0
+            },
+          ),
         ) {
         Ok(_) => ()
         Err(e) => return Err(e)
@@ -429,13 +455,42 @@ fn tm_dispatch(
   if m == "equals" {
     // 28.x: the argument goes through ToTemporalX, not a brand check —
     // strings and property bags are valid (equals/argument-string.js).
-    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0)) {
+    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     return Ok(VBool(tm_cmp_records(rt, id, oid, cname) == 0))
   }
-  if m == "add" || m == "subtract" {
+  if m == "add" || m == "subtract" || m == "with" {
+    // 28.x GetTemporalOverflowOption: only the plain Temporal types
+    // read an options argument here; Duration / Instant / ZonedDateTime
+    // add()/subtract() and Duration.with() have no options parameter.
+    let has_ov = (
+        (m == "add" || m == "subtract") &&
+        (
+          cname == "PlainDate" ||
+          cname == "PlainDateTime" ||
+          cname == "PlainYearMonth" ||
+          cname == "PlainMonthDay"
+        )
+      ) ||
+      (
+        m == "with" &&
+        cname != "Duration" &&
+        cname != "Instant" &&
+        cname != "ZonedDateTime"
+      )
+    let ov = if has_ov {
+      match tm_opt_read(rt, tm_arg(args, 1), "overflow", false) {
+        Ok(x) => if x == "" { "constrain" } else { x }
+        Err(e) => return Err(e)
+      }
+    } else {
+      "constrain"
+    }
+    if m == "with" {
+      return tm_with(rt, id, cname, tm_arg(args, 0), ov)
+    }
     let did = match tm_duration_from(rt, tm_arg(args, 0)) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -450,6 +505,7 @@ fn tm_dispatch(
       } else {
         1
       },
+      ov,
     )
   }
   if m == "getCalendar" {
@@ -589,9 +645,6 @@ fn tm_dispatch(
     tm_set(rt, nid, "_ns", VStr(ns))
     return Ok(VObj(nid))
   }
-  if m == "with" {
-    return tm_with(rt, id, cname, tm_arg(args, 0))
-  }
   // Clause 28 methods not handled by a dedicated algorithm above are
   // projected by result shape in ch28_temporal_generic.mbt. No method
   // ever reaches an "is not implemented" TypeError.
@@ -649,6 +702,7 @@ fn tm_with(
   id : Int32,
   cname : String,
   bag : Value,
+  overflow : String,
 ) -> Result[Value, Flow] {
   match bag {
     VObj(_) | VFunc(_) | VNative(_) => ()
@@ -673,6 +727,37 @@ fn tm_with(
       tm_set(rt, nid, keys[i], VNum(n.to_double()))
     }
     i = i + 1
+  }
+  // 28.x CalendarDateFromFields with the given overflow: the merged
+  // record must be a valid ISO date (with() on PlainDate/DateTime/
+  // YearMonth/MonthDay) or a valid time-of-day.
+  let y = tm_num_field(rt, nid, "year")
+  let mo = tm_num_field(rt, nid, "month")
+  let d = tm_num_field(rt, nid, "day")
+  let mut cmo = mo
+  let mut cd = d
+  if overflow == "reject" {
+    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(y, mo) {
+      return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+    }
+  } else {
+    if cmo < 1 {
+      cmo = 1
+    } else if cmo > 12 {
+      cmo = 12
+    }
+    let maxd = tm_days_in_month(y, cmo)
+    if cd < 1 {
+      cd = 1
+    } else if cd > maxd {
+      cd = maxd
+    }
+  }
+  tm_set(rt, nid, "month", VNum(cmo.to_double()))
+  tm_set(rt, nid, "day", VNum(cd.to_double()))
+  match tm_iso_range(rt, y, cmo, cd) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   Ok(VObj(nid))
 }
