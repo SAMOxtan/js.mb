@@ -177,6 +177,12 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
   let mut last_unit = -1
   let mut any = false
   let mut time_any = false
+  // ParseTemporalDurationString: a fractional DecimalDigits may decorate
+  // only the LAST non-empty component. Saved here and decomposed after the
+  // whole string is validated, so out-of-order / multiple-fraction inputs
+  // still take the RangeError path.
+  let mut frac_unit = -1
+  let mut frac_saved = ""
   while i < s.length() {
     let c = s[i].to_int()
     if c == 84 || c == 116 {
@@ -246,21 +252,22 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
     if idx < 0 || idx <= last_unit || (in_time == false && idx >= 4) {
       return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
     }
-    // A fractional part may decorate seconds only; P0.5Y / PT1.5H are
-    // explicitly invalid (from/argument-string-invalid.js).
-    if frac.length() > 0 && u != 115 {
+    // Only the LAST time unit may carry a fraction. Date units (Y/M/W/D)
+    // and fractional parts followed by another unit are invalid, matching
+    // argument-string-invalid.js (P0.5Y, PT0.5H5S, PT1.5H0,5M, ...).
+    if frac.length() > 0 {
+      if idx < 4 || idx > 6 || in_time == false || frac_unit >= 0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid duration string")),
+        )
+      }
+      frac_unit = idx
+      frac_saved = frac
+    } else if frac_unit >= 0 {
       return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
     }
     if in_time {
       time_any = true
-    }
-    if u == 115 && frac.length() > 0 {
-      while frac.length() < 9 {
-        frac = frac + "0"
-      }
-      vals[7] = tm_str_to_int(slice_str(frac, 0, 3))
-      vals[8] = tm_str_to_int(slice_str(frac, 3, 6))
-      vals[9] = tm_str_to_int(slice_str(frac, 6, 9))
     }
     vals[idx] = num
     last_unit = idx
@@ -269,6 +276,39 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
   // A trailing `T` with no time component (P1DT / PT) is invalid.
   if any == false || (in_time && time_any == false) {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+  }
+  if frac_unit >= 0 {
+    // Decompose the fraction into successively smaller units with exact
+    // integer arithmetic (all intermediates stay below 2^53, so Double is
+    // exact here). An inexact remainder is a RangeError per spec.
+    let mut f = frac_saved
+    while f.length() < 9 {
+      f = f + "0"
+    }
+    let mut cur = tm_str_to_int(f).to_double()
+    let den = 1000000000.0
+    let mut mults : Array[Double] = []
+    let mut base = 7
+    if frac_unit == 4 {
+      mults = [60.0, 60.0, 1000.0, 1000.0, 1000.0]
+      base = 5
+    } else if frac_unit == 5 {
+      mults = [60.0, 1000.0, 1000.0, 1000.0]
+      base = 6
+    } else {
+      mults = [1000.0, 1000.0, 1000.0]
+    }
+    let mut mi = 0
+    while mi < mults.length() {
+      cur = cur * mults[mi]
+      let whole = floor_d(cur / den)
+      cur = cur - whole * den
+      vals[base + mi] = vals[base + mi] + whole.to_int()
+      mi = mi + 1
+    }
+    if cur != 0.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+    }
   }
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut k = 0

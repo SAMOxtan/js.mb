@@ -1621,3 +1621,98 @@ left 的 child 被检查时 cover_ok 为 false，误报 8.6.3。
 在 cover_ok=true 下检查其 children；rhs 仍在正常上下文。
 剩余 3 条 `Identifier length conflicts with a var declaration`
 （lexical/var 名字交集误判）根因未定，如实留红。
+
+## 48. R128–R133：一次「诊断口径」纠偏与批量诊断工具化
+
+### 纠偏：var-conflict 红例在 for-of 模板，不在 assignment 模板
+
+上轮文档把 3 条 `Identifier length conflicts with a var declaration`
+归到 assignment-expr 模板，是**路径匹配歧义**造成的：
+`array-rest-nested-obj-undefined.js` 同时存在于
+`test/language/expressions/assignment/dstr/` 与
+`test/language/statements/for-of/dstr/`。按 R127_new.log 的失败行号
+`full_t262_gap_wbtest.mbt:148366` 反查，真正的红例是 for-of 模板：
+
+```js
+let length;
+for ([...{ 0: x, length }] of [[]]) { ... }
+```
+
+assignment 模板用 `parse_program_with_strict(harness + src)` 复刻得到 OK，
+确实是绿的；此前多次「简化变体全 OK」的诊断正是因为选错了文件。
+`spec_var_declared_names_stmt` 对 `SForInAssign` 只收集 body，
+`SForIn(k, pat, ...)` 只在 KVar 时收集 pat 名字，需按 AST 形态定位。
+
+### 批量诊断工具化（加速）
+
+- `gen_r125_diag.py`：23 条 dstr 源码一次生成、一次编译、一次打印具体
+  parse 错误文本 —— 一次拿到四类根因，取代逐个猜。
+- `gen_r132_diag.py`：推广到全域 240 条「parse 红且期望 OK」的唯一路径。
+  首版因单条字面量超 moonc 的 65535 字符上限失败；改用
+  `mb_wrapped` 式 1200 字符切片转义后重生成（685 KB 诊断文件）。
+- 教训：诊断文件不能同名定义 `pmx`（core 包顶层符号冲突），
+  且生成脚本不能无差别删除其它 `_diag_wbtest.mbt`（会杀掉并行诊断）。
+
+### R126/R127 已提交成绩复核
+
+R126（0566a63）0 转绿但清掉 14 条 parse 障碍；
+R127（d8fe053）3 转绿 / 0 新红 / 0 绿灯变红。
+全域 `50327369802`（d8fe053）在跑。
+
+## 49. 千级杠杆可行性普查（消息级，非推断）
+
+`tools/t262/message_probe.py` 对当前失败清单分层抽样 1201 条，跑真实
+runner harness 并打印每条的具体断言消息（不是 `THROW:Name:phase`）：
+
+- 错误名分布：Test262Error 829、TypeError 138、Error 49、RangeError 42、
+  ReferenceError 22、SyntaxError 12。
+- 最大归一化消息簇 `Expected a TypeError to be thrown but no exception
+  was thrown at all` 64/1201（外推约 600 条），但分散在各族、成因各异。
+- 各族内部最大主簇只有 2~5 条（Temporal/ZonedDateTime/prototype 22 条
+  里主簇 2 条），**当前 11470 条红是长尾结构，没有单点上千的根因**。
+
+历史快照对照（114 份 ci_failures_*.json.gz）证明千级转绿在早期是常态，
+但都来自「整层实现」：14492（class 语法 + TypedArray + Duration）、
+3439（Object.defineProperty 描述符层）、2758（Temporal 主算法）、
+2062（class 语义 + Temporal）、1046（TypedArray exotic 层）。
+这些整层都已落地，剩余是分散语义债务。
+
+### R134：ParseTemporalDurationString 的小数单位
+
+唯一能确认的成规模缺口：`tm_duration_parse` 只接受 seconds 带小数，
+把 `-PT24.567890123H` / `-PT1440.567890123M` 直接判 RangeError。
+规范允许最后一个时间单位带小数并精确分解到更小单位；
+`argument-string-invalid.js` 的 P0.5Y / PT0.5H5S / PT1.5H0,5M
+是负向边界。全域红例中含小数 duration 单位字符串 124 条 +
+argument-string 族 206 条，是本轮最大的可批量修复面。
+
+### 加速基础设施
+
+`fast_pipeline.sh`：moon check（debug）与 moon test --release（release）
+构建目录隔离，并行跑；`-j 6` → `-j 12`；commit+push 合并为一次；
+门禁报告改为内联 Python（去掉派生脚本）。单轮验证从 ~250s 压向 ~180s。
+`message_probe` 1201 条 / 5 批耗时 179s（约 6.7 例/s）。
+
+## 50. 后续修复方案（按规模排序，均为本轮实测数据）
+
+| 候选 | 全域规模 | 根因 / 方案 | 风险 |
+| --- | --- | --- | --- |
+| Temporal 选项与早错校验层 | assert.throws 红例约 884 条 | 按 `tm_opt_*` / `tm_read_diff_settings` 的校验顺序与 RangeError 边界逐个补齐；需按消息聚类分批，无单点千级 | 高，分散语义 |
+| Temporal duration 字符串小数单位 | 124（+argument-string 族 206） | **R134 已修**：最后一个时间单位可带小数，精确分解 H→M→S→ms→µs→ns | 低，负向边界已验证 |
+| Temporal argument-string 其余形式 | ~82 | `tm_duration_parse` 的大小写 / 逗号小数 / 顺序约束与 RangeError 边界 | 中 |
+| Atomics/wait `$262.agent` 契约 | 161 | runner 的 `HOST262_SHIM.agent` 只有 `setCanBlock`，缺 getReport/start/receiveBroadcast/report 等；`atomicsHelper.js` 的 `getReport.bind` 直接炸 | 属 runner 能力缺失，补桩不产生转绿 |
+| annexB eval-code `f is not defined` | 71+ | 直接 eval 的 Annex B 函数声明 var-scoped 绑定未落全局 | 中 |
+| class/elements `super is not defined` | ~30 | 私有/派生类 direct eval 的 super 环境传递 | 中 |
+| RegExp unicodeSets/generated | 90 | v 标志字符串属性表与差集/交集编译 | 高 |
+
+**结论**：当前 11361 条红里，唯一接近千级的杠杆是 Temporal 的选项/早错校验
+层（884 条负向用例），但它由数十个独立边界组成，只能分批啃；
+不存在一个补丁吃下上千的根因。历史千级转绿（14492 / 3439 / 2758 / 2062）
+对应的整层实现均已落地，剩余是分散语义债务。
+
+### 本轮加速结果（实测）
+
+- `fast_pipeline.sh`：moon check 与 moon test --release 并行（构建目录隔离）、
+  `-j 12`、commit+push 合并、门禁报告内联。
+- `message_probe` 1201 条 / 5 批 = 179s（约 6.7 例/s），取代逐条猜。
+- 所有 >30s 命令放后台；每条命令打印执行时长；不用 sleep 轮询。
