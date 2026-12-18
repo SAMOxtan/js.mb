@@ -514,6 +514,25 @@ fn ch20_define_prop(
       if o.setters.contains(key) {
         cur_set = VFunc(o.setters[key])
       }
+    } else {
+      // 10.1.6.3 on a function object: rt.funcs owns the accessor maps.
+      // obj_id_of returns -1 for VFunc, so without this branch a second
+      // defineProperty on the same accessor looks like a data→accessor
+      // switch on a non-configurable property (2.c) and throws TypeError.
+      match target {
+        VFunc(fid) =>
+          if fid >= 0 && fid < rt.funcs.length() {
+            let f = rt.funcs[fid]
+            is_acc = f.getters.contains(key) || f.setters.contains(key)
+            if f.getters.contains(key) {
+              cur_get = VFunc(f.getters[key])
+            }
+            if f.setters.contains(key) {
+              cur_set = VFunc(f.setters[key])
+            }
+          }
+        _ => ()
+      }
     }
     if descriptor_invariants_hold(
         ch20_flag_at(cur, 2),
@@ -597,7 +616,31 @@ fn ch20_define_prop(
         let _ = o.setters.remove(key)
       }
     }
-    define_accessor(rt, oid, key, g, s)
+    match target {
+      VFunc(fid) =>
+        // 10.1.6.3 on a function object: rt.funcs has its own accessor
+        // maps. obj_id_of returns -1 for VFunc, so the generic path above
+        // silently dropped the descriptor; use the existing helper.
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          if exists {
+            if has_get == false && f.getters.contains(key) {
+              g = f.getters[key]
+            }
+            if has_set == false && f.setters.contains(key) {
+              s = f.setters[key]
+            }
+          }
+          if has_get && g < 0 {
+            let _ = f.getters.remove(key)
+          }
+          if has_set && s < 0 {
+            let _ = f.setters.remove(key)
+          }
+          define_func_accessor(rt, fid, key, g, s)
+        }
+      _ => define_accessor(rt, oid, key, g, s)
+    }
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
   } else if is_generic_descriptor(d) {
     // 10.1.6.3 ValidateAndApplyPropertyDescriptor: when `current` is

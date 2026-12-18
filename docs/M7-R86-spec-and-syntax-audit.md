@@ -1368,3 +1368,184 @@ LHS 猜测路径。改成「本分支不采纳、回落到 LHS 路径」，负�
 期望 OK 却报 SyntaxError:parse；`for ([[x]] of ...)`、
 `for ([...x] of ...)` 同形态。诊断用例已写好（含 6 个形态），
 待 R121 结果回来后运行定位，不提前落源码。
+
+### R121 结果（a1d4245）
+
+扩展集相对 R120 基线 **1 转绿 / 0 新红 / 0 绿灯变红**（for-of/dstr）。
+预测落空：44 条 dstr parse 红里只有 1 条是「BindingPattern yield 一票否决」
+形态，其余不是这个根因。补丁安全但收益极小，如实记账。
+moon check 0 环 0 错；已推送并 dispatch 全域 CI。
+
+### 全域成绩链更新
+
+| run | commit | passed | 红 | 率 |
+| --- | --- | --- | --- | --- |
+| 50297728776 | aa2d33a | 77865 | 11538 | 87.09% |
+| 50315640015 | 74a4c52 | 77933 | 11470 | **87.17%** |
+
+74a4c52 相对 aa2d33a **68 转绿 / 0 新红**，与本地扩展集
+ShadowRealm 层预测逐个 ID 对齐 —— 扩展验证集再次精确预测全域收益。
+
+### 加速：CI 队列治理
+
+连续 dispatch 造成 3 个 Full test262 run 同时排队，GitHub 并发上限
+让最新成绩迟迟出不来。取消过时的中间 run（50316625163 → cancelled），
+保留最新 commit 的 run，让队列不堵。这是继「分析缓存 5×、
+编译减半、验证集一次生成、一条龙后台」之后的又一处环节提速。
+
+### R122 诊断：44 条 dstr parse 红不是引擎语法问题
+
+`r122_diag` / `r122b_diag` 用 `eval` 与 `eval_t262(full_t262_harness()+src)`
+直接跑 11 个代表形态：
+
+- `for ({...rest} of [o])`、`for ([[x]] of ...)`、`for ([...x] of ...)`
+- `result = {...rest} = vals;` 及 strict 变体
+- `result = [...x] = vals;`
+
+纯源码 eval 下**全部 OK**。而生成用例
+`assignment/dstr/obj-rest-order.js [default]` 期望 OK 却报
+`THROW:SyntaxError:parse`。差异只能来自 harness 注入与生成用例的
+字符串拼接层，不是 parser 的 cover grammar。下一批应查
+`eval_t262` 的 harness 拼接与 generated 用例的转义，
+而不是继续改 parser。
+
+## 44. R122 结论更正 + R123 真正根因
+
+### 更正：R122 的「不是引擎语法问题」是错的
+
+上一轮凭 `r122_diag` 用 `eval` 跑 11 个**简化**源码都 OK，
+就推断 44 条 dstr parse 红来自「harness 注入与生成用例字符串拼接层」，
+不是 parser 的 cover grammar。这个推断错了：
+`r122c_diag` 精确复刻 `obj-rest-order.js [default]` 生成用例的
+两个字面量 + `full_t262_harness()`，得到
+`THROW:SyntaxError:parse`；`r123_diag` 再把同一字符串交给
+`parse_program_with_strict`，拿到具体错误
+`ERR:invalid property name ':'`。**是引擎 parser 的真 bug**。
+教训：简化复现通过不能证明完整用例通过，必须逐字复刻。
+
+### R123 根因：`{ get: () => {} }` 被误判成 accessor 定义
+
+`parse_object` 的 accessor 分支条件是
+`(is_kw(p,"get") || is_kw(p,"set")) && kind(p,2)=="punct" &&
+text(p,2)=="("`。对 `{ get: () => {...} }`，token 序列是
+`get` / `:` / `(`，恰好命中；于是 `next(p)` 跳过 `get` 后
+`parse_prop_key` 看到 `:` 报 "invalid property name ':'"。
+规范 12.2.6 要求 `get` 后跟 PropertyName 再跟 `(`，
+带冒号的 `get:` 是普通 KeyValue 属性。
+
+修法：分支加 `text(p, 1) != ":"` 守卫，纯增量。
+全域红例中含 `get|set : (` 形态 30 条（26 条 parse 红），
+覆盖 TypedArray/prototype、ShadowRealm/WrappedFunction、
+dstr、super、for-of、Symbol/prototype 等多个目录，
+是典型的「一处 lookahead 误判、跨族多红」。
+
+### 全域 parse 红例的可批量性结论（实测，非推断）
+
+全域 `THROW:SyntaxError:parse` 406 条，382 条期望 OK；
+6 级目录簇最大 14 条（RegExp property-escapes/generated/strings），
+其余几乎全是 2 条一组（default + strict）的独立模板。
+**没有单一语法开关能吃下几百条**，与 §42 的结论一致。
+
+### 全域大族再核（R124）
+
+| 族 | 规模 | 性质 |
+| --- | --- | --- |
+| Temporal 各 prototype | ~2000 | 精确有理数轴内核 + 差值/加法主算法 |
+| Array/prototype | 461（444 Test262Error） | 每个 6 级子簇仅 2 条，分散语义 bug |
+| statements/class | 458 | class/elements 177 + subclass 103 |
+| TypedArray/prototype | 314 | 分散 |
+| for-of/dstr + assignment/dstr | 255 | 小模板矩阵 |
+
+Array/prototype 抽样确认：resizable-buffer、稀疏数组孔洞、
+species、length 边界等形态各异，无共同根因；
+不能按「整层」做放量。千级仍只有 Temporal 一条路。
+
+### R123 门禁拦下的 4 条假绿与 Lumen 对照
+
+R123 单层（`get:` 守卫）在扩展集拿到 **4 转绿 / 4 新红 / 0 绿灯变红**，
+门禁按规则拦下提交，正确。4 条新红是
+`ShadowRealm/WrappedFunction/{length,name}-throws-typeerror.js`：
+它们在 R118 的 evaluate 实现里，模板字符串源码中的
+`{ get: () => { throw ... } }` 让 `parse_program` 报 SyntaxError，
+而 R118 把 parse 失败错误地包成 `TypeError`，恰好让
+`assert.throws(TypeError, ...)` 假绿。R123 修好 parse 后假绿暴露。
+
+对照 Lumen 源码确认修法方向：
+`crates/lumen/src/builtins/shadowrealm.rs:37-93` 的 `shadow_evaluate`
+把 parse 失败报 **SyntaxError（calling realm）**，求值 abrupt 报
+**TypeError**；`interpreter.rs:5012+` 的 `make_wrapped_shadow` 注释明确写
+「CopyNameAndLength: the Gets run in the realm that owns target;
+an abrupt Get is a TypeError of the calling realm」，并读
+`length`（先 HasOwnProperty）与 `name`。
+
+R123b 据此补 `GetWrappedValue` 的可观测核心：对 callable 结果读
+`length`/`name`，abrupt 统一包 TypeError；求值 abrupt 也包 TypeError。
+**已知剩余偏差（如实记账）**：我们的 parse 失败仍是 TypeError，
+与 Lumen/规范（SyntaxError）不一致；改动会波及依赖该行为的用例，
+留待单独演练，不在本批混改。
+
+### R123b 诊断：补丁无效的真实原因
+
+R123b 补了 GetWrappedValue 的 length/name 读取，但归因仍是
+4 转绿 / 4 新红——补丁没生效。`r124_diag` 用 `eval_t262` 跑
+`Object.defineProperty(f, 'length', {get(){throw ...}}); f.length;`
+得到 `OK`，说明**函数对象上的 accessor descriptor 压根没登记**：
+`ch20_define_prop` 的 accessor 分支只用 `obj_id_of(target)`
+（VFunc 返回 -1），落到 `define_accessor(rt, -1, ...)` 静默 no-op。
+引擎其实已有 `define_func_accessor` 和 `get_prop_accessor` 的
+VFunc getter 分支，缺的只是这处接线。
+
+### R124：VFunc accessor descriptor 接线
+
+`ch20_define_prop` 的 `has_get || has_set` 分支加 `VFunc(fid)` 分支：
+保留现有半边、删除显式 undefined 的半边、调用
+`define_func_accessor(rt, fid, key, g, s)`，其余目标走原路径。
+全域红例中 `Object.defineProperty(x, ..., { get: ... })` 形态
+211 条（186 Test262Error / 14 parse），是跨族的可观测量级。
+
+### CI 口径说明（a1d4245）
+
+run `50319225729` 结论 failure：248 / 249 batches，
+`excluded_batches 0` 但缺 1 个批次，measured 88904 ≠ 89403，
+属不完整口径（77,551 / 88,904 = 87.23% 不作正式账）。
+不是引擎回归，需新 run 拿完整分母。
+
+## 45. R124 → R125：函数对象 accessor 层的一致性收尾
+
+### R124 结果（门禁拦下，正确）
+
+四层合批（R123 `get:` 守卫 + R123b GetWrappedValue + R124 VFunc accessor
+接线）在扩展集拿到 **38 转绿 / 2 新红 / 2 绿灯变红**，门禁拦下。
+34 条 "other" 转绿全是 VFunc accessor 接线带来的真实收益，
+集中在 Promise 系列 `invoke-resolve-get-once`（all/race/allSettled/
+allKeyed，各 2 条 default/strict）、`invoke-resolve-get-error`、
+DisposableStack/AsyncDisposableStack `prototype-from-newtarget-custom`、
+Reflect/apply 等——共同根因是 `Object.defineProperty(Function, ...,
+{get})` 之前静默 no-op，导致 getter 调用次数断言失败。
+
+### 2 条绿灯变红的根因（R125 修）
+
+`Array/prototype/{filter,map}/create-proto-from-ctor-realm-array.js [strict]`
+变 `THROW:TypeError:runtime`。用例对同一个 Array 构造器对象连续两次
+`Object.defineProperty(..., Symbol.species, speciesDesc)`（第二次通过
+`$262.createRealm().global.Array` 取到同一对象），期望 species 不被引用。
+
+`ch20_define_prop` 的 invariants 段只用 `obj_id_of(target)` 读当前
+descriptor：VFunc 返回 -1，于是 `is_acc=false`、`cur_get=VUndefined`；
+而 define 分支（R124）已能在 `rt.funcs[fid].getters` 登记 accessor。
+第二次 define 被误判成「非 configurable data → accessor」，
+ValidateAndApply 2.c 抛 TypeError。
+
+R125 让 invariants 段对 VFunc 目标读 `rt.funcs[fid].getters/setters`，
+与 define 分支同一真值来源。纯增量，不动 VObj / VNative 路径。
+
+### 方法论记账
+
+- 门禁连续两次正确拦下（R123 4 新红、R124 2 新红 + 2 绿灯变红），
+  没有为了凑数字把假绿/回归带进提交。
+- Lumen 源码对照（`crates/lumen/src/builtins/shadowrealm.rs`、
+  `interpreter.rs:4994+`）确认了 parse 失败应为 SyntaxError、
+  abrupt Get 应为 TypeError 的方向；我们的 parse 失败仍包 TypeError，
+  这一处偏差如实留红，待单独演练。
+- 诊断文件必须在 `git add -A` 前清理；临时文件删除后 moon 依赖图
+  会短时缓存失效，重跑一次 `moon check` 即恢复（已实测）。

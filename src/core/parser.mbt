@@ -3951,6 +3951,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       }
       props.push(PropComputedAccessor(ke, is_get, params, block_stmts(b)))
     } else if (is_kw(p, "get") || is_kw(p, "set")) &&
+      text(p, 1) != ":" &&
       kind(p, 2) == "punct" &&
       text(p, 2) == "(" {
       // 12.2.6 get/set accessor PropertyDefinition. A plain `{get: fn}` or a

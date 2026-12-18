@@ -264,7 +264,36 @@ fn ch29_dispatch(
           ),
         )
     }
-    return result_of_comp(eval_stmt_list_comp(rt, 0, VObj(rt.global[0]), stmts))
+    let c = eval_stmt_list_comp(rt, 0, VObj(rt.global[0]), stmts)
+    // 3.1.x / GetWrappedValue: an abrupt completion crossing the realm
+    // boundary is reported as a TypeError, not the original error object.
+    let v = match result_of_comp(c) {
+      Ok(x) => x
+      Err(_) =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "ShadowRealm evaluation failed")),
+        )
+    }
+    // GetWrappedValue reads `length` and `name` of a callable before
+    // creating the wrapped function; a throwing getter must surface as a
+    // TypeError (WrappedFunction/length-throws-typeerror, name-...).
+    if is_callable(v) {
+      let keys : Array[String] = ["length", "name"]
+      let mut ki = 0
+      while ki < keys.length() {
+        match get_value(rt, ref_prop(v, keys[ki], false)) {
+          Ok(_) => ()
+          Err(_) =>
+            return Err(
+              FThrow(
+                error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed"),
+              ),
+            )
+        }
+        ki = ki + 1
+      }
+    }
+    return Ok(v)
   }
   if name == "ShadowRealm.prototype.importValue" {
     return call_native(rt, VUndefined, "Promise.resolve", [VUndefined])
