@@ -743,7 +743,13 @@ fn async_iter_next_value(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // AsyncFromSyncIteratorContinuation: Await(nextResult.value).
+  // Await(nextResult.value) belongs ONLY to AsyncFromSyncIteratorContinuation
+  // (the CreateAsyncFromSyncIterator fallback). A genuine @@asyncIterator
+  // already awaited `next()`'s Promise-of-IteratorResult; awaiting the value
+  // again would flatten a yielded Promise (7.4.x IteratorStepValue).
+  if is_async {
+    return Ok(Some(v))
+  }
   let awaited = match async_await_value(rt, v) {
     Ok(x) => x
     Err(e) => return Err(e)

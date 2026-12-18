@@ -243,6 +243,9 @@ fn ch29_dispatch(
     // marked it immutable (wrong mutability).
     return call_arraybuffer(rt, this_v, "SharedArrayBuffer.slice", args)
   }
+  if name == "Array.fromAsync" {
+    return ch29_array_from_async(rt, this_v, args)
+  }
   if name == "Promise.allKeyed" || name == "Promise.allSettledKeyed" {
     let kind = if name == "Promise.allKeyed" {
       "allKeyed"
@@ -463,4 +466,85 @@ fn ch29_buffer_transfer(
     set_prop(rt, bid, "byteLength", VNum(0.0))
   }
   Ok(VObj(nid))
+}
+
+///|
+/// 23.1.2.x Array.fromAsync ( asyncItems [ , mapfn [ , thisArg ] ] ).
+/// The engine drives its CEK machine synchronously, so each Await is an
+/// inline thenable assimilation (async_await_value); the whole loop can run
+/// here and the returned capability is already settled, which is exactly
+/// what the asyncTest(async () => await Array.fromAsync(...)) fixtures
+/// observe. An abrupt completion at ANY step becomes a rejected promise.
+fn ch29_array_from_async(
+  rt : RT,
+  c : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let items = arg(args, 0)
+  let mapfn = arg(args, 1)
+  let this_arg = arg(args, 2)
+  let has_mapper = is_nullish(mapfn) == false
+  if has_mapper && is_callable(mapfn) == false {
+    return Ok(
+      make_rejected_promise(
+        rt,
+        error_obj(rt, "TypeError", "Array.fromAsync mapper is not callable"),
+      ),
+    )
+  }
+  let it = match iter_get_async(rt, items) {
+    Ok(x) => x
+    Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+    Err(f) => return Err(f)
+  }
+  let is_async = match get_prop(rt, obj_id_of(it), "_agen_yield_async") {
+    VBool(b) => b
+    _ => false
+  }
+  // Construct(C, « 0 ») when C is a constructor, otherwise an ordinary
+  // Array (23.1.2.x step 5 / 7.3.20 ArraySpeciesCreate shape).
+  let a = if is_constructor_value(rt, c) {
+    match construct(rt, c, [VNum(0.0)]) {
+      Ok(x) => x
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+  } else {
+    make_array(rt, [])
+  }
+  let mut k : Int32 = 0
+  let mut limit : Int32 = 0
+  while limit < 1000000 {
+    let step = match async_iter_next_value(rt, it, is_async) {
+      Ok(x) => x
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+    let v = match step {
+      None => break
+      Some(x) => x
+    }
+    let mapped = if has_mapper {
+      let m = match call_value(rt, this_arg, mapfn, [v, VNum(k.to_double())]) {
+        Ok(x) => x
+        Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+        Err(f) => return Err(f)
+      }
+      match async_await_value(rt, m) {
+        Ok(x) => x
+        Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+        Err(f) => return Err(f)
+      }
+    } else {
+      v
+    }
+    match array_like_cdp(rt, a, k.to_string(), mapped) {
+      Ok(_) => ()
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+    k = k + 1
+    limit = limit + 1
+  }
+  Ok(make_promise(rt, a))
 }
