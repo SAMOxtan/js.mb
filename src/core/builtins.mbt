@@ -712,6 +712,11 @@ fn init_runtime(rt : RT) -> Unit {
   // native_is_constructor's non_ctors): `new Proxy(target, handler)`.
   let proxy_ctor = make_native_func(rt, "Proxy", "Proxy", "Proxy")
   set_global(rt, "Proxy", proxy_ctor)
+  // 28.2.2.1: Proxy.revocable is a static native with [[Length]] 2 and
+  // [[Name]] "revocable" (supplied by intrinsic_attrs_of("Proxy.revocable")).
+  let pcid = func_id_of(proxy_ctor)
+  set_func_prop(rt, pcid, "revocable", VNative("Proxy.revocable"))
+  ch20_set_flags(rt, proxy_ctor, "revocable", true, false, true)
 
   // Clause 28 Reflection shim (outside the 18-27 scope, kept as-is).
   let reflect = new_obj(rt, "Reflect", proto_of(rt, "Object"))
@@ -743,8 +748,26 @@ fn init_runtime(rt : RT) -> Unit {
 
 ///|
 fn is_array(rt : RT, v : Value) -> Bool {
-  match v {
-    VObj(id) => id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
-    _ => false
+  // 7.2.2 IsArray: a Proxy's [[ProxyTarget]] is examined recursively.
+  let mut cur = v
+  let mut hops = 0
+  while hops < 64 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.kind == "Array" {
+            return true
+          }
+          if o.kind == "Proxy" && ch27_is_object(o.props["_proxy_handler"]) {
+            cur = o.props["_proxy_target"]
+            hops = hops + 1
+            continue
+          }
+        }
+      _ => ()
+    }
+    return false
   }
+  false
 }

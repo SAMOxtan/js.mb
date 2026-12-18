@@ -24,6 +24,62 @@ fn proxy_create(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+/// 28.2.2.1.1 Proxy.revocable ( target, handler ): create the proxy plus
+/// an explicit revocation function whose [[ProxyTarget]] / [[ProxyHandler]]
+/// are both set to null when called (10.5.16 ProxyRevocationFunctions).
+fn proxy_revocable(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let p = match proxy_create(rt, args) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rec = new_obj(rt, "ProxyRevocationRecord", -1)
+  set_prop(rt, rec, "_proxy", p)
+  set_prop(rt, rec, "_revoked", VBool(false))
+  let revoke = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(rec),
+    "Proxy.revoke.fn",
+  )
+  let rid = func_id_of(revoke)
+  set_func_prop(rt, rid, "length", VNum(0.0))
+  set_func_prop(rt, rid, "name", VStr(""))
+  let out = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, out, "proxy", p)
+  set_prop(rt, out, "revoke", revoke)
+  Ok(VObj(out))
+}
+
+///|
+/// 10.5.16 step 2-4: the record is bound as `this` of the native-backed
+/// function; a second call is a no-op.
+fn proxy_run_revoke(rt : RT, this_v : Value) -> Result[Value, Flow] {
+  let rid = obj_id_of(this_v)
+  if rid < 0 || rid >= rt.objs.length() {
+    return Ok(VUndefined)
+  }
+  if get_prop(rt, rid, "_revoked") is VBool(true) {
+    return Ok(VUndefined)
+  }
+  let pid = match get_prop(rt, rid, "_proxy") {
+    VObj(x) => x
+    _ => -1
+  }
+  if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+    let o = rt.objs[pid]
+    o.props["_proxy_target"] = VNull
+    o.props["_proxy_handler"] = VNull
+  }
+  set_prop(rt, rid, "_revoked", VBool(true))
+  Ok(VUndefined)
+}
+
+///|
 fn proxy_target(rt : RT, id : Int32) -> Value {
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return VUndefined
@@ -43,19 +99,41 @@ fn proxy_handler(rt : RT, id : Int32) -> Value {
 /// 10.5.5.1 GetMethod on the handler for `name`; None means the trap is
 /// absent or not callable, in which case the internal method falls back to
 /// the target's ordinary behaviour.
-fn proxy_trap(rt : RT, id : Int32, name : String) -> Value? {
+fn proxy_trap(rt : RT, id : Int32, name : String) -> Result[Value?, Flow] {
   let h = proxy_handler(rt, id)
+  // 10.5.16 ProxyRevocationFunctions / 10.5.5.1: [[ProxyHandler]] is null
+  // after revoke, so every internal method throws TypeError.
   if ch27_is_object(h) == false {
-    return None
+    return Err(
+      FThrow(
+        error_obj(
+          rt,
+          "TypeError",
+          "Cannot perform '" + name + "' on a proxy that has been revoked",
+        ),
+      ),
+    )
   }
   let t = match get_prop_accessor(rt, h, name) {
     Ok(v) => v
-    Err(_) => return None
+    Err(e) => return Err(e)
   }
-  if is_callable(t) {
-    Some(t)
-  } else {
-    None
+  match t {
+    VUndefined | VNull => Ok(None)
+    _ =>
+      if is_callable(t) {
+        Ok(Some(t))
+      } else {
+        Err(
+          FThrow(
+            error_obj(
+              rt,
+              "TypeError",
+              "Proxy handler '" + name + "' is not callable",
+            ),
+          ),
+        )
+      }
   }
 }
 
@@ -77,8 +155,8 @@ fn proxy_key_value(k : String) -> Value {
 fn proxy_own_keys(rt : RT, id : Int32) -> Array[String] {
   let target = proxy_target(rt, id)
   match proxy_trap(rt, id, "ownKeys") {
-    None => own_keys(rt, obj_id_of(target))
-    Some(t) =>
+    Ok(None) => own_keys(rt, obj_id_of(target))
+    Ok(Some(t)) =>
       match call_value(rt, proxy_handler(rt, id), t, [target]) {
         Ok(v) => {
           let out : Array[String] = []
@@ -92,6 +170,7 @@ fn proxy_own_keys(rt : RT, id : Int32) -> Array[String] {
         }
         Err(_) => []
       }
+    Err(_) => []
   }
 }
 
@@ -105,8 +184,8 @@ fn proxy_should_copy_key(rt : RT, id : Int32, k : String) -> Result[Bool, Flow] 
     return Ok(true)
   }
   match proxy_trap(rt, id, "getOwnPropertyDescriptor") {
-    None => Ok(true)
-    Some(t) => {
+    Ok(None) | Err(_) => Ok(true)
+    Ok(Some(t)) => {
       let target = proxy_target(rt, id)
       let desc = match
         call_value(rt, proxy_handler(rt, id), t, [target, proxy_key_value(k)]) {

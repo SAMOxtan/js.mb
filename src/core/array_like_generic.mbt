@@ -56,9 +56,8 @@ fn array_like_species_create(
   if length > 4294967295.0 || length < 0.0 {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
   }
-  let id = obj_id_of(ov)
-  let is_array = id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
-  if is_array == false {
+  let is_arr = is_array(rt, ov)
+  if is_arr == false {
     // 7.3.20 step 2: ArrayCreate(length), a sparse array with no own
     // index properties. make_sparse_array_result records the logical
     // length without exposing hidden state through [[OwnPropertyKeys]].
@@ -355,10 +354,28 @@ fn array_like_find_last(
 /// 7.3.22 IsArray of a value: only a genuine Array exotic object is
 /// flattened by FlattenIntoArray; other array-likes are copied as elements.
 fn array_like_is_array(rt : RT, v : Value) -> Bool {
-  match v {
-    VObj(id) => id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array"
-    _ => false
+  // 7.3.22 IsArray: unwrap Proxy [[ProxyTarget]] (7.2.2 step 3).
+  let mut cur = v
+  let mut hops = 0
+  while hops < 64 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.kind == "Array" {
+            return true
+          }
+          if o.kind == "Proxy" && ch27_is_object(o.props["_proxy_handler"]) {
+            cur = o.props["_proxy_target"]
+            hops = hops + 1
+            continue
+          }
+        }
+      _ => ()
+    }
+    return false
   }
+  false
 }
 
 ///|

@@ -420,6 +420,84 @@ fn ch20_define_prop(
     Ok(false) => ()
     Err(e) => return Err(e)
   }
+  // 10.4.2.1 Array [[DefineOwnProperty]] (P = "length"):
+  // the length property is a non-enumerable, non-configurable data property
+  // and its value goes through ArraySetLength, not ordinary ValidateAndApply.
+  let oid = obj_id_of(target)
+  let is_array = oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Array"
+  if is_array && key == "length" {
+    if is_accessor_descriptor(d) {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot define length as accessor")),
+      )
+    }
+    let cur = ch20_flags_of(rt, target, key)
+    let cur_w = ch20_flag_at(cur, 0)
+    let cur_len = to_number(get_value_prop(rt, target, key), rt)
+    let mut new_w = cur_w
+    if d.has_writable {
+      if d.writable == false {
+        new_w = false
+      } else if cur_w == false {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "Cannot make length writable")),
+        )
+      }
+    }
+    if d.has_enumerable && d.enumerable {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot make length enumerable")),
+      )
+    }
+    if d.has_configurable && d.configurable {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot make length configurable")),
+      )
+    }
+    if d.has_value {
+      let dv = match to_number_checked(d.value, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      // 10.4.2.2 step 5: ToUint32(newLen) must equal newLen.
+      if is_nan(dv) || dv < 0.0 || dv != floor_d(dv) || dv >= 4294967296.0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+      }
+      if cur_w == false && dv != cur_len {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot change non-writable length"),
+          ),
+        )
+      }
+      // 10.4.2.2 step 11-14: shrinking must not delete non-configurable
+      // elements; on failure length is set to index+1 before throwing.
+      if dv < cur_len {
+        let mut k = cur_len - 1.0
+        while k >= dv && k >= 0.0 {
+          let ks = k.to_int().to_string()
+          if spec_has_own_prop(rt, target, ks) &&
+            ch20_flag_at(ch20_flags_of(rt, target, ks), 2) == false {
+            set_prop(rt, oid, "length", VNum(k + 1.0))
+            ch20_set_flags(rt, target, "length", new_w, false, false)
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot shrink past non-configurable element",
+                ),
+              ),
+            )
+          }
+          k = k - 1.0
+        }
+      }
+      set_prop(rt, oid, "length", VNum(dv))
+    }
+    ch20_set_flags(rt, target, key, new_w, false, false)
+    return Ok(())
+  }
   // 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
   if spec_has_own_prop(rt, target, key) {
     let cur = ch20_flags_of(rt, target, key)

@@ -229,13 +229,14 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
     let target = proxy_target(rt, oid)
     match proxy_trap(rt, oid, "get") {
-      Some(t) =>
+      Ok(Some(t)) =>
         return call_value(rt, proxy_handler(rt, oid), t, [
           target,
           proxy_key_value(key),
           ov,
         ])
-      None => return Ok(get_value_prop(rt, target, key))
+      Ok(None) => return Ok(get_value_prop(rt, target, key))
+      Err(e) => return Err(e)
     }
   }
   // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with

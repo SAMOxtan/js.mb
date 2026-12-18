@@ -40,6 +40,12 @@ fn call_native(
   if name == "host.IsHTMLDDA" {
     return Ok(VNull)
   }
+  if name == "Proxy.revocable" {
+    return proxy_revocable(rt, args)
+  }
+  if name == "Proxy.revoke.fn" {
+    return proxy_run_revoke(rt, this_v)
+  }
   // ES2025/2026 intrinsics installed from the clause-17 declaration table.
   if ch29_is_name(name) {
     return ch29_dispatch(rt, this_v, name, args)
