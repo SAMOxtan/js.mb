@@ -864,3 +864,59 @@ R108 = R107b（参数 blocker 通道隔离）+ R108（Error.stack 严格语义�
 4. ImportDefer 语法/求值（178）；
 5. Atomics.waitAsync 单 agent 语义（161）。
 前两项语义层已存在、只缺入口，是下一批性价比最高的组合。
+
+## 37. R110-R112 实测、官方新基线与 R113 方案
+
+### 新官方基线（50270673797 / 4f1af16b）
+
+从 ci-status 分支 `gap/run-50270673797/` 的 249 个 batch 结果合成
+`tools/t262/ci_failures_50270673797.json.gz`（fetch_ci2.py，27.5 s）：
+**89403 例 / 77669 通过 / 11734 红（86.88%）**，732.4 s、122.1 cases/s。
+相对旧基线 11800 红：**85 转绿 / 19 新红（净 66）**；
+官方 24 新红中已收口 18、仍红 6（即 R111 的目标）。
+
+19 条新红形态与根因：
+- Error.stack accessor 语义 9 条（getter-error-prototype /
+  getter-receiver-is-proxy / setter-non-extensible-receiver /
+  setter-non-writable-stack / setter-proxy-trap-rejects）——
+  安装 accessor 后"原型/代理/不可扩展/不可写"等边界语义未跟上；
+- `String.prototype.replaceAll/getSubstitution-0x0024*` 6 条
+  （TypeError:runtime，本地 ev 直测 `replaceAll('ABC','$1')` 结果正确，
+  判定为 CI harness 层差异，非引擎语义回归，留待官方复核）；
+- Annex B / dstr 4 条单点回归。
+
+### R110-R112（提交 7e41d38）
+
+- R110：parser 层 desugar `using` / `await using` 为
+  DisposableStack + try/finally，复用已完整的 ch27_disposable 语义；
+  `SUsing` 为 parser 内部变体，9 个穷尽 match 点加不可达分支，
+  不新增跨层静态边（moon_check 0 环 / 0 err）。
+- R110 一条龙实测 9301 ids：**using 族 +111 转绿**，但
+  **49 条负向用例因"语法错误来源消失"变红 + 1 绿灯变红**，
+  门禁拦截未提交。
+- R112 = R111（strict eval 的 Annex B marker 保存/恢复）+
+  R112（负向语法约束：Statement 位置、switch clause、Script 顶层
+  await using、Parser block_depth）合并一次验证：
+  **相对 R110 49 转绿 / 0 新红 / 0 绿灯变红**；
+  官方 24 新红 **24/24 全部收口**；using 族旧基线红 171 → 66。
+  提交 7e41d38，CI 50274679818 已 dispatch。
+
+### R113 方案（5 处一起改进去）
+
+1. parser：`using` 在 Script 顶层同样禁止（含 eval 的 Script goal），
+   收口 using-not-allowed-at-top-level-of-script/eval 4 条；
+2. spec_check：STry body 漏了 `spec_check_declaration_conflicts(body,true)`，
+   补上后 desugar 出的 try 体内 `const f` 与 `var f` 冲突被正确拒绝
+   （redeclaration-error-from-within-strict-mode-function-* 2 条），
+   同时修正普通 `try { let f; var f; }` 的同类缺口；
+3. ch29 getter：Error.prototype 是 kind "Error" 但无 [[ErrorData]]，
+   显式排除（getter-error-prototype 2 条）；
+4. ch29 setter：CreateDataProperty 分支先查 [[IsExtensible]]
+   （setter-non-extensible-receiver 2 条）；
+5. ch29 setter：已有 own 属性时是 Set(E,P,V,true)，与调用者 strict 无关；
+   临时置 rt.strict=true 再恢复（setter-non-writable-stack 1 条）。
+
+R113 验证集 9309 ids（9301 + 官方 19 新红中 8 个集外 id）。
+代理 trap（setter-proxy-trap-rejects / getter-receiver-is-proxy）与
+6 条 replaceAll harness 差异列为下一批候选，需 proxy set/defineProperty
+trap 层支撑，不在本批强行改动。

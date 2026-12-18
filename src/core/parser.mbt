@@ -1373,6 +1373,12 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   // 14.3.1: `using` is a contextual keyword (lexer emits "ident").
   // `using = 1;` / `using;` stay ordinary identifier expressions.
   if k == "ident" && t == "using" && using_decl_ahead(p, 0) {
+    // 14.3.1 Early Error: with the Script goal, a UsingDeclaration must
+    // be contained in a Block / For / FunctionBody ... ; eval text is
+    // parsed with the Script goal too (not-allowed-at-top-level-of-eval).
+    if p.goal == "script" && p.fn_depth == 0 && p.block_depth == 0 {
+      return Err("SyntaxError: using not allowed at top level of a Script")
+    }
     return parse_using_decl(p, false)
   }
   // Early Error: `await using` at Script top level (not contained in a

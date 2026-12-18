@@ -232,6 +232,12 @@ fn ch29_dispatch(
         )
     }
     let id = obj_id_of(this_v)
+    // %Error.prototype% is created with object kind "Error" (bootstrap
+    // reuses the same kind for prototype objects) but has NO [[ErrorData]],
+    // so the getter must return undefined for it (getter-error-prototype).
+    if id == proto_of(rt, "Error") {
+      return Ok(VUndefined)
+    }
     if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Error" {
       let own = get_prop(rt, id, "stack")
       if own is VStr(_) {
@@ -297,11 +303,43 @@ fn ch29_dispatch(
       // Existing own data/accessor property goes through ordinary [[Set]]:
       // a writable data property keeps its flags, an own accessor calls
       // its setter, and a setter-less accessor throws TypeError.
-      match set_prop_accessor(rt, this_v, "stack", v) {
+      // 20.5.5.2 uses Set(E, "stack", V, TRUE): the throw is
+      // unconditional, independent of the CALLER's strictness.
+      // set_prop_accessor consults is_strict(rt), so force strict for
+      // the duration of the call and restore it on every exit path.
+      let saved_strict = if rt.strict.length() > 0 {
+        rt.strict[0]
+      } else {
+        false
+      }
+      if rt.strict.length() > 0 {
+        rt.strict[0] = true
+      }
+      let sr = set_prop_accessor(rt, this_v, "stack", v)
+      if rt.strict.length() > 0 {
+        rt.strict[0] = saved_strict
+      }
+      match sr {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
     } else {
+      // CreateDataPropertyOrThrow rejects a non-extensible ordinary
+      // object (preventExtensions / seal / freeze family) BEFORE any
+      // write; Function receivers are handled by the VFunc branch below.
+      match this_v {
+        VObj(_) =>
+          if spec_is_extensible(rt, this_v) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot create property 'stack' on non-extensible object",
+                ),
+              ),
+            )
+          }
+        _ => ()
+      }
       // CreateDataPropertyOrThrow avoids the inherited accessor (the very
       // setter being executed) which would otherwise recurse forever.
       // A Function receiver has no Obj id, so install the new own data

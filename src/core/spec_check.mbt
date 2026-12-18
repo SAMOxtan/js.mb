@@ -1374,6 +1374,13 @@ fn spec_check_stmts(
         }
       }
       STry(body, catch_clause, fin) => {
+        // A TryBlock is a Block: its StatementList has its own lexical
+        // scope, so LexicallyDeclaredNames ∩ VarDeclaredNames is an
+        // Early Error here exactly as for SBlock / Catch / Finally.
+        let _ = match spec_check_declaration_conflicts(body, true) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         let _ = match
           spec_check_stmts(body, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v
