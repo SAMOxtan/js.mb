@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50332098453 sha=80002de2a69dcdb4087e9d2a67322a57e2a6dcddef447f0520466dca4a1fe8f7) ===
-run_id=50332098453 sha=80002de2a69dcdb4087e9d2a67322a57e2a6dcddef447f0520466dca4a1fe8f7
+=== standard build diagnostics (run_id=50336652726 sha=b27e1fbd665e121d100c4fc7d3810baf48f24b374b84c4eb9f349eef314d1368) ===
+run_id=50336652726 sha=b27e1fbd665e121d100c4fc7d3810baf48f24b374b84c4eb9f349eef314d1368
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/1105d767-c89a-45dd-bd81-786edeff4091.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/59749102-3242-4d3f-896f-5500c32c8dbb.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Finished. moon: no work to do
 === moon build ===
