@@ -2839,6 +2839,30 @@ fn call_value(
 /// derived constructor. The function environment created by OrdinaryCall
 /// stays in rt.envs after the body completes, so walk from the newest env
 /// backwards and match the constructor id.
+/// 10.2.2 step 10: before falling back to BindThisValue's result, detect
+/// a derived constructor whose this is still uninitialized (no SuperCall).
+/// GetThisBinding then throws ReferenceError instead of leaking the
+/// provisional ordinary object as the instance.
+fn derived_this_uninit(rt : RT, fid : Int32) -> Bool {
+  let mut i = rt.envs.length() - 1
+  let mut hops = 0
+  while i >= 0 && hops < 128 {
+    let e = rt.envs[i]
+    if e.vars.contains("_derived_ctor") && e.vars.contains("_this_uninit") {
+      if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
+        match e.vars["_this_uninit"] {
+          VBool(b) => return b
+          _ => return false
+        }
+      }
+    }
+    i = i - 1
+    hops = hops + 1
+  }
+  false
+}
+
+///|
 fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
   let mut i = rt.envs.length() - 1
   let mut hops = 0
@@ -2907,6 +2931,15 @@ fn construct(
           // though OrdinaryCallEvaluateBody returned undefined. Otherwise
           // the provisional plain Object leaks out as the instance.
           if f.props.contains("_super_ctor") {
+            if derived_this_uninit(rt, fid) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+                  ),
+                ),
+              )
+            }
             Ok(derived_bound_this(rt, fid, VObj(obj)))
           } else {
             Ok(VObj(obj))
@@ -2972,6 +3005,15 @@ fn construct_newtarget(
           // though OrdinaryCallEvaluateBody returned undefined. Otherwise
           // the provisional plain Object leaks out as the instance.
           if f.props.contains("_super_ctor") {
+            if derived_this_uninit(rt, fid) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+                  ),
+                ),
+              )
+            }
             Ok(derived_bound_this(rt, fid, VObj(obj)))
           } else {
             Ok(VObj(obj))

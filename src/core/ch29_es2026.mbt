@@ -243,6 +243,23 @@ fn ch29_dispatch(
     // marked it immutable (wrong mutability).
     return call_arraybuffer(rt, this_v, "SharedArrayBuffer.slice", args)
   }
+  if name == "Promise.allKeyed" || name == "Promise.allSettledKeyed" {
+    let kind = if name == "Promise.allKeyed" {
+      "allKeyed"
+    } else {
+      "allSettledKeyed"
+    }
+    if is_constructor_value(rt, this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Promise.allKeyed called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    return ch27_keyed_combine(rt, this_v, arg(args, 0), kind)
+  }
   if name == "Promise.try" {
     // 27.2.4: the receiver must have [[Construct]]; Promise.try.call(eval)
     // throws TypeError before any argument is observed.

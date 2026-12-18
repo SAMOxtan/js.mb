@@ -1281,6 +1281,9 @@ fn call_ch27(
     if kind == "any" {
       return ch27_any_step(rt, st, idx, mode, v)
     }
+    if kind == "allKeyed" || kind == "allSettledKeyed" {
+      return ch27_keyed_step(rt, st, idx, mode, v)
+    }
     return Ok(VUndefined)
   }
   if name == "Promise.capability.executor" {
@@ -1440,4 +1443,192 @@ fn init_ch27(rt : RT) -> Unit {
   def(rt, ip, "includes", "Iterator.prototype.includes")
   def(rt, ip, "join", "Iterator.prototype.join")
   set_global(rt, "Iterator", iterator_ctor)
+}
+
+///|
+/// 27.2.4.x Promise.allKeyed / Promise.allSettledKeyed: the keyed
+/// counterpart of ch27_promise_combine. NewPromiseCapability(C) happens
+/// BEFORE the input is inspected; a non-Object input rejects the capability
+/// (assert.throwsAsync(TypeError, ...)) rather than throwing synchronously.
+fn ch27_keyed_combine(
+  rt : RT,
+  c : Value,
+  input : Value,
+  kind : String,
+) -> Result[Value, Flow] {
+  let cap = match ch27_new_promise_capability(rt, c) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let cid = obj_id_of(cap)
+  let result = get_prop(rt, cid, "_promise")
+  if ch27_is_object(input) == false {
+    ch27_cap_direct(
+      rt,
+      cap,
+      "rejected",
+      error_obj(rt, "TypeError", "Promise.allKeyed argument is not an object"),
+    )
+    return Ok(result)
+  }
+  // GetPromiseResolve(C): one observable Get(C, "resolve").
+  let promise_resolve = match get_prop_accessor(rt, c, "resolve") {
+    Ok(v) =>
+      if ch27_callable(v) {
+        v
+      } else {
+        ch27_cap_direct(
+          rt,
+          cap,
+          "rejected",
+          error_obj(rt, "TypeError", "Promise resolve is not callable"),
+        )
+        return Ok(result)
+      }
+    Err(FThrow(e)) => {
+      ch27_cap_direct(rt, cap, "rejected", e)
+      return Ok(result)
+    }
+    Err(f) => return Err(f)
+  }
+  // EnumerableOwnProperties(input): own enumerable keys only, in key order.
+  let ks : Array[String] = []
+  let all = ch20_own_keys(rt, input)
+  let mut ai = 0
+  while ai < all.length() {
+    if ch20_is_enumerable(rt, input, all[ai]) {
+      ks.push(all[ai])
+    }
+    ai = ai + 1
+  }
+  let n = ks.length()
+  let res_obj = new_obj(rt, "Object", -1)
+  let key_vals : Array[Value] = []
+  let mut ki = 0
+  while ki < n {
+    key_vals.push(VStr(ks[ki]))
+    ki = ki + 1
+  }
+  let st_id = new_obj(rt, "PromiseState", -1)
+  set_prop(rt, st_id, "_cap", cap)
+  set_prop(rt, st_id, "_results", VObj(res_obj))
+  set_prop(rt, st_id, "_keys", make_array(rt, key_vals))
+  set_prop(rt, st_id, "_remaining", VNum(n.to_double()))
+  set_prop(rt, st_id, "_settled", VBool(false))
+  set_prop(rt, st_id, "_kind", VStr(kind))
+  if n == 0 {
+    ch27_cap_direct(rt, cap, "fulfilled", VObj(res_obj))
+    return Ok(result)
+  }
+  let mut i = 0
+  while i < n {
+    let v = match get_prop_accessor(rt, input, ks[i]) {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    let next = match call_value(rt, c, promise_resolve, [v]) {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    let then = match get_prop_accessor(rt, next, "then") {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    if ch27_callable(then) == false {
+      ch27_cap_direct(
+        rt,
+        cap,
+        "rejected",
+        error_obj(rt, "TypeError", "Promise then is not callable"),
+      )
+      return Ok(result)
+    }
+    let on_fulfilled = ch27_make_step_fn(rt, st_id, i, "fulfilled")
+    let on_rejected = ch27_make_step_fn(rt, st_id, i, "rejected")
+    match call_value(rt, next, then, [on_fulfilled, on_rejected]) {
+      Ok(_) => ()
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    i = i + 1
+  }
+  Ok(result)
+}
+
+///|
+/// Per-key reaction: write into the null-prototype result object under the
+/// ORIGINAL key (symbol keys stay in their engine-encoded string form), then
+/// settle the capability when every key has reported.
+fn ch27_keyed_step(
+  rt : RT,
+  st_id : Int32,
+  idx : Int32,
+  mode : String,
+  argv : Value,
+) -> Result[Value, Flow] {
+  let settled = match get_prop(rt, st_id, "_settled") {
+    VBool(b) => b
+    _ => false
+  }
+  if settled {
+    return Ok(VUndefined)
+  }
+  let kind = match get_prop(rt, st_id, "_kind") {
+    VStr(x) => x
+    _ => "allKeyed"
+  }
+  let cap = get_prop(rt, st_id, "_cap")
+  if kind == "allKeyed" && mode == "rejected" {
+    set_prop(rt, st_id, "_settled", VBool(true))
+    ch27_cap_direct(rt, cap, "rejected", argv)
+    return Ok(VUndefined)
+  }
+  let keys = array_elems(rt, get_prop(rt, st_id, "_keys"))
+  let key = if idx >= 0 && idx < keys.length() {
+    to_string(keys[idx], rt)
+  } else {
+    ""
+  }
+  let results = get_prop(rt, st_id, "_results")
+  let rid = obj_id_of(results)
+  let mut written = VUndefined
+  if kind == "allSettledKeyed" {
+    let rec = new_obj(rt, "Object", proto_of(rt, "Object"))
+    if mode == "fulfilled" {
+      set_prop(rt, rec, "status", VStr("fulfilled"))
+      set_prop(rt, rec, "value", argv)
+    } else {
+      set_prop(rt, rec, "status", VStr("rejected"))
+      set_prop(rt, rec, "reason", argv)
+    }
+    written = VObj(rec)
+  } else {
+    written = argv
+  }
+  if rid >= 0 && rid < rt.objs.length() {
+    set_prop(rt, rid, key, written)
+    let v = VObj(rid)
+    ch20_set_flags(rt, v, key, true, true, true)
+  }
+  let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
+  set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
+  if rem == 0 {
+    ch27_cap_direct(rt, cap, "fulfilled", results)
+  }
+  Ok(VUndefined)
 }
