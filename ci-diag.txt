@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50341225228 sha=69e0ffe56dd535d9ddf998fef97814cd9eed42123f6677a00ce2f2a9a1d4b1cb) ===
-run_id=50341225228 sha=69e0ffe56dd535d9ddf998fef97814cd9eed42123f6677a00ce2f2a9a1d4b1cb
+=== standard build diagnostics (run_id=50342157899 sha=57741b9051a504cb841a8949859f051f1e110967cd40bb47e45badb231393990) ===
+run_id=50342157899 sha=57741b9051a504cb841a8949859f051f1e110967cd40bb47e45badb231393990
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,13 +9,14 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/19992abc-c5af-4083-a429-6f7a7e63e75b.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/4bfc79b9-908c-4a48-a289-4076a418b5d0.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Finished. moon: no work to do
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli           wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+  SAMOxtan/jsmb/d_probe       wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/d_probe/d_probe.wasm
   SAMOxtan/jsmb/target_probe  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/target_probe/target_probe.wasm
 === moon test (this run's log, no second execution) ===
 Total tests: 2842, passed: 2842, failed: 0.
