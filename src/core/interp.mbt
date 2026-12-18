@@ -2686,7 +2686,14 @@ fn call_value(
       // undefined/null and box every other primitive with ToObject.
       // `f.strict` (creation context) AND `body_is_strict` (Use Strict
       // Directive) must agree with the strictness used for the call below.
-      let strict_fn = f.strict || body_is_strict(f.body)
+      // 9.3.1 [[Call]] for a built-in function passes thisArgument
+      // straight through: OrdinaryCallBindThis (sloppy global substitution
+      // / ToObject boxing) applies only to ECMAScript function objects.
+      // A native getter such as "RegExp.prototype.flags" must therefore see
+      // `get.call(undefined)` as undefined and throw its own TypeError.
+      let strict_fn = f.strict ||
+        body_is_strict(f.body) ||
+        f.native.length() > 0
       let tv = if f.is_arrow && f.bound_this.length() > 0 {
         f.bound_this[0]
       } else if f.bound_this.length() > 0 &&

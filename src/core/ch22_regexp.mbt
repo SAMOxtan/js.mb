@@ -523,13 +523,15 @@ fn call_regexp_getter(
     if ch27_is_object(this_v) == false {
       return Err(
         FThrow(
-          error_obj(rt, "TypeError", "RegExp.prototype.flags getter called on non-object"),
+          error_obj(
+            rt, "TypeError", "RegExp.prototype.flags getter called on non-object",
+          ),
         ),
       )
     }
     let flag_names : Array[String] = [
-      "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode",
-      "unicodeSets", "sticky",
+      "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets",
+      "sticky",
     ]
     let letters : Array[String] = ["d", "g", "i", "m", "s", "u", "v", "y"]
     let mut out = ""
@@ -612,7 +614,15 @@ fn init_ch22_regexp(rt : RT) -> Unit {
       VFunc(x) => x
       _ => -1
     }
-    rt.objs[rp].getters[key] = fid
+    // 10.1.5.1 / 20.1.2.8: an accessor must also be an OWN key in the
+    // ordinary property store, or Object.getOwnPropertyDescriptor reports
+    // undefined for it. define_accessor registers o.keys / o.props and
+    // keeps the getter in the getters table.
+    define_accessor(rt, rp, key, fid, -1)
+    set_func_prop(rt, fid, "name", VStr("get " + key))
+    set_func_prop(rt, fid, "length", VNum(0.0))
+    ch20_set_flags(rt, VFunc(fid), "name", false, false, true)
+    ch20_set_flags(rt, VFunc(fid), "length", false, false, true)
     ch20_set_flags(rt, VObj(rp), key, false, false, true)
     ai = ai + 1
   }

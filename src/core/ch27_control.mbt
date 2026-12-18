@@ -1412,6 +1412,11 @@ fn new_ch27(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
 fn init_ch27(rt : RT) -> Unit {
   init_disposable(rt)
   let pp = proto_of(rt, "Promise")
+  // 27.2.5.5 Promise.prototype[@@toStringTag] = "Promise":
+  // symbol-tag-promise-builtin.js deletes it and expects "[object Object]".
+  let ptag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, pp, ptag, VStr("Promise"))
+  ch20_set_flags(rt, VObj(pp), ptag, false, false, true)
   let promise_ctor = make_native_func(rt, "Promise", "Promise", "Promise")
   let pid = func_id_of(promise_ctor)
   set_func_prop(rt, pid, "resolve", VNative("Promise.resolve"))

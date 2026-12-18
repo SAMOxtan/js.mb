@@ -2177,9 +2177,13 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
 /// 25.1 JSON / 25.2 ArrayBuffer / 25.3 SharedArrayBuffer / 25.4 DataView /
 /// 25.5 Atomics.
 fn init_ch25(rt : RT) -> Unit {
+  let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
   let json = new_obj(rt, "JSON", proto_of(rt, "Object"))
   def(rt, json, "stringify", "JSON.stringify")
   def(rt, json, "parse", "JSON.parse")
+  // 25.1 JSON[@@toStringTag] = "JSON" (Lumen json.rs:157).
+  set_prop(rt, json, tag_key, VStr("JSON"))
+  ch20_set_flags(rt, VObj(json), tag_key, false, false, true)
   set_global(rt, "JSON", VObj(json))
 
   // ArrayBuffer.
@@ -2262,5 +2266,24 @@ fn init_ch25(rt : RT) -> Unit {
     def(rt, atomics, am[ai], "Atomics." + am[ai])
     ai = ai + 1
   }
+  // 25.5 Atomics[@@toStringTag] = "Atomics" (Lumen atomics.rs:298).
+  set_prop(rt, atomics, tag_key, VStr("Atomics"))
+  ch20_set_flags(rt, VObj(atomics), tag_key, false, false, true)
   set_global(rt, "Atomics", VObj(atomics))
+  // 25.2.4 / 25.3 / 25.4: ArrayBuffer / SharedArrayBuffer / DataView
+  // prototype @@toStringTag (Lumen typedarray.rs:280 / dataview.rs:235).
+  let view_protos : Array[(Int32, String)] = [
+    (proto_of(rt, "ArrayBuffer"), "ArrayBuffer"),
+    (proto_of(rt, "SharedArrayBuffer"), "SharedArrayBuffer"),
+    (proto_of(rt, "DataView"), "DataView"),
+  ]
+  let mut vi = 0
+  while vi < view_protos.length() {
+    let (vp, vt) = view_protos[vi]
+    if vp >= 0 {
+      set_prop(rt, vp, tag_key, VStr(vt))
+      ch20_set_flags(rt, VObj(vp), tag_key, false, false, true)
+    }
+    vi = vi + 1
+  }
 }

@@ -3033,7 +3033,30 @@ fn parse_class_tail_inner(
           },
         )
       }
-      skip_semi(p)
+      // 15.7 Early Errors on ClassElementName (literal names only;
+      // a computed ["constructor"] is a legal field name).
+      match key {
+        CKName(n) =>
+          if n == "constructor" {
+            // 15.7 Early Errors: PropName of a FieldDefinition may not be
+            // "constructor", INCLUDING a static field (`static constructor;`).
+            // CEMethod (`static constructor() {}`) takes the other branch.
+            return Err("SyntaxError: field may not be named constructor")
+          } else if st && n == "prototype" {
+            return Err("SyntaxError: static field may not be named prototype")
+          } else if n == "#constructor" {
+            return Err(
+              "SyntaxError: private field may not be named #constructor",
+            )
+          }
+        CKComputed(_) => ()
+      }
+      // 12.9.1 ASI first rule: a FieldDefinition is terminated by `;`,
+      // `}`, EOF, or a LineTerminator before the next token. A bare
+      // skip_semi accepted `field method(){}` and same-line fields.
+      if stmt_end_ok(p) == false {
+        return Err("SyntaxError: missing semicolon after class field")
+      }
       elems.push(CEField(key, init, st))
     }
   }

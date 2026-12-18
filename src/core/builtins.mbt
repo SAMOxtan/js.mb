@@ -550,13 +550,28 @@ fn bootstrap_protos(rt : RT) -> Unit {
 
   // %Iterator% specializations chain to Iterator.prototype.
   let ip = proto_of(rt, "Iterator")
+  // 27.1.3: %Iterator.prototype%[@@toStringTag] = "Iterator"; each
+  // specialization overrides it with its own brand name. These are
+  // non-enumerable, configurable value properties (Lumen installs the
+  // same set via set_to_string_tag). Object.prototype.toString reads them
+  // through Get(), so a `delete` on the specialization falls back to the
+  // inherited "Iterator" tag.
+  let itag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, ip, itag, VStr("Iterator"))
+  ch20_set_flags(rt, VObj(ip), itag, false, false, true)
   let its : Array[String] = [
     "ArrayIterator", "StringIterator", "MapIterator", "SetIterator", "Generator",
+    "AsyncGenerator",
+  ]
+  let itags : Array[String] = [
+    "Array Iterator", "String Iterator", "Map Iterator", "Set Iterator", "Generator",
     "AsyncGenerator",
   ]
   let mut ii = 0
   while ii < its.length() {
     let p = new_obj(rt, its[ii], ip)
+    set_prop(rt, p, itag, VStr(itags[ii]))
+    ch20_set_flags(rt, VObj(p), itag, false, false, true)
     set_proto(rt, its[ii], p)
     ii = ii + 1
   }
@@ -720,6 +735,10 @@ fn init_runtime(rt : RT) -> Unit {
 
   // Clause 28 Reflection shim (outside the 18-27 scope, kept as-is).
   let reflect = new_obj(rt, "Reflect", proto_of(rt, "Object"))
+  // 28.1 Reflect[@@toStringTag] = "Reflect" (Lumen reflect.rs:288).
+  let rtag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, reflect, rtag, VStr("Reflect"))
+  ch20_set_flags(rt, VObj(reflect), rtag, false, false, true)
   // 28.1: the complete Reflect method set. Missing methods silently fell
   // through to not_impl, which made the whole `test/built-ins/Reflect`
   // subtree fail with TypeError instead of exercising the algorithms.

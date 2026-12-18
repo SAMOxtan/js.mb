@@ -930,6 +930,26 @@ fn new_ch24(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
 ///|
 /// 24.1 Map / 24.2 Set / 24.3 WeakMap / 24.4 WeakSet.
 fn init_ch24(rt : RT) -> Unit {
+  // 24.1-24.4: each collection prototype owns @@toStringTag as a
+  // non-enumerable, configurable value property (Lumen strong.rs:230 /
+  // weak.rs:145 set_to_string_tag(it, &proto, name)). Object.prototype
+  // .toString reads it through Get(); `delete` falls back to "Object".
+  let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  let keyed_protos : Array[(Int32, String)] = [
+    (proto_of(rt, "Map"), "Map"),
+    (proto_of(rt, "Set"), "Set"),
+    (proto_of(rt, "WeakMap"), "WeakMap"),
+    (proto_of(rt, "WeakSet"), "WeakSet"),
+  ]
+  let mut ki = 0
+  while ki < keyed_protos.length() {
+    let (kp, kt) = keyed_protos[ki]
+    if kp >= 0 {
+      set_prop(rt, kp, tag_key, VStr(kt))
+      ch20_set_flags(rt, VObj(kp), tag_key, false, false, true)
+    }
+    ki = ki + 1
+  }
   let mp = proto_of(rt, "Map")
   let mm : Array[String] = [
     "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries",

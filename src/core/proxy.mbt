@@ -153,7 +153,6 @@ fn proxy_key_value(k : String) -> Value {
 /// keys; engine arrays of Value are converted with ToPropertyKey. When the
 /// trap is absent the target's ordinary keys are used.
 fn proxy_own_keys(rt : RT, id : Int32) -> Array[String] {
-  let target = proxy_target(rt, id)
   let owner : Array[Int32] = []
   match proxy_chain_trap(rt, id, "ownKeys", owner) {
     Ok(None) => own_keys(rt, obj_id_of(proxy_chain_leaf(rt, id)))

@@ -2323,10 +2323,21 @@ fn init_ch21(rt : RT) -> Unit {
   let bp = proto_of(rt, "BigInt")
   def(rt, bp, "toString", "BigInt.prototype.toString")
   def(rt, bp, "valueOf", "BigInt.prototype.valueOf")
+  // 21.2 BigInt.prototype[@@toStringTag] = "BigInt"
+  // (writable:false, enumerable:false, configurable:true). A BigInt wrapper
+  // has NO [[RegExpMatcher]]/[[ParameterMap]] etc., so builtinTag alone is
+  // "Object"; the tag is what makes Object(3n) report "[object BigInt]".
+  let bitag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, bp, bitag, VStr("BigInt"))
+  ch20_set_flags(rt, VObj(bp), bitag, false, false, true)
   set_global(rt, "BigInt", bigint_ctor)
 
   // ---- 21.2 Math ----
   let math = new_obj(rt, "Math", proto_of(rt, "Object"))
+  // 20.5 Math[@@toStringTag] = "Math" (Lumen math.rs:229).
+  let mtag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, math, mtag, VStr("Math"))
+  ch20_set_flags(rt, VObj(math), mtag, false, false, true)
   let mf : Array[String] = [
     "abs", "floor", "ceil", "round", "trunc", "sign", "max", "min", "pow", "sqrt",
     "cbrt", "hypot", "exp", "log", "log2", "log10", "log1p", "expm1", "sin", "cos",

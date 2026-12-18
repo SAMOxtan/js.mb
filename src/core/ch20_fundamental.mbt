@@ -827,8 +827,12 @@ fn ch20_to_object_value(rt : RT, v : Value) -> Value {
 fn ch20_builtin_tag(kind : String) -> String {
   if kind == "Array" || kind == "Arguments" {
     kind
-  } else if kind == "Error" || kind == "Boolean" || kind == "Number" ||
-    kind == "String" || kind == "Date" || kind == "RegExp" {
+  } else if kind == "Error" ||
+    kind == "Boolean" ||
+    kind == "Number" ||
+    kind == "String" ||
+    kind == "Date" ||
+    kind == "RegExp" {
     kind
   } else {
     "Object"
@@ -853,13 +857,23 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
         return Ok("Object")
       }
       let o = rt.objs[id]
-      if o.kind == "Array" {
-        return Ok("Array")
-      }
+      // 20.1.3.6 step 14-16: Get(O, @@toStringTag) takes precedence over
+      // builtinTag, INCLUDING for arrays (an array with an own or inherited
+      // String tag reports that tag). Only when the tag is not a String do
+      // we fall back; 7.2.2 IsArray recursively unwraps [[ProxyTarget]],
+      // which is how `Object.prototype.toString.call(new Proxy([], {}))`
+      // still reports "[object Array]" (Lumen builtin_tag + proxy chain).
       let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
       match get_value_slot(rt, this_v, tag_key) {
         Ok(VStr(x)) => Ok(x)
-        Ok(_) => Ok(ch20_builtin_tag(o.kind))
+        Ok(_) =>
+          Ok(
+            if is_array(rt, this_v) {
+              "Array"
+            } else {
+              ch20_builtin_tag(o.kind)
+            },
+          )
         Err(e) => Err(e)
       }
     }
@@ -2259,6 +2273,12 @@ fn init_ch20(rt : RT) -> Unit {
   set_func_prop(rt, syid, "for", VNative("Symbol.for"))
   set_func_prop(rt, syid, "keyFor", VNative("Symbol.keyFor"))
   let sp = proto_of(rt, "Symbol")
+  // 20.4.3.4 Symbol.prototype[@@toStringTag] = "Symbol"
+  // (Lumen primitives.rs:463). Deleting it makes
+  // Object.prototype.toString.call(Symbol('d')) report "[object Object]".
+  let stag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, sp, stag, VStr("Symbol"))
+  ch20_set_flags(rt, VObj(sp), stag, false, false, true)
   set_prop(rt, sp, "constructor", symbol_ctor)
   def(rt, sp, "toString", "Symbol.prototype.toString")
   def(rt, sp, "valueOf", "Symbol.prototype.valueOf")

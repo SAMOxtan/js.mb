@@ -114,3 +114,135 @@ R86 起用 **30**：保留大部分并发收益，同时保证 249/249 batches�
   （`2nd-param_FIXTURE.json`），不是 ImportCall 语义，登记下轮。
 - 距 100% 仍差约 12.6k 条；I-002 Temporal 2134 条是分散的完善族，
   不存在单一千级开关。「每轮上千」在剩余问题结构上不现实，如实留账。
+
+## 7. 后续问题分层与修复方案（R88 等待期分析）
+
+按「CI 50243115398 全域 12841 红 × (目录5层, actual)」聚类后的结论：
+
+### 7.1 已在本地修好、但尚未计入 CI 覆盖率的存量
+CI 基线是提交 7038b27（R82），所以其中
+`dynamic-import/catch` 128 + `usage` 108 + `namespace` 65 +
+`import-attributes` 若干仍显示为红。R85/R86/R87 已把它们降到 4 条，
+新提交 9b27c47 的 CI（50249776336）应一次性兑现这批转绿。
+
+### 7.2 单根因、可整层拿下的候选（按性价比）
+| 族 | 条数 | 根因 | 方案与风险 |
+| --- | --- | --- | --- |
+| RegExp.prototype.flags | 28 | getter 非 generic（已修 R88） | 22.2.6.5 generic + 字母序 d g i m s u v y，对照 Lumen `re_flags_get` |
+| Object.prototype.toString | 38 | builtinTag 用了 arena kind（已修 R88） | 20.1.3.6 白名单，对照 Lumen `builtin_tag` |
+| ShadowRealm.prototype.evaluate | 74 ReferenceError | **完全未实现**：只有 intrinsic_attrs 登记名字，无 `set_global("ShadowRealm")` | 需第二 RT/realm 隔离 + 跨 realm 值包装；成本高，下轮 |
+| Uint8Array base64/hex | ~40 | `setFromBase64`/`setFromHex`/`toBase64`/`toHex` 缺失 | 纯算法 + 边界校验，中等成本，性价比好 |
+| $DONOTEVALUATE 未报 early error | 479（期望 SyntaxError:parse，实得 Error:runtime） | parser 过松 | **不能**在 runner 层把 `$DONOTEVALUATE` 伪装成 parse 失败（等于伪造结果）。必须逐族补 Early Errors：class/elements 100、let/syntax 30、named-groups 22、method-definition 16 |
+| for-of/dstr | 96 SyntaxError:parse（期望 OK） + 63 Test262Error | parser 过严：destructuring assignment 作 for-of head 的覆盖语法重解析 | 中等风险，需 parser 重解析路径 |
+| import-defer | 178（116 parse / 45 TypeError / 13 resolution） | 声明语法 + deferred namespace 未实现 | parser + linker 双层，成本高 |
+| Function.prototype.toString | 138 | 要求保留源码注释位置（19.2.3.5） | 需 AST source span 保留，成本高 |
+| I-002 Temporal | 2134 | 16 个 ch28_temporal*.mbt 已实现，剩余是分散的 rounding/overflow/calendar 细节 | 338 条 RangeError 分散在 12 个 prototype 目录，无单一开关 |
+
+### 7.3 结论
+剩余 12.6k 条里不再有「一轮上千」的单根因杠杆；可预见的下一批收益是
+Uint8Array base64/hex（~40）、ShadowRealm（~100，高成本）、
+$DONOTEVALUATE early errors（~479，需逐族 parser 工作）。
+优先做低风险、可验证的小族，避免为凑数字动 parser 全域。
+
+## 8. CI 兑现（提交 9b27c47）
+
+run 50249776336：`249/249` batches、89403/89403 COMPLETE、
+**76889 passed / 12514 failed = 86.00%**（上轮正式 85.64%），
+integrity 0 excluded、844.1 s / 105.9 cases/s（8.0× 单批基线）。
+R84-R88 的本地定向收益在这条完整口径上兑现约 +322 条通过。
+
+## 9. R89 / R90 规范对照结论（本轮分析）
+
+| 发现 | 根因 | 修法 |
+| --- | --- | --- |
+| flags/coercion-*.js 28 条 TypeError | init_ch22_regexp 裸写 `getters[key]`，key 未登记进 o.keys/o.props，`Object.getOwnPropertyDescriptor(RegExp.prototype,"flags")` 返回 undefined | 改 `define_accessor`（R89 A），让 R88 的 22.2.6.5 generic getter 可达 |
+| toString.call-bigint 1 条回归 | BigInt.prototype 未装 @@toStringTag，白名单化 builtinTag 后 Object(3n) 回落 "Object" | 21.2 装值属性 "BigInt"（R89 C） |
+| symbol-tag-*-builtin / proxy-array | Array 提前短路 builtinTag，@@toStringTag 优先级错；IsArray 未解 Proxy | 20.1.3.6 先查 tag，回落用现有 `is_array(rt,v)`（7.2.2 递归）（R89 B） |
+| 迭代器标签族 | %IteratorPrototype% 与 specialization 未装 @@toStringTag | 对照 Lumen set_to_string_tag 清单批量装（R89 D） |
+| class/elements 100 条 $DONOTEVALUATE | `skip_semi` 宽松，没有 12.9.1 ASI 第一规则；缺 15.7 字段名 Early Errors | 改用现成 `stmt_end_ok(p)` + CKName 禁 "constructor"/"prototype"/"#constructor"（R90，预计 ~16 文件 ×4） |
+
+**绝不采用**的捷径：在 runner 层把 `$DONOTEVALUATE` 伪装成 parse 失败，
+那等于伪造覆盖率；479 条此类红例必须逐族补 parser Early Errors。
+
+## 10. 剩余候选（按风险/收益排序，留账）
+- 低风险中收益：Uint8Array base64/hex 38（算法+options+detached buffer 细节）
+- 中风险中收益：for-of/dstr 96 parse + 63 runtime（destructuring assignment 重解析）
+- 高成本：ShadowRealm 74（第二 realm 隔离）、import-defer 178（parser+linker）、
+  Function.prototype.toString 138（源码 span 保留）
+- 分散无单根因：Temporal 2134（338 RangeError 散在 12 个 prototype 目录）
+
+## 11. R89 实测与 R91 候选（本轮等待期分析）
+
+R89 定向 getter66：R88 62 红 → 38 红，**+24 转绿（flags 22 / toString 2），0 新红**。
+flags 残余 6 条中 4 条是 getter 函数自身的 `name`/`length` 属性
+（verifyProperty，9.3.3），已并入 R90；另 2 条 `this-val-non-obj` 是
+Function.prototype.call 对 built-in getter 不应做 sloppy this 包装，留账。
+
+toString 残余 16 个唯一文件 × 2 变体，按 ES2026 + Lumen 对照，
+根因是**内置 prototype 的 @@toStringTag 值属性从未安装**：
+R88 把 builtinTag 白名单化（规范正确）后，Map/Set/Promise/Generator/
+String wrapper/BigInt wrapper/Array Iterator 等全回落 "Object"，而
+规范里这些标签来自各 prototype 的非枚举可配置值属性。
+
+Lumen `set_to_string_tag` 调用清单（可照抄的目标）：
+Atomics、ArrayBuffer、DataView、DisposableStack、AsyncDisposableStack、
+JSON、Math、Reflect、ShadowRealm、Iterator Helper、Array Iterator、
+String Iterator、RegExp String Iterator、Generator、AsyncGenerator、
+以及 collections.rs 里按 tag 参数批量安装的 Map/Set/WeakMap/WeakSet/
+Promise 等 prototype。
+另 `%Iterator.prototype%[@@toStringTag]` 在 Lumen 是 accessor pair
+（getter 返回 "Iterator"），R89 D 用值属性近似，后续 verifyProperty
+用例若要求 accessor 则改为 def_getter。
+
+**Arguments 是例外**：规范 builtinTag 检查 [[ParameterMap]] 内部槽，
+不是 @@toStringTag。本引擎 arguments 由 `make_array` 造（kind "Array"），
+需要隐藏内部槽标记才能与真数组区分，属中风险改动。
+
+R91 实施落点（本仓库按 clause 分文件）：
+`ch24_keyed.mbt` Map/Set/WeakMap/WeakSet.prototype、
+`ch25_structured.mbt` ArrayBuffer/DataView/JSON/Atomics、
+`ch21_numbers.mbt` Math、`builtins.mbt` Reflect/Promise.prototype，
+统一用 `set_prop(rt, pid, to_property_key(VSymbol("Symbol.toStringTag"), rt), VStr(tag))`
++ `ch20_set_flags(rt, VObj(pid), key, false, false, true)`（R89 C/D 同款）。
+对照 Lumen collections.rs 的 tag 参数批量安装，预计覆盖
+symbol-tag-{map,set,promise,string,generators}-builtin、
+symbol-tag-override-{instances,primitives,bigint} 与
+proxy-function 等约 20+ 个唯一文件（×2 变体）。
+
+## 12. R90 实测与 R91 合并方案（本轮分析）
+
+R90 定向 class100：**72 条转绿**（100 → 28 红），0 批内其它红；
+moon_check err=0 warn=0（顺手清掉 proxy.mbt 的唯一 warning）。
+残余 28 条 = 7 文件 × 4 变体，全是更细的 Early Errors：
+嵌套箭头 field initializer 含 super()、无 heritage 的 constructor 含 super()、
+class heritage 递归引用私有名、对象解构用 private 名、
+`static constructor;` / `static 'constructor';`。
+其中 `static constructor` 字段名是低成本项：**15.7 Early Error 对
+FieldDefinition 的 PropName "constructor" 不区分 static**（只有
+`static constructor() {}` 方法合法），已并入 R91b（预计再 +8）。
+
+### R91 合并的四项
+1. **内置 @@toStringTag 值属性**（对照 Lumen set_to_string_tag 清单）：
+   ch24_keyed Map/Set/WeakMap/WeakSet、ch25 JSON/Atomics/ArrayBuffer/
+   SharedArrayBuffer/DataView、ch20 Symbol.prototype、ch21 Math、
+   builtins Reflect、ch27 Promise.prototype。全部 w:false e:false c:true。
+2. **R91b** static 字段名 constructor 的 Early Error。
+3. **R91c** 9.3.1 built-in function 不做 OrdinaryCallBindThis：
+   `call_value` 的 `strict_fn` 增加 `|| f.native.length() > 0`，
+   让 `get.call(undefined)` 把 undefined 原样传给 native getter
+   （修复 flags/this-val-non-obj 等，且不破坏 VNative 调用路径）。
+4. **RegExp.prototype accessor 族定向批 172 条**：
+   R89 A（define_accessor）+ R90（getter name/length）+ R91c
+   三者合力应能拿下这批中的绝大部分；此前从未单独测过这个族
+   （R88/R89 的 getter66 只覆盖 flags 目录 28 条）。
+
+### 后续留账（R92+）
+- `Object.prototype.toString.call(arguments)` 与 proxy-function：
+  规范 builtinTag 认 [[ParameterMap]] / [[Call]] 内部槽，本引擎
+  arguments 是 `make_array`（kind "Array"），Proxy 的 callable 品牌
+  也未暴露给 ch20_builtin_tag，属中风险结构改动。
+- `symbol-tag-map-builtin.js` 里把 mapIterProto 的 @@toStringTag
+  重新 defineProperty 成 getter，需确认 defineProperty 能替换
+  R89 D 装的可配置值属性。
+- Function.prototype.toString 138、ShadowRealm 74、import-defer 178、
+  Uint8Array base64/hex 38、for-of/dstr 159、Temporal 2134 仍按 §7 排序。
