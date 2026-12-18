@@ -1326,7 +1326,21 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
-            set_prop(rt, id, k, comp_value(__c))
+            let __v = comp_value(__c)
+            // 12.2.6.x: the non-computed `__proto__` PropertyDefinition is a
+            // SetPrototypeOf, NOT a data property. A non-object/non-null
+            // value falls through to CreateDataProperty as usual. Computed
+            // ["__proto__"] and shorthand/method/accessor forms are ordinary.
+            if k == "__proto__" {
+              match __v {
+                VObj(_) | VNull => {
+                  let _ = spec_set_prototype_of(rt, VObj(id), __v)
+                }
+                _ => set_prop(rt, id, k, __v)
+              }
+            } else {
+              set_prop(rt, id, k, __v)
+            }
           }
           PropComputed(ke, ve) => {
             let __kc = eval_expr(rt, env, this_v, ke)

@@ -822,6 +822,11 @@ fn call_iterator_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // sec-iterator.prototype.chunks / windows: real GetIteratorDirect
+  // semantics, so this must precede the snapshot-iterator fast path.
+  if m == "chunks" || m == "windows" {
+    return chunk_construct(rt, this_v, m, args)
+  }
   let is_iter = match this_v {
     VObj(id) =>
       id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Iterator"
@@ -1433,6 +1438,8 @@ fn init_ch27(rt : RT) -> Unit {
   def(rt, ip, "filter", "Iterator.prototype.filter")
   def(rt, ip, "take", "Iterator.prototype.take")
   def(rt, ip, "drop", "Iterator.prototype.drop")
+  def(rt, ip, "chunks", "Iterator.prototype.chunks")
+  def(rt, ip, "windows", "Iterator.prototype.windows")
   def(rt, ip, "flatMap", "Iterator.prototype.flatMap")
   def(rt, ip, "reduce", "Iterator.prototype.reduce")
   def(rt, ip, "toArray", "Iterator.prototype.toArray")

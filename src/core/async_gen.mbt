@@ -46,7 +46,18 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
   }
   if state == "suspendedStart" {
     let pid = obj_id_of(p)
-    match gen_next(rt, gid, action, arg) {
+    match
+      agen_yield_await(
+        rt,
+        match gen_next(rt, gid, action, arg) {
+          Ok(v) => v
+          Err(FThrow(e)) => {
+            ch27_settle(rt, pid, "rejected", e)
+            return p
+          }
+          Err(_) => return p
+        },
+      ) {
       Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
       Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
       Err(_) => ()
@@ -61,6 +72,38 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
   set_prop(rt, job, "_result", p)
   rt.jobs.push(VObj(job))
   p
+}
+
+///|
+/// 27.6.3.8 AsyncGeneratorYield: `Await(value)` happens BEFORE the
+/// AsyncGeneratorResolve that settles the `next()` capability with the
+/// IteratorResult. The CEK machine yields raw values, so this boundary owns
+/// the Await. A non-object result or a `done: true` result passes through;
+/// an abrupt Await becomes a rejection of the capability (the generator
+/// itself is NOT completed here -- that is AsyncGeneratorReject's job).
+fn agen_yield_await(rt : RT, res : Value) -> Result[Value, Flow] {
+  match res {
+    VObj(id) => {
+      let done = match get_prop_accessor(rt, VObj(id), "done") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if to_boolean(done, rt) {
+        return Ok(res)
+      }
+      let v = match get_prop_accessor(rt, VObj(id), "value") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let awaited = match async_await_value(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      set_prop(rt, id, "value", awaited)
+      Ok(res)
+    }
+    _ => Ok(res)
+  }
 }
 
 ///|
@@ -82,7 +125,18 @@ fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
   if gid < 0 || pid < 0 {
     return Ok(VUndefined)
   }
-  match gen_next(rt, gid, action, arg) {
+  match
+    agen_yield_await(
+      rt,
+      match gen_next(rt, gid, action, arg) {
+        Ok(v) => v
+        Err(FThrow(e)) => {
+          ch27_settle(rt, pid, "rejected", e)
+          return Ok(VUndefined)
+        }
+        Err(_) => return Ok(VUndefined)
+      },
+    ) {
     Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
     Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
     Err(_) => ()

@@ -75,6 +75,9 @@ fn helper_set(rt : RT, it : Value, counter : Int32, done : Bool) -> Unit {
 /// until one value passes the helper's transform, or mark the helper done.
 /// Every abrupt completion runs IteratorClose on the underlying iterator.
 fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
+  if chunk_kind(rt, it) != "" {
+    return chunk_next(rt, it)
+  }
   let (kind, inner, cb, limit, counter, done) = helper_state(rt, it)
   if done {
     return Ok(helper_result(rt, VUndefined, true))
@@ -179,6 +182,9 @@ fn ch27_helper_return(
   it : Value,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if chunk_kind(rt, it) != "" {
+    return chunk_return(rt, it, args)
+  }
   let (_, inner, _, _, counter, _) = helper_state(rt, it)
   match iter_close(rt, inner) {
     Ok(_) => ()
