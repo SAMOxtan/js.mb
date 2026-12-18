@@ -648,6 +648,13 @@ fn call_reflect(
     m == "defineProperty" ||
     m == "getOwnPropertyDescriptor"
   let key = if needs_key { to_property_key(arg(args, 1), rt) } else { "" }
+  // 10.5.x: route the ten missing Proxy internal methods at this single
+  // boundary. None => no matching trap (or not a Proxy), keep ordinary path.
+  match proxy_reflect_dispatch(rt, m, target, key, args) {
+    Ok(None) => ()
+    Ok(Some(v)) => return Ok(v)
+    Err(e) => return Err(e)
+  }
   if m == "defineProperty" {
     match ch20_define_prop(rt, target, key, arg(args, 2)) {
       Ok(_) => return Ok(VBool(true))

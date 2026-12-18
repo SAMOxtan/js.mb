@@ -146,23 +146,30 @@ test "grammar-family: for-of declaration pattern unchanged" {
 }
 
 ///|
-test "grammar-family: for-of LHS yield identifier is an Early Error" {
-  assert_eq(eval_t262("for ([x = yield] of [[]]) ;"), "THROW:SyntaxError:parse")
-}
-
-///|
-test "grammar-family: for-in LHS yield identifier is an Early Error" {
+// 12.7.2 / 14.7.5: without the [Yield] grammar parameter `yield` is a
+// plain IdentifierReference in sloppy code, NOT a YieldExpression, so
+// `for ([x = yield] of ...)` parses and reads the (unbound) identifier.
+// test262 `for-of/dstr/*yield-ident-valid.js` asserts exactly this.
+test "grammar-family: for-of LHS yield identifier is an IdentifierReference" {
   assert_eq(
-    eval_t262("for ({ x = yield } in [{}]) ;"),
-    "THROW:SyntaxError:parse",
+    eval_t262("for ([x = yield] of [[]]) ;"),
+    "THROW:ReferenceError:runtime",
   )
 }
 
 ///|
-test "grammar-family: for-of LHS nested yield identifier is an Early Error" {
+test "grammar-family: for-in LHS yield identifier is an IdentifierReference" {
+  assert_eq(
+    eval_t262("for ({ x = yield } in [{}]) ;"),
+    "THROW:ReferenceError:runtime",
+  )
+}
+
+///|
+test "grammar-family: for-of LHS nested yield identifier is an IdentifierReference" {
   assert_eq(
     eval_t262("for ([{ x = yield }] of [[{}]]) ;"),
-    "THROW:SyntaxError:parse",
+    "THROW:ReferenceError:runtime",
   )
 }
 
