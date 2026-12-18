@@ -145,7 +145,9 @@ fn chunk_construct(
   let mut allow_partial = false
   if m == "windows" {
     let u = arg(args, 1)
-    if is_nullish(u) {
+    // sec-iterator.prototype.windows step 5: ONLY `undefined` defaults to
+    // "only-full". `null` is an invalid undersized value (TypeError).
+    if u is VUndefined {
       allow_partial = false
     } else {
       match u {

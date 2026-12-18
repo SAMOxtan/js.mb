@@ -482,6 +482,15 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
     return false
   }
   let o = rt.objs[id]
+  // 10.4.7.2: %Object.prototype% is an immutable prototype exotic object.
+  // Its [[SetPrototypeOf]] returns false for EVERY V, including the
+  // SameValue(V, current) short-circuit case of 10.1.2.1. This must come
+  // before the ordinary algorithm, otherwise
+  // Object.setPrototypeOf(%Object.prototype%, { __proto__: null }) would
+  // succeed (both current and V are null) instead of throwing TypeError.
+  if id == proto_of(rt, "Object") {
+    return false
+  }
   let p = match proto {
     VObj(i) => i
     VNull => -1
