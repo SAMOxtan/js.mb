@@ -473,7 +473,17 @@ fn set_prop_accessor(
     }
     return Ok(())
   }
-  set_value_prop(rt, ov, key, v)
+  // 10.5.9 step 3 / 10.5.6: when target.[[Set]] reaches the Receiver's
+  // [[DefineOwnProperty]] and the Receiver is a Proxy, the write projects
+  // onto [[ProxyTarget]] (the absent defineProperty trap fallback).
+  let write_v = if oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy" {
+    proxy_target(rt, oid)
+  } else {
+    ov
+  }
+  set_value_prop(rt, write_v, key, v)
   Ok(())
 }
 
@@ -2006,14 +2016,25 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     // normal Completion containing a Promise.
     EImportCall(spec_expr) => {
       let c = eval_expr(rt, env, this_v, spec_expr)
+      // 13.3.10.1 / 16.2.1.5 IfAbruptRejectPromise: the specifier's
+      // evaluation and ToString abrupt completions reject the promise
+      // capability with the ORIGINAL thrown value (not a wrapped TypeError).
       if is_abrupt(c) {
-        return comp_of_flow(
-          FThrow(
-            error_obj(rt, "TypeError", "ImportCall specifier evaluation failed"),
-          ),
-        )
+        // 13.3.10.1 steps 2-3 use `?`: Evaluation / GetValue abrupt
+        // completions propagate SYNCHRONOUSLY with the original thrown value
+        // (assign-expr-get-value-abrupt-throws.js asserts Test262Error /
+        // ReferenceError via assert.throws). Only ToString's abrupt
+        // completion below goes through IfAbruptRejectPromise.
+        return c
       }
-      let spec = to_string(comp_value(c), rt)
+      let spec = match to_string_checked(comp_value(c), rt) {
+        Ok(x) => x
+        Err(f) => {
+          let cap = ch27_new_pending_promise(rt)
+          ch27_reject(rt, me_promise_id(cap), me_flow_value(rt, f))
+          return normal_c(cap)
+        }
+      }
       normal_c(module_dynamic_import(rt, spec))
     }
     // 12.3.1 / 16.2.1.9: import.meta is cached per module. Script-goal

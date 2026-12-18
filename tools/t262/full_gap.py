@@ -601,7 +601,7 @@ def mb_wrapped(s, width=1200, indent="  "):
 def relative_specifiers(src):
     """Static `./` / `../` specifiers in ImportDeclaration / ImportCall."""
     return re.findall(
-        r"""(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+)["']""", src)
+        r"""(?:from|import(?:\.(?:source|defer))?)\s*\(?\s*["'](\.{1,2}/[^"']+)["']""", src)
 
 
 def fixture_graph(files, path, src, _seen=None):
