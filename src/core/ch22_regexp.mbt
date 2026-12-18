@@ -521,6 +521,13 @@ fn call_regexp_getter(
   // Lumen regexp.rs::re_flag_get has the same extra_protos.get("RegExp")
   // special case. Keep it BEFORE the generic-flags branch so calling the
   // flags getter with RegExp.prototype does not recursively Get each flag.
+  // Annex B.2.5.x: legacy RegExp constructor getters have no internal
+  // slots; before any match their value is the empty string. The accessor
+  // descriptor itself (get/set/enumerable/configurable) is installed by
+  // init_ch22_regexp through define_func_accessor.
+  if slice_str(key, 0, 7) == "legacy_" {
+    return Ok(VStr(""))
+  }
   let rp = proto_of(rt, "RegExp")
   if rp >= 0 && obj_id_of(this_v) == rp {
     if key == "flags" {
@@ -662,5 +669,35 @@ fn init_ch22_regexp(rt : RT) -> Unit {
   set_func_prop(rt, func_id_of(ctor), "length", VNum(2.0))
   set_method(rt, ctor, "escape", "RegExp.escape")
   set_prop(rt, rp, "constructor", ctor)
+  // Annex B.2.5.x: RegExp constructor legacy getters. Each is a real
+  // built-in Function object so getOwnPropertyDescriptor(RegExp, "$1")
+  // yields a proper accessor descriptor with get.name === "get $1".
+  let legacy : Array[String] = [
+    "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "lastMatch", "leftContext",
+    "rightContext",
+  ]
+  let mut li = 0
+  while li < legacy.length() {
+    let key = legacy[li]
+    let gv = make_func(
+      rt,
+      "get " + key,
+      [],
+      [],
+      0,
+      false,
+      false,
+      VUndefined,
+      "RegExp.getter.legacy_" + key,
+    )
+    let gid = func_id_of(gv)
+    set_func_prop(rt, gid, "name", VStr("get " + key))
+    set_func_prop(rt, gid, "length", VNum(0.0))
+    ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
+    ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
+    define_func_accessor(rt, func_id_of(ctor), key, gid, -1)
+    ch20_set_flags(rt, ctor, key, false, false, true)
+    li = li + 1
+  }
   set_global(rt, "RegExp", ctor)
 }

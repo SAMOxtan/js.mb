@@ -683,6 +683,14 @@ fn init_ch22_text(rt : RT) -> Unit {
     def(rt, sp, sm[si], "String.prototype." + sm[si])
     si = si + 1
   }
+  // Annex B B.2.3.8 / B.2.3.9: trimLeft / trimRight are the SAME function
+  // objects as trimStart / trimEnd, so their intrinsic `name` fixture is
+  // "trimStart" / "trimEnd" (intrinsic_attrs rows 464/465). Pointing at the
+  // same VNative dispatch keeps identity and name/length projection exact.
+  set_prop(rt, sp, "trimLeft", VNative("String.prototype.trimStart"))
+  ch20_set_flags(rt, VObj(sp), "trimLeft", true, false, true)
+  set_prop(rt, sp, "trimRight", VNative("String.prototype.trimEnd"))
+  ch20_set_flags(rt, VObj(sp), "trimRight", true, false, true)
   let string_ctor = make_native_func(rt, "String", "String", "String")
   let sid = func_id_of(string_ctor)
   set_func_prop(rt, sid, "fromCharCode", VNative("String.fromCharCode"))

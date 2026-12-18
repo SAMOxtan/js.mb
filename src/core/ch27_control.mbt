@@ -1513,6 +1513,26 @@ fn init_ch27(rt : RT) -> Unit {
   def(rt, ip, "find", "Iterator.prototype.find")
   def(rt, ip, "includes", "Iterator.prototype.includes")
   def(rt, ip, "join", "Iterator.prototype.join")
+  // 27.1.3: %Iterator.prototype% own properties. The dispatch names are
+  // exactly the intrinsic_attrs keys (rows 257/258), so length/name project
+  // to 0 / "[Symbol.iterator]" / "[Symbol.dispose]" without a fixture table.
+  set_prop(rt, ip, "constructor", iterator_ctor)
+  ch20_set_flags(rt, VObj(ip), "constructor", true, false, true)
+  let tag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, ip, tag, VStr("Iterator"))
+  ch20_set_flags(rt, VObj(ip), tag, false, false, true)
+  def(
+    rt,
+    ip,
+    to_property_key(VSymbol("Symbol.iterator"), rt),
+    "IteratorPrototype[Symbol.iterator]",
+  )
+  def(
+    rt,
+    ip,
+    to_property_key(VSymbol("Symbol.dispose"), rt),
+    "IteratorPrototype[Symbol.dispose]",
+  )
   set_global(rt, "Iterator", iterator_ctor)
 }
 

@@ -465,6 +465,20 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
         ) {
         return spec_proto_value(rt, "GeneratorFunction")
       }
+      // 27.6: an AsyncGeneratorFunction's [[Prototype]] is
+      // %AsyncGeneratorFunction.prototype%, which owns .prototype ===
+      // %AsyncGenerator.prototype% (installed by init_async_gen). Falling
+      // through to %Function.prototype% made that .prototype undefined and
+      // broke the AsyncGeneratorPrototype descriptor/name/length family.
+      if fid >= 0 &&
+        fid < rt.funcs.length() &&
+        rt.funcs[fid].is_async &&
+        (
+          rt.funcs[fid].props.contains("_is_async_generator") ||
+          gen_stmts_has_yield(rt.funcs[fid].body)
+        ) {
+        return spec_proto_value(rt, "AsyncGeneratorFunction")
+      }
       spec_proto_value(rt, "Function")
     }
     VNative(_) => spec_proto_value(rt, "Function")

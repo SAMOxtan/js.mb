@@ -1638,6 +1638,10 @@ fn ch21_date_getter(rt : RT, this_v : Value, m : String) -> Result[Value, Flow] 
   if m == "getFullYear" || m == "getUTCFullYear" {
     return Ok(VNum(f[0].to_double()))
   }
+  // B.2.4 getYear: YearFromTime(LocalTime(t)) - 1900.
+  if m == "getYear" {
+    return Ok(VNum(f[0].to_double() - 1900.0))
+  }
   if m == "getMonth" || m == "getUTCMonth" {
     return Ok(VNum(f[1].to_double()))
   }
@@ -1901,7 +1905,8 @@ fn ch21_date_setter(
   // 21.4.4.27 / 21.4.4.30 setFullYear/setUTCFullYear are the ONE
   // exception: "If t is NaN, let t be +0" and carry on with MakeDay,
   // while every other setter says "If t is NaN, return NaN".
-  let full_year = m == "setFullYear" || m == "setUTCFullYear"
+  // B.2.5 setYear shares the "t is NaN -> +0" / MakeDay path.
+  let full_year = m == "setFullYear" || m == "setUTCFullYear" || m == "setYear"
   if is_nan(t) && full_year == false {
     return Ok(VNum(nan()))
   }
@@ -1924,9 +1929,20 @@ fn ch21_date_setter(
   let mut mi = base[5]
   let mut se = base[6]
   let mut milli = base[7]
+  // B.2.5 step 4/5: `date.setYear()` has no argument, so nums is empty;
+  // ToNumber(undefined) is NaN and the DateValue must become NaN. Without
+  // this branch `nums[0]` traps the whole wasm batch.
+  if m == "setYear" && nums.length() == 0 {
+    ch21_store_date(rt, this_v, nan())
+    return Ok(VNum(nan()))
+  }
   let value = nums[0]
-  if m == "setFullYear" || m == "setUTCFullYear" {
+  if m == "setFullYear" || m == "setUTCFullYear" || m == "setYear" {
     y = value.to_int()
+    // B.2.5 step 5: ToIntegerOrInfinity then 0..99 -> 1900+y.
+    if m == "setYear" && y >= 0 && y <= 99 {
+      y = y + 1900
+    }
     if nums.length() > 1 {
       mo = nums[1].to_int()
     }
@@ -2095,6 +2111,7 @@ fn ch21_date_method(
     return Ok(VStr(ch21_date_tostring(ms)))
   }
   let is_setter = m == "setTime" ||
+    m == "setYear" ||
     m == "setFullYear" ||
     m == "setUTCFullYear" ||
     m == "setMonth" ||
@@ -2386,5 +2403,11 @@ fn init_ch21(rt : RT) -> Unit {
   // Installing toUTCString without this alias breaks the Annex B identity
   // assertion, which previously passed only because both were undefined.
   def(rt, dp, "toGMTString", "Date.prototype.toUTCString")
+  // B.2.4 / B.2.5 / 21.4.4.45: three missing own properties.
+  def(rt, dp, "getYear", "Date.prototype.getYear")
+  def(rt, dp, "setYear", "Date.prototype.setYear")
+  def(
+    rt, dp, "Symbol(Symbol.toPrimitive)", "Date.prototype[Symbol.toPrimitive]",
+  )
   set_global(rt, "Date", date_ctor)
 }

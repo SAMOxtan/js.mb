@@ -244,14 +244,14 @@ fn tm_construct(
     while i < 10 {
       let v = tm_arg(args, i)
       let n = if v is VUndefined {
-        0
+        0.0
       } else {
-        match tm_to_int(rt, v) {
+        match tm_to_int_d(rt, v) {
           Ok(x) => x
           Err(e) => return Err(e)
         }
       }
-      if n > 0 {
+      if n > 0.0 {
         if sign < 0 {
           return Err(
             FThrow(
@@ -262,7 +262,7 @@ fn tm_construct(
           )
         }
         sign = 1
-      } else if n < 0 {
+      } else if n < 0.0 {
         if sign > 0 {
           return Err(
             FThrow(
@@ -274,7 +274,7 @@ fn tm_construct(
         }
         sign = -1
       }
-      tm_set(rt, id, keys[i], VNum(n.to_double()))
+      tm_set(rt, id, keys[i], VNum(n))
       i = i + 1
     }
     return Ok(VObj(id))

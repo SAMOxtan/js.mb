@@ -300,7 +300,12 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
 ///|
 /// 19.2.1.3 EvalDeclarationInstantiation step 8: pre-create every
 /// VarDeclaredName in the target variable environment as undefined.
-fn eval_decl_instantiation(rt : RT, stmts : Array[Stmt], env : Int32) -> Unit {
+fn eval_decl_instantiation(
+  rt : RT,
+  stmts : Array[Stmt],
+  env : Int32,
+  is_sloppy : Bool,
+) -> Unit {
   let names : Array[String] = []
   spec_top_level_var_declared_names(stmts, names)
   let ve = var_target_env(rt, env)
@@ -322,6 +327,40 @@ fn eval_decl_instantiation(rt : RT, stmts : Array[Stmt], env : Int32) -> Unit {
       rt.envs[ve].vars[n] = VUndefined
     }
     i = i + 1
+  }
+  // B.3.3.3 Changes to EvalDeclarationInstantiation: a non-strict eval
+  // with Annex B block-level FunctionDeclarations also gets a var-scoped
+  // shadow binding (initially undefined), so reading `f` BEFORE the block
+  // executes yields undefined instead of a ReferenceError
+  // (global-switch-dflt-eval-global-init and the whole *-no-init family).
+  // Strict eval has NO Annex B semantics (block-decl-strict / onlyStrict).
+  if is_sloppy {
+    let annex : Array[String] = []
+    spec_annexb_block_func_names(stmts, annex)
+    let mut ai = 0
+    while ai < annex.length() {
+      let n = annex[ai]
+      // 1.a.ii: a lexical declaration of the same name in the eval Script
+      // suppresses the shadow binding (skip-early-err family). `blk` is
+      // this eval's own blocker set; annexb_eval_publish consults it too.
+      if array_has(blk, n) == false {
+        // B.3.3.3 step 1.a.ii: a Global Environment Record creates the
+        // shadow binding ONLY when the global object has no own property F.
+        // A pre-existing property (notably non-enumerable, installed by
+        // Object.defineProperty) must keep both its value and attributes:
+        // *-existing-non-enumerable-global-init asserts `f === "x"` with
+        // "binding is not reinitialized" before the block executes.
+        let absent = rt.envs[ve].kind != "global" ||
+          spec_has_own_prop(rt, VObj(rt.global[0]), n) == false
+        if absent && rt.envs[ve].vars.contains(n) == false {
+          rt.envs[ve].vars[n] = VUndefined
+        }
+        if absent && rt.envs[ve].kind == "global" {
+          set_prop(rt, rt.global[0], n, VUndefined)
+        }
+      }
+      ai = ai + 1
+    }
   }
 }
 

@@ -112,7 +112,7 @@ fn tm_bag_value(rt : RT, bag : Value, key : String) -> Result[Value, Flow] {
 /// present, otherwise TypeError. Missing fields default to zero.
 fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
   let keys = tm_dur_keys()
-  let vals : Array[Int32] = []
+  let vals : Array[Double] = []
   let mut present = false
   // 28.x ToTemporalDurationRecord: each field is read EXACTLY ONCE, in
   // lexicographic order of the ten field names. Reading a field twice
@@ -128,9 +128,9 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
       present = true
     }
     let n = if v is VUndefined {
-      0
+      0.0
     } else {
-      match tm_to_int(rt, v) {
+      match tm_to_int_d(rt, v) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -146,7 +146,7 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut j = 0
   while j < keys.length() {
-    tm_set(rt, nid, keys[j], VNum(vals[j].to_double()))
+    tm_set(rt, nid, keys[j], VNum(vals[j]))
     j = j + 1
   }
   Ok(nid)
@@ -171,7 +171,7 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
   }
   let keys = tm_dur_keys()
-  let vals : Array[Int32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let vals : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let mut i = 1
   let mut in_time = false
   let mut last_unit = -1
@@ -196,10 +196,10 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
       continue
     }
     // Read the integer digits (and optional fraction on the seconds field).
-    let mut num = 0
+    let mut num = 0.0
     let mut digits = 0
     while i < s.length() && s[i].to_int() >= 48 && s[i].to_int() <= 57 {
-      num = num * 10 + (s[i].to_int() - 48)
+      num = num * 10.0 + (s[i].to_int() - 48).to_double()
       digits = digits + 1
       i = i + 1
     }
@@ -303,7 +303,7 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
       cur = cur * mults[mi]
       let whole = floor_d(cur / den)
       cur = cur - whole * den
-      vals[base + mi] = vals[base + mi] + whole.to_int()
+      vals[base + mi] = vals[base + mi] + whole
       mi = mi + 1
     }
     if cur != 0.0 {
@@ -313,7 +313,7 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut k = 0
   while k < keys.length() {
-    tm_set(rt, nid, keys[k], VNum((vals[k] * sign).to_double()))
+    tm_set(rt, nid, keys[k], VNum(vals[k] * sign.to_double()))
     k = k + 1
   }
   Ok(nid)

@@ -3430,7 +3430,7 @@ fn exec_program_in(
         let _ = rt.envs[ve].vars.remove("_b33_eval")
         let _ = rt.envs[ve].vars.remove("_b33_annexb")
       }
-      eval_decl_instantiation(rt, stmts, env)
+      eval_decl_instantiation(rt, stmts, env, is_sloppy)
       let had_marker = rt.envs[ve].vars.contains("_b33_eval")
       if is_sloppy {
         rt.envs[ve].vars["_b33_eval"] = VBool(true)

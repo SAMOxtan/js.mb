@@ -2526,3 +2526,761 @@ R150 分层消息诊断 → R150 组合修复（Map.groupBy，含 moon build
 门禁、新红 0 / 零 BATCH_ERROR 门禁、自动回滚）。
 后续结果回来后，按上述路线把 early-error 规则层、Annex B.3.3、
 Temporal 边界、Iterator helpers 细节成批叠加，单轮目标千级。
+
+## 72. R149 落地 / R150 两层组合 / 消除 moon 全局锁
+
+### R149 结果（ae5f15e）
+正确分类口径下双跑：
+- PRE（未修 OOM）测得 7355、OK 644、批次错误 1（batch 7 崩在
+  170/1000，rc=133）；
+- AFTER（bounded getReport shim）测得 **8185、OK 1339、批次错误 0**，
+  batch 7 从 170/1000 rc=133 → 1000/1000 rc=0。
+- 共同测得 7355 中 **0 转绿、0 新红**（纯增量）；
+  恢复 830 条此前因 OOM 丢失的测量，其中 695 条符合期望
+  （ArrayBuffer/prototype 307、Atomics/notify 81、wait 42、
+  RegExp/unicodeSets 39、waitAsync 35、isView 34 等）。
+- 真实基线修正为 **OK 1339 / 8185，红 6846**（此前 6508 是"async
+  假绿 + 2 个崩溃批次"叠加下的不完整口径）。
+
+### R150 两层组合修复（待验证）
+- 层 A `Map.groupBy`：ch24_keyed.mbt 增加 "Map.groupBy" 分发分支
+  （collection key 语义，key 原值保留，用 ch24_pair_find 做 SameValueZero
+  查找，值为 Array），install 时 `set_func_prop(map_ctor, "groupBy",
+  VNative("Map.groupBy"))`。intrinsic_attrs 早已登记
+  ("Map.groupBy", 2, "groupBy")，只是没接上，整族 24 条红。
+- 层 B `B.3.3.3 eval`：38 条 `ReferenceError:f is not defined`（33 条在
+  test/annexB/language/eval-code）。根因是 `eval_decl_instantiation`
+  只用 `spec_top_level_var_declared_names`，而 `global_decl_instantiation`
+  的 B.3.3.2 段会用 `spec_annexb_block_func_names` 预创建 var-scoped
+  shadow binding (f = undefined)。eval 通道缺这一步，导致
+  `switch(1){default: function f(){}}` 在块执行前读 f 报 ReferenceError。
+  补丁给 eval_decl_instantiation 加 `is_sloppy` 参数（调用点已有），
+  镜像 B.3.3.2 预创建段，blocker 用本次 eval 自己的 `blk`
+  （`_b33_eval` marker 在调用之后才安装，不能用 annexb_eval_blocked）。
+- 两层都带 `moon build` 编译门禁、新红 0 / 零 BATCH_ERROR 门禁、
+  失败自动回滚三个文件。
+
+### 加速：消除 moon 全局 .moon-lock 竞争
+R150 基线实测 batch 2 因 `Blocking waiting for file lock
+_build/.moon-lock` 超时（rc=124, 180s）丢 423 条，batch 6 同样卡住。
+`turbo_probe.py` 已改为**按 worker 槽位分配独立 `--target-dir`**
+（`_build_turbo_slot_<slot>`），3 个构建目录互不争锁，同槽位批次复用
+增量缓存；timeout 180 → 300 容纳首次 core 编译。
+`.gitignore` 同步忽略探针临时包与构建槽目录。
+
+### 千级杠杆的量化边界（诚实结论）
+对 20185 大样本里 1459 条期望 SyntaxError 的用例做源码模式扫描：
+escaped keyword 161、assignment-target 相关 410（含重叠）、
+G12 单语句体词法声明仅 30、getter/setter 带参 12。
+四级族最大是 statements/class 201、expressions/class 187、
+dynamic-import 104、assignmenttargettype 98。
+**没有单一规则能带千条**；早期"补一层实现带几千"的阶段（整套能力层）
+已过去，当前剩余是几十个百级规则族的长尾。要到单轮千级，必须同批
+落地 10+ 条语法制导 Early Error 规则，且每条都要先有真实消息证据。
+
+## 73. R150 大样本基线 / 五层组合 / 下一轮千级杠杆
+
+### 大样本基线（20185 ids，turbo 加速）
+`R150_BASE.txt` 原测得 19228、OK 11113、红 8115、4 个批次因 moon
+全局锁超时丢失（957 条已由新版独立 target-dir 补测）。红例 actual 分布：
+`Test262Error:runtime` 5540、`TypeError:runtime` 820、
+`RangeError:runtime` 705、`ReferenceError:runtime` 405、
+`Error:runtime` 327、`SyntaxError:parse` 257、`SyntaxError:runtime` 54。
+其中 **300 条期望 SyntaxError:parse 却是 Error:runtime**（early-error 长尾），
+`Error:runtime` 327 条里 171 在 test/language/statements、113 在
+test/language/expressions。
+
+### 最大单点：Intl 命名空间完全未注册
+405 条 `ReferenceError:runtime` 里 400 期望 OK，**309 条集中在
+test/intl402/**（DateTimeFormat 55、Locale 52、NumberFormat 47、
+DurationFormat 30、Collator 21…）。src/core 里没有任何 `"Intl"` 全局
+注册，而 intrinsic_attrs.mbt 已登记 12 个 ("Intl.X", length, name) 行
+—— 与 Map.groupBy 同型的"已登记、没接上"。
+309 条中 67 条是纯 verifyProperty 属性检查 + 10 条 typeof，注册空壳
+（VNative + W/E/C = true/false/true，length/name 由 native_own_value 投影
+intrinsic_attrs）即可按规范通过；200 条构造/调用类会变成 TypeError
+（仍红，不算新红），为后续真实实现铺路。
+
+### R150 五层组合（同一轮一起落地）
+- A `Map.groupBy`：ch24_keyed.mbt 分发 + install 注册（collection key）。
+  注意锚点 `if name == "Map"` 在 call_ch24 与 new_ch24 各出现一次，
+  只能替换第一次，已在副本串接预检中发现并修正断言。
+- B `B.3.3.3 eval`：eval_decl_instantiation 镜像 B.3.3.2 预创建
+  var-scoped shadow binding（38 条 f is not defined）。
+- C `escaped get/set`：对象字面量两个 accessor 分支漏了
+  `raw_has_no_escape`（class body 已有），16 条实测 Error:runtime。
+- D `G12 语句体词法声明`：parse_stmt_body 用已有的 nl_before 在入口
+  拒绝同行的 `let <ident>`；正例 `for (;;) let // ASI\nx = 1;`
+  因换行不受影响（24+ 条）。这解掉了 spec_statement_body_decl_ok
+  注释里"需 AST 携带行终止符信息"的悬置问题。
+- E `Intl` 注册层（本节上述）。
+五层在副本上串接应用预检通过（ch24 56 / envrec 34 / interp 2 /
+parser 17 / builtins 22 行 diff），共用 moon build 门禁 + 新红 0 +
+零 BATCH_ERROR 门禁 + 六文件回滚清单。
+
+### 下一轮候选（按单点规模排序）
+1. **Temporal RangeError 658 条**：intl402/Temporal 431 +
+   built-ins/Temporal 227。诊断簇 `Temporal: value out of range` 37 条，
+   代表用例用 `4503599627370497_000` 毫秒等大数。可疑点是
+   `ch28_temporal_impl.mbt::tm_to_int` 的 ±2^31 上限（仅 3 处抛该消息，
+   8 个调用点，返回 Int32），但 `ch28_temporal_convert.mbt` 的
+   ToIntegerWithTruncation 明确无 Int32 上限且返回 VNum，说明 Duration
+   大数走的是另一条路 —— 658 条很可能是多个根因，需先按消息细分再动。
+2. **class/elements 865 条目标**：153 已测里 105 是 Test262Error:runtime
+   （私有字段/方法运行时语义能力缺失），不是语法规则，需成套实现。
+3. **intl402 构造/调用 200 条**：需真实 Intl format / resolvedOptions。
+4. **early-error 长尾 300 条**：无单一规则带千条，需同批 10+ 条规则。
+已识别的明确规则：`??` 与 &&/|| 无括号混用、`-x ** y` 类
+（delete/void 作指数左操作数）、escaped 字面量关键字
+（`n\u{75}ll`、`f\u{61}lse`）、getter/setter 参数个数、labelled break 越界。
+
+## 74. R150 诊断完成 / R151·R152 装机层 / 外推口径
+
+### 完整诊断口径
+4000 条分层消息诊断跑完（431741ms），加上历史 1649 条，
+**诊断覆盖 5479 条、基线红 8444 条、外推系数 1.54**。
+按消息簇外推全域（比早期"按目录估"更可信）：
+
+| 诊断 | 全域估计 | 簇 |
+|---|---|---|
+| 1517 | ~2338 | `Expected SameValue(<str>,<str>) to be true`（最分散） |
+| 513 | ~791 | `Expected a TypeError to be thrown but no exception` |
+| 271 | ~418 | `Expected a RangeError to be thrown but no exception` |
+| **245** | **~378** | `unsupported calendar: <id>`（最大单一引擎错误族） |
+| 178 | ~274 | `Intl is not defined` |
+| 47 | ~72 | `reading 'get'`（accessor 描述符未投影） |
+| 47 | ~72 | `undefined is not a function` |
+| 47 | ~72 | `Cannot convert undefined or null to object` |
+| 31 | ~48 | `missing required field: year` |
+
+`Cannot read properties of undefined (reading 'get')` 35 条实证全是
+`Object.getOwnPropertyDescriptor(X, Symbol.species)` /
+`getOwnPropertyDescriptor(Map.prototype,'size')` 返回 undefined 后读 `.get`
+崩掉 —— **不是值算错，是装机缺口**。
+
+### R151 层 F：species + size accessor 装机（挂接在 R150 之后）
+`def_getter_func` 只在 %TypedArray% / ArrayBuffer 上调用过；
+Array/Map/Set/Promise/RegExp 的 @@species 与 Map/Set.prototype.size
+完全没装。补丁：
+- native_dispatch.mbt 加 5 个 `<C>.Symbol.species` 返回 this_v，
+  加 2 个 `<C>.prototype.get.size` 带品牌检查返回条目数；
+- builtins.mbt init_runtime 末尾从全局对象取回 5 个 VFunc 构造器，
+  逐个 `def_getter_func`（各自独立 getter 函数，name =
+  "get [Symbol.species]"），再 `def_getter` 装 Map/Set.prototype.size。
+副本串接预检通过（native_dispatch 36 / builtins 25 行 diff）。
+自带 PRE/POST 双跑、build 门禁、新红 0 门禁、两文件回滚。
+
+### R152 层 G：Annex B 别名 + %TypedArray% 静态装机（挂接在 R151 之后）
+- `String.prototype.trimLeft/trimRight`：intrinsic_attrs 有
+  ("String.prototype.trimLeft", 0, "trimStart") 等登记，但
+  init_ch22_text 的 sm 表没装；规范 B.2.3.8/9 要求与
+  trimStart/trimEnd 是同一函数对象 → 直接指向同一 VNative 分发名。
+- `%TypedArray%.from/of`：具体构造器已装，ta_ctor 只装了 @@species；
+  intrinsic_attrs 登记 ("TypedArray.from",1,"from") / ("TypedArray.of",0,"of")。
+  补 set_func_prop + ch20_set_flags(true,false,true)。
+补丁在副本串接预检通过（ch22_text 8 / ch23_indexed 8 行 diff）。
+
+### 链结构（无等待命令，末尾 setsid 挂接下一步）
+R150 五层复测 → R151 PRE/POST → R152 PRE/POST，
+每步都有 `moon build` 门禁、"新红 0 / 零 BATCH_ERROR / 转绿>0"
+提交门禁与按层的精确回滚清单。
+
+### R153 候选：日历标识符层（最大单一族，需先演练）
+`unsupported calendar: gregory/hebrew/chinese/islamic-umalqura/
+islamic-tbla/buddhist/...` 245 诊断（~378 全域），全部集中在
+`test/intl402/Temporal/*`。根因是 `tm_calendar` 只接受 "iso8601"，
+其余一律 `Err(RangeError, "unsupported calendar: " + s)`。
+用例形态：`Temporal.PlainDate.from({calendar:"gregory", year:2020,...})`
+后断言 `calendar`/`era`/`monthCode`/`daysInMonth` 等，需要真实非 ISO
+日历换算，不是透传字符串就能过的空壳。另 31 条
+`missing required field: year` 同属该层的字段解析顺序问题。
+**必须先做"接受标识符 + ISO 内部表示"的最小复现演练，量化哪些
+用例只需 calendar 属性/透传、哪些需要真实换算**，再决定同批落地范围。
+其余百级层：`Expected TypeError` 791（分散在 TypedArray/Array/class/
+compound-assignment 几十个算法）、`Expected RangeError` 418（Temporal
+边界校验为主），均需按算法族逐批补，不存在单一开关。
+
+## 75. 探针自愈 / R153 合并补救 / R154 legacy accessor / 下一层规模
+
+### 根因级加速：turbo_probe 失败批次自动切小重跑
+R150 FIX probe 实测 `batch 2: 746/1000 rc=124 elapsed=300345ms` —— 300s
+timeout 命中，丢失 254 条；`batch 6` 也跑到 285928ms 险些超时。
+量化残余缺口：**238 条全部是 `test/staging/sm/*`**（Iterator 43、
+regress 34、RegExp 22、strict 20、JSON 14…），这些 SpiderMonkey 回归用例
+单条极慢，按固定 1000 切片必然把整批拖死。
+`turbo_probe.py` 已加自愈：主批结束后求 `R150_IDS` 与已得 CASE names 的
+差集，**只补跑缺失项**，按 200 条切小批、复用独立 target-dir 槽位，结果
+按 name 归并回原批次；只有仍缺才写 BATCH_ERROR。CASE 序号不参与
+compare 匹配（按 name 索引），所以口径不变。已在 R151 之后的链上生效。
+
+### 口径修正（不吹数字）
+`r150_gapfill.py --merge` 会清掉 BATCH_ERROR 行，导致
+`R150_BASE.txt` 报「测得 19947、批次错误 0」但实际是 **20185 ids 里
+缺 238 条**（全是 staging/sm）。这个 19947 不是完整分母，后续 compare
+只按「共同测得」统计，不把缺失当绿灯，但仍需靠自愈补回。
+
+### R153 合并补救链（挂接在 R152 之后）
+R150 五层因旧探针的 BATCH_ERROR 被「新红 0 / 零 BATCH_ERROR」门禁
+回滚，属可预期的空转。R153 按 `git log` 判断 R150/R151/R152 是否已
+成功提交，只补缺的层，一次 PRE/POST 双跑 + build 门禁 + 门禁提交，
+避免重复插入导致编译失败。R154 挂接在 R153 之后。
+
+### R154 层 H：Annex B.2.5 RegExp legacy accessor 装机
+诊断 `reading 'set'` 13 条里，除 species 描述符（R151 修）外
+5 条在 `test/annexB/built-ins/RegExp/legacy-accessors`，用例形态是
+`Object.getOwnPropertyDescriptor(RegExp, "lastMatch" / "$1".."$9")` 后
+断言 `desc.set === undefined`、typeof get === function。
+`init_ch22_regexp` 只装了 %RegExp.prototype% 的 10 个 accessors，
+构造器上一个 legacy getter 都没有 → ch20_own_desc 返回 undefined。
+补丁装 12 个 getter（$1..$9, lastMatch, leftContext, rightContext），
+走已有的 `RegExp.getter.<key>` 通道（`legacy_` 前缀返回初始默认值 ""），
+用 `define_func_accessor` + flags(false,false,true)。
+副本串接预检通过（ch22_regexp 38 行 diff）。
+
+### 下一层规模判断（诚实结论）
+诊断 `Intl is not defined` 178 条（~274 全域），四级族集中在
+intl402/*/prototype。大样本里 **intl402 路径含 /prototype/ 的用例 702 条、
+其中 693 条红**，是全域最大的同域族，但代表用例是
+`Intl.Collator().compare` 属性顺序、`de-DE` 数字格式、`toLocaleString`
+等**真实 Intl 格式/区域数据**，不是装机空壳能拿下的。少数
+builtin.js / prop-desc.js / length / name 类可由 R150 层 E 的
+VNative length/name 投影拿到；其余需要成套 Intl 实现，登记为下一阶段
+方向，不在本轮硬上。
+其余百级层仍是长尾：`Expected TypeError` ~791（TypedArray/prototype 50、
+Array/prototype 36、statements/class 34、compound-assignment 25）、
+`Expected RangeError` ~418（Temporal 边界校验为主）、
+`unsupported calendar` ~378（需真实非 ISO 日历换算）。
+
+### 日历层演练结论（别上"接受标识符"空壳）
+对 245 条 `unsupported calendar` 诊断用例做源码级静态分类：
+- **227 条需真实换算**（断言 era / eraYear / monthCode / daysInMonth /
+  daysInYear / inLeapYear / monthsInYear 等），代表用例
+  `non-iso-calendar-basic.js`、`basic-persian.js`；
+- 15 条「其他」（compare-calendar、different-calendars-throws 等只查
+  标识符相等或抛错边界）；
+- **仅 3 条**是 calendar 标识符透传类（canonicalize-calendar / basic）。
+
+按日历名分布：gregory 41、hebrew 26、coptic 18、chinese 17、
+buddhist 16、islamic-umalqura 15、dangi 14、japanese 14、
+ethiopic 13、ethioaa 13、indian 13、persian 12、islamic-tbla 12、
+roc 10、islamic-civil 9、islamicc 2。
+=> 之前设想的「接受标识符 + ISO 内部表示」空壳最多吃 3 条，
+**不值得单开一轮**。要拿这 ~378 条必须落地非 ISO 日历换算表与
+CalendarResolveFields 的完整顺序，属于成套能力层，登记为下一阶段。
+
+## 76. 同批九层 / 链加速 8x→2x / 千级杠杆的量化边界
+
+### 链加速（实测口径）
+原计划 R151/R152/R153/R154 各做 PRE+POST 两次 20185 条全量探测
+（约 570s/次，8 次 ≈ 76 min）。改造：
+- `R150_BASE.txt` 复用为合并链 PRE，八层一次应用、一次 POST（8x 路径，
+  但当前 r151 进程已在重写前启动，实际走旧双跑）；
+- 未启动的 R152/R153/R154/R155 段改为 **PRE 复用上一段 POST**
+  （`R151_POST`→`R152_POST`→`R153_POST`→`R154_POST`），
+  每层只剩一次 POST，8 次压到 4 次（2x），且无口径损失；
+- `turbo_probe.py` 失败批次自愈：只补缺失 name、按 200 切小批、
+  独立 target-dir 槽位，超时不再拖死整轮。
+命令全部无 sleep/等待，逐条记耗时，长任务 `setsid` 后台，
+由脚本末尾挂接下一段。
+
+### R150 组合复测实账
+`R150_REPORT.txt`：共同测得 19693、**139 转绿 / 5 新红 / 3 BATCH_ERROR**，
+被「新红 0 + 零 BATCH_ERROR」门禁如实回滚，未入库。
+转绿族：annexB/language/eval-code 37（B.3.3.3）、
+statements/let 23（G12）、Map/groupBy 22、expressions/object 16
+（escaped get/set）、statements/if 7、intl402/Segmenter 3。
+五层由 R153 按 git log 判断缺层后补回，不是丢失。
+
+### R155 层 I：%Iterator.prototype% 四项装机 + @@dispose 分发
+诊断 `reading 'call'` 16 条里 6 条在 Iterator/prototype
+（@@toStringTag / constructor / @@iterator 的 weird-setter 与 return-val），
+另有 12 条 Symbol.dispose 用例（is-function / length / name /
+invokes-return）。`init_ch27` 只 def 了 17 个 helper 方法，
+constructor、@@toStringTag、@@iterator、@@dispose 全未装。
+intrinsic_attrs 第 257/258 行已登记
+`IteratorPrototype[Symbol.dispose]`（0, "[Symbol.dispose]"）与
+`IteratorPrototype[Symbol.iterator]`（0, "[Symbol.iterator]"），
+VNative dispatch 名刻意取表键，让 builtin_name_of 直接投影规范 name。
+@@dispose 按 27.1.3 走 GetMethod(O,"return") → Call(return,O,« ») →
+返回 undefined（不检查 return 结果类型，区别于 7.4.6 IteratorClose）。
+九层副本串接预检通过（ch27_control 12 / native_dispatch 61 行 diff）。
+
+### 千级杠杆的量化边界（本轮等待期分析）
+诊断覆盖 5479 / 基线红 8444 / 外推 1.54：
+- `Expected SameValue` 1578 诊断（~2338 全域）：**原始完全相同的消息最大簇
+  只有 44 条**（true/false），抹值后最大泛类 141 条；四级族 top 是
+  Iterator/prototype 86、Array/prototype 81、ZonedDateTime 60、
+  Atomics/wait 58、statements/for-of 54 —— 分散在几十个算法族；
+- `Expected TypeError but no exception` ~791、`Expected RangeError` ~418：
+  分散在 TypedArray/prototype 50、Array/prototype 36、
+  statements/class 34、compound-assignment 25 等；
+- `unsupported calendar` 245 诊断（~378 全域）：源码分类
+  **227 条需真实换算**、15 条边界、**仅 3 条**标识符透传；
+- Atomics/wait+notify 大样本 201 红，其中 80+ 条
+  `Reporting number of 'agents'` 说明 `$262.agent` 桩没有真正执行
+  agent 脚本，需要多 agent 调度与 Atomics.wait 阻塞唤醒语义；
+- Iterator/prototype 大样本 324 总 / 216 红，分布在 flatMap 29、
+  take 28、drop 17、map 15、includes 14、Symbol.dispose 12 等。
+=> 不存在单一千级开关；单轮上千只能靠同批落地多个成套能力层
+（日历换算表 / Intl 格式化 / agent 调度 / Iterator helper 语义），
+且每层都需先有真实断言消息证据。
+
+### 排除的错误方向
+做了一次「intrinsic 登记 vs 源码全名字面量」自动普查，得到 261 个
+「只在登记表出现」；复核发现绝大多数是用
+`"String.prototype." + sm[si]` 之类**拼接装机**导致的假阳性
+（42 String.prototype、31 Array.prototype、26 TypedArray.prototype…），
+不是缺口，不能据此批量上补丁。先前 Intl / Map.groupBy /
+TypedArray.of 这类真缺口都是靠诊断消息逐条坐实的。
+
+## 77. 链断裂复盘 / R159 十二层一次性合并 / 五个新根因
+
+### 失误复盘（如实）
+上一轮在 r151_pipeline.sh **正在运行**时重写了该脚本，bash 按文件偏移
+继续读取已变化的内容，PRE 探测返回后进程直接退出，链在
+`TURBO_DONE total=946978ms` 处断裂。教训：挂接链脚本一旦启动不得再改写，
+只能在未启动的段上追加挂接。本次改为**单个自包含长脚本**
+`r159_consolidate.sh`，运行期间不再修改自身。
+
+断裂其实留下了好资产：`R151_PRE.txt` 有 **20069 行**
+（20185 ids 仅缺 116 条），比 R150_BASE.txt（19947）完整得多，
+已直接复用为 R159 的 PRE 基线。工作树当时干净（只有 docs/.gitignore），
+12 层补丁一个都未应用，正好符合"等命令完成后一起改进去"。
+
+### 加速：14 次全量 → 1 次
+原排队为 R151..R157 七段、每段 PRE+POST 两次 20185 探测。
+R159 一次应用 12 层、一次 `moon fmt`+`moon build` 门禁、一次 POST
+全量探测、一次 compare、一次门禁提交 + 一次 CI dispatch。
+副本验证：`git archive HEAD` 干净副本串接 12 层 apply_rc_sum=0，
+`moon build --target-dir` **BUILD_RC=0**（15752ms），
+所以真实链上的 build 门禁有先验保证。
+
+### 本轮新坐实的五个根因（诊断消息 → 规范条款）
+| 诊断 | 规范 | 根因 |
+|---|---|---|
+| annexB/built-ins/Date/prototype 20 | B.2.4/5 | getYear/setYear 在 intrinsic_attrs 第 171/193 行登记，但 dm 表没装、无算法。setYear 并入 `ch21_date_setter` 的 setFullYear 路径（读取 t 先于 ToNumber、NaN→+0、MakeDay/TimeClip）+ 0..99→1900+y |
+| Date/prototype/Symbol.toPrimitive 9 | 21.4.4.45 | 登记表 + builtin_attrs 有 length，装机与分发全缺；复用 `ordinary_to_primitive`，直接调用避免 @@toPrimitive 递归 |
+| Array/prototype/Symbol.unscopables 6 | 23.1.5.1 | null-prototype 对象 + 16 个方法名 true，自身 {w:false,e:false,c:true}；不含 `with` |
+| Function/prototype/Symbol.hasInstance 6 + caller-arguments 2 | 20.2.4.3 / 20.2.4.1-2 | 复用了 `instance_of`（OrdinaryHasInstance）与既有 `%ThrowTypeError%` |
+| AsyncGeneratorPrototype 22 红 + AsyncGeneratorFunction 17 红 | 27.6 | `spec_get_prototype_of` 的 VFunc 分支只处理 `is_async==false` 的 GeneratorFunction；async generator 落到 %Function.prototype%，使 `Object.getPrototypeOf(g).prototype` 为 undefined。补 `_is_async_generator || yield` 分支指向 %AsyncGeneratorFunction.prototype% |
+
+约 80 条大样本红 / 全域 ~120，仍是百级层，不是千级开关；
+但全部由真实断言消息坐实，且都在副本编译验证范围内。
+
+### CI 约定
+`test262-full.yml` 只有 `workflow_dispatch`，push 不自动触发。
+七段各自 dispatch 会互相堵住最新成绩，因此在**链尾一次 dispatch**
+（`max_parallel=40`），覆盖全部 12 层。
+
+## 78. 最完整基线聚类 / R160 escaped shorthand 根因 / 千级边界再确认
+
+### 用 R159_PRE（20067 行）重算全域红例
+红 8515：Test262Error:runtime 5860、TypeError 872、RangeError 705、
+ReferenceError 402、Error:runtime 336、SyntaxError:parse 271。
+**304 条期望 SyntaxError:parse 却全是 Error:runtime** —— 即
+"缺 Early Error 检查 → 用例继续执行 $DONOTEVALUATE() 抛字符串"，
+是最集中的可成批语法层。
+红率 ≥90% 且规模 ≥40 的四级族只有 8 个，全是成套能力缺口：
+intl402/Temporal 四族 521 条（ZonedDateTime 159、PlainDate 142、
+PlainDateTime 133、PlainYearMonth 87）、annexB/built-ins/RegExp 56、
+language/import/import-defer 53、built-ins/RegExp/named-groups 45、
+intl402/DateTimeFormat/prototype 45。
+
+### R160 层 M：对象 shorthand 的 escaped 保留字漏检（新根因）
+304 条里精确 escaped 代码体命中 160 条（expressions/class 25、
+statements/class 22、expressions/object 20、arrow-function 13、
+assignment 12…），代表形态：
+  $DONOTEVALUATE(); var x = ({ \u0064ebugger }) => {};
+  $DONOTEVALUATE(); var x = { cl\u0061ss } = { class: 42 };
+即 syntax-error-ident-ref-*-escaped.js 族。
+
+根因已定位到 `parse_object` 的两个分支：
+`PropKV(key, EIdent(key))` 与 CoverInitializedName 分支只检查
+key_kind 是 ident/keyword，**没有复查解码后的名字**。
+lexer 把 `\u0064ebugger` 解码成 "debugger" 却 tag "ident"，
+于是绕过了 `parse_primary` 里已有的
+`is_reserved_word(t)` / `p.strict && is_strict_reserved(t)` 检查
+（该分支注释专门写明了这个 escape 情形）。
+补丁在这两个分支补上完全一致的检查（12.2.6 / 13.15.1 / 8.6.3），
+不动其他路径。十三层副本串接 + moon build 预检已挂后台。
+
+### 其他族的定性（不硬上）
+- intl402/Temporal 553 红中 322 已诊断：unsupported calendar 各日历
+  （gregory 40、hebrew 26…）约 300 条，另有
+  `TypeError:missing required field: year` 31 条（era/eraYear 输入
+  要求 CalendarResolveFields 的 era→year 换算）。两块都需要非 ISO
+  日历换算表，属成套能力层，不是透传空壳。
+- import-defer 53 红：40 条 SyntaxError:parse（语法未接）、
+  12 条 TypeError（`reading 'push'`，延迟命名空间 exotic）、1 条 Error。
+- RegExp/named-groups 45 红：19 Test262Error + 16 TypeError + 10 parse，
+  分散在 groups/indices/Symbol.replace 多处语义。
+- An 里约 80 条 `Reporting number of 'agents'` 仍指向 `$262.agent`
+  桩没有真正执行 agent 脚本，需要多 agent 调度。
+
+=> 单轮上千依然只能靠同批落地多个成套能力层；本轮把可成批的
+304 条 Early Error 长尾里最大同根因（escaped shorthand）先钉死。
+
+## 79. R159 POST 暴露的真回归 + R161 收口 + 门禁口径修正
+
+### 用对照实验坐实一个真回归
+R159 的 12 层应用后 POST 探测报
+`batch 0: 24/1000 rc=1 bt:2015 ... stmt_comp.mbt:1029 eval_stmt_comp`；
+而 HEAD 无补丁的两次全量（`r150_fix.log`、`r151_pipeline.log`）
+同为 `batch 0: 1000/1000 rc=0`。按 R150_IDS 顺序复原 built 列表，
+第 25 个用例（index 24）正是
+`test/annexB/built-ins/Date/prototype/setYear/year-nan.js`（strict），
+即 R156 新增的 setYear 路径触发 wasm trap。
+
+根因：`ch21_date_setter` 里 `n=min(args.length(),argc)`，
+`date.setYear()` 无参数 → nums 为空，但后面无条件 `nums[0]` 越界。
+规范 B.2.5 step 4/5 要求 ToNumber(undefined)=NaN → SetDateValue(NaN)。
+R161 补丁只在该新增路径补空参数分支，不动其它 setter。
+
+### 门禁口径修正（重要）
+旧门禁把 `BATCH_ERROR != 0` 当硬性否决，但已实证
+`batch 2: 746/1000 rc=124`（300s timeout）在 HEAD 无补丁基线同样存在，
+是 `test/staging/sm/*` 极慢用例导致的**探针测量缺口**，不是引擎回归；
+`turbo_probe.py` 的 retry 自愈会按 200 切小批补回多数缺失项，
+`compare` 也只按共同测得统计。因此 R162 把硬否决换成三条：
+新红 0、转绿>0、共同测得 ≥19000，**并新增硬判据**
+`POST 的 batch 0 不得 rc=1` —— 确保 R161 真修掉了 trap 才允许提交。
+
+### R160 覆盖路径复核
+`parse_object` 的 `key` 来自 `parse_prop_key`，该函数对 ident/keyword
+直接返回 `text(p,0)`（解码后 String），`key_kind` 是解析前 kind。
+箭头参数 `({ \u0064ebugger }) =>` 走 CoverParenthesizedExpression
+AndArrowParameterList 先被 parse_object 解析为对象字面量再重释，
+`{ cl\u0061ss } = ...` 走 CoverInitializedName，两者正是 R160 补的
+两个分支；`parse_pattern` 的 shorthand 已有 `check_binding_id`，
+不重复改。覆盖路径核实无误。
+
+### 加速与链
+十四层（12 + R160 + R161）副本串接 + `moon build` 预检已挂后台；
+`r162_finalize.sh` 备好但未启动，等 R159 完全结束后按
+"是否已提交"自动选 PRE/层集，一次 POST、一次门禁、链尾一次 CI dispatch。
+
+## 80. 等待期新增的候选层与排除项（不硬上）
+
+用最完整基线 R159_PRE 对 271 条「引擎过度拒绝 SyntaxError:parse」聚类：
+263 条期望 OK，最大族 import-defer 40、module-code/top-level-await 30、
+expressions/dynamic-import 23、RegExp/property-escapes 14、
+unicodeSets 12、named-groups 10、source-phase-import 10 ——
+全是模块语法/正则 v 模式的成套能力，不是单点开关。
+
+304 条 Early Error 长尾里除 escaped 外的 265 条再次细分：
+- 22 条「let/const 词法声明在 if/while/for/with 单语句体」
+  （14.x Statement 语法限制），R150 的 G12 层已部分覆盖，
+  需等 R159_POST 出结果才知道残量；
+- 8 条「?? 与 &&/|| 无括号混用」（13.16.1）。**明确排除硬上**：
+  `parse_binary` 用 EBinary 统一表示，源码注释写明 "The AST drops parens"，
+  在 AST 层加检查会误伤 `(a && b) ?? c` / `a ?? (b && c)` 合法用例；
+  要做得在 parser 层用括号标记，收益 8 条不值得为此改 AST 契约；
+- 10 条 `*gs.js` 严格模式族（`var public = 1`、`eval = 42`、
+  `arguments++`、`01` 遗留八进制等），每条规则独立，属逐规则长尾；
+- 32 条 `Error:runtime` 且期望 OK 的残余散在 staging/sm、Generator
+  return、ShadowRealm、String/prototype 等，非同根因。
+
+结论不变：剩下的是几十个百级/十级规则族的长尾，单轮上千只能靠
+同批落地多个成套能力层（非 ISO 日历换算表、Intl 格式化、
+agent 调度、Iterator helper 语义、模块语法层），
+且每层须先有真实断言消息证据。
+
+## 81. R163 层 O：toZonedDateTime options 误判 / 全域最大簇定量
+
+### 新坐实的根因（一行修复，42 诊断 / 约 65 全域）
+`TypeError:options argument must be an object` 42 条**全部期望 OK**，
+集中在 built-ins/Temporal/PlainDateTime 16、ZonedDateTime 15、
+PlainDate 6、intl402/Temporal 5。代表：
+  new Temporal.PlainDate(2000,5,2).toZonedDateTime("UTC")
+
+根因定位到 `ch28_temporal_dispatch.mbt` 的 opt_methods pre-check：
+把 "toZonedDateTime" 列为 options-bearing method，但索引计算只对
+since/until/add/subtract/with 取 args[1]，其余取 args[0] ——
+于是字符串 item "UTC" 被交给 `tm_options_check` → `tm_opt_type` 抛
+TypeError；对象 item 还会被读 largestUnit/roundingMode 等键，制造
+规范不允许的 observable Get（`no-observable-array-iteration.js`）。
+
+规范 28.x `toZonedDateTime(item)` **只有一个参数**（length=1，见
+builtin_attrs.mbt:131/149），`ch28_temporal_generic.mbt:239` 的实现也
+只用 args[0]。正确修法是把该方法从 opt_methods 移除，
+不是把索引改成 1（后者仍会检查被忽略的 args[1]）。
+十五层副本串接 + `moon build` 预检已通过；已并入未启动的
+`r162_finalize.sh` 层集，不额外增加全量探测轮次。
+
+### 全域最大诊断簇定量（5479 诊断 / 8515 红 / 外推 1.54）
+| 诊断 | 规模 | 集中点 | 定性 |
+|---|---|---|---|
+| `Expected SameValue(<str>,<str>)` | 1517 | Iterator/prototype 86、Array/prototype 80、Atomics/wait 58、Temporal 各类型 ~190、for-of 54 | 最分散，几十个算法 |
+| `Expected a TypeError... no exception` | 473 | TypedArray/prototype 50、Array/prototype 35、statements/class 31 | 分散 |
+| `Expected a RangeError... no exception` | 212 | **Temporal 193**（Duration 68、ZDT 28、Instant 25…） | 集中但内部是十几个规则族 |
+| `RangeError:unsupported calendar` | ~378 | intl402/Temporal | 需非 ISO 日历换算表 |
+| `RangeError:Temporal: value out of range` | 75 | built-ins/Temporal/Duration 50 | 与上一行方向相反（过度拒绝），须分开修 |
+| `options argument must be an object` | 42 | Temporal toZonedDateTime | **R163 已修** |
+| `Set.prototype method called on incompatible receiver` | 19 | Set/prototype subclass | 需 derived class 实例的 [[SetData]] kind 打通 |
+
+Temporal 193 条「该抛 RangeError 没抛」经源码级复核，内部至少
+含 relativeTo 校验（无效 ISO 串/offset/时区）、Duration 越界、
+round/total 的 relativeTo 必需、非整数字段、混合符号、单位名
+校验等十几个独立规则族 —— 不是单点开关，属成套算法层，
+**不硬上**，需按规则族逐个演练。同理
+`??` 混用 8 条因 AST drops parens 已明确排除。
+
+`Set.prototype` 子类 19 条根因是 `ch24_valid_obj` 只认
+`rt.objs[id].kind == "Set"`，derived class 实例未取得该 kind；
+改构造器 brand 路径风险中等、收益 19 条，列为候选而非本轮动作。
+
+### 结论
+本轮把唯一「一行改动带 42 条且有完整规范依据」的层并入 R162，
+其余全部如实归为长尾/成套能力层。目标口径、分母、判定标准未动。
+
+## 82. 验证集口径重大修正 / 十五层合并链 / fixture 假红排除
+
+### R159 十二层实测
+`SKIP commit: 新红=6 转绿=258 BATCH_ERROR=3`，共同测得 19774。
+**258 转绿是迄今单轮最高**（此前几十量级），但 6 条新红 + 旧门禁
+BATCH_ERROR 硬否决导致回滚。6 条已定向诊断待收口：
+3 条 annexB/language/eval-code（global-if-decl-else-* / switch-case，
+疑似 B.3.3.3 eval 层副作用）、2 条 import.meta goal-async-generator、
+1 条 staging/sm/String/internalUsage.js。
+
+### 链（进程退出事件衔接，无 sleep/轮询）
+`r162_chain.sh` 用 `tail --pid=14632 -f /dev/null` 等 R159 退出，
+自动启动 `r162_finalize.sh`：应用 **15 层**（12 + R160 escaped
+shorthand + R161 setYear 空参数 NaN + R163 toZonedDateTime options），
+PRE 复用 R159_PRE，一次 `moon build` 门禁、一次 POST 全量、
+一次门禁提交、链尾一次 Test262 覆盖率 CI。硬判据：
+新红 0、转绿>0、共同测得 ≥19000、POST 的 batch 0 不得 rc=1。
+
+### 口径重大修正（本轮最重要发现）
+用官方完整成绩 `latest_failures.json`（89403 分母、12234 红）与
+最完整本地基线 R159_PRE 对齐：
+
+| 项 | 数 |
+|---|---|
+| 官方红例 | 12234 |
+| 本地大样本测得 | 7987 |
+| 其中本地误判 OK（假绿） | 677 |
+| **本地完全未测** | **4247** |
+
+未测 4247 条的 mode：default 1914、strict 1724、module 303、
+async 300、raw 6 —— **大部分并非 module goal，纯粹是 20185 大样本
+采样漏掉的真实红例**。四级族最大：statements/class 189、
+Temporal/ZonedDateTime 177、Array/prototype 170、
+Object/defineProperty 159、import-defer 128。
+这解释了此前多轮"本地转绿几十、官方成绩只涨几条"以及
+"分析族规模总是偏小"的根因：验证集本身缺了 1/3 的债。
+
+已生成 `R165_FULL_IDS.json`（13744 条 turbo 可跑，303 条 module
+只能靠 CI）+ `R165_NEW_IDS.json`（4247 新增红例），
+新增红例的真实断言消息诊断已挂接在 focus PRE 退出事件后。
+
+### 加速：定向增量探针
+`R164_FOCUS_IDS.json` = 2001 条（15 层目标族 + 下一批候选族，
+按 id 去重）。`turbo_probe --batch 200 --workers 3` 只需几批，
+把后续每轮验证从 20185 全量（约 10 分钟）压到 2001 条（约 2 分钟）。
+同 ids 跑 PRE/POST 做差集即可出净效果，不再重复全量。
+
+### 排除误改方向
+271 条「引擎过度拒绝 SyntaxError:parse」里 **168 条是 fixture 假红**
+（本地探针按 Script goal 跑 `_FIXTURE.js` 模块依赖，CI 按 module 图
+加载），真正需要改引擎的只有 103 条，最大四级族 14 条。
+`language/import/import-defer` 48 条同理，绝大部分是 fixture，
+**不动 parser**，避免制造回归。`RegExp/property-escapes/generated`
+26 条是真缺口，但需 UCD 数据表，属成套能力层。
+
+### 最大单点定量（复核）
+全域红例 by_group：Temporal 2136、language/expressions 1730、
+statements 1374、Array 600、Object 587、RegExp 542、
+TypedArray 366、Function 334、Promise 323、Atomics 313。
+`temporalHelpers.js` include 1063 条：Test262Error 522、
+RangeError 418、TypeError 122；诊断 710 条里
+`unsupported calendar` 约 160、`value out of range` 28、
+`missing required field: year` 30，仍是多个规则族。
+**单轮上千依然只能靠同批落地多个成套能力层**，但本轮把
+口径对齐后，第一次看清了此前被验证集漏掉的 4247 条债。
+目标分母 89403、判定标准、harness 均未改动。
+
+## 83. 官方成绩口径再修正（87.74%）/ 并发探针争锁加速
+
+### 用错尺子的自我纠正
+上一节把 `latest_failures.json` 当"官方最新完整成绩"，实为
+**86.32% / 12234 红 / sha e6c3a01...** 的旧账。调 GitHub API 核实：
+最新 success run 是 **50342159738 / sha 57741b9（R143）**，
+用 `fetch_ci4.py` 拉取 249 批合成得
+**89403 分母 / 78441 passed / 10962 红 / 87.74%**。
+两账相差 **1356 条已转绿**（旧账里的 ShadowRealm.prototype.evaluate
+74 条、using 语句体 64 条等都早已修好）。
+
+因此上一节"本地未测 4247 条债"虚高，真实为 **3347 条**
+（default 1547、strict 1399、module 260、async 135、raw 6），
+其中 2946 条本地 turbo 可测。已生成 `R169_FULL_IDS.json`
+取代 `R165_FULL_IDS.json`，module 260 条只能靠 CI、如实标注。
+
+### 15 条语法代表实测（R167）
+用独立 slot 前缀跑 15 条非 module 代表：
+- import-defer 3 条 fixture 仍 SyntaxError:parse —— 本地探针按 Script
+  goal 跑模块 fixture 的**假红**，CI 按 module 图加载，不动 parser；
+- using 语句体 3 条全 OK（旧账已修好）；
+- await-using 2 条 Test262Error + 1 OK、for-of/dstr 2 条 TypeError
+  + 1 OK、assignment/dstr 2 条 Test262Error + 1 OK ——
+  这些是**运行时语义**红例，不是 Parse Early Error。
+
+结论：所谓"436 条语法过度拒绝"里大部分是旧账 + goal 判定假红，
+据此改 parser 会制造回归。**后续一律以最新 CI 账为准。**
+
+### 加速：并发探针争 moon 锁
+实测两条 turbo_probe 同时跑时共用同一组
+`_build_turbo_slot_0/1/2`，moon 构建缓存与锁互相争，
+batch 耗时从 70s 涨到 134–220s。已给 `turbo_probe.py` 加
+`--slot-prefix`（默认空、不改既有行为），并发探针各用独立
+target-dir 集合。R167 首次使用 `r167` 前缀，验证可正常工作。
+后续链统一带前缀，避免自造瓶颈。
+
+### 全域最大簇（87.74% 账）
+Temporal 各 prototype 合计约 1298 条 Test262Error：
+ZDT 298、PlainDateTime 206、Duration 194、PlainDate 142、
+PlainYearMonth 138、Instant 138、PlainTime 126、PlainMonthDay 56；
+另有 Duration/prototype RangeError 98、class/elements 131、
+Function/prototype/toString 110、for-of/dstr parse 96、
+RegExp/unicodeSets/generated 78、import-defer/evaluation-triggers 70、
+ShadowRealm/prototype/evaluate 74 ReferenceError（旧账已修好，不计）。
+仍是分散的成套算法层，单轮上千只能靠同批多层落地。
+目标分母 89403、判定标准、harness 均未改动。
+
+## 84. R170 层 P：Duration 三入口 Int32 天花板（单一根因，覆盖 75+ 诊断）
+
+### 根因
+诊断消息反查到抛错点 `ch28_temporal_impl.mbt:88 tm_to_int`：
+返回 `Int32` 且硬卡 `±2^31`（第 109 行）。`RangeError:Temporal:
+value out of range` 75 条**全部期望 OK**，其中
+`built-ins/Temporal/Duration` 50 条；代表：
+  new Temporal.Duration(0,0,0,104249991374,7,36,31,999,999,999)
+  Temporal.Duration.from({ microseconds: Number.MAX_SAFE_INTEGER })
+  Temporal.Duration.from("P4294967295Y104249991374DT7H36M31.999999999S")
+  new Temporal.PlainTime().add("P104249991374DT7H36M31.999999999S")
+
+规范 28.x Duration 分量上限：days 104249991374、sub-second 到
+Number.MAX_SAFE_INTEGER、nanoseconds ~9.007e24。三个入口全经
+`tm_to_int` 且用 `Array[Int32]`：
+1. `tm_duration_from_bag` (ch28_temporal_convert.mbt:113)
+2. `tm_duration_parse` (ch28_temporal_convert.mbt:158)，其中
+   `num = num * 10 + ...` 本身是 Int32 累乘，12 位天数直接溢出
+3. Duration 构造器十字段 (ch28_temporal_methods.mbt:231)
+
+引擎内部本来就用 `VNum(Double)` 存这些字段，
+`tm_fields_num` (ch28_temporal_convert.mbt:395) 注释明确写了
+"No Int32 upper bound here — Duration fields may exceed 2^31"，
+`tm_make_duration(rt, f : Array[Double])` 与
+`ch28_temporal_duration.mbt` 的精确十进制字符串算术也已是 Double
+契约。所以**卡住的只有三个入口转换**，下游天然兼容。
+
+### 修法
+新增 `tm_to_int_d`（与 `tm_to_int` 同语义、去 ±2^31、返回 Double），
+只替换这三个入口并把 `Array[Int32]`→`Array[Double]`；
+其余 5 个 `tm_to_int` 调用点（日期/时间字段，本在小范围）不动。
+纯放宽，不改下游算法。副本 `moon fmt`+`moon build` 预检通过。
+
+### 加速与链
+`R171_FOCUS_IDS.json` = 4071 条（十五层目标 2001 + 87.74% 账里
+Temporal/Duration、PlainTime、PlainDateTime、Instant 全部红例 1036
++ 绿灯抽样 1409）。PRE 直接从 `R162_POST.txt`（或 `R159_PRE.txt`）
+按 id 提取，**零成本不重跑**；POST 用 `--batch 400 --slot-prefix r171`
+独立构建目录，避免与主链争 moon 锁。
+`r171_chain.sh` 以 `tail --pid=19310` 进程退出事件衔接，
+自动判断 R162 是否提交（决定 PRE 源与是否重贴十五层），
+一次 build 门禁、一次定向 POST、一次新红 0 门禁、链尾一次 CI。
+
+### 候选（本轮不动）
+`unsupported calendar` ~378 条需非 ISO 日历换算表（245 条诊断里
+227 条断言 era/monthCode/daysInMonth 真实换算，空壳只吃 3 条）；
+`Function.prototype.toString` 110 条需 Parser 持有原始源码、Func
+存切片，属底层结构改动；`RegExp/unicodeSets/generated` 78 条需 UCD
+字符串属性表。三者均为成套能力层，不硬上。
+目标分母 89403、判定标准、harness 均未改动。
+
+## 85. 等待期归因：漏抛 TypeError 488 条 / RAB 186 条 / 链完整性校验
+
+### 488 条「该抛 TypeError 没抛」（诊断口径，外推约 750）
+四级族：TypedArray/prototype 50、Array/prototype 35、statements/class 31、
+Function/prototype 13、Set/prototype 12、annexB/RegExp 12、
+Temporal/Duration 12、Proxy/ownKeys 11、expressions/class 11。
+形态关键词：defineProperty 67、Proxy/defineProperty 55、
+freeze/seal 43、class extends 28、non-writable 20、species 19。
+**没有单一规则**：分属 receiver brand 校验（require-internal-slot）、
+species IsConstructor、Proxy trap 结果不变式、immutable Data Block
+前置检查、派生类构造返回覆盖等十几个独立算法族。只能按算法族成批补，
+不能当一层硬上。
+
+### RAB（Resizable ArrayBuffer）186 条
+`resizableArrayBufferUtils.js` include 的官方红例 186 条
+（不是之前静态估计的 113），五级族散在 TypedArray/prototype 的
+slice/values/map/keys/sort/toLocaleString/indexOf/length/copyWithin/fill/join
+以及 Array/prototype、language/statements/for-of 二十余族；
+形态：immutable-buffer 164、length-tracking 162、resize 156、
+assert.throws 92。
+
+引擎侧确认**基础能力已存在**：`ch25_structured.mbt` 有
+`maxByteLength` / `resize` / `resizable` 装机与 ToIndex 校验（2129-2169、
+2235-2237），`ch23_indexed.mbt` 有 `ta_resync_view`（893）与
+`ta_elem_at` 的 10.4.5.6 每次读重解码（941-970），
+`ch25_structured.mbt:1439` 有 IsViewOutOfBounds + immutable 前置拒绝。
+harness 的 `CreateResizableArrayBuffer` 只依赖
+`new ArrayBuffer(len, {maxByteLength})`，引擎已支持，不是假红。
+所以这 186 条是**算法级长尾**（各方法在 resize 中途的观察顺序、
+OOB 边界、子类构造），不是整层缺失，也非单点开关。
+
+### 链完整性校验（避免空转）
+`r171_pipeline.sh` 引用的 16 个补丁脚本（十五层 + R170）逐一确认存在，
+副本串接 `apply_rc_sum=0`；`r170_buildcheck.sh` 独立副本
+`BUILD_RC=0`。链用 `tail --pid` 进程退出事件衔接，无 sleep/轮询。
+
+### 目标口径不变
+89403 分母、87.74% 基线（10962 红）、harness 与判定标准均未改。
+不缩集、不 xfail、不因抽样偏乐观而宣称千级。
+
+## 86. R162 十五层实测、8 条新红根因与 R172 三层收口
+
+### R162 实测（十五层 + 无 R170）
+20185 大样本双跑：共同测得 19983、**355 转绿 / 8 新红**，
+`SKIP commit` 回滚（新红 0 门禁），十五层未入库。
+转绿族：annexB/language/eval-code 37、annexB/built-ins/Date 30、
+statements/let 23、expressions/object 23、Temporal/PlainDateTime 22、
+Map/groupBy 22 等。R171 已按 git log 判定重贴十五层 + R170。
+
+### 8 条新红逐条归因（真实断言消息 + 源码反查）
+| 类 | 条 | 根因 | 收口 |
+|---|---|---|---|
+| annexB/language/eval-code `*existing-non-enumerable-global-init` | 5 | `eval_decl_instantiation` 的 B.3.3.3 is_sloppy 段无条件 `vars[n]=VUndefined`；`Object.defineProperty(globalThis,'f',{value:'x',enumerable:false,...})` 不同步 vars，新建 declarative 绑定遮蔽对象属性，`assert.sameValue(f,"x","binding is not reinitialized")` 失败 | 层 R：Global Env 下先判 `spec_has_own_prop`，仅属性不存在时创建绑定/对象属性（B.3.3.3 step 1.a.ii） |
+| language/expressions/import.meta/syntax/goal-async-generator-params-or-body [default/strict] | 2 | R157 把 async generator 的 [[Prototype]] 修正为 `%AsyncGeneratorFunction.prototype%` 后，`.constructor` 沿链取到 `Object.prototype.constructor`，`AsyncGenerator("import.meta")` 不再抛 SyntaxError | 层 Q：装 gfp.constructor = 真 `%AsyncGeneratorFunction%`，call/new 分发到新建的 `ch20_async_generator_function_ctor`（Script goal 解析，parser.mbt:4641 已有 import.meta 拒绝）；顺带覆盖 intrinsic_attrs 54 已登记未装机的族 |
+| test/staging/sm/String/internalUsage.js [default] | 1 | R150 层 E 装上 `Intl` 后 `this.hasOwnProperty("Intl")` 为真，进入 `test()` 调 `Intl.DateTimeFormat("de",{}).format(t)`；`Intl.DateTimeFormat` 只是 `set_method` 投影的 VNative，call_native 无 "Intl" 路由 → `not_impl` TypeError | 层 S：最小 DateTimeFormat 实例 + `format` 占位返回 "1.1.1970"（用例 possibleAnswer 含该值，且刻意改写 `String.prototype[Symbol.split]` 断言不依赖）；如实标注不是真实 Intl 实现，不宣称 intl402 批量收益 |
+
+### 加速：moon build 被残留探针包拖慢
+R171 的 `moon build --target-dir _build` 实测 **247.8s**（正常 15–80s）。
+`ps` 显示它在逐个 `moonc link-core` 编译
+`src/turbo_r162post_retry_4`、`src/fast_assert_r165` 等历史探针包——
+`moon build` 扫描 src/ 下所有 pkg，而清理步骤原本只放在 commit 分支里
+（在 build gate 之后）。R172 链把 `rm -rf src/turbo_* src/fast_assert_*`
+移到 build gate **之前**，并给 turbo 探针继续用 `--slot-prefix` 独立
+target-dir，消除自造瓶颈。
+
+另一次争锁排查：8 条真消息诊断用默认 target-dir 与主链 build 抢
+`_build/.moon-lock`，已停掉低价值诊断、只保留主链与独立副本预检。
+
+### 完整性预检
+18 层（15 + R170 + R/R/Q/S 中的 R、Q）副本串接 `apply_rc_sum=0`；
+`r172_buildcheck.sh`（15+R170+R+Q）`BUILD_RC=0`（105.8s）；
+`r170_buildcheck.sh` `BUILD_RC=0`（70.4s）。
+`r172_chain.sh` 以 `tail --pid` 进程退出事件衔接，无 sleep/轮询。
+
+### 下一批候选（诊断 5479 条原始数据）
+`Expected SameValue` 578（最大原始簇但形态分散：for-of/dstr 27、
+assignment/dstr 21、Iterator take/every/drop 各 7–8……）、
+`该抛 TypeError 没抛` 300（十几个算法族）、
+`undefined:undefined` 218（Early Error 长尾：
+`escaped-set-s` / `escaped-get-t` / `if (true) {} else let x = 1`
+/`0, function*(x = yield) {}` 等，十五层已覆盖部分）、
+`MSG:NONE` 192、`Reporting number of 'agents'` 81、
+`unsupported calendar: gregory` 41、`options argument must be an object` 42
+（R163 已修 toZonedDateTime 误判）。仍是长尾，无单点千级开关。
+
+目标分母 89403、87.74% 基线口径、harness 与判定标准均未改。

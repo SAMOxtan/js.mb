@@ -14,3 +14,10 @@ tools/t262/full_suite.json.gz
 src/host/full_t262_gap_wbtest.mbt
 meta_cache.pkl
 src/target_probe/
+# local turbo_probe / diagnostic runner scratch packages and build slots
+src/turbo_*/
+src/fast_probe/
+src/fast_assert/
+src/crash_probe/
+src/fix_probe_test/
+_build_turbo_slot_*/

@@ -115,6 +115,32 @@ fn tm_to_int(rt : RT, v : Value) -> Result[Int32, Flow] {
 }
 
 ///|
+/// 28.x ToIntegerWithTruncation for Duration fields: NO Int32 ceiling.
+/// Duration components reach 104249991374 (days), Number.MAX_SAFE_INTEGER
+/// (sub-second units) and ~9.007e24 (nanoseconds). tm_to_int's Int32 bound
+/// over-rejects valid durations (R170); the arena stores these as VNum
+/// already, so only the three entry conversions need widening.
+fn tm_to_int_d(rt : RT, v : Value) -> Result[Double, Flow] {
+  match v {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "cannot convert to a number")),
+      )
+    _ => ()
+  }
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d == inf() || d == 0.0 - inf() {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
+    )
+  }
+  Ok(if d < 0.0 { ceil_d(d) } else { floor_d(d) })
+}
+
+///|
 /// Decimal-string division by 10^k with floor semantics (used for the
 /// epochSeconds / epochMilliseconds / epochMicroseconds getters, where a
 /// Double would lose nanosecond precision above 2^53).

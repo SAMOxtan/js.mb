@@ -841,12 +841,53 @@ fn init_runtime(rt : RT) -> Unit {
   // INTERPRETING.md: $262.detachArrayBuffer is a host hook. The runner shim
   // delegates to this non-enumerable-free, engine-owned native so a detached
   // Data Block is a real state change instead of a no-op.
+  // ECMA-402 / 9.3.3: the Intl namespace owns 10 constructors and 2 static
+  // methods. Their length/name fixtures already live in intrinsic_attrs.mbt;
+  // set_method projects them through VNative::native_own_value, so no fake
+  // localization behaviour is introduced here.
+  let intl_id = new_obj(rt, "Intl", proto_of(rt, "Object"))
+  let intl_members : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat",
+    "Locale", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter", "getCanonicalLocales",
+    "supportedValuesOf",
+  ]
+  let mut ii = 0
+  while ii < intl_members.length() {
+    set_method(rt, VObj(intl_id), intl_members[ii], "Intl." + intl_members[ii])
+    ii = ii + 1
+  }
+  set_global(rt, "Intl", VObj(intl_id))
   set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
   set_global(rt, "__setCanBlock", VNative("host.setCanBlock"))
   // Annex B.3.7 / test262 $262 host contract: the IsHTMLDDA value has an
   // [[IsHTMLDDA]] internal slot. It is callable, but typeof is "undefined",
   // ToBoolean is false and it compares as nullish.
   set_global(rt, "__IsHTMLDDA", VNative("host.IsHTMLDDA"))
+  // 9.3.3 / 23.x / 24.x / 27.x: C[@@species] accessor descriptors.
+  // def_getter_func keeps the Func record's getters map, keys/props and
+  // flags in sync, so Object.getOwnPropertyDescriptor(C, @@species)
+  // projects a real accessor descriptor (get.name === "get [Symbol.species]").
+  let species_owners : Array[String] = [
+    "Array", "Map", "Set", "Promise", "RegExp",
+  ]
+  let mut soi = 0
+  while soi < species_owners.length() {
+    let owner = get_prop(rt, rt.global[0], species_owners[soi])
+    match owner {
+      VFunc(fid) =>
+        def_getter_func(
+          rt,
+          fid,
+          "Symbol.species",
+          species_owners[soi] + ".Symbol.species",
+        )
+      _ => ()
+    }
+    soi = soi + 1
+  }
+  // 24.1.3.x / 24.2.3.x: `get Map.prototype.size` / `get Set.prototype.size`.
+  def_getter(rt, proto_of(rt, "Map"), "size", "Map.prototype.get.size")
+  def_getter(rt, proto_of(rt, "Set"), "size", "Set.prototype.get.size")
   set_global(rt, "globalThis", VObj(g))
 }
 

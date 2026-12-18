@@ -885,6 +885,58 @@ fn call_ch24(
   name : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if name == "Map.groupBy" {
+    // 24.1.2.x Map.groupBy ( items, callbackfn ):
+    // GroupBy with keyCoercion = collection, so the callback result is
+    // used verbatim as a SameValueZero Map key (Symbol / object keys are
+    // NOT coerced to property keys as in Object.groupBy).
+    let items = match ch20_collect_iterable(rt, arg(args, 0)) {
+      Ok(xs) => xs
+      Err(e) => return Err(e)
+    }
+    let cb = arg(args, 1)
+    if ch20_callable(cb) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Map.groupBy callback is not callable"),
+        ),
+      )
+    }
+    let mapv = match ch24_new_map(rt, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mid = obj_id_of(mapv)
+    let mut i = 0
+    while i < items.length() {
+      let key = match
+        call_value(rt, VUndefined, cb, [items[i], VNum(i.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let idx = ch24_pair_find(rt, mid, key)
+      let found = if idx >= 0 {
+        match rt.objs[mid].elems[idx + 1] {
+          VObj(b) => b
+          _ => -1
+        }
+      } else {
+        -1
+      }
+      let arr = if found >= 0 {
+        found
+      } else {
+        let a = new_obj(rt, "Array", proto_of(rt, "Array"))
+        rt.objs[mid].elems.push(key)
+        rt.objs[mid].elems.push(VObj(a))
+        ch24_sync_size(rt, mid, true)
+        a
+      }
+      rt.objs[arr].elems.push(items[i])
+      i = i + 1
+    }
+    return Ok(mapv)
+  }
   if name == "Map" {
     return ch24_new_map(rt, args)
   }
@@ -976,7 +1028,10 @@ fn init_ch24(rt : RT) -> Unit {
   let iter_key = to_property_key(VSymbol("Symbol.iterator"), rt)
   set_prop(rt, mp, iter_key, VNative("Map.prototype.entries"))
   ch20_set_flags(rt, VObj(mp), iter_key, true, false, true)
-  set_global(rt, "Map", make_native_func(rt, "Map", "Map", "Map"))
+  let map_ctor = make_native_func(rt, "Map", "Map", "Map")
+  set_func_prop(rt, func_id_of(map_ctor), "groupBy", VNative("Map.groupBy"))
+  ch20_set_flags(rt, map_ctor, "groupBy", true, false, true)
+  set_global(rt, "Map", map_ctor)
 
   let stp = proto_of(rt, "Set")
   let stm : Array[String] = [

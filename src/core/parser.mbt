@@ -1221,6 +1221,19 @@ fn parse_stmt_body(p : Parser) -> Result[Stmt, String] {
     if t == "let" && kind(p, 1) == "punct" && text(p, 1) == "[" {
       return Err("SyntaxError: 'let [' is not allowed as a Statement body")
     }
+    // 14.x: a LexicalDeclaration is a Declaration, not a Statement, so it
+    // cannot appear in a single-statement body. On the SAME line a following
+    // identifier can only be the BindingList of `let`; a `let` used as an
+    // IdentifierReference relies on ASI (line terminator) or is followed by
+    // an operator / semicolon, neither of which is an ident/keyword.
+    if t == "let" &&
+      raw_has_no_escape(raw_at(p, 0)) &&
+      nl_before(p, 1) == false &&
+      (kind(p, 1) == "ident" || kind(p, 1) == "keyword") {
+      return Err(
+        "SyntaxError: lexical declaration not allowed in statement position",
+      )
+    }
     if t == "class" ||
       t == "const" ||
       t == "function" ||
@@ -3947,7 +3960,9 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         }
         props.push(PropComputed(ke, v))
       }
-    } else if (is_kw(p, "get") || is_kw(p, "set")) && text(p, 1) == "[" {
+    } else if (is_kw(p, "get") || is_kw(p, "set")) &&
+      raw_has_no_escape(raw_at(p, 0)) &&
+      text(p, 1) == "[" {
       // 12.2.6 computed accessor: `get [expr]() {}`, `set [expr](v) {}`.
       // Must precede the plain accessor branch, whose lookahead expects a
       // literal PropertyName at offset 1 and `(` at offset 2.
@@ -3969,6 +3984,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       }
       props.push(PropComputedAccessor(ke, is_get, params, block_stmts(b)))
     } else if (is_kw(p, "get") || is_kw(p, "set")) &&
+      raw_has_no_escape(raw_at(p, 0)) &&
       text(p, 1) != ":" &&
       kind(p, 2) == "punct" &&
       text(p, 2) == "(" {
@@ -4036,6 +4052,12 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         if key_kind != "ident" && key_kind != "keyword" {
           return Err("cover initialized name requires an IdentifierReference")
         }
+        // 12.7.1 / 8.6.3: an escaped spelling decodes to a ReservedWord
+        // but is tagged `ident` by the lexer, so re-check the StringValue
+        // exactly as parse_primary does for plain IdentifierReferences.
+        if is_reserved_word(key) || (p.strict && is_strict_reserved(key)) {
+          return Err("cover initialized name requires an IdentifierReference")
+        }
         let d = match parse_assign(p) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
@@ -4045,6 +4067,11 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         // 12.2.6 PropertyDefinition : IdentifierReference — literal spellings
         // such as `false`, `null`, `true` are PropertyName but not identifiers.
         if key_kind != "ident" && key_kind != "keyword" {
+          return Err("shorthand property requires an IdentifierReference")
+        }
+        // 12.2.6 PropertyDefinition : IdentifierReference — escaped
+        // ReservedWord spellings are not IdentifierReferences.
+        if is_reserved_word(key) || (p.strict && is_strict_reserved(key)) {
           return Err("shorthand property requires an IdentifierReference")
         }
         props.push(PropKV(key, EIdent(key)))

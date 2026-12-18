@@ -1539,6 +1539,23 @@ fn init_ch23(rt : RT) -> Unit {
   set_func_prop(rt, aid, "isArray", VNative("Array.isArray"))
   set_func_prop(rt, aid, "from", VNative("Array.from"))
   set_func_prop(rt, aid, "of", VNative("Array.of"))
+  // 23.1.5.1 Array.prototype[@@unscopables]: a null-prototype object
+  // whose own keys shadow the newer Array.prototype methods inside `with`.
+  // `with` itself is a reserved word and MUST NOT be listed.
+  let us = new_obj(rt, "Object", -1)
+  let uk : Array[String] = [
+    "at", "copyWithin", "entries", "fill", "find", "findIndex", "findLast", "findLastIndex",
+    "flat", "flatMap", "includes", "keys", "values", "toReversed", "toSorted", "toSpliced",
+  ]
+  let mut ui = 0
+  while ui < uk.length() {
+    set_prop(rt, us, uk[ui], VBool(true))
+    ch20_set_flags(rt, VObj(us), uk[ui], true, true, true)
+    ui = ui + 1
+  }
+  let us_key = to_property_key(VSymbol("Symbol.unscopables"), rt)
+  set_prop(rt, ap, us_key, VObj(us))
+  ch20_set_flags(rt, VObj(ap), us_key, false, false, true)
   set_global(rt, "Array", array_ctor)
 
   // %TypedArray%.prototype methods are shared by every concrete kind.
@@ -1579,6 +1596,14 @@ fn init_ch23(rt : RT) -> Unit {
     "Symbol.species",
     "TypedArray.Symbol.species",
   )
+  // 23.2.2.x / 23.2.3.x: %TypedArray% owns `from` and `of`; concrete
+  // constructors inherit them through rt.func_prototypes. The static
+  // dispatch names are registered in intrinsic_attrs (rows 619/620), so
+  // length/name/prop-desc fixtures project exactly like the concrete ones.
+  set_func_prop(rt, func_id_of(ta_ctor), "from", VNative("TypedArray.from"))
+  ch20_set_flags(rt, ta_ctor, "from", true, false, true)
+  set_func_prop(rt, func_id_of(ta_ctor), "of", VNative("TypedArray.of"))
+  ch20_set_flags(rt, ta_ctor, "of", true, false, true)
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
     "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",

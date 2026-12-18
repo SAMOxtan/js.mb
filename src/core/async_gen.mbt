@@ -190,5 +190,15 @@ fn init_async_gen(rt : RT) -> Unit {
     ch20_set_flags(rt, VObj(ap), "constructor", true, false, true)
     set_prop(rt, gfp, "prototype", VObj(ap))
     ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+    // 27.6.2: %AsyncGeneratorFunction.prototype%.constructor is the real
+    // %AsyncGeneratorFunction% constructor (CreateDynamicFunction with
+    // kind "asyncGenerator"). Without it, `async function*(){}.constructor`
+    // resolves up to Object.prototype.constructor and the Function-style
+    // body SyntaxError checks (import.meta / FormalParameters) are lost.
+    let agf = make_native_func(
+      rt, "AsyncGeneratorFunction", "AsyncGeneratorFunction", "AsyncGenerator",
+    )
+    set_prop(rt, gfp, "constructor", agf)
+    ch20_set_flags(rt, VObj(gfp), "constructor", true, false, true)
   }
 }

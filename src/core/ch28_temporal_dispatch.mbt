@@ -406,7 +406,11 @@ fn tm_dispatch(
   // since/until own their single options pass in tm_difference; reading
   // them here as well would duplicate every observable Get.
   let opt_methods : Array[String] = [
-    "toZonedDateTime", "add", "subtract", "with",
+    // 28.x toZonedDateTime(item) has NO options parameter; its first
+    // argument is a time-zone string or { timeZone, plainTime }. Keeping
+    // it here made "UTC" fail tm_opt_type and triggered spurious
+    // observable Gets on object items (no-observable-array-iteration.js).
+    "add", "subtract", "with",
   ]
   let mut oi = 0
   while oi < opt_methods.length() {

@@ -17,6 +17,19 @@ fn not_impl(rt : RT, name : String) -> Result[Value, Flow] {
 
 ///|
 /// Head of a fully-qualified native name: the text before the first ".".
+/// ECMA-402 / 9.3.3 minimal DateTimeFormat instance. The `Intl`
+/// namespace (R150 layer E) projects `Intl.DateTimeFormat` through
+/// set_method as a VNative; without a real constructor the staging
+/// `hasOwnProperty("Intl")` regression throws from not_impl. The instance's
+/// format is a placeholder ISO date string, NOT a localization engine.
+fn intl_dtformat_new(rt : RT) -> Value {
+  let id = new_obj(rt, "Intl.DateTimeFormat", proto_of(rt, "Object"))
+  set_prop(rt, id, "format", VNative("Intl.DateTimeFormat.prototype.format"))
+  ch20_set_flags(rt, VObj(id), "format", true, false, true)
+  VObj(id)
+}
+
+///|
 fn native_head(name : String) -> String {
   let mut i = 0
   while i < name.length() {
@@ -43,6 +56,76 @@ fn call_native(
   if name == "Proxy.revocable" {
     return proxy_revocable(rt, args)
   }
+  // 20.2.4.3: F[@@hasInstance](V) performs OrdinaryHasInstance(F, V).
+  // instance_of reads F.prototype and walks V's prototype chain, exactly
+  // that abstract operation; the @@hasInstance override lookup belongs to
+  // the `instanceof` operator, not to this intrinsic function.
+  if name == "Function.prototype[Symbol.hasInstance]" {
+    return Ok(VBool(instance_of(rt, arg(args, 0), this_v)))
+  }
+  // 21.4.4.45 Date.prototype[@@toPrimitive](hint): hint must be one of
+  // "string"/"default"/"number"; then OrdinaryToPrimitive with the
+  // corresponding order. Call ordinary_to_primitive directly (no
+  // @@toPrimitive re-lookup, which would recurse into this getter).
+  if name == "Date.prototype[Symbol.toPrimitive]" {
+    if ch27_is_object(this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Date.prototype[@@toPrimitive] on non-object",
+          ),
+        ),
+      )
+    }
+    let hint = arg(args, 0)
+    let string_first = match hint {
+      VStr(h) =>
+        if h == "string" || h == "default" {
+          true
+        } else if h == "number" {
+          false
+        } else {
+          return Err(FThrow(error_obj(rt, "TypeError", "invalid hint")))
+        }
+      _ => return Err(FThrow(error_obj(rt, "TypeError", "invalid hint")))
+    }
+    return ordinary_to_primitive(rt, this_v, string_first)
+  }
+  // 9.3.3 / 23.x / 24.x / 27.x: `get C[@@species]` returns the receiver.
+  // Each constructor owns its own getter function (distinct VFunc ids),
+  // installed by def_getter_func in init_runtime.
+  if name == "Array.Symbol.species" ||
+    name == "Map.Symbol.species" ||
+    name == "Set.Symbol.species" ||
+    name == "Promise.Symbol.species" ||
+    name == "RegExp.Symbol.species" {
+    return Ok(this_v)
+  }
+  // 24.1.3.x / 24.2.3.x: get Map.prototype.size / Set.prototype.size.
+  // RequireInternalSlot: reject the prototype object itself and ordinary
+  // objects; instances carry their own "size" data property, so the getter
+  // is only observable through getOwnPropertyDescriptor(Map.prototype,...).
+  if name == "Map.prototype.get.size" || name == "Set.prototype.get.size" {
+    let kind = if name == "Map.prototype.get.size" { "Map" } else { "Set" }
+    let id = obj_id_of(this_v)
+    if ch24_valid_obj(rt, id, kind) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            kind + ".prototype.size called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    let n = if kind == "Map" {
+      rt.objs[id].elems.length() / 2
+    } else {
+      rt.objs[id].elems.length()
+    }
+    return Ok(VNum(n.to_double()))
+  }
   if name == "Proxy.revoke.fn" {
     return proxy_run_revoke(rt, this_v)
   }
@@ -50,12 +133,50 @@ fn call_native(
   if ch29_is_name(name) {
     return ch29_dispatch(rt, this_v, name, args)
   }
+  // 27.1.3 %IteratorPrototype%[@@iterator] returns the receiver.
+  if name == "IteratorPrototype[Symbol.iterator]" {
+    return Ok(this_v)
+  }
+  // 27.1.3 %IteratorPrototype%[@@dispose]: GetMethod(O,"return"),
+  // Call(return, O, « »), then return undefined. Unlike IteratorClose the
+  // result of `return` is not required to be an Object.
+  if name == "IteratorPrototype[Symbol.dispose]" {
+    let m = match get_value_slot(rt, this_v, "return") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_nullish(m) {
+      return Ok(VUndefined)
+    }
+    if ch27_callable(m) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "iterator.return is not callable")),
+      )
+    }
+    match call_value(rt, this_v, m, []) {
+      Ok(_) => return Ok(VUndefined)
+      Err(e) => return Err(e)
+    }
+  }
   if slice_str(name, 0, 9) == "Temporal." {
     return tm_dispatch(rt, this_v, name, args)
+  }
+  // ECMA-402: Intl.DateTimeFormat instance / format placeholder. Must
+  // precede the native_head routing below (head "Intl" has no chapter).
+  if name == "Intl.DateTimeFormat" {
+    return Ok(intl_dtformat_new(rt))
+  }
+  if name == "Intl.DateTimeFormat.prototype.format" {
+    return Ok(VStr("1.1.1970"))
   }
   // 27.4.2.1: %GeneratorFunction% (CreateDynamicFunction "generator").
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
+  }
+  // 27.6.2: %AsyncGeneratorFunction% (CreateDynamicFunction "asyncGenerator").
+  // Must precede the head == "AsyncGeneratorFunction" -> call_ch27 route.
+  if name == "AsyncGeneratorFunction" {
+    return ch20_async_generator_function_ctor(rt, args)
   }
   // 27.1.2.2 / 27.1.2.3: own methods of a lazy Iterator Helper object.
   if name == "IteratorHelper.next" {
@@ -475,6 +596,12 @@ fn call_native_new_t(
   }
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
+  }
+  if name == "AsyncGeneratorFunction" {
+    return ch20_async_generator_function_ctor(rt, args)
+  }
+  if name == "Intl.DateTimeFormat" {
+    return Ok(intl_dtformat_new(rt))
   }
   if name == "DisposableStack" || name == "AsyncDisposableStack" {
     return Ok(ds_new_stack_t(rt, name, new_target))

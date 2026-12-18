@@ -1673,6 +1673,60 @@ fn ch20_generator_function_ctor(
 }
 
 ///|
+/// 20.2.1.1.1 / 27.6.2 CreateDynamicFunction(C, NewTarget, "asyncGenerator",
+/// args): same param/body assembly as %GeneratorFunction%, but the created
+/// function is an AsyncGeneratorFunction. Parsing the assembled source under
+/// the Script goal gives the same SyntaxError surface as %Function% /
+/// %GeneratorFunction% (import.meta, FormalParameters early errors).
+fn ch20_async_generator_function_ctor(
+  rt : RT,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let n = args.length()
+  let mut ps = ""
+  let mut i = 0
+  while i + 1 < n {
+    if i > 0 {
+      ps = ps + ","
+    }
+    ps = ps + to_string(args[i], rt)
+    i = i + 1
+  }
+  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  let src = "(async function*(" + ps + ") {" + body + "})"
+  let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+  let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+  if rt.strict.length() > 0 {
+    rt.strict[0] = false
+  }
+  if rt.eval_env.length() > 0 {
+    rt.eval_env[0] = 0
+  }
+  let v = call_eval(rt, [VStr(src)])
+  if rt.strict.length() > 0 {
+    rt.strict[0] = saved_strict
+  }
+  if rt.eval_env.length() > 0 {
+    rt.eval_env[0] = saved_env
+  }
+  let out = match v {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match out {
+    VFunc(fid) => {
+      set_func_prop(rt, fid, "name", VStr("anonymous"))
+      ch20_set_flags(rt, out, "name", false, false, true)
+      let ln = if n > 0 { n - 1 } else { 0 }
+      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+      ch20_set_flags(rt, out, "length", false, false, true)
+    }
+    _ => ()
+  }
+  Ok(out)
+}
+
+///|
 fn call_function_method(
   rt : RT,
   this_v : Value,
@@ -2312,6 +2366,18 @@ fn init_ch20(rt : RT) -> Unit {
   def(rt, fp, "bind", "Function.prototype.bind")
   def(rt, fp, "call", "Function.prototype.call")
   def(rt, fp, "toString", "Function.prototype.toString")
+  // 20.2.4.3 Function.prototype[@@hasInstance]. Non-writable,
+  // non-enumerable, non-configurable (prop-desc.js).
+  let hi_key = to_property_key(VSymbol("Symbol.hasInstance"), rt)
+  set_prop(rt, fp, hi_key, VNative("Function.prototype[Symbol.hasInstance]"))
+  ch20_set_flags(rt, VObj(fp), hi_key, false, false, false)
+  // 20.2.4.1/2: caller / arguments share the SAME %ThrowTypeError% for
+  // both getter and setter; non-enumerable, non-configurable.
+  let tte = rt.throw_type_error[0]
+  define_accessor(rt, fp, "caller", tte, tte)
+  ch20_set_flags(rt, VObj(fp), "caller", false, false, false)
+  define_accessor(rt, fp, "arguments", tte, tte)
+  ch20_set_flags(rt, VObj(fp), "arguments", false, false, false)
   set_global(rt, "Function", func_ctor)
 
   // ---- 20.3 Boolean ----
