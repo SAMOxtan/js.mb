@@ -634,9 +634,9 @@ fn bind_pattern(
         } else {
           dv
         }
-        bind_pattern(rt, env, env, p, out)
+        bind_pattern(rt, env, eval_env, p, out)
       } else {
-        bind_pattern(rt, env, env, p, v)
+        bind_pattern(rt, env, eval_env, p, v)
       }
     PatArray(items, rest) => {
       // 8.6.2.2 IteratorBindingInitialization: GetIterator, IteratorStep
@@ -652,7 +652,7 @@ fn bind_pattern(
       }
       let mut i = 0
       while i < items.length() {
-        match bind_pattern(rt, env, env, items[i], c.items[i]) {
+        match bind_pattern(rt, env, eval_env, items[i], c.items[i]) {
           Ok(_) => ()
           Err(e) => {
             if c.needs_close {
@@ -664,7 +664,7 @@ fn bind_pattern(
         i = i + 1
       }
       let r = match rest {
-        Some(r) => bind_pattern(rt, env, env, r, make_array(rt, c.rest))
+        Some(r) => bind_pattern(rt, env, eval_env, r, make_array(rt, c.rest))
         None => Ok(())
       }
       // 8.6.2.2 IteratorBindingInitialization: when there is no rest
@@ -721,7 +721,7 @@ fn bind_pattern(
           Ok(x) => x
           Err(e) => return Err(e)
         }
-        let _ = match bind_pattern(rt, env, env, p, pv) {
+        let _ = match bind_pattern(rt, env, eval_env, p, pv) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -753,7 +753,7 @@ fn bind_pattern(
             }
             j = j + 1
           }
-          bind_pattern(rt, env, env, r, VObj(id))
+          bind_pattern(rt, env, eval_env, r, VObj(id))
         }
         None => Ok(())
       }

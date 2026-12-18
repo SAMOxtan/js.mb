@@ -1050,3 +1050,77 @@ SBlock / STry / SSwitch 的子语句表用 `child = excl + 本层词法名`。
   `Array[(String, Expr)]`：仅接受 `PatIdent(n)` + `Some(init)`，
   其余为 SyntaxError；`is_decl` 判定加 `using_head(p, 0)`，
   `for (using of = null;;)` 的 `of` lookahead 限制单独处理。
+
+## 40. R116：R115 无效根因、三处修复与并行深度分析
+
+### 反思：R115 提交无效，是补丁逻辑错，不是"抽样口径"
+
+R115 归因 0 转绿 / 0 新红，复验诊断仍显示
+`var [a = g()] = []` 报 "undefined is not a function"、
+annexB 嵌套块返回 2。原因不是验证集没覆盖，而是两处补丁都不完整：
+
+- `bind_pattern` 增加 eval_env 后，interp 内部**递归调用**被
+  replace_all 写成 `bind_pattern(rt, env, env, ...)`，从 PatArray
+  下钻到 PatDefault 时把 eval_env 重置成绑定环境（global env），
+  恰好丢掉修复；外部调用（bind_params）又误用了未绑定的 eval_env
+  标识符。正确做法：bind_pattern 体内递归传 `eval_env`，外部调用
+  传 `env`。
+- `spec_annexb_block_func_names_ex` 只挡住 shadow binding 的**预创建**，
+  但 `hoist_func_decls` 对每个语句表无条件调用
+  `annexb_eval_publish`，内层块执行时仍覆盖外层 f。
+
+### R116 三处改动（复验诊断逐条确认）
+
+1. interp 递归保留 `eval_env`，外部调用传 `env`。诊断：
+   `var [a = g()] = []` → object、`var [a = g]` → function、
+   `var [[,] = g()] = []` → ok、官方用例形态 → `1,0`。
+2. Annex B 发布排除：eval_block_comp 把"祖先词法名"打包进
+   `_b33_annexb_excl`（给本层 hoist 读），"祖先 + 本层词法名"放进
+   `_b33_annexb_excl_next`（给子块读）；hoist_func_decls 发布前
+   用祖先集检查，命中即跳过。两层集合必须分离：把本层词法名
+   直接写回 `_b33_annexb_excl` 会把外层 f 自己挡掉，导致
+   `return f()` 报 undefined is not a function（已实测并修正）。
+   诊断：嵌套块返回 1。
+3. for-of 头 AssignmentPattern 放行：`parse_for` 的
+   `is_simple_for_in_target` 只允许 EIdent/EMember/EIndex，把
+   `for ([...x.y] of ...)` 这类赋值模式头挡掉。新增
+   `is_assign_pattern_head`（EArray/EObject），仅 `of` 分支放行，
+   走既有 SForInAssign → eval_for_in_comp(Some(lhs)) 路径。
+   parse_pattern 分支在前，纯绑定形态不受影响，是纯增量改动。
+
+### 并行深度分析结论（三条线同时跑，结果落盘）
+
+- `test/language/statements/for-of/dstr` 96 条 parse 红例，
+  `test/language/expressions/assignment/dstr` 36 条。
+  形态聚类：62 条 rest-assignment（`[...[x]] = vals`）、
+  38 条 array-lhs、22 条 obj-lhs、10 条其他。
+  上面第 3 处改动针对 array/obj-lhs；rest-assignment 是
+  `assign_pattern` 对 EArray rest 元素的嵌套赋值目标，另一条路径。
+- using 族 34 条 SyntaxError（31 parse + 3 resolution）集中在
+  `await using` 的 async 函数 / module fixture：
+  `initializer-Symbol.*-called-at-end-of-forstatement.js` 等。
+  `parse_stmt` 已有 await-using 分支，问题在 module 解析路径与
+  for 头 using（parse_for 的 is_decl 只认 var/let/const）；
+  fixture 的 `export let ...; await using ...` 需单独核对。
+- 官方 19 新红残余第 4 条 `arrow-fn-body-cntns-arguments-func-decl-...`：
+  direct eval 在箭头默认参数里 `var arguments = 'param'`，函数体又有
+  `function arguments(){}`，与 `_b33_eval` / `_b33_param_blockers`
+  / eval_decl_instantiation 的交互，需独立诊断。
+- 全域红例簇 top：Temporal 各 prototype（合计 1500+）、
+  class/elements 286、for-of/dstr 170、Function.prototype.toString 138；
+  Temporal 是整块能力缺口，不是单点修复能收口的。
+
+### 再下一批：rest-assignment（36 条，已定位到层）
+
+`test/language/expressions/assignment/dstr` 的 36 条 parse 红例：
+- 15 条 nested-rest：`result = [...[x]] = vals;`
+- 21 条 plain-rest：`result = [...{ 0: x, length }] = vals;`
+
+`parse_array` (parser.mbt:3779) 已把 `...` 转 ESpread，
+`assign_pattern` (destructure.mbt:96) 的 EArray 分支也递归处理
+ESpread(x) → assign_pattern(x, rest-array)。因此缺口在
+**parse 阶段对 EAssign("=") 左操作数的 cover-grammar 校验**
+（`spec_simple_target` / "invalid assignment target" 相关判定），
+不是执行层。下一批应在 parse_assign 的赋值目标细化校验处
+放宽 EArray/EObject 赋值模式（含 ESpread 嵌套），再跑
+`assignment/dstr` 定向诊断。

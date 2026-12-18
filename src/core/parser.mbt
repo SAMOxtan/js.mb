@@ -2235,6 +2235,20 @@ fn for_in_node(
 /// for-in/of must have AssignmentTargetType `simple`. Object/Array
 /// AssignmentPatterns take the BindingPattern path above; only plain
 /// IdentifierReference / MemberExpression heads belong here.
+/// 14.6.5 cover grammar: a for-of head may carry an ArrayAssignmentPattern
+/// / ObjectAssignmentPattern as its LeftHandSideExpression. The BindingPattern
+/// branch above (parse_pattern) already handles the pure-binding shapes;
+/// this admits the remaining assignment-target shapes (member rest,
+/// getter/setter property targets, nested defaults).
+fn is_assign_pattern_head(e : Expr) -> Bool {
+  match e {
+    EArray(_) => true
+    EObject(_) => true
+    _ => false
+  }
+}
+
+///|
 fn is_simple_for_in_target(e : Expr) -> Bool {
   match e {
     EIdent(_) | EMember(_, _) | EIndex(_, _) => true
@@ -2480,7 +2494,11 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   p.no_in = saved_no_in
   match lhs {
     Ok(target) =>
-      if (is_kw(p, "of") || is_kw(p, "in")) && is_simple_for_in_target(target) {
+      if (is_kw(p, "of") || is_kw(p, "in")) &&
+        (
+          is_simple_for_in_target(target) ||
+          (is_kw(p, "of") && is_assign_pattern_head(target))
+        ) {
         if p.yield_param && expr_has_yield_in_for_head(target) {
           return Err(
             "SyntaxError: yield is not a valid IdentifierReference in a for-in/of head",

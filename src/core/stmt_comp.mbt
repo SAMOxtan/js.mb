@@ -11,6 +11,37 @@
 ///|
 /// 14.2.1 / 16.1.4: FunctionDeclarations are instantiated in the current
 /// Environment Record before the StatementList is evaluated.
+fn annexb_excl_pack(names : Array[String]) -> String {
+  let mut out = "\u{1}"
+  let mut i = 0
+  while i < names.length() {
+    out = out + names[i] + "\u{1}"
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// Set visible to THIS StatementList's hoist: only the ENCLOSING
+/// StatementLists' lexical names (B.3.3.4 step 1.a.ii). A block's own
+/// LexicallyDeclaredNames must not suppress its own FunctionDeclarations.
+fn annexb_excl_read(rt : RT, env : Int32) -> String {
+  match rt.envs[env].vars.get("_b33_annexb_excl") {
+    Some(VStr(x)) => x
+    _ => "\u{1}"
+  }
+}
+
+///|
+/// Set handed to nested blocks: ancestors + this StatementList's names.
+fn annexb_excl_child(rt : RT, env : Int32) -> String {
+  match rt.envs[env].vars.get("_b33_annexb_excl_next") {
+    Some(VStr(x)) => x
+    _ => annexb_excl_read(rt, env)
+  }
+}
+
+///|
 fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
   let mut i = 0
   while i < stmts.length() {
@@ -41,7 +72,14 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
         rt.envs[env].vars[n] = f
         // B.3.4: only an ordinary FunctionDeclaration is published to
         // the Annex B var-scoped shadow binding.
-        if is_async == false && is_gen == false {
+        // B.3.3.4 step 1.a.ii: an inner Block's FunctionDeclaration is
+        // NOT applicable for Annex B semantics when replacing it with
+        // `var f` would collide with an enclosing StatementList's
+        // LexicallyDeclaredNames. Skip the var-scoped publication.
+        if is_async == false &&
+          is_gen == false &&
+          str_contains(annexb_excl_read(rt, env), "\u{1}" + n + "\u{1}") ==
+          false {
           annexb_eval_publish(rt, env, n, f)
         }
       }
@@ -108,6 +146,33 @@ fn eval_block_comp(
   stmts : Array[Stmt],
 ) -> Comp {
   let child = new_env(rt, env)
+  // Publish the exclusion set for the CURRENT StatementList's hoist:
+  // ancestors' lexical names (packed on the parent env) are visible here.
+  rt.envs[child].vars["_b33_annexb_excl"] = VStr(annexb_excl_child(rt, env))
+  // Then extend it with THIS StatementList's lexical names for child blocks.
+  let lex : Array[String] = []
+  let fnames : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, fnames, true)
+  let ex : Array[String] = []
+  let mut ei = 0
+  while ei < lex.length() {
+    ex.push(lex[ei])
+    ei = ei + 1
+  }
+  ei = 0
+  while ei < fnames.length() {
+    ex.push(fnames[ei])
+    ei = ei + 1
+  }
+  let packed = annexb_excl_pack(ex)
+  let base = annexb_excl_read(rt, child)
+  rt.envs[child].vars["_b33_annexb_excl_next"] = VStr(
+    if base == "\u{1}" {
+      packed
+    } else {
+      base + slice_str(packed, 1, packed.length())
+    },
+  )
   eval_stmt_list_comp(rt, child, this_v, stmts)
 }
 
