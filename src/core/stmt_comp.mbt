@@ -39,7 +39,11 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           rt.funcs[func_id_of(f)].props[brand] = VBool(true)
         }
         rt.envs[env].vars[n] = f
-        annexb_eval_publish(rt, env, n, f)
+        // B.3.4: only an ordinary FunctionDeclaration is published to
+        // the Annex B var-scoped shadow binding.
+        if is_async == false && is_gen == false {
+          annexb_eval_publish(rt, env, n, f)
+        }
       }
       _ => ()
     }

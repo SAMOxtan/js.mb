@@ -2807,6 +2807,23 @@ fn call_value(
       spec_annexb_block_func_names(f.body, f_annex)
       let f_blk : Array[String] = []
       spec_eval_lexical_blockers(f.body, f_blk)
+      // B.3.3.4 / B.3.3.1 "skip-param": a parameter name is already a
+      // var binding created by FunctionDeclarationInstantiation, so the
+      // Annex B shadow binding must neither be created nor published.
+      // R103 made publish a true SetMutableBinding; the blocker set is
+      // now the ONLY correct place to express this suppression.
+      // Parameter names belong to the FunctionBody channel ONLY; putting
+      // them into _b33_annexb_blockers also suppresses the eval channel
+      // (func-*-no-skip-param family). Keep them in their own key.
+      let f_params : Array[String] = []
+      spec_param_names(f.params, f_params)
+      let mut f_ppacked = "\u{1}"
+      let mut fpi = 0
+      while fpi < f_params.length() {
+        f_ppacked = f_ppacked + f_params[fpi] + "\u{1}"
+        fpi = fpi + 1
+      }
+      rt.envs[env].vars["_b33_param_blockers"] = VStr(f_ppacked)
       let mut f_packed = "\u{1}"
       let mut fbi = 0
       while fbi < f_blk.length() {
@@ -2821,7 +2838,9 @@ fn call_value(
       }
       let mut fi = 0
       while fi < f_annex.length() {
-        if annexb_eval_blocked(rt, env, f_annex[fi]) == false {
+        // Annex B is web-legacy semantics: a strict FunctionBody never
+        // creates the var-scoped shadow bindings (onlystrict family).
+        if f_sloppy && annexb_eval_blocked(rt, env, f_annex[fi]) == false {
           vnames.push(f_annex[fi])
         }
         fi = fi + 1

@@ -77,7 +77,11 @@ fn sp_is_reg_exp(rt : RT, v : Value) -> Result[Bool, Flow] {
   if m is VUndefined {
     return Ok(ch22_is_regexp(rt, v))
   }
-  Ok(is_callable(m) == false)
+  // 7.2.8 step 2: when @@match is present, the result is
+  // ToBoolean(matcher), NOT the inverse of IsCallable(matcher). The
+  // built-in RegExp.prototype[Symbol.match] is a function (truthy), so
+  // a RegExp must be reported as a RegExp here.
+  Ok(to_boolean(m, rt))
 }
 
 ///|
@@ -357,6 +361,44 @@ fn sp_match_all(
     Err(e) => return Err(e)
   }
   let regexp = arg(args, 0)
+  // 22.1.3.16 step 2: IsRegExp / Get(flags) / RequireObjectCoercible /
+  // ToString(flags) contains "g" are ALL observed BEFORE GetMethod of
+  // @@matchAll. A RegExp with a nullish or non-global flags value is a
+  // TypeError even when a custom @@matchAll method is installed.
+  if is_nullish(regexp) == false {
+    let is_rx = match sp_is_reg_exp(rt, regexp) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_rx {
+      let fl = match get_prop_accessor(rt, regexp, "flags") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if is_nullish(fl) {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "String.prototype.matchAll: flags is nullish",
+            ),
+          ),
+        )
+      }
+      let fs = match to_string_checked(fl, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if str_contains(fs, "g") == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "String.prototype.matchAll requires a global RegExp",
+            ),
+          ),
+        )
+      }
+    }
+  }
   let m = match sp_get_method(rt, regexp, "Symbol.matchAll") {
     Ok(x) => x
     Err(e) => return Err(e)

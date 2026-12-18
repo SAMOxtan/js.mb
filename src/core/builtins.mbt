@@ -151,6 +151,55 @@ fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
 }
 
 ///|
+/// Install a full accessor PAIR (getter + setter) on an intrinsic
+/// prototype. 20.5.5.1/20.5.5.2 Error.prototype.stack is the only
+/// clause-17 "accessor" row that has a setter; both functions are real
+/// built-in function objects with the required `name`/`length` own
+/// properties. The setter's dispatch name is suffixed with ".set" so the
+/// declaration layer can route it without an argument-count hack.
+fn def_getter_setter(
+  rt : RT,
+  owner : Int32,
+  key : String,
+  native : String,
+) -> Unit {
+  let g = make_func(
+    rt,
+    "get " + key,
+    [],
+    [],
+    0,
+    false,
+    false,
+    VUndefined,
+    native,
+  )
+  let gid = func_id_of(g)
+  set_func_prop(rt, gid, "name", VStr("get " + key))
+  set_func_prop(rt, gid, "length", VNum(0.0))
+  ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
+  let sf = make_func(
+    rt,
+    "set " + key,
+    [],
+    [],
+    1,
+    false,
+    false,
+    VUndefined,
+    native + ".set",
+  )
+  let sid = func_id_of(sf)
+  set_func_prop(rt, sid, "name", VStr("set " + key))
+  set_func_prop(rt, sid, "length", VNum(1.0))
+  ch20_set_flags(rt, VFunc(sid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(sid), "length", false, false, true)
+  define_accessor(rt, owner, key, gid, sid)
+  ch20_set_flags(rt, VObj(owner), key, false, false, true)
+}
+
+///|
 /// Install an accessor getter on a FUNCTION object (9.3.3 / 15.7). Function
 /// values are not Obj ids, so `def_getter`'s owner (an rt.objs index) cannot
 /// be used: `get @@species` on %TypedArray% / ArrayBuffer must live in the

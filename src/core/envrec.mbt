@@ -231,6 +231,10 @@ fn annexb_eval_blocked(rt : RT, env : Int32, name : String) -> Bool {
   // B.3.3.2/3.3.4 step 1.a.ii: the Script/FunctionBody channel keeps its
   // own lexical-blocker set, independent of eval's _b33_blockers so a
   // stale eval blocker cannot suppress an ordinary script publication.
+  // This set is populated by GlobalDeclarationInstantiation / FunctionBody
+  // BEFORE the _b33_annexb marker exists, so it must be read
+  // unconditionally; binding its read to that marker made every
+  // skip-early-err / skip-param case lose its blocker.
   match rt.envs[ve].vars.get("_b33_annexb_blockers") {
     Some(VStr(x)) =>
       if str_contains(x, "\u{1}" + name + "\u{1}") {
@@ -265,10 +269,20 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
     return
   }
   let ve = var_target_env(rt, env)
-  if rt.envs[ve].vars.contains(name) == false ||
-    rt.envs[ve].vars[name] is VUndefined {
-    rt.envs[ve].vars[name] = v
+  // B.3.3.4 skip-param: a parameter name suppresses the FunctionBody
+  // channel's shadow binding. The eval channel has its own blocker set
+  // and must NOT consult this one (no-skip-param family).
+  if rt.envs[ve].vars.contains("_b33_eval") == false {
+    match rt.envs[ve].vars.get("_b33_param_blockers") {
+      Some(VStr(x)) => if str_contains(x, "\u{1}" + name + "\u{1}") { return }
+      _ => ()
+    }
   }
+  // B.3.3.2/3.3.3/3.3.4: the block's publication is
+  // SetMutableBinding(F, f, false), so EVERY execution of the block
+  // updates the var-scoped shadow binding, even when an earlier block
+  // already gave it a function value (global-*-existing-block-fn-update).
+  rt.envs[ve].vars[name] = v
 }
 
 ///|
@@ -322,32 +336,38 @@ fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
     }
     i = i + 1
   }
-  // B.3.3.2 Changes to GlobalDeclarationInstantiation: a non-strict
+  // B.3.3.2 Changes to GlobalDeclarationInstantiation: a NON-STRICT
   // Script with Annex B block-level FunctionDeclarations also gets a
   // var-scoped shadow binding (initially undefined); the block publishes
   // the function object through annexb_eval_publish when it executes.
-  let annex : Array[String] = []
-  spec_annexb_block_func_names(stmts, annex)
-  let blk : Array[String] = []
-  spec_eval_lexical_blockers(stmts, blk)
-  let mut packed = "\u{1}"
-  let mut bi = 0
-  while bi < blk.length() {
-    packed = packed + blk[bi] + "\u{1}"
-    bi = bi + 1
-  }
-  rt.envs[0].vars["_b33_annexb_blockers"] = VStr(packed)
-  let mut ai = 0
-  while ai < annex.length() {
-    let n = annex[ai]
-    if annexb_eval_blocked(rt, 0, n) == false {
-      if rt.envs[0].vars.contains(n) == false {
-        rt.envs[0].vars[n] = VUndefined
-      }
-      if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
-        set_prop(rt, rt.global[0], n, VUndefined)
-      }
+  // Annex B is web-legacy semantics only: strict code has NO Annex B
+  // semantics, so neither the shadow bindings nor the blocker set may
+  // be installed for it (block-decl-strict / onlystrict families).
+  let sloppy = rt.strict.length() == 0 || rt.strict[0] == false
+  if sloppy {
+    let annex : Array[String] = []
+    spec_annexb_block_func_names(stmts, annex)
+    let blk : Array[String] = []
+    spec_eval_lexical_blockers(stmts, blk)
+    let mut packed = "\u{1}"
+    let mut bi = 0
+    while bi < blk.length() {
+      packed = packed + blk[bi] + "\u{1}"
+      bi = bi + 1
     }
-    ai = ai + 1
+    rt.envs[0].vars["_b33_annexb_blockers"] = VStr(packed)
+    let mut ai = 0
+    while ai < annex.length() {
+      let n = annex[ai]
+      if annexb_eval_blocked(rt, 0, n) == false {
+        if rt.envs[0].vars.contains(n) == false {
+          rt.envs[0].vars[n] = VUndefined
+        }
+        if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
+          set_prop(rt, rt.global[0], n, VUndefined)
+        }
+      }
+      ai = ai + 1
+    }
   }
 }

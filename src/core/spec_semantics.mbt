@@ -838,7 +838,13 @@ fn spec_annexb_block_func_names(
 ///|
 fn spec_annexb_stmt_func_names(s : Stmt, out : Array[String]) -> Unit {
   match s {
-    SFunc(n, _, _, _, _) => out.push(n)
+    // B.3.4: GeneratorDeclaration / AsyncFunctionDeclaration are
+    // EXCLUDED from the Annex B.3.2/3.3 grammar extension; only an
+    // ordinary FunctionDeclaration gets the var-scoped shadow binding.
+    SFunc(n, _, _, is_async, is_gen) =>
+      if is_async == false && is_gen == false {
+        out.push(n)
+      }
     SBlock(xs) => spec_annexb_block_func_names(xs, out)
     SIf(_, a, b) => {
       spec_annexb_stmt_func_names(a, out)

@@ -94,6 +94,7 @@ fn ch29_is_name(name : String) -> Bool {
     | "ArrayBuffer.prototype.transferToImmutable"
     | "Date.prototype.toTemporalInstant"
     | "Error.prototype.stack"
+    | "Error.prototype.stack.set"
     | "Generator.prototype.next"
     | "Generator.prototype.return"
     | "Generator.prototype.throw"
@@ -149,7 +150,7 @@ fn init_ch29(rt : RT) -> Unit {
     }
     if exists == false {
       if okind == "accessor" {
-        def_getter(rt, obj_id_of(target), real_key, name)
+        def_getter_setter(rt, obj_id_of(target), real_key, name)
       } else {
         set_method(rt, target, real_key, name)
       }
@@ -212,7 +213,112 @@ fn ch29_dispatch(
     return Ok(ch29_make_raw_json(rt, t))
   }
   if name == "Error.prototype.stack" {
-    return Ok(get_prop(rt, obj_id_of(this_v), "stack"))
+    // 20.5.5.1 get Error.prototype.stack: [[ErrorData]] is modelled by
+    // the "Error" object kind (ch20_fundamental.mbt). A receiver lacking
+    // that internal slot returns undefined even when it inherits from an
+    // Error instance; an Error instance returns a string whose exact
+    // content is implementation-defined (V8-style "Name: message").
+    // 20.5.5.1 step 2: RequireObjectCoercible-free — a non-Object
+    // receiver is an unconditional TypeError (getter-this-not-object.js).
+    match this_v {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Error.prototype.stack getter requires an Object",
+            ),
+          ),
+        )
+    }
+    let id = obj_id_of(this_v)
+    if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Error" {
+      let own = get_prop(rt, id, "stack")
+      if own is VStr(_) {
+        return Ok(own)
+      }
+      let nm = get_prop(rt, id, "name")
+      let msg = get_prop(rt, id, "message")
+      let n = match nm {
+        VStr(x) => x
+        _ => "Error"
+      }
+      let m = match msg {
+        VStr(x) => x
+        _ => ""
+      }
+      if m.length() == 0 {
+        return Ok(VStr(n))
+      }
+      return Ok(VStr(n + ": " + m))
+    }
+    return Ok(VUndefined)
+  }
+  if name == "Error.prototype.stack.set" {
+    // 20.5.5.2 SetterThatIgnoresPrototypeProperties: with
+    // %Error.prototype% itself as receiver, this very setter is the own
+    // accessor's [[Set]], so ordinary [[Set]] would recurse forever. The
+    // spec makes that case an unconditional TypeError instead.
+    if obj_id_of(this_v) == proto_of(rt, "Error") {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Error.prototype.stack setter rejects Error.prototype",
+          ),
+        ),
+      )
+    }
+    // 20.5.5.2 set Error.prototype.stack: Set(E, "stack", V, true).
+    match this_v {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Error.prototype.stack setter requires an Object",
+            ),
+          ),
+        )
+    }
+    let v = arg(args, 0)
+    // 20.5.5.2 step 3: V must ALREADY be a String; no ToString coercion.
+    // Covers set.call(err) with no argument and every non-string value
+    // (including objects with toString, String wrappers, Symbols).
+    if (v is VStr(_)) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Error.prototype.stack setter requires a String",
+          ),
+        ),
+      )
+    }
+    if spec_has_own_prop(rt, this_v, "stack") {
+      // Existing own data/accessor property goes through ordinary [[Set]]:
+      // a writable data property keeps its flags, an own accessor calls
+      // its setter, and a setter-less accessor throws TypeError.
+      match set_prop_accessor(rt, this_v, "stack", v) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      // CreateDataPropertyOrThrow avoids the inherited accessor (the very
+      // setter being executed) which would otherwise recurse forever.
+      // A Function receiver has no Obj id, so install the new own data
+      // property through the Func record's property store instead.
+      match this_v {
+        VFunc(fid) => {
+          set_func_prop(rt, fid, "stack", v)
+          ch20_set_flags(rt, this_v, "stack", true, true, true)
+        }
+        _ =>
+          match array_like_cdp(rt, this_v, "stack", v) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+      }
+    }
+    return Ok(VUndefined)
   }
   if name == "TypedArray.from" || name == "TypedArray.of" {
     return Err(

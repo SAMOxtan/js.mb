@@ -537,3 +537,290 @@ PlainDateTime/prototype/toZonedDateTime 46/60 (76.7%)、
 ZonedDateTime/prototype/since 60/204、until 54/200 ——
 Temporal 的"相对轴"是唯一在多个细目录同时高红率的窄族，
 R100 优先做 R71 P1/P2/P3 的纯函数落地。
+
+## 25. R99 实测与 R99b 收口（本轮）
+
+R99 合并验证（7944 ids, 152.1 s / 8632 tests）相对 R98：
+**127 转绿 / 1 新红**，moon_check 0 err/0 warn、gates 全绿。
+Promise 静态族（403 已测 ids，官方基线 271 红）：271 → 145 红，
+转绿 127（all/allSettled/race 的 invoke-*-close、
+capability-resolve-throws-no-close、invoke-resolve-get-once-* 等），
+证明真实 GetIterator + IteratorClose 协议是本族的单一根因。
+
+**R99b 收口 1 条真回归**：`Promise/all/iter-step-err-no-close.js [default]`
+原为绿灯，R99 后变红。根因是 27.2.4.1 step 4 的
+`IfAbruptRejectPromise` 与 step 5+ 的 `IfAbruptCloseIterator` 不同：
+**IteratorStepValue 自身的 abrupt 只把 [[Done]] 置 true 并 reject，
+不调用 IteratorClose**；只有"取得一个值之后"（Call(promiseResolve)、
+Get(then)、Call(then)）的 abrupt 才先 close 再 reject。
+R99 在 iter_step_value 的 Err 分支误用了 ch27_combine_close_reject，
+R99b 改为直接 ch27_cap_direct。R100 合并验证在后台复核。
+
+### 口径纪律总结
+本轮所有归因一律"限定上一轮已测 ids 做差"，避免把新加入验证集的
+旧红例误算成回归（R97 曾因此虚报 244 新红 / 102 回归）。
+
+### R101 选目标数据（本轮落盘）
+`R101_census.json`：官方基线 11962 红例覆盖 **6875 个唯一文件**，
+逐一提取 frontmatter 的 includes / features / flags / esid / negative。
+按红例加权的 includes 覆盖：compareArray.js 1109、temporalHelpers.js
+1040、propertyHelper.js 908、testTypedArray.js 556、
+resizableArrayBufferUtils.js 186、atomicsHelper.js 171。
+即最大"共享 harness"是 compareArray/temporalHelpers/propertyHelper，
+但它们是断言辅助而非语义层，不构成单一开关；再次印证千级收益只能
+来自多个完整能力层同批落地。
+
+## 26. R100 复核通过 + R101 定义环突破（本轮）
+
+**R100（R99b 收口复核）**：7944 ids / 150.4 s / 8632 tests，
+相对 R99 转绿 **14**、新红 **0**、绿灯变红 **0**；
+Promise 静态族相对官方基线累计转绿 **131**；
+R96→R100（限 R96 已测 6753 ids）累计 **179 转绿 / 0 新红**。
+`iter-step-err-no-close` 的误 close 已消除，确认 27.2.4.1
+"IteratorStepValue abrupt 只 reject、不 close" 的边界正确。
+
+**R101：R94 定义环的正确规避方式已找到并验证**
+`rs_symbol_dispatch` 缺 `Symbol.matchAll` 分支、直接 `not_impl`，
+是近全红族 Symbol.matchAll 88/126 与 58 条 matchAll 路径红例的单一根因。
+R94 因直接调用 `construct` / `ab_species_constructor` / `iter_result`
+闭合 669 函数大环（695 个 Definition cycle）而整层回退。
+R101 改用文档 §16 建议的 **VNative 字符串间接分发**：
+1. SpeciesConstructor 的 Construct 通过 `VNative("RegExp")`（或自定义
+   species 值）+ **已存在的** `call_value` 边完成，不新增到
+   call_native / ch29_dispatch / interp.construct 的静态调用边；
+2. 迭代器对象按 ch27_make_iterator 的布局手工构造
+   （new_obj + set_prop "_values"/"_index"），避免新增
+   ch22_regexp_symbols → ch27_control 的边；
+3. 其余只复用本文件已有 rs_exec / rs_global / rs_last_index /
+   rs_set_last_index / rs_result_elem / rs_advance 与底层构造器。
+
+实测 `moon check` **rc=0 / 0 Definition cycle / 0 err / 0 warn（35.6 s）**，
+证明"新增顶层函数本身无罪，闭合大环的是跨层直接调用边"；
+R99 的成功（ch27_control 调 iterator.mbt）与 R101 的成功互相印证。
+R101 合并验证（7944 ids）在后台，CI 50263568274 同步进行中。
+
+## 27. 官方 4d7a18e 成绩复核：186 净转绿 / 24 新红
+
+CI 50263568274（commit 4d7a18e）：**86.8% / 11800 红 / 741.2 s**，
+相对 2c20507b（11962 红）净转绿 **186**、新红 **24**。
+本地 7944 ids 对拍未覆盖这 24 条，说明"固定抽样集"之外的
+作用域语义必须靠官方完整成绩兜底，定向批不能替代全域 CI。
+
+24 条新红全落在 Annex B block-level FunctionDeclaration 的作用域语义，
+四类根因（R103 一并收口）：
+1. **B.3.4 排除项**：`switch/scope-lex-{generator,async-function,
+   async-generator}.js` 6 条（negative: runtime ReferenceError，actual OK）。
+   GeneratorDeclaration / AsyncFunctionDeclaration 不在 B.3.2/3.3 语法扩展内，
+   但 spec_annexb_block_func_names 与 hoist_func_decls 对所有 SFunc 都发布。
+2. **strict 无 Annex B**：12 条 `*-strict.js` / `*-onlystrict.js` /
+   `eval-source-is-strict-nostrict.js`。global_decl_instantiation 无条件
+   预建 Annex B var 影子绑定，strict 代码里 `{function f(){}}` 之后
+   `f` 本该仍为 ReferenceError。
+3. **SetMutableBinding 语义**：6 条 `annexB/.../global-*-existing-block-fn-update.js`
+   期望 eval 里的 block fn 把已存在的全局 f 从 'first' 更新为 'second'；
+   annexb_eval_publish 只在 binding 缺失或 VUndefined 时写入。
+4. **stale blocker 污染**：annexb_eval_blocked 无条件先读
+   _b33_annexb_blockers，脚本通道的残留会压制 eval 通道的发布；
+   改为按 _b33_eval / _b33_annexb marker 互斥读取。
+
+## 28. R101/R102 收口（matchAll 层）
+
+R101（VNative 间接分发）moon_check 0 环 / 0 err / 0 warn（35.6 s），
+证明 §16 的"新增顶层函数只调用链中更靠前函数或用 VNative 间接分发"
+可突破 R94 的 695 个 Definition cycle。合并验证 7944 ids：
+**16 转绿 / 6 新红**（3 文件 × 2 变体）。
+R101b 补 22.1.3.16 step-2 的 IsRegExp/flags/含 "g" 前置校验与
+7.3.20 SpeciesConstructor 的 Type(C) is Object 校验后，
+R102 归因：**相对 R100 合计 16 转绿 / 4 新红、绿灯变红 0**。
+残余 4 条 `flags-*-throws` 的根因是共享 helper `sp_is_reg_exp`
+在 @@match 非 undefined 时返回 `is_callable(m) == false`，与 7.2.8
+"return ToBoolean(matcher)" 完全相反；普通 RegExp 的
+RegExp.prototype[Symbol.match] 是函数，被判为非 RegExp，前置校验
+根本不执行。R103 附带改为 `Ok(to_boolean(m, rt))`。
+
+## 29. R104 候选：Error.prototype.stack accessor（52 红，低风险）
+
+`test/built-ins/Error/prototype/stack/` 26 文件 × 2 变体，形态：
+- `prop-desc.js` 要求 .get（"get stack"/0）与 .set（"set stack"/1）
+  都是真实内建函数；init_ch29 的 "accessor" 行目前只装 getter。
+- getter 在 this 无 [[ErrorData]]（object kind != "Error"）时返回
+  undefined，有 [[ErrorData]] 时返回 string；当前无条件读 own "stack"，
+  而构造时实例没有该 own 属性。
+- setter 是 `Set(E,"stack",V,true)`：无 own 属性走
+  CreateDataPropertyOrThrow（W/E/C=true）避免递归调用自身；
+  已有 own data 只改 value 保留标志；已有 own accessor 调其 setter；
+  this 非 Object 抛 TypeError；返回 undefined。
+
+方案：builtins.mbt 加 `def_getter_setter` 成对安装（setter 的 dispatch
+名后缀 ".set"），ch29_is_name / ch29_dispatch 增加对应分支，
+复用 array_like_cdp 与 set_prop_accessor，不新增跨层静态边到
+call_native / construct。R104 合并验证集 9023 ids。
+
+## 30. R103 实测与 R105 回退决策（本轮）
+
+R103 合并验证 8954 ids / 124.0 s / 9642 tests：
+相对 R102 **22 转绿 / 55 新红 / 1 绿灯变红**；
+官方 24 新红收口 **15**、仍红 9。55 新红集中在
+`annexB/.../global-code/*skip-early-err*` 与
+`function-code/*skip-param*`，即 `_b33_annexb_blockers` 的用途族。
+
+**诊断**：R103 第 4 处（annexb_eval_blocked 改为按 marker 互斥读取）
+是错的。GlobalDeclarationInstantiation / FunctionBody 在
+`_b33_annexb` marker 存在**之前**就写入 `_b33_annexb_blockers`，
+且 global_decl_instantiation 会在该阶段直接调用
+annexb_eval_blocked(rt, 0, n)。把 blocker 读取绑到 marker 上，
+让整个 skip-early-err / skip-param 族失去词法阻断，预建了本不该
+存在的 var 影子绑定。R105 回退该处为"无条件先读
+_b33_annexb_blockers，_b33_blockers 仍按 _b33_eval marker 生效"，
+保留 R103 其余四处（B.3.4 排除、strict gate、SetMutableBinding、
+IsRegExp 修正）。
+
+`moon check` 对 R104+R105 组合 **0 环 / 0 err / 0 warn（13.8 s）**，
+再次确认跨层调用 array_like_cdp 不闭合大环。
+
+## 31. R106 候选：strict 通道的残余 9 条
+
+官方 24 新红中 R103 后仍红的 9 条全部是 strict 语义：
+- `eval-code/direct/{block,switch-case,switch-dflt}-decl-eval-source-is-strict-nostrict.js`
+- `eval-code/indirect/{block,switch-case,switch-dflt}-decl-strict.js`
+- `function-code/{block,switch-case,switch-dflt}-decl-onlystrict.js`
+
+现有 strict gate 分布：
+- Script 顶层 `global_decl_instantiation`（R103 加）；
+- Script 执行通道 `interp.mbt:3423` 的 sloppy（marker `_b33_annexb`）；
+- 函数体 `interp.mbt:2817` 的 f_sloppy（marker `_b33_annexb`）；
+- eval `interp.mbt:3386` 的 is_sloppy（含 eval_source_is_strict）。
+
+缺口在两个"名字收集"处不看 strict：
+1. `interp.mbt:2822-2828` 的 `while fi < f_annex.length()` 无条件
+   `vnames.push(f_annex[fi])`，strict 函数体仍会创建 var 绑定
+   （function-code/*-onlystrict* 3 条）；应加 `f_sloppy` 判断。
+2. `envrec.mbt:282 eval_decl_instantiation` 用
+   `spec_top_level_var_declared_names` 收集名字，未按 strict 过滤
+   Annex B block fn 名（eval-code 6 条）；应在 strict 时跳过
+   spec_annexb_block_func_names 贡献的名字。
+
+这两处都是"名字表通道"而非"发布通道"，改动面小，风险低于
+R103 的 blocker 改动；但必须配合 8954 ids 全量对拍复核，
+不能只看 9 条定向用例（R103 的教训）。
+
+## 32. R105 崩溃诊断与 R106 修复（本轮）
+
+R105 合并验证（9023 ids）在 **50.7 s** 以 rc=255 崩溃，无 Total tests，
+`RangeError: Maximum call stack size exceeded`，递归链：
+```
+ch29_dispatch(Error.prototype.stack.set)
+  -> set_prop_accessor -> call_value -> call_native
+  -> ch29_dispatch(同一 setter) -> ...
+```
+触发用例 `setter-receiver-is-prototype.js [default]`：
+`set.call(Error.prototype, '')` 时 own "stack" 正是 R104 刚安装的
+accessor，[[Set]] 解析到 own setter 即该函数本身，无限递归。
+这是"安装 accessor 后第一次把原型对象本身当 receiver"才会暴露的
+自引用，定向用例之外无法预演，只有合并验证能抓到。
+
+ES2026 20.5.5.2 的 **SetterThatIgnoresPrototypeProperties** 正是为此：
+receiver 为 %Error.prototype% 自身时无条件 TypeError。R106 在
+setter 分支最前面加该 guard：
+- `set.call(Error.prototype, ...)` / `Error.prototype.stack = ...` → TypeError；
+- Proxy 包装 Error.prototype 时 receiver 是另一个对象，仍走 [[Set]]
+  触发 getOwnPropertyDescriptor / set trap；
+- 其它 Ctor.prototype 无 own "stack"，走 CreateDataProperty；
+- 用户自定义 own accessor setter 不是内建，不受影响。
+
+教训：安装"原型上的 accessor setter"必须同时处理"setter 自己是 own
+accessor 的 [[Set]]"这一不动点，否则合并验证直接栈溢出而非个别红例。
+
+## 33. 本轮口径与交付纪律复述
+- 每条命令打印 `[elapsed Nms]`，>30 s 的命令一律 `setsid nohup` 后台；
+- 无 sleep / 无等待命令，靠多次状态查询推进；
+- 所有归因"限定上一轮已测 ids 做差"，新增覆盖 ids 单独对官方基线；
+- 官方 CI（50263568274，86.8%/11800 红）为唯一权威指标；
+- 崩溃/定义环/绿灯变红一律先收口再提交，不带编译错误或回归入库。
+
+## 34. R107 候选：残余 strict 通道 9 条（待验证）
+
+R103 后官方 24 新红仍红 9 条，全部 strict 语义。进一步定位：
+- `interp.mbt:3429` 只在 `sloppy && had == false` 时移除
+  `_b33_annexb` marker；若调用者 Script 是 sloppy 且 marker 曾存在，
+  执行 strict 的 direct/indirect eval 时该 marker 仍留在 var env，
+  `annexb_eval_active`（envrec.mbt:224）只看 `_b33_eval` /
+  `_b33_annexb`，不看当前 strict 状态，于是 strict eval 里的
+  `annexb_eval_publish` 被残留 marker 激活，把 block fn 发布到
+  var env，`f` 泄漏。
+- `interp.mbt:2822-2828` 的 `vnames.push(f_annex[fi])` 不看
+  `f_sloppy`，strict 函数体仍收集 Annex B 名字
+  （function-code/*-onlystrict* 3 条）。
+
+候选修法（均需 8954 ids 全量对拍复核，不能只看 9 条定向）：
+1. `annexb_eval_active` 增加 `rt.strict[0]` gate；
+2. strict eval 入口（interp.mbt:3386 的 is_sloppy）在 false 时
+   临时清掉 `_b33_annexb` / `_b33_annexb_blockers`，结束后恢复；
+3. `interp.mbt:2823` 的循环加 `f_sloppy &&` 前置条件。
+
+风险：marker 残留与 strict 通道互相影响面较广，R103 已证明
+"看起来合理的 blocker 改动"可能造成 55 条回归，故 R107 必须
+全量对拍 + 官方 CI 双重复核。
+
+## 35. 「每轮上千」的量化路径与本轮加速落地
+
+### 千级只能靠同批补齐能力层，堆窄族无效
+
+用官方基线 50263568274（11800 红）对 7 个候选能力层精确普查
+（`r109_census.py`，0.85 s）：
+
+| 能力层 | 红/用例 | 主导错误 | 单点根因 |
+|---|---|---|---|
+| Temporal 相对轴（R71 P1/P2/P3） | 230/510 | Test262Error 186 | `tm_rel_nudge` 精确十进制压成 Double、`eff_ns/86400e9` 折固定天 |
+| ImportDefer | 178/227 | SyntaxError:parse 116 + TypeError 45 | `import defer` 语法 + 延迟求值 |
+| Using / await-using | 171/283 | SyntaxError:parse 166 | parser 不支持 `using` 声明 |
+| Atomics.wait/waitAsync | 161/291 | TypeError 155 | `Atomics.waitAsync` 未实现（首断言 typeof） |
+| Function.prototype.toString | 138/160 | Test262Error 110 | 无源码 span |
+| ShadowRealm | 128/130 | ReferenceError 118 | 无第二 Realm RT 与全局构造器 |
+| ClassSubclass | 103/217 | Test262Error 74 | super/派生构造语义 |
+
+合计 **1109 红**，且各自错误类型高度集中（同型错误 92–186 条），
+说明它们是"整层未实现"而非零散 bug。同批落地其中 4 层以上才有
+千级可能；单轮只做 1–2 层时，R73 的 896 仍是历史最高。
+本轮已在此方向上推进：R101 matchAll、R104/R108 Error.stack accessor、
+R103/R107 Annex B 作用域、R99 Promise 组合器；下一批按上表顺序
+优先 Temporal 相对轴 + ImportDefer/Using 语法层。
+
+### 本轮加速落地（环节级）
+
+1. **一条龙 pipeline**（`r107_pipeline.sh`）：patch → fmt → check →
+   emit → test → 归因 → 自动门禁 → commit → push → CI dispatch
+   全部后台一次启动，消除阶段间的人工轮询；
+2. **自动门禁**：归因里"新红 0 且绿灯变红 0"才提交，回归不入库；
+3. **加速试验**（`r108_pipeline.sh`）：无新增顶层函数时跳过独立
+   `moon check`（省 38 s，由 test 编译阶段兜底定义环），
+   `-j` 从 3 提到 6 做 3 核超订对比实测；
+4. **CI 并行度** max_parallel 30 → 40（249 batches，上一轮 741 s）；
+5. **分析缓存**：census / leverage_cache / fast_stats 命中缓存，
+   普查 0.85 s、杠杆扫描 0.86 s；
+6. **归因纪律**：一律限定上一轮已测 ids 做差，新增覆盖 ids 单独
+   对官方基线核算，避免"新增验证集"被误算成回归。
+
+### 纪律复述
+每条命令打印 `[elapsed Nms]`，>30 s 的命令一律 `setsid nohup` 后台；
+无 sleep / 无等待命令；官方 CI 是唯一权威净转绿口径。
+
+### 能力层现状复核（避免误判为"整层未实现"）
+
+代码普查显示上表 7 层多数已有算法骨架，缺口在**入口/语法/语义精度**：
+- `ch27_disposable.mbt`（`init_disposable`、`ds_use`/`ds_defer`/`ds_dispose`）
+  已完整实现 DisposableStack 语义，但 parser/AST 没有 `using` 声明
+  语句类型 → 166 条 SyntaxError:parse 是纯语法入口缺口，
+  接上现有语义层的性价比最高；
+- `ch25_atomics_wait.mbt` 与 `init_ch25` 已安装 `Atomics.waitAsync`
+  （intrinsic_attrs 行 72 + `def(rt, atomics, "waitAsync", ...)`），
+  155 条 TypeError 来自 DoWait 单 agent 语义而非入口缺失；
+- `intrinsic_attrs.mbt` 行 412-414 有 ShadowRealm 三行声明，
+  但 `init_runtime` 未安装全局 `ShadowRealm` 构造器 / 第二 RT，
+  118 条 ReferenceError 集中于此；
+- `tm_apply_rounding` 的 `r: Double` / `div: Double` 参数证实
+  Temporal 230 条的根因是"精确有理数被压成 IEEE-754"，
+  需要字符串十进制舍入原语（R71 P1/P2/P3）。
+
+故千级路径不变（同批 4+ 层），但 `using` 语法接入与 ShadowRealm
+全局构造器的单位工作量收益明显高于其它层，列下一批优先。

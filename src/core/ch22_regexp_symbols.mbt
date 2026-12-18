@@ -486,5 +486,116 @@ fn rs_symbol_dispatch(
   if tail == "Symbol.split" {
     return rs_split(rt, this_v, args)
   }
+  if tail == "Symbol.matchAll" {
+    return rs_match_all(rt, this_v, args)
+  }
   not_impl(rt, "RegExp.prototype." + tail)
+}
+
+///|
+/// 22.2.7.1 RegExp.prototype[@@matchAll] ( string ) together with
+/// 22.2.7.2 CreateRegExpStringIterator. The @@matchAll algorithm is a
+/// leaf of the dispatch DAG: every helper it calls already sits on the
+/// rs_exec / rs_match path, and the species constructor is invoked via a
+/// VNative value through the EXISTING call_value edge. No new edge into
+/// call_native / ch29_dispatch / construct (the R94 Definition-cycle
+/// closure) is introduced.
+fn rs_match_all(
+  rt : RT,
+  rx : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let s = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // 7.3.20 SpeciesConstructor(R, %RegExp%): Get(R, "constructor") then
+  // Get(C, @@species); nullish falls back to the built-in constructor.
+  let ctor = match get_value_slot(rt, rx, "constructor") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let species_key = to_property_key(VSymbol("Symbol.species"), rt)
+  let species = match ctor {
+    VUndefined => VNative("RegExp")
+    VObj(_) | VFunc(_) | VNative(_) =>
+      match get_value_slot(rt, ctor, species_key) {
+        Ok(x) =>
+          if x is VUndefined || x is VNull {
+            VNative("RegExp")
+          } else {
+            x
+          }
+        Err(e) => return Err(e)
+      }
+    // 7.3.20 SpeciesConstructor step 4: a non-undefined C whose Type is
+    // not Object (null, Boolean, String, Symbol, Number) is a TypeError.
+    _ =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "SpeciesConstructor: constructor is not an Object",
+          ),
+        ),
+      )
+  }
+  // 22.2.7.1 step 6: Construct(C, « R, flags »). %RegExp% called as a
+  // function has the same pattern/flags resolution, so a VNative callee
+  // keeps this acyclic while still exercising the real constructor path.
+  let matcher = match call_value(rt, VUndefined, species, [rx, VStr(flags)]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let g = match rs_global(rt, matcher) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let unicode = str_contains(flags, "u") || str_contains(flags, "v")
+  let out : Array[Value] = []
+  let mut steps = 0
+  while steps < 100000 {
+    // 22.2.7.2.1 %RegExpStringIteratorPrototype%.next: RegExpExec through
+    // the observable Get(R, "exec") boundary.
+    let z = match rs_exec(rt, matcher, s) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if z is VNull {
+      break
+    }
+    out.push(z)
+    if g == false {
+      break
+    }
+    let e0 = match rs_result_elem(rt, z, 0) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let matched = match to_string_checked(e0, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if matched.length() == 0 {
+      let li = match rs_last_index(rt, matcher) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match rs_set_last_index(rt, matcher, rs_advance(s, li, unicode)) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    steps = steps + 1
+  }
+  // 22.2.7.2: the iterator's [[Values]] are the RegExpExec results; the
+  // snapshot cursor mirrors ch27_make_iterator's layout without adding a
+  // cross-layer dependency edge.
+  let id = new_obj(rt, "Iterator", proto_of(rt, "Iterator"))
+  set_prop(rt, id, "_values", make_array(rt, out))
+  set_prop(rt, id, "_index", VNum(0.0))
+  Ok(VObj(id))
 }
