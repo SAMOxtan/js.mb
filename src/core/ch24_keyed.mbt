@@ -311,7 +311,13 @@ fn ch24_set_record(rt : RT, v : Value) -> Result[Array[Value], Flow] {
   if is_nullish(v) {
     return Err(FThrow(error_obj(rt, "TypeError", "Set-like argument expected")))
   }
-  let sz = get_value_prop(rt, v, "size")
+  // 24.2.3.x: `Get(setLike, "size")` is a real [[Get]]; an accessor or
+  // user getter must be observable (get_value_prop only reads the value
+  // slot and silently produced VUndefined for Set-like classes).
+  let sz = match get_value_slot(rt, v, "size") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let size = match to_number_checked(sz, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -319,8 +325,14 @@ fn ch24_set_record(rt : RT, v : Value) -> Result[Array[Value], Flow] {
   if is_nan(size) || size < 0.0 || size != c25_floor(size) || size == 1.0 / 0.0 {
     return Err(FThrow(error_obj(rt, "TypeError", "Invalid Set-like size")))
   }
-  let has = get_value_prop(rt, v, "has")
-  let keys = get_value_prop(rt, v, "keys")
+  let has = match get_value_slot(rt, v, "has") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let keys = match get_value_slot(rt, v, "keys") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if c23_is_callable(has) == false || c23_is_callable(keys) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Set-like has/keys is not callable")),

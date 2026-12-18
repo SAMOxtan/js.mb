@@ -2374,3 +2374,44 @@ CI 生成物两处口径）。中途 4800 条时转绿 13、新红 0。
 前置一个 `ch22r_v_string_property(name)` 返回 Ch22rSetVal(strs)
 即可让大批组合用例通过，无需改动 1714 项的 alias 排序表。
 真 RGI_Emoji 数据层（数千条）留作后续独立工程。
+
+## 69. R145 落地 / R146-R148 挂接链
+
+### R145 结果（cd11d73）
+8185 ids 定向验证，共同测得 7787，**本批转绿 68、新红 0**，仍红 6588。
+31 条 Atomics/waitAsync 由 `$262.agent` 契约桩直接转绿（此前
+atomicsHelper.js 顶部 `getReport.bind` 崩溃连带拖垮），印证"辅助脚本
+初始化失败"不是逻辑缺陷而是 host 桩缺口。
+
+### R146（两层，验证中）
+`r146_flags.py` + `r146_setrecord.py` 均已应用：
+- ch22_regexp_symbols.mbt 三处 flags 读取改真实 [[Get]]；
+- ch24_keyed.mbt GetSetRecord 的 size/has/keys 改真实 [[Get]]。
+中途 3600 条时转绿 26、新红 0（String/prototype 8、
+RegExpStringIteratorPrototype/next 7、Set/prototype 5、RegExp/prototype 4）。
+目标 143 条全部在验证集内（flags 53 + Set 组合 90）。
+
+### R147（挂接于 R146 之后，带编译门禁与回滚）
+`r147_vprop.py`：v-mode ClassSetExpression 增加 string-valued Unicode
+属性通道，`\p{Emoji_Keycap_Sequence}` 按规范给出 12 条字符串
+（`[#*0-9] FE0F 20E3`），不触碰 1714 项 UCD alias 排序表。
+`r147_pipeline.sh` 增加 `moon build` 编译门禁；编译失败、新红非 0
+或零收益均自动回滚 ch22_regex_vset.mbt 不提交。
+
+### R148 诊断工具升级：fast_assert_probe.py
+fast_msg_probe 打印 EvalOutcome.message，对 Test262Error 只能得到
+`Uncaught [object Object]`；新工具在共享 prefix 的基础上注入
+message_probe 同款 try/catch，打印 `e.name:e.message`，一次 moon run
+跑 400 条。`r148_diag.sh` 在 R147 完成后按 R147_AFTER.txt 的最新仍红
+动态生成 1360 条分层样本（Test262Error 900 / TypeError 220 等），
+专门补齐 4892 条 Test262Error:runtime 的消息空白。
+
+### 归因结论（本轮静态排查）
+- resizable 113 条不是"缺 RAB"：引擎已有 maxByteLength/resize/
+  ta_resync_view/ta_view_len 完整链路；CreateResizableArrayBuffer 只是
+  `new ArrayBuffer(n, {maxByteLength})`。属 length-tracking 视图边界
+  长尾，需按真实消息逐族归因，不宜整层猜测。
+- Array species / length-near-integer-limit 33 条：
+  array_like_species_create 已实现 Get(constructor)→@@species→
+  IsConstructor→construct 的完整 7.3.20 顺序，同样属长尾。
+- 因此后续层一律以"真实断言消息聚类"为入口，不再静态猜层。

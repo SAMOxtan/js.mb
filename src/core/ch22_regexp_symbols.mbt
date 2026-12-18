@@ -137,7 +137,16 @@ fn rs_match(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
   if g == false {
     return rs_exec(rt, rx, s)
   }
-  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+  // 22.2.7.1 step 5: `Get(R, "flags")` is a real [[Get]], so the
+  // %RegExp.prototype%.flags accessor (and any user override) must run.
+  // get_value_prop is a plain read that only sees the value slot; using it
+  // here turned every flags read into VUndefined -> "undefined" and made
+  // ch22r_norm_flags reject the string as an invalid flag alphabet.
+  let flags_v = match get_value_slot(rt, rx, "flags") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let flags = match to_string_checked(flags_v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -304,7 +313,16 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+  // 22.2.7.1 step 5: `Get(R, "flags")` is a real [[Get]], so the
+  // %RegExp.prototype%.flags accessor (and any user override) must run.
+  // get_value_prop is a plain read that only sees the value slot; using it
+  // here turned every flags read into VUndefined -> "undefined" and made
+  // ch22r_norm_flags reject the string as an invalid flag alphabet.
+  let flags_v = match get_value_slot(rt, rx, "flags") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let flags = match to_string_checked(flags_v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -509,7 +527,16 @@ fn rs_match_all(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let flags = match to_string_checked(get_value_prop(rt, rx, "flags"), rt) {
+  // 22.2.7.1 step 5: `Get(R, "flags")` is a real [[Get]], so the
+  // %RegExp.prototype%.flags accessor (and any user override) must run.
+  // get_value_prop is a plain read that only sees the value slot; using it
+  // here turned every flags read into VUndefined -> "undefined" and made
+  // ch22r_norm_flags reject the string as an invalid flag alphabet.
+  let flags_v = match get_value_slot(rt, rx, "flags") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let flags = match to_string_checked(flags_v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
