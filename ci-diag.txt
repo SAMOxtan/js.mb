@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50249777911 sha=9b27c47a5a7463c392c0ad3887af5a18b285a352cc0b5afe920758a2f925b3fb) ===
-run_id=50249777911 sha=9b27c47a5a7463c392c0ad3887af5a18b285a352cc0b5afe920758a2f925b3fb
+=== standard build diagnostics (run_id=50260038622 sha=2c20507ba8b97c9273e1fe72d5a1f327cb90db07245b7c305e369ac6b3f156a8) ===
+run_id=50260038622 sha=2c20507ba8b97c9273e1fe72d5a1f327cb90db07245b7c305e369ac6b3f156a8
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,28 +9,14 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/c46daa1b-0c8a-47ff-855e-ce15ba3d4a32.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/15ea22d8-9554-4117-9fb5-80c381b1bdd2.sh: line 11: cd: probe: No such file or directory
 === moon check ===
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/proxy.mbt:156:7 ]
-     │
- 156 │   let target = proxy_target(rt, id)
-     │       ───┬──  
-     │          ╰──── Warning (unused_value): Unused variable 'target'
-─────╯
-Finished. moon: ran 2 tasks, now up to date (1 warnings, 0 errors)
+Finished. moon: no work to do
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/proxy.mbt:156:7 ]
-     │
- 156 │   let target = proxy_target(rt, id)
-     │       ───┬──  
-     │          ╰──── Warning (unused_value): Unused variable 'target'
-─────╯
 Total tests: 2842, passed: 2842, failed: 0.
 === test262 conformance report ===
 # test262 conformance report
