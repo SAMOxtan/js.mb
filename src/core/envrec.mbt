@@ -282,7 +282,19 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
   // SetMutableBinding(F, f, false), so EVERY execution of the block
   // updates the var-scoped shadow binding, even when an earlier block
   // already gave it a function value (global-*-existing-block-fn-update).
+  // For a Global Environment Record the binding IS the global object's
+  // property (8.1.1.4 / B.3.3.3 CreateGlobalVarBinding), and reads go
+  // through get_prop(rt.global[0]). set_prop on an existing key only
+  // replaces o.props[key], leaving the attribute record (and therefore
+  // enumerable:false from Object.defineProperty) intact.
   rt.envs[ve].vars[name] = v
+  // Both channels matter: the var-scoped shadow binding is what the
+  // *-global-update / *-global-block-scoping families observe, while a
+  // pre-existing global object property is what GetValue resolves through.
+  if rt.envs[ve].kind == "global" &&
+    spec_has_own_prop(rt, VObj(rt.global[0]), name) {
+    set_prop(rt, rt.global[0], name, v)
+  }
 }
 
 ///|

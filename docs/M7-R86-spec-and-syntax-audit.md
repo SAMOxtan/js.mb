@@ -2037,3 +2037,39 @@ ID_Continue 表才能精确判定，属外部数据表依赖，本批不做。
 `ch20_attr_set` 的属性记录，正好能保留 enumerable:false。
 R140 补丁骨架已备（`r44/r140_batch.py`），定向集含 100 条 annexB
 global-code 绿例防误伤。
+
+## 59. R141 候选（R139 残余精读）
+
+A 残余 25 条按形态：`grammar-ctor-super-no-heritage` 4（无 heritage 的
+constructor 含 SuperCall，规范 `prod-ClassElement`，需 `spec_check_class_body`
+层）、`nested-arrow-fnc-init-err-contains-super` 4 +
+`nested-private-arrow-fnc-init-err-contains-super` 4（箭头继承外层
+[[HomeObject]]，需区分 EArrow 的 Contains 截断）、`static-init-invalid-super-call` 2
+（静态块）、`super-call` / `super-prop` / `super-call-arrow` / `super-prop-arrow` /
+`call-expression-super-no-base` / `early-super` 共 11（脚本/模块级
+SuperCall / SuperProperty 早错，对应 16.1.1 / 16.2.1.7 的 eval 层之外）。
+这些是 4 个不同的静态语义层，不是一处补丁。
+
+C 残余 18 条 = 9 个唯一 `overflow-wrong-type.js` 文件 × default/strict，
+主因是 `has_ov` 条件不含 ZonedDateTime.add/subtract 及部分 from/with 路径，
+根本不读 options。扩大 `has_ov` 会给本不该接受 options 的方法增加
+observable Get，必须先做 100 条以上同域绿例的防误伤演练。
+
+B 残余 14 条需 Unicode ID_Start/ID_Continue 表，维持不做。
+D 层 10 条由 R140 处理（`annexb_eval_publish` 改走 `set_prop` 并保留
+属性记录），定向集含 100 条 annexB global-code 绿例防误伤。
+
+## 60. R140 门禁如实拦下 11 条回归，R140b 双通道收口
+
+R140 的 D 层补丁（annexb_eval_publish 改走 set_prop）定向集
+192 ids 报 **48 转绿 / 11 新红 / 43 仍红**，门禁按 NR=11 阻止提交，
+HEAD 仍停在 e36b758（R139）。11 条新红全是 annexB
+`*-global-update.js` / `*-global-existing-block-fn-update.js` /
+`*-global-existing-var-update.js` / `*-global-block-scoping.js` 绿例，
+它们观察的是 var-scoped shadow binding（env vars），而 R140 的
+global 分支用 `return` 提前结束，丢掉了 vars 更新。
+
+R140b（`r44/r140b_batch.py`）改为双通道：先 `rt.envs[ve].vars[name] = v`，
+再对 global object 上已有的同名属性做 `set_prop`（保留属性记录），
+两条通道都保留。定向集仍是同一 192 ids（含 100 条 annexB global-code
+绿例防误伤），门禁判据不变。
