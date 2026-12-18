@@ -502,16 +502,27 @@ fn ch20_define_prop(
   if spec_has_own_prop(rt, target, key) {
     let cur = ch20_flags_of(rt, target, key)
     let mut is_acc = false
+    let mut cur_get : Value = VUndefined
+    let mut cur_set : Value = VUndefined
     let oid = obj_id_of(target)
     if oid >= 0 && oid < rt.objs.length() {
       let o = rt.objs[oid]
       is_acc = o.getters.contains(key) || o.setters.contains(key)
+      if o.getters.contains(key) {
+        cur_get = VFunc(o.getters[key])
+      }
+      if o.setters.contains(key) {
+        cur_set = VFunc(o.setters[key])
+      }
     }
     if descriptor_invariants_hold(
         ch20_flag_at(cur, 2),
+        ch20_flag_at(cur, 1),
         ch20_flag_at(cur, 0),
         is_acc,
         get_value_prop(rt, target, key),
+        cur_get,
+        cur_set,
         d,
       ) ==
       false {
@@ -846,34 +857,33 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
   match this_v {
     VUndefined => Ok("Undefined")
     VNull => Ok("Null")
-    VBool(_) => Ok("Boolean")
-    VNum(_) => Ok("Number")
-    VStr(_) => Ok("String")
-    VBigInt(_) => Ok("BigInt")
-    VSymbol(_) => Ok("Symbol")
-    VFunc(_) | VNative(_) => Ok("Function")
-    VObj(id) => {
-      if id < 0 || id >= rt.objs.length() {
-        return Ok("Object")
-      }
-      let o = rt.objs[id]
-      // 20.1.3.6 step 14-16: Get(O, @@toStringTag) takes precedence over
-      // builtinTag, INCLUDING for arrays (an array with an own or inherited
-      // String tag reports that tag). Only when the tag is not a String do
-      // we fall back; 7.2.2 IsArray recursively unwraps [[ProxyTarget]],
-      // which is how `Object.prototype.toString.call(new Proxy([], {}))`
-      // still reports "[object Array]" (Lumen builtin_tag + proxy chain).
+    _ => {
+      // 20.1.3.6 steps 3-16: for every other this value, Get(O,
+      // @@toStringTag) is evaluated with O = ToObject(this) (Get on a
+      // primitive wraps implicitly). Only steps 1-2 short-circuit the
+      // tag lookup; returning the primitive's type name here skipped
+      // `Boolean.prototype[@@toStringTag] = 'test262'` style overrides.
+      // Lumen's Object.prototype.toString likewise calls get_member on
+      // the receiver before consulting builtin_tag.
+      let ov = ch20_to_object_value(rt, this_v)
       let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
-      match get_value_slot(rt, this_v, tag_key) {
+      match get_value_slot(rt, ov, tag_key) {
         Ok(VStr(x)) => Ok(x)
         Ok(_) =>
-          Ok(
-            if is_array(rt, this_v) {
-              "Array"
-            } else {
-              ch20_builtin_tag(o.kind)
-            },
-          )
+          if is_array(rt, ov) {
+            Ok("Array")
+          } else {
+            match ov {
+              VFunc(_) | VNative(_) => Ok("Function")
+              VObj(id) =>
+                if id >= 0 && id < rt.objs.length() {
+                  Ok(ch20_builtin_tag(rt.objs[id].kind))
+                } else {
+                  Ok("Object")
+                }
+              _ => Ok("Object")
+            }
+          }
         Err(e) => Err(e)
       }
     }
@@ -1732,6 +1742,21 @@ fn call_function_method(
     // explicitly so [[Construct]] / GetPrototypeFromConstructor can tell
     // a bound newTarget from an ordinary constructor.
     set_func_prop(rt, bid, "_is_bound", VBool(true))
+    // 10.4.1: a BoundFunction exotic object has NO own "prototype"
+    // property. make_func installs one for every non-arrow user function;
+    // remove it here so defining an accessor on "prototype" is legal
+    // (10.1.6.3 step 2.c only applies to an EXISTING non-configurable
+    // property). [[Construct]] already uses _is_bound, not this slot.
+    let bf = rt.funcs[bid]
+    let _ = bf.props.remove("prototype")
+    let mut bki = 0
+    while bki < bf.keys.length() {
+      if bf.keys[bki] == "prototype" {
+        let _ = bf.keys.remove(bki)
+      } else {
+        bki = bki + 1
+      }
+    }
     rt.funcs[bid] = {
       ..rt.funcs[bid],
       private_names: target_frames,

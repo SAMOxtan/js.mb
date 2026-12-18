@@ -246,3 +246,151 @@ FieldDefinition 的 PropName "constructor" 不区分 static**（只有
   R89 D 装的可配置值属性。
 - Function.prototype.toString 138、ShadowRealm 74、import-defer 178、
   Uint8Array base64/hex 38、for-of/dstr 159、Temporal 2134 仍按 §7 排序。
+
+## 13. R92 builtinTag 内部槽方案（本轮分析，待验证后实施）
+
+R91 把 @@toStringTag 值属性补齐后，toString 族残余预计集中在
+**builtinTag 认内部槽** 的 8-12 条：
+- `Object.prototype.toString.call-arguments.js`：规范 20.1.3.6 step 6
+  检查 [[ParameterMap]] → "Arguments"。本引擎 arguments 由
+  `make_array(rt, fargs)` 创建（kind "Array"），没有品牌标记。
+  方案：创建 arguments 时写一个隐藏槽（`_arguments`，并在
+  own_keys 的 hidden 名单里屏蔽），`ch20_builtin_tag` 优先查它。
+- `proxy-function.js` / `proxy-function-async.js` /
+  `proxy-revoked-during-get-call.js`：Proxy of a callable target 有
+  [[Call]] → "Function"。方案：`ch20_builtin_tag` 改为接收
+  `(rt, v, kind)`，对 kind=="Proxy" 递归解 `_proxy_target` 判断是否
+  callable（复用 is_callable），revoked Proxy 按规范抛 TypeError。
+
+统一把 R89 B 的 `is_array(rt, v)` 并入新的 `ch20_builtin_tag(rt, v, kind)`，
+顺序严格按 20.1.3.6 steps 5-16：IsArray → [[ParameterMap]] →
+[[Call]] → Error/Boolean/Number/String/Date/RegExp → Object。
+对照 Lumen builtins/mod.rs::builtin_tag 的完整分支。
+风险：arguments 隐藏槽会进入 props，必须同时在 own_keys 投影、
+spec_has_own_prop、getOwnPropertyDescriptor 处屏蔽（参考 RegExp
+`_pattern`/`_flags` 的既有做法），否则污染 Object.keys(arguments)。
+
+## 14. R91 实测与 R92 三根因（本轮分析）
+
+R91 定向批：rxacc172（首次测此族）**132 条转绿**（172→40）；
+getter66 38→30（+8）；class100 28→20（+8）。全域对拍与 CI 另计。
+
+R92 的三个规范根因，均对照 ES2026 + Lumen 源码确认：
+
+| 项 | 根因 | 对照 | 预计收益 |
+| --- | --- | --- | --- |
+| A 20.1.3.6 | 对原始值/callable 直接返回类型名，跳过 step 14 Get(O,@@toStringTag) | Lumen builtins/mod.rs Object.prototype.toString 先 `get_member` 再 builtin_tag | symbol-tag-override-{primitives,instances,bigint}、non-str-{bigint,builtin} 等 ~12 |
+| B 22.2.5 | %RegExp.prototype% 是 ordinary object，无 [[OriginalFlags]]；accessor 对它给默认值而非抛错 | Lumen regexp.rs::re_flag_get 的 extra_protos.get("RegExp") 分支 | this-val-regexp-prototype.js 10 目录 ×2 = 20 |
+| C 10.1.9.2 | getter-only accessor 的 [[Set]] 为 undefined 时必须拒绝写，当前穿透成 own data property | 规范 OrdinarySetWithOwnDescriptor step 4.d | S15.10.7.{2,3,4}_A10 共 6 |
+
+**不做**：cross-realm.js（10 目录 ×2 = 20）需要真实第二 realm；当前
+$262.createRealm() 在 runner harness 里共享 intrinsics，只有
+TypeError/Error 不同，若靠改 harness 让 `dotAll.call(otherRegExpProto)`
+抛错等于伪造 realm 语义。留账到结构性 realm 能力实现。
+
+### 全域 cross-realm 规模
+含 `$262.createRealm()` 的文件 284 个（含 staging 的 sm/ 子目录），
+是后续「第二 RT/realm 隔离 + 跨 realm 值包装」能力的最大潜在族，
+但需要初始化第二套完整 intrinsic 表，成本高、回归面大，本轮不动。
+
+## 15. R92 实测与 R93 最大单根因（本轮分析）
+
+R92 定向 rxacc172：R91 的 40 红 → 18 红（**+22 转绿**），主要来自
+22.2.5 %RegExp.prototype% 默认值特例与 10.1.9.2 getter-only 拒绝写。
+residual 18 = cross-realm.js 10 目录 ×2 - 2（其它族已清）；按 §14 判断
+属真实第二 realm 能力，本轮不做。
+
+### R93：10.1.6.3 ValidateAndApplyPropertyDescriptor 不变量
+CI 50243115398 里 `Object/defineProperty` 230 条红（118 唯一文件 ×2），
+抽样确认几乎全是 `15.2.3.6-4-*` 的 Sputnik 不变量矩阵。
+`descriptor_invariants_hold` 缺：
+- non-configurable 时 [[Enumerable]] 变更检查（2.b）；
+- accessor descriptor 的 [[Get]]/[[Set]] SameValue 比较（2.d），
+  这直接导致「改 getter/setter 应抛 TypeError」族全红；
+- 值比较用 strict_eq（===）而非 7.2.11 SameValue：
+  SameValue(-0,+0)=false、SameValue(NaN,NaN)=true。
+
+修法：签名扩展为 (configurable, enumerable, writable, is_accessor,
+value, get, set, d)，调用点从 arena 的 getters/setters 表取当前
+accessor 半部（VFunc(fid) / VUndefined），按 10.1.6.3 steps 2-4 完整实现；
+descriptor_wbtest.mbt 三处单测同步改签名。定向批 R93_dp_ids.json 326 条
+（defineProperty + defineProperties）。这是当前可见的最大单根因族。
+
+### 其余分散族（留账）
+`Array/prototype` 445 条 Test262Error 分布在 resizable-buffer、
+length-near-integer-limit、species、comparefn 等数十个方法目录，
+无单一算法层；`Temporal` 2134、`Function.prototype.toString` 138、
+`ShadowRealm` 74、`import-defer` 178、`for-of/dstr` 159、
+`Uint8Array` base64/hex 38 仍按 §7 的风险/收益排序。
+
+### R93 的 Lumen 对照（确认口径）
+Lumen `builtins/mod.rs` 在 proxy defineProperty 的
+`IsCompatiblePropertyDescriptor` 段（~1008-1070）逐条实现：
+non-configurable 不可改 configurable、不可改 enumerable、不可切
+data/accessor 形状；accessor 的 get/set 用 `same_value` 比函数身份；
+non-writable data 的 value 用 `strict_equals`（SameValue 语义）。
+R93 的 `descriptor_invariants_hold` 用 `spec_same_value` 覆盖同样的比较，
+并把 accessor 半部从 arena 的 getters/setters 表投影成
+`VFunc(fid)` / `VUndefined` 传入。两处实现同源，不是逐用例补丁。
+
+## 16. R93 实测、R94 定义环教训、R95 回归收口（本轮）
+
+**R93（10.1.6.3 完整不变量）**：dp326 定向 **222 转绿 / 0 新红**，
+残余 104 条（41 个 defineProperty + 14 个 defineProperties 唯一文件×2）；
+全域对拍抽样转绿 **1533/4000**（R92 为 1321，净 **+212**），
+绿灯变红 0，但出现 **4 条真实新增回归**：
+`ArrayBuffer/options-maxbytelength-compared-before-object-creation` 与
+`DataView/custom-proto-access-resizes-buffer-valid-by-length` 各 2 变体。
+
+**R95 根因收口（Step 2 ①）**：make_func 给所有非箭头用户函数装 own
+"prototype"（W=true, C=false），Function.prototype.bind 用 make_func 造
+bound function 时没删；R93 完整实现 10.1.6.3 step 2.c（non-configurable
+属性不可切 data/accessor 形状）后，`Object.defineProperty(boundFn,
+"prototype", {get})` 被正确拒绝，但引擎里这个不该存在的属性让两条
+Reflect.construct 用例抛 TypeError。10.4.1 BoundFunction 没有 own
+"prototype"，[[Construct]] 依赖 `_is_bound`；R95 在 bind 处删除该属性
+（props + keys 同步移除），不放松规范不变量。
+
+**R94 matchAll 整层尝试（已回退）**：`rs_symbol_dispatch` 缺
+`Symbol.matchAll` 分支是 56-92 条红的单一根因；按 22.2.6.9 / 22.2.7
+写好 `rs_match_all` + %RegExpStringIteratorPrototype% 惰性 next 后，
+`moon check` 报 **695 个 "Definition cycle detected [4050]"**，
+依赖链含 669 个函数并闭合到 get_prop。MoonBit 编译器按函数定义依赖
+做拓扑检查，新增跨层直接调用（`construct` / `ab_species_constructor` /
+`iter_result` 与 native_dispatch 回边）闭合了原本 DAG 的大环。
+教训：本仓库的分发层依赖图接近完全 DAG，新增顶层函数必须只调用
+链中更靠前的函数，或用 VNative 字符串间接分发；不能照搬 Lumen 的
+Rust 结构（Rust 允许任意互相递归）。
+本轮不把带编译错误的代码混入提交，R94 层完整回退并留账。
+
+**加速实测（本轮）**：fast_stats 命中缓存 0.50 s（2.375 s 旧链路 4.8×）；
+leverage_scan 2.52 s；CI 116.6 cases/s（8.0× 单批基线）；
+验证脚本内每个 mark 打印耗时，长命令一律后台，无 sleep/等待命令。
+最大的剩余瓶颈是 4 片全域对拍串行（每片一次编译 + 20-86 s 执行），
+下轮可合并 6400 条为单次 moon test（700 s 上限内）省 3 次编译。
+
+## 17. 「每轮上千」的可达性核算（本轮回答用户）
+
+R93 全域对拍样本口径净 +212 / 4000 红例样本（1321→1533）。
+若样本均匀抽自 12841 红例，外推全域净增约 **+680 条**（≈ +0.76pp），
+即本轮提交后官方 CI 预计落在 87.0–87.2% 区间——仍不到 1000。
+
+剩余 12234 红例按 issue_map 分布：I-019 2794、I-002 2134、
+I-016 2123、I-008 734、I-006 644、I-004 585……
+leverage_scan 的近全红能力层只剩 ShadowRealm 124、Symbol.matchAll 88、
+import-defer 74 三处；Temporal 2134 分散在 12 个 prototype 目录、
+Array/prototype 462 分散在数十个方法目录，均无单一开关。
+
+**上千的现实路径**（每步都是完整能力层，不是逐用例补丁）：
+1. Temporal 精确有理数→一次 IEEE-754 舍入原语 + R71 P1/P2/P3（预测 280–310）；
+2. 第二 Realm RT + 跨 realm 值包装（ShadowRealm 124 + cross-realm 284 文件族）；
+3. Function.prototype.toString 源码 span（117 + esid 60）；
+4. Atomics.wait/waitAsync 单 agent 语义层（I-013 484 红中的 300+）；
+5. 命名区 DST / getTimeZoneTransition 的 tzdb 等价层（ES2026 允许实现定义，
+   但 8 类 NEEDS_TZDB 仍如实留红）。
+同批落地 1+2+3+4 才有千级可能；单轮只做 1–2 层时，R73 的 896 已是
+本仓库历史最高（来自 Symbol.asyncIterator 540/544 的单一矩阵）。
+
+**加速结论**：分析 4.8×、杠杆扫描 5×、CI 8×、编译次数减半都已落地；
+剩余瓶颈是验证脚本的 4 片串行全域对拍，合并为单次 6400 条可再省
+3 次编译（约 1–2 分钟/轮），但不改变每轮净增的语义上限。

@@ -428,6 +428,27 @@ fn set_prop_accessor(
         }
         return Ok(())
       }
+      // 10.1.9.2 OrdinarySetWithOwnDescriptor step 4.d: an accessor
+      // descriptor whose [[Set]] is undefined REJECTS the write; it must
+      // not fall through to the receiver's [[DefineOwnProperty]]. Otherwise
+      // `verifyNotWritable(/x/, "global", ...)` succeeds in writing an own
+      // data property over the inherited non-writable RegExp accessor.
+      if o.getters.contains(key) {
+        if is_strict(rt) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt,
+                "TypeError",
+                "Cannot set property " +
+                key +
+                " of #<Object> which has only a getter",
+              ),
+            ),
+          )
+        }
+        return Ok(())
+      }
       cur = o.proto[0]
       hops = hops + 1
     }

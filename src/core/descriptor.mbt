@@ -150,31 +150,49 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
 /// versa). Returns false when the change must be rejected.
 fn descriptor_invariants_hold(
   current_configurable : Bool,
+  current_enumerable : Bool,
   current_writable : Bool,
   current_is_accessor : Bool,
   current_value : Value,
+  current_get : Value,
+  current_set : Value,
   d : Desc,
 ) -> Bool {
+  // 10.1.6.3 ValidateAndApplyPropertyDescriptor, steps 2-4.
   if current_configurable {
     return true
   }
+  // 2.a: cannot make a non-configurable property configurable.
   if d.has_configurable && d.configurable {
     return false
   }
+  // 2.b: cannot change [[Enumerable]].
+  if d.has_enumerable && d.enumerable != current_enumerable {
+    return false
+  }
+  // 2.c: cannot switch between data and accessor descriptors.
+  if is_generic_descriptor(d) == false &&
+    is_accessor_descriptor(d) != current_is_accessor {
+    return false
+  }
   if current_is_accessor {
-    if is_data_descriptor(d) {
+    // 2.d: accessor halves must compare with SameValue (function identity).
+    if d.has_get && spec_same_value(d.get, current_get) == false {
       return false
     }
-  } else if current_writable == false {
-    if is_accessor_descriptor(d) {
+    if d.has_set && spec_same_value(d.set, current_set) == false {
       return false
     }
-    // 10.1.6.3: redefining with the SameValue is permitted even on a
-    // non-writable, non-configurable data property.
-    if d.has_value && strict_eq(current_value, d.value) == false {
-      return false
-    }
+    return true
+  }
+  if current_writable == false {
+    // 2.e: a non-writable data property cannot become writable, and its
+    // value can only be redefined with the SameValue. strict_eq is ===
+    // (NaN !== NaN, -0 === +0); the spec uses 7.2.11 SameValue.
     if d.has_writable && d.writable {
+      return false
+    }
+    if d.has_value && spec_same_value(current_value, d.value) == false {
       return false
     }
   }

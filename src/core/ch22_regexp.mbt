@@ -514,6 +514,23 @@ fn call_regexp_getter(
   this_v : Value,
   key : String,
 ) -> Result[Value, Flow] {
+  // 22.2.5: %RegExp.prototype% is an ordinary object, NOT a RegExp
+  // instance (no [[OriginalSource]] / [[OriginalFlags]]). The accessors
+  // yield their default values for it rather than throwing:
+  // flag getter -> undefined, flags -> "", source -> "(?:)".
+  // Lumen regexp.rs::re_flag_get has the same extra_protos.get("RegExp")
+  // special case. Keep it BEFORE the generic-flags branch so calling the
+  // flags getter with RegExp.prototype does not recursively Get each flag.
+  let rp = proto_of(rt, "RegExp")
+  if rp >= 0 && obj_id_of(this_v) == rp {
+    if key == "flags" {
+      return Ok(VStr(""))
+    }
+    if key == "source" {
+      return Ok(VStr("(?:)"))
+    }
+    return Ok(VUndefined)
+  }
   // 22.2.6.5 get RegExp.prototype.flags: only Type(R) == Object is
   // required; no [[OriginalFlags]] internal slot. Read all eight flags
   // with Get(R, <name>) in lexicographic order d g i m s u v y, coerce
