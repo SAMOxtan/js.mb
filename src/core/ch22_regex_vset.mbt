@@ -425,6 +425,83 @@ fn ch22r_parse_v_operand(p : Ch22rParser) -> Result[Ch22rSetVal, String] {
 }
 
 ///|
+/// 22.2.1.1: string-valued Unicode properties (properties of strings) are
+/// NOT code point sets, so the UCD alias table (which maps to code point
+/// range ids) cannot represent them. They are resolved here, in the
+/// ClassSetExpression layer that has a string channel in Ch22rSetVal.
+/// Loose matching: UnicodeMatchProperty does case/underscore/hyphen folding.
+fn ch22r_v_string_prop(name : String) -> Ch22rSetVal? {
+  let mut key = ""
+  let mut i = 0
+  while i < name.length() {
+    let ch = name.at(i).to_int()
+    if ch == 95 || ch == 45 {
+      // '_' / '-' ignored under loose matching
+    } else if ch >= 65 && ch <= 90 {
+      key = key + char_of(ch + 32)
+    } else {
+      key = key + char_of(ch)
+    }
+    i = i + 1
+  }
+  if key == "emojikeycapsequence" {
+    let strs : Array[String] = []
+    let bases = "#*0123456789"
+    let mut j = 0
+    while j < bases.length() {
+      // U+FE0F VARIATION SELECTOR-16 + U+20E3 COMBINING ENCLOSING KEYCAP.
+      // Constructed with char_of so no MoonBit string-escape dialect is
+      // involved in the data table.
+      ch22r_str_sorted_insert(
+        strs,
+        slice_str(bases, j, j + 1) + char_of(65039) + char_of(8419),
+      )
+      j = j + 1
+    }
+    return Some({ cps: [], strs, })
+  }
+  None
+}
+
+///|
+/// Read the `\p{...}` / `\P{...}` property name at p.pos (backslash not
+/// consumed yet) and, when it is a string-valued property, consume the whole
+/// escape and return its set value. Otherwise leave p.pos unchanged.
+fn ch22r_v_try_string_prop(p : Ch22rParser) -> Ch22rSetVal? {
+  if ch22r_peek(p) != 92 {
+    return None
+  }
+  let c1 = ch22r_peek_at(p, 1)
+  if c1 != 112 && c1 != 80 {
+    return None
+  }
+  if ch22r_peek_at(p, 2) != 123 {
+    return None
+  }
+  let mut j = p.pos + 3
+  let mut name = ""
+  while j < p.src.length() && p.src.at(j).to_int() != 125 {
+    name = name + slice_str(p.src, j, j + 1)
+    j = j + 1
+  }
+  if j >= p.src.length() {
+    return None
+  }
+  // \P{...} has no meaning for properties of strings; leave it to the
+  // ordinary escape parser (which reports the correct early error).
+  if c1 == 80 {
+    return None
+  }
+  match ch22r_v_string_prop(name) {
+    Some(v) => {
+      p.pos = j + 1
+      return Some(v)
+    }
+    None => None
+  }
+}
+
+///|
 fn ch22r_parse_v_primary(p : Ch22rParser) -> Result[Ch22rSetVal, String] {
   let c = ch22r_peek(p)
   if c < 0 {
@@ -439,9 +516,15 @@ fn ch22r_parse_v_primary(p : Ch22rParser) -> Result[Ch22rSetVal, String] {
       return ch22r_v_q_literal(p)
     }
     if e == 112 || e == 80 {
+      // String-valued Unicode properties carry STRINGS, not code points;
+      // resolve them in this layer before the code-point UCD escape path.
+      match ch22r_v_try_string_prop(p) {
+        Some(v) => return Ok(v)
+        None => ()
+      }
       // Unicode property escapes: the UCD layer only stores CODE POINT
-      // sets. String-valued properties (\p{RGI_Emoji}, …) are registered
-      // as an explicit capability gap rather than silently mis-compiled.
+      // sets. Larger string-valued properties (\p{RGI_Emoji}, …) remain
+      // an explicit capability gap rather than being silently mis-compiled.
       let n = match ch22r_parse_escape(p, true) {
         Ok(x) => x
         Err(e2) => return Err(e2)
