@@ -828,53 +828,93 @@ fn spec_annexb_block_func_names(
   stmts : Array[Stmt],
   out : Array[String],
 ) -> Unit {
+  spec_annexb_block_func_names_ex(stmts, out, [])
+}
+
+///|
+/// `excl` holds the lexically declared names of every ENCLOSING
+/// Block / CaseBlock / FunctionBody StatementList. B.3.3.4 step 1.a.ii:
+/// replacing an inner block's `function f` with `var f` would make
+/// VarDeclaredNames reach an enclosing StatementList whose
+/// LexicallyDeclaredNames already contain f, producing an Early Error —
+/// so that inner declaration must NOT get the var-scoped shadow binding.
+fn spec_annexb_block_func_names_ex(
+  stmts : Array[Stmt],
+  out : Array[String],
+  excl : Array[String],
+) -> Unit {
+  let lex : Array[String] = []
+  let fnames : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, fnames, true)
+  let child : Array[String] = []
+  let mut k = 0
+  while k < excl.length() {
+    child.push(excl[k])
+    k = k + 1
+  }
+  k = 0
+  while k < lex.length() {
+    child.push(lex[k])
+    k = k + 1
+  }
+  k = 0
+  while k < fnames.length() {
+    child.push(fnames[k])
+    k = k + 1
+  }
   let mut i = 0
   while i < stmts.length() {
-    spec_annexb_stmt_func_names(stmts[i], out)
+    spec_annexb_stmt_func_names_ex(stmts[i], out, excl, child)
     i = i + 1
   }
 }
 
 ///|
-fn spec_annexb_stmt_func_names(s : Stmt, out : Array[String]) -> Unit {
+fn spec_annexb_stmt_func_names_ex(
+  s : Stmt,
+  out : Array[String],
+  excl : Array[String],
+  child : Array[String],
+) -> Unit {
   match s {
     // B.3.4: GeneratorDeclaration / AsyncFunctionDeclaration are
     // EXCLUDED from the Annex B.3.2/3.3 grammar extension; only an
     // ordinary FunctionDeclaration gets the var-scoped shadow binding.
     SFunc(n, _, _, is_async, is_gen) =>
-      if is_async == false && is_gen == false {
+      if is_async == false && is_gen == false && array_has(excl, n) == false {
         out.push(n)
       }
-    SBlock(xs) => spec_annexb_block_func_names(xs, out)
+    SBlock(xs) => spec_annexb_block_func_names_ex(xs, out, child)
     SIf(_, a, b) => {
-      spec_annexb_stmt_func_names(a, out)
+      spec_annexb_stmt_func_names_ex(a, out, excl, child)
       match b {
-        Some(x) => spec_annexb_stmt_func_names(x, out)
+        Some(x) => spec_annexb_stmt_func_names_ex(x, out, excl, child)
         None => ()
       }
     }
     SWhile(_, b) | SDoWhile(b, _) | SWith(_, b) =>
-      spec_annexb_stmt_func_names(b, out)
+      spec_annexb_stmt_func_names_ex(b, out, excl, child)
     SFor(init, _, _, b) => {
       match init {
-        Some(x) => spec_annexb_stmt_func_names(x, out)
+        Some(x) => spec_annexb_stmt_func_names_ex(x, out, excl, child)
         None => ()
       }
-      spec_annexb_stmt_func_names(b, out)
+      spec_annexb_stmt_func_names_ex(b, out, excl, child)
     }
     SForIn(_, _, _, b, _)
     | SForAwaitOf(_, _, _, b)
     | SForAwaitAssign(_, _, b)
-    | SForInAssign(_, _, b, _) => spec_annexb_stmt_func_names(b, out)
-    SLabel(_, body) => spec_annexb_stmt_func_names(body, out)
+    | SForInAssign(_, _, b, _) =>
+      spec_annexb_stmt_func_names_ex(b, out, excl, child)
+    SLabel(_, body) => spec_annexb_stmt_func_names_ex(body, out, excl, child)
     STry(body, c, fin) => {
-      spec_annexb_block_func_names(body, out)
+      spec_annexb_block_func_names_ex(body, out, child)
       match c {
-        Some((_, xs)) => spec_annexb_block_func_names(xs, out)
+        Some((_, xs)) => spec_annexb_block_func_names_ex(xs, out, child)
         None => ()
       }
       match fin {
-        Some(xs) => spec_annexb_block_func_names(xs, out)
+        Some(xs) => spec_annexb_block_func_names_ex(xs, out, child)
         None => ()
       }
     }
@@ -882,7 +922,7 @@ fn spec_annexb_stmt_func_names(s : Stmt, out : Array[String]) -> Unit {
       let mut j = 0
       while j < cases.length() {
         let (_, xs) = cases[j]
-        spec_annexb_block_func_names(xs, out)
+        spec_annexb_block_func_names_ex(xs, out, child)
         j = j + 1
       }
     }

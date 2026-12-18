@@ -130,7 +130,7 @@ fn eval_try_comp(
       match catch_clause {
         Some((pat, cbody)) => {
           let cenv = new_env(rt, env)
-          match bind_pattern(rt, cenv, pat, comp_value(b)) {
+          match bind_pattern(rt, cenv, cenv, pat, comp_value(b)) {
             Ok(_) => c = eval_block_comp(rt, cenv, this_v, cbody)
             Err(f) => return comp_of_flow(f)
           }
@@ -566,7 +566,7 @@ fn eval_for_in_comp(
     while j < keys.length() {
       let bound = match pat_expr {
         Some(t) => assign_pattern(rt, loop_env, this_v, t, keys[j])
-        None => bind_pattern(rt, loop_env, pat, keys[j])
+        None => bind_pattern(rt, loop_env, loop_env, pat, keys[j])
       }
       let _ = match bound {
         Ok(_) => ()
@@ -599,7 +599,7 @@ fn eval_for_in_comp(
       Ok(Some(kv)) => {
         let bound = match pat_expr {
           Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
-          None => bind_pattern(rt, loop_env, pat, kv)
+          None => bind_pattern(rt, loop_env, loop_env, pat, kv)
         }
         match bound {
           Ok(_) => {
@@ -847,7 +847,7 @@ fn eval_for_await_comp(
         // lexical names in loop_env.
         let bound = match pat_expr {
           Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
-          None => bind_pattern(rt, loop_env, pat, kv)
+          None => bind_pattern(rt, loop_env, loop_env, pat, kv)
         }
         match bound {
           Err(f) =>
@@ -980,7 +980,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           _ => ""
         }
         if k is KVar && ident_name != "" && ident_name != "_hole" {
-          let _ = match bind_pattern(rt, target, pat, VUndefined) {
+          let _ = match bind_pattern(rt, target, env, pat, VUndefined) {
             Ok(__jsmb_v) => __jsmb_v
             Err(f) => return comp_of_flow(f)
           }
@@ -1023,7 +1023,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
             }
             None => VUndefined
           }
-          match bind_pattern(rt, target, pat, v) {
+          match bind_pattern(rt, target, env, pat, v) {
             Ok(_) => ()
             Err(f) => return comp_of_flow(f)
           }

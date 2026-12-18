@@ -331,7 +331,7 @@ fn gen_bind_catch(
   tv : Value,
 ) -> GC {
   let cenv = new_env_kind(rt, env, "declarative")
-  match bind_pattern(rt, cenv, pat, v) {
+  match bind_pattern(rt, cenv, cenv, pat, v) {
     Ok(_) => CNext(ss, 0, cenv, tv)
     Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
   }
@@ -567,7 +567,7 @@ fn gen_apply_frame(
     KVarNext(k, ds, i, env, tv) => gen_var_step(rt, k, ds, i, env, tv, stack)
     KVarInit(k, pat, ds, i, env, tv) => {
       let _ = (ds, i, tv)
-      match bind_pattern(rt, gen_var_target(rt, env, k), pat, v) {
+      match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, v) {
         Ok(_) => CValue(VUndefined)
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
@@ -769,14 +769,14 @@ fn gen_var_step(
           } else {
             raw
           }
-          match bind_pattern(rt, gen_var_target(rt, env, k), pat, v) {
+          match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, v) {
             Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
             Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
           }
         }
       }
     None =>
-      match bind_pattern(rt, gen_var_target(rt, env, k), pat, VUndefined) {
+      match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, VUndefined) {
         Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }

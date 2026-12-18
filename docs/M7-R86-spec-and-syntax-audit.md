@@ -970,3 +970,83 @@ trap 层支撑，不在本批强行改动。
 是 function、spread 正常，但 `var [[,] = g()] = []` 仍报
 "undefined is not a function"，与 annexB 嵌套块函数误发布
 （返回 2 而非 1）一并列入下一批。
+
+## 39. R115：两处诊断坐实的根因与下一批候选
+
+### R114 本地结果（8992d38）
+
+9309 ids：10 转绿 / 0 新红 / 0 绿灯变红；官方 19 新红 14 → 4。
+R114 提交并 dispatch 50290660326（全域成绩待合成）。
+
+### 根因 A：bind_pattern 的 default 表达式求值环境
+
+诊断（core wbtest，ev 直测）：
+
+```
+function* g(){yield 1}; var [a = (function(){return 3})()] = []; a   => 3
+function* g(){yield 1}; var [a = g] = []; typeof a                   => undefined
+function g(){return 4}; var [a = g()] = []; a                         => 4
+function* g(){yield 1}; var [a = g()] = []; typeof a                  => ERR: undefined is not a function
+function* g(){yield 1}; (function(){ var [a = g()] = []; ... })()      => object（正常）
+```
+
+SVar 编译把 `var_target_env(rt, env)` 作为 bind_pattern 的 env（绑定必须落在
+var 环境），PatDefault 又用同一 env 求值 default 表达式。顶层 Script 的
+var_target_env 是 global env（parent = -1），而 generator 声明住在 script
+的 declarative env 中 → resolve_binding 找不到 g；函数体内 var_target_env
+是函数 env，parent 链可达顶层，所以正常。
+
+修法：bind_pattern 增加独立 `eval_env`，绑定环境不变，default 表达式用
+语句/求值环境；9 个 interp 调用点、6 个 stmt_comp 调用点、4 个 gen_machine
+调用点全部显式传值（moon check 0 环 / 0 err）。收口
+`ary-ptrn-elem-ary-elision-init` 两条及同族。
+
+### 根因 B：Annex B 嵌套块函数误发布
+
+`block-decl-nested-blocks-with-fun-decl.js` 本地直测返回 2，期望 1。
+B.3.3.4 step 1.a.ii：若把块函数 f 替换成 `var f` 会产生 Early Error，
+该函数不适用 Annex B 语义。`spec_annexb_block_func_names` 无条件递归进
+嵌套 SBlock，把内层 `function f(){return 2}` 也收集并发布，覆盖外层 f。
+
+修法：给收集函数带"祖先块词法名"集合 `excl`（由
+`spec_lexically_declared_names` 逐层累积），SFunc 遇到同名即跳过；
+SBlock / STry / SSwitch 的子语句表用 `child = excl + 本层词法名`。
+
+### 下一批候选（已分析，未在本批改动）
+
+1. 官方 19 新红残余第 4 条
+   `arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js`：
+   direct eval 在箭头函数默认参数里 `var arguments = 'param'`，函数体又有
+   `function arguments(){}`，与 R108 的 `_b33_param_blockers` / direct eval
+   声明实例化交互，需单独诊断，不在本批扩大风险。
+2. using 族残余 60 条：31 条 `SyntaxError:parse` 集中在 for 头
+   `for (using x = null;;)` / `for (await using ... of ...)` —— `parse_for`
+   的 `is_decl` 只认 var/let/const，且 for 头 using 的资源生命周期是整条
+   for 语句（非每次迭代），需在 parse_for 增加 using 分支并复用
+   desugar_using，属于下一批的结构性改动。
+3. 24 条 `Test262Error:runtime` 多为 module fixture / SuppressedError /
+   fn-name 命名推断，需要逐个读用例后再定方案。
+
+### R114 官方全域复核（50290660326 / 8992d38）
+
+`ci_failures_50290660326.json.gz`（249 batches 合成）：
+**89403 例 / 77802 通过 / 11601 红（87.02%）**，772.1 s、115.8 cases/s。
+相对 R113（11611 红）：**10 转绿 / 0 新红**，与本地 9309 ids 验证集的
+"10 转绿 / 0 新红 / 0 绿灯变红"完全吻合，抽样口径这次没有漏判。
+
+#### 下一批 for 头 using 的实现路径（已核对可行性）
+
+- `ast.mbt:279` 已有 `SUsing(Bool, Array[(String, Expr)])`；
+  `parse_using_decl(p, is_await)`（parser.mbt:1279）可直接产出该节点；
+  `using_head(p, off)`（1250）已能识别 `await using` 头。
+- `desugar_using(stmts)`（1313）把首个 SUsing 转成
+  `__jsmb_using_stack = new DisposableStack/AsyncDisposableStack`，
+  后续语句整体包进 `STry(body, None, Some([dispose()]))`。
+  对 for 头可构造
+  `desugar_using([SUsing(aw, decls), SFor(None, test, update, body)])`，
+  stack 在 try 外创建、finally 释放，正好是"整条 for 语句"的生命周期，
+  且 break/throw 均触发 dispose。
+- 需把 parse_for 现有 `decls : Array[(Pat, Expr?)]` 转成
+  `Array[(String, Expr)]`：仅接受 `PatIdent(n)` + `Some(init)`，
+  其余为 SyntaxError；`is_decl` 判定加 `using_head(p, 0)`，
+  `for (using of = null;;)` 的 `of` lookahead 限制单独处理。

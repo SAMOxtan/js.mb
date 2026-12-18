@@ -551,7 +551,7 @@ fn bind_params(
       // patterns behave identically in both positions.
       PPattern(pat) => {
         let v = if ai < args.length() { args[ai] } else { VUndefined }
-        let _ = match bind_pattern(rt, env, pat, v) {
+        let _ = match bind_pattern(rt, env, env, pat, v) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -565,7 +565,7 @@ fn bind_params(
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
         }
-        let _ = match bind_pattern(rt, env, pat, v) {
+        let _ = match bind_pattern(rt, env, env, pat, v) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -578,7 +578,7 @@ fn bind_params(
           tail.push(args[j])
           j = j + 1
         }
-        let _ = match bind_pattern(rt, env, pat, make_array(rt, tail)) {
+        let _ = match bind_pattern(rt, env, env, pat, make_array(rt, tail)) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -594,6 +594,11 @@ fn bind_params(
 fn bind_pattern(
   rt : RT,
   env : Int32,
+  /// Environment in which a BindingElement's default Initializer runs.
+  /// Distinct from `env` (the binding target) for `var` declarations:
+  /// the binding lands in var_target_env, while the expression must see
+  /// the current statement's scope chain (8.6.2 / 13.3.3).
+  eval_env : Int32,
   pat : Pat,
   v : Value,
 ) -> Result[Unit, Flow] {
@@ -612,7 +617,7 @@ fn bind_pattern(
     }
     PatDefault(p, d) =>
       if v is VUndefined {
-        let dv = match result_of_comp(eval_expr(rt, env, VUndefined, d)) {
+        let dv = match result_of_comp(eval_expr(rt, eval_env, VUndefined, d)) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -629,9 +634,9 @@ fn bind_pattern(
         } else {
           dv
         }
-        bind_pattern(rt, env, p, out)
+        bind_pattern(rt, env, env, p, out)
       } else {
-        bind_pattern(rt, env, p, v)
+        bind_pattern(rt, env, env, p, v)
       }
     PatArray(items, rest) => {
       // 8.6.2.2 IteratorBindingInitialization: GetIterator, IteratorStep
@@ -647,7 +652,7 @@ fn bind_pattern(
       }
       let mut i = 0
       while i < items.length() {
-        match bind_pattern(rt, env, items[i], c.items[i]) {
+        match bind_pattern(rt, env, env, items[i], c.items[i]) {
           Ok(_) => ()
           Err(e) => {
             if c.needs_close {
@@ -659,7 +664,7 @@ fn bind_pattern(
         i = i + 1
       }
       let r = match rest {
-        Some(r) => bind_pattern(rt, env, r, make_array(rt, c.rest))
+        Some(r) => bind_pattern(rt, env, env, r, make_array(rt, c.rest))
         None => Ok(())
       }
       // 8.6.2.2 IteratorBindingInitialization: when there is no rest
@@ -716,7 +721,7 @@ fn bind_pattern(
           Ok(x) => x
           Err(e) => return Err(e)
         }
-        let _ = match bind_pattern(rt, env, p, pv) {
+        let _ = match bind_pattern(rt, env, env, p, pv) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -748,7 +753,7 @@ fn bind_pattern(
             }
             j = j + 1
           }
-          bind_pattern(rt, env, r, VObj(id))
+          bind_pattern(rt, env, env, r, VObj(id))
         }
         None => Ok(())
       }
