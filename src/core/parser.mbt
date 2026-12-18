@@ -3159,7 +3159,12 @@ fn parse_class_tail_inner(
     } else {
       false
     }
-    let h = match parse_member_only(p) {
+    // 15.7: ClassHeritage is a LeftHandSideExpression, which includes
+    // CallExpression (`fn(await 1)`), MemberExpression and tagged
+    // templates. parse_member_only stops at the first `(`; parse_postfix
+    // is the engine's full LHS loop. The ArrowFunction guard below still
+    // applies to the resulting expression.
+    let h = match parse_postfix(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }

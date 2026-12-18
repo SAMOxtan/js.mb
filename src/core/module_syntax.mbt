@@ -76,6 +76,27 @@ fn ms_bound_names(syn : ModuleSyntax) -> Array[String] {
     i = i + 1
   }
   spec_var_declared_names_stmts(syn.body, out)
+  // 14.3.1 / 16.2.1: a UsingDeclaration binds lexical names too.
+  // Neither spec_lexically_declared_names nor
+  // spec_var_declared_names_stmts walks SUsing, so `export { resource }`
+  // after a top-level `using resource = ...` was rejected as undefined.
+  let mut ui = 0
+  while ui < syn.body.length() {
+    match syn.body[ui] {
+      SUsing(_, decls) => {
+        let mut di = 0
+        while di < decls.length() {
+          let (n, _) = decls[di]
+          if n.length() > 0 && ms_contains(out, n) == false {
+            out.push(n)
+          }
+          di = di + 1
+        }
+      }
+      _ => ()
+    }
+    ui = ui + 1
+  }
   i = 0
   while i < syn.import_entries.length() {
     let n = syn.import_entries[i].local_name

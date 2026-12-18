@@ -1273,3 +1273,73 @@ moon check 0 环 0 错；已推送并 dispatch 全域 CI。
   `export class C extends fn(await X) {}` 在 module goal
   （`await_param: true`）下仍 parse 失败，需定位
   `spec_check` 或 class heritage 的 await 早错规则。
+
+### R119 结果（b66c4ee）
+
+for 头 UsingDeclaration 层：扩展集 **10 转绿 / 0 新红 / 0 绿灯变红**
+（全部 statements/using：`initializer-disposed-at-end-of-forstatement`、
+`initializer-disposed-if-subsequent-initializer-throws-in-forstatement-head`
+、`using-for-statement` 等 5 个文件 × default/strict）。
+`for (await using x of [x])` 的 of 形态与 module fixture 仍红，如实留红。
+
+**一处工具链错误已修正**：r119_report.py 由 r118_report.py sed 生成时
+漏了 `R118_→R119_` 的规则，导致 B 和 N 都指向 R118_new_fails.txt，
+第一条龙报告误显示「0 转绿」。用固定 ID 差集重算确认为 10 转绿；
+门禁判据（新红 0、绿灯变红 0）当时仍成立，提交内容本身正确。
+归因脚本已修，下轮不会复现。
+
+### 本轮（R118+R119）合计
+
+扩展集口径 **78 转绿 / 0 新红 / 0 绿灯变红**（68 ShadowRealm + 10 using），
+两次 moon check 0 环 0 错、两次推送与两次全域 CI dispatch。
+按 87.09% 基线推算约 87.18%，以 CI 实测为准。
+距「每轮上千」仍差一个数量级，原因见 §42 的数学：剩余全是
+分属不同能力域的百级层，最大单块是 Temporal ~2000 条的
+精确有理数轴内核，须按 R71 契约专项建设。
+
+## 43. R120：诊断驱动的第三批语法/绑定根因
+
+### 诊断先行（不是猜）
+
+写了 `r120_diag_wbtest.mbt`，用 `parse_module` 直接对 11 个代表源码
+打印结果，一次拿到全部错误文本：
+
+- `export class C extends fn(await 1) {}` 等 5 个形态统一报
+  `ERR:expected '{' but found '('`；
+- `export let disposed = false; using resource = {}; export { resource };`
+  报 `ERR:export 'resource' is not defined in module`；
+- `import defer * as ns from "./dep.js"` 与 `await 0;` 都返回 OK；
+- `for (using x of [])` / `for (await using x of [])` 报
+  `ERR:expected ';' but found 'x'`（R119 分支只覆盖 `;` 形态）。
+
+### 两处同批修复
+
+1. **ClassHeritage 是 LeftHandSideExpression**（`parser.mbt`）：
+   `parse_class_decl` 的 heritage 一直用 `parse_member_only`，
+   只吃 `.` / `[]` 后缀，遇到 `fn(await 1)` 在 `(` 处停住，
+   随后 `expect_p(p, "{")` 报 "expected '{' but found '('"。
+   引擎已有完整的 LHS 循环 `parse_postfix`（ECall / optional chain /
+   tagged template），直接换用；ArrowFunction 的 paren_heritage
+   早错守卫保持不变，`new` 表达式的 callee 仍用
+   `parse_member_only`（它自己吃 args），不受影响。
+   对准 `top-level-await/syntax` 全域 25 条中的 24 条
+   ClassHeritage await 形态。
+2. **module 绑定名收集含 SUsing**（`module_syntax.mbt`）：
+   `ms_bound_names` 用 `spec_lexically_declared_names` +
+   `spec_var_declared_names_stmts`，二者都不遍历 `SUsing`，
+   所以 ParseModule step 8 把 `export { resource }` 判成未定义。
+   补一个遍历 `syn.body` 收集 SUsing 绑定名的纯增量循环。
+
+### 如实留红（R120 诊断确认的边界）
+
+- `for (using x of y)` 的每次迭代释放形态，需要新的 ForDeclaration
+  节点/绑定通道，不是 R119 的 `desugar_using([SUsing, SFor])` 能覆盖；
+  本轮不动，登记下轮。
+- v 模式 `\p{RGI_Emoji}` 等 property-of-strings 90 条：
+  `ch22_regex_vset.mbt` 注释明确写了「UCD layer only stores CODE
+  POINT sets，string-valued properties 登记为显式能力缺口」，
+  需要 UCD 字符串属性数据表，不是校验放宽。
+- import-defer 160 条是延迟命名空间 exotic + EnsureDeferredNamespaceEvaluation
+  语义层（75 Test262Error / 61 TypeError），需要 module_eval 的
+  [[Deferred]] 通道，非薄层。
+- Atomics 134 条是 `$262.agent` 多 agent 宿主能力。
