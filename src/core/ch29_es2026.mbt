@@ -178,6 +178,57 @@ fn func_has_prop(rt : RT, fid : Int32, key : String) -> Bool {
 /// implements the observable core of its clause; unimplemented branches
 /// still raise a TypeError through `not_impl` so failures stay registered
 /// in the ledger instead of silently passing.
+fn ch29_is_proxy_v(rt : RT, v : Value) -> Bool {
+  let id = obj_id_of(v)
+  id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy"
+}
+
+///|
+fn ch29_proxy_define_stack(
+  rt : RT,
+  v : Value,
+  val : Value,
+) -> Result[Bool, Flow] {
+  let id = obj_id_of(v)
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "defineProperty", owner) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match t {
+    None => Ok(false)
+    Some(trap) => {
+      // FromPropertyDescriptor({value, writable, enumerable, configurable}).
+      let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+      set_prop(rt, did, "value", val)
+      set_prop(rt, did, "writable", VBool(true))
+      set_prop(rt, did, "enumerable", VBool(true))
+      set_prop(rt, did, "configurable", VBool(true))
+      let oid = owner[0]
+      let r = match
+        call_value(rt, proxy_handler(rt, oid), trap, [
+          proxy_target(rt, oid),
+          proxy_key_value("stack"),
+          VObj(did),
+        ]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if to_boolean(r, rt) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy defineProperty trap returned false",
+            ),
+          ),
+        )
+      }
+      Ok(true)
+    }
+  }
+}
+
+///|
 fn ch29_dispatch(
   rt : RT,
   this_v : Value,
@@ -299,6 +350,25 @@ fn ch29_dispatch(
         ),
       )
     }
+    // 10.5.9: a Proxy receiver's [[Set]] consults the "set" trap first;
+    // only a chain WITHOUT that trap reaches the [[DefineOwnProperty]]
+    // step where the "defineProperty" trap lives. Both are Throw=true
+    // paths for this setter, so a false trap result is a TypeError.
+    if ch29_is_proxy_v(rt, this_v) {
+      let pid = obj_id_of(this_v)
+      let owner0 : Array[Int32] = []
+      let has_set = match proxy_chain_trap(rt, pid, "set", owner0) {
+        Ok(Some(_)) => true
+        Ok(None) => false
+        Err(e) => return Err(e)
+      }
+      if has_set {
+        match proxy_set(rt, this_v, "stack", v, true) {
+          Ok(_) => return Ok(VUndefined)
+          Err(e) => return Err(e)
+        }
+      }
+    }
     if spec_has_own_prop(rt, this_v, "stack") {
       // Existing own data/accessor property goes through ordinary [[Set]]:
       // a writable data property keeps its flags, an own accessor calls
@@ -315,6 +385,9 @@ fn ch29_dispatch(
       if rt.strict.length() > 0 {
         rt.strict[0] = true
       }
+      // A Proxy receiver must go through [[Set]] -> "set" trap; proxy_set
+      // falls back to ordinary Set on the innermost target when no trap
+      // exists in the chain (10.5.9).
       let sr = set_prop_accessor(rt, this_v, "stack", v)
       if rt.strict.length() > 0 {
         rt.strict[0] = saved_strict
@@ -324,6 +397,17 @@ fn ch29_dispatch(
         Err(e) => return Err(e)
       }
     } else {
+      // 10.5.6: a Proxy receiver's [[DefineOwnProperty]] goes through
+      // the "defineProperty" trap; a false result is a TypeError.
+      if ch29_is_proxy_v(rt, this_v) {
+        let handled = match ch29_proxy_define_stack(rt, this_v, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if handled {
+          return Ok(VUndefined)
+        }
+      }
       // CreateDataPropertyOrThrow rejects a non-extensible ordinary
       // object (preventExtensions / seal / freeze family) BEFORE any
       // write; Function receivers are handled by the VFunc branch below.

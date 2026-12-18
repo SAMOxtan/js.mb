@@ -702,7 +702,38 @@ fn call_reflect(
   }
   if m == "get" {
     // 28.1.3: `? target.[[Get]](key, receiver)` — accessor descriptors
-    // must run with the original receiver.
+    // must run with the ORIGINAL receiver. get_prop_accessor hard-wires
+    // its argument as receiver, so walk the descriptor chain here when
+    // a distinct receiver was supplied (Reflect.get(t, k, proxy)).
+    let receiver = if args.length() > 2 { arg(args, 2) } else { target }
+    if strict_eq(target, receiver) {
+      return get_value_slot(rt, target, key)
+    }
+    let mut cur = obj_id_of(target)
+    let mut hops = 0
+    while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+      let o = rt.objs[cur]
+      // 10.1.8.1: an own data property shadows an inherited accessor.
+      if o.props.contains(key) ||
+        (
+          o.elems.length() > 0 &&
+          o.props.contains(key) == false &&
+          is_index_key(key) >= 0
+        ) {
+        return Ok(get_value_prop(rt, target, key))
+      }
+      if o.getters.contains(key) || o.setters.contains(key) {
+        if o.getters.contains(key) {
+          let g = o.getters[key]
+          if g >= 0 {
+            return call_value(rt, receiver, VFunc(g), [])
+          }
+        }
+        return Ok(VUndefined)
+      }
+      cur = o.proto[0]
+      hops = hops + 1
+    }
     return get_value_slot(rt, target, key)
   }
   if m == "set" {

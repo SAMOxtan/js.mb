@@ -920,3 +920,53 @@ R113 验证集 9309 ids（9301 + 官方 19 新红中 8 个集外 id）。
 代理 trap（setter-proxy-trap-rejects / getter-receiver-is-proxy）与
 6 条 replaceAll harness 差异列为下一批候选，需 proxy set/defineProperty
 trap 层支撑，不在本批强行改动。
+
+## 38. R113 官方全域结果与 R114 反思
+
+### R113 官方全域（50275806250 / b2367fd）
+
+从 ci-status 249 个 batch 合成 `ci_failures_50275806250.json.gz`：
+**89403 例 / 77792 通过 / 11611 红（86.99%）**。相对 50270673797
+（11734 红）：**123 转绿 / 0 新红**，其中 using 族与 Error.stack 族
+成片转绿。本地 9309 ids 验证集只看到 12 转绿，说明 desugar 修复的
+全域收益远大于抽样口径；归因报告必须同时看官方全域。
+
+### 反思：上一轮归因错误
+
+上一节把 6 条 `String.prototype.replaceAll/getSubstitution-0x0024*`
+写成"CI harness 层差异，非引擎语义回归，留待官方复核"，**没有证据，
+是找理由**。完整读用例 + 本地 ev 直测后确认是真实回归：
+
+- 用例末尾 `Object.defineProperty(customRE, Symbol.replace, {value:undefined})`
+  后调 `replaceAll(customRE, ...)`；R108 把 `sp_is_reg_exp` 从
+  `!IsCallable(@@match)` 改成 `ToBoolean(@@match)`（符合 7.2.8），
+  使 `sp_replace` 首次进入 `isre` 分支，而该分支用
+  `get_value_prop(rt, search, "flags")` 读 flags —— 绕过
+  RegExp.prototype.flags 这个 accessor，得到 "undefined"，于是误报
+  "replaceAll requires a global RegExp"。改用 `get_prop_accessor` 后
+  本地直测完整片段得到正确结果。
+
+教训：归因必须跑完整用例片段，不能只测第一句就下结论；"harness 差异"
+不是解释，是待验证的假设。
+
+### R114 修复（4 处，均由诊断驱动）
+
+1. `sp_replace` 的 replace_all flags 读改走 accessor（上）。
+2. `Error.prototype.stack` setter 的 Proxy 双通道：
+   - 有 "set" trap 的链 → `proxy_set(..., true)`，trap 返回 false
+     即 TypeError（setter-proxy-trap-rejects (b)）；
+   - 无 "set" trap 的链 → `[[DefineOwnProperty]]` 的
+     "defineProperty" trap，返回 false 即 TypeError（(a)）。
+   旧实现一律走 `set_prop_accessor`，两个 trap 都不触发。
+3. `Reflect.get(t, k, receiver)` 传 receiver：原实现只调
+   `get_value_slot(rt, target, key)`，accessor 以 target 为 this；
+   现沿描述符链找 getter 并以 receiver 调用
+   （getter-receiver-is-proxy (b) 的 `pB.stack` 应为 undefined）。
+4. 新增 `ch29_is_proxy_v` / `ch29_proxy_define_stack` 两个 helper，
+   复用 `proxy_chain_trap` / `call_value`，不新增跨层静态边。
+
+诊断确认：`pA`/`pB` 两条 setter 用例都抛 TypeError，
+`get.call(Proxy(...))` 返回 undefined；`typeof g()[Symbol.iterator]`
+是 function、spread 正常，但 `var [[,] = g()] = []` 仍报
+"undefined is not a function"，与 annexB 嵌套块函数误发布
+（返回 2 而非 1）一并列入下一批。

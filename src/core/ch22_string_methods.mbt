@@ -483,8 +483,14 @@ fn sp_replace(
       Err(e) => return Err(e)
     }
     if isre {
-      let flags = match
-        to_string_checked(get_value_prop(rt, search, "flags"), rt) {
+      // RegExp.prototype.flags is an accessor; get_value_prop bypasses
+      // getters, so a RegExp whose @@match forces the IsRegExp path here
+      // used to read "undefined" as flags and wrongly reject replaceAll.
+      let fv = match get_prop_accessor(rt, search, "flags") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let flags = match to_string_checked(fv, rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
