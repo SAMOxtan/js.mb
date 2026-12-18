@@ -1250,3 +1250,26 @@ IEEE-754 舍入原语 + P1/P2/P3 同批），一次吃掉 300 后再推进
 Atomics 多 agent 234 条、Unicode 属性 of strings 数据表 90 条、
 命名区 DST / getTimeZoneTransition 8 类，均需要宿主能力或外部数据，
 不以绕过 harness / 缩分母 / xfail 的方式伪造绿。
+
+### R118 结果（74a4c52）
+
+扩展集 10081 ids：相对 R117 补丁前基线 **119 转绿 / 0 新红 / 0 绿灯变红**，
+其中 R117 已兑现 51，本轮 ShadowRealm 层新增 **68 转绿**
+（128 条 ReferenceError 族中，剩余 60 条需要真隔离 realm 的
+包装函数 exotic 对象与跨 realm 错误包装，简化实现够不到，如实留红）。
+moon check 0 环 0 错；已推送并 dispatch 全域 CI。
+按 87.09% + 68 推算约 87.17%，以 CI 实测为准。
+
+### R119 第三层候选（已分析，未在本轮改动）
+
+- **module 顶层 using / fixture goal**：`modes_of(fm)` 对无 flags 的
+  `_FIXTURE.js` 给 `[default, strict]`（script goal），导致含
+  `export let ...; using resource = ...` 的 fixture 独立用例
+  报 `SyntaxError:parse`。`parse_stmt` 的 using 顶层禁令只对
+  script goal 生效，module goal 本就允许；`parse_module_desugar`
+  也已调用 `desugar_using`。缺口在 runner 的 goal 判定，
+  改动会波及所有 fixture 用例的分母口径，需单独演练后再动。
+- **ClassHeritage 中的 await**（24 条）：
+  `export class C extends fn(await X) {}` 在 module goal
+  （`await_param: true`）下仍 parse 失败，需定位
+  `spec_check` 或 class heritage 的 await 早错规则。

@@ -2291,6 +2291,52 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 14.6 / Explicit Resource Management: a UsingDeclaration may appear in
+  // the head of a ForStatement. Its resource scope is the WHOLE for
+  // statement (not one iteration), so desugar_using wraps the SFor itself.
+  if using_head(p, 0) {
+    if is_await {
+      return Err("SyntaxError: for await requires 'of'")
+    }
+    let u_await = is_kw(p, "await")
+    let using_stmt = match parse_using_decl(p, u_await) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // parse_using_decl consumed the first ";" through skip_semi.
+    let mut u_test : Expr? = None
+    if is_p(p, ";") == false {
+      u_test = Some(
+        match parse_expr(p) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        },
+      )
+    }
+    let _ = match expect_p(p, ";") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let mut u_update : Expr? = None
+    if is_p(p, ")") == false {
+      u_update = Some(
+        match parse_expr(p) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        },
+      )
+    }
+    let _ = match expect_p(p, ")") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let u_body = match parse_stmt_body(p) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let loop_stmt = SFor(None, u_test, u_update, u_body)
+    return Ok(SBlock(desugar_using([using_stmt, loop_stmt])))
+  }
   let is_decl = is_kw(p, "var") || is_kw(p, "let") || is_kw(p, "const")
   let vk = var_kind_of(text(p, 0))
   if is_decl {
