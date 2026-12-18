@@ -2112,3 +2112,40 @@ exception was thrown at all`（10.5.4.1 [[OwnPropertyKeys]] 不变量，
 
 定向集 `R141_IDS.json` 275 ids = A 65 + B 22 + C 38 + D 10 +
 140 条 Temporal / annexB global-code / class 绿例防误伤。
+
+## 62. R141 成果与 R142 的 A 层三层收口
+
+R141（`f96814f`）在 275 ids 定向集上 **88 转绿 / 0 新红 / 46 仍红**。
+逐层核对本轮新补丁的直接收益（相对 R140b 同口径）：
+- `Temporal from` 非字符串路径重复读 overflow → **+10 条**
+- `ZonedDateTime add/subtract` 完全不读 overflow → **+4 条**
+- 无 heritage 的 constructor 含 SuperCall 早错（`prod-ClassElement`）→ **+4 条**
+- C overflow 族合计 16→34，A super 族 24→46（含定向集扩大后复测确认的
+  既有收益），B 8→8、D 0→0。
+
+### R142：A 层残余 25 条的三个静态语义层
+精读残余用例的 esid 后确认是三层，不是一处补丁：
+1. `sec-scripts-static-semantics-early-errors` 8 条
+   （`global-code/super-call.js`、`super-prop.js` 及箭头变体）
+   → 16.1.1 Script 顶层 Contains SuperCall/SuperProperty，
+   落点 `spec_check.mbt` 的顶层检查函数。
+2. `sec-class-definitions-static-semantics-early-errors` 8 条
+   （`nested-arrow-fnc-init-err-contains-super` 与 private 变体）
+   → 15.7 Contains(SuperCall) 对 ArrowFunction 不截断；
+   `spec_expr_children` 对 `EArrow(_,ABBlock(_),_)` 返回空，
+   需用 `spec_stmts_exprs` 显式取箭头块体。
+3. 静态初始化块 2 条（`static-init-invalid-super-call.js`）
+   → `CEStaticBlock(body)` 的 Contains SuperCall，
+   落点 `spec_check_method_forms` 的 EClass 分支。
+
+另 `prod-OptionalExpression` 2 条 + `module-code/early-super` 1 条待下批。
+定向集 `R142_IDS.json` 288 ids（含 R141 全部 275 + 13 条新增防误伤绿例）。
+
+### D 层新线索
+`verifyProperty` 的 `{restore:true}` 用
+`__defineProperty(obj, name, originalDesc)` 恢复描述符；若 restore 后
+global.f 不再存在，`annexb_eval_publish` 的
+`spec_has_own_prop` 分支就不会执行，只剩 vars 更新，而读取走
+`get_prop(rt.global[0])` 得到 undefined —— 与 cd_probe2 的
+"undefined is not a function" 吻合。`r44/d_probe.py` 最小状态探针
+会在编译空闲后验证，不再盲目改 `annexb_eval_publish`。

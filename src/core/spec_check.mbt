@@ -1758,5 +1758,13 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 16.1.1 Scripts Static Semantics: Early Errors. A Script has no
+  // [[HomeObject]], so Contains SuperCall / Contains SuperProperty over
+  // its StatementList are parse-time SyntaxErrors. ArrowFunction concise
+  // bodies ARE included (Contains does not truncate them), while nested
+  // FunctionBody / ClassBody are new contexts and are not descended into.
+  if spec_eval_script_pred(stmts, 1) || spec_eval_script_pred(stmts, 2) {
+    return Err("SyntaxError: super in global code")
+  }
   spec_check_stmts(stmts, 0, 0, labels, iters)
 }

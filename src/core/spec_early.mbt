@@ -668,7 +668,18 @@ fn spec_ee_contains_super_call(e : Expr) -> Bool {
   match e {
     ECall(EIdent(n), _, _) if n == "super" => true
     EFunc(_, _, _, _, _) => false
-    EArrow(_, ABBlock(_), _) => false
+    EArrow(_, ABBlock(b), _) => {
+      let es : Array[Expr] = []
+      spec_stmts_exprs(b, es)
+      let mut k = 0
+      while k < es.length() {
+        if spec_ee_contains_super_call(es[k]) {
+          return true
+        }
+        k = k + 1
+      }
+      false
+    }
     _ => {
       let cs = spec_ee_children(e)
       let mut i = 0

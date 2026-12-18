@@ -693,6 +693,17 @@ pub fn spec_check_method_forms(e : Expr) -> Result[Unit, String] {
         }
         Some(_) => ()
       }
+      let mut si = 0
+      while si < elems.length() {
+        match elems[si] {
+          CEStaticBlock(body) =>
+            if spec_eval_script_pred(body, 1) {
+              return Err("SyntaxError: super() in static initialization block")
+            }
+          _ => ()
+        }
+        si = si + 1
+      }
       let forms = spec_class_forms(elems)
       spec_check_class_body(elems, forms)
     }
