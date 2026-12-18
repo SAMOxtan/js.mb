@@ -19,6 +19,17 @@ let spec_private_stack : Array[Array[String]] = []
 let spec_strict_stack : Array[Bool] = []
 
 ///|
+/// 8.6.3 CoverInitializedName is legal in an ObjectAssignmentPattern that
+/// is the head of a for-in/of or for-await-of statement. The static walk is
+/// context-free, so this one-element stack marks the LHS subtree only.
+let spec_cover_ok_stack : Array[Bool] = []
+
+///|
+fn spec_cover_ok() -> Bool {
+  spec_cover_ok_stack.length() > 0 && spec_cover_ok_stack[0]
+}
+
+///|
 fn spec_set_strict(b : Bool) -> Unit {
   while spec_strict_stack.length() > 0 {
     let _ = spec_strict_stack.pop()
@@ -820,7 +831,7 @@ fn spec_check_expr_inner(
   // the syntax widened in R5. See spec_early.mbt for the normative clauses.
   // CoverInitializedName outside an assignment-target position is a
   // SyntaxError (8.6.3); the EAssign("=", ...) branch below consumes it.
-  if spec_object_has_cover_init(e) {
+  if spec_object_has_cover_init(e) && spec_cover_ok() == false {
     return Err("SyntaxError: invalid shorthand property initializer")
   }
   let _ = match spec_check_async_private_ee(e) {
@@ -1258,8 +1269,12 @@ fn spec_check_stmts(
         }
       }
       SForAwaitAssign(lhs, rhs, body) => {
-        let _ = match
-          spec_check_expr(lhs, break_depth, continue_depth, labels, iters) {
+        spec_cover_ok_stack.push(true)
+        let lc = spec_check_expr(
+          lhs, break_depth, continue_depth, labels, iters,
+        )
+        let _ = spec_cover_ok_stack.pop()
+        match lc {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }

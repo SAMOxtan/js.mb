@@ -225,6 +225,15 @@ fn annexb_eval_active(rt : RT, env : Int32) -> Bool {
 }
 
 ///|
+fn annexb_eval_blocked(rt : RT, env : Int32, name : String) -> Bool {
+  let ve = var_target_env(rt, env)
+  match rt.envs[ve].vars.get("_b33_blockers") {
+    Some(VStr(x)) => str_contains(x, "\u{1}" + name + "\u{1}")
+    _ => false
+  }
+}
+
+///|
 fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
   if annexb_eval_active(rt, env) == false {
     return
@@ -232,6 +241,11 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
   // B.3.3.3 step 1.a.ii: a lexical declaration of the same name in the
   // current environment suppresses the var-scoped shadow binding.
   if rt.envs[env].uninit.contains(name) || rt.envs[env].consts.contains(name) {
+    return
+  }
+  // B.3.3.3 step 1.a.ii: a same-named lexical declaration in the eval
+  // Script suppresses the shadow binding (skip-early-err family).
+  if annexb_eval_blocked(rt, env, name) {
     return
   }
   let ve = var_target_env(rt, env)
@@ -248,10 +262,21 @@ fn eval_decl_instantiation(rt : RT, stmts : Array[Stmt], env : Int32) -> Unit {
   let names : Array[String] = []
   spec_top_level_var_declared_names(stmts, names)
   let ve = var_target_env(rt, env)
+  // Publish the lexical blocker set for annexb_eval_publish (same Script).
+  let blk : Array[String] = []
+  spec_eval_lexical_blockers(stmts, blk)
+  let mut packed = "\u{1}"
+  let mut k = 0
+  while k < blk.length() {
+    packed = packed + blk[k] + "\u{1}"
+    k = k + 1
+  }
+  rt.envs[ve].vars["_b33_blockers"] = VStr(packed)
   let mut i = 0
   while i < names.length() {
     let n = names[i]
-    if rt.envs[ve].vars.contains(n) == false {
+    if rt.envs[ve].vars.contains(n) == false &&
+      annexb_eval_blocked(rt, env, n) == false {
       rt.envs[ve].vars[n] = VUndefined
     }
     i = i + 1

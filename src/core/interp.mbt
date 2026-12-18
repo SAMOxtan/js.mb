@@ -3117,6 +3117,33 @@ fn eval_arguments_conflict(rt : RT, stmts : Array[Stmt], env : Int32) -> Bool {
 }
 
 ///|
+
+///|
+/// 11.2.2: does the eval source begin with a Use Strict Directive? Called
+/// with the exact source passed to exec_program_in (call_eval prepends the
+/// directive for a strict caller, so both cases are covered by one check).
+fn eval_source_is_strict(src : String) -> Bool {
+  let mut i = 0
+  while i < src.length() {
+    let c = src[i].to_int()
+    if c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12 {
+      i += 1
+    } else {
+      break
+    }
+  }
+  let rest = slice_str(src, i, src.length())
+  let n = rest.length()
+  if n >= 12 && slice_str(rest, 0, 12) == "\"use strict\"" {
+    return true
+  }
+  if n >= 12 && slice_str(rest, 0, 12) == "'use strict'" {
+    return true
+  }
+  false
+}
+
+///|
 fn exec_program_in(
   rt : RT,
   src : String,
@@ -3178,7 +3205,8 @@ fn exec_program_in(
       // legacy semantics), so the publication marker is strict-gated.
       let ve = var_target_env(rt, env)
       eval_decl_instantiation(rt, stmts, env)
-      let is_sloppy = rt.strict.length() == 0 || rt.strict[0] == false
+      let is_sloppy = (rt.strict.length() == 0 || rt.strict[0] == false) &&
+        eval_source_is_strict(src) == false
       let had_marker = rt.envs[ve].vars.contains("_b33_eval")
       if is_sloppy {
         rt.envs[ve].vars["_b33_eval"] = VBool(true)

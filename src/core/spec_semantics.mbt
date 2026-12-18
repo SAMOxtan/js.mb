@@ -663,6 +663,81 @@ fn spec_top_level_var_declared_names(
 }
 
 ///|
+/// B.3.3.3 step 1.a.ii / B.3.3.5: collect every LEXICALLY declared name in
+/// a Script (let / const / class, catch parameters, for-in/of lexical
+/// bindings). If one of these shadows an "anonymous" function declaration,
+/// replacing it with a VariableStatement would be an Early Error, so no
+/// var-scoped shadow binding is created.
+fn spec_eval_lexical_blockers(stmts : Array[Stmt], out : Array[String]) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    let s = stmts[i]
+    match s {
+      SVar(k, decls) =>
+        if k is KVar {
+          ()
+        } else {
+          let mut j = 0
+          while j < decls.length() {
+            let (pat, _) = decls[j]
+            spec_pat_names(pat, out)
+            j = j + 1
+          }
+        }
+      SClass(n, _, _) => out.push(n)
+      SBlock(xs) => spec_eval_lexical_blockers(xs, out)
+      SIf(_, a, b) => {
+        spec_eval_lexical_blockers([a], out)
+        match b {
+          Some(x) => spec_eval_lexical_blockers([x], out)
+          None => ()
+        }
+      }
+      SWhile(_, b) | SDoWhile(b, _) | SWith(_, b) =>
+        spec_eval_lexical_blockers([b], out)
+      SFor(init, _, _, b) => {
+        match init {
+          Some(x) => spec_eval_lexical_blockers([x], out)
+          None => ()
+        }
+        spec_eval_lexical_blockers([b], out)
+      }
+      SForIn(_, pat, _, b, _) | SForAwaitOf(_, pat, _, b) => {
+        spec_pat_names(pat, out)
+        spec_eval_lexical_blockers([b], out)
+      }
+      SForAwaitAssign(_, _, b) | SForInAssign(_, _, b, _) =>
+        spec_eval_lexical_blockers([b], out)
+      STry(body, cc, fin) => {
+        spec_eval_lexical_blockers(body, out)
+        match cc {
+          Some((pat, cbody)) => {
+            spec_pat_names(pat, out)
+            spec_eval_lexical_blockers(cbody, out)
+          }
+          None => ()
+        }
+        match fin {
+          Some(x) => spec_eval_lexical_blockers(x, out)
+          None => ()
+        }
+      }
+      SSwitch(_, cases) => {
+        let mut j = 0
+        while j < cases.length() {
+          let (_, body) = cases[j]
+          spec_eval_lexical_blockers(body, out)
+          j = j + 1
+        }
+      }
+      SLabel(_, b) => spec_eval_lexical_blockers([b], out)
+      _ => ()
+    }
+    i = i + 1
+  }
+}
+
+///|
 /// 8.2.3 SS: IsConstantDeclaration.
 fn spec_is_constant_declaration(s : Stmt) -> Bool {
   match s {
