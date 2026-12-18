@@ -382,13 +382,18 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
           return false
         }
       }
-      o.props.contains(key)
+      o.props.contains(key) ||
+      o.getters.contains(key) ||
+      o.setters.contains(key)
     }
     VFunc(fid) => {
       if fid < 0 || fid >= rt.funcs.length() {
         return false
       }
-      rt.funcs[fid].props.contains(key)
+      let f = rt.funcs[fid]
+      f.props.contains(key) ||
+      f.getters.contains(key) ||
+      f.setters.contains(key)
     }
     VStr(s) => {
       if key == "length" {

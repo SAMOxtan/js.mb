@@ -220,6 +220,16 @@ fn def_getter_func(rt : RT, fid : Int32, key : String, native : String) -> Unit 
   ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
   ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
   rt.funcs[fid].getters[key] = gid
+  // 10.1.11.1 / 20.1.2.8: an accessor installed on a built-in function
+  // must also appear in [[OwnPropertyKeys]] and hasOwnProperty, which
+  // project from f.keys / f.props. define_func_accessor does this; the
+  // intrinsic getter path must too or getOwnPropertyDescriptor(C, @@species)
+  // returns undefined and `descriptor.get` throws.
+  let owner = rt.funcs[fid]
+  if owner.props.contains(key) == false {
+    owner.keys.push(key)
+    owner.props[key] = VUndefined
+  }
   ch20_set_flags(rt, VFunc(fid), key, false, false, true)
 }
 

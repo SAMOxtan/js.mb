@@ -1168,7 +1168,7 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
   let mut j = 0
   while j < o.keys.length() {
     let k = o.keys[j]
-    if o.props.contains(k) {
+    if o.props.contains(k) || o.getters.contains(k) || o.setters.contains(k) {
       // Internal-state slots are not ECMAScript own properties. Keeping
       // them out of [[OwnPropertyKeys]] makes Object.keys(/x/g) === [] and
       // prevents Object.defineProperties(obj, regexp) from treating them as

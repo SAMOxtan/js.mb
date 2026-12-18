@@ -1648,6 +1648,39 @@ fn atomics_check_view(rt : RT, m : String, ta : Value) -> Result[Int32, Flow] {
       }
     }
   }
+  // 25.5 ValidateIntegerTypedArray step 5: the view's ContentType must be
+  // an integer type. Float16/32/64 and Uint8ClampedArray are the
+  // "nonAtomicsFriendlyTypedArrayConstructors" of testTypedArray.js and
+  // must throw TypeError BEFORE ToIndex / value coercion. The wait family
+  // above already narrowed to Int32Array / BigInt64Array.
+  let kind = rt.objs[tid].kind
+  if kind == "Float16Array" ||
+    kind == "Float32Array" ||
+    kind == "Float64Array" ||
+    kind == "Uint8ClampedArray" {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "ValidateIntegerTypedArray: invalid view type",
+        ),
+      ),
+    )
+  }
+  // 25.5: an immutable Data Block is rejected by ValidateIntegerTypedArray
+  // as well, again before ANY index/value coercion hook may run
+  // (immutable-buffer.js asserts calls === []).
+  let mut bid = -1
+  match get_prop(rt, tid, "_buf") {
+    VNum(d) => bid = d.to_int()
+    _ => ()
+  }
+  if bid >= 0 && bid < rt.objs.length() && ab_is_immutable(rt, bid) {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Cannot operate on an immutable buffer"),
+      ),
+    )
+  }
   Ok(tid)
 }
 

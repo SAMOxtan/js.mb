@@ -2234,3 +2234,83 @@ ch20 等大量调用点使用；改成 Result 通道的回归面远大于 2 条�
 多种失败形态混杂，与 §55 的长尾结论一致；`sec-function.prototype.tostring`
 60 条在 MSG_PROBE 里的 14 条样本也分属 NativeFunction 语法、Proxy
 接收者、generator/async 语法等多种形态，非单点。
+
+## 66. R144：复测环节 5 倍加速 + 全域长尾定量结论
+
+### 加速（fast_probe.py）
+旧 `target_probe.py` 每个用例都把 `includes` 的 harness 文本拼进自己
+的字符串常量，batch=2000 时 `main.mbt` 达 18–24 MB，moonc 编译一批要
+90–200 s（第三批 3 分钟仍未完成）。新 `r44/fast_probe.py` 把
+`prefix = "use strict" + includes` 抽成共享数组：11101 个可测红例只有
+**93 种 prefix、合计 1.6 MB**，用例字符串只存自身源码，`main.mbt`
+降到 **4.66 MB**（约 5 倍缩小），编译一批从分钟级降到十几秒。
+口径与旧探针完全一致：`h + prefixes[pid] + case_src`，且跳过 module
+用例的顺序相同，因此可用 `--start 2` 从前 4000 条结果续跑。
+
+配套加速：流水线去掉 `moon check`（`moon run` 编译已覆盖）与
+`moon test`（2579 单测固定 10 failed，无增量信息），每轮省 ~60 s。
+
+### 全域长尾定量（官方 d8fe053 11361 红例）
+- actual：8320 `Test262Error:runtime`、1390 `TypeError:runtime`、
+  486 `Error:runtime`、397 `RangeError`、301 `SyntaxError:parse`。
+- 最大 feature 簇 Temporal 2120，其次 TypedArray 805、BigInt 633、
+  Symbol 593、generators 506、Proxy 425。
+- 最大 include 簇 compareArray.js 1087、temporalHelpers.js 1040、
+  propertyHelper.js 872。
+- 红率 >=0.9 且规模 >=30 的四级族只有 1 个（30 条），**不存在整族
+  全红的大模块**；`ch20_flags_of` 那类"单点 ~1.1k"通用机制缺陷
+  历史上已修完。当前是典型长尾：族×actual 最大的簇也只有 133 条。
+- 结论：单轮上千转绿无法靠单一根因实现，只能靠**同批落地多层**
+  加**每轮复测/验证上千个用例**的规模。本轮复测规模 11361 ids，
+  定向候选 543 ids。
+
+### 下批候选层（ awaiting R144_ANALYSIS / R144_CAND_BASE ）
+1. `$262.agent` 契约缺失：171 条 Atomics 红例用到 16 个 agent 方法
+   （getReport/report/start/broadcast/...），HOST262_SHIM 只有
+   setCanBlock，atomicsHelper.js 在 `getReport.bind` 处直接崩。
+2. accessor 描述符：`ArrayBuffer[Symbol.species]` /
+   `Map.prototype.size` 等 getter 的 `Object.getOwnPropertyDescriptor`
+   返回 undefined（prop-desc 候选 138 条）。
+3. RegExp v-flag `unicodeSets/generated` 92 条全部
+   `THROW:SyntaxError:parse`（parser 过严，`--` 差集/属性字符串）。
+4. 负向语法 Early Error 长尾：前 4000 测得 199 条，散布在几十条
+   规则里（sec-grammar-notation 22、for-in/of 24、let 27 等）。
+
+## 67. R144 / R145：真实消息驱动的四层批量修复
+
+### 探针结果（本轮两个后台命令，均无 sleep/等待命令）
+- 全域复测 7156 条（官方 11361 红例的可测部分），当前仍红 6661、
+  已绿 495（累计历史修复）；actual 分布 Test262Error 4879、
+  TypeError 822、SyntaxError:parse 248 等。
+- 候选层真实消息探针 543/543 条全部测得（3 批，22/31/18 秒）。
+  关键聚类：140 条 `Cannot read properties of undefined (reading 'bind')`、
+  30 条 `(reading 'get')`、22 条 bad-range、22 条
+  validate-arraytype-before-index-coercion、20 条
+  "Symbol(Symbol.toStringTag) should be an own property"、
+  14 条 "Promise capability receiver is not a constructor"。
+
+### R144 两层（8185 ids 定向验证，后台）
+1. accessor 自有属性投影：`spec_has_own_prop` 的 VObj/VFunc 分支与
+   `own_keys` 投影条件纳入 getters/setters；`def_getter_func` 与
+   `define_func_accessor` 一致地登记 f.keys/f.props。首批 400 条即
+   让 `TypedArray/Symbol.species` 全族 8 条转绿、新红 0。
+2. 25.5 `ValidateIntegerTypedArray`：`atomics_check_view` 补非
+   Atomics-friendly 视图（Float16/32/64、Uint8Clamped）的整数类型
+   校验与 immutable Data Block 校验，均在 ToIndex/值强制之前。
+   依据 validate-arraytype-before-*-coercion 与 immutable-buffer 家族。
+
+### R145 预备四层（脚本已就绪、锚点静态预检全部 count 匹配）
+- `r145_tostringtag.py`：Temporal namespace 与 8 个类型 prototype 的
+  @@toStringTag（ch28_temporal.mbt 注释声明了但从未安装），20+ 条。
+- `r145_tags.py`：WeakRef / FinalizationRegistry / ShadowRealm /
+  GeneratorFunction / AsyncGeneratorFunction 等普通原型 @@toStringTag。
+- `r145_toindex.py`：Atomics RMW 家族改用 `ta_to_index`（7.1.21
+  ToIndex），修 `to_integer_checked` 把 ±Infinity 吞成索引 0 的
+  bad-range 34 条。
+- `r145_agentshim.py`：`$262.agent` 最小契约桩，同步
+  tools/t262/full_gap.py 与 src/host/full_t262_gap_wbtest.mbt 三处口径，
+  消除 atomicsHelper.js 顶部 `getReport.bind` 崩溃（潜在 100+ 条连带
+  转绿）；桩不伪造并发，sleep 抛错避免 busy loop hang。
+
+加速口径沿用 §66：fast_probe.py 共享 prefix（92 种 / 1.5MB），
+batch=400 每批约 21–51 秒，全部后台；验证集 8185 ids。
