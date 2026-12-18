@@ -1046,6 +1046,18 @@ fn call_object_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 10.5.x: route the five Proxy internal methods at this single
+  // Result-valued boundary. None => ordinary algorithm unchanged.
+  match proxy_object_dispatch(rt, m, this_v, args) {
+    Ok(None) => ()
+    Ok(Some(v)) => return Ok(v)
+    Err(e) => return Err(e)
+  }
+  match proxy_object_own_keys_dispatch(rt, m, args) {
+    Ok(None) => ()
+    Ok(Some(v)) => return Ok(v)
+    Err(e) => return Err(e)
+  }
   // ---- 20.1.3 Object.prototype methods (receiver-based) ----
   if m == "toString" {
     // 20.1.3.6.

@@ -986,7 +986,13 @@ fn apply_binop(
     return Ok(VBool(cmp >= 0))
   }
   if op == "in" {
-    return Ok(VBool(has_prop(rt, obj_id_of(b), to_property_key(a, rt))))
+    // 10.5.7: the `in` operator invokes [[HasProperty]], which for a Proxy
+    // is the "has" trap (including its false-result invariants).
+    let hb = match proxy_has(rt, b, to_property_key(a, rt)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(hb))
   }
   if op == "instanceof" {
     return Ok(VBool(instance_of(rt, a, b)))
