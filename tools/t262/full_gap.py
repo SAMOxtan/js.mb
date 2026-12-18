@@ -555,7 +555,7 @@ var $262 = {
   // cases; no test or harness file is edited.
   agent: {
     setCanBlock: function (v) { __setCanBlock(v); },
-    getReport: function () { return null; },
+    getReport: function () { return "agent not supported"; },
     getReportAsync: function () { return Promise.reject(new Error("agent not supported")); },
     start: function () {},
     report: function () {},

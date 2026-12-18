@@ -2415,3 +2415,114 @@ message_probe 同款 try/catch，打印 `e.name:e.message`，一次 moon run
   array_like_species_create 已实现 Get(constructor)→@@species→
   IsConstructor→construct 的完整 7.3.20 顺序，同样属长尾。
 - 因此后续层一律以"真实断言消息聚类"为入口，不再静态猜层。
+
+## 70. 两个测量口径问题：async 假绿 + atomicsHelper 无限轮询 OOM
+
+### 结果回顾
+- R146（e79347b）：共同测得 7787，转绿 46、新红 0；
+  RegExpStringIteratorPrototype/next 13、String/prototype 13、
+  RegExp/prototype 8、Set/prototype 8。
+- R147（41a968a）：编译门禁通过，共同测得 7787，**转绿 34、新红 0**，
+  全部来自 test/built-ins/RegExp/unicodeSets —— 证实
+  `\p{Emoji_Keycap_Sequence}` 的 12 条字符串通道足以撬动大批组合用例，
+  无需动 1714 项 UCD alias 表。
+
+### 问题一：探针把 async 失败算成 OK
+`fast_probe.py` 只看 `EvalOutcome.kind`；而 `flags:[async]` 用例靠
+`$DONE()`/`$DONE(err)` 经 `console.log` 标记结算：显式失败与"从未 settle"
+都是 normal 完成，于是本地探针记为 OK。CI 的
+`src/host/host.mbt::eval_t262_async` 会检查
+`__T262_DONE_PASS__/__T262_DONE_FAIL__/__T262_DONE_MULTIPLE__`，
+失败与未 settle 均判 `THROW:Test262Error:runtime`。
+
+`R147_AFTER.txt` 中有 **255 个 [async] 用例被本地探针判 OK**。抽样 3 个
+非 Atomics 的 async 用例，用对齐后的探针复测全部为
+`THROW:Test262Error:runtime`，证明确为系统性假绿而非个案。
+`r149_probe_fix.py` 已把生成的 main.mbt 判定逻辑对齐 eval_t262_async
+（只改 r15_ids 下的探针脚本，不动引擎与 test262 文件）。
+
+### 问题二：rc=133 OOM 的真正根因（mini_probe 二分实证）
+R145/R146/R147 的 batch 17/18 都以 rc=133 崩掉、各丢约 398 条测量。
+`moonrun` 完整堆栈是 `Fatal JavaScript out of memory: Ineffective
+mark-compacts near heap limit`（约 1.4GB V8 堆）。
+
+最小复现链条：
+1. 单跑 `Atomics/waitAsync/good-views.js [async]` 稳定 OOM；
+2. 删掉 `$262.agent.start(`...`)` 仍 OOM；
+3. 缩到 `asyncTest(async () => { await $262.agent.getReportAsync(); })` 仍 OOM；
+4. 用户自建同形嵌套对象（同名方法、同错误消息）不复现；
+5. `var p = $262.agent.getReportAsync(); await p;` 仍 OOM；
+6. 把 shim 的函数取出单独调用仍 OOM；给 `$262.agent` 另赋相同函数不复现
+   → 不是 await / Promise 引擎缺陷，而是 **harness 覆盖**。
+
+`harness/atomicsHelper.js` 覆盖了 `$262.agent.getReportAsync`：
+```
+new Promise(function(resolve) { (function loop() {
+  let result = getReport();              // 绑定 shim 原始 getReport
+  if (!result) setTimeout(loop, 1000);   // 轮询重排
+  else resolve(result);
+})(); });
+```
+HOST262_SHIM 的 `getReport` 恒返回 `null`、`start` 又是 no-op，于是
+loop 永远重排微任务并持续分配，直到 OOM。R145 的 `$262.agent` 契约桩
+让 atomicsHelper.js 首次能初始化（此前 `.bind` 直接崩），因此"启用更多
+能力"同时暴露了这个死循环。
+
+`r149_agentfix.py` 把 shim 的 `getReport` 改为返回一个明确的能力缺口
+哨兵字符串（不伪造 agent 报告、不改任何 test262/harness 文件），轮询
+首轮即终止，用例按真实断言失败 `$DONE(err)` 结算为红，进程不再崩。
+同步 `tools/t262/full_gap.py` 与 `src/host/full_t262_gap_wbtest.mbt`
+两处口径。`r149_pipeline.sh` 采用"正确分类下 PRE → agentfix → AFTER"
+双跑 + 新红 0 门禁，并额外要求 AFTER 零 BATCH_ERROR。
+
+## 71. 加速与"千级修复"路线图（R149/R150）
+
+### 加速：turbo_probe.py
+三处提速，判定口径与 fast_probe 完全一致（含 async $DONE 完成协议）：
+1. **精简 prefixes**：原 emit 每批都输出全部 92 个共享前缀（1.5MB），
+   占 main.mbt 60% 以上；新版只输出该批实际用到的前缀并重映射 pids；
+2. **并行**：每批独立 pkg 目录，ThreadPool 3 路 `moon run`，吃满 3 核；
+3. **batch 1000**（原 400），编译次数 21 → 9。
+实测 8185 条全域探测 273s（原约 630s），约 2.3x；所有长任务后台、
+逐条打印 elapsed，命令中不含任何 sleep / tail --pid 等待，编排改为
+"上一步末尾直接启动下一步"的链式挂接。
+
+### 扩大视野：R150_IDS（20185 条）
+R144_VERIFY_IDS 只有 8185 个 id，每轮转绿数被分母锁死在几十。
+按 full_index 98171 个可测用例分层补足 12000 条（language 4533、
+Temporal 1025、Object 865、Array 760、intl402/Temporal 562 …），
+建立大样本基线 + 4000 条真实消息分层诊断，使"千级改动"可度量。
+
+### 千级杠杆：1559 条"引擎错误型"红例
+1649 条诊断消息中 395 条是引擎自己抛的 TypeError/RangeError/
+ReferenceError（外推全域约 1559 条），这些是缺失能力或过度校验，
+比 Test262Error 断言失败更容易批量修：
+- Annex B.3.3 块级函数声明：`ReferenceError:f is not defined` 38 条，
+  全部集中在 test/annexB/language；
+- Temporal 范围/options：`Temporal: value out of range` 37、
+  `options argument must be an object` 19、`trailing characters in ISO
+  string` 10、`ISO date before minimum` 10 等；
+- Iterator helpers：177 条 test/built-ins/Iterator/prototype 红例，
+  `limit out of range` / `value is not iterable` / `next is not callable`
+  / `Cannot read 'call'` 等成组出现；
+- Map.groupBy：`intrinsic_attrs.mbt` 已登记 ("Map.groupBy", 2, "groupBy")，
+  但 install 未注册、call_ch24 不认识该分发名，整族 24 条红。
+
+### 最大单点：early-error 分类（247 → 千级）
+验证集内期望 `THROW:SyntaxError:parse` 的 294 条里 **247 条红**，
+其中 245 条 actual 是 `THROW:Error:runtime`。根因不是断言值错，
+而是引擎缺相应 Early Error 检查，用例继续执行 `$DONOTEVALUATE()`
+抛出字符串，`err_name` 对非对象返回 "Error" 且 phase=runtime。
+全量有 8995 条期望 SyntaxError 的用例；在 20185 大样本里这一族
+预计上千。族分布：for-of 31、expressions/object 29、statements/let 28、
+for-in 14、class 12、break 12、exponentiation 11、if 10、function 9、
+coalesce 8 …，都是集中在 spec_check.mbt / spec_early.mbt 的
+语法制导静态语义规则（escaped get/set、`-x ** y`、`??` 与 &&/|| 混用、
+lexical declaration 位置等），适合按规则成批补齐。
+
+### 已挂接的自动链（无等待命令）
+R149 AFTER（agent 防 OOM 修复验证）→ R150 大样本基线 →
+R150 分层消息诊断 → R150 组合修复（Map.groupBy，含 moon build
+门禁、新红 0 / 零 BATCH_ERROR 门禁、自动回滚）。
+后续结果回来后，按上述路线把 early-error 规则层、Annex B.3.3、
+Temporal 边界、Iterator helpers 细节成批叠加，单轮目标千级。
