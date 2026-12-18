@@ -247,7 +247,8 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, true))
       }
-      set_prop_accessor(rt, v, private_brand_key(rt, r.name), w)
+      // 10.5.9: a Proxy receiver redirects [[Set]] to the "set" trap.
+      proxy_set(rt, v, private_brand_key(rt, r.name), w, r.strict)
     }
   }
 }
@@ -272,7 +273,10 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, false))
       }
-      let ok = spec_delete_prop(rt, v, r.name)
+      let ok = match proxy_delete(rt, v, r.name) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if ok == false && r.strict {
         return Err(
           FThrow(

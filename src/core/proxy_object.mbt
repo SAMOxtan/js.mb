@@ -366,3 +366,122 @@ fn proxy_object_own_keys_dispatch(
   }
   Ok(Some(make_array(rt, out)))
 }
+
+///|
+/// 10.5.10 [[Delete]] ( P ) for a Proxy, at delete_ref's Result-valued
+/// call site. Non-proxy values use the ordinary delete.
+fn proxy_delete(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return Ok(spec_delete_prop(rt, v, key))
+  }
+  let t = match proxy_trap(rt, id, "deleteProperty") {
+    Ok(None) => return Ok(spec_delete_prop(rt, proxy_target(rt, id), key))
+    Ok(Some(x)) => x
+    Err(e) => return Err(e)
+  }
+  let r = match
+    call_value(rt, proxy_handler(rt, id), t, [
+      proxy_target(rt, id),
+      proxy_key_value(key),
+    ]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let b = to_boolean(r, rt)
+  if b {
+    let tgt = proxy_target(rt, id)
+    let desc = ch20_own_desc(rt, tgt, key)
+    if (desc is VUndefined) == false {
+      let configurable = to_boolean(
+        get_value_prop(rt, desc, "configurable"),
+        rt,
+      )
+      if configurable == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy deleteProperty trap returned true for a non-configurable property",
+            ),
+          ),
+        )
+      }
+      if spec_is_extensible(rt, tgt) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy deleteProperty trap returned true for a non-extensible target property",
+            ),
+          ),
+        )
+      }
+    }
+  }
+  Ok(b)
+}
+
+///|
+/// 10.5.9 [[Set]] ( P, V, Receiver ) for a Proxy, at put_value's
+/// Result-valued call site. Non-proxy values and absent traps use the
+/// ordinary set path unchanged.
+fn proxy_set(
+  rt : RT,
+  v : Value,
+  key : String,
+  w : Value,
+  strict : Bool,
+) -> Result[Unit, Flow] {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return set_prop_accessor(rt, v, key, w)
+  }
+  let t = match proxy_trap(rt, id, "set") {
+    Ok(None) => return set_prop_accessor(rt, proxy_target(rt, id), key, w)
+    Ok(Some(x)) => x
+    Err(e) => return Err(e)
+  }
+  let r = match
+    call_value(rt, proxy_handler(rt, id), t, [
+      proxy_target(rt, id),
+      proxy_key_value(key),
+      w,
+      v,
+    ]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let b = to_boolean(r, rt)
+  if b == false {
+    if strict {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy set trap returned false in strict code",
+          ),
+        ),
+      )
+    }
+    return Ok(())
+  }
+  // 10.5.9 invariant: a non-configurable, non-writable data property on
+  // the target must not be reported as successfully set to a different V.
+  let tgt = proxy_target(rt, id)
+  let desc = ch20_own_desc(rt, tgt, key)
+  if (desc is VUndefined) == false {
+    let configurable = to_boolean(get_value_prop(rt, desc, "configurable"), rt)
+    let writable = to_boolean(get_value_prop(rt, desc, "writable"), rt)
+    if configurable == false && writable == false {
+      let cur = get_value_prop(rt, desc, "value")
+      if spec_same_value(cur, w) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy set trap violated a non-writable data property",
+            ),
+          ),
+        )
+      }
+    }
+  }
+  Ok(())
+}
