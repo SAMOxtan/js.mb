@@ -937,10 +937,13 @@ fn spec_check_expr_inner(
         }
         children = rest
       }
-    // `({x = d} = obj)`: the LHS EObject is the assignment pattern, so its
-    // CoverInitializedName is legal. Skip the EObject node itself (which
-    // would trip the early error above) but still check its children and rhs.
-    EAssign("=", left, _) if spec_object_has_cover_init(left) => {
+    // `({x = d} = obj)` AND nested targets such as `[{ x = yield }]`,
+    // `[...{ x = yield }]` or `{ x: { x = yield } }`: the LHS has already
+    // passed spec_assignment_pattern, so every CoverInitializedName in its
+    // subtree is a legal AssignmentElement initializer (8.6.3). Check the
+    // target's children with cover_ok = true; the rhs stays in the normal
+    // context. The LHS node itself is skipped as before.
+    EAssign("=", left, _) => {
       let rest : Array[Expr] = []
       let cs = spec_expr_children(left)
       let mut ci = 0
@@ -948,10 +951,23 @@ fn spec_check_expr_inner(
         rest.push(cs[ci])
         ci = ci + 1
       }
-      if children.length() > 1 {
-        rest.push(children[1])
+      while spec_cover_ok_stack.length() > 0 {
+        let _ = spec_cover_ok_stack.pop()
       }
-      children = rest
+      spec_cover_ok_stack.push(true)
+      let tc = spec_check_exprs(
+        rest, break_depth, continue_depth, labels, iters,
+      )
+      let _ = spec_cover_ok_stack.pop()
+      match tc {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let rhs : Array[Expr] = []
+      if children.length() > 1 {
+        rhs.push(children[1])
+      }
+      children = rhs
     }
     _ => ()
   }

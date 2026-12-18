@@ -1592,3 +1592,32 @@ EIdent("yield") 仍作为目标位早错（`for (yield of ...)` 等负向用例�
 - `spec_check.mbt:505-528` 的 LexicallyDeclaredNames ∩
   VarDeclaredNames 检查报 "Identifier length conflicts"，
   疑似 cover 表达式被当成 lexical 声明收集。
+
+## 47. R126 的「零收益但非无效」与 R127
+
+### R126（0566a63）：parse 障碍清了，执行层还红
+
+扩展集 **0 转绿 / 0 新红 / 0 绿灯变红**，已提交（零收益但零回归）。
+重跑同一份 23 条批量诊断对比前后错误文本，确认补丁**确实生效**：
+14 条 `yield is not a valid IdentifierReference in a for-in/of head`
+全部变成 `OK`（parse 通过）。它们在扩展集里仍是红，是因为
+parse 通过后落到执行层：7 个代表模板里 6 条
+`THROW:Test262Error:runtime`、1 条 `THROW:TypeError:runtime`
+（IteratorClose、`@@iterator` 求值顺序、generator yield 恢复等）。
+
+**结论**：R126 是必要的铺垫，但 dstr 族要真正转绿必须修执行层；
+单纯清 parse 障碍不产生成绩。这与 §42「同批多层」的判断一致。
+
+### R127：嵌套赋值目标的 CoverInitializedName
+
+r125 诊断余下 6 条 `invalid shorthand property initializer`，
+形态是 cover-init 对象出现在赋值目标的**嵌套**位置：
+`[{ x = yield }]`、`[...{ x = yield }]`、`{ x: { x = yield } }`。
+`spec_check.mbt` 的豁免只在 `EAssign("=", left, _)` 的 left
+**本身**是 shorthand cover-init 的 EObject 时生效；嵌套对象作为
+left 的 child 被检查时 cover_ok 为 false，误报 8.6.3。
+
+修法：对已通过 `spec_assignment_pattern(left)` 的赋值目标子树，
+在 cover_ok=true 下检查其 children；rhs 仍在正常上下文。
+剩余 3 条 `Identifier length conflicts with a var declaration`
+（lexical/var 名字交集误判）根因未定，如实留红。
