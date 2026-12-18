@@ -1990,3 +1990,50 @@ A 层单一根因可整层清零 65 条；B 层组名文法是长尾，下限 22
 C 层 38 条可清零但风险在 `observable-get-overflow-argument-primitive`
 等顺序敏感用例；D 层 10 条可清零。口径提醒：B 层"66 条"含 44 条正向
 用例的其它失败形态，真正的负向语法漏检只有 22 条。
+
+## 58. R139：路径枚举 + 真实消息驱动的 48 条净增
+
+R138 提交 `b8ebf36`（32 转绿 / 0 新红），R139 在同一 215 ids 定向集上
+达到 **80 转绿 / 0 新红 / 66 仍红**，本轮净增 48 条：
+A super 12→40（+28）、C overflow 0→20（+20）、B 8→8、D 0→0。
+
+### A 层为什么 R138 只吃下 12 条
+R138 只在 `spec_check_expr_inner` 的 EFunc 分支加了
+15.2.3 的 Contains SuperCall/SuperProperty 检查。精读 53 条残余后确认：
+`function f(){ super(); }` 是 **SFunc 语句**，走
+`spec_check_stmt` 的 SFunc 分支（:1547），不经过 EFunc；
+`early-params-super-call/prop` 是 FormalParameters 默认值，需用
+`spec_ee_param_default_exprs` 单独查。R139 在两处补齐后 +28 条。
+这再次验证 §52 的结论：**改对根因但只覆盖一条代码路径时，收益会被
+调用路径枚举严重低估**。
+
+### C 层的真实根因（cd_probe 实跑）
+`test/built-ins/Temporal/PlainDate/prototype/add/overflow-wrong-type.js`：
+"Actual [get overflow.toString, call overflow.toString, get overflow.toString,
+call overflow.toString] and expected [get overflow.toString, call
+overflow.toString] should have the same contents. order of operations"
+→ `ch28_temporal_dispatch.mbt:423` 入口 `tm_options_check` 读一次 overflow，
+`:509` 的 `has_ov` 分支再读一次，observable 序列翻倍。R139 让
+`tm_options_check` 对 add/subtract/with 返回空 keys（保留 `tm_opt_type`），
+由 dispatch 的 has_ov 读唯一一次，+20 条。
+
+`ZonedDateTime/prototype/add/overflow-wrong-type.js` 是另一根因：
+"null Expected a RangeError to be thrown but no exception was thrown at all"
+→ `has_ov` 条件不含 ZonedDateTime.add/subtract，根本不读 options。
+扩大 has_ov 会增加本不该有 options 参数的方法的 observable Get，
+风险需演练评估，登记下批。
+
+### B 层残余 14 条
+全是 `invalid-non-id-start/non-id-continue-groupspecifier*.js` 的非 ASCII
+非法 ID 字符（`❞` U+275E、`𐒤` U+104A4 等），需要 Unicode ID_Start /
+ID_Continue 表才能精确判定，属外部数据表依赖，本批不做。
+
+### D 层根因（cd_probe 实跑）
+`*-global-existing-non-enumerable-global-init.js` 真实消息
+"TypeError:undefined is not a function"：`annexb_eval_publish` 只写
+`rt.envs[ve].vars[name]`，但 global env 的读取走
+`envrec.mbt:136` 的 `get_prop(rt, rt.global[0], name)`，故 `f` 仍是 'x'。
+`value.mbt::set_prop` 对已存在的 key 只替换 `o.props[key]`、不动
+`ch20_attr_set` 的属性记录，正好能保留 enumerable:false。
+R140 补丁骨架已备（`r44/r140_batch.py`），定向集含 100 条 annexB
+global-code 绿例防误伤。

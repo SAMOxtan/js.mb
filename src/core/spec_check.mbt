@@ -858,10 +858,20 @@ fn spec_check_expr_inner(
   // not descend into SFunc / SClass, and the two predicates truncate at
   // EFunc. Method bodies are checked by spec_check_one_form instead.
   match e {
-    EFunc(_, _, body, _, _) =>
+    EFunc(_, params, body, _, _) => {
       if spec_eval_script_pred(body, 1) || spec_eval_script_pred(body, 2) {
         return Err("SyntaxError: super in ordinary function body")
       }
+      let pds = spec_ee_param_default_exprs(params)
+      let mut pd = 0
+      while pd < pds.length() {
+        if spec_eval_super_call(pds[pd]) ||
+          spec_eval_has_super_property(pds[pd]) {
+          return Err("SyntaxError: super in formal parameters")
+        }
+        pd = pd + 1
+      }
+    }
     _ => ()
   }
   // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
@@ -1545,6 +1555,21 @@ fn spec_check_stmts(
         }
       }
       SFunc(_, params, body, _, is_gen) => {
+        // 15.2.3: a FunctionDeclaration's FunctionBody and
+        // FormalParameters are SuperCall/SuperProperty-free too. Declarations
+        // are checked here, not through spec_check_expr_inner's EFunc arm.
+        if spec_eval_script_pred(body, 1) || spec_eval_script_pred(body, 2) {
+          return Err("SyntaxError: super in ordinary function body")
+        }
+        let pds = spec_ee_param_default_exprs(params)
+        let mut pd = 0
+        while pd < pds.length() {
+          if spec_eval_super_call(pds[pd]) ||
+            spec_eval_has_super_property(pds[pd]) {
+            return Err("SyntaxError: super in formal parameters")
+          }
+          pd = pd + 1
+        }
         let pn : Array[String] = []
         spec_param_names(params, pn)
         let _ = match spec_check_bound_vs_lexical(pn, body) {

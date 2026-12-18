@@ -187,12 +187,16 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     // GetTemporalOffsetOption, GetTemporalOverflowOption in that order,
     // AFTER the field bag has been read.
     ["disambiguation", "offset", "overflow"]
-  } else if m == "from" || m == "add" || m == "subtract" || m == "with" {
-    // 28.x GetTemporalOverflowOption is read by from(), the plain-type
-    // add()/subtract() pair and with(). Duration/Instant/ZonedDateTime
-    // add()/subtract() do NOT take an options argument; their dispatch
-    // entry is excluded below.
+  } else if m == "from" {
+    // 28.x GetTemporalOverflowOption: from() reads it in the static layer.
     ["overflow"]
+  } else if m == "add" || m == "subtract" || m == "with" {
+    // The dispatch entry already reads overflow once in its has_ov arm to
+    // obtain the value. Reading it here as well doubles the observable
+    // get/call toString sequence (checkStringOptionWrongType's
+    // "order of operations" assertion). Keep tm_opt_type above, skip
+    // GetOption here.
+    []
   } else if m == "compare" {
     ["relativeTo"]
   } else {
