@@ -384,9 +384,17 @@ fn for_expr_can_capture(e : Expr) -> Bool {
     | ESpread(x)
     | EUpdate(_, x, _)
     | EAwait(x)
-    | EImportCall(x)
     | EFieldInit(x, _)
     | EYieldStar(x) => for_expr_can_capture(x)
+    EImportCall(x, opts, _) =>
+      if for_expr_can_capture(x) {
+        true
+      } else {
+        match opts {
+          Some(o) => for_expr_can_capture(o)
+          None => false
+        }
+      }
     EYield(x) =>
       match x {
         Some(y) => for_expr_can_capture(y)

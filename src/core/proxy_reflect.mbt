@@ -44,25 +44,31 @@ fn proxy_reflect_trap(
   } else {
     return Ok(None)
   }
-  let t = match proxy_trap(rt, id, trap) {
-    Ok(None) => return Ok(None)
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, trap, owner) {
+    Ok(None) => {
+      args[0] = proxy_chain_leaf(rt, id)
+      return Ok(None)
+    }
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
-  let ps : Array[Value] = [proxy_target(rt, id)]
+  let oid = owner[0]
+  let ps : Array[Value] = [proxy_target(rt, oid)]
   let mut j = 0
   while j < extra.length() {
     ps.push(extra[j])
     j = j + 1
   }
-  let r = match call_value(rt, proxy_handler(rt, id), t, ps) {
+  let r = match call_value(rt, proxy_handler(rt, oid), t, ps) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   if mode == 0 {
     let b = to_boolean(r, rt)
     // 10.5.3 [[IsExtensible]]: the trap result must equal the target's.
-    if m == "isExtensible" && b != spec_is_extensible(rt, proxy_target(rt, id)) {
+    if m == "isExtensible" &&
+      b != spec_is_extensible(rt, proxy_chain_leaf(rt, id)) {
       return Err(
         FThrow(
           error_obj(
@@ -74,7 +80,7 @@ fn proxy_reflect_trap(
     // 10.5.4 [[PreventExtensions]]: true requires a non-extensible target.
     if m == "preventExtensions" &&
       b &&
-      spec_is_extensible(rt, proxy_target(rt, id)) {
+      spec_is_extensible(rt, proxy_chain_leaf(rt, id)) {
       return Err(
         FThrow(
           error_obj(

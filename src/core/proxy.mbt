@@ -154,10 +154,14 @@ fn proxy_key_value(k : String) -> Value {
 /// trap is absent the target's ordinary keys are used.
 fn proxy_own_keys(rt : RT, id : Int32) -> Array[String] {
   let target = proxy_target(rt, id)
-  match proxy_trap(rt, id, "ownKeys") {
-    Ok(None) => own_keys(rt, obj_id_of(target))
+  let owner : Array[Int32] = []
+  match proxy_chain_trap(rt, id, "ownKeys", owner) {
+    Ok(None) => own_keys(rt, obj_id_of(proxy_chain_leaf(rt, id)))
     Ok(Some(t)) =>
-      match call_value(rt, proxy_handler(rt, id), t, [target]) {
+      match
+        call_value(rt, proxy_handler(rt, owner[0]), t, [
+          proxy_target(rt, owner[0]),
+        ]) {
         Ok(v) => {
           let out : Array[String] = []
           let xs = array_elems(rt, v)
@@ -183,12 +187,16 @@ fn proxy_should_copy_key(rt : RT, id : Int32, k : String) -> Result[Bool, Flow] 
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(true)
   }
-  match proxy_trap(rt, id, "getOwnPropertyDescriptor") {
+  let owner : Array[Int32] = []
+  match proxy_chain_trap(rt, id, "getOwnPropertyDescriptor", owner) {
     Ok(None) | Err(_) => Ok(true)
     Ok(Some(t)) => {
-      let target = proxy_target(rt, id)
+      let target = proxy_target(rt, owner[0])
       let desc = match
-        call_value(rt, proxy_handler(rt, id), t, [target, proxy_key_value(k)]) {
+        call_value(rt, proxy_handler(rt, owner[0]), t, [
+          target,
+          proxy_key_value(k),
+        ]) {
         Ok(v) => v
         Err(e) => return Err(e)
       }

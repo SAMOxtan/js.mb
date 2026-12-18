@@ -479,7 +479,7 @@ fn set_prop_accessor(
   let write_v = if oid >= 0 &&
     oid < rt.objs.length() &&
     rt.objs[oid].kind == "Proxy" {
-    proxy_target(rt, oid)
+    proxy_chain_leaf(rt, oid)
   } else {
     ov
   }
@@ -2014,26 +2014,119 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     // to the module loader. ImportCall never throws synchronously (all
     // failures become a rejected Promise), so this arm always produces a
     // normal Completion containing a Promise.
-    EImportCall(spec_expr) => {
+    EImportCall(spec_expr, options_expr, phase) => {
+      // 13.3.10.2 EvaluateImportCall steps 3-5: `? Evaluation` /
+      // `? GetValue` of BOTH the specifier and the options expression
+      // propagate their abrupt completions SYNCHRONOUSLY with the original
+      // thrown value (assign-expr-get-value-abrupt-throws.js, 2nd-param-*).
       let c = eval_expr(rt, env, this_v, spec_expr)
-      // 13.3.10.1 / 16.2.1.5 IfAbruptRejectPromise: the specifier's
-      // evaluation and ToString abrupt completions reject the promise
-      // capability with the ORIGINAL thrown value (not a wrapped TypeError).
       if is_abrupt(c) {
-        // 13.3.10.1 steps 2-3 use `?`: Evaluation / GetValue abrupt
-        // completions propagate SYNCHRONOUSLY with the original thrown value
-        // (assign-expr-get-value-abrupt-throws.js asserts Test262Error /
-        // ReferenceError via assert.throws). Only ToString's abrupt
-        // completion below goes through IfAbruptRejectPromise.
         return c
       }
+      let mut options : Value = VUndefined
+      match options_expr {
+        None => ()
+        Some(oe) => {
+          let oc = eval_expr(rt, env, this_v, oe)
+          if is_abrupt(oc) {
+            return oc
+          }
+          options = comp_value(oc)
+        }
+      }
+      // step 7: NewPromiseCapability(%Promise%).
+      let cap = ch27_new_pending_promise(rt)
+      let pid = me_promise_id(cap)
+      // steps 8-9: Completion(ToString(specifier)) + IfAbruptRejectPromise.
       let spec = match to_string_checked(comp_value(c), rt) {
         Ok(x) => x
         Err(f) => {
-          let cap = ch27_new_pending_promise(rt)
-          ch27_reject(rt, me_promise_id(cap), me_flow_value(rt, f))
+          ch27_reject(rt, pid, me_flow_value(rt, f))
           return normal_c(cap)
         }
+      }
+      // step 11: options is not undefined → Get(options, "with"),
+      // EnumerableOwnProperties(attrsObj, key+value), attribute validation.
+      // Every abrupt goes through IfAbruptRejectPromise (reject, not throw).
+      if (options is VUndefined) == false {
+        if ch27_is_object(options) == false {
+          ch27_reject(
+            rt,
+            pid,
+            error_obj(rt, "TypeError", "import() options is not an object"),
+          )
+          return normal_c(cap)
+        }
+        let attrs_obj = match get_value_slot(rt, options, "with") {
+          Ok(x) => x
+          Err(f) => {
+            ch27_reject(rt, pid, me_flow_value(rt, f))
+            return normal_c(cap)
+          }
+        }
+        if (attrs_obj is VUndefined) == false {
+          if ch27_is_object(attrs_obj) == false {
+            ch27_reject(
+              rt,
+              pid,
+              error_obj(rt, "TypeError", "import() with is not an object"),
+            )
+            return normal_c(cap)
+          }
+          let ks = match proxy_enumerable_own_keys(rt, attrs_obj) {
+            Ok(x) => x
+            Err(f) => {
+              ch27_reject(rt, pid, me_flow_value(rt, f))
+              return normal_c(cap)
+            }
+          }
+          let mut ai = 0
+          while ai < ks.length() {
+            // EnumerableOwnProperties(key+value) reads each value with Get;
+            // an accessor that throws must reject the capability.
+            let av = match get_value_slot(rt, attrs_obj, ks[ai]) {
+              Ok(x) => x
+              Err(f) => {
+                ch27_reject(rt, pid, me_flow_value(rt, f))
+                return normal_c(cap)
+              }
+            }
+            // ImportAttribute Record [[Value]] must be a String or Boolean;
+            // a Symbol or other value rejects with TypeError.
+            match av {
+              VStr(_) | VBool(_) => ()
+              _ => {
+                ch27_reject(
+                  rt,
+                  pid,
+                  error_obj(
+                    rt, "TypeError", "import attribute value is not a string or boolean",
+                  ),
+                )
+                return normal_c(cap)
+              }
+            }
+            ai = ai + 1
+          }
+        }
+      }
+      // 13.3.10.2.1 ContinueDynamicImport with phase=source: a Source Text
+      // Module Record has an empty [[ModuleSource]] slot, so the promise is
+      // rejected with a newly created SyntaxError. Dependencies are NOT
+      // loaded and the module is NOT linked/evaluated (MDN import.source()).
+      if phase == "source" {
+        match module_resolve(rt, spec) {
+          Ok(_) =>
+            ch27_reject(
+              rt,
+              pid,
+              error_obj(
+                rt, "SyntaxError", "module does not support source phase import",
+              ),
+            )
+          Err(f) => ch27_reject(rt, pid, me_flow_value(rt, f))
+        }
+        return normal_c(cap)
       }
       normal_c(module_dynamic_import(rt, spec))
     }

@@ -507,12 +507,45 @@ fn new_ch22_regexp(
 
 ///|
 /// 22.2.6.x: %RegExp.prototype% accessor properties. Each getter reads the
-/// internal slots; a non-RegExp receiver is a TypeError (22.2.6 note).
+/// internal slots; a non-RegExp receiver is a TypeError (22.2.6 note),
+/// EXCEPT get flags (22.2.6.5), which is generic.
 fn call_regexp_getter(
   rt : RT,
   this_v : Value,
   key : String,
 ) -> Result[Value, Flow] {
+  // 22.2.6.5 get RegExp.prototype.flags: only Type(R) == Object is
+  // required; no [[OriginalFlags]] internal slot. Read all eight flags
+  // with Get(R, <name>) in lexicographic order d g i m s u v y, coerce
+  // each with ToBoolean, and append the letter. A throwing getter
+  // propagates as a synchronous throw (this is not a Promise operation).
+  if key == "flags" {
+    if ch27_is_object(this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "RegExp.prototype.flags getter called on non-object"),
+        ),
+      )
+    }
+    let flag_names : Array[String] = [
+      "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode",
+      "unicodeSets", "sticky",
+    ]
+    let letters : Array[String] = ["d", "g", "i", "m", "s", "u", "v", "y"]
+    let mut out = ""
+    let mut fi = 0
+    while fi < flag_names.length() {
+      let fv = match get_value_slot(rt, this_v, flag_names[fi]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if to_boolean(fv, rt) {
+        out = out + letters[fi]
+      }
+      fi = fi + 1
+    }
+    return Ok(VStr(out))
+  }
   let id = match ch22r_need_re(rt, key, this_v) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -520,9 +553,6 @@ fn call_regexp_getter(
   let fl = ch22r_flags_of(rt, id)
   if key == "source" {
     return Ok(VStr(ch22r_source_str(ch22r_pattern_of(rt, id))))
-  }
-  if key == "flags" {
-    return Ok(VStr(fl))
   }
   let letter = if key == "global" {
     "g"

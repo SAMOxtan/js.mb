@@ -119,9 +119,11 @@ P2_MODULES = ("completion.mbt", "reference.mbt", "descriptor.mbt",
 # P3-S1 registers ONE new curated facade symbol: parse_goal_report is the
 # ParseGoal *syntax* hook. Registering it here is an explicit, reviewed
 # widening of the embed surface (it is not an evaluation entry point).
+# R85 registers evaluate_with_modules: the Script-goal fixture registry
+# entry used by test262 `flags: [async]` dynamic-import cases.
 FACADE_SYMBOLS = {"evaluate", "eval", "eval_with_output", "version",
                   "char_of", "run_pending_jobs", "parse_goal_report",
-                  "evaluate_module_graph"}
+                  "evaluate_module_graph", "evaluate_with_modules"}
 
 
 def gate_embed_surface():

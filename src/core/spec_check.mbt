@@ -622,7 +622,11 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
     EIndex(o, i) => [o, i]
     EOptMember(o, _) => [o]
     EOptIndex(o, i) => [o, i]
-    EImportCall(x) => [x]
+    EImportCall(x, opts, _) =>
+      match opts {
+        Some(o) => [x, o]
+        None => [x]
+      }
     EImportMeta => []
     ENewTarget => []
     EFieldInit(x, _) => [x]

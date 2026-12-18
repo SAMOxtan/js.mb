@@ -4193,15 +4193,15 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
   }
   if new_callee_paren == false {
     let bad = match callee {
-      EImportCall(_) => true
+      EImportCall(_, _, _) => true
       EMember(base, _) =>
         match base {
-          EImportCall(_) => true
+          EImportCall(_, _, _) => true
           _ => false
         }
       EIndex(base, _) =>
         match base {
-          EImportCall(_) => true
+          EImportCall(_, _, _) => true
           _ => false
         }
       _ => false
@@ -4293,7 +4293,8 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     (text(p, 2) == "defer" || text(p, 2) == "source") &&
     kind(p, 3) == "punct" &&
     text(p, 3) == "(" {
-    return parse_import_call_v(p, 3)
+    let phase = if text(p, 2) == "source" { "source" } else { "defer" }
+    return parse_import_call_v(p, 3, phase)
   }
   // 13.3.9 / 16.2.1.9 `import.meta` — Module goal only. `meta` is an
   // IdentifierName, not a keyword, hence the text comparison.
@@ -4556,7 +4557,11 @@ fn mod_export_name(p : Parser) -> Result[(String, Bool), String] {
 /// second argument carries import attributes: it is parsed (so its
 /// evaluation side effects are observable) and otherwise unused, because
 /// this engine has no module loader.
-fn parse_import_call_v(p : Parser, skip : Int32) -> Result[Expr, String] {
+fn parse_import_call_v(
+  p : Parser,
+  skip : Int32,
+  phase : String,
+) -> Result[Expr, String] {
   let mut si = 0
   while si < skip {
     next(p)
@@ -4577,13 +4582,17 @@ fn parse_import_call_v(p : Parser, skip : Int32) -> Result[Expr, String] {
   // has no module loader, so it is parsed (and its side effects observed)
   // but not otherwise used; rejecting it at parse time made every
   // `dynamic-import/syntax` fixture a false SyntaxError.
+  let mut attrs_opt : Expr? = None
   if is_p(p, ",") {
     next(p)
     if is_p(p, ")") == false {
-      let _attrs = match parse_assign(p) {
+      // 13.3.10.2 step 5: the options expression is EVALUATED (its side
+      // effects and abrupt completions are observable), not merely parsed.
+      let attrs_expr = match parse_assign(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
+      attrs_opt = Some(attrs_expr)
       // A single trailing comma after the options argument is legal.
       if is_p(p, ",") {
         next(p)
@@ -4594,12 +4603,12 @@ fn parse_import_call_v(p : Parser, skip : Int32) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(EImportCall(arg))
+  Ok(EImportCall(arg, attrs_opt, phase))
 }
 
 ///|
 fn parse_import_call(p : Parser) -> Result[Expr, String] {
-  parse_import_call_v(p, 1)
+  parse_import_call_v(p, 1, "evaluation")
 }
 
 ///|

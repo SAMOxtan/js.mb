@@ -250,7 +250,11 @@ fn spec_collect_labels_expr(
     EIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
     EOptMember(o, _) => spec_collect_labels_expr(o, labels, iters)
     EOptIndex(o, i) => spec_collect_labels_exprs([o, i], labels, iters)
-    EImportCall(x) => spec_collect_labels_expr(x, labels, iters)
+    EImportCall(x, opts, _) =>
+      match opts {
+        Some(o) => spec_collect_labels_exprs([x, o], labels, iters)
+        None => spec_collect_labels_expr(x, labels, iters)
+      }
     EImportMeta => Ok(())
     ENewTarget => Ok(())
     EFieldInit(x, _) => spec_collect_labels_expr(x, labels, iters)

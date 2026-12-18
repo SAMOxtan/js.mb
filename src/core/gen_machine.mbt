@@ -93,9 +93,13 @@ fn gen_expr_has_yield(e : Expr) -> Bool {
     | EUpdate(_, x, _)
     | ESpread(x)
     | EAwait(x)
-    | EImportCall(x)
     | EMember(x, _)
     | EOptMember(x, _) => gen_expr_has_yield(x)
+    EImportCall(x, opts, _) =>
+      match opts {
+        Some(o) => gen_expr_has_yield(x) || gen_expr_has_yield(o)
+        None => gen_expr_has_yield(x)
+      }
     EBinary(_, a, b) | EAssign(_, a, b) | EIndex(a, b) | EOptIndex(a, b) =>
       gen_expr_has_yield(a) || gen_expr_has_yield(b)
     ECond(c, a, b) =>

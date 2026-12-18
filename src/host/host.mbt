@@ -96,6 +96,44 @@ pub fn eval_t262_async(src : String) -> String {
 }
 
 ///|
+/// 16.2.1.7 with a REAL fixture registry for Script-goal `flags: [async]`
+/// cases. sources[0] is the Script source; the remaining pairs are the
+/// case's recursive relative-import graph. The $DONE observation protocol
+/// is identical to eval_t262_async (no second evaluation, no new outcome).
+pub fn eval_t262_async_registry(sources : Array[(String, String)]) -> String {
+  let main = if sources.length() > 0 { sources[0].1 } else { "" }
+  let o = @jsmb.evaluate_with_modules(main, sources, true)
+  if o.kind == "throw" && o.phase == "parse" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  let mut pass = false
+  let mut multiple = false
+  let mut failed = false
+  let mut i = 0
+  while i < o.output.length() {
+    let line = o.output[i]
+    if line == "__T262_DONE_PASS__" {
+      pass = true
+    } else if line == "__T262_DONE_MULTIPLE__" {
+      multiple = true
+    } else if line == "__T262_DONE_FAIL__" {
+      failed = true
+    }
+    i = i + 1
+  }
+  if multiple || failed {
+    return "THROW:Test262Error:runtime"
+  }
+  if o.kind == "throw" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  if pass {
+    return "OK"
+  }
+  "THROW:Test262Error:runtime"
+}
+
+///|
 pub fn version() -> String {
   @jsmb.version()
 }

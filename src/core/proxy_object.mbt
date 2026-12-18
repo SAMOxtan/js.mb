@@ -44,22 +44,31 @@ fn proxy_object_dispatch(
   } else {
     return Ok(None)
   }
-  let t = match proxy_trap(rt, id, trap) {
-    Ok(None) => return Ok(None)
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, trap, owner) {
+    Ok(None) => {
+      // 全链无 trap：普通算法落到最内层 target（call_object_method 用
+      // arg(args, 0)，就地替换保持分发边界签名不变）。
+      if m != "hasOwnProperty" && m != "propertyIsEnumerable" {
+        args[0] = proxy_chain_leaf(rt, id)
+      }
+      return Ok(None)
+    }
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
-  let ps : Array[Value] = [proxy_target(rt, id)]
+  let oid = owner[0]
+  let ps : Array[Value] = [proxy_target(rt, oid)]
   let mut j = 0
   while j < extra.length() {
     ps.push(extra[j])
     j = j + 1
   }
-  let r = match call_value(rt, proxy_handler(rt, id), t, ps) {
+  let r = match call_value(rt, proxy_handler(rt, oid), t, ps) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let tgt = proxy_target(rt, id)
+  let tgt = proxy_chain_leaf(rt, id)
   if m == "getOwnPropertyDescriptor" ||
     m == "hasOwnProperty" ||
     m == "propertyIsEnumerable" {
@@ -160,14 +169,17 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(has_prop(rt, id, key))
   }
-  let t = match proxy_trap(rt, id, "has") {
-    Ok(None) => return Ok(has_prop(rt, obj_id_of(proxy_target(rt, id)), key))
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "has", owner) {
+    Ok(None) =>
+      return Ok(has_prop(rt, obj_id_of(proxy_chain_leaf(rt, id)), key))
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
+  let oid = owner[0]
   let r = match
-    call_value(rt, proxy_handler(rt, id), t, [
-      proxy_target(rt, id),
+    call_value(rt, proxy_handler(rt, oid), t, [
+      proxy_target(rt, oid),
       proxy_key_value(key),
     ]) {
     Ok(x) => x
@@ -175,7 +187,7 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   }
   let b = to_boolean(r, rt)
   if b == false {
-    let tgt = proxy_target(rt, id)
+    let tgt = proxy_chain_leaf(rt, id)
     let desc = ch20_own_desc(rt, tgt, key)
     if (desc is VUndefined) == false {
       let configurable = to_boolean(
@@ -209,14 +221,16 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
 /// 10.5.5 [[GetOwnProperty]] through the trap (or the ordinary descriptor
 /// when the trap is absent). Used by the ownKeys-driven Object methods.
 fn proxy_desc_of(rt : RT, id : Int32, k : String) -> Result[Value, Flow] {
-  let t = match proxy_trap(rt, id, "getOwnPropertyDescriptor") {
-    Ok(None) => return Ok(ch20_own_desc(rt, proxy_target(rt, id), k))
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "getOwnPropertyDescriptor", owner) {
+    Ok(None) => return Ok(ch20_own_desc(rt, proxy_chain_leaf(rt, id), k))
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
+  let oid = owner[0]
   let r = match
-    call_value(rt, proxy_handler(rt, id), t, [
-      proxy_target(rt, id),
+    call_value(rt, proxy_handler(rt, oid), t, [
+      proxy_target(rt, oid),
       proxy_key_value(k),
     ]) {
     Ok(x) => x
@@ -255,13 +269,18 @@ fn proxy_object_own_keys_dispatch(
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(None)
   }
-  let t = match proxy_trap(rt, id, "ownKeys") {
-    Ok(None) => return Ok(None)
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "ownKeys", owner) {
+    Ok(None) => {
+      args[0] = proxy_chain_leaf(rt, id)
+      return Ok(None)
+    }
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
+  let oid = owner[0]
   let r = match
-    call_value(rt, proxy_handler(rt, id), t, [proxy_target(rt, id)]) {
+    call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -288,7 +307,7 @@ fn proxy_object_own_keys_dispatch(
   }
   // 10.5.11 step 12-17: a non-extensible target must have exactly the
   // same key set, and every non-configurable own key must be present.
-  let tgt = proxy_target(rt, id)
+  let tgt = proxy_chain_leaf(rt, id)
   if spec_is_extensible(rt, tgt) == false {
     let actual = ch20_own_keys(rt, tgt)
     if actual.length() != ks.length() {
@@ -375,14 +394,16 @@ fn proxy_delete(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(spec_delete_prop(rt, v, key))
   }
-  let t = match proxy_trap(rt, id, "deleteProperty") {
-    Ok(None) => return Ok(spec_delete_prop(rt, proxy_target(rt, id), key))
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "deleteProperty", owner) {
+    Ok(None) => return Ok(spec_delete_prop(rt, proxy_chain_leaf(rt, id), key))
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
+  let oid = owner[0]
   let r = match
-    call_value(rt, proxy_handler(rt, id), t, [
-      proxy_target(rt, id),
+    call_value(rt, proxy_handler(rt, oid), t, [
+      proxy_target(rt, oid),
       proxy_key_value(key),
     ]) {
     Ok(x) => x
@@ -390,7 +411,7 @@ fn proxy_delete(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   }
   let b = to_boolean(r, rt)
   if b {
-    let tgt = proxy_target(rt, id)
+    let tgt = proxy_chain_leaf(rt, id)
     let desc = ch20_own_desc(rt, tgt, key)
     if (desc is VUndefined) == false {
       let configurable = to_boolean(
@@ -435,14 +456,16 @@ fn proxy_set(
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return set_prop_accessor(rt, v, key, w)
   }
-  let t = match proxy_trap(rt, id, "set") {
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "set", owner) {
     Ok(None) => return set_prop_accessor(rt, v, key, w)
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
+  let oid = owner[0]
   let r = match
-    call_value(rt, proxy_handler(rt, id), t, [
-      proxy_target(rt, id),
+    call_value(rt, proxy_handler(rt, oid), t, [
+      proxy_target(rt, oid),
       proxy_key_value(key),
       w,
       v,
@@ -465,7 +488,7 @@ fn proxy_set(
   }
   // 10.5.9 invariant: a non-configurable, non-writable data property on
   // the target must not be reported as successfully set to a different V.
-  let tgt = proxy_target(rt, id)
+  let tgt = proxy_chain_leaf(rt, id)
   let desc = ch20_own_desc(rt, tgt, key)
   if (desc is VUndefined) == false {
     let configurable = to_boolean(get_value_prop(rt, desc, "configurable"), rt)
@@ -484,4 +507,51 @@ fn proxy_set(
     }
   }
   Ok(())
+}
+
+///|
+/// 13.3.10.2 step 11 / 7.3.23 EnumerableOwnProperties(key+value) for an
+/// import-attributes `with` object that may be a Proxy. Unlike
+/// `proxy_own_keys` (an Array[String] projection used by the ordinary
+/// object layer), this Result-valued helper keeps the ownKeys trap's abrupt
+/// completion so IfAbruptRejectPromise can reject the import capability.
+fn proxy_enumerable_own_keys(rt : RT, v : Value) -> Result[Array[String], Flow] {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return Ok(ch20_enum_keys(rt, v))
+  }
+  let owner : Array[Int32] = []
+  let t = match proxy_chain_trap(rt, id, "ownKeys", owner) {
+    Ok(None) => return Ok(ch20_enum_keys(rt, proxy_chain_leaf(rt, id)))
+    Ok(Some(x)) => x
+    Err(e) => return Err(e)
+  }
+  let oid = owner[0]
+  let r = match
+    call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let xs = array_elems(rt, r)
+  let out : Array[String] = []
+  let mut i = 0
+  while i < xs.length() {
+    let k = to_property_key(xs[i], rt)
+    if ch20_is_symbol_key(k) == false {
+      // Re-check the descriptor (through the getOwnPropertyDescriptor
+      // trap) before each Get, exactly as EnumerableOwnProperties does.
+      // EnumerableOwnProperties reads the descriptor of the ORIGINAL
+      // object `v` (the outermost Proxy), not of the trap's owner.
+      let desc = match proxy_desc_of(rt, id, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (desc is VUndefined) == false &&
+        to_boolean(get_value_prop(rt, desc, "enumerable"), rt) {
+        out.push(k)
+      }
+    }
+    i = i + 1
+  }
+  Ok(out)
 }

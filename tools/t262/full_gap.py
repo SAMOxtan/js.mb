@@ -675,7 +675,11 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         cp = c["path"]
         csrc = by_path[cp]
         is_mod = c["mode"] == "module" or c.get("capability") == "module-fixture"
-        if not is_mod:
+        # 16.2.1.7: Script-goal `import()` (flags: [async]) resolves
+        # relative specifiers through the SAME registry. Previously only
+        # module-goal cases registered fixtures, so every dynamic-import
+        # success path rejected at HostResolveImportedModule.
+        if not is_mod and not relative_specifiers(csrc):
             continue
         pairs = fixture_graph(files, cp, csrc)
         if not pairs:
@@ -776,8 +780,17 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             # observe the `$DONE` contract instead of the plain synchronous
             # completion. Parse-phase failures still surface as
             # SyntaxError:parse, so async negative templates are unaffected.
-            call = ("eval_t262_async(" + snapshot.mb_expr(prefix)
-                    + " + full_t262_harness_async() + " + body + ")")
+            main = (snapshot.mb_expr(prefix) + " + full_t262_harness_async() + "
+                    + body)
+            fx = fx_of_case.get(c["id"])
+            if fx:
+                pairs = ', '.join(
+                    '("' + sp.replace('"', '') + '", ' + fn + '())'
+                    for sp, fn in fx)
+                call = ("eval_t262_async_registry([(\"t262:script\", " +
+                        main + "), " + pairs + "])")
+            else:
+                call = "eval_t262_async(" + main + ")"
         else:
             call = ("eval_t262(" + snapshot.mb_expr(prefix)
                     + " + full_t262_harness() + " + body + ")")

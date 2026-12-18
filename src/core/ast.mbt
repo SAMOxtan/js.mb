@@ -150,10 +150,11 @@ pub(all) enum Expr {
   /// the syntax must parse and be statically checked.
   EYieldStar(Expr)
   EAwait(Expr)
-  /// 13.3.10 ImportCall: `import ( AssignmentExpression )`. Legal in BOTH
-  /// Script and Module goals; the second (options) argument is not part of
-  /// the 17th-edition core grammar and is rejected as an import attribute.
-  EImportCall(Expr)
+  /// 13.3.10 ImportCall: `import ( AssignmentExpression [, AssignmentExpression] )`
+  /// and `import . source ( ... )`. Legal in BOTH Script and Module goals.
+  /// Fields: specifier expression, optional options expression, and the
+  /// import phase ("evaluation" or "source") of 13.3.10.1 / 13.3.10.2.
+  EImportCall(Expr, Expr?, String)
   /// 13.3.9 / 16.2.1.9 `import.meta` MetaProperty. Legal only in Module
   /// code; the host supplies the URL through a hook (P3-S6).
   EImportMeta

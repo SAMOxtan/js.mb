@@ -110,6 +110,20 @@ fn err_name(rt : RT, v : Value) -> String {
 /// output, while the test262 protocol observes the raw completion. The core
 /// owns the *mechanism* (`run_pending_jobs`); the caller owns the *policy*.
 pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
+  let no_sources : Array[(String, String)] = []
+  evaluate_script(src, no_sources, checkpoint)
+}
+
+///|
+/// 16.2.1.7: HostResolveImportedModule registry for Script-goal source.
+/// `import()` inside a Script must resolve relative specifiers through the
+/// same (specifier, source) table as a module graph, WITHOUT switching the
+/// ParseGoal of the top-level source.
+fn evaluate_script(
+  src : String,
+  sources : Array[(String, String)],
+  checkpoint : Bool,
+) -> EvalOutcome {
   match parse_program_with_strict(src) {
     Err(msg) => {
       let empty : Array[String] = []
@@ -128,6 +142,12 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
       let rt = new_rt()
       init_runtime(rt)
       rt.strict[0] = strict
+      let mut mi = 0
+      while mi < sources.length() {
+        let (sp, ssrc) = sources[mi]
+        rt.module_sources[sp] = ssrc
+        mi = mi + 1
+      }
       // Reuse the validated tree: one lex, one early-error walk, one
       // evaluation. The facade consumes the 6.2.4 Completion Record
       // directly; no Result-shaped projection is involved any more.
@@ -174,6 +194,15 @@ pub fn evaluate(src : String, checkpoint : Bool) -> EvalOutcome {
       }
     }
   }
+}
+
+///|
+pub fn evaluate_with_modules(
+  src : String,
+  sources : Array[(String, String)],
+  checkpoint : Bool,
+) -> EvalOutcome {
+  evaluate_script(src, sources, checkpoint)
 }
 
 ///|

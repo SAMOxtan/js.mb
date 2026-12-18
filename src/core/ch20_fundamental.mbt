@@ -819,6 +819,23 @@ fn ch20_to_object_value(rt : RT, v : Value) -> Value {
 }
 
 ///|
+/// 20.1.3.6 steps 5-16: builtinTag is one of Array, Arguments, Function,
+/// Error, Boolean, Number, String, Date, RegExp — everything else is
+/// "Object". Labels such as "Map", "WeakMap", "Promise" come ONLY from the
+/// @@toStringTag value property installed on their prototypes, so deleting
+/// it must fall back to "Object" rather than the internal arena kind.
+fn ch20_builtin_tag(kind : String) -> String {
+  if kind == "Array" || kind == "Arguments" {
+    kind
+  } else if kind == "Error" || kind == "Boolean" || kind == "Number" ||
+    kind == "String" || kind == "Date" || kind == "RegExp" {
+    kind
+  } else {
+    "Object"
+  }
+}
+
+///|
 /// 20.1.3.6 Object.prototype.toString tag: type-based built-in tag with the
 /// @@toStringTag value property taking precedence for objects.
 fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
@@ -842,14 +859,7 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
       let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
       match get_value_slot(rt, this_v, tag_key) {
         Ok(VStr(x)) => Ok(x)
-        Ok(_) =>
-          Ok(
-            if o.kind == "Object" || o.kind == "global" || o.kind == "console" {
-              "Object"
-            } else {
-              o.kind
-            },
-          )
+        Ok(_) => Ok(ch20_builtin_tag(o.kind))
         Err(e) => Err(e)
       }
     }
