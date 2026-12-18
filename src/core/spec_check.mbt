@@ -851,6 +851,19 @@ fn spec_check_expr_inner(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 15.2.3 / 14.1.2 Function Definitions Static Semantics: Early Errors.
+  // A FunctionBody has no [[HomeObject]] and no active SuperCall, so both
+  // Contains SuperCall and Contains SuperProperty are parse-time errors.
+  // Nested ordinary FunctionBody is a new context: spec_stmts_exprs does
+  // not descend into SFunc / SClass, and the two predicates truncate at
+  // EFunc. Method bodies are checked by spec_check_one_form instead.
+  match e {
+    EFunc(_, _, body, _, _) =>
+      if spec_eval_script_pred(body, 1) || spec_eval_script_pred(body, 2) {
+        return Err("SyntaxError: super in ordinary function body")
+      }
+    _ => ()
+  }
   // 8.2.1 BoundNames of FormalParameters vs FunctionBody lexical names.
   let param_check = match e {
     EFunc(_, params, body, _, _) => {

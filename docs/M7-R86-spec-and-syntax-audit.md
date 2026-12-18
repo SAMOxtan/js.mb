@@ -1932,3 +1932,61 @@ parser 不把行终止符带进 AST，硬做会打穿 let ASI 正例）。
 `Object/keys/proxy-non-enumerable-prop-invariant-1.js` default/strict 2 条）。
 即：枚举性补丁没有制造任何新红；这 10 条是既有红灯，归入 annexB 全局
 属性发布与 Proxy ownKeys 不变量层，下一批处理。
+
+## 57. R138：FunctionBody Contains SuperCall/SuperProperty + GroupSpecifier
+
+R137 已提交 `b27e1fb` 并触发完整覆盖率 CI。本轮同批两层，定向集
+`R138_IDS.json` = A 65 + B 22 + C 38 + D 10 + 80 条防误伤绿例 = 215 ids。
+
+### A 层（65 条，实测）
+规范 `sec-function-definitions-static-semantics-early-errors`（es6id 14.1.2）：
+"It is a Syntax Error if FunctionBody Contains SuperCall is true" 以及
+"It is a Syntax Error if FunctionBody Contains SuperProperty is true"。
+代表 `early-body-super-call.js`（`0, function(){ super(); };`）与
+`early-body-super-prop.js`（`0, function(){ super.x; };`），负向 phase=parse。
+
+引擎此前只有 `spec_method.mbt::spec_check_one_form` 对 MethodForm 用
+`want_super` 检查；普通 FunctionDeclaration/Expression 的 FunctionBody
+没有对应检查。`spec_early.mbt::spec_eval_script_pred(stmts, want)` 已有
+1=SuperCall / 2=SuperProperty 两个谓词，且 `spec_stmts_exprs` 对
+SFunc / SClass 不下降、谓词对 EFunc 截断，正好符合"嵌套 FunctionBody
+是新的 SuperCall-free 上下文"。`spec_expr_children` 对 EClass 只返回
+class key 表达式、method body 由 spec_check_one_form 单独处理，故补丁
+不会误报 derived constructor 内合法的 `super()`。
+
+落点：`spec_check.mbt::spec_check_expr_inner` 的 EFunc 分支前插入
+`spec_eval_script_pred(body, 1) || spec_eval_script_pred(body, 2)` 早错。
+
+### B 层（22 条负向语法，实测）
+规范 `prod-GroupSpecifier`："GroupSpecifier must be identifier-like"。
+代表 `/(?<a:>a)/u;` 与 `/(?<a:>a)/;`，负向 phase=parse。
+`parser.mbt` 的组名校验原本只拒绝首字符数字、原始反斜杠、越界码点，
+ASCII 冒号等标点漏检 → 用例执行到 `$DONOTEVALUATE()` 变成
+`THROW:Error:runtime`。
+
+补丁：循环内对 ASCII 非 `[A-Za-z0-9_$]` 且非 `\`（逃逸）的字符拒绝；
+含 `\u{...}` 的组名跳过该检查，交原有分支处理，避免误伤
+`(?<\u{61}>a)` 一类合法逃逸组名。
+
+### C/D 层待定（等待期归因）
+C 层 `overflow-wrong-type.js` 38 条（19 唯一文件 × default/strict）全是
+`THROW:Test262Error:runtime`（expected=OK），不是错误名不符。harness
+`checkStringOptionWrongType` 传 null/true/false/Symbol/2/2n/{} 期望
+RangeError（Symbol 为 TypeError），再用 `toPrimitiveObserver` 检查
+`get overflow.toString` / `call overflow.toString` 的 observable 顺序。
+`tm_opt_read` 已实现 ToString + 枚举校验、Symbol→TypeError，故根因更可能
+在 observable 顺序或特定方法的选项读取路径，需真实断言消息定位
+（`r44/cd_probe.py`，等编译空闲后运行）。
+
+D 层 10 条：8 条 annexB `*-global-existing-non-enumerable-global-init.js`
+先 `Object.defineProperty(global,'f',{enumerable:false,...})` 再 evalScript
+里 Annex B 函数声明，期望保留不可枚举标志；`annexb_eval_publish` 直接写
+`rt.envs[ve].vars[name]`，无描述符保留逻辑。另 2 条为
+`Object/keys/proxy-non-enumerable-prop-invariant-1.js`，属
+`proxy_own_keys` 不变量检查。
+
+### 研究结论（委托核实）
+A 层单一根因可整层清零 65 条；B 层组名文法是长尾，下限 22 上限约 26；
+C 层 38 条可清零但风险在 `observable-get-overflow-argument-primitive`
+等顺序敏感用例；D 层 10 条可清零。口径提醒：B 层"66 条"含 44 条正向
+用例的其它失败形态，真正的负向语法漏检只有 22 条。

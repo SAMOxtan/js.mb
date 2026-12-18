@@ -602,16 +602,31 @@ fn regex_static_error(pat : String, flags : String) -> String {
     if c0 >= 48 && c0 <= 57 {
       return "Invalid capture group name"
     }
+    let escaped = str_contains(g, "\\u{")
     let mut cj = 0
     while cj < g.length() {
       let cc = g[cj].to_int()
       // A group name may contain `\u{...}` escapes, but no raw backslash,
       // combining marks, or out-of-range code points.
       if cc > 127 || cc == 92 {
-        if cc == 92 && str_contains(g, "\\u{") == false {
+        if cc == 92 && escaped == false {
           return "Invalid capture group name"
         }
         if str_contains(g, "110000") {
+          return "Invalid capture group name"
+        }
+      }
+      // 22.2.1.1 / prod-GroupSpecifier: RegExpIdentifierName admits
+      // ID_Start / ID_Continue plus $ and _; an ASCII punctuator such as
+      // `:` in (?<a:>a) can never be part of it. Escaped names are
+      // validated by the \u{...} branch above, so skip them here.
+      if escaped == false && cc < 128 && cc != 92 {
+        let idc = (cc >= 48 && cc <= 57) ||
+          (cc >= 65 && cc <= 90) ||
+          (cc >= 97 && cc <= 122) ||
+          cc == 36 ||
+          cc == 95
+        if idc == false {
           return "Invalid capture group name"
         }
       }
