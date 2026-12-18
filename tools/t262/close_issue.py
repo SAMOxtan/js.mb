@@ -20,8 +20,7 @@ from issue_map import classify  # noqa: E402
 
 def load(path):
     if path.endswith(".gz"):
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(gzip.decompress(open(path, "rb").read()))
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
