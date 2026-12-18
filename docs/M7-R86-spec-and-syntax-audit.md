@@ -1549,3 +1549,46 @@ R125 让 invariants 段对 VFunc 目标读 `rt.funcs[fid].getters/setters`，
   这一处偏差如实留红，待单独演练。
 - 诊断文件必须在 `git add -A` 前清理；临时文件删除后 moon 依赖图
   会短时缓存失效，重跑一次 `moon check` 即恢复（已实测）。
+
+### R125 结果（55ab71c，本轮正式提交）
+
+四层合批（R123 `get:` 守卫 + R123b GetWrappedValue + R124 VFunc accessor
+接线 + R125 VFunc invariants 一致性）在扩展集 10081 ids 相对 R121 基线
+**38 转绿 / 0 新红 / 0 绿灯变红**；moon check 0 环 0 错；
+已推送并 dispatch 全域 CI `50324813390`（55ab71c）。
+
+扩展集口径累计：R118 68 + R119 10 + R120 33 + R121 1 + R125 38 = **150 转绿**，
+全程 0 新红 / 0 绿灯变红（除被门禁拦下未提交的 R123/R123b/R124 中间态）。
+按正式账 87.17% 推算约 87.34%，以新 CI 实测为准。
+
+## 46. r125 批量诊断：一次性拿到 23 条 dstr parse 红的四类根因
+
+生成 `gen_r125_diag.py`，把 23 条唯一源码逐条交给
+`parse_program_with_strict`，一次编译运行打印全部具体错误文本
+（分析缓存式：一次生成、一次编译、一次消费，不再逐个猜）：
+
+| 具体错误 | 条数 | 性质 |
+| --- | --- | --- |
+| `yield is not a valid IdentifierReference in a for-in/of head` | 14 | 同一 guard 误判（R126） |
+| `invalid shorthand property initializer` | 6 | cover 语法 cover_ok 上下文 |
+| `Identifier length conflicts with a var declaration` | 3 | lexical/var 名字交集误判 |
+| `OK` | 2 | 已被 R123/R124 转绿 |
+
+### R126：for-in/of 头 [+Yield] 表达式位
+
+`expr_has_yield_in_for_head` 把 `EYield(_) | EYieldStar(_)` 也算命中，
+但规范 14.7.5.7 只把 LHS 的**目标位**设为 [~Yield]；computed key、
+cover initializer 是 [+Yield] 表达式位，
+`for ([ x[yield] ] of [[33]])` 在 generator 里合法。
+改为 EYield/EYieldStar 直接 false 且不再深入，
+EIdent("yield") 仍作为目标位早错（`for (yield of ...)` 等负向用例不变）。
+
+### 其余两类的线索（留待下轮）
+
+- `spec_check_stmt` 的 `SForInAssign` 分支忽略了 lhs，完全没有
+  `spec_check_expr(lhs)`；`SForAwaitAssign` 分支却有
+  `spec_cover_ok_stack.push(true)` + 完整 lhs 检查。6 条
+  cover-init 红例很可能与这个不对称有关。
+- `spec_check.mbt:505-528` 的 LexicallyDeclaredNames ∩
+  VarDeclaredNames 检查报 "Identifier length conflicts"，
+  疑似 cover 表达式被当成 lexical 声明收集。

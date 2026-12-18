@@ -2263,8 +2263,11 @@ fn is_simple_for_in_target(e : Expr) -> Bool {
 /// `for ({ yield } of [{}])` parsed as an object literal.
 fn expr_has_yield_in_for_head(e : Expr) -> Bool {
   match e {
+    // [~Yield] applies only to the TARGET positions of the head's LHS.
+    // A YieldExpression in a computed key or cover initializer is a
+    // [+Yield] expression position and is legal in a generator.
     EIdent(n) => n == "yield"
-    EYield(_) | EYieldStar(_) => true
+    EYield(_) | EYieldStar(_) => false
     _ => {
       let cs = spec_expr_children(e)
       let mut i = 0
