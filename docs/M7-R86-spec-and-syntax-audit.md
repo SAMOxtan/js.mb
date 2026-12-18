@@ -2073,3 +2073,42 @@ R140b（`r44/r140b_batch.py`）改为双通道：先 `rt.envs[ve].vars[name] = v
 再对 global object 上已有的同名属性做 `set_prop`（保留属性记录），
 两条通道都保留。定向集仍是同一 192 ids（含 100 条 annexB global-code
 绿例防误伤），门禁判据不变。
+
+## 61. R140b 收口成功；R141 三处同根修复
+
+R140b 双通道补丁（`r44/r140b_batch.py`）在 192 ids 定向集上
+**48 转绿 / 0 新红 / 43 仍红**，门禁放行，提交 `6c77bcf` 并推送触发
+完整覆盖率 CI。R140 的 11 条回归全部收回。
+
+### CI 失败归因（非代码回归）
+`50336651628`（b27e1fbd Full test262）conclusion=failure，但 251 个 jobs
+中 249 个 success；失败的 2 个是 `run (225)` 的
+"Run the batch in cost-balanced chunks, one 420 s timeout each" 超时，
+以及 `report` 的聚合步骤失败。属基础设施超时，不是引擎回归。
+
+### D 层 10 条的真实情况（cd_probe2 复测）
+R140b 后 annexB 8 条仍是 `TypeError:undefined is not a function`，
+proxy 2 条是 `Test262Error:Expected a TypeError to be thrown but no
+exception was thrown at all`（10.5.4.1 [[OwnPropertyKeys]] 不变量，
+与 annexB 无关）。即 **D 层补丁未生效**，0 条转绿；R140b 的 48 条
+转绿来自定向集里 A/C 层残余的复测收益。`annexb_eval_publish` 的
+`kind == "global"` 条件本身成立（builtins.mbt:748 创建 genv），失效
+原因待 `r44/d_probe.py` 最小状态探针定位。
+
+### R141 三处（均有实测依据）
+1. `ch28_temporal_static.mbt` 的 from() 非 VStr 分支：
+   `tm_options_check("from")` + `tm_opt_read` 重复读 overflow
+   （与 R139 修的 dispatch 入口重复读同根），改保留
+   `tm_opt_type` + 单次 `tm_opt_read`，预计 12 条。
+2. `ch28_temporal_dispatch.mbt` 的 `reads_options` / `has_ov`：
+   ZonedDateTime add/subtract 需读 overflow（test262
+   `ZonedDateTime/prototype/add/overflow-wrong-type.js` 传
+   `datetime.add(duration, { overflow })`），预计 4 条。
+   唯一冲突的 `options-ignored.js` 只在 PlainTime，不在 ov 集合内。
+3. `prod-ClassElement` Early Error：ClassHeritage 缺失时
+   constructor body 的 Contains SuperCall 为 SyntaxError，
+   落点 `spec_check_method_forms` 的 EClass 分支（能拿到 super_e），
+   预计 4 条。
+
+定向集 `R141_IDS.json` 275 ids = A 65 + B 22 + C 38 + D 10 +
+140 条 Temporal / annexB global-code / class 绿例防误伤。

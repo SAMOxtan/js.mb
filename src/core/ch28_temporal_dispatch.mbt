@@ -410,7 +410,8 @@ fn tm_dispatch(
       cname == "PlainDate" ||
       cname == "PlainDateTime" ||
       cname == "PlainYearMonth" ||
-      cname == "PlainMonthDay"
+      cname == "PlainMonthDay" ||
+      cname == "ZonedDateTime"
     } else {
       true
     }
@@ -496,7 +497,8 @@ fn tm_dispatch(
           cname == "PlainDate" ||
           cname == "PlainDateTime" ||
           cname == "PlainYearMonth" ||
-          cname == "PlainMonthDay"
+          cname == "PlainMonthDay" ||
+          cname == "ZonedDateTime"
         )
       ) ||
       (

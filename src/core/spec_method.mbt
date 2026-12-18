@@ -671,7 +671,28 @@ pub fn spec_check_method_forms(e : Expr) -> Result[Unit, String] {
       }
       Ok(())
     }
-    EClass(_, _, elems) => {
+    EClass(_, super_e, elems) => {
+      // prod-ClassElement / ClassTail Early Errors: when ClassHeritage is
+      // absent, it is a Syntax Error if ConstructorMethod's body Contains
+      // SuperCall. A derived class keeps super() legal, so only the
+      // no-heritage case is checked here.
+      match super_e {
+        None => {
+          let forms = spec_class_forms(elems)
+          let mut ci = 0
+          while ci < forms.length() {
+            let f = forms[ci]
+            if f.name == "constructor" &&
+              f.is_static == false &&
+              f.is_accessor == false &&
+              spec_eval_script_pred(f.body, 1) {
+              return Err("SyntaxError: super() in constructor of base class")
+            }
+            ci = ci + 1
+          }
+        }
+        Some(_) => ()
+      }
       let forms = spec_class_forms(elems)
       spec_check_class_body(elems, forms)
     }

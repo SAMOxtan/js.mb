@@ -67,7 +67,12 @@ fn tm_static(
       }
       return Ok(VObj(id))
     }
-    match tm_options_check(rt, "from", tm_arg(args, 1)) {
+    // 13.43 GetOption is read exactly once below. Calling
+    // tm_options_check("from") here as well duplicated the observable
+    // get/call toString sequence (checkStringOptionWrongType's
+    // "order of operations" assertion). Keep only the primitive-options
+    // TypeError guard that check used to provide.
+    match tm_opt_type(rt, tm_arg(args, 1)) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
