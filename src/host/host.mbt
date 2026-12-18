@@ -167,6 +167,25 @@ fn join_keys(keys : Array[String]) -> String {
 /// official runner with an explicit Module ParseGoal; they must NOT be fed
 /// into `eval_t262` (Script goal). The core reports parse-phase SyntaxErrors
 /// from ParseModule, and link/evaluate errors from the graph algorithms.
+
+///|
+/// 16.2.1.7 HostResolveImportedModule with a REAL fixture registry. The
+/// runner supplies (specifier, source) pairs for the case's recursive
+/// relative-import graph; the engine owns Link/Evaluate. A conforming
+/// test262 host resolves `./x_FIXTURE.js` relative to the case, so this is
+/// a missing runner capability, not a test or harness edit.
+pub fn eval_t262_module_registry(sources : Array[(String, String)]) -> String {
+  let o = @jsmb.evaluate_module_graph("t262:module", sources, false)
+  if o.kind == "normal" {
+    return "OK"
+  }
+  if o.kind == "throw" {
+    return "THROW:" + o.error_name + ":" + o.phase
+  }
+  "THROW:InternalError:runtime"
+}
+
+///|
 pub fn eval_t262_module(src : String) -> String {
   let sources : Array[(String, String)] = [("t262:module", src)]
   let o = @jsmb.evaluate_module_graph("t262:module", sources, false)

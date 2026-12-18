@@ -111,7 +111,12 @@ jobs:
           MOON_WASM_NEW_ALLOCATOR: "1"
         run: |
           export PATH="$HOME/.moon/bin:$PATH"
-          N=2
+          # R78 speedup: one `moon test` invocation per batch. Each call
+          # recompiles the wasm test binary, so N=2 paid that cost twice.
+          # A batch is ~359 cases; the 420 s per-command ceiling remains
+          # untouched and the integrity gate still rejects any batch whose
+          # single chunk did not execute (segs != N).
+          N=1
           : > /tmp/attempt.log
           # Each chunk is a DISJOINT subset of this batch; the union is the
           # whole batch. The 420 s ceiling stays a per-command integrity
