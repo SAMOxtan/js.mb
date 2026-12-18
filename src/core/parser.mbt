@@ -4934,6 +4934,13 @@ fn mod_import_clause(
 /// ImportDeclaration: side-effect import, or ImportClause `from` specifier.
 fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   next(p)
+  // 16.2.1.1 / Import Defer proposal: `import defer * as ns from "..."`.
+  // `defer` is a contextual keyword; consume it only when followed by the
+  // deferred namespace import form (`*`), so `import defer from "x"` keeps
+  // its ordinary default-import meaning.
+  if kind(p, 0) == "ident" && text(p, 0) == "defer" && text(p, 1) == "*" {
+    next(p)
+  }
   if kind(p, 0) == "str" {
     let spec = text(p, 0)
     next(p)

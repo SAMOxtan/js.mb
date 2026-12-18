@@ -138,8 +138,12 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
       while i < items.length() {
         match items[i] {
           ESpread(x) =>
-            // A RestElement must be last and its operand a simple target.
-            if i + 1 != items.length() || spec_simple_target(x) == false {
+            // 8.6.4 / 13.15.1: AssignmentRestElement's operand is a
+            // DestructuringAssignmentTarget, which the cover grammar may
+            // re-interpret as a whole AssignmentPattern (`[...[x]]`,
+            // `[...{0: x, length}]`). Only the "last element" rule stays;
+            // call expressions / binary expressions remain invalid.
+            if i + 1 != items.length() || spec_assignment_pattern(x) == false {
               return false
             }
           EHole => ()
@@ -170,7 +174,7 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
           // 13.15.1 / 8.6.4: a RestElement may appear only as the last
           // property and its operand must be a simple assignment target.
           PropSpread(x) =>
-            if i + 1 != props.length() || spec_simple_target(x) == false {
+            if i + 1 != props.length() || spec_assignment_pattern(x) == false {
               return false
             }
           // Method / accessor are not AssignmentProperty targets.

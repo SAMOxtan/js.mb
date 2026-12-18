@@ -1124,3 +1124,58 @@ ESpread(x) → assign_pattern(x, rest-array)。因此缺口在
 不是执行层。下一批应在 parse_assign 的赋值目标细化校验处
 放宽 EArray/EObject 赋值模式（含 ESpread 嵌套），再跑
 `assignment/dstr` 定向诊断。
+
+### R116 本地结果（3f4380e）
+
+9309 ids：**3 转绿 / 0 新红 / 0 绿灯变红**；官方 19 新红 4 → 1
+（仅剩 `arrow-fn-body-cntns-arguments-func-decl-...` 的 direct-eval
+arguments 交互）。moon check 0 环 / 0 err；已推送并 dispatch 新全域 run。
+三处改动中前两处由诊断逐条证实生效；for-of 头 AssignmentPattern
+放行的收益需看全域红例（验证集不含该族）。
+
+### 320040d 全域 run（50293251884）failure 的归因
+
+不是引擎回归：报告显示 **248/249 batches**，1 个 batch（792 cases）
+被 integrity gate 以 OOM/truncated 排除，job `run (56)` 失败，
+workflow conclusion=failure。测得 88412 例 / 76952 通过 / 11460 红
+（87.04%，INCOMPLETE 口径），**不能与 87.02% 的 COMPLETE 口径直接比较**。
+R116 的 3f4380e 已 dispatch 新 run 50295670572，以后者为准。
+
+## 41. R117：放量路线（回应"几个几个改太慢"）
+
+### 症结不只是"每层收益小"，还有"验证集看不见"
+
+老验证集 9309 ids 只覆盖官方全域 11601 红例中的 2820 条。
+上几轮每轮 3–10 转绿，部分是修复本身小，部分是**目标族压根不在验证集里**，
+跑完也测不出收益。R117 起把验证集扩成
+`R117_targets.json`（10081 ids = 老集 + 目标族 772 条未覆盖红例），
+后续归因一律在这个口径上做；一条龙把基线、复跑、归因、门禁、
+提交、推送、dispatch 串成一次后台执行。
+
+### 同批落地的层（R117）
+
+1. `spec_check.mbt` 8.6.4：AssignmentRestElement 的操作数允许
+   cover grammar 重释出的 AssignmentPattern（原来是 `spec_simple_target`
+   硬卡死），覆盖 assignment/dstr 族 36 条
+   （21 条 `...{0:x,length}`、15 条 `...[x]`）及同形态头部。
+   运行时 `assign_pattern` 的 ESpread 分支早已递归支持，属纯校验放宽。
+2. `parser.mbt` `parse_import_decl`：接入 `import defer * as ns from "..."`
+   语法（defer 上下文关键字 + `*` 前瞻），覆盖 import-defer 族 104 条
+   parse 红例；`import defer from "x"` 仍走 default import。
+3. 承接 R116 的 for-of 头 AssignmentPattern 放行（96 条族），
+   在扩展集上首次可测。
+
+### 已备好的下一批组合（同批 4 层，才可能摸到千级）
+
+- ShadowRealm 薄层：`intrinsic_attrs.mbt` 已登记 412–414，
+  `ch29_is_name` / `ch29_dispatch` 无分支，`builtins.mbt` proto 表无
+  "ShadowRealm"；需装 proto + 全局构造器 + evaluate/importValue。
+  94 条 ReferenceError 族（evaluate 74 / importValue 20）。
+- Temporal prototype 族合计 1500+（ZonedDateTime 360、Duration 304、
+  PlainDateTime 276、PlainDate 184、PlainTime 176、Instant 170、
+  PlainYearMonth 168），须按 R71 契约先补"精确有理数 → 一次
+  IEEE-754 舍入"原语，是最大的单块能力缺口。
+- RegExp `unicodeSets/generated` 78 + `property-escapes/generated` 14，
+  依赖 Unicode 属性表数据。
+- module-code top-level-await/syntax 24、using for-head 31、
+  statements/using/syntax 9，均为语法层接入。
