@@ -2478,11 +2478,13 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         // valid AssignmentPattern in the for-in/of head. Check BEFORE
         // accepting `of`/`in` so negative-parse templates are rejected at
         // parse time, not by $DONOTEVALUATE() at runtime.
-        if pat_has_yield(pat) {
-          return Err(
-            "SyntaxError: yield is not a valid IdentifierReference in a for-in/of head",
-          )
-        } else if is_kw(p, "of") || is_kw(p, "in") {
+        // A BindingPattern-shaped head containing `yield` in a computed
+        // key is actually valid as an AssignmentPattern head
+        // (`for ([x[yield]] of ...)`). Do NOT reject here; fall through to
+        // the LHS lookahead branch, whose own
+        // expr_has_yield_in_for_head guard still rejects the genuine
+        // negative cases (`for (yield of ...)`).
+        if pat_has_yield(pat) == false && (is_kw(p, "of") || is_kw(p, "in")) {
           let is_of = is_kw(p, "of")
           next(p)
           let rhs = match parse_expr(p) {

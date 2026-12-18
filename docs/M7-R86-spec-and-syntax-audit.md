@@ -1343,3 +1343,28 @@ for 头 UsingDeclaration 层：扩展集 **10 转绿 / 0 新红 / 0 绿灯变红
   语义层（75 Test262Error / 61 TypeError），需要 module_eval 的
   [[Deferred]] 通道，非薄层。
 - Atomics 134 条是 `$262.agent` 多 agent 宿主能力。
+
+### R120 结果（dd984a8）
+
+扩展集 10081 ids 相对 R119 基线：**33 转绿 / 0 新红 / 0 绿灯变红**
+（top-level-await 24、await-using 6、statements/using 3），
+与 r120 诊断预测的形态逐条对齐：ClassHeritage LHS 修好 24 条
+`export class C extends fn(await X)`，module SUsing 绑定登记修好
+9 条顶层 using fixture。moon check 0 环 0 错；已推送并 dispatch 全域 CI。
+
+### R121（命令回来后一起改的下一层）
+
+`parse_for` 的 parse_pattern 分支把 `pat_has_yield` 当一票否决：
+`for ([ x[yield] ] of [[33]])` 在 generator 里其实是合法的
+AssignmentPattern 头（computed key 里的 yield 是表达式），却被
+BindingPattern 的 [~Yield] 早错提前拒绝，永远走不到 R116 放行的
+LHS 猜测路径。改成「本分支不采纳、回落到 LHS 路径」，负向用例
+`for (yield of ...)` 仍由 LHS 路径的
+`expr_has_yield_in_for_head` 拒绝，早错语义不丢。
+
+### 再下一批已备诊断（r122_diag）
+
+`for ({...rest} of [o])`（`obj-rest-order.js`，44 条 parse 红之一）
+期望 OK 却报 SyntaxError:parse；`for ([[x]] of ...)`、
+`for ([...x] of ...)` 同形态。诊断用例已写好（含 6 个形态），
+待 R121 结果回来后运行定位，不提前落源码。
