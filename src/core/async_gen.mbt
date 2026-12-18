@@ -35,6 +35,24 @@ fn agen_validate(rt : RT, v : Value) -> Result[Int32, Flow] {
 /// same FIFO as every other microtask (9.5 / 27.2.1.2).
 fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
   let p = ch27_new_pending_promise(rt)
+  // 27.6.1.3: the FIRST resume starts the body synchronously up to its
+  // first Await. test262's generated async-generator templates assert
+  // `callCount === 1` immediately after iter.next(); deferring the whole
+  // body to a PromiseJob made that synchronous assertion fail even though
+  // $DONE was eventually called with OK. Later steps keep the job channel.
+  let state = match get_prop(rt, gid, "_state") {
+    VStr(x) => x
+    _ => ""
+  }
+  if state == "suspendedStart" {
+    let pid = obj_id_of(p)
+    match gen_next(rt, gid, action, arg) {
+      Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
+      Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
+      Err(_) => ()
+    }
+    return p
+  }
   let job = new_obj(rt, "PromiseJob", -1)
   set_prop(rt, job, "_kind", VStr("async-generator"))
   set_prop(rt, job, "_gid", VNum(gid.to_double()))

@@ -466,6 +466,16 @@ fn ch20_define_prop(
     } else {
       VUndefined
     }
+    // 10.1.6.3: converting an accessor descriptor to a data descriptor
+    // DELETES both existing accessor functions. define_accessor only ever
+    // adds; leaving stale entries made get_prop_accessor / ch20_own_desc
+    // keep reporting get/set after a data redefinition.
+    let oid = obj_id_of(target)
+    if oid >= 0 && oid < rt.objs.length() {
+      let o = rt.objs[oid]
+      let _ = o.getters.remove(key)
+      let _ = o.setters.remove(key)
+    }
     ch20_store(rt, target, key, v)
     ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
   } else if has_get || has_set {
@@ -484,6 +494,18 @@ fn ch20_define_prop(
       }
       if has_set == false && o.setters.contains(key) {
         s = o.setters[key]
+      }
+    }
+    // 10.1.6.3: an explicitly present `get: undefined` / `set: undefined`
+    // removes that half; an ABSENT field keeps the existing half (handled
+    // above). Remove first, then register the surviving halves.
+    if oid >= 0 && oid < rt.objs.length() {
+      let o = rt.objs[oid]
+      if has_get && g < 0 {
+        let _ = o.getters.remove(key)
+      }
+      if has_set && s < 0 {
+        let _ = o.setters.remove(key)
       }
     }
     define_accessor(rt, oid, key, g, s)

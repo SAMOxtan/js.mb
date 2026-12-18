@@ -659,6 +659,38 @@ fn async_await_value(rt : RT, v : Value) -> Result[Value, Flow] {
       return Ok(get_prop(rt, pid, "_value"))
     }
   }
+  // 6.2.3.1 / 27.2.1.4: Await is PromiseResolve(%Promise%, value). For a
+  // user thenable, NewPromiseResolveThenableJob performs
+  // Get(value,"then") + Call(then, value, <<resolvingFunctions>>). The
+  // engine drives its CEK machine synchronously, so run the job inline
+  // instead of draining the GLOBAL job queue (which would interleave
+  // AsyncGeneratorEnqueue jobs and break the observable order).
+  if ch27_is_object(v) {
+    let then = match get_prop_accessor(rt, v, "then") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if ch27_callable(then) {
+      let p = ch27_new_pending_promise(rt)
+      let pid = obj_id_of(p)
+      let (resolve_fn, reject_fn, _) = ch27_make_resolving_functions(rt, pid)
+      match call_value(rt, v, then, [resolve_fn, reject_fn]) {
+        Ok(_) => ()
+        Err(FThrow(e)) => {
+          // IfAbruptRejectPromise: only when neither function was invoked.
+          let _ = ch27_reject(rt, pid, e)
+        }
+        Err(f) => return Err(f)
+      }
+      let st = ch27_promise_state(rt, pid)
+      if st == "rejected" {
+        return Err(FThrow(get_prop(rt, pid, "_reason")))
+      }
+      if st == "fulfilled" {
+        return Ok(get_prop(rt, pid, "_value"))
+      }
+    }
+  }
   Ok(promise_value(rt, v))
 }
 
