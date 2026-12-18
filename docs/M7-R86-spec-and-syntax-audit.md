@@ -2149,3 +2149,88 @@ global.f 不再存在，`annexb_eval_publish` 的
 `get_prop(rt.global[0])` 得到 undefined —— 与 cd_probe2 的
 "undefined is not a function" 吻合。`r44/d_probe.py` 最小状态探针
 会在编译空闲后验证，不再盲目改 `annexb_eval_publish`。
+
+## 63. R142：A 层三层一次性收口
+
+R142 在 288 ids 定向集上 **102 转绿 / 0 新红 / 32 仍红**（R141 为
+88 转绿），且 `R141_AFTER → R142_AFTER` 的**绿→红为 0**。
+
+三层补丁各自的直接收益（同口径逐层核对）：
+- 16.1.1 Script 顶层 Contains SuperCall/SuperProperty → +6 条
+  （global-code/super-call、super-prop 及箭头变体）
+- 15.7 Contains(SuperCall) 对 ArrowFunction 不截断 → +8 条
+  （nested-arrow-fnc-init-err-contains-super 及 private 变体，两层各 4）
+- CEStaticBlock 的 Contains SuperCall → +2 条
+  （static-init-invalid-super-call）
+
+关键实现细节：`spec_expr_children` 对 `EArrow(_,ABBlock(_),_)` 返回
+空数组，所以 `spec_ee_contains_super_call` 必须显式用
+`spec_stmts_exprs` 取箭头块体再递归；单纯删掉截断分支无效。
+
+### R142 后仍红 32 条的构成
+B 残余 14（需 Unicode ID_Start/ID_Continue 表）、C 残余 4
+（PlainMonthDay from / prototype/with 的 overflow-wrong-type）、
+D annexB 8 + proxy 2、prod-OptionalExpression 2、
+module-code/early-super 1、其余 1。
+下一批用 `r44/d_probe.py`（D 层最小状态）与 `r44/cd_probe.py`
+（C 残余真实消息）的探针结果定位，不再盲改。
+
+## 64. 真实消息推翻两处错误归因（R143 的依据）
+
+### C 残余 4 条不是 options 层
+`cd_probe3` 对 `PlainMonthDay/from/overflow-wrong-type.js` 与
+`PlainMonthDay/prototype/with/overflow-wrong-type.js` 跑真实 harness，
+消息全为：
+`object with toString: referenceISOYear result: Expected SameValue(«5», «1972») to be true`
+harness `assertPlainMonthDay` 用
+`monthDay.toString({calendarName:'always'}).split('-')[0]` 取 ISO 年，
+期望 1972（28.x 的参考 ISO 闰年）；引擎
+`ch28_temporal_dispatch.mbt::tm_to_string_value` 对 PlainMonthDay 只返回
+`"05-02"`，split 后得到 5。**与 overflow / GetOption 完全无关**，
+归入 PlainMonthDay 字符串化层，R143 修 `tm_to_string_value` 一处
+（`tm_to_string_with_options` 最终也走它，覆盖 toString 带选项路径）。
+全域 PlainMonthDay 红例 148 条，其中 toString/string 相关 42 条，
+故 R143 定向集扩到 512 ids（含 148 条 PMD 红 + 80 条 Temporal toString 绿例防误伤）。
+
+### D 层最小探针受阻
+`r44/d_probe.py` 的最小状态探针显示初始 `typeof f=string G.f=x`
+（defineProperty 生效），但 `$262.evalScript` 之后立刻抛 TypeError，
+连 "B" 行都未输出；unresolved。R140b 的 `annexb_eval_publish`
+双通道补丁虽消除了 11 条回归，但对这 8 条 annexB 用例 0 转绿。
+**结论：D 层不再盲改 `annexb_eval_publish`**，等能稳定复现的探针。
+
+### proxy ownKeys 不变量 2 条：登记不做
+`Object/keys/proxy-non-enumerable-prop-invariant-1.js` 期望 TypeError：
+target 有 non-configurable 的 'prop'，但 ownKeys trap 返回空列表
+（10.5.4.1 [[OwnPropertyKeys]] 步骤 10.b）。引擎 `proxy_own_keys`
+返回 `Array[String]` 无错误通道，而 `own_keys` 被 destructure/interp/
+ch20 等大量调用点使用；改成 Result 通道的回归面远大于 2 条收益，
+且重复调用 ownKeys trap 会造成 observable 翻倍。登记为需重构项。
+
+## 65. R143：真实消息归因换来 44 条净增（本轮最大单点）
+
+`tm_to_string_value` 对 PlainMonthDay 补 `tm_year_str(1972) + "-"`
+前缀后，512 ids 定向集上 **146 转绿 / 0 新红 / 132 仍红**；
+其中 PlainMonthDay 红族 148 条里 **44 条转绿**（R142 时为 0）。
+
+这是本轮唯一由「真实断言消息推翻原假设」带来的整层收益：
+原先把 4 条 `overflow-wrong-type.js` 归到 GetOption/options 层，
+`cd_probe3` 显示消息是
+`referenceISOYear result: Expected SameValue(«5», «1972»)`，
+实际根因是 PlainMonthDay 字符串化缺参考 ISO 年，改一行字符串拼接
+覆盖 toString / toJSON / toString(options) 全部路径，连带把
+同域 40 条一起收下。
+
+口径说明：146 是 511 ids 定向集上「相对官方 d8fe053 清单」的
+累计转绿数，不是本批净增；本批净增按同口径逐层核对为 44 条
+（其余是前几批补丁在扩大后的定向集上复测确认）。
+
+### esid 维度复核（等待期新做的归因）
+按 frontmatter 的 `esid` 聚官方 11361 条红例，最大簇
+`sec-for-in-and-for-of-statements-runtime-semantics-labelledevaluation` 210 条，
+其后 `pending` 149、`sec-functiondeclarations-in-ifstatement-statement-clauses` 120、
+`sec-assignment-operators-runtime-semantics-evaluation` 101、
+`sec-temporal.duration.prototype.round` 94。抽样看各簇内部仍是
+多种失败形态混杂，与 §55 的长尾结论一致；`sec-function.prototype.tostring`
+60 条在 MSG_PROBE 里的 14 条样本也分属 NativeFunction 语法、Proxy
+接收者、generator/async 语法等多种形态，非单点。

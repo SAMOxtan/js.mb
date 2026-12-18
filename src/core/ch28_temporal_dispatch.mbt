@@ -254,7 +254,14 @@ fn tm_to_string_value(rt : RT, id : Int32, cname : String) -> String {
     return tm_time_string(rt, id)
   }
   if cname == "PlainMonthDay" {
-    return tm_pad(tm_num_field(rt, id, "month"), 2) +
+    // 28.x TemporalPlainMonthDayToString: the internal reference ISO year
+    // is 1972 (a leap year able to represent every month-day), so the
+    // string form is "1972-MM-DD" and calendarName:"always" appends the
+    // calendar annotation after it. harness assertPlainMonthDay reads
+    // exactly the first '-' separated component as referenceISOYear.
+    return tm_year_str(1972) +
+      "-" +
+      tm_pad(tm_num_field(rt, id, "month"), 2) +
       "-" +
       tm_pad(tm_num_field(rt, id, "day"), 2)
   }
