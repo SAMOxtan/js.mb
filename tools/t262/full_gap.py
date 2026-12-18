@@ -554,7 +554,22 @@ var $262 = {
   // sets the host state for flags: [CanBlockIsFalse] / [CanBlockIsTrue]
   // cases; no test or harness file is edited.
   agent: {
-    setCanBlock: function (v) { __setCanBlock(v); }
+    setCanBlock: function (v) { __setCanBlock(v); },
+    getReport: function () { return null; },
+    getReportAsync: function () { return Promise.reject(new Error("agent not supported")); },
+    start: function () {},
+    report: function () {},
+    broadcast: function () {},
+    safeBroadcast: function () {},
+    safeBroadcastAsync: function () {},
+    receiveBroadcast: function () { return null; },
+    waitUntil: function () {},
+    tryYield: function () {},
+    trySleep: function () {},
+    sleep: function () { throw new Error("agent not supported"); },
+    leaving: function () {},
+    monotonicNow: function () { return Date.now(); },
+    timeouts: { small: 10, medium: 100, large: 1000 }
   },
   IsHTMLDDA: __IsHTMLDDA
 };

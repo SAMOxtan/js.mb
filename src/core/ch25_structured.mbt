@@ -1900,7 +1900,10 @@ fn call_atomics(
       Err(e) => return Err(e)
     }
   } else {
-    match to_integer_checked(arg(args, 1), rt) {
+    // 7.1.21 ToIndex: reject <0 and >2^53-1 (in particular ±Infinity)
+    // with RangeError BEFORE the elems-length check. to_integer_checked
+    // clamps huge magnitudes to 0 and let Infinity through as index 0.
+    match ta_to_index(arg(args, 1), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

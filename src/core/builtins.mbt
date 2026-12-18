@@ -592,6 +592,32 @@ fn bootstrap_protos(rt : RT) -> Unit {
     set_proto(rt, simple[si], p)
     si = si + 1
   }
+  // 28.1 / 27.x / 26.x: the ordinary prototypes of these intrinsics own
+  // @@toStringTag as a non-writable, non-enumerable, configurable value
+  // property. verifyProperty(*.prototype, Symbol.toStringTag, ...) asserts
+  // both the own-property existence and the exact W/E/C flags.
+  let otag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  let otags : Array[(String, String)] = [
+    ("WeakRef", "WeakRef"),
+    ("FinalizationRegistry", "FinalizationRegistry"),
+    ("ShadowRealm", "ShadowRealm"),
+    ("GeneratorFunction", "GeneratorFunction"),
+    ("AsyncGeneratorFunction", "AsyncGeneratorFunction"),
+    ("AsyncFunction", "AsyncFunction"),
+    ("DataView", "DataView"),
+    ("SharedArrayBuffer", "SharedArrayBuffer"),
+    ("ArrayBuffer", "ArrayBuffer"),
+  ]
+  let mut oi = 0
+  while oi < otags.length() {
+    let (nm, tv) = otags[oi]
+    let pid = proto_of(rt, nm)
+    if pid >= 0 {
+      set_prop(rt, pid, otag, VStr(tv))
+      ch20_set_flags(rt, VObj(pid), otag, false, false, true)
+    }
+    oi = oi + 1
+  }
   // 20.1.3 / 20.3.3: Number.prototype and Boolean.prototype are themselves
   // exotic objects holding [[NumberData]] = +0 and [[BooleanData]] = false.
   // Their methods use thisNumberValue / thisBooleanValue, so calling them

@@ -2314,3 +2314,63 @@ ch20 等大量调用点使用；改成 Result 通道的回归面远大于 2 条�
 
 加速口径沿用 §66：fast_probe.py 共享 prefix（92 种 / 1.5MB），
 batch=400 每批约 21–51 秒，全部后台；验证集 8185 ids。
+
+## 68. R145 / R146：消息驱动的两批多层修复与加速诊断
+
+### 新诊断工具 fast_msg_probe.py
+复用 fast_probe 的共享 prefix，直接打印 `EvalOutcome.message`
+（无需注入 try/catch，parse 期 SyntaxError 与 runtime 异常都有真实消息）。
+422 条 SyntaxError 红例的诊断只花 61 秒（2 批）。
+
+真红 parse 用例 375 条的精确聚类（此前只有 `THROW:SyntaxError:parse`
+这种无信息标签）：
+- 96 `Invalid regular expression`（78 unicodeSets + 14 property-escapes
+  + 4 annexB）：string-valued Unicode 属性（`\p{RGI_Emoji}`、
+  `\p{Basic_Emoji}`、`\p{Emoji_Keycap_Sequence}`）在
+  `ch22_unicode_alias_at` 中无条目，`ch22_unicode_prop_lookup` 返回 -1；
+  canonical 表有名字但 alias 表（真正映射到 set id）没有。需要真实
+  emoji 序列数据层，列为下一阶段工程。
+- 72 `import` + 30 `export` in Script：全是 `_FIXTURE.js`，CI 通过
+  module fixture registry 以 module goal 加载；本地探针跳过 module 用例，
+  属**探针口径假红**，不是引擎缺陷，不作为修复目标。
+- 53 `Invalid regular expression flags: undefined`：见下 R146。
+- 其余为分散的 Early Error 长尾（super in global code 15、
+  Invalid assignment target 12、Illegal break/continue 6 等），
+  其中一部分同样是 fixture 口径问题。
+
+### R145（a36d771 之后，8185 ids 验证）
+四层：Temporal namespace/prototype @@toStringTag、普通内置原型
+@@toStringTag、Atomics RMW 家族 ToIndex（替代吞掉 ±Infinity 的
+to_integer_checked）、`$262.agent` 最小契约桩（同步 full_gap.py 与
+CI 生成物两处口径）。中途 4800 条时转绿 13、新红 0。
+
+### R146 预备两层（锚点静态预检通过）
+1. `r146_flags.py`：`ch22_regexp_symbols.mbt` 三处
+   `to_string_checked(get_value_prop(rt, rx, "flags"), rt)` 改为
+   `get_value_slot`（真实 [[Get]]，会运行 %RegExp.prototype%.flags
+   accessor 或用户覆盖）。plain read 只看 value slot 恒返回
+   VUndefined → "undefined" → ch22r_norm_flags 报错，带崩
+   RegExpStringIteratorPrototype/next 27、String/prototype 13 等 53 条。
+   规范 22.2.7.1 step 5 要求真实 Get；同文件 constructor 已用
+   get_value_slot 走 SpeciesConstructor。
+2. `r146_setrecord.py`：`ch24_keyed.mbt` GetSetRecord 的
+   size/has/keys 同样改为 get_value_slot。Set 组合方法族 90 条红例
+   （intersection 19、union 16、symmetricDifference 15、difference 13 等）
+   中 allows-set-like-class / set-like-class-order / set-like-array /
+   subclass-receiver-methods 均由 accessor `size` 读不到引起；
+   消息探针已实证出现 `Uncaught TypeError: Invalid Set-like size`。
+
+挂接：`r145_to_r146.sh` 等 R145 流水线结束自动跑 `r146_pipeline.sh`
+（应用两层 → 8185 ids 验证 → 新红 0 门禁 → 提交）。
+
+### 下一阶段（R147）可行性：string-valued Unicode 属性
+96 条 `Invalid regular expression` 中 26 条是 `testPropertyOfStrings`
+（Basic_Emoji / RGI_Emoji 系列，需数千条 Unicode 标准序列），
+另 70 条是 unicodeSets/generated 的并/交/差组合用例，素材高度集中：
+`\p{Emoji_Keycap_Sequence}` 出现 148 次、`\p{RGI_Emoji}` 28 次，
+`\p{ASCII_Hex_Digit}` 24 次（后者 alias 表已有）。
+`Emoji_Keycap_Sequence` 规范上只有 12 条字符串
+（`[0-9#*] FE0F 20E3`），因此在 `ch22r_parse_v_primary` 的 `\p` 分支
+前置一个 `ch22r_v_string_property(name)` 返回 Ch22rSetVal(strs)
+即可让大批组合用例通过，无需改动 1714 项的 alias 排序表。
+真 RGI_Emoji 数据层（数千条）留作后续独立工程。

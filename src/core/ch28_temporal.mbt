@@ -93,6 +93,7 @@ fn tm_static_methods(cname : String) -> Array[String] {
 ///|
 fn init_ch28_temporal(rt : RT) -> Unit {
   let temporal = new_obj(rt, "Temporal", proto_of(rt, "Object"))
+  let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
   let ctors : Array[String] = [
     "Instant", "PlainDate", "PlainDateTime", "PlainTime", "PlainYearMonth", "PlainMonthDay",
     "Duration", "ZonedDateTime",
@@ -132,6 +133,10 @@ fn init_ch28_temporal(rt : RT) -> Unit {
     }
     set_prop(rt, temporal, cname, ctor)
     ch20_set_flags(rt, VObj(temporal), cname, true, false, true)
+    // 28.x: each intrinsic's prototype owns @@toStringTag as a
+    // non-writable, non-enumerable, configurable value property.
+    set_prop(rt, pid, tag_key, VStr("Temporal." + cname))
+    ch20_set_flags(rt, VObj(pid), tag_key, false, false, true)
     ci = ci + 1
   }
   // Temporal.Now is a plain namespace object, never a constructor.
@@ -149,5 +154,7 @@ fn init_ch28_temporal(rt : RT) -> Unit {
   ch20_set_flags(rt, VObj(temporal), "Now", true, false, true)
   // 28.1: the namespace itself is an ordinary object whose @@toStringTag
   // is "Temporal" (non-writable, non-enumerable, configurable).
+  set_prop(rt, temporal, tag_key, VStr("Temporal"))
+  ch20_set_flags(rt, VObj(temporal), tag_key, false, false, true)
   set_global(rt, "Temporal", VObj(temporal))
 }
