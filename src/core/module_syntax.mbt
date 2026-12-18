@@ -326,7 +326,7 @@ fn ms_stmt_has_await_ident(s : Stmt) -> Bool {
     // checked; nested declaration names are covered by spec_static_check.
     SFunc(_, _, body, _, _) => ms_stmts_have_await_ident(body)
     SClass(_, _, _) => false
-    SEmpty | SDebugger | SBreak(_) | SContinue(_) => false
+    SUsing(_, _) | SEmpty | SDebugger | SBreak(_) | SContinue(_) => false
   }
 }
 
@@ -523,7 +523,7 @@ fn ms_stmt_has_tla(s : Stmt) -> Bool {
     // Function / class bodies are NOT module top-level evaluation.
     SFunc(_, _, _, _, _) => false
     SClass(_, _, _) => false
-    SEmpty => false
+    SEmpty | SUsing(_, _) => false
     SDebugger => false
     SBreak(_) => false
     SContinue(_) => false

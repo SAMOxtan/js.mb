@@ -32,6 +32,10 @@ priv struct Parser {
   /// (or a direct eval that inherits such a context). Incremented while
   /// parsing a FunctionBody / arrow body / field initializer / static block.
   mut fn_depth : Int32
+  /// 14.3.1 / ES2026: depth of enclosing Block containers. An
+  /// AwaitUsingDeclaration at Script top level (goal "script", no
+  /// enclosing Block / For / FunctionBody) is an Early Error.
+  mut block_depth : Int32
   /// 18.2.1.1: a direct eval's parse goal inherits the caller's
   /// [[NewTarget]] environment, so the eval text may contain `new.target`
   /// even though it is parsed as a standalone Script.
@@ -1083,6 +1087,7 @@ fn parse_program_with_strict_ex(
     s,
     goal: "script",
     fn_depth: 0,
+    block_depth: 0,
     allow_new_target,
     await_param: false,
     yield_param: false,
@@ -1112,7 +1117,8 @@ fn parse_program_with_strict_ex(
     spec_private_stack.push(private_frames[pi])
     pi = pi + 1
   }
-  let r = spec_static_check(stmts)
+  let ds = desugar_using(stmts)
+  let r = spec_static_check(ds)
   while spec_private_stack.length() > base {
     let _ = spec_private_stack.pop()
   }
@@ -1120,7 +1126,7 @@ fn parse_program_with_strict_ex(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok((stmts, strict))
+  Ok((ds, strict))
 }
 
 ///|
@@ -1161,6 +1167,7 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     s,
     goal: "script",
     fn_depth: 0,
+    block_depth: 0,
     allow_new_target: false,
     await_param: false,
     yield_param: false,
@@ -1186,6 +1193,14 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
 /// covering HoistableDeclaration, ClassDeclaration and LexicalDeclaration;
 /// implementing it once here keeps the lookahead out of every caller.
 fn parse_stmt_body(p : Parser) -> Result[Stmt, String] {
+  // 14.3.1: a UsingDeclaration is a Declaration, so it is only legal as
+  // a StatementListItem. if/while/do/for/with/label bodies are Statement
+  // positions and must reject it (with-initializer-* negative family).
+  if using_head(p, 0) {
+    return Err(
+      "SyntaxError: using declaration not allowed in statement position",
+    )
+  }
   if kind(p, 0) == "keyword" {
     let t = text(p, 0)
     if t == "let" && kind(p, 1) == "punct" && text(p, 1) == "[" {
@@ -1220,9 +1235,168 @@ fn parse_annexb_stmt_body(p : Parser) -> Result[Stmt, String] {
 }
 
 ///|
+
+///|
+fn expect_ident_or_keyword(p : Parser, s : String) -> Result[Unit, String] {
+  if (kind(p, 0) == "ident" || kind(p, 0) == "keyword") && text(p, 0) == s {
+    next(p)
+    return Ok(())
+  }
+  Err("expected '" + s + "'")
+}
+
+///|
+/// Identify a UsingDeclaration / AwaitUsingDeclaration head at `off`.
+fn using_head(p : Parser, off : Int32) -> Bool {
+  if kind(p, off) == "ident" &&
+    text(p, off) == "using" &&
+    using_decl_ahead(p, off) {
+    return true
+  }
+  if kind(p, off) == "keyword" &&
+    text(p, off) == "await" &&
+    kind(p, off + 1) == "ident" &&
+    text(p, off + 1) == "using" &&
+    using_decl_ahead(p, off + 1) {
+    return true
+  }
+  false
+}
+
+///|
+fn using_decl_ahead(p : Parser, off : Int32) -> Bool {
+  let k1 = kind(p, off + 1)
+  if k1 != "ident" && k1 != "keyword" {
+    return false
+  }
+  let t2 = text(p, off + 2)
+  t2 == "=" || t2 == "," || t2 == ";"
+}
+
+///|
+/// 14.3.1: `using BindingList ;` / `await using BindingList ;`.
+/// Only BindingIdentifier (no destructuring) and an initializer is mandatory.
+fn parse_using_decl(p : Parser, is_await : Bool) -> Result[Stmt, String] {
+  let _ = match expect_ident_or_keyword(p, "using") {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let decls : Array[(String, Expr)] = []
+  while true {
+    let n = match check_binding_token(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    next(p)
+    if eat_p(p, "=") == false {
+      return Err("using declaration requires an initializer")
+    }
+    let e = match parse_assign(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    decls.push((n, e))
+    if eat_p(p, ",") == false {
+      break
+    }
+  }
+  skip_semi(p)
+  Ok(SUsing(is_await, decls))
+}
+
+///|
+/// Desugar the FIRST UsingDeclaration in a StatementList into a
+/// DisposableStack-backed try/finally. All following statements (including
+/// subsequent using declarations) become the try body so that resource
+/// disposal happens on every completion, and an initializer that throws
+/// still disposes the resources already registered on the stack.
+fn desugar_using(stmts : Array[Stmt]) -> Array[Stmt] {
+  let mut first = -1
+  let mut k = 0
+  while k < stmts.length() {
+    match stmts[k] {
+      SUsing(_, _) => {
+        first = k
+        break
+      }
+      _ => ()
+    }
+    k = k + 1
+  }
+  if first < 0 {
+    return stmts
+  }
+  let is_async = match stmts[first] {
+    SUsing(aw, _) => aw
+    _ => false
+  }
+  let cname = if is_async { "AsyncDisposableStack" } else { "DisposableStack" }
+  let sn = "__jsmb_using_stack"
+  let out : Array[Stmt] = []
+  let mut j = 0
+  while j < first {
+    out.push(stmts[j])
+    j = j + 1
+  }
+  out.push(SVar(KConst, [(PatIdent(sn), Some(ENew(EIdent(cname), [])))]))
+  let body : Array[Stmt] = []
+  let mut i = first
+  while i < stmts.length() {
+    match stmts[i] {
+      SUsing(_, decls) => {
+        let mut d = 0
+        while d < decls.length() {
+          let (n, init) = decls[d]
+          let call = ECall(EMember(EIdent(sn), "use"), [init], false)
+          body.push(SVar(KConst, [(PatIdent(n), Some(call))]))
+          d = d + 1
+        }
+      }
+      _ => body.push(stmts[i])
+    }
+    i = i + 1
+  }
+  let dcall = ECall(
+    EMember(EIdent(sn), if is_async { "disposeAsync" } else { "dispose" }),
+    [],
+    false,
+  )
+  let fin = SExpr(if is_async { EAwait(dcall) } else { dcall })
+  out.push(STry(body, None, Some([fin])))
+  out
+}
+
+///|
 fn parse_stmt(p : Parser) -> Result[Stmt, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
+  // 14.3.1: `using` is a contextual keyword (lexer emits "ident").
+  // `using = 1;` / `using;` stay ordinary identifier expressions.
+  if k == "ident" && t == "using" && using_decl_ahead(p, 0) {
+    return parse_using_decl(p, false)
+  }
+  // Early Error: `await using` at Script top level (not contained in a
+  // Block / For / FunctionBody ... ) is a Syntax Error.
+  if k == "keyword" &&
+    t == "await" &&
+    p.goal == "script" &&
+    p.fn_depth == 0 &&
+    p.block_depth == 0 &&
+    kind(p, 1) == "ident" &&
+    text(p, 1) == "using" &&
+    using_decl_ahead(p, 1) {
+    return Err("SyntaxError: await using not allowed at top level of a Script")
+  }
+  // `await using x = ...` (only meaningful in async/module contexts,
+  // enforced by the existing await early-error checks on EIdent("await")).
+  if k == "keyword" &&
+    t == "await" &&
+    kind(p, 1) == "ident" &&
+    text(p, 1) == "using" &&
+    using_decl_ahead(p, 1) {
+    next(p)
+    return parse_using_decl(p, true)
+  }
   // Decorators (ES2026): a DecoratorList may precede a ClassDeclaration.
   if is_p(p, "@") {
     let ds = match parse_decorator_list(p) {
@@ -1363,6 +1537,7 @@ fn parse_block(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  p.block_depth = p.block_depth + 1
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" && is_p(p, "}") == false {
     let st = match parse_stmt(p) {
@@ -1375,7 +1550,8 @@ fn parse_block(p : Parser) -> Result[Stmt, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(SBlock(stmts))
+  p.block_depth = p.block_depth - 1
+  Ok(SBlock(desugar_using(stmts)))
 }
 
 ///|
@@ -2545,10 +2721,21 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
+    // 14.3.1 Static Semantics: a UsingDeclaration contained directly in
+    // the StatementList of a CaseClause / DefaultClause is a Syntax Error
+    // (it is still legal inside a nested Block of that StatementList).
+    match st {
+      SUsing(_, _) =>
+        return Err(
+          "SyntaxError: using declaration not allowed directly in switch clause",
+        )
+      _ => ()
+    }
     body.push(st)
   }
-  if has_case(current, body) {
-    cases.push((current, body))
+  let cbody = desugar_using(body)
+  if has_case(current, cbody) {
+    cases.push((current, cbody))
   }
   let _ = match expect_p(p, "}") {
     Ok(__jsmb_v) => __jsmb_v
@@ -5031,6 +5218,21 @@ fn parse_module_item(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
 /// 16.2.1.6 ParseModule. One tokenization, one descent, one early-error
 /// pass. Module code is always strict (16.2.1), which is also what makes
 /// `await` at the top level legal here.
+fn parse_module_desugar(syn : ModuleSyntax) -> ModuleSyntax {
+  {
+    body: desugar_using(syn.body),
+    requests: syn.requests,
+    import_entries: syn.import_entries,
+    local_export_entries: syn.local_export_entries,
+    indirect_export_entries: syn.indirect_export_entries,
+    star_export_entries: syn.star_export_entries,
+    default_export: syn.default_export,
+    has_top_level_await: syn.has_top_level_await,
+    strict: syn.strict,
+  }
+}
+
+///|
 pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   let s = match make_stream(src) {
     Ok(__jsmb_v) => __jsmb_v
@@ -5042,6 +5244,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     s,
     goal: "module",
     fn_depth: 0,
+    block_depth: 0,
     allow_new_target: false,
     await_param: true,
     yield_param: false,
@@ -5085,5 +5288,5 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  Ok(syn)
+  Ok(parse_module_desugar(syn))
 }

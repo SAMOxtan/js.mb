@@ -3401,9 +3401,19 @@ fn exec_program_in(
       // applies to non-strict code (B.3.3 Changes to ... are Annex B web
       // legacy semantics), so the publication marker is strict-gated.
       let ve = var_target_env(rt, env)
-      eval_decl_instantiation(rt, stmts, env)
       let is_sloppy = (rt.strict.length() == 0 || rt.strict[0] == false) &&
         eval_source_is_strict(src) == false
+      // Annex B is web-legacy semantics only. A strict eval must not see
+      // ANY Annex B publication marker, including one left on the var env
+      // by a sloppy Script whose channel had already been active. Save
+      // and restore so the caller's channel state is untouched.
+      let saved_eval = rt.envs[ve].vars.get("_b33_eval")
+      let saved_annexb = rt.envs[ve].vars.get("_b33_annexb")
+      if is_sloppy == false {
+        let _ = rt.envs[ve].vars.remove("_b33_eval")
+        let _ = rt.envs[ve].vars.remove("_b33_annexb")
+      }
+      eval_decl_instantiation(rt, stmts, env)
       let had_marker = rt.envs[ve].vars.contains("_b33_eval")
       if is_sloppy {
         rt.envs[ve].vars["_b33_eval"] = VBool(true)
@@ -3415,6 +3425,16 @@ fn exec_program_in(
       let c = eval_stmt_list_comp(rt, env, gv, stmts)
       if is_sloppy && had_marker == false {
         let _ = rt.envs[ve].vars.remove("_b33_eval")
+      }
+      if is_sloppy == false {
+        match saved_eval {
+          Some(v) => rt.envs[ve].vars["_b33_eval"] = v
+          _ => ()
+        }
+        match saved_annexb {
+          Some(v) => rt.envs[ve].vars["_b33_annexb"] = v
+          _ => ()
+        }
       }
       // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
       // value instead of propagating as an abrupt completion (18.2.1.1).

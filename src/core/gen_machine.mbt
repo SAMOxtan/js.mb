@@ -143,7 +143,11 @@ fn gen_props_has_yield(ps : Array[Prop]) -> Bool {
 ///|
 fn gen_stmt_has_yield(s : Stmt) -> Bool {
   match s {
-    SEmpty | SDebugger | SFunc(_, _, _, _, _) | SClass(_, _, _) => false
+    SEmpty
+    | SDebugger
+    | SFunc(_, _, _, _, _)
+    | SClass(_, _, _)
+    | SUsing(_, _) => false
     SExpr(e) | SReturn(Some(e)) | SThrow(e) | SWith(e, _) =>
       gen_expr_has_yield(e)
     SReturn(None) | SBreak(_) | SContinue(_) => false

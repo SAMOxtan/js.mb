@@ -276,7 +276,7 @@ fn spec_collect_labels_stmt(
   iters : Array[String],
 ) -> Result[Unit, String] {
   match s {
-    SEmpty | SDebugger | SBreak(_) | SContinue(_) => Ok(())
+    SEmpty | SDebugger | SBreak(_) | SContinue(_) | SUsing(_, _) => Ok(())
     SExpr(e) => spec_collect_labels_expr(e, labels, iters)
     SVar(_, decls) => {
       let mut i = 0

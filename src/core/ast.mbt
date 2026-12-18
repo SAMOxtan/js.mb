@@ -272,6 +272,11 @@ pub(all) enum Stmt {
   SFunc(String, Array[Param], Array[Stmt], Bool, Bool)
   SClass(String, Expr?, Array[ClassElem])
   SLabel(String, Stmt)
+  /// 14.3.1 UsingDeclaration / AwaitUsingDeclaration (ES2026).
+  /// Parser-internal: desugared into a DisposableStack + try/finally at
+  /// every StatementList exit, so no runtime layer ever sees this variant.
+  /// Bool = `await using`; Array of (BindingIdentifier, initializer).
+  SUsing(Bool, Array[(String, Expr)])
   SEmpty
   SDebugger
 }

@@ -282,7 +282,8 @@ fn t1_stmt(c : T1Code, s : Stmt) -> Unit {
     | SFor(_, _, _, _)
     | SDoWhile(_, _)
     | SSwitch(_, _)
-    | SDebugger => t1_emit(c, SLOW_STMT, t1_s(c, s))
+    | SDebugger
+    | SUsing(_, _) => t1_emit(c, SLOW_STMT, t1_s(c, s))
     SIf(cond, a, b) => {
       t1_expr(c, cond)
       let to_else = t1_here(c)

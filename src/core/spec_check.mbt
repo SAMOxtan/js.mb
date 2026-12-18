@@ -1087,7 +1087,7 @@ fn spec_check_stmts(
   let mut i = 0
   while i < stmts.length() {
     match stmts[i] {
-      SEmpty | SDebugger => ()
+      SEmpty | SDebugger | SUsing(_, _) => ()
       SExpr(e) => {
         let _ = match
           spec_check_expr(e, break_depth, continue_depth, labels, iters) {

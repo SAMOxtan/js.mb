@@ -960,7 +960,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
     return internal_c("host execution budget exceeded")
   }
   match s {
-    SEmpty | SDebugger => empty_c(CNormal, "")
+    SEmpty | SDebugger | SUsing(_, _) => empty_c(CNormal, "")
     SExpr(e) => eval_expr(rt, env, this_v, e)
     SVar(k, decls) => {
       // 8.2.6: `var` binds in the nearest Function/Global Environment;
