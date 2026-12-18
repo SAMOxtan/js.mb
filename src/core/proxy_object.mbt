@@ -436,7 +436,7 @@ fn proxy_set(
     return set_prop_accessor(rt, v, key, w)
   }
   let t = match proxy_trap(rt, id, "set") {
-    Ok(None) => return set_prop_accessor(rt, proxy_target(rt, id), key, w)
+    Ok(None) => return set_prop_accessor(rt, v, key, w)
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
