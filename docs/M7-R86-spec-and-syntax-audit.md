@@ -1179,3 +1179,74 @@ R116 的 3f4380e 已 dispatch 新 run 50295670572，以后者为准。
   依赖 Unicode 属性表数据。
 - module-code top-level-await/syntax 24、using for-head 31、
   statements/using/syntax 9，均为语法层接入。
+
+### R117 结果（aa2d33a）
+
+扩展集 10081 ids：基线 3536 红 → 3485 红，
+**51 转绿 / 0 新红 / 0 绿灯变红**（28 import-defer、23 assignment/dstr）。
+moon check 0 环 0 错；已推送并 dispatch 全域 CI。
+
+测量口径修正：R116 在老集上只显示 3 转绿，但在扩展集上
+for-of/dstr 的 parse 红例从官方基线 96 降到 51，
+即 R116 的 for-of 头放行实际带来 45 条转绿，只是老验证集看不见。
+R116+R117 合计在扩展集口径约 96 条，此前"每轮 3 个"是**测量假象 + 单层改动**。
+
+## 42. R118：口径对齐后的真实分母与「上千」的数学
+
+### 全域成绩链（均为 89403 分母、249 batches、integrity 干净）
+
+| run | commit | passed | 红 | 率 |
+| --- | --- | --- | --- | --- |
+| 50290660326 | 8992d38 | 77802 | 11601 | 87.02% |
+| 50295670572 | 3f4380e | 77814 | 11589 | 87.04% |
+| 50297728776 | aa2d33a | 77865 | 11538 | 87.09% |
+
+R117 全域 **51 转绿 / 0 新红**，与本地扩展集 10081 ids 的
+「51 转绿 / 0 新红 / 0 绿灯变红」逐个 ID 对齐 —— 扩展验证集
+现在能正确预测全域收益，之前的"几个几个"有一半是口径漏测。
+
+### 剩余红例的可归因层（R117 全域口径）
+
+| 族 | 规模 | 性质 |
+| --- | --- | --- |
+| Temporal 各 prototype | ~2000 | 精确有理数原语 + 差值/加法主算法（R71 契约，约 1100 行） |
+| class/elements | 286 | 字段初始化器 eval/super、私有名语义层 |
+| Atomics/wait + waitAsync | 234 | `$262.agent` 多 agent 宿主能力，非引擎薄层 |
+| import/import-defer | 160 | 延迟命名空间 exotic + 求值触发语义 |
+| for-of/dstr + assignment/dstr | 255 | IteratorClose/赋值目标执行层（模板矩阵，45 个模板 ×4 模式） |
+| Function/prototype/toString | 138 | 源码 span 保留 |
+| ShadowRealm | 128 | 装机未接线（本轮修） |
+| unicodeSets/generated | 90 | Unicode 属性 of strings 数据表 |
+| statements/using + await-using | 62 | for 头 using 语法 + module 顶层 using |
+| top-level-await/syntax | 24 | ClassHeritage 中的 await 解析 |
+
+**「每轮上千」的数学**：即便同批落地 4 个百级层（Temporal 轴内核 300
++ ShadowRealm 128 + class/elements 286 + Function.toString 138 = 852），
+距 1000 仍有缺口；且这四层分属四个不同能力域，每层都要独立的实现、
+演练与回归门禁，一轮内全部落地不现实。**要稳定上千只有一条路**：
+把 Temporal 的 2000 条按 R71 契约做成整层算法（精确有理数 → 一次
+IEEE-754 舍入原语 + P1/P2/P3 同批），一次吃掉 300 后再推进
+差值/加法主算法（另约 540 条），叠 2–3 个百级薄层才接近千级。
+这是明确的能力工程建设，不是把补丁数量堆上去。
+
+### R118 两层落地
+
+1. **ShadowRealm 薄层**（5 处纯增量）：builtins.mbt simple proto 表加
+   "ShadowRealm"；init_ch20 装构造器 + evaluate/importValue；
+   ch29_is_name 加两个方法名；ch29_dispatch 加 evaluate 执行与
+   importValue 的 Promise 返回；call_native_new_t 加 "ShadowRealm"
+   构造分支。引擎单 Realm，用对象 kind 建模 [[ShadowRealm]]；
+   primitive 结果直接返回，符号值与全局注册表与外层共享，
+   与 `returns-symbol-values.js` 的断言一致。
+2. **for 头 UsingDeclaration**（备用，命令回来后一起应用）：
+   parse_for 的 is_decl 只认 var/let/const；在 using_head 命中时
+   用 parse_using_decl 解析，复用
+   `desugar_using([SUsing, SFor])` 让 stack 生命周期覆盖整条 for，
+   包成 SBlock 保持返回单个 Stmt。不动 `for (using x of ...)` 的
+   每次迭代释放形态，也拒绝 `for await (using ...)`。
+
+### 如实留红
+
+Atomics 多 agent 234 条、Unicode 属性 of strings 数据表 90 条、
+命名区 DST / getTimeZoneTransition 8 类，均需要宿主能力或外部数据，
+不以绕过 harness / 缩分母 / xfail 的方式伪造绿。

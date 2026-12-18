@@ -464,6 +464,12 @@ fn call_native_new_t(
   new_target : Value,
 ) -> Result[Value, Flow] {
   let head = native_head(name)
+  // 3.1 ShadowRealm: [[Construct]] creates an ordinary object carrying
+  // the ShadowRealm brand; no arguments are consumed.
+  if name == "ShadowRealm" {
+    let id = new_obj(rt, "ShadowRealm", proto_of(rt, "ShadowRealm"))
+    return Ok(VObj(id))
+  }
   if slice_str(name, 0, 9) == "Temporal." {
     return tm_construct(rt, name, args, new_target)
   }

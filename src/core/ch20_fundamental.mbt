@@ -2342,4 +2342,16 @@ fn init_ch20(rt : RT) -> Unit {
     set_global(rt, ek[ei], c)
     ei = ei + 1
   }
+
+  // ---- ShadowRealm (ES2026) ----
+  // intrinsic_attrs.mbt already declares the constructor and both prototype
+  // methods; connect them to a real proto object and global binding.
+  let sr_ctor = make_native_func(
+    rt, "ShadowRealm", "ShadowRealm", "ShadowRealm",
+  )
+  let srp = proto_of(rt, "ShadowRealm")
+  set_prop(rt, srp, "constructor", sr_ctor)
+  def(rt, srp, "evaluate", "ShadowRealm.prototype.evaluate")
+  def(rt, srp, "importValue", "ShadowRealm.prototype.importValue")
+  set_global(rt, "ShadowRealm", sr_ctor)
 }

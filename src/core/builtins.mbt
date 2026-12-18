@@ -574,7 +574,7 @@ fn bootstrap_protos(rt : RT) -> Unit {
     "Array", "String", "Number", "Boolean", "Function", "BigInt", "Symbol", "Date",
     "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry",
     "Promise", "ArrayBuffer", "SharedArrayBuffer", "DataView", "Iterator", "GeneratorFunction",
-    "AsyncFunction", "AsyncGeneratorFunction",
+    "AsyncFunction", "AsyncGeneratorFunction", "ShadowRealm",
   ]
   let mut si = 0
   while si < simple.length() {
