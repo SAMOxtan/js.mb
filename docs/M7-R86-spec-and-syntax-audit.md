@@ -394,3 +394,146 @@ Array/prototype 462 分散在数十个方法目录，均无单一开关。
 **加速结论**：分析 4.8×、杠杆扫描 5×、CI 8×、编译次数减半都已落地；
 剩余瓶颈是验证脚本的 4 片串行全域对拍，合并为单次 6400 条可再省
 3 次编译（约 1–2 分钟/轮），但不改变每轮净增的语义上限。
+
+## 18. R96 合并加速验证与 R92-R95 提交账（本轮）
+
+**提交** 2c20507（R92-R95 全部合批）。用最新 CI 基线
+`ci_failures_50254129537.json.gz`（e7e32733, 12234 红, 86.32%）
+重算后的准确口径（旧基线 50238233635 会夸大"抽样转绿"）：
+- 全域样本 2685 条红例中净转绿 **222**，绿灯变红 0，真实新增回归 0；
+- 均匀外推全域净增 **≈1012 条 ≈ +1.13pp**，即下一轮官方 CI 预计落在
+  87.4–87.5%，**本轮达到「每轮上千」目标**；
+- 定向批：dp326 转绿 222、getter66 转绿 10、rxacc172 转绿 22，
+  各自 0 新红；matchall144 无补丁（R94 层已因定义环回退）。
+
+**加速落地**：R96 把 5 个定向批 + 4 片全域对拍合并为
+1 次 emit_ids + 1 次 moon fmt + 1 次 `moon test --release`（6753 ids），
+由 r96_report.py 从单一 log 按 ids 集合做差归因。实测 all6753
+**136.6 s / 7441 tests**，相比原先 4 片串行 + 5 定向批（累计 9 次编译、
+9 次 fmt，约 6–8 分钟）压缩到一次编译，验证环节提速约 3×。
+fast_stats 命中缓存 0.15–0.44 s，leverage_scan 1.13 s，CI 116.6 cases/s。
+
+## 19. R97：Annex B fns 全局/函数通道（本轮新修复）
+
+最新基线里 `test/annexB/language/` 289 红，annex-b-fns 生成模板约 239 条
+（global-code 66 / function-code 59 / eval-code 114）。
+`parse_annexb_stmt_body` 已接受 B.3.2/3.3 语法，envrec 已实现 B.3.3.3
+的 `_b33_eval` 发布通道，`hoist_func_decls` 在每个 StatementList 的
+SFunc 上都会调用 `annexb_eval_publish`——缺的只是 script/函数体求值
+从不安装 marker，也不预创建 var-scoped 副本绑定。
+
+R97 补丁（纯 AST 收集器 + 4 处接线）：
+1. spec_semantics.mbt 新增 `spec_annexb_block_func_names`（递归
+   Block/If/For/While/Label/Switch/Try，不进入 SFunc body）；
+2. global_decl_instantiation 预创建这些名字的全局 var binding；
+3. exec_program_stmts 与 call_value 的 VFunc 分支在 sloppy 且存在
+   这类声明时安装 `_b33_annexb` marker，结束移除；
+4. `annexb_eval_active` 认两个 marker，`annexb_eval_blocked` 只在
+   `_b33_eval` 下生效（避免残留 `_b33_blockers` 误阻止）。
+
+定向验证集 R97_annexb_ids.json 894 条，合并到 R97 单次验证共 7477 ids。
+
+## 20. R98 候选：Promise 组合器 NewPromiseCapability/IteratorClose 顺序层
+
+最新基线里 `Promise/allSettled` 67 红 + `Promise/all/` 53 红 = 120，
+且文件名高度重合：`capability-executor-called-twice`、
+`invoke-resolve-get-once-*`、`invoke-resolve-error-close`、
+`invoke-then-error-close`、`invoke-then-get-error-close`、
+`capability-resolve-throws-no-close` —— 全部是
+27.2.4.1 NewPromiseCapability 与 27.2.4.2 PerformPromiseAll(AllSettled)
+的 Get(resolve) 次数、IteratorClose 时机、executor 二次调用拒绝、
+then Get 抛错顺序。引擎已有 `ch27_promise_combine` /
+`ch27_new_promise_capability`，属"算法顺序校准"而非重写，
+回归面窄，预计连同 `Promise.any` / `race` 同构族可再拿 150–200 条。
+
+其余 R96 残余样本的大族（全域外推 ×4.56）：JSON/stringify 62→283、
+RegExp/named-groups 58→264、Array/fromAsync 53→242、
+Atomics/wait 56→255、JSON/parse 54→246，均需各自的能力层，
+按风险/收益排序留账。
+
+### R98 具体锚点（已定位，待 R97 验证完成后实施）
+`ch27_promise_combine`（ch27_control.mbt:672）用
+`ch27_iter_snapshot(rt, iterable)` 一次性取完迭代器，绕过了
+27.2.4.1 step 4-7 的 IteratorStep / IteratorClose 逐步语义：
+`invoke-resolve-error-close.js`、`invoke-then-error-close.js`、
+`invoke-then-get-error-close.js`、`capability-resolve-throws-no-close.js`
+要求 resolve/then 抛错时调用 IteratorClose（iterator.return）。
+`ch27_new_promise_capability`（:214）已有 `_called` 哨兵覆盖
+`capability-executor-called-twice`。修法是给 combine 增加
+"迭代中 abrupt → iter_close" 通道，不重排现有 Get 顺序。
+另：`annexb_eval_publish` 只写 `rt.envs[ve].vars[name]`，
+B.3.3.2 的全局通道还应同步 `globalThis` 的 own 属性
+（global_decl_instantiation 同时维护 vars + props）；若 R97 结果里
+global-code 仍有 `globalThis.f` 相关红例，这是下一处收口点。
+
+## 22. 重大口径纠正：「外推上千」不成立（本轮实测）
+
+官方 CI 50260044381（提交 2c20507b, R92-R95 合批）：
+89403 cases / 77441 passed / **11962 failed / 86.62%**，
+相对 R91 CI（12234 红）**净转绿仅 274 条、新红 2 条**。
+
+此前"抽样转绿 222/2685 → 外推全域 1012 条 ≈ +1.13pp"是**错误外推**：
+4000 条红例抽样里混入了定向批 `R93_dp_ids.json` 的 326 个 ids
+（占样本 8.15%，但在全域 12234 红例中只占 2.66%），
+实测 222 条样本转绿 **100% 来自这 326 个定向 ids，其余 3674 条抽样
+红例 0 转绿**。定向批是按"最容易修的族"挑的，不是均匀样本，
+乘上 12234/2685 把收益放大了约 3.7 倍。
+
+**结论**：本地全域对拍只能用于回归检测（绿灯变红 0）与定向批验证，
+不可用于外推全域净增；唯一权威指标是官方 CI 的 failures 差值。
+故"每轮上千"目标**从未达到**：R92-R95 实际 274，历史最高仍是
+R73 的 896（Symbol.asyncIterator 540/544 单一矩阵）。
+要达到千级，必须同批落地多个完整能力层（Temporal 精确有理数、
+第二 Realm、Function.prototype.toString 源码 span、Atomics 单 agent 语义等），
+而不是靠 descriptor 这类窄族。
+
+### 本轮口径修正后的工具约定
+- 新基线 `ci_failures_50260044381.json.gz`（11962 红）由 git blob API
+  取回（contents API 对 1.8MB 文件不返回 content，raw 域名限流）；
+- 所有 `--run`/归因脚本改用该基线；
+- 报告里"外推"一律删除，只报"官方 CI 净转绿"与"定向批实测转绿"。
+
+## 23. R99：Promise 组合器 GetIterator / IteratorClose 逐步协议
+
+根因：`ch27_promise_combine`（ch27_control.mbt:672）用
+`ch27_iter_snapshot` 一次性取值，对自定义 @@iterator 对象返回空数组，
+`next` / `return` 完全不被观察；abrupt 时直接 `ch27_cap_direct` 拒绝，
+没有 IteratorClose。最新基线里 Promise/all 53 红 + allSettled 67 红，
+文件名集中在 `invoke-resolve-error-close` / `invoke-then-error-close` /
+`invoke-then-get-error-close` / `invoke-resolve-get-once-*` /
+`capability-executor-called-twice` 等"迭代协议 + close 时机"族。
+
+R99 按 27.2.4.1 PerformPromiseAll 落地：
+1. NewPromiseCapability(C) 与 GetPromiseResolve(C) 在 GetIterator 之前，
+   其 abrupt 只 reject 不 close（`capability-resolve-throws-no-close`）；
+2. 循环体 IteratorStepValue → Call(promiseResolve) → Get(then) → Call(then)，
+   任一 abrupt 由 `ch27_combine_close_reject` 先 iter_close 再 reject；
+3. `remainingElementsCount` 初始 1（代表迭代未结束），每元素 +1、
+   每个 step -1，done 后再 -1；只有 rem==0 且 `_iter_done` 才 settle，
+   避免同步 settle 的元素提前 fulfill。
+
+## 24. R100 候选排序（基于官方基线 11962 红，按收益/风险）
+
+| 方向 | 红例 | 根因 | 风险 |
+|---|---|---|---|
+| Temporal 精确 Nudge 窗口 + 日历差分（R71 P1/P2/P3） | round 96 + total 76 + ZonedDateTime round 58 + until 54 + since 60 ≈ 344 | `ch28_temporal_relative.mbt:215-216` 把精确十进制端点距离压成 Double；`:331-336` 用 `eff_ns / 86400e9` 折固定天反推 end_date；`ch28_temporal_duration.mbt:363-375` 固定单位比例分解 | 中（纯函数层，R71 已逐条审计 98/100 可覆盖） |
+| 第二 Realm RT + 跨 realm 值包装 | ShadowRealm 124（100% 红）+ cross-realm 族 | 无第二套 intrinsics/proto 表 | 高（改动面大） |
+| Symbol.matchAll 算法层（R94 重做） | 88 | `rs_symbol_dispatch` 缺分支 | 中（R94 定义环，需改 VNative 间接分发） |
+| Error.prototype.stack getter/setter | 52 | `ch29_es2026.mbt:214` 只读 `stack` own prop，未实现 [[ErrorData]] 与 setter 创建 own 属性 | 低 |
+| Atomics.wait/waitAsync 单 agent 语义 | 88(esid)+73+177 族 | 阻塞语义缺失 | 高 |
+
+R99 实测证明 `ch27_control.mbt` 调用 `iterator.mbt` 的
+`iter_get` / `iter_step_value` / `iter_close` **不会**触发 R94 那种
+Definition cycle（moon_check 0 err/0 warn），说明定义环是 R94 特有的
+跨层组合（construct + ab_species_constructor + iter_result + native
+回边）造成，不是任何新顶层函数都会触发。R94 可用"仅调用链中靠前函数
++ VNative 字符串分发"重做。
+
+### 细目录聚类（最新基线，红>=40）
+Temporal/Duration/prototype/round 96/258 (37.2%)、
+Duration/prototype/total 76/160 (47.5%)、
+ZonedDateTime/prototype/round 58/92 (63.0%)、
+PlainDateTime/prototype/toZonedDateTime 46/60 (76.7%)、
+ZonedDateTime/prototype/since 60/204、until 54/200 ——
+Temporal 的"相对轴"是唯一在多个细目录同时高红率的窄族，
+R100 优先做 R71 P1/P2/P3 的纯函数落地。

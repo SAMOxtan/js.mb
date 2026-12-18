@@ -816,3 +816,70 @@ fn spec_param_names(params : Array[Param], out : Array[String]) -> Unit {
     i = i + 1
   }
 }
+
+///|
+/// B.3.3.2 / B.3.3.4: collect the BoundNames of every ordinary
+/// FunctionDeclaration that sits in a Block / CaseClause / Statement
+/// position (Annex B.3.2 grammar extension), so script and function
+/// declaration instantiation can pre-create the var-scoped shadow
+/// binding. Never descends into an SFunc body (a nested function has its
+/// own variable environment).
+fn spec_annexb_block_func_names(
+  stmts : Array[Stmt],
+  out : Array[String],
+) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    spec_annexb_stmt_func_names(stmts[i], out)
+    i = i + 1
+  }
+}
+
+///|
+fn spec_annexb_stmt_func_names(s : Stmt, out : Array[String]) -> Unit {
+  match s {
+    SFunc(n, _, _, _, _) => out.push(n)
+    SBlock(xs) => spec_annexb_block_func_names(xs, out)
+    SIf(_, a, b) => {
+      spec_annexb_stmt_func_names(a, out)
+      match b {
+        Some(x) => spec_annexb_stmt_func_names(x, out)
+        None => ()
+      }
+    }
+    SWhile(_, b) | SDoWhile(b, _) | SWith(_, b) =>
+      spec_annexb_stmt_func_names(b, out)
+    SFor(init, _, _, b) => {
+      match init {
+        Some(x) => spec_annexb_stmt_func_names(x, out)
+        None => ()
+      }
+      spec_annexb_stmt_func_names(b, out)
+    }
+    SForIn(_, _, _, b, _)
+    | SForAwaitOf(_, _, _, b)
+    | SForAwaitAssign(_, _, b)
+    | SForInAssign(_, _, b, _) => spec_annexb_stmt_func_names(b, out)
+    SLabel(_, body) => spec_annexb_stmt_func_names(body, out)
+    STry(body, c, fin) => {
+      spec_annexb_block_func_names(body, out)
+      match c {
+        Some((_, xs)) => spec_annexb_block_func_names(xs, out)
+        None => ()
+      }
+      match fin {
+        Some(xs) => spec_annexb_block_func_names(xs, out)
+        None => ()
+      }
+    }
+    SSwitch(_, cases) => {
+      let mut j = 0
+      while j < cases.length() {
+        let (_, xs) = cases[j]
+        spec_annexb_block_func_names(xs, out)
+        j = j + 1
+      }
+    }
+    _ => ()
+  }
+}

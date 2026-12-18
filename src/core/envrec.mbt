@@ -221,12 +221,28 @@ fn var_target_env(rt : RT, env : Int32) -> Int32 {
 /// call, so the ordinary declaration-instantiation paths stay untouched.
 fn annexb_eval_active(rt : RT, env : Int32) -> Bool {
   let ve = var_target_env(rt, env)
-  rt.envs[ve].vars.contains("_b33_eval")
+  rt.envs[ve].vars.contains("_b33_eval") ||
+  rt.envs[ve].vars.contains("_b33_annexb")
 }
 
 ///|
 fn annexb_eval_blocked(rt : RT, env : Int32, name : String) -> Bool {
   let ve = var_target_env(rt, env)
+  // B.3.3.2/3.3.4 step 1.a.ii: the Script/FunctionBody channel keeps its
+  // own lexical-blocker set, independent of eval's _b33_blockers so a
+  // stale eval blocker cannot suppress an ordinary script publication.
+  match rt.envs[ve].vars.get("_b33_annexb_blockers") {
+    Some(VStr(x)) =>
+      if str_contains(x, "\u{1}" + name + "\u{1}") {
+        return true
+      }
+    _ => ()
+  }
+  // EvalDeclarationInstantiation owns _b33_blockers; only consult it while
+  // the eval marker is active on this var env.
+  if rt.envs[ve].vars.contains("_b33_eval") == false {
+    return false
+  }
   match rt.envs[ve].vars.get("_b33_blockers") {
     Some(VStr(x)) => str_contains(x, "\u{1}" + name + "\u{1}")
     _ => false
@@ -305,5 +321,33 @@ fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
       set_prop(rt, rt.global[0], n, VUndefined)
     }
     i = i + 1
+  }
+  // B.3.3.2 Changes to GlobalDeclarationInstantiation: a non-strict
+  // Script with Annex B block-level FunctionDeclarations also gets a
+  // var-scoped shadow binding (initially undefined); the block publishes
+  // the function object through annexb_eval_publish when it executes.
+  let annex : Array[String] = []
+  spec_annexb_block_func_names(stmts, annex)
+  let blk : Array[String] = []
+  spec_eval_lexical_blockers(stmts, blk)
+  let mut packed = "\u{1}"
+  let mut bi = 0
+  while bi < blk.length() {
+    packed = packed + blk[bi] + "\u{1}"
+    bi = bi + 1
+  }
+  rt.envs[0].vars["_b33_annexb_blockers"] = VStr(packed)
+  let mut ai = 0
+  while ai < annex.length() {
+    let n = annex[ai]
+    if annexb_eval_blocked(rt, 0, n) == false {
+      if rt.envs[0].vars.contains(n) == false {
+        rt.envs[0].vars[n] = VUndefined
+      }
+      if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
+        set_prop(rt, rt.global[0], n, VUndefined)
+      }
+    }
+    ai = ai + 1
   }
 }

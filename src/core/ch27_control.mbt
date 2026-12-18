@@ -587,7 +587,9 @@ fn ch27_all_step(
   }
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
-  if rem == 0 {
+  // 27.2.4.1: remainingElementsCount starts at 1 for the iterator
+  // itself; settling before IteratorStepValue reports DONE is premature.
+  if rem == 0 && ch27_iter_done(rt, st_id) {
     ch27_cap_direct(rt, cap, "fulfilled", results)
   }
   Ok(VUndefined)
@@ -620,7 +622,7 @@ fn ch27_allsettled_step(
   }
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
-  if rem == 0 {
+  if rem == 0 && ch27_iter_done(rt, st_id) {
     ch27_cap_direct(rt, cap, "fulfilled", results)
   }
   Ok(VUndefined)
@@ -659,13 +661,35 @@ fn ch27_any_step(
   }
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
-  if rem == 0 {
+  if rem == 0 && ch27_iter_done(rt, st_id) {
     set_prop(rt, st_id, "_settled", VBool(true))
     let agg = error_obj(rt, "AggregateError", "All promises were rejected")
     set_prop(rt, obj_id_of(agg), "errors", errors)
     ch27_cap_direct(rt, cap, "rejected", agg)
   }
   Ok(VUndefined)
+}
+
+///|
+fn ch27_iter_done(rt : RT, st_id : Int32) -> Bool {
+  match get_prop(rt, st_id, "_iter_done") {
+    VBool(b) => b
+    _ => false
+  }
+}
+
+///|
+/// IfAbruptCloseIterator: an abrupt completion inside the combine loop
+/// closes the iterator FIRST (7.4.6), then rejects the result capability
+/// with the ORIGINAL abrupt value; a throwing `return` is not swallowed.
+fn ch27_combine_close_reject(
+  rt : RT,
+  it : Value,
+  cap : Value,
+  reason : Value,
+) -> Unit {
+  let _ = iter_close(rt, it)
+  ch27_cap_direct(rt, cap, "rejected", reason)
 }
 
 ///|
@@ -694,33 +718,54 @@ fn ch27_promise_combine(
     }
     Err(f) => return Err(f)
   }
-  let values = ch27_iter_snapshot(rt, iterable)
-  let n = values.length()
+  // 27.2.4.1 step 3: GetIterator(iterable, sync) happens AFTER
+  // NewPromiseCapability and GetPromiseResolve; its own abrupt completion
+  // rejects the capability without closing anything (no iterator exists).
+  let iterator = match iter_get(rt, iterable) {
+    Ok(x) => x
+    Err(FThrow(e)) => {
+      ch27_cap_direct(rt, cap, "rejected", e)
+      return Ok(result)
+    }
+    Err(f) => return Err(f)
+  }
   let results = make_array(rt, [])
   let st_id = new_obj(rt, "PromiseState", -1)
   set_prop(rt, st_id, "_cap", cap)
   set_prop(rt, st_id, "_results", results)
-  set_prop(rt, st_id, "_remaining", VNum(n.to_double()))
+  // remainingElementsCount starts at 1 for the iterator itself.
+  set_prop(rt, st_id, "_remaining", VNum(1.0))
   set_prop(rt, st_id, "_settled", VBool(false))
   set_prop(rt, st_id, "_kind", VStr(kind))
-  if n == 0 {
-    if kind == "any" {
-      let agg = error_obj(rt, "AggregateError", "All promises were rejected")
-      set_prop(rt, obj_id_of(agg), "errors", results)
-      ch27_cap_direct(rt, cap, "rejected", agg)
-    } else {
-      ch27_cap_direct(rt, cap, "fulfilled", results)
-    }
-    return Ok(result)
-  }
+  set_prop(rt, st_id, "_iter_done", VBool(false))
   let mut i = 0
-  while i < n {
+  let mut done = false
+  while done == false {
+    // 27.2.4.1 step 4: IteratorStepValue, not a whole-iterable snapshot.
+    let value = match iter_step_value(rt, iterator) {
+      Ok(Some(v)) => v
+      Ok(None) => {
+        done = true
+        continue
+      }
+      Err(FThrow(e)) => {
+        // 27.2.4.1 step 4: an abrupt IteratorStepValue only sets
+        // [[Done]] and rejects the capability; it does NOT close the
+        // iterator (iter-step-err-no-close.js). IfAbruptCloseIterator
+        // applies to the steps AFTER a value has been obtained.
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    let rem0 = to_integer(get_prop(rt, st_id, "_remaining"), rt)
+    set_prop(rt, st_id, "_remaining", VNum((rem0 + 1).to_double()))
     // 27.2.4.1: `Call(promiseResolve, C, « nextValue »)` turns every
     // element (including thenables and foreign promises) into a promise.
-    let next = match call_value(rt, c, promise_resolve, [values[i]]) {
+    let next = match call_value(rt, c, promise_resolve, [value]) {
       Ok(v) => v
       Err(FThrow(e)) => {
-        ch27_cap_direct(rt, cap, "rejected", e)
+        ch27_combine_close_reject(rt, iterator, cap, e)
         return Ok(result)
       }
       Err(f) => return Err(f)
@@ -742,7 +787,7 @@ fn ch27_promise_combine(
     let then = match get_prop_accessor(rt, next, "then") {
       Ok(v) => v
       Err(FThrow(e)) => {
-        ch27_cap_direct(rt, cap, "rejected", e)
+        ch27_combine_close_reject(rt, iterator, cap, e)
         return Ok(result)
       }
       Err(f) => return Err(f)
@@ -750,13 +795,27 @@ fn ch27_promise_combine(
     match call_value(rt, next, then, [on_fulfilled, on_rejected]) {
       Ok(_) => ()
       Err(FThrow(e)) => {
-        // IfAbruptRejectPromise: the result capability, not a raw throw.
-        ch27_cap_direct(rt, cap, "rejected", e)
+        // IfAbruptCloseIterator: close before rejecting the capability.
+        ch27_combine_close_reject(rt, iterator, cap, e)
         return Ok(result)
       }
       Err(f) => return Err(f)
     }
     i = i + 1
+  }
+  // 27.2.4.1 step 4.a.vi: the iterator's own 1 is subtracted only once
+  // IteratorStepValue reports DONE; then rem==0 settles the capability.
+  set_prop(rt, st_id, "_iter_done", VBool(true))
+  let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
+  set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
+  if rem == 0 && kind != "race" {
+    if kind == "any" {
+      let agg = error_obj(rt, "AggregateError", "All promises were rejected")
+      set_prop(rt, obj_id_of(agg), "errors", results)
+      ch27_cap_direct(rt, cap, "rejected", agg)
+    } else {
+      ch27_cap_direct(rt, cap, "fulfilled", results)
+    }
   }
   Ok(result)
 }

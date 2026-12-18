@@ -2800,6 +2800,32 @@ fn call_value(
       // binding for EVERY var-declared name before any body statement runs.
       let vnames : Array[String] = []
       spec_var_declared_names_stmts(f.body, vnames)
+      // B.3.3.4 Changes to FunctionDeclarationInstantiation: Annex B
+      // block-level FunctionDeclarations contribute a var-scoped shadow
+      // binding here, published by hoist_func_decls when the block runs.
+      let f_annex : Array[String] = []
+      spec_annexb_block_func_names(f.body, f_annex)
+      let f_blk : Array[String] = []
+      spec_eval_lexical_blockers(f.body, f_blk)
+      let mut f_packed = "\u{1}"
+      let mut fbi = 0
+      while fbi < f_blk.length() {
+        f_packed = f_packed + f_blk[fbi] + "\u{1}"
+        fbi = fbi + 1
+      }
+      rt.envs[env].vars["_b33_annexb_blockers"] = VStr(f_packed)
+      let f_sloppy = (f.strict || body_is_strict(f.body)) == false
+      let f_had = rt.envs[env].vars.contains("_b33_annexb")
+      if f_sloppy && f_annex.length() > 0 {
+        rt.envs[env].vars["_b33_annexb"] = VBool(true)
+      }
+      let mut fi = 0
+      while fi < f_annex.length() {
+        if annexb_eval_blocked(rt, env, f_annex[fi]) == false {
+          vnames.push(f_annex[fi])
+        }
+        fi = fi + 1
+      }
       // 11.2.2 / 18.2.1: direct eval inherits the caller's environment.
       let saved_eval_env = rt.eval_env[0]
       let saved_eval_this = rt.eval_this[0]
@@ -2999,6 +3025,10 @@ fn call_value(
         }
       }
       rt.tail_fn[0] = saved_tail_fn
+      if f_sloppy && f_had == false {
+        let _ = rt.envs[env].vars.remove("_b33_annexb")
+        let _ = rt.envs[env].vars.remove("_b33_annexb_blockers")
+      }
       rt.call_depth[0] = rt.call_depth[0] - 1
       restore_private_env(rt, pe_base)
       rt.strict[0] = saved
@@ -3386,7 +3416,20 @@ fn exec_program_stmts(rt : RT, stmts : Array[Stmt]) -> Comp {
   // 16.1.5: instantiate top-level var/function names in the Global
   // Environment Record before evaluating any statement.
   global_decl_instantiation(rt, stmts)
+  // B.3.3.2: enable the Annex B publication channel for this Script
+  // only when it actually contains such declarations and code is sloppy.
+  let annex : Array[String] = []
+  spec_annexb_block_func_names(stmts, annex)
+  let sloppy = rt.strict.length() == 0 || rt.strict[0] == false
+  let had = rt.envs[0].vars.contains("_b33_annexb")
+  if sloppy && annex.length() > 0 {
+    rt.envs[0].vars["_b33_annexb"] = VBool(true)
+  }
   let c = eval_block_comp(rt, 0, gv, stmts)
+  if sloppy && had == false {
+    let _ = rt.envs[0].vars.remove("_b33_annexb")
+    let _ = rt.envs[0].vars.remove("_b33_annexb_blockers")
+  }
   // Legacy behaviour retained: a top-level ReturnCompletion surfaces the
   // Script's value through the embedding boundary.
   match c.kind {
