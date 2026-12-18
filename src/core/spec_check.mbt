@@ -1319,9 +1319,40 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      SForIn(_, _, rhs, body, _)
-      | SForAwaitOf(_, _, rhs, body)
-      | SForInAssign(_, rhs, body, _) => {
+      SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
+        let _ = match
+          spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let _ = match
+          spec_check_stmt_body(
+            body,
+            break_depth + 1,
+            continue_depth + 1,
+            labels,
+            iters,
+          ) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      }
+      // 14.7.5.7 / 8.6.3: an assignment-pattern head is a LeftHandSide-
+      // Expression re-parsed with AssignmentPattern as the goal symbol, so
+      // its Early Errors MUST be checked. SForAwaitAssign already does this;
+      // leaving SForInAssign inside the declarative-head branch made every
+      // invalid assignment target (optional chain, setter, call, ...) slip
+      // through to $DONOTEVALUATE() as a runtime Error.
+      SForInAssign(lhs, rhs, body, _) => {
+        spec_cover_ok_stack.push(true)
+        let lc = spec_check_expr(
+          lhs, break_depth, continue_depth, labels, iters,
+        )
+        let _ = spec_cover_ok_stack.pop()
+        match lc {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         let _ = match
           spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v

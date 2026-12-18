@@ -212,9 +212,17 @@ fn assign_pattern_dispatch(
             // ObjectRest must never copy them.
             let hidden = k.length() > 0 && k[0].to_int() == 0
             if hidden == false && array_has(used, k) == false {
-              // 7.3.17 CopyDataProperties: GetOwnProperty before Get.
-              // For a Proxy this invokes getOwnPropertyDescriptor; excluded
-              // keys must never reach the trap.
+              // 7.3.17 CopyDataProperties: only enumerable own properties
+              // are copied. The attribute record decides for ordinary
+              // objects (and array-exotic "length"); a Proxy additionally
+              // consults the getOwnPropertyDescriptor trap below.
+              if ch20_is_enumerable(rt, v, k) == false {
+                j = j + 1
+                continue
+              }
+              // GetOwnProperty before Get. For a Proxy this invokes
+              // getOwnPropertyDescriptor; excluded keys must never reach
+              // the trap.
               let copy = match proxy_should_copy_key(rt, obj_id_of(v), k) {
                 Ok(b) => b
                 Err(e) => return Err(e)

@@ -2336,6 +2336,10 @@ fn init_ch20(rt : RT) -> Unit {
   let mut wi = 0
   while wi < wk.length() {
     set_func_prop(rt, syid, wk[wi], VSymbol("Symbol." + wk[wi]))
+    // 20.4.2: well-known symbol properties are non-writable,
+    // non-enumerable, non-configurable. Without this record
+    // verifyProperty(Symbol, 'hasInstance', {...}) sees the default 111.
+    ch20_set_flags(rt, VFunc(syid), wk[wi], false, false, false)
     wi = wi + 1
   }
   set_func_prop(rt, syid, "for", VNative("Symbol.for"))

@@ -1716,3 +1716,219 @@ argument-string 族 206 条，是本轮最大的可批量修复面。
   `-j 12`、commit+push 合并、门禁报告内联。
 - `message_probe` 1201 条 / 5 批 = 179s（约 6.7 例/s），取代逐条猜。
 - 所有 >30s 命令放后台；每条命令打印执行时长；不用 sleep 轮询。
+
+## 51. 从「用例级普查」补到「引擎内部 trace」
+
+问题：全域还有 11361 条失败，为什么不逐条 trace 出问题的地方？
+
+### 三个真实限制（技术事实，非推脱）
+
+1. CI 的 `ci_failures_*.json.gz` 每条只有
+   `{id, actual, expected}` 三元组，`actual` 形如
+   `THROW:Test262Error:runtime`。**不保存断言消息**，所以「为什么失败」
+   必须把用例重新跑一遍才知道。
+2. 引擎是解释器，Error 对象没有 stack，做不到传统调用栈 trace。
+   用「错误文本 → 静态抛错点」反向索引补这一层。
+3. 实测吞吐约 6.7 例/s（`message_probe` 1201 条 / 179s），
+   全量 11361 条约 28 分钟。此前只做了 1201 条分层抽样。
+
+### 本轮补齐的 trace 层
+
+- `trace_map.py`：抽取 `src/core/*.mbt` 里 347 个
+  `error_obj(rt, "Name", "text")` 抛错点，按文本匹配实际断言消息，
+  输出 `文件:行号` 级归因。抽样 1201 条命中 134 条，
+  最大点 `ch20_fundamental.mbt:800`（`ch20_require_object`）。
+- `trace_extrap.py`：按 `actual` 分层外推到全域（系数 9.5~10.1，
+  parse 类 43）。函数级归因矩阵：call_native ~110、
+  tm_duration_parse ~100、ch20_require_object ~90、
+  tm_fields_num ~80、ds_suppressed_error ~60、ch24_set_record ~40、
+  tm_opt_type ~40 …… **最大单点也只有约 100 条**。
+- `trace_focus.py`：定向全量 trace runner，不做抽样，按族全量跑；
+  共享 harness 只存两份、运行时拼接；小批次避免 12MB 单文件把
+  moonc 拖死。当前目标 `verifyProperty` 族 815 条（全域最大同族簇）。
+
+### 归因之后的判断
+
+347 个抛错点分散在几十个算法函数里，加上约 8320 条
+`THROW:Test262Error:runtime`（引擎没抛错、只是结果不对，无法靠
+抛错点定位），**不存在一个能吃下上千条的单点**。
+历史上 14492 / 3439 / 2758 / 2062 那几次千级转绿都是「补一整层实现」，
+不是修一个 bug。后续按函数级归因矩阵，每轮挑最大的 3~5 个点批量改，
+是唯一符合债务结构的打法。
+
+## 51. 验证口径升级：从 10081 旧选集到全域目标族（本轮最大加速）
+
+### 问题
+
+`fast_pipeline.sh` 用 `moon test --release -j 12 -p host -f 'full-gap: *'`
+跑固定的 10081 ids 旧选集。R134（duration 小数单位）修复的 134 条用例
+**一条都不在旧选集里**，所以门禁报「0 转绿 0 新红」——不是修复无效，
+是尺子量不到。
+
+### target_probe.py（本轮新建）
+
+独立 executable，分批（300 条/批）生成 `src/target_probe/main.mbt`，
+harness 只存一份、运行时拼接（避免 84 MB 的 moonc 输入）；
+逐批 `moon run` 输出每条 `CASE i @ id @ OK|THROW:Name:phase`，
+与 `full_index.json.gz` 的 expected 对比得到 pass/fail。
+口径与 `eval_t262` 完全一致，不碰 `full_t262_gap_wbtest.mbt`。
+
+- 目标集：3030 条全域红例（Temporal 2136 + Atomics/wait 161 +
+  annexB eval 108 + class/elements 286 + for-of/dstr 161 +
+  assignment/dstr 94 + RegExp/property-escapes 28 + ShadowRealm 60）。
+- 11 批 / 300 条，实测总耗时约 6 分钟（约 8.4 例/s）。
+- 实测结果：与 d8fe053 全域清单一致 2591 条、不一致 93 条
+  （几乎全是 `THROW:RangeError:runtime -> OK`，即 R134 的真实转绿）、
+  清单外已绿 16 条。**R134 真实转绿 93 条**，旧选集口径完全看不到。
+
+### 长尾结构的第三次独立确认
+
+- 1201 条真实断言消息普查：最大归一化消息簇 123/1201，
+  5 级目录簇最大仅 5 条；各族内部主簇 2~5 条。
+- 历史回归簇：最大 7313 新红是批次扩容，2481 条至今仍红且分布各族；
+  499 新红回归簇至今只剩 1 条红。**没有可一次修回上千的回归**。
+- 448 条「expected SyntaxError:parse 但 THROW:Error:runtime」是
+  Early Errors 漏检的集合，按 esid 分散在 for-in/of(69)、super(54)、
+  groupspecifier(22)、class(22) 等十余个语法族。
+
+## 52. R135：SForInAssign 漏检 lhs 的 Early Errors
+
+`spec_check_stmt` 把 `SForInAssign` 与 `SForIn` / `SForAwaitOf` 塞进同一
+分支，只检查 rhs 和 body；而 `SForAwaitAssign` 有完整对称实现
+（`spec_cover_ok_stack.push(true)` + `spec_check_expr(lhs)`）。
+
+后果：`for (LHS of rhs)` 的 LHS 完全没经过 8.6.3 CoverInitializedName、
+8.6.4 AssignmentTargetType、12.7.2 保留字、[~Yield]/[~Await] 检查，
+负向语法用例会执行到 `$DONOTEVALUATE()` 变成 `THROW:Error:runtime`。
+修法：拆出 SForInAssign 分支，按对称写法检查 lhs。
+目标覆盖 448 条 negative parse 里 for-in/of 相关的 69 条 +
+optional-chain 赋值目标系列。
+
+## 53. 后续修复方案（按「单点可修规模」重排，实测数据）
+
+| 顺位 | 族 | 规模 | 现状 / 方案 | 风险 |
+| --- | --- | --- | --- | --- |
+| 1 | for-in/of assignment 头 Early Errors | ~69 | **R135 已改**：`SForInAssign` 拆出并对称检查 lhs | 中，需门禁 |
+| 2 | `super` 相关 negative parse | 67 | `0, function(){ super(); }` / `grammar-ctor-super-no-heritage` / field initializer 等，需补 `ContainsSuperCall`、`HasDirectSuper` 在 FunctionBody / EFunc / EArrow 各层的检查；现有 `spec_eval_super_call`、`spec_ee_contains_super_call`、`spec_check_method_forms` 覆盖不全 | 中 |
+| 3 | GroupSpecifier 语法 | 22 | `prod-GroupSpecifier` 负向（invalid-punctuator-within-groupspecifier-u 等），补正则组名早期校验 | 低 |
+| 4 | `let` 语句早期错误 | 25 | `if (true) let x; else let y;` 等，`parse_stmt` 的 `let` 歧义处理 | 中 |
+| 5 | RegExp v 标志「property of strings」 | 14 | 明确登记的能力缺口（`ch22_regex_vset.mbt:443`），需 Unicode v17 字符串属性表 | 高，整层数据 |
+| 6 | Atomics/wait `$262.agent` 契约 | 161 | **本轮判定不可碰**：`atomicsHelper.js` 的 `getReport` 包装会 `while(null) sleep(1)`，单 agent 补桩必致 CI 挂起 | 禁区 |
+| 7 | Temporal 选项/早错校验层 | ~884 assert.throws | 数十个独立边界，只能按消息聚类分批啃 | 高，长尾 |
+
+### 加速与口径的净收益
+
+- 旧选集口径：R134 报 0 转绿；新口径：实测 93 转绿。
+- `target_probe.py` 3030 条 / 11 批 = 392s（8.4 例/s），
+  比重新生成 156743 行的 `full_t262_gap_wbtest.mbt` 再 `moon test --release`
+  更快，且能精确挑选任意目标族。
+- 所有 >30s 命令后台化；每条命令打印耗时；无 sleep 轮询。
+
+## 54. R136：两处「同批一起修复」的规范依据
+
+### A. ObjectRest / CopyDataProperties 漏枚举性检查（148 条同根因）
+
+`assign_pattern_dispatch` 的 ObjectRest 分支对 `ch20_own_keys` 返回的每个
+key 直接走 `proxy_should_copy_key` 再 `Get`；Proxy 路径由
+`proxy_should_copy_key` 正确读取 `getOwnPropertyDescriptor` trap 返回的
+`enumerable`，但**普通对象路径没有枚举性筛选**。
+
+7.3.17 CopyDataProperties 步骤：`[[GetOwnProperty]]` → 若
+`desc.[[Enumerable]]` 为 false 则跳过 → 再 `[[Get]]`。
+补 `ch20_is_enumerable(rt, v, k)` 预筛（读属性标志记录，不触发用户
+getter / trap，无新增 observable 操作），与 Proxy 分支语义对齐。
+
+全域 `obj-ptrn-rest-skip-non-enumerable` 族 **148 条全部
+THROW:Test262Error:runtime**，文件名簇覆盖 obj / dflt-obj / gen-meth /
+meth / static / private-meth 等全部模板，是单一根因的最大同族簇。
+
+### B. SForInAssign 的 lhs Early Errors（R135，104 条候选）
+
+14.7.5.7 / 8.6.3：for-in/of 的 assignment-pattern head 是把
+LeftHandSideExpression **按 AssignmentPattern 重新解析**，其 Early Errors
+必须检查。引擎里 `SForAwaitAssign` 已完整实现（`spec_cover_ok_stack`
+push(true) + `spec_check_expr(lhs)`），而 `SForInAssign` 被塞进
+`SForIn` / `SForAwaitOf` 的声明式头分支，只检查 rhs 和 body。
+
+后果：optional-chain 赋值目标、setter、call 等负向语法用例执行到
+`$DONOTEVALUATE()` 变成 `THROW:Error:runtime`，而期望是
+`THROW:SyntaxError:parse`。从全域 448 条 negative parse 里按
+`for (...` + `$DONOTEVALUATE` 筛出 104 条候选。
+
+### 验证设计
+
+`R136_IDS.json` = 148（A 族）+ 104（B 候选）+ 60 条当前为绿的
+for-of / for-in 用例（防误伤），共 312 条；用 `target_probe.py`
+分批跑，`r136_report.py` 以官方 d8fe053 清单为基线做固定 ID 差集。
+`moon fmt` / `moon check` / `moon test --release -j 12 -p host` 同批门禁。
+
+## 52. trace 落地后的第一批成果：CopyDataProperties 是三处同根
+
+对 `verifyProperty` 815 条族做第一参数归因，最大簇 `rest` **156 条**，
+全部是 `obj-ptrn-rest-skip-non-enumerable` 生成矩阵（14 种语法形态 ×
+多种函数/类上下文），断言 `rest.x === undefined` 与 a/b 的 W/E/C=true 描述符。
+
+根因：7.3.17 CopyDataProperties 只应拷贝**可枚举** own 属性，但引擎三处
+实现都只过滤 `char_of(0)` 隐藏键与 used 键：
+- `destructure.mbt` 的 EObject（assignment pattern）→ R135 已修，定向批
+  156 条中 **4 转绿**（全部是 assignment/dstr 路径），证明过滤逻辑正确；
+- `interp.mbt::bind_pattern` 的 PatObject rest → 剩余 **152 条**的全部；
+- `interp.mbt::EObject PropSpread`（对象字面量 `{...o}`）→ 同根，
+  `spread-obj-skip-non-enumerable` 6 条等。
+
+全域 `non-enumerable` 文件名红例 172 条 + `verifyProperty(Symbol, ...)`
+30 条 = **202 条定向集**（R136_IDS.json）。
+
+第三处整层缺口：20.4.2 well-known symbols 用 `set_func_prop` 装但没写
+属性记录，默认 "111"；30 条红例全期望 W=false/E=false/C=false，
+一处 `ch20_set_flags(..., false, false, false)` 可整层收口。
+
+### 本轮方法论修正
+
+- R135 定向批证明：改对根因但只覆盖一条代码路径时，收益是 4 而不是
+  156。**必须先做调用路径枚举再落补丁**，这正是 trace 的价值。
+- 定向批 844 tests 里 692 通过是 host 包其它 wbtest 文件被
+  `-f 'full-gap: *'` 一并匹配，收益以固定 ID 差集为准。
+- 命令链：R135 验证完由进程退出事件自动衔接 R136 一条龙，
+  不轮询、不 sleep。
+
+## 55. 下一批契约（深度研究核实，r44/NEXT_BATCH_RESEARCH.md）
+
+**「同批 3–5 层一次上千」在当前债务结构下不成立**：8320 条是
+`THROW:Test262Error:runtime`（引擎不抛错、结果不对），347 个抛错点散在
+几十个算法函数，函数级归因最大单点约 100 条。历史四次千级转绿对应的
+整层实现（class 语法、TypedArray exotic、Duration 主算法、
+Object.defineProperty 描述符）都已落地。
+
+推荐同批 4 层实测下限 311、外推上限约 440 条：
+L1 CopyDataProperties 枚举性三路径（152–202）、L2 for-in/of + dstr 的
+lhs Early Errors（69–120）、L3 Temporal 选项/早错首批子簇（外推 60–150）、
+L4 well-known symbol 属性标志（30，单点一行）。本轮 R137 已把
+L1 三路径 + L2 + L4 一起落地验证。
+
+**口径校准（重要）**：目录簇规模普遍比逐条复核大 1.4–2 倍，因为
+default/strict/async 模式变体重复计条。按固定 ID 去重后真实规模：
+Temporal/Duration/prototype 304 红 / 152 唯一文件、class/elements 286/168、
+ptrn-rest-skip-non-enumerable 148/92、verifyProperty prop-desc 122/61、
+Function/prototype/toString 138/69、for-of/dstr 158/84、GroupSpecifier 22/11。
+`ANA_clusters.json` 前四席全是 Temporal（1124 条），但各族内部最大同根
+子簇仅 2–5 条 —— **按目录簇排序选目标会系统性高估收益**。
+
+三处小族裁决：super negative parse（实测 33）值得下批，`spec_check_one_form`
+只覆盖 MethodForm、不覆盖 EFunc/脚本级 FunctionBody（骨架见
+`r44/R138_SUPER_PLAN.md`）；GroupSpecifier 22 条值得但天花板低；
+let 25 条本批不做（`spec_statement_body_decl_ok` 被显式置真，根因是
+parser 不把行终止符带进 AST，硬做会打穿 let ASI 正例）。
+
+禁区：Atomics/wait + waitAsync 234 条（`$262.agent.getReport` 的
+`while(null) sleep(1)` 补桩必挂 CI）、RegExp v 标志 property-of-strings
+106 条（需 Unicode v17 外部表）、ShadowRealm 128、import-defer 141。
+
+## 56. R137 定向批 890 条的判定
+
+定向批 `Total tests: 890, passed: 880, failed: 10`，10 条失败全部在
+`R136_IDS.json`（202 ids）内，且**全部已存在于官方 d8fe053 失败清单**
+（`annexB/language/global-code/*-global-existing-non-enumerable-*` 8 条 +
+`Object/keys/proxy-non-enumerable-prop-invariant-1.js` default/strict 2 条）。
+即：枚举性补丁没有制造任何新红；这 10 条是既有红灯，归入 annexB 全局
+属性发布与 Proxy ownKeys 不变量层，下一批处理。

@@ -733,11 +733,17 @@ fn bind_pattern(
           let ks = own_keys(rt, obj_id_of(v))
           let mut j = 0
           while j < ks.length() {
-            if array_has(used, ks[j]) == false {
-              // 7.3.17 CopyDataProperties: GetOwnProperty before Get.
-              // A Proxy's getOwnPropertyDescriptor trap must see ONLY the
-              // keys not already consumed by the BindingPattern.
-              let copy = match proxy_should_copy_key(rt, obj_id_of(v), ks[j]) {
+            let k = ks[j]
+            // 7.3.17 CopyDataProperties: only enumerable own properties are
+            // copied; char_of(0)-prefixed keys are hidden internal slots.
+            let hidden = k.length() > 0 && k[0].to_int() == 0
+            if hidden == false &&
+              array_has(used, k) == false &&
+              ch20_is_enumerable(rt, v, k) {
+              // GetOwnProperty before Get. A Proxy's
+              // getOwnPropertyDescriptor trap must see ONLY the keys not
+              // already consumed by the BindingPattern.
+              let copy = match proxy_should_copy_key(rt, obj_id_of(v), k) {
                 Ok(b) => b
                 Err(e) => return Err(e)
               }
@@ -745,11 +751,11 @@ fn bind_pattern(
                 j = j + 1
                 continue
               }
-              let rv = match get_value(rt, ref_prop(v, ks[j], is_strict(rt))) {
+              let rv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
                 Ok(x) => x
                 Err(e) => return Err(e)
               }
-              set_prop(rt, id, ks[j], rv)
+              set_prop(rt, id, k, rv)
             }
             j = j + 1
           }
@@ -1488,7 +1494,13 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               let ks = own_keys(rt, sid)
               let mut j = 0
               while j < ks.length() {
-                set_prop(rt, id, ks[j], get_prop(rt, sid, ks[j]))
+                // 7.3.17 / 13.2.4.1: object spread copies enumerable own
+                // properties only; hidden internal slots are never copied.
+                let k = ks[j]
+                let hidden = k.length() > 0 && k[0].to_int() == 0
+                if hidden == false && ch20_is_enumerable(rt, VObj(sid), k) {
+                  set_prop(rt, id, k, get_prop(rt, sid, k))
+                }
                 j = j + 1
               }
             }
