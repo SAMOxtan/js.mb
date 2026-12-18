@@ -246,6 +246,9 @@ fn ch29_dispatch(
   if name == "Array.fromAsync" {
     return ch29_array_from_async(rt, this_v, args)
   }
+  if name == "String.prototype.matchAll" {
+    return sp_match_all(rt, this_v, args)
+  }
   if name == "Promise.allKeyed" || name == "Promise.allSettledKeyed" {
     let kind = if name == "Promise.allKeyed" {
       "allKeyed"

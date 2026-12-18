@@ -214,6 +214,51 @@ fn var_target_env(rt : RT, env : Int32) -> Int32 {
 }
 
 ///|
+/// B.3.3.3 Changes to EvalDeclarationInstantiation: a FunctionDeclaration
+/// in a Block / If / Switch / labelled / loop Statement position gets a
+/// var-scoped shadow binding in eval's target variable environment. The
+/// marker is installed on that environment for the duration of one eval
+/// call, so the ordinary declaration-instantiation paths stay untouched.
+fn annexb_eval_active(rt : RT, env : Int32) -> Bool {
+  let ve = var_target_env(rt, env)
+  rt.envs[ve].vars.contains("_b33_eval")
+}
+
+///|
+fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
+  if annexb_eval_active(rt, env) == false {
+    return
+  }
+  // B.3.3.3 step 1.a.ii: a lexical declaration of the same name in the
+  // current environment suppresses the var-scoped shadow binding.
+  if rt.envs[env].uninit.contains(name) || rt.envs[env].consts.contains(name) {
+    return
+  }
+  let ve = var_target_env(rt, env)
+  if rt.envs[ve].vars.contains(name) == false ||
+    rt.envs[ve].vars[name] is VUndefined {
+    rt.envs[ve].vars[name] = v
+  }
+}
+
+///|
+/// 19.2.1.3 EvalDeclarationInstantiation step 8: pre-create every
+/// VarDeclaredName in the target variable environment as undefined.
+fn eval_decl_instantiation(rt : RT, stmts : Array[Stmt], env : Int32) -> Unit {
+  let names : Array[String] = []
+  spec_top_level_var_declared_names(stmts, names)
+  let ve = var_target_env(rt, env)
+  let mut i = 0
+  while i < names.length() {
+    let n = names[i]
+    if rt.envs[ve].vars.contains(n) == false {
+      rt.envs[ve].vars[n] = VUndefined
+    }
+    i = i + 1
+  }
+}
+
+///|
 /// 16.1.5 GlobalDeclarationInstantiation (Script subset): hoist
 /// TopLevelVarDeclaredNames into the Global Environment Record as
 /// `undefined` before ScriptEvaluation. Function declarations are already

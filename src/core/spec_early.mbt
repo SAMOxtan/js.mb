@@ -589,6 +589,76 @@ fn spec_ee_contains_arguments_stmts(stmts : Array[Stmt]) -> Bool {
 }
 
 ///|
+/// 16.2.1.7 / 16.2.1.9 / 16.2.1.10 / 16.2.1.11: Additional Early Error
+/// Rules for Eval. These are applied to the parsed Script of an eval call,
+/// NOT to the surrounding source (which already went through the ordinary
+/// static semantics). `super.x` / `super["x"]` are EMember/EIndex whose
+/// object is the `super` identifier; `super()` is ECall(EIdent("super")).
+fn spec_eval_has_super_property(e : Expr) -> Bool {
+  match e {
+    EMember(EIdent(n), _) if n == "super" => true
+    EIndex(EIdent(n), _) if n == "super" => true
+    EOptMember(EIdent(n), _) if n == "super" => true
+    EOptIndex(EIdent(n), _) if n == "super" => true
+    EFunc(_, _, _, _, _) => false
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_eval_has_super_property(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+fn spec_eval_super_call(e : Expr) -> Bool {
+  match e {
+    ECall(EIdent(n), _, _) if n == "super" => true
+    EFunc(_, _, _, _, _) => false
+    _ => {
+      let cs = spec_ee_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if spec_eval_super_call(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+/// Walk every expression in a parsed Script's statement list. Nested
+/// ordinary FunctionBody is a new context and is not descended into by
+/// the individual predicates above; arrow bodies ARE descended into
+/// (Contains does not truncate ArrowFunction concise bodies).
+fn spec_eval_script_pred(stmts : Array[Stmt], want : Int32) -> Bool {
+  let es : Array[Expr] = []
+  spec_stmts_exprs(stmts, es)
+  let mut i = 0
+  while i < es.length() {
+    let e = es[i]
+    let hit = match want {
+      0 => spec_ee_contains_arguments(e)
+      1 => spec_eval_super_call(e)
+      _ => spec_eval_has_super_property(e)
+    }
+    if hit {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 /// 15.7 Static Semantics: Contains (SuperCall).
 /// `super(...)` is represented as ECall whose callee is the `super`
 /// identifier. It is a grammar-level symbol, unlike `super.x`, so only

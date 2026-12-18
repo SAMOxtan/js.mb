@@ -482,15 +482,6 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
     return false
   }
   let o = rt.objs[id]
-  // 10.4.7.2: %Object.prototype% is an immutable prototype exotic object.
-  // Its [[SetPrototypeOf]] returns false for EVERY V, including the
-  // SameValue(V, current) short-circuit case of 10.1.2.1. This must come
-  // before the ordinary algorithm, otherwise
-  // Object.setPrototypeOf(%Object.prototype%, { __proto__: null }) would
-  // succeed (both current and V are null) instead of throwing TypeError.
-  if id == proto_of(rt, "Object") {
-    return false
-  }
   let p = match proto {
     VObj(i) => i
     VNull => -1
@@ -504,6 +495,15 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
   // a non-extensible object (Object.prototype.__proto__/set-non-extensible).
   if p == o.proto[0] {
     return true
+  }
+  // 10.4.7.2 Immutable Prototype Exotic Object: step 2 is the SameValue
+  // early return above; step 3 is an unconditional false. It applies to
+  // %Object.prototype% regardless of [[Extensible]]. Placed AFTER the
+  // SameValue check so `Object.setPrototypeOf(ObjProto, ObjProto)` and the
+  // `__proto__/set-immutable` case still succeed, while a DIFFERENT V
+  // (e.g. `{ __proto__: null }`) throws TypeError as the spec requires.
+  if id == proto_of(rt, "Object") {
+    return false
   }
   if o.extensible[0] == false {
     return false

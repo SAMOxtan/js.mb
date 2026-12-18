@@ -39,6 +39,7 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           rt.funcs[func_id_of(f)].props[brand] = VBool(true)
         }
         rt.envs[env].vars[n] = f
+        annexb_eval_publish(rt, env, n, f)
       }
       _ => ()
     }
@@ -1174,6 +1175,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         rt.funcs[func_id_of(f)].props[brand] = VBool(true)
       }
       rt.envs[env].vars[n] = f
+      annexb_eval_publish(rt, env, n, f)
       empty_c(CNormal, "")
     }
     SClass(n, parent, elems) => {

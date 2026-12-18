@@ -2021,6 +2021,30 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // context without leaking into the constructor body.
       let fe = new_env_kind(rt, env, "function")
       rt.envs[fe].new_target = VUndefined
+      // 16.2.1.7: mark the evaluation context so PerformEval can apply the
+      // "eval inside an initializer" early errors to the eval Script.
+      rt.envs[fe].vars["_in_field_init"] = VBool(true)
+      // 15.7.14 / 9.2.1.1: a field initializer is evaluated with the
+      // class's [[HomeObject]] (proto for instance fields, ctor for static
+      // fields) as its home object, so `super.x` in a direct eval resolves.
+      // The home is already registered on the nearest class constructor
+      // environment as `_home_obj`; walk the chain rather than create one.
+      let mut eh = env
+      let mut home = VUndefined
+      let mut hops = 0
+      while home is VUndefined && eh >= 0 && eh < rt.envs.length() && hops < 64 {
+        if rt.envs[eh].vars.contains("_home_obj") {
+          home = rt.envs[eh].vars["_home_obj"]
+        } else if rt.envs[eh].parent.length() == 0 {
+          hops = 64
+        } else {
+          eh = rt.envs[eh].parent[0]
+          hops += 1
+        }
+      }
+      if (home is VUndefined) == false {
+        rt.envs[fe].vars["_super_home"] = home
+      }
       let saved_eval_env = rt.eval_env[0]
       rt.eval_env[0] = fe
       push_private_frame(rt, names, rt.private_brand[0])
@@ -3116,11 +3140,57 @@ fn exec_program_in(
           ),
         )
       }
+      // 16.2.1.7 / 16.2.1.9 / 16.2.1.10 / 16.2.1.11 Additional Early
+      // Error Rules for Eval. Detect "direct eval called from inside a
+      // field initializer" by walking the caller's environment chain for
+      // the marker installed by EFieldInit; an indirect eval inherits the
+      // global env and therefore never sees it.
+      let is_direct = rt.eval_direct.length() > 0 && rt.eval_direct[0]
+      let mut ei = env
+      let mut in_fi = false
+      let mut hops = 0
+      while in_fi == false && ei >= 0 && ei < rt.envs.length() && hops < 64 {
+        if rt.envs[ei].vars.contains("_in_field_init") {
+          in_fi = true
+        } else if rt.envs[ei].parent.length() == 0 {
+          hops = 64
+        } else {
+          ei = rt.envs[ei].parent[0]
+          hops += 1
+        }
+      }
+      let bad_args = in_fi && is_direct && spec_eval_script_pred(stmts, 0)
+      let bad_scall = (in_fi || is_direct == false) &&
+        spec_eval_script_pred(stmts, 1)
+      let bad_sprop = is_direct == false && spec_eval_script_pred(stmts, 2)
+      if bad_args || bad_scall || bad_sprop {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "SyntaxError", "eval code contains an illegal super or arguments reference",
+            ),
+          ),
+        )
+      }
+      // 19.2.1.3 EvalDeclarationInstantiation: materialize var names in
+      // the caller's variable environment before evaluation. B.3.3.3 only
+      // applies to non-strict code (B.3.3 Changes to ... are Annex B web
+      // legacy semantics), so the publication marker is strict-gated.
+      let ve = var_target_env(rt, env)
+      eval_decl_instantiation(rt, stmts, env)
+      let is_sloppy = rt.strict.length() == 0 || rt.strict[0] == false
+      let had_marker = rt.envs[ve].vars.contains("_b33_eval")
+      if is_sloppy {
+        rt.envs[ve].vars["_b33_eval"] = VBool(true)
+      }
       let gv = match rt.eval_this[0] {
         VUndefined => VObj(rt.global[0])
         v => v
       }
       let c = eval_stmt_list_comp(rt, env, gv, stmts)
+      if is_sloppy && had_marker == false {
+        let _ = rt.envs[ve].vars.remove("_b33_eval")
+      }
       // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
       // value instead of propagating as an abrupt completion (18.2.1.1).
       match c.kind {

@@ -1960,7 +1960,10 @@ fn pat_expr_has_yield(e : Expr) -> Bool {
 fn pat_has_yield(pat : Pat) -> Bool {
   match pat {
     PatIdent(n) => n == "yield"
-    PatDefault(p, d) => pat_has_yield(p) || pat_expr_has_yield(d)
+    // 14.7.5 Early Error: only TARGET positions are [~Yield]. An
+    // Initializer is parsed with [+Yield], so `for ([x = yield] of [])`
+    // inside a generator is legal; walk the target only.
+    PatDefault(p, _) => pat_has_yield(p)
     PatArray(items, rest) => {
       let mut i = 0
       while i < items.length() {
@@ -3718,6 +3721,20 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         props.push(PropMethod(key, params, block_stmts(b), mk))
+      } else if eat_p(p, "=") {
+        // 13.15.1 / 8.6.3 CoverInitializedName: `({x = d} = obj)` is a
+        // valid ObjectAssignmentPattern shorthand with an Initializer.
+        // Represent it with the SAME EAssign("=", target, default) node the
+        // array pattern uses, so assign_pattern / spec_assignment_element
+        // already implement the runtime and the target-shape check.
+        if key_kind != "ident" && key_kind != "keyword" {
+          return Err("cover initialized name requires an IdentifierReference")
+        }
+        let d = match parse_assign(p) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        props.push(PropKV(key, EAssign("=", EIdent(key), d)))
       } else {
         // 12.2.6 PropertyDefinition : IdentifierReference — literal spellings
         // such as `false`, `null`, `true` are PropertyName but not identifiers.

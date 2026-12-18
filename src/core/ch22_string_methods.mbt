@@ -335,6 +335,47 @@ fn sp_regexp_create(rt : RT, pattern : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 22.1.3.16 String.prototype.matchAll ( regexp ). The @@matchAll method
+/// lookup is the SINGLE protocol boundary; an absent method goes through
+/// RegExpCreate(regexp, "g") and re-reads @@matchAll on the new regexp.
+fn sp_match_all(
+  rt : RT,
+  this_v : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if is_nullish(this_v) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "String.prototype.matchAll called on null or undefined",
+        ),
+      ),
+    )
+  }
+  let sv = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let regexp = arg(args, 0)
+  let m = match sp_get_method(rt, regexp, "Symbol.matchAll") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (m is VUndefined) == false {
+    return call_value(rt, regexp, m, [VStr(sv)])
+  }
+  let rx = match call_native(rt, VUndefined, "RegExp", [regexp, VStr("g")]) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mm = match sp_get_method(rt, rx, "Symbol.matchAll") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  call_value(rt, rx, mm, [VStr(sv)])
+}
+
+///|
 /// 22.1.3.?? String.prototype.match ( regexp ): GetMethod(@@match) is the
 /// only protocol entry; an absent method falls back to the built-in @@match
 /// algorithm on a freshly constructed RegExp.

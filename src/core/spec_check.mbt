@@ -147,7 +147,9 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
       while i < props.length() {
         match props[i] {
           PropKV(_, v) =>
-            if spec_assignment_pattern(v) == false {
+            // 8.6.3: an AssignmentElement may carry an Initializer, which
+            // the cover grammar encodes as EAssign("=", target, default).
+            if spec_assignment_element(v) == false {
               return false
             }
           PropComputed(_, v) =>
@@ -779,6 +781,34 @@ fn spec_expr_super_private(e : Expr) -> Bool {
 }
 
 ///|
+
+///|
+/// 13.15.1 CoverInitializedName may appear ONLY where the containing
+/// ObjectLiteral is reparsed as an ObjectAssignmentPattern. Everywhere else
+/// (`var o = {x = 1}`, `async () => ({x = 1})`, `(({x = 1})) = 1`) it is a
+/// parse-phase SyntaxError. The parser emits EAssign("=", target, default)
+/// inside PropKV; this predicate lets the assignment-target path consume it.
+fn spec_object_has_cover_init(e : Expr) -> Bool {
+  match e {
+    EObject(props) => {
+      let mut i = 0
+      while i < props.length() {
+        match props[i] {
+          // Shorthand cover-initialized name ONLY. `{x: y = 1}` is a plain
+          // PropertyName : AssignmentExpression in an ObjectLiteral (legal
+          // everywhere), so key == target name is the discriminator.
+          PropKV(k, EAssign("=", EIdent(n), _)) if k == n => return true
+          _ => ()
+        }
+        i = i + 1
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
 fn spec_check_expr_inner(
   e : Expr,
   break_depth : Int32,
@@ -788,6 +818,11 @@ fn spec_check_expr_inner(
 ) -> Result[Unit, String] {
   // R5b: async / generator / private-name Early Errors that must accompany
   // the syntax widened in R5. See spec_early.mbt for the normative clauses.
+  // CoverInitializedName outside an assignment-target position is a
+  // SyntaxError (8.6.3); the EAssign("=", ...) branch below consumes it.
+  if spec_object_has_cover_init(e) {
+    return Err("SyntaxError: invalid shorthand property initializer")
+  }
   let _ = match spec_check_async_private_ee(e) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -883,6 +918,22 @@ fn spec_check_expr_inner(
         }
         children = rest
       }
+    // `({x = d} = obj)`: the LHS EObject is the assignment pattern, so its
+    // CoverInitializedName is legal. Skip the EObject node itself (which
+    // would trip the early error above) but still check its children and rhs.
+    EAssign("=", left, _) if spec_object_has_cover_init(left) => {
+      let rest : Array[Expr] = []
+      let cs = spec_expr_children(left)
+      let mut ci = 0
+      while ci < cs.length() {
+        rest.push(cs[ci])
+        ci = ci + 1
+      }
+      if children.length() > 1 {
+        rest.push(children[1])
+      }
+      children = rest
+    }
     _ => ()
   }
   let _ = match
