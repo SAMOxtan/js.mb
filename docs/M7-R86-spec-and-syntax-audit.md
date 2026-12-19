@@ -3842,3 +3842,49 @@ build gate 21.5s + 28.7s，PRE 95.2s / POST 81.2s。四个最小诊断各 10–2
    最小诊断 `diag_tmadd` 实证 `Duration(...MAX_SAFE_INTEGER).add(...1)
    .total("nanoseconds")` 返回 **2147483647**（Int32 截断），
    `ch28_temporal_impl.mbt:105/111/137` 是抛点，属精确有理数算术层。
+
+## 103. R199：收回 R196 的 16 条官方回归，16 转绿 / 0 新红
+
+**对账发现**：CI `50458004694`（b528843, R196+R197）相对 048b5b4 为
+**60 转绿 / 16 新红 / 净 +44**，正式成绩 89403 / 79304 / 10099 = **88.70%**。
+16 条新红全部是
+`test/language/{expressions,statements}/class/subclass-builtins/
+subclass-{Map,Set,WeakMap,WeakSet}.js` 的 [default]/[strict]，
+真消息 `Expected true but got false`（`sub instanceof Subclass`）。
+
+**这是本地定向集没覆盖回归族造成的漏检**，不是环境差异：
+R196 的 2686 条定向集只从 `test/language/statements/class/` 随机抽 400 条，
+且完全没选 `expressions/class`，subclass-builtins 族一条都没进。
+
+**根因**：R196 让 `derived_bound_this` 认可 kind="Set"/"Map"/... 的
+SuperCall 结果后，`call_native_new_t` 的 ch24 分支暴露了既有缺口——
+它直接 `return new_ch24(rt, name, args)`，没做 9.1.1.3.3
+GetPrototypeFromConstructor(newTarget, intrinsicDefaultProto)。
+`ch24_new_set` 建的对象 proto 固定是 `proto_of(rt,"Set")`，
+派生类实例的 [[Prototype]] 因此是 Set.prototype 而非 Subclass.prototype。
+R196 之前 `derived_bound_this` 返回 provisional plain Object
+（proto = Subclass.prototype）恰好遮蔽了这个问题。
+
+**修法（`cd6a998`）**：与 TypedArray/ArrayBuffer 分支对称，调用现成
+`ch23_apply_newtarget_proto(rt, r, head, new_target)`。该 helper 只在
+newTarget 有 own "prototype" 且结果 != 默认 intrinsic proto 时改写，
+`new Map()` 直接构造时 pp == proto_of(rt,"Map")，不产生变化。
+最小诊断 `diag_submap`：`SUB=true MAP=true SIZE=1 PROTO=true`。
+
+**验证**：3441 条 stash/pop 同探针双跑（R198 定向集 ∪ 全部
+subclass-builtins ∪ 四个 ch24 prototype 族），**16 转绿 / 0 新红**，
+零 BATCH_ERROR；PRE 211.9s / POST 125.7s，build 43.8s + 50.6s。
+
+**下轮候选（根因已定位到行）**：
+1. Proxy 域仍红约 176 条：`trap-is-missing-target-is-proxy` 形态在
+   defineProperty/get/setPrototypeOf/construct 反复出现。
+   `proxy_chain_leaf` 有 20+ 个调用点（proxy_object.mbt / proxy.mbt /
+   proxy_reflect.mbt / interp.mbt:508），fallback 直接跳到最内层 leaf
+   执行普通算法，跳过中间 Proxy 的 trap 与不变式。须逐 trap 改为
+   委托内层 Proxy 的内部方法（成套层，约百级）。
+2. `Temporal: value out of range` 74 条诊断集中在 Duration 精确算术；
+   `diag_tmadd` 实证 `Duration(...MAX_SAFE_INTEGER).add(...1)
+   .total("nanoseconds")` 返回 **2147483647**。
+   `ch28_temporal_impl.mbt:88 tm_to_int` 仍有 `t > 2147483647.0` 的
+   Int32 上限；R170 只加了 `tm_to_int_d` 用于三个入口转换，
+   Duration 算术内部若仍走 `tm_to_int` 就会截断。属精确有理数算术层。
