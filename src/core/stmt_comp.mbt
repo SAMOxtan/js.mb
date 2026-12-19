@@ -608,7 +608,26 @@ fn eval_for_in_comp(
   is_of : Bool,
   label : String,
 ) -> Comp {
-  let rv = match expr_comp(rt, env, this_v, rhs) {
+  // 13.7.5.12 ForIn/OfHeadEvaluation step 2: for a `let`/`const`
+  // ForDeclaration the BoundNames live in a fresh TDZ environment while
+  // the RHS AssignmentExpression is evaluated, so `[x]` in
+  // `for (let x of [x])` throws ReferenceError instead of reading the
+  // outer `x`. `var` ForBinding and assignment-form heads pass an empty
+  // TDZnames list and keep the old environment.
+  let head_env = match (_k, pat_expr) {
+    (KLet, None) | (KConst, None) => {
+      let td = new_env(rt, env)
+      let ns = spec_bound_names(pat)
+      let mut ni = 0
+      while ni < ns.length() {
+        rt.envs[td].uninit[ns[ni]] = true
+        ni = ni + 1
+      }
+      td
+    }
+    _ => env
+  }
+  let rv = match expr_comp(rt, head_env, this_v, rhs) {
     Ok(x) => x
     Err(out) => return out
   }
