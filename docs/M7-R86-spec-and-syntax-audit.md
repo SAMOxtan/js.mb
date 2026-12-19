@@ -4028,3 +4028,65 @@ PRE 205.8s / POST 205.4s，build 21.3s + 15.2s。提交 `1eb1f1c`。
 4. `super in global code` 12 条（direct eval 的 SuperProperty），
    `f is not defined` 23 条（Annex B.3.3.2 no-skip-try 与 catch 参数
    冲突检测），均为成套语义层。
+
+## 106. R203–R206：内置 subclassing 成套层 + 三轮回归收口
+
+**起点**：`class/subclass/builtin-objects` 58 条红，最大簇
+`regular-subclassing.js` 20 条（10 个内置类型 × default/strict）。
+最小诊断 `diag_suball` 一次测 10 形态，6 个报
+"X.prototype method requires a X receiver" / "incompatible receiver"。
+
+**根因**（与 R196/R199 同一条线）：两处白名单
+（`native_dispatch.mbt` SuperCall 绑定的 `brand_result`、
+`interp.mbt::derived_bound_this`）只认 TA/DataView/AB/SAB/Set/Map/
+WeakMap/WeakSet，SuperCall 建的 kind="Number"/"String"/"RegExp"/
+"Date"/"Error" 等 exotic 对象被丢弃，BindThisValue 用 provisional
+plain Object。另 9.1.1.3.3 GetPrototypeFromConstructor 对 ch20/ch21/
+ch22_text/ch22_regexp 分支全漏（R199 只补了 ch24）。
+
+**R203**：两处白名单对称扩展 10 个 kind + 4 个构造器分支补
+`ch23_apply_newtarget_proto`。副本/工作树诊断：
+Number/String/Boolean/RegExp/Date/NativeError 全修好，
+`Object.getPrototypeOf(n).constructor.name === "N"` 也正确。
+但 7556 双跑报 **21 转绿 / 18 新红**，18 条 100% 是 Promise 域
+（`*/ctx-ctor.js`、`subclass-Promise.js`）——"Promise" 不该进白名单，
+Promise 构造器走 NewPromiseCapability(C) 另一条路径。门禁拦下。
+
+**R204**：去掉 Promise，加 "Array"（`new A(1,2).length` 从 0→2）
+与 Function 层（`func_result` + `derived_bound_this` 的 VFunc 分支）。
+副本 10 形态全通过（Function=84、Array=2），但工作树双跑
+**36 转绿 / 8 新红**，8 条全是 Function 域
+（`subclass-Function.js`、`super-must-be-called.js`）。
+
+**R205**：CI `50463379238`（1eb1f1c）对账发现 **54 条官方新红**，
+全是 `cpn-*-computed-property-name-from-*-function-expression`：
+R201 的 ToPropertyKey→ToPrimitive(string) 让 VFunc 走
+Function.prototype.toString（占位符），与 `String(fn)` 的
+`to_string(VFunc)` 投影不一致。修法：VFunc/VNative 不进
+ToPrimitive，直接 to_string；VObj 仍走 ToPrimitive（保住 R201 的
+8 条 getOwnPropertyDescriptor 收益）。副本实测
+`cpnObj=1|1 ;; cpnClass=1|1|1 ;; objKey=1`。
+相对 R204_POST 为 5 转绿 / 0 新红，提交 `2aba377`。
+
+**记账瑕疵（如实）**：R204 链 SKIP 后未回滚，`r205_chain.sh` 的
+`git add -A` 把 R203(去Promise)+R204+R205 全套一起提交进了
+`2aba377`，但 commit message 只写了 R205。相对干净 HEAD 实为
+**41 转绿 / 8 新红**（8 条 Function 回归仍在）。
+
+**R206**：副本试过用 `rt.func_prototypes[fid]` 指向
+NewTarget.prototype 修 Function 层，实测 `subFn=false|false`——
+`interp.mbt::instance_of` 用 `obj_id_of(a)` 起原型链，对 VFunc 返回
+-1，VFunc 实例永远无法 instanceof 任何构造器。真修需同时改
+instance_of 的 VFunc 起点 + 派生类 prototype 链 + func_prototypes
+三者（成套语义层，收益仅 4 条），本轮不冒险。**撤回** func_result
+与 derived_bound_this 的 VFunc 分支，保留 R203 白名单(去Promise)、
+R204 的 Array、R205 的 ToPropertyKey。
+
+**CI infra**：`50463379238`/`50461520749`/`50455648258` 三次 failure
+形态完全一致——251 jobs 里 249 success，只有 `run (224)` 的 420s
+分块超时触发 report 完整性门禁。合成数据可用但不算完整口径；
+建议把 batch 224 再切细。
+
+**方法论**：本轮用「副本先行」避免污染主链——所有探索性补丁都在
+`/data/workspace/r203_copy`（独立 target-dir）上 build+最小诊断
+验证，主链运行期间不改工作树；命令完成后才把验证过的收口合入。
