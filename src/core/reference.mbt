@@ -424,6 +424,12 @@ fn make_ref_from_expr(
       // 13.3.7.2 SuperProperty : super [ Expression ] as a reference
       // (assignment / delete / update / for-of target).
       if o is EIdent("super") {
+        // 13.3.7.2 step 2: GetThisBinding BEFORE the computed key.
+        let chk = ref_super_property(rt, env, this_v, "", is_strict(rt))
+        match check_super_this(rt, chk) {
+          Ok(_) => ()
+          Err(f) => return Err(f)
+        }
         let kv = match result_of_comp(eval_expr(rt, env, this_v, i)) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)

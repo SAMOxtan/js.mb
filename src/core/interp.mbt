@@ -1990,6 +1990,13 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // EIdent("super") is evaluated as an ordinary identifier reference
       // and throws "ReferenceError: super is not defined".
       if o is EIdent("super") {
+        // 13.3.7.2 step 2: GetThisBinding BEFORE evaluating the
+        // computed key (which may itself contain a SuperCall).
+        let chk = ref_super_property(rt, env, this_v, "", is_strict(rt))
+        match check_super_this(rt, chk) {
+          Ok(_) => ()
+          Err(f) => return comp_of_flow(f)
+        }
         let __ic = eval_expr(rt, env, this_v, i)
         if is_abrupt(__ic) {
           return __ic
@@ -2105,6 +2112,13 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           // [[HomeObject]] super reference AND use its thisValue as the
           // call receiver, exactly like the EMember branch above.
           if o is EIdent("super") {
+            // 13.3.7.2 step 2: GetThisBinding BEFORE evaluating the
+            // computed key (which may itself contain a SuperCall).
+            let chk = ref_super_property(rt, env, this_v, "", is_strict(rt))
+            match check_super_this(rt, chk) {
+              Ok(_) => ()
+              Err(f) => return comp_of_flow(f)
+            }
             let __ic = eval_expr(rt, env, this_v, i)
             if is_abrupt(__ic) {
               return __ic

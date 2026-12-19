@@ -402,58 +402,13 @@ fn tm_dispatch(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // Options-bearing methods must reject primitive options first.
-  // since/until own their single options pass in tm_difference; reading
-  // them here as well would duplicate every observable Get.
-  let opt_methods : Array[String] = [
-    // 28.x toZonedDateTime(item) has NO options parameter; its first
-    // argument is a time-zone string or { timeZone, plainTime }. Keeping
-    // it here made "UTC" fail tm_opt_type and triggered spurious
-    // observable Gets on object items (no-observable-array-iteration.js).
-    "add", "subtract", "with",
-  ]
-  let mut oi = 0
-  while oi < opt_methods.length() {
-    // PlainTime / Duration / Instant / ZonedDateTime add()/subtract()
-    // do NOT take an options argument; their second parameter is ignored
-    // and must not be observably read (options-ignored.js).
-    let reads_options = if m == "add" || m == "subtract" {
-      cname == "PlainDate" ||
-      cname == "PlainDateTime" ||
-      cname == "PlainYearMonth" ||
-      cname == "PlainMonthDay" ||
-      cname == "ZonedDateTime"
-    } else {
-      true
-    }
-    // ZDT with() reads its options INSIDE tm_with (after the field bag),
-    // so the generic pre-check must not read them first.
-    if m == opt_methods[oi] &&
-      reads_options &&
-      (m != "with" || cname != "ZonedDateTime") {
-      match
-        tm_options_check(
-          rt,
-          m,
-          tm_arg(
-            args,
-            if m == "since" ||
-              m == "until" ||
-              m == "add" ||
-              m == "subtract" ||
-              m == "with" {
-              1
-            } else {
-              0
-            },
-          ),
-        ) {
-        Ok(_) => ()
-        Err(e) => return Err(e)
-      }
-    }
-    oi = oi + 1
-  }
+  // 28.x GetOptionsObject for add/subtract/with is deferred until AFTER
+  // ToTemporalDurationRecord / PrepareTemporalFields has observed the
+  // field bag (order-of-operations.js: "duration fields are read before
+  // TypeError is thrown for primitive options"). The check now lives in
+  // tm_with and in the add/subtract branch below. Doing it at dispatch
+  // entry made `instance.add(fields, null)` throw before any `get` event.
+  // since/until own their single options pass in tm_difference.
   // 28.x toZonedDateTime(item) has length 1 and reads only args[0]
   // (the time-zone / item). Its ignored second argument is nevertheless
   // required to be an Object-or-undefined by GetOptionsObject: primitives
@@ -537,6 +492,13 @@ fn tm_dispatch(
     }
     let did = match tm_duration_from(rt, tm_arg(args, 0)) {
       Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // GetOptionsObject AFTER ToTemporalDurationRecord (see the dispatch
+    // entry comment). tm_options_check's add/subtract branch has keys=[],
+    // so this only performs the primitive-options TypeError check.
+    match tm_options_check(rt, m, tm_arg(args, 1)) {
+      Ok(_) => ()
       Err(e) => return Err(e)
     }
     let ov = if has_ov {
@@ -746,6 +708,14 @@ fn tm_with(
   // 28.x: GetTemporalOverflowOption AFTER the field bag. ZonedDateTime /
   // Instant / Duration have no overflow option (ZDT reads its own option
   // set through tm_options_check("withZDT") further below).
+  // GetOptionsObject happens after the field bag (primitive options must
+  // still throw TypeError, but only after the observed Gets above).
+  // For ZDT the fuller "withZDT" pass below reads disambiguation/offset/
+  // overflow in order; tm_opt_type here does not observe any property.
+  match tm_options_check(rt, "with", options) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let overflow = if cname == "ZonedDateTime" ||
     cname == "Instant" ||
     cname == "Duration" {
