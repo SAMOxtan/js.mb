@@ -40,16 +40,23 @@ fn ch22r_str_sorted_insert(out : Array[String], s : String) -> Unit {
 ///|
 fn ch22r_set_union(a : Ch22rSetVal, b : Ch22rSetVal) -> Ch22rSetVal {
   let cps = ch22r_normalize_ranges(array_concat_ranges(a.cps, b.cps))
+  // Both strs are code-point sorted: merge in O(n + m) instead of
+  // n sorted-inserts (O(n^2)) — properties of strings hold up to 3953.
   let strs : Array[String] = []
   let mut i = 0
-  while i < a.strs.length() {
-    ch22r_str_sorted_insert(strs, a.strs[i])
-    i = i + 1
-  }
-  i = 0
-  while i < b.strs.length() {
-    ch22r_str_sorted_insert(strs, b.strs[i])
-    i = i + 1
+  let mut j = 0
+  while i < a.strs.length() || j < b.strs.length() {
+    if j >= b.strs.length() || (i < a.strs.length() && a.strs[i] < b.strs[j]) {
+      strs.push(a.strs[i])
+      i += 1
+    } else if i >= a.strs.length() || b.strs[j] < a.strs[i] {
+      strs.push(b.strs[j])
+      j += 1
+    } else {
+      strs.push(a.strs[i])
+      i += 1
+      j += 1
+    }
   }
   { cps, strs, }
 }
@@ -57,17 +64,20 @@ fn ch22r_set_union(a : Ch22rSetVal, b : Ch22rSetVal) -> Ch22rSetVal {
 ///|
 fn ch22r_set_intersect(a : Ch22rSetVal, b : Ch22rSetVal) -> Ch22rSetVal {
   let cps = ch22r_range_intersect(a.cps, b.cps)
+  // Two-pointer over code-point sorted lists: O(n + m).
   let strs : Array[String] = []
   let mut i = 0
-  while i < a.strs.length() {
-    let mut j = 0
-    while j < b.strs.length() && b.strs[j] != a.strs[i] {
-      j = j + 1
+  let mut j = 0
+  while i < a.strs.length() && j < b.strs.length() {
+    if a.strs[i] < b.strs[j] {
+      i += 1
+    } else if b.strs[j] < a.strs[i] {
+      j += 1
+    } else {
+      strs.push(a.strs[i])
+      i += 1
+      j += 1
     }
-    if j < b.strs.length() {
-      ch22r_str_sorted_insert(strs, a.strs[i])
-    }
-    i = i + 1
   }
   { cps, strs, }
 }
@@ -174,6 +184,49 @@ fn ch22r_str_subtract(a : Array[String], b : Array[String]) -> Array[String] {
       out.push(a[i])
     }
     i = i + 1
+  }
+  out
+}
+
+///|
+/// Counting sort by code-unit length, descending. Compiled Ch22rNSet only.
+fn ch22r_str_index(a : Array[String]) -> Array[String] {
+  // Input is code-point (UTF-16) sorted. Group by leading code unit,
+  // then counting-sort each group by length DESC so the first hit is the
+  // longest match. Enables binary search + small candidate set at match time.
+  let out : Array[String] = []
+  let mut i = 0
+  while i < a.length() {
+    let head = a[i][0].to_int()
+    let mut j = i
+    let mut maxlen = 0
+    while j < a.length() && a[j][0].to_int() == head {
+      if a[j].length() > maxlen {
+        maxlen = a[j].length()
+      }
+      j = j + 1
+    }
+    let buckets : Array[Array[String]] = []
+    let mut k = 0
+    while k <= maxlen {
+      buckets.push([])
+      k = k + 1
+    }
+    let mut q = i
+    while q < j {
+      buckets[a[q].length()].push(a[q])
+      q = q + 1
+    }
+    let mut len = maxlen
+    while len >= 0 {
+      let mut t = 0
+      while t < buckets[len].length() {
+        out.push(buckets[len][t])
+        t = t + 1
+      }
+      len = len - 1
+    }
+    i = j
   }
   out
 }
@@ -358,7 +411,16 @@ fn ch22r_parse_v_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
     return Err("Unterminated character class")
   }
   p.pos = p.pos + 1
-  Ok(Ch22rNSet(ch22r_normalize_ranges(val.cps), val.strs, negated))
+  // Final compiled set: order strings LONGEST-FIRST so the matcher can
+  // stop at its first hit (22.2.1.1 longest-first). Counting sort by
+  // code-unit length keeps it O(n + maxlen) for the 3953-string tables.
+  Ok(
+    Ch22rNSet(
+      ch22r_normalize_ranges(val.cps),
+      ch22r_str_index(val.strs),
+      negated,
+    ),
+  )
 }
 
 ///|
@@ -460,7 +522,13 @@ fn ch22r_v_string_prop(name : String) -> Ch22rSetVal? {
     }
     return Some({ cps: [], strs, })
   }
-  None
+  // R173: the remaining properties of strings. Data lives in
+  // ch22_vstring_data.mbt (generated from Test262 matchStrings); the set
+  // algebra in this layer already carries the strs channel.
+  match ch22r_vstr_blob(key) {
+    Some(blob) => Some({ cps: [], strs: ch22r_vstr_decode(blob), })
+    None => None
+  }
 }
 
 ///|

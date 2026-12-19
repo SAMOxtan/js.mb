@@ -313,7 +313,11 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut k = 0
   while k < keys.length() {
-    tm_set(rt, nid, keys[k], VNum(vals[k] * sign.to_double()))
+    // 28.x Duration fields are mathematical integers: a zero component
+    // multiplied by a negative sign must NOT become IEEE-754 -0
+    // (assertDuration uses assert.sameValue, which distinguishes ±0).
+    let v = vals[k] * sign.to_double()
+    tm_set(rt, nid, keys[k], VNum(if v == 0.0 { 0.0 } else { v }))
     k = k + 1
   }
   Ok(nid)

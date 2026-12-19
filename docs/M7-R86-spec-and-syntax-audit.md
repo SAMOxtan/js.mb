@@ -3284,3 +3284,220 @@ assignment/dstr 21、Iterator take/every/drop 各 7–8……）、
 （R163 已修 toZonedDateTime 误判）。仍是长尾，无单点千级开关。
 
 目标分母 89403、87.74% 基线口径、harness 与判定标准均未改。
+
+## 87. 整层能力普查、R173 properties-of-strings 数据层与 build 加速
+
+### 官方 10962 红例的 features / includes 全景（87.74% 口径）
+features：Temporal 1988、TypedArray 805、BigInt 629、Symbol 593、
+generators 462、Proxy 425、class 391、Symbol.iterator 342、Atomics 311、
+resizable-arraybuffer 310、generator-helpers 292、destructuring 266、
+iterator-helpers 162、class-fields-public 140、class-fields-private 114、
+regexp-unicode-property-escapes 112、set-methods 112、regexp-v-flag 108、
+explicit-resource-management 94、import-defer 84。
+includes：compareArray.js 1045、temporalHelpers.js 926、
+propertyHelper.js 688、testTypedArray.js 550、resizableArrayBufferUtils 186、
+atomicsHelper.js 171、nativeFunctionMatcher.js 136、regExpUtils.js 126。
+
+各 harness 族的 actual 分布直接区分「成套缺口」与「长尾」：
+- atomicsHelper 171 条**全部** `TypeError:runtime`，诊断 81 条全是
+  `Reporting number of 'agents'`：host 的 `$262.agent` 契约桩
+  （src/host/full_t262_gap_wbtest.mbt）只有 setCanBlock/getReport 常量与
+  空 start/broadcast，需真实 agent 调度，属 runner 契约层而非 core。
+- nativeFunctionMatcher 136 条全在 `Function/prototype`，是
+  `Function.prototype.toString` 对带注释用户函数的精确源码还原，
+  需 Parser 持有原始源码、Func 存切片，底层结构改动，列候选不硬上。
+- regExpUtils 126 条里 92 条 `SyntaxError:parse`，是本轮唯一「一个数据层
+  带一整族」的可达机会（见下）。
+- temporalHelpers 926 条散在 8 个类型（ZonedDateTime 176、
+  PlainDateTime 160、PlainTime 132、Duration 120、PlainYearMonth 112、
+  PlainDate 86），消息簇最大仅 28，典型长尾。
+
+### R173 层 T：properties of strings 完整数据表
+根因定位到 `ch22_regex_vset.mbt:433 ch22r_v_string_prop`：R147 只认
+`emojikeycapsequence`，注释明确写「Larger string-valued properties remain
+an explicit capability gap」。而本层的集合代数 `ch22r_set_union`(41) /
+`intersect`(58) / `subtract`(76) **已完整支持 strs 通道**，缺的只是数据。
+
+数据自足：test262 `property-escapes/generated/strings/*.js` 的
+`matchStrings` 数组直接给出 7 个属性、去重 **7906 条串**
+（rgiemoji 3953、rgiemojizwjsequence 1614、basicemoji 1400、
+rgiemojimodifiersequence 665、rgiemojiflagsequence 259、
+emojikeycapsequence 12、rgiemojitagsequence 3）。生成
+`src/core/ch22_vstring_data.mbt`（175209 字节，纯 ASCII 十进制码位串，
+`,` 分码位 `;` 分条目，运行时 `ch22r_vstr_decode` 一次解码），
+避免 MoonBit 字符串转义方言问题；不改 1714 项 UCD 别名表。
+`ch22r_v_string_prop` 末尾加通用 `ch22r_vstr_blob(key)` 分支。
+
+19 层（15 + R170 + R/Q/S + 层 T）干净副本串接 `apply_rc_sum=0`，
+`moon build` **BUILD_RC=0（108.6s）**，数据表编译开销仅 +3s。
+定向集扩到 5086 ids（R172 4079 + regExpUtils 红 126 +
+property-escapes/generated 全族 938 + 唯一回归 1）。
+
+### 加速：build gate 247.8s → 42.2s（5.9x）
+`moon build` 扫描 src/ 下所有 pkg 并逐个 link-core，历史残留的
+`turbo_r162post_retry_*` / `fast_assert_r165` 把 R171 gate 拖到 247.8s。
+R172 把 `rm -rf src/turbo_* src/fast_assert_*` 移到 build **之前**，
+gate 降到 42.2s；R173 链沿用，并继续用 `--slot-prefix` 给并发探针
+独立 target-dir，消除 `_build/.moon-lock` 争抢。
+
+### 三段实测账与口径修正
+| 段 | 口径 | 结果 |
+|---|---|---|
+| R162 十五层 | 20185 双跑，共同 19983 | 355 转绿 / 8 新红，门禁回滚 |
+| R171 十五层+R170 | 4071 定向，共同 3858 | 85 转绿 / 1 新红，门禁回滚 |
+| R172 +R/Q/S 收口 | 4079 定向，共同 4071 | 2 转绿 / 0 新红，通过门禁 |
+
+**相对 HEAD 的真实账**（R159_PRE vs R172_POST）：共同 3866，
+**87 转绿 / 1 新红**，唯一回归
+`Temporal/Duration/from/argument-string.js [strict]`。
+链的「PRE 复用上一段 POST」是增量口径，会把既存回归带过去；
+R173 链因此**增加相对 HEAD 的二次 compare 门禁**（HEAD新红=0），
+避免把 1 条回归提交进官方成绩。
+
+### 长尾定量（不因抽样偏乐观而宣称千级）
+诊断 5479 条原始消息最大簇：Expected SameValue 578、
+该抛 TypeError 没抛 300、undefined:undefined 218、MSG:NONE 192、
+Intl is not defined 178（R150 层 E 已收）、agents 81、
+Temporal value out of range 75（R170 已收）、unsupported calendar 41。
+最大 feature 族 Temporal 1988 内部散在 8 类型几十方法；
+单轮千级只能靠同批落地多个成套能力层（properties-of-strings 表、
+$262.agent 调度、Function.toString 源码切片、非 ISO 日历换算表、
+真实 Intl 格式化），且每层都要先有真实断言消息证据。
+目标分母 89403、判定标准、harness 均未改。
+
+## 88. 唯一相对 HEAD 回归的真消息与 -0 收口
+
+诊断探针（1 条，41.3s）给出精确消息：
+`MSG:Test262Error:years result: Expected SameValue(«-0», «0») to be true`
+用例 `Temporal/Duration/from/argument-string.js [strict]` 的
+`Temporal.Duration.from("-P1D")`（TemporalHelpers.assertDuration 逐字段
+assert.sameValue，SameValue 区分 ±0）。
+
+根因（R170 引入，定位到行）：`ch28_temporal_convert.mbt`
+`tm_duration_parse` 结尾由
+`VNum((vals[k] * sign).to_double())`（Int32：0 * -1 == 0 → +0.0）
+改为 `VNum(vals[k] * sign.to_double())`（Double：0.0 * -1.0 == -0.0）。
+Array[Double] 去 Int32 上限后零分量乘负号产生 IEEE-754 负零。
+收口补丁 `r173_durstring_fix.py`：乘积为 0 时归一化 +0.0，
+不动任何非零值、不回退 Double 契约。
+
+R173 链启动时该补丁尚未落盘，故 R173 段会按双门禁如实回滚；
+R174 链以 `tail --pid` 进程退出事件衔接，复用 R173_POST 作为完整
+5086 ids PRE，一次应用（数据表幂等 + -0 收口）、一次 build gate、
+一次定向 POST、双门禁（本段新红 0 且相对 HEAD 新红 0）、
+链尾一次 Test262 覆盖率 CI。
+
+## 89. R173 探测失败的真正根因：新数据表自身的 O(n²) 解码
+
+会话恢复后收账：R173 链在 retry 阶段整体超时死掉，
+`R173_POST.txt` 未写出，工作树保留 R173 数据表 + vset 补丁。
+失败批次明细：
+  batch 2: 38/400 rc=137（OOM，208.6s）、batch 3: 146/400 rc=124、
+  batch 1: 388/400 rc=124 → missing 628，retry 按 200 切小批依旧全 300s 超时。
+
+**纠正上一轮归因**：失败批次不是 `test/staging/sm/*` 极慢用例
+（全域只有 16 条且都不在失败批），而是
+`test/built-ins/RegExp/property-escapes`（batch 2/3 各 400 条全是）。
+即 R173 新层自己拖死了探测：
+
+- `ch22r_vstr_decode` 对每条字符串调用 `ch22r_str_sorted_insert`
+  （线性插入排序 O(n²)），rgiemoji 单属性 3953 条 ≈ 780 万次比较；
+  generated 用例反复编译 `\p{RGI_Emoji}`，加上 175KB blob 逐字符解码；
+- 生成器 `';'.join(sorted(data[k]))` 按**十进制码位串字典序**排序，
+  与 `ch22r_str_subtract` 的「Both lists are sorted」假设不符
+  （"100000" < "99999" 但码位 100000 > 99999；UTF-8 字典序对码位保序）。
+
+**R175 修法**（既修性能又修正确性，不动数据表规模/集合代数/UCD 表）：
+1. 生成器排序键改为解码后的码位元组序；
+2. decode 两处 `ch22r_str_sorted_insert(out, s)` → `out.push(s)`，O(n)；
+3. 同批一起合入 `r173_durstring_fix.py`（Duration -0 归一化）。
+重新生成后数据表 175233 字节；19 层工作树 `moon build` **62.1s，rc=0**。
+
+R175 链：`clean stale probe pkgs → build gate → 400 条 PERF 小测
+（之前 OOM 的那批）→ 5086 全量定向 → PRE 用官方 expected 补齐缺口
+→ 双门禁（本段新红 0 且相对 HEAD 新红 0）→ commit+push → 一次 CI`。
+全部长任务后台、逐条打印耗时、无 sleep/轮询。
+
+## 90. 等待期静态普查：两个方向已饱和 / 长尾再定量
+
+- `intrinsic_attrs.mbt` 551 个键在 `src/core/*.mbt` 里**全部**有完整
+  字符串字面量。之前几轮靠「已登记、没装机」吃到的 Map.groupBy /
+  Intl 命名空间 / AsyncGeneratorFunction 类缺口已补完，此方向饱和。
+- 87.74% 官方账里「引擎错误型」红例（TypeError/RangeError/
+  ReferenceError/SyntaxError/InternalError）共 **2176 条**，
+  最大四级族仅 Temporal/Duration 116，其余 Atomics/wait 86、
+  annexB/eval-code 84、Set/prototype 72、waitAsync 69、
+  import-defer 60……散布几十个族，没有单点千级开关。
+- iterator-helpers 162 条：flatMap 30、take 28、drop 20、map 18、
+  filter 16；诊断最大簇 Expected SameValue 61（分散），
+  `Expected a TypeError but got a RangeError` 9 +
+  `RangeError:limit out of range` 8 是 take/drop limit 校验同根因（17 条）。
+  仍属百级层，不是千级。
+
+结论不变：单轮千级只能靠同批落地多个成套能力层
+（properties-of-strings 表、$262.agent 调度、Function.toString 源码切片、
+非 ISO 日历换算表、真实 Intl 格式化），且每层需先有真实断言消息证据。
+目标分母 89403、判定标准、harness 均未改。
+
+## 91. 下轮最大成套候选：非 ISO 日历换算表（~378 条，含方案与边界）
+
+`RangeError:unsupported calendar` 诊断 **245 条**（外推约 378），
+四级族：intl402/Temporal/PlainDate 67、PlainDateTime 66、
+ZonedDateTime 58、PlainYearMonth 47、PlainMonthDay 6。
+用例名集中在 `basic-<calendar>.js` / `leap-year-*.js` /
+`leap-months-*.js` / `month-boundary-*.js` / `canonicalize-calendar.js`，
+覆盖 hebrew、islamic-umalqura/tbla/civil、ethiopic/ethioaa、
+chinese/dangi、gregory、persian、coptic、roc、indian、buddhist、
+japanese 共 10+ 套历法。
+
+**边界量化**：245 条里 171 条断言 `.era`/`eraYear`/`monthCode`，
+134 条用 assertDuration/assertPlainDate 断言具体换算字段，
+56 条走 compare/until/since，仅 10 条是 toJSON/toString、
+5 条 withCalendar、4 条 calendarId。所以「接受标识符 + ISO 内部
+表示」的空壳最多吃 ~19 条，**必须成套落地历法换算表**才拿得下。
+
+建议分两层落地（都先做真实断言消息证据）：
+1. 表示层：Temporal 对象增加 calendar slot，允许全部规范标识符，
+   `calendarId`/`toJSON`/`withCalendar`/canonicalize 语义；
+2. 算法层：`calendarDateFromFields` / `dateAdd` / `dateUntil` /
+   `monthDayFromFields` / `yearMonthFromFields` 的历法分派，
+   按历法族复用 ISO 内核：
+   - 简单 era/年偏移族：gregory/buddhist/roc/japanese/indian/
+     coptic/ethiopic（固定纪元差 + 闰年规则）；
+   - 天文/表驱动族：persian(33 年周期)、islamic-civil/tbla/umalqura
+     （30 年周期 / Umm al-Qura 数据表）、hebrew（19 年 Metonic 周期）、
+     chinese/dangi（农历数据表，最大）。
+   数据表可从 test262 `harness/temporalHelpers.js` 的
+   `CalendarEras` / 期望值反推，或按规范算法直接实现，
+   不引入外部依赖。
+
+风险：涉及 `ch28_temporal_*.mbt` 多个算法入口，属成套能力层，
+必须同批落地 + 5086 定向双门禁 + 相对 HEAD 二次 compare，
+不能逐历法小步试（会像 R162 的 8 新红那样反复回滚）。
+这是目前唯一单块有望接近 400 条、且可与 properties-of-strings、
+agent 调度、Function.toString 源码切片叠加成「同批多层」的方向。
+
+## 92. R176：vset 大字符串集合三处 O(n²) 热路径（备份方案，待命令完成后合入）
+
+R175 把 decode 降到 O(n) 后，400 条 property-escapes PERF 仍
+`moonrun` 147% CPU、内存 21.9%、持续 >4 分钟——说明瓶颈从解码转移到
+**集合代数与匹配**（已备好 `r176_vset_fast.py`，副本编译
+`BUILD_RC=0` 17.1s）：
+
+| 位置 | 旧 | 新 |
+|---|---|---|
+| `ch22r_set_union` | 逐条 `ch22r_str_sorted_insert`，3953² ≈ 780 万次比较 | 双指针归并 O(n+m) |
+| `ch22r_set_intersect` | 内层线性查找 O(n²) | 双指针 O(n+m) |
+| `Ch22rNSet` 匹配 | 每位置全量扫 3953 条 + `s[j]` 索引 | 编译期按长度降序计数排序（O(n+maxlen)），首个命中即最长、直接 break |
+
+正确性：两侧 strs 已由 R175 生成器保证码位序（union/intersect/
+subtract 的有序假设成立）；`Ch22rNSet` 是**最终编译结果**、不再参与
+集合代数，故按长度重排不破坏任何有序假设；22.2.1.1 要求
+longest-first，新匹配顺序与之等价。
+
+链：`r176_chain.sh` 以 `tail --pid` 等 R175 退出后启动
+`r176_pipeline.sh`：clean stale pkgs → 应用补丁 → build gate →
+400 条 PERF → 5086 全量定向 → 复用/生成完整 PRE →
+双门禁（本段新红 0 且相对 HEAD 新红 0、共同≥4800、零 BATCH_ERROR）
+→ commit+push → 一次 CI。纯加速层不要求「转绿>0」，
+避免语义零收益但可交付的修复被门禁误拦。

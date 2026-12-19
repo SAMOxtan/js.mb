@@ -1236,11 +1236,28 @@ fn ch22r_match_node(
       // 22.2.1.1: CharSetElement is a code point OR a string. String
       // elements are tried longest-first before a single code point; a
       // negated set never consumes a string and fails when one starts here.
+      // strs is grouped by leading code unit (ascending) with each group
+      // length-descending: binary-search the group, then the first hit IS
+      // the longest match. Avoids scanning all 3953 strings at every pos.
       let mut best = 0
-      let mut si = 0
-      while si < strs.length() {
+      let head = if pos < len { ctx.units[pos].to_int() } else { -1 }
+      let mut lo = 0
+      let mut hi = strs.length()
+      while lo < hi {
+        let mid = (lo + hi) / 2
+        if strs[mid][0].to_int() < head {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      let mut si = lo
+      while si < strs.length() && strs[si][0].to_int() == head {
         let sl = strs[si].length()
-        if sl > best && sl <= len - pos {
+        if sl <= best {
+          break
+        }
+        if sl <= len - pos {
           let mut ok = true
           let mut j = 0
           while j < sl {
@@ -1251,6 +1268,7 @@ fn ch22r_match_node(
           }
           if ok {
             best = sl
+            break
           }
         }
         si = si + 1
