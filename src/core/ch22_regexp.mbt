@@ -182,6 +182,67 @@ fn ch22r_validate(
 // 22.2.3.3 RegExp.prototype.exec core (also the ch22_text contract body).
 
 ///|
+/// 22.2.3.3 / MakeIndicesArray: project `GroupSpecifier` names onto
+/// capture-group NUMBERS. Returns one entry per capturing group ("" for
+/// anonymous ones), in textual order. A pure string scan: escaped parens,
+/// character classes and the non-capturing / lookaround prefixes are
+/// skipped, matching the group-counting rule in ch22_regex_engine.mbt.
+fn ch22r_group_names(pat : String, ngroup : Int32) -> Array[String] {
+  let out : Array[String] = []
+  let n = pat.length()
+  let mut i = 0
+  let mut in_class = false
+  while i < n && out.length() < ngroup {
+    let c = pat[i].to_int()
+    if c == 92 {
+      i = i + 2
+      continue
+    }
+    if in_class {
+      if c == 93 {
+        in_class = false
+      }
+      i = i + 1
+      continue
+    }
+    if c == 91 {
+      in_class = true
+      i = i + 1
+      continue
+    }
+    if c == 40 {
+      // `(?:` / `(?=` / `(?!` / `(?<=` / `(?<!` / `(?<name>` /
+      // v-mode `(?[mods]:` : only `(?<name>` is a named capture.
+      if i + 2 < n && pat[i + 1].to_int() == 63 {
+        let d = pat[i + 2].to_int()
+        if d == 60 &&
+          i + 3 < n &&
+          pat[i + 3].to_int() != 61 &&
+          pat[i + 3].to_int() != 33 {
+          let mut j = i + 3
+          while j < n && pat[j].to_int() != 62 {
+            j = j + 1
+          }
+          if j < n {
+            out.push(slice_str(pat, i + 3, j))
+            i = j + 1
+            continue
+          }
+        }
+        i = i + 2
+        continue
+      }
+      out.push("")
+    }
+    i = i + 1
+  }
+  while out.length() < ngroup {
+    out.push("")
+  }
+  out
+}
+
+///|
 fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   if ch22r_is_re_obj(rt, re) == false {
     return Err(
@@ -259,6 +320,65 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   let aid = obj_id_of(arr)
   set_prop(rt, aid, "index", VNum(ms.to_double()))
   set_prop(rt, aid, "input", VStr(s))
+  let has_d = str_contains(flags, "d")
+  let names = ch22r_group_names(pattern, prog.ngroup)
+  // 22.2.3.3 step 17: `groups` is a null-prototype object whose own
+  // properties are created with CreateDataProperty (NOT Set), so a
+  // setter inherited from Object.prototype must not run. set_prop writes
+  // straight into the arena, which is exactly Define semantics.
+  let mut any_named = false
+  let mut ni = 0
+  while ni < names.length() {
+    if names[ni].length() > 0 {
+      any_named = true
+    }
+    ni = ni + 1
+  }
+  let gid = if any_named { new_obj(rt, "Object", -1) } else { -1 }
+  if gid >= 0 {
+    let mut q = 0
+    while q < names.length() {
+      if names[q].length() > 0 {
+        set_prop(rt, gid, names[q], elems[q + 1])
+      }
+      q = q + 1
+    }
+    set_prop(rt, aid, "groups", VObj(gid))
+  }
+  // MakeIndicesArray ( S, indices, groupNames, hasIndices ): `indices` is
+  // an array of [start, end] pairs (undefined for unmatched groups), with
+  // its own `groups` object keyed by the capture names.
+  if has_d {
+    let pairs : Array[Value] = []
+    let p0 : Array[Value] = [VNum(ms.to_double()), VNum(me.to_double())]
+    pairs.push(make_array(rt, p0))
+    let mut ci = 0
+    while ci < prog.ngroup {
+      let cs = out_caps[2 * ci]
+      let ce = out_caps[2 * ci + 1]
+      if cs < 0 || ce < 0 {
+        pairs.push(VUndefined)
+      } else {
+        let pr : Array[Value] = [VNum(cs.to_double()), VNum(ce.to_double())]
+        pairs.push(make_array(rt, pr))
+      }
+      ci = ci + 1
+    }
+    let idx = make_array(rt, pairs)
+    let iid = obj_id_of(idx)
+    if any_named {
+      let ig = new_obj(rt, "Object", -1)
+      let mut q2 = 0
+      while q2 < names.length() {
+        if names[q2].length() > 0 {
+          set_prop(rt, ig, names[q2], pairs[q2 + 1])
+        }
+        q2 = q2 + 1
+      }
+      set_prop(rt, iid, "groups", VObj(ig))
+    }
+    set_prop(rt, aid, "indices", idx)
+  }
   Ok(arr)
 }
 

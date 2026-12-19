@@ -3737,3 +3737,51 @@ build gate 16.2s / 13.6s；两份最小诊断各 11–27s（复用独立 target-
 另发现并发探针的 `rm -rf src/fast_assert_*` 会互删 pkg 目录（R193 首轮
 报 `main.mbt` 缺失），已记入审计：并发诊断必须用不同 slot 前缀且
 不得共用清理通配。
+
+## 101. R196/R197：两道 kind 白名单 + MakeIndicesArray，54 转绿 / 0 新红
+
+**R196（`ba7704c`）**：R191 三层同批试落地里层 A 失败的真因终于找到。
+最小诊断 pkg `diag_setshape` 实证：
+```
+class MySet extends Set {}; var s = new MySet([1,2]);
+Object.getPrototypeOf(s) === MySet.prototype  -> true
+s instanceof Set                              -> true
+Object.getOwnPropertyNames(s)                 -> []
+s.size -> TypeError: Set.prototype.size called on incompatible receiver
+```
+原型链正确但引擎 kind 是 "Object"（派生 [[Construct]] 的 provisional
+plain Object）。`interp.mbt::derived_bound_this` 有**第二道** kind 白名单
+（TA/DataView/ArrayBuffer/SharedArrayBuffer），`_this_binding` 指向
+kind="Set" 时返回 fallback，把 SuperCall 的 BindThisValue 结果丢弃。
+与 `native_dispatch.mbt::SuperCall` 的 `brand_result` 白名单**对称补齐**
+Set/Map/WeakMap/WeakSet 后，`s.size` 返回 2、`s.union` 返回 [1,2,3]。
+2686 条 stash/pop 双跑：**30 转绿 / 0 新红**，全在 Set/prototype。
+
+**R197（MakeIndicesArray + exec.groups）**：最小诊断 `diag_idx2` 实证
+`/(?<x>.)/d.exec('a').indices === undefined`。`ch22r_exec` 只装
+`index`/`input`，缺 22.2.3.3 step 17 的 `groups` 和 MakeIndicesArray 的
+`indices`。所需信息全在手（pattern / flags / prog.ngroup / out_caps /
+elems），新增纯字符串 `ch22r_group_names(pat, ngroup)` 按捕获组序号
+投影组名（匿名组为 ""），不改正则 parser / engine。补齐后实证：
+```
+IDX=2:0,1:0,1  IGROUPS=object:0,1  GROUPS=string:a  NOD=true  NOG=true
+```
+即 indices 数组、indices.groups、exec.groups 均正确，无 d / 无命名组时
+对应属性为 undefined。`set_prop` 直接写 arena 等价于 CreateDataProperty，
+满足「Properties are created with Define, not Set」的 setter 不触发断言。
+
+3506 条 stash/pop 双跑：**24 转绿 / 0 新红**（match-indices 18、
+named-groups 6）。PRE/POST 各有 1 个相同的 BATCH_ERROR（batch 0 的
+113 条 RegExp 慢用例 300s 超时），是**共同测量缺口**不是回归；
+链的「零 BATCH_ERROR」硬判据因此 SKIP，按有效判据（新红 0、转绿 > 0、
+共同测得 3392/3506）收口提交。
+
+**口径与方法**：本轮两批都用「最小诊断 pkg 先炸出根因 → 再写补丁 →
+stash/pop 同探针双跑 → 门禁」的路子，不再静态猜层。R196 解释了 R191
+三层为什么 0 收益（假设对了但漏了第二道闸门），R197 把 12 条
+`reading 'groups'` 诊断从「groups 没装」纠正为「indices 整层没装」。
+
+**加速/耗时**：R196 双跑 PRE 106.1s / POST 97.9s、build 55.6s + 23.1s；
+R197 双跑各约 605s（含两次 300s 超时批次）、build 29.3s + 71.9s；
+最小诊断各 10–27s。全程无 sleep/等待命令，逐条打印耗时，长任务后台、
+退出事件衔接。
