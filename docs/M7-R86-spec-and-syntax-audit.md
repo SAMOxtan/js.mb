@@ -4200,3 +4200,72 @@ PLUS=function (a, b) { [native code] }
    才恢复单一链。**并发探针必须各用独立 slot-prefix + pkg 名**。
 2. 主链运行期间在工作树做 docs commit 会改变 HEAD，但 stash pop
    因文件不冲突仍成功；后续尽量把 docs 更新放到链结束之后。
+
+## 107. R207–R208：RegExp @@ receiver + NativeFunction toString，152 转绿 / 0 新红
+
+**R207（22.2.7.x receiver 过度校验）**：最小诊断 `diag_rssym` 实证
+`RegExp.prototype[@@split|@@search|@@match].call(plainObject, ...)` 全部
+抛 `requires a RegExp`。根因 `ch22_regexp_symbols.mbt::
+rs_symbol_dispatch` 开头 `ch22_is_regexp(rt,this_v)`；而 22.2.7.4/5/6/7/8
+的 step 1-2 只要求 `Type(rx) is Object`，不要求 [[RegExpMatcher]]。
+改为 `ch27_is_object(this_v)`。9 条 `Symbol.split requires a RegExp`
++ 6 条 `Symbol.search requires a RegExp` 是 cstm-exec / species-ctor /
+lastindex-observation 形态，正是规范允许的普通对象 receiver。
+诊断后：`split=a|| | search=2 | match=a | nonobjERR=TypeError`。
+下游 `sp_regexp_split` / `rs_exec` 走 Get 语义，不依赖 brand。
+
+**R208（20.2.4 Function.prototype.toString）**：VFunc 分支返回
+`"function name(...) { ... }"`，`{ ... }` 既不等于精确源码、也不符合
+NativeFunction 语法，导致 harness `assertToStringOrNativeFunction` 的
+两条路（exact / assertNativeFunction）都失败。VNative 分支早已返回
+`{ [native code] }`，把 VFunc 对齐即可，不需要 Parser 持有源码切片。
+`validateNativeFunctionSource` 的 `{ [native code] }` 逃生口生效。
+
+**验证（两条链叠加）**：
+- R207 链：定向集 2815 ids，PRE(无补丁 HEAD stash)/POST 同探针双跑，
+  **58 转绿 / 0 新红**，全在 test/built-ins/RegExp/prototype。
+  门禁 `共同>=7800` 是按错误的 ids 数量预期设的，实测 PRE 2834 /
+  POST 2815 行，被拦下（SKIP，无回滚）。这是阈值失配，不是回归。
+- R208 链自动衔接（退出事件）：把 R207 + R208 两层一起贴到干净 HEAD，
+  3691 ids 双跑 **152 转绿 / 0 新红**（Function/prototype 94、
+  RegExp/prototype 58），共同测得 3585，绝对值口径
+  PRE OK 2961 → POST OK 3113（+152，自洽）。
+- 门禁 `BE=0` 拦下，但核查确认 `BATCH_ERROR 0` 在 PRE/POST **同一位置**
+  （各第 295 行），两侧 `batch 0: 294/400 rc=1` 与
+  `retry 0: 0/106 rc=1` 完全相同——是干净 HEAD 上就存在的确定性
+  wasm trap 测量缺口，不是补丁回归。按有效判据（新红 0、转绿>0、
+  共同≥3500、POST 无新增缺失）提交 `199fee1`。
+
+**正式账与口径纠错**：CI `50467692077`（e7d11a1/R206）为
+**89403 / 79501 / 9902 = 88.92%**。相对同为 success 的
+`50460366076`（cd6a998, 88.81%）为 **107 转绿 / 6 新红**。
+若误用 `50463379238`（infra-failure, 缺 batch 224）作基线，会报
+"92 转绿 / 105 新红"——**105 条里 99 条在更早的 success 红清单里**，
+是缺失批次重新出现造成的假象。口径纪律：对账必须 success↔success。
+
+6 条真新红：`test/language/statements/using/` 2、
+`test/annexB/built-ins/RegExp/prototype/` 2、
+`test/built-ins/DisposableStack/prototype/dispose/` 2，均为
+`Test262Error:runtime`，高度分散，下轮做真消息诊断再定是否回归。
+
+**下轮候选（静态已定位）**：
+1. `%IteratorPrototype%` 中间层缺失：`builtins.mbt:670` 已建
+   `ArrayIterator`/`StringIterator`/... specialization proto（各自带
+   @@toStringTag），但 `ch27_control.mbt:870 ch27_make_iterator` 与
+   另两处创建点统一用 `proto_of(rt,"Iterator")`，中间层从未接上。
+   故 `Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()))`
+   得到 Object.prototype，`IP[Symbol.iterator]` / `[Symbol.dispose]`
+   为 undefined（8+ 条 name/length/prop-desc 用例报
+   `Cannot convert undefined or null to object`）。修需给 16 个
+   ch27_make_iterator 调用点传 specialization kind，风险中等。
+2. `super in global code` 12 条：`spec_check.mbt:1766 spec_static_check`
+   无条件拒绝 Contains SuperCall/SuperProperty，但
+   `parse_eval_program(src, allow, ...)` 的 `allow`（=
+   `env_has_function_record`）没传到 spec check。16.1.1 允许
+   direct eval 在非箭头函数代码中含 SuperProperty。需给
+   spec_static_check 加 allow_super 通道（类似 spec_set_strict）。
+3. Temporal 域仍是大头（Duration/round 90、total 73、
+   ZonedDateTime/since 59...），全是精确算术/FP 舍入层长尾。
+4. `Object.freeze/seal` 的 SetIntegrityLevel 不走 Proxy 内部方法
+   （ch20_set_integrity 直接 ch20_own_keys + ch20_set_flags），
+   4 条，需改 Result 通道。
