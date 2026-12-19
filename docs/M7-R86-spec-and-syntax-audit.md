@@ -5437,3 +5437,56 @@ S15.4.4.11_A2.1_T3 / _A3_T1 / bug_596_1 的 default/strict。
 / 89.82%，`vs 1e69010` 146 转绿 0 新红、`vs e7d11a1` 798 转绿
 0 新红，但 CI 结论为 failure（超时批次标记），按口径纪律
 不入正式账表。下一版 CI `50536764695`（b189574）仍在跑。
+
+## 122. YB263 门禁、failure 快照假新红、历史诊断过时性
+
+**两条口径证据（本轮实测）**
+
+1. **failure↔failure 差集会造出对称的假转绿/假新红**。
+`50536764695`（b189574，249 batches 齐备、CI 标 failure）
+合成快照 89403 / 80369 / 9034 / 89.9%：
+- `vs 3086d83`（同为 failure 的 249 齐备快照）：**161 转绿 / 91 新红**；
+- `vs 1e69010`（最近一次 completed **success**）：**217 转绿 / 1 新红**。
+91 条"新红"高度分散（最大簇 Temporal/Duration 6 条），且与
+161 转绿里的 Temporal 各族小数字一一成对——是两次 CI 各自排除的
+超时批次不同、同一批用例在两快照间漂移造成的，不是引擎回归。
+再次印证纪律：**对账必须 success↔success**；249 齐备但标 failure
+的快照只能用来判断"是否真回归"，不入正式账表。
+
+2. **零成本 join 用的历史真消息会过时**。
+`R198_ALIVE_MSG.json` 里 `Atomics/waitAsync/*` 13 条标
+`TypeError:Promise capability receiver is not a constructor`，
+据此差点立项修 waitAsync 的 Promise.resolve receiver。但那正是
+R201 已修过的 `atm_do_wait` 缺口，消息是修前抓的。用当前副本重跑
+67 条 waitAsync 红例的精确诊断实证：
+- 53 条 `[async]` 模式 `MSG ` 为空——需 `$262.agent` 调度的
+  harness async 测试，本地探针跑不出，属**测量缺口**；
+- 14 条 `[default]/[strict]` 为 `Uncaught [object Object]`，
+  即 async harness 的 Test262Error 包装，不是 capability 错误。
+结论：waitAsync 域**不是单点成套缺口**，主要卡在 host agent 调度；
+历史消息矩阵只能用于"挑候选"，落地前必须用当前探针复核。
+
+**下一批成套域量化**（b189574 完整快照，9104→9034 红）
+| 域 | 红数 | 性质 |
+|---|---|---|
+| Temporal/ZonedDateTime/prototype | 308 | 精确算术/时区换算长尾 |
+| Temporal/Duration/prototype | 282 | 39 条 `RangeError: value out of range`，内部分散 |
+| Temporal/PlainDateTime/prototype | 226 | ISO 解析 + 范围长尾 |
+| language/statements/class/elements | 161 | 私有元素多根因（YB261 清 8） |
+| built-ins/Atomics/wait | 153 | 52 条 `Reporting number of 'agents'`（host 调度） |
+| language/statements/for-of/dstr | 140 | 迭代关闭协议长尾 |
+| Temporal/PlainYearMonth/prototype | 157 | 18 条 `ISO date before minimum` |
+| language/expressions/assignment/dstr | 87 | 同上 |
+
+五级族中**已无 100% 全红且规模≥15 者**——成套单点已吃完，
+剩余全部是多根因长尾或 host 层能力（agent 调度、真 realm）。
+
+**YB263 收口**：15645 ids 双跑
+`PRE rc=0 lines=15645 elapsed=829244ms`、
+`POST rc=0 lines=15645 elapsed=658406ms`，
+`共同测得 15645 转绿 14 新红 0 BE=0`，提交 `75c91f9`。
+转绿族：`test/language/statements/class` 8（= YB261 的
+private-method-double-initialisation 全族）、
+`test/built-ins/Array/prototype` 6（= YB262 的 sort ToString），
+与两层各自副本诊断 8 + 6 **精确对账**。
+两次独立口径、一次合并门禁，均无外溢收益与回归。
