@@ -5116,3 +5116,103 @@ PRE 期间有外部进程在主树写入未跟踪文件，导致 stash pop 冲�
 只重跑 POST 半程，结果干净。纪律补充：门禁链运行期间不得在主树
 做 git/文件写入操作；中断时优先从 stash 备份恢复补丁，
 复用同口径 PRE 而非整链重跑。
+
+## 118. R247 / R248 / R251：ToPrimitive 一致性、Annex B catch 参数、cpn 族回归
+
+**R244 正式溢出**：`3414767`（R244）的 249-batch 快照
+89403 cases / 80187 pass / 9216 failures，相对 `6f688de`
+**105 转绿 / 0 新红**，远超副本 42 例诊断的 10 转绿。原因是
+`ch20_native_fn_name` 让所有内部名不合法的 built-in native 都改用
+`function () { [native code] }`，`built-in-function-object.js`
+用 `WellKnownIntrinsicObjects` 递归遍历大量 intrinsic，一处修好
+带绿一大片。该 run 的 CI 结论是 completed **failure**（249 batches
+齐备、数据完整，属超时批次标记），按口径纪律不进正式账，差集仅作
+参考。
+
+**R246 / R246b 的门禁 SKIP 与根因**
+R247 链（17424 ids）结果 `共同测得 17424 转绿 22 新红 54`，
+门禁按 `新红=54` 正确 SKIP，未提交。54 条新红全部是
+`cpn-*-computed-property-name-from-*-function-expression` 族
+（statements/class、expressions/class、expressions/object），
+历史 540 条 cpn 用例全绿。
+
+根因是**同一套转换的两个入口不一致**：
+- `spec_ops.mbt::to_property_key` 对 VFunc/VNative 走
+  `to_string(v, rt)` = "function"（value.mbt 的 VFunc 分支），
+  注释理由是"Function.prototype.toString is a placeholder,
+  String(fn) uses to_string(VFunc) directly"；
+- R246 把 `call_ch22_text` 的 String(value) 改成
+  `to_string_checked` = 7.1.17 ToPrimitive(string)，于是
+  `String(fn)` 返回 Function.prototype.toString 的 NativeFunction
+  字符串。
+
+`[fn]` 用 `to_property_key` 得 "function"，断言里的
+`o[String(fn)]` 用的是 NativeFunction 字符串，两者分歧 →
+54 条失败。转绿的 22 条则确认 R246 本身的正向收益
+（String/S8.12.8_A1/A2、S9.1_A1_T2、S9.8_A5_T1、
+S15.5.1.1_A1_T8、String.prototype 10 条、Function.prototype 2 条）。
+
+**R251（7.1.19 ToPropertyKey 与 String(fn) 对齐）**
+把 `to_property_key` 的 VFunc/VNative 分支改为
+`to_string_checked(v, rt)`（Err 时退回 `to_string` 保守值）。
+7.1.19 step 1 本就要求 ToPrimitive(argument, string)，Function
+对象不是例外；R244 已把 Function.prototype.toString 修成稳定的
+NativeFunction 语法字符串，旧注释的 "placeholder" 理由不再成立。
+
+副本 2476 例（cpn 540 + String 1042 + annexB 894）双跑：
+**54 转绿 / 0 新红**，54 条全部是 cpn 族，与 R247 门禁的
+54 新红一一对应——PRE/POST 完美对账。
+
+**R248（B.3.5 catch 参数的 lexical blocker 例外）**
+`test/annexB/language/**/*-no-skip-try.js` 40 条精确消息
+`ReferenceError:f is not defined`。典型形态：
+```
+try { throw null; } catch (f) {
+  if (true) function f() { return 123; }
+}
+assert.sameValue(typeof f, 'function');
+```
+B.3.5：catch 参数与 `var f` 冲突**不是** Early Error
+（条件是 CatchParameter 为 BindingIdentifier 且该名字只被
+VariableStatement 等绑定）；B.3.3.2 的替换检查正是把
+FunctionDeclaration 换成 `var f`，因此 Annex B 扩展适用，
+外层 var-scoped shadow binding 应被创建并发布。
+根因：`spec_eval_lexical_blockers` 的 STry 分支无条件
+`spec_pat_names(pat, out)`，把 catch 参数写入
+`_b33_annexb_blockers` / eval 的 `_b33_blockers`，
+GlobalDeclarationInstantiation / FunctionDeclarationInstantiation /
+EvalDeclarationInstantiation 都拒绝创建 shadow binding。
+
+**第一次修法过宽**：直接不收集 catch 参数名，副本 76 条
+`*-skip-*` 得 40 转绿 / 0 新红，但 894 条 annexB 全域回归
+发现 51 条 `*-skip-early-err-try.js` 新红。这些用例是
+`catch ({ f })`（解构模式），按 B.3.5 例外**只**适用于
+`CatchParameter : BindingIdentifier`，解构模式碰撞 `var f`
+确实是 Early Error，必须继续阻断。
+
+**收窄修法**：STry 分支按 Pat 类型分支——
+`PatIdent(_) => ()`，其余 `spec_pat_names(pat, out)`，
+再递归 catch body / body / finalizer。
+副本 894 条 annexB 全域：**40 转绿 / 0 真实新红**。
+（判定脚本曾把 11 条 `for-in/*initializer` negative parse 用例的
+`THROW:SyntaxError:parse` 误报成新红；这些用例的期望行为正是
+抛出 SyntaxError:parse，且 PRE/POST 形态一致，门禁链不会计入
+新红，属诊断脚本口径问题而非回归。）
+
+**R252 合并上链**：四层一次提交
+`R246 + R246b + R248 + R251`，定向集 R250（18561 ids =
+R247 集 + annexB/language 894 + 250 条 try/catch 哨兵），
+含 cpn 540、R248 目标 40、R246 目标 8。主树与副本四个关键
+文件逐字节一致后才启动双跑。
+
+**R252 收口**：18561 ids 双跑
+`PRE rc=0 lines=18561 elapsed=718118ms`、
+`POST rc=0 lines=18561 elapsed=731604ms`，
+`共同测得 18561 转绿 62 新红 0 BE=0`，提交 `1e69010`。
+转绿族：annexB eval-code 24 / global-code 8 / function-code 8
+（= R248 的 40），String/prototype 10 + String S8/S9/S15 共 10
++ Function/prototype 2（= R246 的 22）。
+**62 = 40 + 22 精确对账**：R251 的 54 条 cpn 是「阻止新红」而非
+产生转绿（PRE 无补丁时它们本来就绿），所以不体现在净增量里。
+这正是四层合并的预期效果——R246/R248 提供收益，R251 消除 R246
+的回归，R246b 消除 R246 的 Symbol 回归。
