@@ -5216,3 +5216,88 @@ R247 集 + annexB/language 894 + 250 条 try/catch 哨兵），
 产生转绿（PRE 无补丁时它们本来就绿），所以不体现在净增量里。
 这正是四层合并的预期效果——R246/R248 提供收益，R251 消除 R246
 的回归，R246b 消除 R246 的 Symbol 回归。
+
+## 119. R253 探索、R254 派生构造返回值、R255 链
+
+**R252 正式收口**：18561 ids 双跑
+`共同测得 18561 转绿 62 新红 0 BE=0`，提交 `1e69010`
+（R246 + R246b + R248 + R251 四层），CI `50524111586` 已派发。
+
+**R253（Temporal.Duration 大数族，本轮暂缓）**
+`50517806798` 红清单里 `MSG:RangeError:Temporal: value out of range`
+在 `test/built-ins/Temporal/Duration/prototype` 下 39 条。精确断言
+诊断显示并非单点：15 条 `Expected a RangeError ... no exception`、
+若干 `2147483647` / `2147484000` / `2147483647981` 的 Int32 饱和
+（如 `round/bubble-time-unit.js` 期望 microseconds 86400000000，
+实际 2147484000 = ceil(2147483647/500)×500）、
+`maximum years P2147483647Y vs P4294967295Y`、
+`toString() should not use more precise internal representation`。
+根因散在 `tm_to_int` 的 Int32 上限、`ch28_temporal_methods.mbt`
+的 `n > 4294967295` 与 `total_ns > max_ns` 校验、以及 round 路径的
+`.to_int()` 饱和；属于精确数学值/FP 舍入层，需整层评估，不在本轮
+小修范围内。
+
+**R254（10.2.2 [[Construct]] step 10.c：派生构造返回原始值）**
+`test/language/statements/class/subclass/derived-class-return-override*`
+36 条里 22 条红，典型形态：
+```
+class Base { constructor() {} }
+class Derived extends Base {
+  constructor() { super(); return 0; }
+}
+assert.throws(TypeError, function() { new Derived(); });
+```
+规范 step 10：结果是 Object 则返回；kind 是 base 则返回 thisArgument；
+否则结果不是 undefined 就抛 TypeError。引擎 `construct` /
+`construct_new_target`（interp.mbt）对非对象结果在
+`f.props.contains("_super_ctor")` 分支一律
+`Ok(derived_bound_this(...))`，把显式 `return 0` 当作隐式
+`return undefined`。
+
+修法：两处 `_super_ctor` 分支在 `derived_this_uninit` 的
+ReferenceError 检查之后补 `r is VUndefined == false` → TypeError；
+基构造分支与 VUndefined 路径不变。
+
+直接 JS 诊断（`diag_derived254.js`，绕开 harness 口径）确认：
+- 补丁前 `new DNum/DStr/DSym/DNull` 全部返回 `[object Object]`；
+- 补丁后全部抛
+  `TypeError:Derived constructor returned a non-object value`；
+- `return undefined` / 无 return / `return {a:1}` 三者在补丁前后
+  均返回对象，行为一致。
+
+**口径新发现**：`diag_real`/`fast_assert` 对这批 `assert.throws` 用例
+在补丁前就报 OK（517 例诊断转绿 0 新红 0，与补丁无关），但 CI /
+turbo_probe 口径下 `derived-class-return-override-with-number.js`
+×2 确实在 `50524111586` 的红清单里。说明 fast_assert 的
+`assert.throws(TypeError, ...)` 实现与正式 harness 有差异，
+**判定补丁有效性必须以 turbo_probe / CI 口径为准**，
+diag_real 只用于定位精确消息。这也再次说明为什么每层修复都要走
+完整定向集双跑门禁。
+
+**R255 链**：定向集 19373 ids（R250 集 + R254 的 1038 条
+class/subclass 与哨兵），双跑门禁，commit message 为
+`fix(core): R254 derived [[Construct]] primitive return TypeError`。
+
+**R252 正式账**：`50524111586`（`1e69010`，completed **success**，
+249-batch 完整快照 89403 cases）：
+**80153 pass / 9250 failures / 89.65%**。
+- `vs 6f688de`（上一正式账）：**73 转绿 / 2 新红**；
+- `vs e7d11a1` 基线：**654 转绿 / 2 新红**；
+- `vs 3414767` 的 failure 快照：61 转绿 / 95 新红，仅作参考——
+  该 run 的 CI 结论是 failure（超时批次标记），按口径纪律不进
+  正式账，差集不可直接解释。
+
+2 条新红：`test/built-ins/Temporal/Now/toStringTag/string.js`
+× default/strict（`THROW:Test262Error:runtime`），属
+`Temporal.Now[Symbol.toStringTag]` 相关，待下一层单独归因。
+中间态陷阱再次出现：243/246/249 batches 的合成快照分别给出
+536 / 249 / 73 转绿的互相矛盾数字，只有 249 齐备且 CI 标
+success 后的完整快照才是正式账。
+
+**正式账表（连续完整 249-batch success 快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate |
+|---|---|---|---|---|---|
+| 50512337886 | 30631c1 | R236 | 80042 | 9361 | 89.53% |
+| 50514525039 | 6f688de | R238+R240+R242 | 80082 | 9321 | 89.57% |
+| 50524111586 | 1e69010 | R244+R246+R248+R251 | **80153** | **9250** | **89.65%** |
+（`3414767` / `50517806798` 虽 249 齐备但 CI 标 failure，不入表。）
