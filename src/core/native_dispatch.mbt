@@ -942,7 +942,9 @@ fn call_reflect(
     let out : Array[Value] = []
     let mut i = 0
     while i < ks.length() {
-      out.push(VStr(ks[i]))
+      // 20.1.2.10.1 / 10.5.11: a symbol own key is returned AS the
+      // Symbol value, not as its "Symbol(desc)" property-key string.
+      out.push(proxy_key_value(ks[i]))
       i = i + 1
     }
     return Ok(make_array(rt, out))
