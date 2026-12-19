@@ -241,6 +241,17 @@ fn tm_construct(
     )
     let mut sign = 0
     let mut i = 0
+    // 28.x IsValidDurationRecord: years/months/weeks are bounded by 2^32-1;
+    // the remaining fields must keep |TotalDurationNanoseconds| within
+    // (2^53-1) seconds = 9007199254740991e9 ns. R170 removed the Int32
+    // ceiling of tm_to_int_d but must replace it with THIS bound, otherwise
+    // Number.MAX_VALUE / 2^32 are silently accepted (large-number.js,
+    // out-of-range.js).
+    let dur_factors : Array[Double] = [
+      0.0, 0.0, 0.0, 86400000000000.0, 3600000000000.0, 60000000000.0, 1000000000.0,
+      1000000.0, 1000.0, 1.0,
+    ]
+    let mut total_ns = 0.0
     while i < 10 {
       let v = tm_arg(args, i)
       let n = if v is VUndefined {
@@ -274,8 +285,20 @@ fn tm_construct(
         }
         sign = -1
       }
+      if i < 3 && (n > 4294967295.0 || n < 0.0 - 4294967295.0) {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
+        )
+      }
+      total_ns = total_ns + n * dur_factors[i]
       tm_set(rt, id, keys[i], VNum(n))
       i = i + 1
+    }
+    let max_ns = 9007199254740991000000000.0
+    if total_ns > max_ns || total_ns < 0.0 - max_ns {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
+      )
     }
     return Ok(VObj(id))
   }

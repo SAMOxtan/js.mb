@@ -411,6 +411,13 @@ fn ch22r_parse_v_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
     return Err("Unterminated character class")
   }
   p.pos = p.pos + 1
+  // 22.2.1.1 ClassSetExpression :: ^ ClassContents : it is a Syntax Error
+  // if MayContainStrings of ClassContents is true. A negated class cannot
+  // complement a (finite) set of strings, so `[^\p{RGI_Emoji}]/v` and
+  // the other property-of-strings negations must fail at parse time.
+  if negated && val.strs.length() > 0 {
+    return Err("Invalid negated character class with strings")
+  }
   // Final compiled set: order strings LONGEST-FIRST so the matcher can
   // stop at its first hit (22.2.1.1 longest-first). Counting sort by
   // code-unit length keeps it O(n + maxlen) for the 3953-string tables.

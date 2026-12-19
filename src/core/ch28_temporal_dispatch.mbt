@@ -454,6 +454,17 @@ fn tm_dispatch(
     }
     oi = oi + 1
   }
+  // 28.x toZonedDateTime(item) has length 1 and reads only args[0]
+  // (the time-zone / item). Its ignored second argument is nevertheless
+  // required to be an Object-or-undefined by GetOptionsObject: primitives
+  // throw TypeError before any other observable work
+  // (options-wrong-type.js). Check args[1], never args[0].
+  if m == "toZonedDateTime" {
+    match tm_options_check(rt, m, tm_arg(args, 1)) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
   if m == "toString" {
     match tm_opt_type(rt, tm_arg(args, 0)) {
       Ok(_) => ()

@@ -1674,7 +1674,23 @@ fn atomics_check_view(rt : RT, m : String, ta : Value) -> Result[Int32, Flow] {
     VNum(d) => bid = d.to_int()
     _ => ()
   }
-  if bid >= 0 && bid < rt.objs.length() && ab_is_immutable(rt, bid) {
+  // 25.5 ValidateTypedArray step 4: an immutable Data Block is rejected
+  // ONLY when accessMode is ~write~. The eight RMW/store methods use
+  // ~write~; Atomics.load (read) must still read the value and
+  // Atomics.notify must return +0 for a non-shared/immutable buffer
+  // (non-shared-bufferdata.js, immutable-buffer-returns-0.js).
+  let write_mode = m == "add" ||
+    m == "and" ||
+    m == "compareExchange" ||
+    m == "exchange" ||
+    m == "or" ||
+    m == "store" ||
+    m == "sub" ||
+    m == "xor"
+  if write_mode &&
+    bid >= 0 &&
+    bid < rt.objs.length() &&
+    ab_is_immutable(rt, bid) {
     return Err(
       FThrow(
         error_obj(rt, "TypeError", "Cannot operate on an immutable buffer"),
