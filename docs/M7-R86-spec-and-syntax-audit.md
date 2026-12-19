@@ -4269,3 +4269,108 @@ NativeFunction 语法，导致 harness `assertToStringOrNativeFunction` 的
 4. `Object.freeze/seal` 的 SetIntegrityLevel 不走 Proxy 内部方法
    （ch20_set_integrity 直接 ch20_own_keys + ch20_set_flags），
    4 条，需改 Result 通道。
+
+## 109. R209–R214：direct-eval super、Iterator 原型链、PrivateSet 三类成套修复
+
+**R209 → R210（16.1.1 / 18.2.1.1 的 inMethod 口径）**
+`SyntaxError: super in global code` 12 条诊断 → 26 条红。
+根因：`parse_eval_program` 的 `allow`（=
+`env_has_function_record`，用于 [[NewTarget]] parse goal）没有传给
+`spec_static_check`，后者无条件拒绝 Contains SuperCall/SuperProperty。
+首版 R209 直接复用 `allow` 当 allow_super，4215 ids 双跑
+**26 转绿 / 8 新红**：8 条全是 `eval-code/direct/super-*-no-home`
+与 `super-call-*`，它们 expect SyntaxError。
+规范 PerformEval step 4-7 的 `inMethod` 来自 thisEnvRec 是否有
+[[HomeObject]]，引擎投影为 env 链 `_super_home`（interp.mbt:2814
+方法 / 2209 字段初始化器，reference.mbt:150 同一条链）。
+R210 改为 `env_has_super_home(rt, env)`，并把 SuperCall
+（18.2.1.1.2 只在 inConstructor 豁免）单独保持无条件拒绝；
+flag 由 `exec_program_in` 在 parse 前设置，普通 Script / Module
+入口显式清 false。最终 4215 ids 双跑 **26 转绿 / 0 新红**，
+`SYMMETRY only_PRE=0 only_POST=0 common=4215`，提交 `ea56a5e`。
+
+**R211 → R213（Iterator specialization 中间层）**
+最小诊断 diag_itproto 显示 `arrTag / mapTag / setTag / strTag` 全是
+"Iterator"、`chain=undefined`、
+`Iterator.prototype[Symbol.iterator]` 的 name/length = `@@iterator|1`。
+根因 A：`builtins.mbt` 注册了 6 个 %*IteratorPrototype%（各带
+@@toStringTag），但 `ch27_make_iterator` 与各游标对象一律用
+`proto_of(rt,"Iterator")`。根因 B：`init_gen` 在 `init_ch27` 之后
+把 ip[@@iterator] 覆盖成没有声明表条目的
+`VNative("Iterator.prototype.@@iterator")`，name/length 走 tail
+fallback 变成 `@@iterator`/1。
+修法：新增 `ch27_make_iterator_spec(rt, values, spec)`（kind 保持
+"Iterator"，只换 [[Prototype]]），12 处调用点分别传
+ArrayIterator / StringIterator / MapIterator(3) / SetIterator(2)；
+token 改回 `IteratorPrototype[Symbol.iterator]`（intrinsic_attrs
+行 258：length 0、name "[Symbol.iterator]"）。
+副本诊断：`arrTag=Array Iterator`、`chain=Iterator`、
+`ipSIname=[Symbol.iterator]|0`。
+R211 单独双跑 20 转绿 / 2 新红，2 条是
+`ArrayIteratorPrototype/next/property-descriptor.js`：接上中间层后
+该 proto 只有 @@toStringTag，`next` 从父级继承，own-property 断言失败。
+R213 在 bootstrap_protos 给 4 个快照 specialization 补
+`def(rt, p, "next", "Iterator.prototype.next")`
+（Generator/AsyncGenerator 留给 init_gen / init_async_gen 覆盖）。
+诊断：`own=true / w=true e=false c=true / name=next len=0 /
+v=1,2,true / strOwn=true`。
+
+**R212（PrivateSet ~method~ 不得写入）**
+最新红清单里 17 条真消息
+"PutValue throws when storing the result in a method private reference"
+→ 13 文件 ×2 = 26 条红（compound-assignment 12 + logical-assignment 1）。
+`put_value` 的 RBProp 分支无条件 `proxy_set`，而私有方法被建模成
+类原型上带 brand-encoded key 的可写值属性，写操作在实例上新建
+own property 并成功。按规范 PrivateSet step 4 应抛 TypeError。
+判别不加 RT 字段、不引入跨 Realm 状态：私有字段是实例 OWN 属性，
+私有方法/访问器在类原型上，故从接收者 [[Prototype]] 起查该 key，
+只在原型层命中且值为 callable 时判 method-kind。
+副本诊断：`compoundERR=TypeError ;; logicalERR=TypeError ;;
+field=8 ;; funcField=9 ;; accessor=11 ;; readMethod=1`
+（函数值私有字段、访问器 setter、方法读取均不受影响）。
+
+**R214 三层合并双跑**（4257 ids，含 138 条私有引用族 + 绿灯抽样）：
+```
+[17:54:11] PRE probe rc=0 lines=4192 elapsed=181945ms
+[17:57:25] POST probe rc=0 lines=4192 elapsed=169077ms
+共同测得 4191 转绿 68 新红 0
+转绿族：24 compound-assignment / 22 Iterator.prototype /
+        8 Object.prototype / 6 ArrayIteratorPrototype/Symbol.toStringTag /
+        2 logical-assignment + 各 2 个其他 IteratorPrototype
+```
+`BE=1` 拦下，但 PRE/POST 的 `BATCH_ERROR 2` 同在第 1135 行、
+测得集合完全相同（4191）、共同缺失 66 —— 对称测量缺口。
+按既定口径手动收口 `250ce9e` 并 dispatch CI。
+
+**正式账与「跨轮抖动」口径（本轮最重要的记账发现）**
+| run | sha | pass | failures | rate |
+|---|---|---|---|---|
+| 50467692077 | e7d11a1 | 79501 | 9902 | 88.92% |
+| 50469780158 | 199fee1 | 79850 | 9553 | 89.31% |
+| 50471736676 | ea56a5e | 79777 | 9626 | 89.23% |
+
+三个 run 都是 249 batches / 89403 cases 的完整数据（batch 249
+两边都没有，属同一空尾批），所以可以直接对账，无需套
+"success↔success" 的保守口径。
+- `199fee1 vs e7d11a1`：349 转绿 / 0 新红（R207-R208 的正式收益，
+  远大于本地 3691 ids 双跑的 152，因为定向集只覆盖部分红）。
+- `ea56a5e vs 199fee1`：26 转绿 / **99 新红**，看起来像回归，
+  但 **99 条全部在更早的 success(e7d11a1) 红清单里**，
+  且 `199fee1 转绿的 349 条` 里恰有 99 条在 ea56a5e 又变红、
+  0 条其他回退 —— 是一个跨 run 抖动的 flaky cohort（约 99 条，
+  散在 Temporal / annexB / Array 等无关域），不是 R209-R210 的回归。
+- `ea56a5e vs e7d11a1`：**276 转绿 / 0 新红**（250 条 R207-R208
+  收益 + 26 条 R209-R210 收益）。口径纪律补充：判定回归必须
+  与**更早的完整 success 基线**交叉核对，只看相邻两个 run 的
+  差集会把抖动 cohort 误记成新红。
+
+**下轮候选**：
+1. `Object.freeze/seal/preventExtensions` 的 SetIntegrityLevel 不走
+   Proxy 内部方法（`ch20_set_integrity` 直接 ch20_own_keys +
+   ch20_set_flags，返回 Unit），21 条红里约 8 条是
+   `freeze/seal/proxy-*` 与 `abrupt-completion`；需改 Result 通道
+   并接 ownKeys / getOwnPropertyDescriptor / defineProperty /
+   preventExtensions 四个 trap，风险中等。
+2. Temporal 歧义时间串 14 条、toZonedDateTime 错误类型 14 条、
+   calendar-wrong-type 8 条（静态已定性）。
+3. Temporal 域仍是最大块（约 1400 条），散在精确算术/FP 舍入层。
