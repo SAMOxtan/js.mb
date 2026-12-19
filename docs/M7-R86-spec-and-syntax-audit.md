@@ -3957,3 +3957,74 @@ A1 会破坏 A2 锚点（count=0 断言失败）。改为 A2→A3→A1 顺序解
 3. `undefined is not a function` 15 条、`Cannot read properties of
    undefined (reading 'push'/'value')` 各 12 条：诊断已定位到族，
    下轮做消息细分与最小诊断。
+
+## 105. R201–R202：ToPropertyKey 与 waitAsync/importValue receiver，13 转绿 / 0 新红
+
+**零成本归因**：4720 条真消息诊断 join 当前 10003 红清单，
+`Promise capability receiver is not a constructor` 11 条全在
+`Atomics/waitAsync/*-for-timeout.js`；`Cannot read properties of
+undefined (reading 'value')` 13 条中 5 个是
+`Object/getOwnPropertyDescriptor/15.2.3.3-2-4x.js`（argument 'P'
+has an own toString/valueOf method），另 4 个是
+`Object/{freeze,seal}/proxy-with-defineProperty-handler.js`。
+
+**四个最小诊断 pkg 一次坐实**：
+| 诊断 | 补丁前 | 补丁后 |
+|---|---|---|
+| `diag_wasync` `Atomics.waitAsync(a,0,0,null)` | `TypeError:Promise capability receiver is not a constructor` | `ASYNC=true VALUE=[object Promise]` |
+| `diag_gopd` `getOwnPropertyDescriptor({abc:1},{toString(){return "abc"}})` | `DESC=undef` | `DESC=1` |
+| `diag_freeze` `Object.freeze(proxy)` | `Cannot read properties of undefined (reading 'value')` | 仍红（另一根因，见下） |
+| `diag_pxec` Promise capability executor | `ab TypeError:...called twice` | 已正确（用例故意触发，`assert.throws` 捕获） |
+
+**R201 三层**：
+- A1 25.5 DoWait async 分支：`call_native(rt, VUndefined,
+  "Promise.resolve", ...)` 里 `call_promise_static` 把 this_v 当 C 传给
+  `ch27_promise_resolve` → `ch27_new_promise_capability(C)`，VUndefined
+  不是构造器。改用 `get_prop(rt, rt.global[0], "Promise")`。
+- A2 `ShadowRealm.prototype.importValue` 同类 VUndefined receiver。
+- B 7.1.19 ToPropertyKey：`spec_ops.mbt::to_property_key` 的
+  `_ => to_string(v, rt)`；`value.mbt::to_string` 的 VObj 分支只返回
+  "[object Kind]"，从不调 toString/valueOf。改为走现成
+  `to_primitive_input(rt, v, "string")`（7.3.11 GetMethod @@toPrimitive
+  + OrdinaryToPrimitive 的 toString→valueOf 顺序），Err 退回 to_string。
+  VSymbol 分支不变，避免递归。
+
+**R202 收口（4 条假绿）**：R201 首轮双跑报 13 转绿 / **4 新红**，全在
+`ShadowRealm/prototype/importValue/{throws-if-exportname-not-string,
+validates-realm-object}.js` 的 [default]/[strict]。原先 A2 之前的
+VUndefined receiver 抛的 TypeError 恰好满足这些用例的
+`assert.throws(TypeError)`；修好 receiver 后不再抛，暴露 `importValue`
+缺 28.2.3.3 的参数校验。补：
+  step 2 ValidateShadowRealmObject(O)（kind="ShadowRealm"，
+  由 `call_native_new_t` 构造分支盖章）、step 3 ToString(specifier)、
+  step 4 exportName 必须是 VStr（显式类型检查，不做 ToString，
+  用例断言 count === 0）。
+最小诊断 `diag_iv`：`notstrERR=TypeError | COUNT=0 |
+bogusERR=TypeError | valid=object:true`。
+
+**验证**：4973 条同探针双跑（589 红 + 4384 绿灯抽样，专门检测
+ToPropertyKey 这种高频公共路径的回归），**13 转绿 / 0 新红**，
+零 BATCH_ERROR；Object/getOwnPropertyDescriptor 8、Atomics/waitAsync 5。
+PRE 205.8s / POST 205.4s，build 21.3s + 15.2s。提交 `1eb1f1c`。
+
+**正式账**：`cd6a998`（R198 四层 + R199 收口）CI 50460366076 为
+**89403 / 79400 / 10003 = 88.81%**，相对 88.70% 为 **96 转绿 / 0 新红**。
+
+**CI infra 观察**：`50461520749`（0a33c4c/R200）与 `50455648258`
+（ba7704c/R196）两次 failure 形态完全相同：251 jobs 中 249 success，
+`run (224)` 的 420s 分块超时 + report 完整性门禁，属 CI 侧固定批次
+过慢导致的不完整口径，不是引擎回归。可考虑把 batch 224 再切细。
+
+**下轮候选（已定性）**：
+1. `Object.freeze/seal` 的 Proxy trap：23.1.3.1 SetIntegrityLevel 要求
+   `O.[[OwnPropertyKeys]]` / `O.[[GetOwnProperty]]` /
+   `DefinePropertyOrThrow(O,k,partialDesc)` 全走内部方法，而
+   `ch20_set_integrity` 直接 `ch20_own_keys` + `ch20_set_flags`，
+   从不触发 defineProperty trap。收益 4 条，需改 Result 通道。
+2. Temporal 域才是大头（round 92、total 74、ZonedDateTime since 60、
+   ... 合计上千），但全是精确算术/R71 FP 舍入层的长尾，无单点开关。
+3. `test/language/statements/class/subclass/builtin-objects` 58 条，
+   R199 只修了 ch24 分支，其余构造器族仍未覆盖。
+4. `super in global code` 12 条（direct eval 的 SuperProperty），
+   `f is not defined` 23 条（Annex B.3.3.2 no-skip-try 与 catch 参数
+   冲突检测），均为成套语义层。
