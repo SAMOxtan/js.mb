@@ -2575,6 +2575,10 @@ fn make_class_inner(
   // 15.7.14: the constructor method's [[HomeObject]] is the class
   // prototype; static elements use F itself (set on their own functions).
   rt.funcs[cid].props["_home_obj"] = VObj(proto)
+  // 15.7.14: remember whether this class declares private elements.
+  // SuperCall's BindThisValue uses it to reject a second initialization
+  // of the same external object (private-method-double-initialisation).
+  rt.funcs[cid].props["_priv_elems"] = VNum(priv_names.length().to_double())
   stamp_private_brand(rt, ctor, rt.private_brand[0])
   if cname.length() > 0 {
     rt.envs[class_env].vars[cname] = ctor

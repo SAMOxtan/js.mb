@@ -396,7 +396,25 @@ fn call_native(
           let did = func_id_of(e.vars["_derived_ctor"])
           if did >= 0 && did < rt.funcs.length() {
             let pb = rt.funcs[did].private_brand[0]
+            let has_priv = match rt.funcs[did].props["_priv_elems"] {
+              VNum(d) => d > 0.0
+              _ => false
+            }
             if pb > 0 {
+              // 15.7.14 PrivateMethodOrAccessorAdd / PrivateFieldAdd:
+              // installing this class's private elements on an object
+              // that ALREADY carries its brand is a TypeError. A base
+              // constructor's explicit `return o` makes the very same
+              // object the derived this on every construction.
+              if has_priv && object_private_brand(rt, result) == pb {
+                return Err(
+                  FThrow(
+                    error_obj(
+                      rt, "TypeError", "Private element already initialized",
+                    ),
+                  ),
+                )
+              }
               stamp_private_brand(rt, result, pb)
             }
           }

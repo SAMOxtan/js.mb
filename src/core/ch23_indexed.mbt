@@ -234,7 +234,19 @@ fn c23_sort_take_left(
     }
     Ok(d <= 0.0)
   } else {
-    Ok(c23_str_compare(to_string(a, rt), to_string(b, rt)) <= 0)
+    // 23.1.3.30 SortCompare: ToString(x) / ToString(y) are 7.1.17
+    // ToPrimitive(hint=string), so an object's own toString/valueOf
+    // takes part in the default sort order (S15.4.4.11_A2/A3 family).
+    // to_string(VObj) renders "[object Object]" and skips them.
+    let sa = match to_string_checked(a, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let sb = match to_string_checked(b, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    Ok(c23_str_compare(sa, sb) <= 0)
   }
 }
 
