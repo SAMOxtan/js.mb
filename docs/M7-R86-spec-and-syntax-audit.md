@@ -4788,3 +4788,180 @@ d6fccb1 超时批次（batch 225 无 Total tests 行）造成的**测量缺口/
 抖动 cohort**，不是 R225-R226 的真回归；也与
 "workflow conclusion 不等于成绩好坏、必须看完成态快照差集"
 的口径纪律一致。累积账依旧干净：529 转绿 / 0 新红。
+
+## 114. R234–R237：Promise per-element 函数 own name、u 模式 RegExp 语法约束
+
+**R234（27.2.4.x Promise per-element built-in function 的 own name/length）**
+`ch27_make_step_fn`（ch27_control.mbt:340）用
+`make_func(rt, "", [], [], 0, false, false, VObj(step), "Promise.step.fn")`
+创建 Promise.all / allSettled / any 的 per-element `onFulfilled` /
+`onRejected` 处理器。make_func 只在 `native.length()==0` 分支装 own
+length/name，native-backed 函数被跳过；`spec_has_own_prop(VFunc)`
+只看 props/getters/setters，于是 propertyHelper.js 的
+`assert(__hasOwnProperty(obj, name), ...)` 报
+"name should be an own property"。
+规范 17 / 9.3.3：这些是匿名 built-in function，name=""，
+[[Length]]=1，属性 W=false E=false C=true。
+修法：与同文件 `make_promise_resolving_functions` 已有做法对称，
+创建后显式 `set_func_prop(fid,"name",VStr(""))` 与
+`set_func_prop(fid,"length",VNum(1.0))`；`ch20_flags_of` 对 builtin
+的 name/length 已返回 "001"，无需额外 flags。
+
+副本（= 620a6df + R234）103 例真实用例双跑：
+PRE 85 OK / 18 红 → POST 101 OK / 2 红，**16 转绿 / 0 新红**，
+恰好是全部 `*/resolve-element-function-{name,length}.js`、
+`*/reject-element-function-{name,length}.js`（8 文件 × 2 mode）。
+剩余 2 红属别的层：`Function/prototype/name.js`（需要
+%Function.prototype% 与 %AsyncFunction.prototype% 分离）、
+`ShadowRealm/WrappedFunction/name.js`。
+
+**R236（22.2.1.1 [+U] 禁用 Annex B B.1.4 的正则语法扩展）**
+11 个 `test/built-ins/RegExp/unicode_restricted_*.js`（× default/strict
+= 22 条）断言 `RegExp(pattern,"u")` 抛 SyntaxError，引擎却接受：
+brackets（单独 `]` `{` `}`）、quantifier_without_atom（`{1}` 等）、
+incomplete_quantifier（`a{` / `a{1` / `a{1,` / `a{1,2`）、
+identity_escape_alpha（`\A`…`\Z`、`\a`…`\z` 合法集合外）、
+identity_escape_c（`\c` 后无 AsciiLetter）、identity_escape_u/x
+（不完整 `\uHHHH` / `\xHH`）、identity_escape（非 SyntaxCharacter）、
+octal_escape（`\1`..`\9` 无捕获组、`[\1]`..`[\9]`、`\00` / `[\00]`）、
+character_class_escape（`[\d-a]` / `[a-\d]` / `[\d-\d]`）、
+quantifiable_assertion（`(?=.)*` / `(?!.){1}` 等）。
+
+规范：PatternCharacter[+U] 不含 SyntaxCharacter；
+IdentityEscape[+U] :: SyntaxCharacter | `/`；DecimalEscape 的
+反向引用号必须 ≤ NCapturingParens；CharacterEscape[+U] :: `0`
+[lookahead ∉ DecimalDigit]；ClassEscape[+U] 不含 DecimalEscape；
+B.1.4 的 ExtendedTerm / QuantifiableAssertion Quantifier /
+ClassAtomNoDashInRange 扩展仅适用 [~U]。
+
+修法全部在 `ch22_regex_engine.mbt` 的解析层，以
+`p.unicode && p.vmode == false` 为条件（[~U] 与 v 模式的独立
+ClassSet 语法完全不动）：
+- 新增 `ch22r_is_syntax_char`；`ch22r_parse_atom` 拒绝独立
+  `]` `{` `}`；`ch22r_parse_escape` 末尾拒绝非 SyntaxCharacter/`/`
+  的 IdentityEscape。
+- `ch22r_read_quant` 两处不完整 `{…}` 由"回退为字面"改为报错；
+  `ch22r_parse_piece` 拒绝 Ch22rNLook 带 quantifier；
+  `ch22r_parse_class` 的 Ch22rNClass 分支拒绝参与 `-` range。
+- escape 各分支：`\xHH`/`\uHHHH`/`\cX`/`\p{…}` 不完整时报错；
+  `\1`..`\9` 无足够捕获组报错；class 内数字 escape 除 `\0` 外报错；
+  `\0` 后跟数字（含 class 内）报错。
+
+`ch22r_parse` 同时被运行期 RegExp 编译器与解析期
+`regex_engine_static_error` 使用，两条路径自动一致。
+
+副本（= 620a6df + R234 + R236）484 例真实用例双跑
+（22 条目标 + RegExp/prototype/compile + JSON/parse/15.12.1.1 族 +
+400 条 RegExp 绿灯抽样）：
+**22 转绿 / 0 新红**，11 个文件全绿，RegExp 抽样绿灯零回归。
+
+**正式账（完整 249-batch 合成快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | CI |
+|---|---|---|---|---|---|---|
+| 50501097929 | c1b2011 | R225-R226 | 79913 | 9490 | 89.39% | success |
+| 50501809858 | 510265d | R228 | 80030 | 9373 | 89.52% | **failure** |
+| 50505850839 | 620a6df | R230A+R232 | 79983 | 9420 | 89.46% | success |
+
+`620a6df vs c1b2011`：**70 转绿 / 0 新红**；
+`620a6df vs e7d11a1`：**482 转绿 / 0 新红**。
+
+**又一次超时缺测 cohort 的实证**：`620a6df vs 510265d` 表面上是
+"49 转绿 / 96 新红"，但那 96 条**全部**在更早的
+`c1b2011` 里也是红的（`(E-510265d) & c1b2011 == 96`，
+"从未红过"为 0），且 `510265d` 的 CI 是 failure（超时批次），
+`620a6df` 是完整 success。即 510265d 的 529 转绿里有 96 条
+来自超时批次的**未测假绿**，完整快照把它们重新测出为红。
+口径纪律再次确认：判定回归必须以**完成态（success）快照的
+差集**为准，`workflow conclusion=failure` 的 run 其"转绿"可以
+虚高 96 条；连续两次 success 快照之间的差集（c1b2011 →
+620a6df = 70 转绿 / 0 新红）才是干净累积账。
+
+**下轮候选**：
+1. %AsyncFunction.prototype% / %GeneratorFunction.prototype% /
+   %AsyncGeneratorFunction.prototype% 与 %Function.prototype% 分离
+   （需同步让 `get_func_prop` 支持 VObj 原型链），解锁
+   Function.prototype own name/length 与 async/generator 原型族。
+2. ShadowRealm WrappedFunction 的 name accessor、
+   JSON/parse/15.12.1.1-g4-* 的 SyntaxError 早错（8 条）。
+3. Temporal 约 1400 条散在精确算术 / FP 舍入层；
+   `for-of/dstr` 140 条、`import-defer/evaluation-triggers` 74 条。
+
+## 115. R238–R242：JSON 控制字符、callable Proxy toString、动态函数构造器换行
+
+**R234 正式收口**：链自动完成，11332 ids 双跑
+`共同测得 11332 转绿 25 新红 0`，提交 `c895051`
+（Promise per-element function own name/length），dispatch CI。
+转绿四级族全在 Promise（allSettled 10 / all 6 / any 5 /
+allKeyed 2 / allSettledKeyed 2），与副本 103 例真实诊断的
+16 转绿同向。
+
+**R237（R236 上链）**：14185 ids（R235 集 + `test/built-ins/RegExp/`
+全域 + R236 诊断 484 条）双跑门禁，结果见本节末尾正式账。
+
+**R238（25.1.1.1 JSONStringCharacter 拒绝未转义 U+0000..U+001F）**
+副本 332 条 JSON 全域真实用例诊断，12 条
+"Expected a SyntaxError to be thrown but no exception was thrown at all"：
+`15.12.1.1-g4-1..4` × 2（8）、`15.12.2-2-1` / `15.12.2-2-6`
+× 2（4）。根因 `c25_parse_string`（ch25_structured.mbt:381）末尾
+else 分支无条件 `out = out + char_of(c)`；按 25.1.1.1
+JSONStringCharacter 必须排除 U+0000..U+001F、`"` 与 `\\`，
+控制字符只能经 `\\uHHHH` / 短转义携带。
+修法：else 分支加 `c < 32` 返回 Err（由 `c25_json_parse` 统一转
+SyntaxError）。副本双跑：**12 转绿 / 0 新红**，332 条共同测得。
+
+**R240（20.2.4.3 callable Proxy 的 NativeFunction 字符串）**
+42 条 `test/built-ins/Function/prototype/toString/*` 全红，精确断言
+诊断里 20 条（10 个 `proxy-*.js` × default/strict）是
+`TypeError: Function.prototype.toString requires a function receiver`。
+toString 的 `match this_v` 只有 VFunc / VNative / _ 三支，Proxy 是
+`VObj(id)`（kind "Proxy"）落到 `_`。但 20.2.4.3 step 3 规定
+"Type(func) is Object and IsCallable(func) is true" 时返回
+NativeFunction 语法的实现自定义字符串；assertNativeFunction 只校验
+文法。修法：在 VNative 后加 guard 分支
+`VObj(id) && kind=="Proxy" && ch20_callable(proxy_target(rt, id))`
+返回 `"function () { [native code] }"`。`proxy_target` 在 revoke
+后返回 VNull，revoked Proxy 仍抛 TypeError，符合 20.2.4.3。
+副本 42 例：**20 转绿 / 0 新红**（全部 proxy-* 族）。
+
+**R242（20.2.1.1.1 CreateDynamicFunction 参数列表后插入换行）**
+同一 42 例诊断里另外 8 条精确消息
+`SyntaxError:expected ')' but found ''`：
+`Function.js` / `AsyncFunction.js` / `AsyncGenerator.js` /
+`GeneratorFunction.js` × 2。用例形如
+`AsyncFunction("a", " /* a */ b, c /* b */ //", "/* c */ ; /* d */ //")`，
+末参数以 `//` 行注释结尾；引擎组装
+`"(function*(" + ps + ") {" + body + "})"` 时参数与 `)` 间无换行，
+`//` 吞掉 `) {`。规范组装在参数后与 body 前/后都有换行
+（test262 期望串明确含 `//\n) {\n`）。修法：三处组装点
+（ch20_function_ctor / ch20_generator_function_ctor /
+ch20_async_generator_function_ctor）改为
+`+ ps + "\\n) {\\n" + body + "\\n})"`。
+副本在 R240 之上双跑：**8 转绿 / 0 新红**，42 条共同测得。
+
+三层累计副本真实用例 **40 转绿 / 0 新红**，分别在 JSON 全域
+332、toString 全域 42 上验证，互不重叠。合并为 R241 链
+（14752 ids 定向集 = R239 集 + toString 全域 + 300 条 Proxy 绿灯
+抽样）一次上链，避免多轮 15 分钟双跑。
+
+**口径纪律再确认**：`620a6df` 与 `c895051` 的 CI 分别是
+完整 success 与 in_progress(248/249 batches)。后者临时合成快照
+88611 cases / 9299 failures，比完整快照少 792 cases 的一个批次，
+**不可作为正式账**；差集只在两个 completed success run 之间计算。
+
+**正式账（连续完整 249-batch 合成快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | CI |
+|---|---|---|---|---|---|---|
+| 50501097929 | c1b2011 | R225-R226 | 79913 | 9490 | 89.39% | success |
+| 50501809858 | 510265d | R228 | 80030 | 9373 | 89.52% | **failure**（超时批次） |
+| 50505850839 | 620a6df | R230A+R232 | 79983 | 9420 | 89.46% | success |
+| 50509902939 | c895051 | R234 | **80008** | **9395** | **89.49%** | success |
+
+`c895051 vs 620a6df`：**25 转绿 / 0 新红**，恰好等于 R234 定向集
+双跑的 25 转绿，定向集与完整快照完美对账；
+`c895051 vs c1b2011`：95 转绿 / 0 新红；
+`c895051 vs e7d11a1`：**507 转绿 / 0 新红**。
+
+更正上一节的中间态描述：`c895051` 的 CI 抓取时一度是
+in_progress(248/249 batches)，临时合成快照 88611 cases / 9299
+failures 比完整快照少 792 cases 的一个批次，不可作为正式账；
+随后 249 batches 齐备、CI 标 success，上表才是正式账。
