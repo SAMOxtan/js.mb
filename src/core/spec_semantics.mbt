@@ -716,7 +716,15 @@ fn spec_eval_lexical_blockers(stmts : Array[Stmt], out : Array[String]) -> Unit 
         spec_eval_lexical_blockers(body, out)
         match cc {
           Some((pat, cbody)) => {
-            spec_pat_names(pat, out)
+            // B.3.5: the exception applies ONLY when CatchParameter is
+            // `CatchParameter : BindingIdentifier` (PatIdent). A destructuring
+            // catch pattern (`catch ({ f })`) colliding with `var f` IS an
+            // Early Error, so it must keep blocking the Annex B shadow
+            // binding (*-skip-early-err-try.js family).
+            match pat {
+              PatIdent(_) => ()
+              _ => spec_pat_names(pat, out)
+            }
             spec_eval_lexical_blockers(cbody, out)
           }
           None => ()

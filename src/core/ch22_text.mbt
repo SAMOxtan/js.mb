@@ -624,7 +624,23 @@ fn call_ch22_text(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if name == "String" {
-    return Ok(VStr(to_string(arg(args, 0), rt)))
+    // 22.1.1.1: ToString(value) = 7.1.17 ToPrimitive(input, string).
+    // Align with new_ch22_text's `new String(value)` path, which already
+    // uses to_string_checked. Going through to_string(VObj) directly
+    // skipped @@toPrimitive / toString / valueOf entirely
+    // (S15.3.4.2_A16.js: String({toString: F.p.toString}) must throw).
+    let v = arg(args, 0)
+    // 22.1.1.1 step 2.a: without NewTarget, a Symbol argument returns
+    // SymbolDescriptiveString instead of going through ToString
+    // (ToString(Symbol) is a TypeError). to_string(VSymbol) already
+    // renders exactly "Symbol(" + description + ")".
+    if v is VSymbol(_) {
+      return Ok(VStr(to_string(v, rt)))
+    }
+    return match to_string_checked(v, rt) {
+      Ok(t) => Ok(VStr(t))
+      Err(e) => Err(e)
+    }
   }
   if slice_str(name, 0, 17) == "String.prototype." {
     return call_string_method(

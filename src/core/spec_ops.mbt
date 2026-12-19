@@ -680,7 +680,17 @@ fn to_property_key(v : Value, rt : RT) -> String {
     // uses to_string(VFunc) directly. Sending VFunc through
     // to_primitive_input made a computed property name [fn] disagree
     // with o[String(fn)] (cpn-*-from-*-function-expression family).
-    VFunc(_) | VNative(_) => to_string(v, rt)
+    // 7.1.19 step 1: ToPrimitive(argument, string) applies to function
+    // objects too. String(fn) now uses to_string_checked (R246), so the
+    // computed-key path must use the SAME conversion — otherwise `[fn]`
+    // and `o[String(fn)]` disagree (cpn-*-from-*-function-expression
+    // family). R244 made Function.prototype.toString a stable
+    // NativeFunction-syntax string, so this is no longer a placeholder.
+    VFunc(_) | VNative(_) =>
+      match to_string_checked(v, rt) {
+        Ok(t) => t
+        Err(_) => to_string(v, rt)
+      }
     _ =>
       match to_primitive_input(rt, v, "string") {
         Ok(p) => to_string(p, rt)
