@@ -152,6 +152,13 @@ fn init_ch28_temporal(rt : RT) -> Unit {
   }
   set_prop(rt, temporal, "Now", VObj(now))
   ch20_set_flags(rt, VObj(temporal), "Now", true, false, true)
+  // 28.1: Temporal.Now is a namespace object whose own @@toStringTag is
+  // "Temporal.Now" (non-writable, non-enumerable, configurable). Without
+  // it, Object.prototype.toString falls back to "Object" and
+  // String(Temporal.Now) becomes "[object Object]" once String(value)
+  // correctly uses ToPrimitive(string) (R246).
+  set_prop(rt, now, tag_key, VStr("Temporal.Now"))
+  ch20_set_flags(rt, VObj(now), tag_key, false, false, true)
   // 28.1: the namespace itself is an ordinary object whose @@toStringTag
   // is "Temporal" (non-writable, non-enumerable, configurable).
   set_prop(rt, temporal, tag_key, VStr("Temporal"))

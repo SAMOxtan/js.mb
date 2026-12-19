@@ -851,14 +851,15 @@ fn array_like_stack(
   if m == "push" {
     let mut k = 0
     while k < args.length() {
-      let _ = match array_like_set(rt, ov, (len + k).to_string(), args[k]) {
+      let _ = match
+        array_like_set_throw(rt, ov, (len + k).to_string(), args[k]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       k = k + 1
     }
     let nl = len + args.length()
-    let _ = match array_like_set(rt, ov, "length", VNum(nl.to_double())) {
+    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl.to_double())) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -936,7 +937,7 @@ fn array_like_stack(
       j = j + 1
     }
     let nl = len + args.length()
-    let _ = match array_like_set(rt, ov, "length", VNum(nl.to_double())) {
+    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl.to_double())) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }

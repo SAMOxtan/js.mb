@@ -2185,9 +2185,25 @@ fn ch20_error_ctor(
 ) -> Result[Value, Flow] {
   let msg_v = if kind == "AggregateError" { arg(args, 1) } else { arg(args, 0) }
   let opt_v = if kind == "AggregateError" { arg(args, 2) } else { arg(args, 1) }
-  let msg = if msg_v is VUndefined { "" } else { to_string(msg_v, rt) }
+  let has_msg = (msg_v is VUndefined) == false
+  let msg = if has_msg { to_string(msg_v, rt) } else { "" }
   let ev = error_obj(rt, kind, msg)
   let id = obj_id_of(ev)
+  // 20.5.1.1 / 20.5.8.1: message is installed ONLY when the argument is
+  // not undefined, via CreateNonEnumerableDataPropertyOrThrow
+  // (writable:true, enumerable:false, configurable:true).
+  if has_msg {
+    ch20_set_flags(rt, ev, "message", true, false, true)
+  } else {
+    let _ = rt.objs[id].props.remove("message")
+    let mut mi = rt.objs[id].keys.length() - 1
+    while mi >= 0 {
+      if rt.objs[id].keys[mi] == "message" {
+        let _ = rt.objs[id].keys.remove(mi)
+      }
+      mi = mi - 1
+    }
+  }
   match opt_v {
     VObj(oid) =>
       // The instance's own "cause" is a plain property (non-enumerability is

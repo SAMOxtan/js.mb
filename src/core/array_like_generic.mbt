@@ -186,6 +186,17 @@ fn array_like_set_throw(
       )
     }
   } else {
+    // 10.1.9.2 / 23.1.3.21: Set(O,P,V,true) on a non-extensible object
+    // with no own P returns false -> TypeError. PutValue would silently
+    // ignore it in sloppy mode (push/array-non-extensible.js).
+    if spec_is_extensible(rt, ov) == false {
+      return Err(
+        array_like_type_error(
+          rt,
+          "Cannot add property '" + key + "' to non-extensible object",
+        ),
+      )
+    }
     let mut cur = oid
     let mut hops = 0
     while cur >= 0 &&

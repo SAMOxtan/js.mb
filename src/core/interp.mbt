@@ -3399,6 +3399,19 @@ fn construct(
                 ),
               )
             }
+            // 10.2.2 [[Construct]] step 10.c: a derived constructor
+            // that explicitly returns a non-undefined primitive
+            // (return 0 / "" / Symbol / ...) throws TypeError; only
+            // undefined falls through to the bound this value.
+            if (r is VUndefined) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Derived constructor returned a non-object value",
+                  ),
+                ),
+              )
+            }
             Ok(derived_bound_this(rt, fid, VObj(obj)))
           } else {
             Ok(VObj(obj))
@@ -3523,6 +3536,19 @@ fn construct_newtarget(
                 FThrow(
                   error_obj(
                     rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+                  ),
+                ),
+              )
+            }
+            // 10.2.2 [[Construct]] step 10.c: a derived constructor
+            // that explicitly returns a non-undefined primitive
+            // (return 0 / "" / Symbol / ...) throws TypeError; only
+            // undefined falls through to the bound this value.
+            if (r is VUndefined) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Derived constructor returned a non-object value",
                   ),
                 ),
               )
