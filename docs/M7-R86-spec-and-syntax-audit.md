@@ -3626,3 +3626,38 @@ build gates 19.4s / 23.9s，收口 916 条 44.3s；诊断矩阵复用已有消�
 
 **遗留**：`ISO date before minimum` 13 条（PlainYearMonth limits）与
 诊断矩阵里其余分散簇仍是长尾。单轮千级仍需同批落地多个成套能力层。
+
+## 98. R188/R189：Annex B.2.5 legacy RegExp 静态属性成套层，44 转绿 / 0 新红
+
+零成本消息 join（5619 诊断 × 10283 红清单 = 4716 条「仍红 × 真消息」），
+发现 `test/annexB/built-ins/RegExp/legacy-accessors/` **48 条全红**，
+4 类用例 × 12 个属性，真消息集中在
+`Cannot read properties of undefined (reading 'get'/'set')` 与
+`... getter throws ... Expected a TypeError to be thrown but no exception`。
+
+**R188（`c2aa40c`）三层**：B.2.5 属性表从 12 个扩到 19 个
+（`$1..$9` + `input/$_` + `lastMatch/$&` + `lastParen/$+` +
+`leftContext/$`` + `rightContext/$'`）；`input`/`$_` 装真实 setter；
+`call_regexp_getter` 的 `legacy_` 分支补
+GetLegacyRegExpStaticProperty 的 SameValue(%RegExp%, thisValue) 校验。
+定向 324 条：**30 转绿 / 0 新红**（全是 `this-*-constructor.js` 族）。
+
+**R189（`7f27ad2`）两层**，由 `fast_assert_probe` 拿到的精确断言消息反查：
+- 12 条 `"X descriptor should be configurable"`：
+  `spec_delete_prop` 的 **VFunc 分支只删 `f.props[key]`/`f.props[dk]`**，
+  漏了 `f.keys`/`f.getters`/`f.setters`；`spec_has_own_prop(VFunc)` 仍看到
+  getters → `propertyHelper.js isConfigurable` 误判。VObj 分支早已在
+  `delete_prop` 里清了这三张表，VFunc 是 10.1.10 OrdinaryDelete 的遗漏。
+  补齐后通用语义正确，不只是 legacy 专用补丁。
+- 6 条 `"RegExp.input setter throws ... Expected a TypeError"`：
+  `RegExp.setter.` 分支补 SetLegacyRegExpStaticProperty 的 SameValue 校验。
+
+**收口结果**：相对干净 HEAD（R188_PRE 324 条）**44 转绿 / 0 新红**，
+整层 48 条里 44 条转绿，剩 4 条为 cross-realm 边界（本地 `$262.createRealm`
+shim 复制全局构造器，与真 realm 语义有差，不靠改 harness 硬凑）。
+
+**加速/口径**：324 条 PRE 13.1s、POST 36.3s；收口 722 条 63.4s；
+18 条真消息用 `fast_msg_probe` 12.7s、`fast_assert_probe` 12.4s 两份互补
+（前者给引擎异常、后者给 Test262Error 断言文本，合起来才定位到行）。
+增量 PRE 取同探针 `R188_POST`，累计判据取 `R188_PRE`（干净 HEAD），双判据。
+全程无 sleep/等待命令，逐条打印耗时，长任务后台、`tail --pid` 衔接。
