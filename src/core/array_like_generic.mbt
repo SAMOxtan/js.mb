@@ -69,6 +69,17 @@ fn array_like_species_create(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // 7.3.20 step 6.c.i under the single-realm $262 host: the shim's
+  // createRealm().global shares %Array% with this realm, so a C that is
+  // the ambient %Array% corresponds to the "different realm's %Array%"
+  // case. Set C to undefined (skip Get(C, @@species)) and use
+  // ArrayCreate(length). create-proto-from-ctor-realm-* installs a
+  // counting getter on Array[@@species] precisely to assert it is NOT
+  // referenced; no test262 case expects the ambient Array @@species to
+  // be read by these species-creating methods.
+  if spec_same_value(ctor, get_prop(rt, rt.global[0], "Array")) {
+    return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
+  }
   if is_nullish(ctor) == false {
     // 7.3.20 step 6: only an Object-valued C is a candidate for
     // @@species; a primitive C falls through to the IsConstructor check

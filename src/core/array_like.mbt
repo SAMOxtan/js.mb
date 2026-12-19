@@ -327,7 +327,19 @@ fn array_like_iterate(
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let this_arg = arg(args, 1)
-  let out : Array[Value] = []
+  // 23.1.3.18 map / 23.1.3.7 filter: ArraySpeciesCreate before the loop
+  // (map uses len, filter uses 0), then CreateDataPropertyOrThrow per
+  // result. constructor/@@species getters are read exactly once and BEFORE
+  // the callback (create-species.js / create-species-poisoned.js).
+  let mut a = VUndefined
+  if m == "map" || m == "filter" {
+    let alen = if m == "map" { len.to_double() } else { 0.0 }
+    a = match array_like_species_create(rt, ov, alen) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+  }
+  let mut n = 0
   let mut k = 0
   while k < len {
     let key = k.to_string()
@@ -356,10 +368,17 @@ fn array_like_iterate(
         return Ok(VBool(true))
       }
       if m == "filter" && truth {
-        out.push(v)
+        let _ = match array_like_cdp(rt, a, n.to_string(), v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        n = n + 1
       }
       if m == "map" {
-        out.push(r)
+        let _ = match array_like_cdp(rt, a, key, r) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
       }
       if m == "find" && truth {
         return Ok(v)
@@ -380,7 +399,13 @@ fn array_like_iterate(
     return Ok(VUndefined)
   }
   if m == "filter" || m == "map" {
-    return Ok(make_array(rt, out))
+    if m == "filter" {
+      let _ = match array_like_set_throw(rt, a, "length", VNum(n.to_double())) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+    }
+    return Ok(a)
   }
   if m == "find" {
     return Ok(VUndefined)
