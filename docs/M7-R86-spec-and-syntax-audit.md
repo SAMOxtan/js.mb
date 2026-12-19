@@ -3785,3 +3785,60 @@ stash/pop 同探针双跑 → 门禁」的路子，不再静态猜层。R196 解
 R197 双跑各约 605s（含两次 300s 超时批次）、build 29.3s + 71.9s；
 最小诊断各 10–27s。全程无 sleep/等待命令，逐条打印耗时，长任务后台、
 退出事件衔接。
+
+## 102. R198：两个成套缺口一次落地，28 转绿 / 0 新红
+
+**零成本归因**：把 4766 条真消息诊断与当前 10143 红清单 join，得到
+最大引擎错误簇 `Temporal: value out of range` 74 条（全是 Duration 精确
+算术族），`undefined is not a function` 26 条散布于 Promise.withResolvers /
+Proxy apply / Iterator.from / annexB。用 4 个最小诊断 pkg 一次性坐实根因：
+
+| 诊断 | 补丁前 | 补丁后 |
+|---|---|---|
+| `diag_pwr` `Promise.withResolvers()` | `TypeError:undefined is not a function` | `promise=object resolve=function reject=function` |
+| `diag_px2` `new Proxy(fn,{apply:undefined})` | `p(1,2)`/`p.call` 均 `[object Proxy] is not a function` | `DIRECT=3 CALL=3` |
+| `diag_pxchain` 嵌套 Proxy | `p.call` 报 `undefined is not a function` | `DIRECT=3 CALL=3 REF=3 INNER=3` |
+| `diag_pxu` trap-is-undefined | `undefined is not a function` | `OK 9` |
+
+**四层**（`b92723b`）：
+- A 27.2.4.8 `Promise.withResolvers`：`builtin_attrs.mbt` 登记了
+  `("withResolvers", 0.0)` 但 `init_ch27` 没装、`call_promise_static`
+  没分发。补 NewPromiseCapability + 三个 CreateDataPropertyOrThrow
+  （`set_prop` 直写 arena = Define 语义，不触发继承 setter）。
+- B 10.5.8.1 Proxy [[Call]]：`interp.mbt::call_value` 的 match callee
+  只有 VNative/VFunc，VObj 落 `_` 分支。补 `VObj(Proxy)` 分支，用现成
+  `proxy_chain_trap(...,"apply",owner)`（已是 10.5.5.1 GetMethod 语义），
+  Some -> Call(trap, handler, [target, thisArgument, argArray])，
+  None -> Call(proxy_chain_leaf, thisArgument, args)；抽出 `not_callable`
+  共用错误消息。
+- C 28.1.1 Reflect.apply：`match target { VObj(_) => false, _ => true }`
+  会把 callable Proxy 拒掉、把 VNum/VStr 误判为可调用，改为
+  `is_callable(target) || Proxy-object`。
+- D 10.5.8.1 [[Get]] fallback：`Ok(None) => get_value_prop(rt,target,key)`
+  走 `value.mbt::get_prop` 的 plain read，只看 Proxy 对象的
+  `%Object.prototype%` 链（`proxy.mbt:20` 固定），读 `call`/`apply`/`bind`
+  得到 undefined。改为递归 `get_prop_accessor(rt, target, key)`，即规范
+  的 `target.[[Get]](P, Receiver)`。这是层 B 之后仍报
+  `undefined is not a function` 的真因。
+
+**MoonBit 语法坑**：`is_callable(target) || match ...` 解析失败（65 级联
+错误），`||` 后的 `match` 必须加括号。已记录。
+
+**验证**：1911 条 stash/pop 同探针双跑，**28 转绿 / 0 新红**
+（Proxy/apply 20、Promise/withResolvers 8），零 BATCH_ERROR，
+build gate 21.5s + 28.7s，PRE 95.2s / POST 81.2s。四个最小诊断各 10–25s。
+
+**记账瑕疵（如实）**：`b92723b` 的 commit message 由脚本替换生成，误写成
+`R198 R198 MakeIndicesArray + exec.groups for hasIndices/named capture groups`
+（沿用 R197 文案且重复前缀）。**实际内容是上表 R198 四层**，不是 indices。
+链脚本的 message 替换顺序须改为先替换文案再替换编号。
+
+**下轮候选（已量化）**：
+1. Proxy 域仍红 ~176 条：`trap-is-missing-target-is-proxy` 形态在
+   defineProperty/get/setPrototypeOf/construct 反复出现，同源问题是
+   `proxy_chain_leaf` 跳过中间 Proxy 的 trap 与不变式，须把 fallback
+   改成逐 trap 委托内层 Proxy 内部方法（成套层，约百级）。
+2. `Temporal: value out of range` 74 条诊断集中在 Duration 精确算术；
+   最小诊断 `diag_tmadd` 实证 `Duration(...MAX_SAFE_INTEGER).add(...1)
+   .total("nanoseconds")` 返回 **2147483647**（Int32 截断），
+   `ch28_temporal_impl.mbt:105/111/137` 是抛点，属精确有理数算术层。
