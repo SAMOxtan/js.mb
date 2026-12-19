@@ -4374,3 +4374,100 @@ field=8 ;; funcField=9 ;; accessor=11 ;; readMethod=1`
 2. Temporal 歧义时间串 14 条、toZonedDateTime 错误类型 14 条、
    calendar-wrong-type 8 条（静态已定性）。
 3. Temporal 域仍是最大块（约 1400 条），散在精确算术/FP 舍入层。
+
+## 110. R215–R221：Proxy SetIntegrityLevel、Iterator 原型链收尾、参数 TDZ、with delete
+
+**R215（Object.freeze/seal 的 SetIntegrityLevel 走 Proxy 内部方法）**
+`ch20_set_integrity` 原本是 `Unit` 返回，直接 spec_prevent_extensions
++ ch20_own_keys + ch20_set_flags，绕开 Proxy 的四个 trap。
+在 `proxy_object_dispatch` 入口为 `freeze` / `seal` 加专用分支
+`proxy_set_integrity_level`（仅 Proxy 接收者换路径，普通对象不动）：
+step 3 preventExtensions trap（false → TypeError；缺 trap 落最内层
+target）、step 5 ownKeys trap、step 7.b getOwnPropertyDescriptor +
+defineProperty trap，描述符是 PARTIAL（只有 configurable:false，
+frozen DATA 再加 writable:false）。
+副本诊断：
+`defineHandler=false/false/false/false/false ;; keysOrder=3:true:true:symbol ;;
+abrupt=Test262Error:true ;; falseTrap=TypeError ;; ordinary=true ;; sealOrdinary=true`
+R216 链 3092 ids **16 转绿 / 0 新红**，提交 `9313263`。
+
+**R217（%RegExpStringIteratorPrototype%）**
+250ce9e 全量账 vs e7d11a1 出现 **2 条真新红**：
+`RegExpStringIteratorPrototype/ancestry.js` ×2。R211 给 ArrayIterator
+接上 specialization 中间层后，`ch22_regexp_symbols.mbt:630` 的
+matchAll 快照游标仍用 `proto_of(rt,"Iterator")`，于是它的
+[[Prototype]] 是 Object.prototype 而非 %IteratorPrototype%，
+ancestry.js 的两条链比较失败。
+修法：specialization 表加 `"RegExpStringIterator"` /
+"RegExp String Iterator"（R213 的 next 安装逻辑自动覆盖），
+游标 proto 改用 `proto_of(rt,"RegExpStringIterator")`。
+副本诊断：`ancestry=true ;; tag=RegExp String Iterator ;;
+tagDesc=false/false/true ;; nextOwn=true name=next len=0 ;;
+v=a,a,true ;; toString=[object RegExp String Iterator]`
+R218 链 2962 ids **4 转绿 / 0 新红**（ancestry + Symbol.toStringTag
+各 2），提交 `2d862cd`。
+
+**R219（9.2.12 参数环境 TDZ）**
+`*-dflt-params-ref-self.js` 32 文件全红 = 64 条，真消息
+"Expected a ReferenceError to be thrown but no exception was thrown at all"。
+`bind_params` 逐个绑定、直接写 `rt.envs[env].vars[n]`，求第 i 个
+默认值时后续（含自身）参数名在参数环境里还不存在，
+`resolve_binding` 沿 parent 找到外层 `var x = 0`，故不抛错。
+规范 step 27-28 要求 hasParameterExpressions 时先对 ALL BoundNames
+CreateMutableBinding 且不 InitializeBinding；引擎 Env 已有
+`uninit`，`resolve_binding` / `env_get_binding_value` /
+`env_set_mutable_binding` 都已检查它，`env_initialize_binding` 会清。
+修法：bind_params 开头收集全部 bound names 设 uninit，三个直接写
+vars 的分支改走 `env_initialize_binding`，每个 param 结束兜底
+`env_clear_tdz_name`。
+副本诊断（正例全过、反例全抛）：
+`selfArrow=ReferenceError ;; selfFn=ReferenceError ;; fwdRef=ReferenceError ;;
+prevOk=2 ;; outerOk=7 ;; normal=5 ;; namedFuncExpr=me ;;
+destruct=1,1 ;; destructSelf=ReferenceError ;; rest=1:2 ;; arguments=0`
+R220 链 3967 ids **55 转绿 / 0 新红**，BE 对称（同第 201 行），
+提交 `eaa8928`。
+
+**R221（13.5.1.2 with 里 delete 标识符）**
+`test/language/statements/with/S12.10_A1.*` 30 文件红，15 条真消息
+`#<n>: myObj.p<n> === undefined`，对应 `del = delete p3` 后
+`myObj.p3` 仍是 'c'。
+`interp.mbt` 的 `op == "delete"` EIdent 分支直接返回 true
+（注释担心走 ResolveBinding 会误删全局 var）。规范 9.1.1.2.1：
+with 的 Object Environment Record 的 HasBinding 委托绑定对象的
+HasProperty，ResolveBinding 产生 **Property Reference**，
+13.5.1.2 必须执行 delete_ref。
+修法：只在标识符命中某个 object-kind 环境的绑定对象时构造
+`ref_prop(binding_obj, name, strict)` 交给 delete_ref，其余保持
+no-op true —— 完全不碰全局 var 的可配置性语义。
+副本诊断 `delete=true/false`（此前 `true/true`）。
+R222 链 2660 ids **36 转绿 / 0 新红**（全在 with 族），
+BE 对称（同第 740 行），提交 `dbb30dd` 并 dispatch CI。
+
+**正式账（连续四个完整 success run，全部 249 batches / 89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | 相对上一 run |
+|---|---|---|---|---|---|---|
+| 50473503629 | 250ce9e | R211-R214 | 79756 | 9647 | 89.21% | — |
+| 50474592076 | 9313263 | R215 | 79772 | 9631 | 89.23% | **16 转绿 / 0 新红** |
+| 50475847305 | 2d862cd | R217 | 79776 | 9627 | 89.23% | **4 转绿 / 0 新红** |
+| 50477178420 | dbb30dd | R219+R221 | 跑中 | — | — | — |
+
+每个本地双跑的转绿数（16 / 4）与相邻完整 success run 的差集
+**逐一精确吻合**，说明定向集口径与全量口径一致。
+`2d862cd vs e7d11a1`：**275 转绿 / 0 新红**，
+ancestry 的 2 条真新红已被 R217 消除，累积账干净。
+另记：R215 的 CI 曾在 in_progress 缺 batch 224 时被抓过一次
+（88611 cases，"113 转绿"），完整后重抓为 89403 / 16 转绿 ——
+再次印证**必须等 run 完成、batches=249 才能对账**。
+
+**下轮候选**：
+1. `test/built-ins/TypedArrayConstructors/internals/Set` 42 条红、
+   38 条诊断高度一致（"Reflect.set must return false ..." /
+   "setter should be unreachable!"）。缺 10.4.5.x [[Set]] 的
+   canonical-numeric-index 截走分支：receiver == O 时越界返回
+   true、有效索引走 IntegerIndexedElementSet；receiver != O 时
+   canonical 无效索引返回 true，其余走 OrdinarySet(O,P,V,Receiver)。
+   需给 `set_prop_accessor` / `proxy_set` 打通 receiver 通道，风险中等。
+2. Temporal 域仍约 1400 条，散在精确算术 / FP 舍入层。
+3. `test/language/import/import-defer/evaluation-triggers` 74 条
+   （无真消息诊断）、`ShadowRealm/prototype/evaluate` 44 条、
+   `for-of/dstr` 140 条 + `assignment/dstr` 87 条。
