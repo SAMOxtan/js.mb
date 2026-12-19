@@ -328,6 +328,48 @@ fn set_prop_accessor(
     }
     return Ok(())
   }
+  // 10.4.5.5: an Integer-Indexed exotic object IN THE PROTOTYPE CHAIN is
+  // reached by OrdinarySet's `parent.[[Set]](P, V, Receiver)` step, with
+  // the ORIGINAL receiver still `ov`. The ordinary walk below would instead
+  // observe an accessor with the same key on %TypedArray%.prototype and
+  // call it ("<n> setter should be unreachable!").
+  if fast_id >= 0 && fast_id < rt.objs.length() {
+    let mut cur0 = rt.objs[fast_id].proto[0]
+    let mut h0 = 0
+    while cur0 >= 0 && cur0 < rt.objs.length() && h0 < 64 {
+      if ta_is_instance(rt, cur0) {
+        let (canon0, idx0) = ta_canonical_index(key)
+        if canon0 {
+          // step 2.b.ii: out-of-range canonical index is a successful
+          // no-op; value must NOT be coerced.
+          if ta_valid_index(rt, cur0, idx0) == false {
+            return Ok(())
+          }
+          // step 3: OrdinarySet(O, P, V, Receiver=ov).
+          let ok0 = match ta_ordinary_set(rt, VObj(cur0), key, v, ov) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if ok0 == false && is_strict(rt) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt,
+                  "TypeError",
+                  "Cannot assign to read only property '" + key + "'",
+                ),
+              ),
+            )
+          }
+          return Ok(())
+        }
+        h0 = 64
+      } else {
+        cur0 = rt.objs[cur0].proto[0]
+        h0 = h0 + 1
+      }
+    }
+  }
   if fast_id >= 0 &&
     fast_id < rt.objs.length() &&
     rt.objs[fast_id].kind == "Array" &&

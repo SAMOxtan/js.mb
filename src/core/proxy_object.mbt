@@ -617,7 +617,31 @@ fn proxy_set(
   }
   let owner : Array[Int32] = []
   let t = match proxy_chain_trap(rt, id, "set", owner) {
-    Ok(None) => return set_prop_accessor(rt, v, key, w)
+    Ok(None) => {
+      // 10.5.9 [[Set]] with no trap forwards to target.[[Set]](P, V,
+      // Receiver), where Receiver stays the PROXY. When the leaf chain
+      // contains an Integer-Indexed exotic object, OrdinarySet must reach
+      // the receiver's own [[DefineOwnProperty]] (its defineProperty trap)
+      // instead of projecting onto the leaf with set_value_prop.
+      let leaf = proxy_chain_leaf(rt, id)
+      if ta_chain_has_instance(rt, leaf) {
+        let ok = match ta_internal_set(rt, leaf, key, w, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if ok == false && strict {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy set trap returned false in strict code",
+              ),
+            ),
+          )
+        }
+        return Ok(())
+      }
+      return set_prop_accessor(rt, v, key, w)
+    }
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }

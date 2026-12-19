@@ -938,10 +938,19 @@ fn call_reflect(
   }
   if m == "set" {
     // 28.1.6 Reflect.set(target, P, V [, Receiver]): Receiver defaults to
-    // target. 10.4.5.5 [[Set]] writes into the exotic object only when
-    // SameValue(O, Receiver); otherwise it falls back to OrdinarySet,
-    // which creates the property on Receiver.
+    // target. For an Integer-Indexed exotic target use the full 10.4.5.5
+    // [[Set]] + 10.1.9 OrdinarySet projection so a partial descriptor,
+    // an altered receiver, non-writable properties and out-of-range
+    // canonical indices all return the spec's Boolean. Other targets keep
+    // the existing projection unchanged.
     let receiver = if args.length() > 3 { arg(args, 3) } else { target }
+    if ta_is_instance(rt, obj_id_of(target)) {
+      let ok = match ta_internal_set(rt, target, key, arg(args, 2), receiver) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(ok))
+    }
     let (canon, cidx) = ta_canonical_index(key)
     let same = strict_eq(target, receiver)
     if canon && same == false {

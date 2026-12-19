@@ -224,9 +224,23 @@ fn ta_exotic_set(
     return Ok((false, false))
   }
   if ta_valid_index(rt, tid, idx) == false {
-    // 10.4.5.5 step 2: an invalid integer index is a SUCCESSFUL no-op;
-    // the value is never coerced (valueOf hooks must not run). Reflect.set
-    // therefore returns true and a strict assignment does not throw.
+    // 10.4.5.16 TypedArraySetElement: ToNumber / ToBigInt runs BEFORE the
+    // IsValidIntegerIndex check, so a user valueOf hook is observed exactly
+    // once even though the write is dropped. (10.4.5.5 step 2.b.ii's
+    // "value is not coerced" applies only when Receiver != O, which never
+    // reaches this function.)
+    let ikind = rt.objs[tid].kind
+    if ta_content_is_big(ikind) {
+      match dv_big_wrap(v, rt) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      match to_number_checked(v, rt) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
     return Ok((true, true))
   }
   let kind = rt.objs[tid].kind

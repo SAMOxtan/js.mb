@@ -1,0 +1,161 @@
+///|
+/// 10.1.9 / 10.4.5.5: full [[Set]] projection used only when an
+/// Integer-Indexed exotic object is the target or appears in the chain.
+/// Kept separate from the hot `set_prop_accessor` approximation so the
+/// ordinary-object path keeps its fast array-index shortcut.
+fn ta_desc_is_accessor(rt : RT, d : Value) -> Bool {
+  spec_has_own_prop(rt, d, "get") || spec_has_own_prop(rt, d, "set")
+}
+
+///|
+/// [[DefineOwnProperty]] on the Receiver of OrdinarySet. `creating` is
+/// true for CreateDataProperty (step 3.d.i), false for the partial
+/// { [[Value]]: V } descriptor (step 3.d.ii).
+fn ta_receiver_define(
+  rt : RT,
+  receiver : Value,
+  key : String,
+  desc : Value,
+  creating : Bool,
+) -> Result[Bool, Flow] {
+  // 7.3.5 CreateDataPropertyOrThrow on a non-extensible receiver returns
+  // false here (OrdinarySet maps it to false), it does not throw.
+  if creating && spec_is_extensible(rt, receiver) == false {
+    return Ok(false)
+  }
+  let oid = obj_id_of(receiver)
+  // 10.4.5.3: an out-of-range canonical index must report false, not the
+  // DefinePropertyOrThrow TypeError that ch20_define_prop surfaces.
+  if ta_is_instance(rt, oid) {
+    let (canon, idx) = ta_canonical_index(key)
+    if canon && ta_valid_index(rt, oid, idx) == false {
+      return Ok(false)
+    }
+  }
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let ps : Array[Value] = [receiver, proxy_key_value(key), desc]
+    match proxy_reflect_dispatch(rt, "defineProperty", receiver, key, ps) {
+      Ok(Some(VBool(b))) => return Ok(b)
+      Ok(Some(_)) => return Ok(true)
+      Ok(None) => {
+        let leaf = proxy_chain_leaf(rt, oid)
+        match ch20_define_prop(rt, leaf, key, desc) {
+          Ok(_) => return Ok(true)
+          Err(e) => return Err(e)
+        }
+      }
+      Err(e) => return Err(e)
+    }
+  }
+  match ch20_define_prop(rt, receiver, key, desc) {
+    Ok(_) => Ok(true)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// 10.1.9.2 OrdinarySetWithOwnDescriptor with `ownDesc` resolved from O.
+fn ta_ordinary_set(
+  rt : RT,
+  o : Value,
+  key : String,
+  v : Value,
+  receiver : Value,
+) -> Result[Bool, Flow] {
+  let mut own = ch20_own_desc(rt, o, key)
+  if own is VUndefined {
+    let parent = spec_get_prototype_of(rt, o)
+    if ch27_is_object(parent) {
+      return ta_internal_set(rt, parent, key, v, receiver)
+    }
+    own = ch20_make_desc(rt, VUndefined, true, true, true)
+  }
+  if ta_desc_is_accessor(rt, own) {
+    let setter = get_value_prop(rt, own, "set")
+    if setter is VUndefined {
+      return Ok(false)
+    }
+    let _ = match call_value(rt, receiver, setter, [v]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(true)
+  }
+  if to_boolean(get_value_prop(rt, own, "writable"), rt) == false {
+    return Ok(false)
+  }
+  // 10.1.9.2 step 3.c: Type(Receiver) is not Object => false.
+  if ch27_is_object(receiver) == false {
+    return Ok(false)
+  }
+  let existing = ch20_own_desc(rt, receiver, key)
+  if existing is VUndefined {
+    return ta_receiver_define(
+      rt,
+      receiver,
+      key,
+      ch20_make_desc(rt, v, true, true, true),
+      true,
+    )
+  }
+  if ta_desc_is_accessor(rt, existing) {
+    return Ok(false)
+  }
+  if to_boolean(get_value_prop(rt, existing, "writable"), rt) == false {
+    return Ok(false)
+  }
+  // Partial PropertyDescriptor { [[Value]]: V }.
+  let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, did, "value", v)
+  ta_receiver_define(rt, receiver, key, VObj(did), false)
+}
+
+///|
+/// 10.4.5.5 [[Set]] ( P, V, Receiver ) for an Integer-Indexed exotic O,
+/// otherwise OrdinarySet. `receiver` is the ORIGINAL receiver of the
+/// whole [[Set]] chain (PutValue's base), never the chain object.
+fn ta_chain_has_instance(rt : RT, o : Value) -> Bool {
+  let mut cur = obj_id_of(o)
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+    if ta_is_instance(rt, cur) {
+      return true
+    }
+    cur = rt.objs[cur].proto[0]
+    hops = hops + 1
+  }
+  false
+}
+
+///|
+fn ta_internal_set(
+  rt : RT,
+  o : Value,
+  key : String,
+  v : Value,
+  receiver : Value,
+) -> Result[Bool, Flow] {
+  let oid = obj_id_of(o)
+  if ta_is_instance(rt, oid) {
+    let (canon, idx) = ta_canonical_index(key)
+    if canon {
+      // step 2.b.i: SameValue(O, Receiver) -> TypedArraySetElement.
+      if strict_eq(o, receiver) {
+        let (handled, ok) = match ta_exotic_set(rt, oid, key, v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if handled {
+          return Ok(ok)
+        }
+      }
+      // step 2.b.ii: invalid index with an altered receiver is a
+      // successful no-op (value is NOT coerced).
+      if ta_valid_index(rt, oid, idx) == false {
+        return Ok(true)
+      }
+    }
+  }
+  // step 3: OrdinarySet(O, P, V, Receiver).
+  ta_ordinary_set(rt, o, key, v, receiver)
+}
