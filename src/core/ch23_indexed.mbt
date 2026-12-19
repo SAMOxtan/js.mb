@@ -912,6 +912,18 @@ fn ta_resync_view(rt : RT, tid : Int32) -> Unit {
   if (get_prop(rt, tid, "_tracking") is VBool(_)) == false {
     return
   }
+  // 23.2.5.1.4: a FIXED-length view whose Data Block shrank below
+  // byteOffset + [[ArrayLength]]*BPE is out-of-bounds, but its
+  // [[ArrayLength]] must NOT be re-derived to 0. ValidateTypedArray
+  // (ta_view_oob at the method-dispatch entry) throws TypeError on every
+  // method call; the four inherited getters read web-reality zeros via
+  // ta_view_len instead. Collapsing elems here would make ta_view_oob
+  // see `ab_size < off + 0` == false and silently turn the OOB view into
+  // a normal empty array (resizable-buffer.js across 20+ methods).
+  let tracking_now = get_prop(rt, tid, "_tracking") is VBool(true)
+  if tracking_now == false && ta_view_oob(rt, tid) {
+    return
+  }
   let want = ta_view_len(rt, tid)
   let mut cur = rt.objs[tid].elems.length()
   if want == cur {

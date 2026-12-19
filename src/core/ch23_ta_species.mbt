@@ -41,15 +41,19 @@ fn ta_view_oob(rt : RT, tid : Int32) -> Bool {
         return true
       }
       let tracking = get_prop(rt, tid, "_tracking") is VBool(true)
-      if tracking {
-        return false
-      }
       let off = match get_prop(rt, tid, "_byteOffset") {
         VNum(x) => x.to_int()
         _ => 0
       }
       let bpe = ta_bpe(rt.objs[tid].kind)
-      ab_size(rt, bid) < off + rt.objs[tid].elems.length() * bpe
+      // 23.2.5.1.4: an auto-length view is OOB when its byteOffset is
+      // beyond the (possibly resized) Data Block; a fixed-length view is
+      // OOB when byteOffset + [[ArrayLength]]*BPE exceeds the Block.
+      if tracking {
+        ab_size(rt, bid) < off
+      } else {
+        ab_size(rt, bid) < off + rt.objs[tid].elems.length() * bpe
+      }
     }
     _ => false
   }
