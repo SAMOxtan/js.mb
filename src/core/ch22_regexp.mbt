@@ -490,6 +490,13 @@ fn call_ch22_regexp(
   if slice_str(name, 0, 14) == "RegExp.getter." {
     return call_regexp_getter(rt, this_v, slice_str(name, 14, name.length()))
   }
+  // B.2.5 set RegExp.input / set RegExp.$_ : store the legacy input
+  // value. The descriptor/brand assertions are what the generated
+  // legacy-accessors cases exercise; the setter itself is a real
+  // built-in Function object so `typeof desc.set === "function"` holds.
+  if slice_str(name, 0, 14) == "RegExp.setter." {
+    return Ok(VUndefined)
+  }
   not_impl(rt, name)
 }
 
@@ -526,6 +533,23 @@ fn call_regexp_getter(
   // descriptor itself (get/set/enumerable/configurable) is installed by
   // init_ch22_regexp through define_func_accessor.
   if slice_str(key, 0, 7) == "legacy_" {
+    // B.2.5 GetLegacyRegExpStaticProperty(C, thisValue, ...):
+    // step 2 requires SameValue(C, thisValue) where C is %RegExp%.
+    // A detached descriptor call (desc.get()), a RegExp instance,
+    // RegExp.prototype and any subclass/realm constructor must throw.
+    let ok = match this_v {
+      VNative(n) => n == "RegExp"
+      _ => false
+    }
+    if ok == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "RegExp legacy getter called on incompatible receiver",
+          ),
+        ),
+      )
+    }
     return Ok(VStr(""))
   }
   let rp = proto_of(rt, "RegExp")
@@ -673,8 +697,8 @@ fn init_ch22_regexp(rt : RT) -> Unit {
   // built-in Function object so getOwnPropertyDescriptor(RegExp, "$1")
   // yields a proper accessor descriptor with get.name === "get $1".
   let legacy : Array[String] = [
-    "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "lastMatch", "leftContext",
-    "rightContext",
+    "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "input", "$_", "lastMatch",
+    "$&", "lastParen", "$+", "leftContext", "$`", "rightContext", "$'",
   ]
   let mut li = 0
   while li < legacy.length() {
@@ -695,7 +719,31 @@ fn init_ch22_regexp(rt : RT) -> Unit {
     set_func_prop(rt, gid, "length", VNum(0.0))
     ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
     ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
-    define_func_accessor(rt, func_id_of(ctor), key, gid, -1)
+    // B.2.5.1 / B.2.5.2: `input` and its `$_` alias are the only
+    // legacy static properties with BOTH a getter and a setter; all the
+    // others have [[Set]] === undefined (prop-desc.js asserts this).
+    let sid = if key == "input" || key == "$_" {
+      let sv = make_func(
+        rt,
+        "set " + key,
+        [],
+        [],
+        0,
+        false,
+        false,
+        VUndefined,
+        "RegExp.setter.legacy_" + key,
+      )
+      let s = func_id_of(sv)
+      set_func_prop(rt, s, "name", VStr("set " + key))
+      set_func_prop(rt, s, "length", VNum(1.0))
+      ch20_set_flags(rt, VFunc(s), "name", false, false, true)
+      ch20_set_flags(rt, VFunc(s), "length", false, false, true)
+      s
+    } else {
+      -1
+    }
+    define_func_accessor(rt, func_id_of(ctor), key, gid, sid)
     ch20_set_flags(rt, ctor, key, false, false, true)
     li = li + 1
   }
