@@ -520,13 +520,63 @@ fn bind_params(
   params : Array[Param],
   args : Array[Value],
 ) -> Result[Unit, Flow] {
+  // 9.2.12 FunctionDeclarationInstantiation step 27-28: when the
+  // formal list contains parameter expressions, every BoundName is
+  // created (uninitialized) in the parameter environment BEFORE any
+  // IteratorBindingInitialization, so `(x = x) => ...` hits the TDZ.
+  let mut has_expr = false
+  let mut pi = 0
+  while pi < params.length() {
+    match params[pi] {
+      PSimple(_) | PRest(_) => ()
+      _ => has_expr = true
+    }
+    pi = pi + 1
+  }
+  let tdz_names : Array[String] = []
+  if has_expr {
+    let mut q = 0
+    while q < params.length() {
+      match params[q] {
+        PSimple(n) | PDefault(n, _) | PRest(n) => tdz_names.push(n)
+        PPattern(pat) | PPatternDefault(pat, _) | PRestPattern(pat) => {
+          let ns = spec_bound_names(pat)
+          let mut z = 0
+          while z < ns.length() {
+            tdz_names.push(ns[z])
+            z = z + 1
+          }
+        }
+      }
+      q = q + 1
+    }
+    let mut t = 0
+    while t < tdz_names.length() {
+      rt.envs[env].uninit[tdz_names[t]] = true
+      t = t + 1
+    }
+  }
   let mut ai = 0
   let mut i = 0
   while i < params.length() {
+    // Names bound by THIS formal leave the TDZ as soon as its
+    // BindingInitialization completes.
+    let now_names : Array[String] = []
+    match params[i] {
+      PSimple(n) | PDefault(n, _) | PRest(n) => now_names.push(n)
+      PPattern(pat) | PPatternDefault(pat, _) | PRestPattern(pat) => {
+        let ns = spec_bound_names(pat)
+        let mut z = 0
+        while z < ns.length() {
+          now_names.push(ns[z])
+          z = z + 1
+        }
+      }
+    }
     match params[i] {
       PSimple(n) => {
         let v = if ai < args.length() { args[ai] } else { VUndefined }
-        rt.envs[env].vars[n] = v
+        env_initialize_binding(rt, env, n, v)
         ai = ai + 1
       }
       PDefault(n, d) => {
@@ -537,7 +587,7 @@ fn bind_params(
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
         }
-        rt.envs[env].vars[n] = v
+        env_initialize_binding(rt, env, n, v)
         ai = ai + 1
       }
       PRest(n) => {
@@ -547,7 +597,7 @@ fn bind_params(
           tail.push(args[j])
           j = j + 1
         }
-        rt.envs[env].vars[n] = make_array(rt, tail)
+        env_initialize_binding(rt, env, n, make_array(rt, tail))
         ai = args.length()
       }
       // 8.6.2 BindingInitialization: a destructuring formal parameter binds
@@ -588,6 +638,13 @@ fn bind_params(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         ai = args.length()
+      }
+    }
+    if has_expr {
+      let mut c = 0
+      while c < now_names.length() {
+        env_clear_tdz_name(rt, env, now_names[c])
+        c = c + 1
       }
     }
     i = i + 1
