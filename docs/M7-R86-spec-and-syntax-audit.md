@@ -5017,3 +5017,102 @@ failures 比完整快照少 792 cases 的一个批次，不可作为正式账；
 3. ShadowRealm WrappedFunction 的 name accessor；Temporal 约 1400 条
    散在精确算术 / FP 舍入层；`for-of/dstr` 140 条、
    `import-defer/evaluation-triggers` 74 条。
+
+## 117. R244 / R246：toString 名字合法性、String(value) 的 ToPrimitive 路径
+
+**起点**：`6f688de` 的完整 success 快照（89403 cases）里
+`test/built-ins/Function/prototype/toString/*` 仍有 42 条红。
+副本（= 6f688de 核心）42 条精确断言诊断：28 条 `MSG:NONE`（已绿），
+剩余 14 条分四类。
+
+**R244（20.2.4.3 NativeFunction 名字必须是合法 IdentifierName）**
+10 条同源：
+- `private-method-class-{expression,statement}.js`、
+  `private-static-method-class-{expression,statement}.js` × 2 = 8
+  `Conforms to NativeFunction Syntax: "function #f() { [native code] }"`
+- `built-in-function-object.js` × 2
+  `Conforms to NativeFunction Syntax: "function hasInstance]() { [native code] }"`
+
+副本 `diag_tostr244` 实测：
+```
+private=[function #f() { [native code] }]
+hasInstance=[function hasInstance]() { [native code] }]
+Math.max=[function max() { [native code] }]   （合法）
+plain=[function foo(a, b) { [native code] }]  （合法）
+```
+根因：`20.2.4.3` 允许实现自定义 NativeFunction 字符串，但文法
+`function NativeFunctionAccessor? IdentifierName? ( FormalParameters )
+{ [ native code ] }` 要求 IdentifierName。引擎直接拼内部名：
+私有方法 `f.name = "#f"`；VNative 分支
+`ch20_tail_name("Function.prototype[Symbol.hasInstance]")` 取最后一个
+`.` 之后得 `"hasInstance]"`。nativeFunctionMatcher 正则拒绝二者，
+而省略名字的 `function () { [native code] }` 是文法允许的
+（harness 自测 'function(){[native code]}' 明确 pass）。
+
+修法：新增 `ch20_native_fn_name(s)`，只接受 [A-Za-z0-9_$] 与非 ASCII
+（Unicode IdentifierName 保守放行）且首字符非数字的名字，否则返回 ""；
+三处拼接点（VFunc native-backed 的 ch20_func_name、VFunc 用户函数的
+f.name、VNative 的 ch20_tail_name）统一走它。
+副本 42 例：**10 转绿 / 0 新红**（38 OK，剩 4 条属下两类）。
+
+**R246 + R246b（22.1.1.1 String(value) 走 ToString/ToPrimitive）**
+`S15.3.4.2_A16.js` × 2 断言
+`String({toString: Function.prototype.toString})` 抛 TypeError
+（this 不是 callable object）。副本实测 `String(obj) = "[object Object]"`。
+根因：`call_ch22_text`（ch22_text.mbt:626）的 `name == "String"` 分支
+直接 `to_string(arg(args, 0), rt)`，绕过 7.1.17 ToPrimitive(string)；
+而同文件 `new_ch22_text` 的 `new String(value)` 已使用
+`to_string_checked`（value.mbt:1459，ToPrimitive(string) + Symbol
+TypeError 的完备实现），两路径本应对齐。
+
+修法：
+- R246：call_ch22_text 的 String 分支改用 `to_string_checked`。
+  副本 1042 例（42 条 toString + 700 条 String 全域抽样 +
+  300 条 toPrimitive/toString/valueOf 哨兵）双跑得
+  **8 转绿 / 1 新红**，多出的 6 条是 String/S9.x、String.prototype
+  的 ToPrimitive 用例正向溢出；新红是
+  `String/symbol-string-coercion.js [strict]`。
+- R246b：22.1.1.1 step 2.a —— "if NewTarget is undefined and
+  Type(value) is Symbol, return SymbolDescriptiveString(value)"，
+  发生在 ToString 之前。补 `v is VSymbol(_)` 特判直接返回
+  `to_string(v, rt)`（= "Symbol(" + description + ")"）。
+  `new String(Symbol())` 仍走 new_ch22_text 的 to_string_checked
+  抛 TypeError，符合 step 2.a 的 NewTarget 条件。
+
+副本 1042 例最终：**8 转绿 / 0 新红**，共同测得 1042。
+转绿明细：S15.3.4.2_A16 ×2、String/S15.5.1.1_A1_T8 ×2、
+String/S9.1_A1_T2 [strict]、String/S9.8_A5_T1 [default]、
+String/prototype/indexOf/S15.5.4.7_A1_T8 [strict]、
+String/prototype/split/argument-is-void-0...overrided-to-string-func... [1]。
+
+**尚未修的 2 条**（其余 42-10-2=2）：
+`method-computed-property-name.js` × 2。computed key 用函数对象时
+`to_property_key(VFunc)` 走 `to_string(VFunc) = "function"`，与期望
+`"a(){}"`（Function.prototype.toString 的源码）不符；要修需让
+VFunc 走 ToPrimitive(string)，会牵动 `cpn-*-from-*-function-expression`
+绿灯族，留待独立评估。
+
+**正式账（连续完整 249-batch 合成快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | CI |
+|---|---|---|---|---|---|---|
+| 50512337886 | 30631c1 | R236 | 80042 | 9361 | 89.53% | success |
+| 50514525039 | 6f688de | R238+R240+R242 | **80082** | **9321** | **89.57%** | success |
+
+`6f688de vs 30631c1`：**40 转绿 / 0 新红**，与 R241 定向集双跑的
+40 转绿（28 toString + 12 JSON）完全一致；
+`6f688de vs e7d11a1`：**581 转绿 / 0 新红**。
+
+**R245 收口（R244 上链）**：14752 ids 双跑
+`PRE rc=0 lines=14752 elapsed=673228ms`（复用）、
+`POST rc=0 lines=14752 elapsed=562437ms`，
+`共同测得 14752 转绿 10 新红 0 BE=0`，提交 `3414767`。
+转绿族全部 `test/built-ins/Function/prototype`（10），
+与副本 42 例诊断的 10 转绿一致。
+
+链第一次运行出现 `stash_pop rc=1 → BUILD_FAILED` 中断：
+PRE 期间有外部进程在主树写入未跟踪文件，导致 stash pop 冲突。
+补丁经 `git stash show -p` 完整备份并手动 pop 恢复后，
+复用已生成的 `R245_PRE_FULL.txt`（同一 HEAD、同探针口径）
+只重跑 POST 半程，结果干净。纪律补充：门禁链运行期间不得在主树
+做 git/文件写入操作；中断时优先从 stash 备份恢复补丁，
+复用同口径 PRE 而非整链重跑。
