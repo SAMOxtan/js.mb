@@ -343,7 +343,26 @@ fn ch27_make_step_fn(
   set_prop(rt, step, "_index", VNum(idx.to_double()))
   set_prop(rt, step, "_mode", VStr(mode))
   set_prop(rt, step, "_used", VBool(false))
-  make_func(rt, "", [], [], 0, false, false, VObj(step), "Promise.step.fn")
+  let step_fn = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(step),
+    "Promise.step.fn",
+  )
+  // 9.3.3 / 17: these per-element handlers are ANONYMOUS built-in
+  // functions with [[Length]] 1. make_func skips own name/length for
+  // native-backed functions, but verifyProperty(...element-function-name)
+  // requires them to be own properties (W=false E=false C=true via
+  // ch20_flags_of's is_native_own_key branch).
+  let fid = func_id_of(step_fn)
+  set_func_prop(rt, fid, "name", VStr(""))
+  set_func_prop(rt, fid, "length", VNum(1.0))
+  step_fn
 }
 
 ///|
