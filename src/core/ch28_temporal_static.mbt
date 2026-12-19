@@ -232,6 +232,38 @@ fn tm_parse_year_month(
 }
 
 ///|
+/// 28.x ParseTemporalMonthDayString: DateMonthDay is `MM-DD`, `--MM-DD`
+/// or the compact `MMDD` / `--MMDD` form, with no year component. A full
+/// Date (YYYY-MM-DD...) is handled by tm_scan_iso above. Returns
+/// (month, day, end-index) so the suffix can be re-validated canonically.
+fn tm_parse_month_day(
+  rt : RT,
+  s : String,
+) -> Result[(Int32, Int32, Int32), Flow] {
+  let mut i = 0
+  if s.length() >= 2 && s[0].to_int() == 45 && s[1].to_int() == 45 {
+    i = 2
+  }
+  if i + 2 > s.length() {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
+  }
+  let mo = tm_iso_digits(s, i, 2)
+  if mo < 0 || mo < 1 || mo > 12 {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
+  }
+  let di = if i + 2 < s.length() && s[i + 2].to_int() == 45 {
+    i + 3
+  } else {
+    i + 2
+  }
+  let d = tm_iso_digits(s, di, 2)
+  if d < 0 || d < 1 || d > 31 {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO day")))
+  }
+  Ok((mo, d, di + 2))
+}
+
+///|
 /// First bare (non-key) ISO annotation value, i.e. the time zone
 /// annotation of a Temporal string. Returns "" when absent.
 fn tm_iso_zone_annotation(s : String) -> String {
@@ -274,6 +306,77 @@ fn tm_parse_iso_parts(
       // ParseTemporalYearMonthString accepts a year-month-only form
       // ("1976-11", "+002020-01") with optional annotations and time
       // fields that are ignored; the general date parser requires a day.
+      if cname == "PlainMonthDay" {
+        // ParseTemporalMonthDayString accepts the year-less DateMonthDay
+        // form; the internal reference ISO year is 1972 (a leap year able
+        // to represent every month-day). Suffix validation is delegated
+        // to the shared scanner via a canonical full-date probe, exactly
+        // as ParseTemporalYearMonthString does.
+        let (mo, d, end) = match tm_parse_month_day(rt, s) {
+          Ok(t) => t
+          Err(e2) => return Err(e2)
+        }
+        let rest = slice_str(s, end, s.length())
+        if rest.length() > 0 {
+          let c0 = rest[0].to_int()
+          if c0 == 91 {
+            // ParseTemporalMonthDayString admits only the ISO 8601
+            // calendar: "[u-ca=gregory]" / "[u-ca=hebrew]" are rejected
+            // (plainMonthDayStringsInvalid), same rule as YearMonth.
+            // Calendar NAME is case-insensitive ("[u-ca=ISO8601]" is
+            // valid, argument-string-calendar-case-insensitive.js); the
+            // key itself must stay lowercase (tm_iso_annotations checks).
+            if str_contains(rest, "u-ca=") &&
+              str_contains(to_lower(rest), "u-ca=iso8601") == false {
+              return Err(
+                FThrow(
+                  error_obj(rt, "RangeError", "non-ISO calendar annotation"),
+                ),
+              )
+            }
+            match tm_iso_annotations(rt, s, end) {
+              Ok(_) => ()
+              Err(e2) => return Err(e2)
+            }
+          } else if c0 == 84 ||
+            c0 == 116 ||
+            c0 == 32 ||
+            c0 == 43 ||
+            c0 == 45 ||
+            (c0 >= 48 && c0 <= 57) {
+            let mut tail = rest
+            // Compact time HHMMSS[.fraction] -> extended HH:MM:SS.
+            if tail.length() >= 7 &&
+              (
+                tail[0].to_int() == 84 ||
+                tail[0].to_int() == 116 ||
+                tail[0].to_int() == 32
+              ) &&
+              tm_iso_digits(tail, 1, 6) >= 0 {
+              tail = slice_str(tail, 0, 3) +
+                ":" +
+                slice_str(tail, 3, 5) +
+                ":" +
+                slice_str(tail, 5, tail.length())
+            }
+            let probe = tm_year_str(1972) +
+              "-" +
+              tm_pad(mo, 2) +
+              "-" +
+              tm_pad(d, 2) +
+              tail
+            match tm_scan_iso(rt, probe, false) {
+              Ok(_) => ()
+              Err(e2) => return Err(e2)
+            }
+          } else {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "invalid month-day string")),
+            )
+          }
+        }
+        return Ok((1972, mo, d, 0, 0, 0, 0, 0, 0))
+      }
       if cname != "PlainYearMonth" {
         return Err(e)
       }

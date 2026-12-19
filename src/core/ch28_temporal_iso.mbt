@@ -332,18 +332,40 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
     year = v
     i = 4
   }
-  if i + 6 > s.length() || s[i].to_int() != 45 {
-    return tm_iso_err(rt, "invalid ISO date separator")
+  // 28.x TemporalDateString has both the extended (YYYY-MM-DD) and
+  // compact (YYYYMMDD / ±YYYYYYMMDD) DateSpec forms. The compact form is
+  // required by `argument-string-basic-and-extended-format.js` and the
+  // time-designator disambiguation family.
+  let compact_date = i + 4 <= s.length() &&
+    s.length() > i &&
+    s[i].to_int() >= 48 &&
+    s[i].to_int() <= 57
+  let mut mo = 0
+  let mut d = 0
+  if compact_date {
+    mo = tm_iso_digits(s, i, 2)
+    if mo < 0 || mo < 1 || mo > 12 {
+      return tm_iso_err(rt, "invalid ISO month")
+    }
+    d = tm_iso_digits(s, i + 2, 2)
+    if d < 0 || d < 1 || d > 31 {
+      return tm_iso_err(rt, "invalid ISO day")
+    }
+    i = i + 4
+  } else {
+    if i + 6 > s.length() || s[i].to_int() != 45 {
+      return tm_iso_err(rt, "invalid ISO date separator")
+    }
+    mo = tm_iso_digits(s, i + 1, 2)
+    if mo < 0 || i + 3 >= s.length() || s[i + 3].to_int() != 45 {
+      return tm_iso_err(rt, "invalid ISO month")
+    }
+    d = tm_iso_digits(s, i + 4, 2)
+    if d < 0 {
+      return tm_iso_err(rt, "invalid ISO day")
+    }
+    i = i + 6
   }
-  let mo = tm_iso_digits(s, i + 1, 2)
-  if mo < 0 || i + 3 >= s.length() || s[i + 3].to_int() != 45 {
-    return tm_iso_err(rt, "invalid ISO month")
-  }
-  let d = tm_iso_digits(s, i + 4, 2)
-  if d < 0 {
-    return tm_iso_err(rt, "invalid ISO day")
-  }
-  i = i + 6
   match tm_iso_range(rt, year, mo, d) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -419,6 +441,35 @@ fn tm_scan_iso(rt : RT, s : String, allow_zone : Bool) -> Result[TMISO, Flow] {
       }
     } else if i < s.length() && (s[i].to_int() == 46 || s[i].to_int() == 44) {
       return tm_iso_err(rt, "fractional minutes are not allowed")
+    }
+  } else if i < s.length() && s[i].to_int() >= 48 && s[i].to_int() <= 57 {
+    // 28.x TimeSpec compact form: HHmm or HHmmss, optionally followed by
+    // a fraction. `T0030`, `152330.1`, `19761118T152330.1+0000` all land
+    // here; without this branch the remaining digits surface as the
+    // misleading "trailing characters in ISO string".
+    let mv = tm_iso_digits(s, i, 2)
+    if mv < 0 || mv > 59 {
+      return tm_iso_err(rt, "invalid ISO minute")
+    }
+    mi = mv
+    i = i + 2
+    if i < s.length() && s[i].to_int() >= 48 && s[i].to_int() <= 57 {
+      let v = tm_iso_digits(s, i, 2)
+      if v < 0 || v > 60 {
+        return tm_iso_err(rt, "invalid ISO second")
+      }
+      se = if v == 60 { 59 } else { v }
+      i = i + 2
+    }
+    if i < s.length() && (s[i].to_int() == 46 || s[i].to_int() == 44) {
+      let (ni, a, b, c) = match tm_iso_fraction(rt, s, i) {
+        Ok(t) => t
+        Err(e) => return Err(e)
+      }
+      i = ni
+      ms = a
+      us = b
+      ns = c
     }
   } else if i < s.length() && (s[i].to_int() == 46 || s[i].to_int() == 44) {
     // Fractional hours are explicitly not part of the grammar.
