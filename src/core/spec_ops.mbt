@@ -797,6 +797,26 @@ fn spec_delete_prop(rt : RT, v : Value, key : String) -> Bool {
         if f.props.contains(dk) {
           let _ = f.props.remove(dk)
         }
+        // 10.1.10 OrdinaryDelete removes the WHOLE own property.
+        // spec_has_own_prop(VFunc) checks props OR getters OR setters,
+        // so leaving the accessor tables intact makes hasOwnProperty
+        // stay true after `delete` and propertyHelper.js isConfigurable
+        // wrongly reports a configurable accessor as non-configurable
+        // (Annex B.2.5 legacy RegExp prop-desc.js family). The VObj
+        // branch already clears getters/setters in delete_prop.
+        if f.getters.contains(key) {
+          let _ = f.getters.remove(key)
+        }
+        if f.setters.contains(key) {
+          let _ = f.setters.remove(key)
+        }
+        let mut j = f.keys.length() - 1
+        while j >= 0 {
+          if f.keys[j] == key {
+            let _ = f.keys.remove(j)
+          }
+          j = j - 1
+        }
         true
       } else {
         true

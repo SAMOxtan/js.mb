@@ -495,6 +495,24 @@ fn call_ch22_regexp(
   // legacy-accessors cases exercise; the setter itself is a real
   // built-in Function object so `typeof desc.set === "function"` holds.
   if slice_str(name, 0, 14) == "RegExp.setter." {
+    // B.2.5 SetLegacyRegExpStaticProperty(C, thisValue, ..., val)
+    // step 2: SameValue(C, thisValue) where C is %RegExp%. The
+    // input/this-*-constructor.js family calls desc.set() detached,
+    // with a RegExp instance, RegExp.prototype and subclass/cross-realm
+    // constructors; all must throw TypeError.
+    let ok = match this_v {
+      VNative(n) => n == "RegExp"
+      _ => false
+    }
+    if ok == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "RegExp legacy setter called on incompatible receiver",
+          ),
+        ),
+      )
+    }
     return Ok(VUndefined)
   }
   not_impl(rt, name)
