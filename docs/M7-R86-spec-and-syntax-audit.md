@@ -5578,3 +5578,158 @@ Temporal 含 `out-of-range` 93、`relativeto` 120、`max` 59、`min` 42，
 `共同测得 20715 转绿 66 新红 0 BE=0`，提交 `f3afb3a`。
 转绿数与 YB265 副本全量诊断的 66 条 **精确对账**，
 无外溢收益、无回归。
+
+## 124. YB270：全 TypedArray 当前诊断 → IsTypedArrayOutOfBounds 成套层
+
+### 方法沿用
+上一轮把"全量当前精确诊断"用在 Temporal 1817 条并拿下 66 条。
+本轮对 75c91f9 快照里 **336 条 TypedArray 红例**同样处理：
+建干净副本 52.9s、diag_assert/diag_real 各 336 cases、
+一次 build 44.0s、两次 run 27.6s，**总计 134.6s** 拿到当前 HEAD 下
+每条用例的真实断言文本与异常类型。
+
+归一化聚类最大簇 54 条
+`Expected a TypeError to be thrown but no exception was thrown at all`，
+其中 **50 条是 20+ 个方法的 resizable-buffer.js 族**：
+at / entries / keys / values / every / includes / fill / set /
+forEach / some / findLast / findLastIndex / slice / map / filter /
+reduceRight / reverse / join / indexOf / toLocaleString …
+共同结构：CreateResizableArrayBuffer → 构造 fixed-length 与
+length-tracking 视图 → rab.resize 缩小 → assert.throws(TypeError)。
+
+### 最小复现（diag_js + resizable harness，25s）
+```
+INIT   rab=16 fixed=4 track=4 at=3
+SHRINK rab=12 fixed=0 track=3
+AT undefined          <- 必须抛 TypeError
+BL 0
+ENTRIES OK            <- 必须抛 TypeError
+TRACK_AT 2
+```
+`diag_js.py` 默认 harness 不含 resizableArrayBufferUtils.js，
+需手工拼 62KB harness 前缀才能跑 CreateResizableArrayBuffer。
+
+### 根因：两处 OOB 判定缺口（同一规范条款 23.2.5.1.4）
+1. `ta_view_len`（ch23_indexed.mbt:875）的 fixed 分支在
+   `blen < off + fixed*BPE` 时返回 0；`ta_resync_view` 又用这个 want
+   把 elems pop 到 0，于是 `ta_view_oob` 的
+   `ab_size < off + elems.length()*BPE` 变成 `12 < 0` = false，
+   dispatch 入口 ValidateTypedArray 被绕过，OOB 视图被当成正常空数组。
+   修法：`ta_resync_view` 对 fixed-length 且已 OOB 的 view 直接 return，
+   保留 elems 长度（= [[ArrayLength]]）；getter 继续用 ta_view_len
+   的 0 分支（10.4.5.x web-reality zeros）。单独贡献 **2 转绿**。
+2. `ta_view_oob`（ch23_ta_species.mbt:33）对 length-tracking 直接
+   `return false`，漏了规范里的 auto-length 分支
+   `byteOffset > DataBlock.ByteLength`。用例在 rab.resize(1*BPE) 后
+   断言 lengthTrackingWithOffset（byteOffset=2*BPE）的方法抛 TypeError。
+   修法改为 `if tracking { ab_size(rt,bid) < off } else { … }`。
+   单独贡献 **50 转绿**。
+
+### 副本验证（336 条全量诊断，同一干净副本贴补丁前后）
+- 最小复现贴补丁后：`AT ERR TypeError: Cannot operate on an
+  out-of-bounds TypedArray`、`ENTRIES ERR` 同款，
+  `fixed=0` / `BL 0`（getter zeros）与 `TRACK_AT 2` 保持不变。
+- 336 条：**52 转绿 / 0 新红 / 60 变化**，方向
+  `T262→NONE 52`、`T262→T262 8`，无 RANGE/TYPE 误伤。
+  转绿散布在 20+ 个方法的 resizable-buffer.js 与
+  length/byteLength 的 resized-out-of-bounds-* 族。
+
+### 结论：纠正此前"RAB 是算法长尾"的定性
+R160 前后的结构普查把 resizableArrayBufferUtils 180 条定性为
+"二十余个方法在 resize 中途的观察顺序与 OOB 边界长尾，属算法级而非
+整层缺失"。本轮证实其中至少 52 条是**一个规范条款的两个分支缺口**，
+且修法只动 2 个函数、20 行。教训：五级族分散不等于多根因，
+"方法名分散 + 断言文本一致"往往是同一个抽象操作没接上。
+
+### 负结果：解构 Early Error 26 条不是单一开关
+`expected=SyntaxError:parse / actual=Error:runtime` 286 条里
+for-of/dstr 26 条（13 文件 × default/strict）全是
+$DONOTEVALUATE() 用例：array-rest-init、array-rest-before-*、
+obj-rest-not-last、nested-obj-invalid、strict arguments 等，
+规则彼此独立，属 8.6.3 / 13.15.1 的静态检查长尾，
+最大单点 2 条（×2 mode），不值得单开一轮。
+
+### 正式账（completed success，249 batches 齐备）
+`50543935459`（f3afb3a，YB265）：**89403 / 80358 通过 / 9045 红 /
+89.88%**，对同为 success 的 `75c91f9` 为 **66 转绿 / 0 新红**，
+与本地副本诊断、YB266 门禁的 66 条**精确对账**。
+
+## 125. YB273：SuperProperty 计算型访问 `super["x"]` 的成套缺口
+
+### 证据
+对 `f3afb3a` 快照里 **484 条 class 域红例**做全量当前精确诊断
+（diag_assert 484 cases，build 27.1s + run 28.3s），聚类得 26 条
+`MSG:ReferenceError:super is not defined`，其中 24 条集中在
+`*-direct-eval-contains-superproperty-2.js`（12 文件 × 2 mode）：
+```
+var A = class {}
+var C = class extends A {
+  x = eval('executed = true; super["x"];');
+};
+new C(); assert.sameValue(executed, true);
+```
+另有 `statements/class/definition/numeric-property-names.js` ×2。
+
+最小复现（diag_js，71s）：
+```
+ERR ReferenceError: super is not defined executed=true
+METHOD ERR ReferenceError: super is not defined
+```
+（后者 `class B { m() { return eval('super["toString"] !== undefined'); } }`）
+
+### 根因
+`parse_primary` 把 `super` 解析成 `EIdent("super")`；`super.x` 是
+`EMember(EIdent("super"), "x")`，已在 eval_expr / make_ref_from_expr /
+ECall-callee 三处特判。**`super["x"]` 却是 `EIndex`**，三处 EIndex
+分支都直接 `eval_expr(o)` 求值 `EIdent("super")`，走普通标识符
+查找 → `ReferenceError: super is not defined`。
+（native_dispatch.mbt:247 的 "super.constructor" 分支抛同名错误，
+但只在 SuperCall 时进入，不是本族根因。）
+
+规范 13.3.7.2 SuperProperty : super [ Expression ]：
+求值 Expression → ToPropertyKey → ref_super_property（GetSuperBase
++ actualThis），不是普通 Reference。
+
+### 修法与副本验证
+三处 EIndex 分支补 `o is EIdent("super")` 对称特判：
+`eval_expr`（读取）、`ECall` callee（方法调用需用
+get_this_value(r) 作 receiver）、`make_ref_from_expr`（赋值/
+delete/update/for-of target）。副本 build 84.2s、最小复现
+`OK executed=true` / `METHOD true`、484 条全量诊断
+**26 转绿 / 0 新红 / 26 变化**，方向全部 `REF→NONE`，
+与 26 条 `super is not defined` 精确对账。
+
+### 方法小结
+连续两轮用"对某个域的全量红例生成当前精确诊断 → 归一化聚类
+→ 最小复现 → 副本验证"拿下两个成套层：
+YB270（TypedArray 336 → 52 转绿）、YB273（class 484 → 26 转绿），
+各约 2–3 分钟诊断 + 1 分钟最小复现，且都零回归。
+
+### 等待期候选（已定性，不硬上）
+`regExpUtils.js` 48 条关联红例里 26 条 `SyntaxError:parse`
+（13 文件 × 2 mode），全部在
+`property-escapes/generated/strings/*`（Basic_Emoji、RGI_Emoji* 等 7 个）
+与 `unicodeSets/generated/rgi-emoji-13.1..17.0.js`（6 个），期望 OK。
+最小诊断坐实：`/^\p{Basic_Emoji}+$/v` 报
+`SyntaxError: Invalid regular expression`，`/[\p{Basic_Emoji}]/v` 同样。
+
+根因：`ch22r_parse_escape`（ch22_regex_engine.mbt:876）的 `\p/\P`
+分支走 `ch22_unicode_prop_lookup` + `ch22_unicode_decode_set`，
+是 **UCD 码点属性表**；R173 层 T 的 7906 条 properties-of-strings
+数据表只在 class 内的 `ch22r_parse_v_*` 通道使用。`Ch22rNode` 目前
+只有 `Ch22rNClass(Array[(Int32,Int32)], Bool)`，无法承载字符串集，
+要把字符串属性做成 class 外 atom 需新增节点类型并让 NFA 展开
+7906 条串的分支，属引擎结构改动、收益 26 条，登记候选。
+
+`atomicsHelper.js` 168 条全 `Test262Error:runtime`（Atomics/wait
+bigint 32、waitAsync/bigint 25 等），需 `$262.agent` host 调度，
+本地探针跑不出，属测量缺口而非单点缺口。
+
+**YB271 / YB274 收口**
+- YB271：9714 ids 双跑 `共同测得 9714 转绿 92 新红 0 BE=0`，
+  提交 `572bcd2`。转绿族 TypedArray/prototype 52（= 副本诊断
+  精确对账）+ Array/prototype 36 + destructuring/binding 2 +
+  TypedArrayConstructors/ctors 2，属 OOB 修复的外溢正向收益。
+- YB274：6484 ids 双跑 `共同测得 6484 转绿 26 新红 0 BE=0`，
+  提交 `eab26ef`。转绿族 statements/class 14 + expressions/class 12，
+  与 YB273 副本 484 条诊断的 26 条精确对账。
