@@ -481,13 +481,19 @@ fn rs_symbol_dispatch(
   tail : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  if ch22_is_regexp(rt, this_v) == false {
+  // 22.2.7.x step 1-2: only `Type(rx) is Object` is required. The
+  // @@match / @@matchAll / @@replace / @@search / @@split algorithms all
+  // read flags / constructor / @@species / exec through Get, so a plain
+  // object with a custom `exec` is a valid receiver. Requiring
+  // [[RegExpMatcher]] (ch22_is_regexp) rejected the whole cstm-exec /
+  // species-ctor / lastindex-observation family of test262 cases.
+  if ch27_is_object(this_v) == false {
     return Err(
       FThrow(
         error_obj(
           rt,
           "TypeError",
-          "RegExp.prototype." + tail + " requires a RegExp",
+          "RegExp.prototype." + tail + " requires an object",
         ),
       ),
     )

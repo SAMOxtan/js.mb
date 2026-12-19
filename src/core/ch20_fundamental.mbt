@@ -1897,7 +1897,13 @@ fn call_function_method(
           ps = ps + ch20_param_name(f.params[i])
           i = i + 1
         }
-        return Ok(VStr("function " + f.name + "(" + ps + ") { ... }"))
+        // 20.2.4: an implementation-dependent NativeFunction-syntax
+        // representation is explicitly allowed. "{ ... }" satisfied
+        // neither assertToStringOrNativeFunction's exact-source branch
+        // nor validateNativeFunctionSource's `{ [native code] }` branch.
+        return Ok(
+          VStr("function " + f.name + "(" + ps + ") { [native code] }"),
+        )
       }
       VNative(n) =>
         return Ok(
