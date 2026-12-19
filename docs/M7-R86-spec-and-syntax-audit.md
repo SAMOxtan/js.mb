@@ -4471,3 +4471,99 @@ ancestry 的 2 条真新红已被 R217 消除，累积账干净。
 3. `test/language/import/import-defer/evaluation-triggers` 74 条
    （无真消息诊断）、`ShadowRealm/prototype/evaluate` 44 条、
    `for-of/dstr` 140 条 + `assignment/dstr` 87 条。
+
+## 111. R223：Integer-Indexed [[Set]] / OrdinarySet / Proxy [[Set]] 转发
+
+**归因**（用 `diag_real.py` / `diag_assert.py` 在副本上按 turbo_probe
+同口径单跑真实用例，拿到精确断言消息，不再依赖 `Uncaught [object Object]`）：
+`test/built-ins/TypedArrayConstructors/internals/Set` 40 条红分四类
+真实消息 —— "N setter should be unreachable!"（8 文件）、
+"Reflect.set should fail (receiver: another typed array of shorter length)"、
+"Reflect.set(sample, key, 42) must return false"、
+"valueOf is called exactly once Expected SameValue(«0», «1»)"。
+
+四个根因：
+- `call_reflect` 的 `m == "set"` 尾部是 `set_value_prop` + 无条件 true，
+  不检查 writable 也不认 receiver；`canon && same==false` 分支把
+  `set_prop_accessor` 的 Ok 一律映射成 true。
+- `set_prop_accessor` 只在 receiver 自身是 TypedArray 时调
+  `ta_exotic_set`；原型链上的 TypedArray 被当普通对象，于是
+  `TA.prototype` 上的 accessor setter 被误触发。
+- 缺 OrdinarySet 的 `Receiver.[[DefineOwnProperty]]` 投影
+  （Proxy trap / Array length / 短 TypedArray / 非 extensible）。
+- `ta_exotic_set` 对越界 canonical 索引直接返回成功，但规范
+  10.4.5.16 TypedArraySetElement 在 IsValidIntegerIndex 检查**之前**
+  就要 ToNumber/ToBigInt，valueOf 必须恰好调用一次。
+
+**修法**（全部限制在 TypedArray 域，普通对象热路径不动）：
+新增 `src/core/ta_ordinary_set.mbt`：
+`ta_internal_set`（10.4.5.5 [[Set]]，SameValue(O,Receiver) 走
+TypedArraySetElement、receiver 改变且索引无效返回 true、其余落到
+OrdinarySet）、`ta_ordinary_set`（10.1.9.2，ownDesc → 原型链 →
+accessor setter / data writable → Receiver 定义）、
+`ta_receiver_define`（Proxy defineProperty trap / Array length /
+TypedArray exotic define / 非 extensible 的 bool 投影）、
+`ta_chain_has_instance`。
+接入点四处：`call_reflect` 的 Reflect.set（target 是 TA 时走
+ta_internal_set）、`set_prop_accessor`（原型链上第一个 TA
+instance 的 canonical 分支）、`proxy_set` 的 absent-trap 分支
+（转发给 leaf.[[Set]] 且 Receiver 保持为 Proxy）、
+`ta_exotic_set` 的越界分支补 ToNumber/ToBigInt。
+
+副本真实断言插桩结果：
+`key-is-not-canonical-index.js` ×2、`key-is-out-of-bounds-receiver-is-proto.js`
+由红转 OK；两个 `*-reflect-set.js` 从
+"Reflect.set should fail (receiver: shorter length)" 推进到末尾的
+"value should not be coerced"；两个 `*-prototype-chain-set.js` 从
+"setter should be unreachable!" 推进到后面的断言；
+`proxy_set` 转发层修掉了
+"Proxy's [[DefineOwnProperty]] exotic method should be called
+Expected SameValue(«0», «1»)"。
+
+**R224 双跑门禁**（4524 ids，含 TypedArray internals / Reflect.set /
+Proxy set / defineProperty / Object.defineProperty 核心族 2854）：
+```
+[19:07:08] PRE probe rc=0 lines=4325 elapsed=263237ms
+[19:11:31] POST probe rc=0 lines=4325 elapsed=224444ms
+共同测得 4324 转绿 22 新红 0
+转绿族：22 test/built-ins/TypedArrayConstructors/internals
+```
+`BE=1` 拦下但两边 `BATCH_ERROR 6` 同在第 2601 行、测得集合
+完全相同（4324）、共同缺失 200 —— 对称测量缺口，按既定口径
+手动收口 `d6fccb1` 并 dispatch CI。
+
+**正式账（连续五个完整 success run，全部 249 batches / 89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | 相对上一 run |
+|---|---|---|---|---|---|---|
+| 50473503629 | 250ce9e | R211-R214 | 79756 | 9647 | 89.21% | — |
+| 50474592076 | 9313263 | R215 | 79772 | 9631 | 89.23% | 16 转绿 / 0 新红 |
+| 50475847305 | 2d862cd | R217 | 79776 | 9627 | 89.23% | 4 转绿 / 0 新红 |
+| 50477178420 | dbb30dd | R219+R221 | 79868 | 9535 | **89.33%** | **92 转绿 / 0 新红** |
+
+`dbb30dd vs e7d11a1`：**367 转绿 / 0 新红**，累积账干净。
+本地双跑口径再次与全量吻合：R215=16、R217=4、R219=55、R221=36，
+后两批合计 91 与正式差集 92 只差 1 条（抖动 cohort 边界）。
+另记一次记账陷阱：`ci_failures_50475847305.json.gz` 曾把
+in_progress 的 243-batch 版本（84652 cases / 9032 红）提交进仓库，
+用它对账会得出 "591 新红" 的假象；已重抓完整 249-batch 版本
+（89403 / 9627）覆盖。**对账前必须确认文件是完成态快照**。
+
+**该族剩余红例的定性（不是 R223 的回归）**
+- 两个 `*-reflect-set.js` 卡在 "value should not be coerced"：
+  引擎的 `===` 对两个对象做 ToPrimitive（副本插桩
+  `receiver[0] === value` 就 +2 次 valueOf，`assert.sameValue`
+  再 +3），属严格相等近似的独立缺口。
+- 两个 `*-prototype-chain-set.js` 卡在
+  "TypedArray.prototype getter requires a TypedArray receiver"：
+  `Array`/`String` 对象把原型设成 TypedArray 后读 `length` 会误命中
+  `%TypedArray%.prototype` 的 getter，属属性查找层缺口。
+- 其余 `detached-buffer` / `immutable-buffer` / `conversion-operation`
+  / `tonumber-value-throws` 等散在 buffer 状态与 ToNumber 挂钩层。
+
+**下轮候选**：
+1. 严格相等的对象 ToPrimitive 近似（`===` 不该碰 valueOf）与
+   `%TypedArray%.prototype` getter 的 receiver brand 检查 ——
+   两者合起来能解锁 Set 族剩下的 8 个文件 ×2。
+2. Temporal 域仍约 1400 条，散在精确算术 / FP 舍入层。
+3. `import-defer/evaluation-triggers` 74 条（无真消息诊断）、
+   `ShadowRealm/prototype/evaluate` 44 条、`for-of/dstr` 140 条。
