@@ -5301,3 +5301,139 @@ success 后的完整快照才是正式账。
 | 50514525039 | 6f688de | R238+R240+R242 | 80082 | 9321 | 89.57% |
 | 50524111586 | 1e69010 | R244+R246+R248+R251 | **80153** | **9250** | **89.65%** |
 （`3414767` / `50517806798` 虽 249 齐备但 CI 标 failure，不入表。）
+
+## 120. R254 / YB256：Error message 描述符与 push/unshift 的 Set(Throw=true)
+
+**R254（20.5.1.1 / 20.5.8.1 Error 构造 message 属性）**
+副本精确断言诊断里 14 条同源：
+`class/subclass/builtin-objects/Error/message-property-assignment.js` 与
+`NativeError/{EvalError,RangeError,ReferenceError,SyntaxError,TypeError,
+URIError}-message.js` ×2，消息
+`message descriptor should not be enumerable`。
+根因：`ch20_error_ctor` 无条件 `error_obj(rt, kind, msg)`，其
+`set_prop("message")` 是默认 "111"（可枚举）；规范只在 message
+非 undefined 时用 `CreateNonEnumerableDataPropertyOrThrow` 定义
+（writable:true / enumerable:false / configurable:true），且无参时
+**不**创建 own message。
+修法：ch20_error_ctor 分支——非 undefined 时
+`ch20_set_flags(rt, ev, "message", true, false, true)`；undefined 时
+从 `rt.objs[id].props` 与 `keys` 移除 own "message"
+（复用 ds_suppressed_error 的既有模式）。
+独立副本 1038 例（Error 相关 568 + 170 候选族 + 300 条
+Object.keys/JSON.stringify/getOwnProperty 哨兵）**同树**双跑：
+**24 转绿 / 0 新红**，覆盖 AggregateError / Error / NativeErrors /
+message 全域与 subclass builtin-objects 全族。
+
+**YB256（23.1.3.21/.34 push/unshift 的 Set(O,P,V,true)）**
+R253 诊断里 push 13 + slice 8 等 `Expected a TypeError to be thrown
+but no exception was thrown at all`。根因两处：
+- `array_like_stack` 的 push/unshift 分支用 `array_like_set`
+  （= set_prop_accessor，PutValue 语义，sloppy 静默忽略失败），
+  而规范要求 Set(..., Throw=true)；同 pkg 已有
+  `array_like_set_throw` 表达该语义。
+- `array_like_set_throw` 的 else 分支只查原型链 non-writable data
+  property，漏了 **non-extensible**：Object.preventExtensions(array)
+  后新增索引 / 改 length 应抛
+  （push/array-non-extensible.js、set-length-array-is-frozen.js）。
+修法：补 `spec_is_extensible(rt, ov) == false` 的 TypeError，
+并把 push/unshift 的三处 `array_like_set` 换成 `array_like_set_throw`。
+独立副本 282 例（push/slice/pop/unshift 全域 + 400 条 Array 抽样）
+**同树**双跑：**22 转绿 / 0 新红**，全在 push 与 unshift 的
+non-extensible / frozen / non-writable-length / string-receiver 族。
+
+**并发会话的三个操作教训**（本轮实测，非推测）
+1. 同名文件覆盖：另一会话也在用 `r254_layers.py` /
+   `R253_DIAG_IDS.txt` 等编号名，导致我写的文件被覆盖成别的层
+   （derived [[Construct]] / Temporal 诊断集）。改用独立前缀
+   `yb254_*` / `YB255_*` 与独立副本 `/data/workspace/yb_tree` 后消失。
+2. **跨树比较制造假新红**：PRE 取自 `/data/workspace/r234_copy`
+   （另一会话已贴 derived 补丁），POST 取自 `yb_tree`（无该补丁），
+   报出 12 条 `derived-class-return-override-*` 假新红。
+   必须在**同一棵树**上做 stash/贴补丁前后双跑；重做后
+   24 转绿 / 0 新红。
+3. **并发 git 操作破坏链**：YB255 门禁链（3238 ids）的 PRE 期间
+   另一会话在主树做了 `git commit`，HEAD 变化使
+   `stash pop` 语义错乱，POST 未带补丁，`转绿=0` 被门禁 SKIP；
+   `.git/index.lock` 一度阻塞 stash pop。补丁经
+   `git stash show -p` 备份后由主力链统一收口。
+
+**正式账**：`50524111586`（1e69010）= 89403 / 80042 / 9361、
+89.53% 的下一版，见主力链对账。本两层与 derived [[Construct]]、
+Temporal Now 层合并进 r257 门禁链统一提交，避免并发链互抢。
+
+## 121. YB261 / YB262：私有元素重复初始化、SortCompare 默认 ToString
+
+**R257 / yb260 之间**：`3086d83`（R254/R256 + Error message + push
+Set-throw）19505 ids 双跑 `49 转绿 / 0 新红`，CI
+`50529723752` 249-batch 完整快照
+**89403 cases / 80299 pass / 9104 failures / 89.82%**，
+相对 `1e69010` **146 转绿 / 0 新红**，相对 `e7d11a1` 基线
+**798 转绿 / 0 新红**；CI 结论仍是 completed **failure**
+（超时批次标记），按口径纪律差集仅作参考，不进正式账表。
+
+**YB261（15.7.14 PrivateMethodOrAccessorAdd 重复初始化）**
+`test/language/statements/class/elements/
+private-method-double-initialisation{,-get,-set,-get-and-set}.js`
+× 2 模式 = 8 条，精确消息 `Expected a TypeError to be thrown but no
+exception was thrown at all`。形态：
+```
+class Base { constructor(o) { return o; } }
+class C extends Base { get #p() {} }
+var obj = {};
+new C(obj);
+assert.throws(TypeError, function() { new C(obj); });
+```
+Base 的显式 `return o` 使 SuperCall 的 BindThisValue 把外部对象绑为
+C 的 this，C 的私有元素安装到该对象上；同一对象第二次安装同名
+PrivateElement 应抛 TypeError。
+
+引擎 `native_dispatch.mbt::call_native` 的 `"super.constructor"`
+分支已把该语义等价实现为「给 SuperCall 返回的外部对象打 derived
+类的 private brand」（原注释即写明 "Initializing class elements on
+that object is equivalent to stamping the derived class's private
+brand"），但每次都直接 `stamp_private_brand` 覆盖，缺重复检测。
+修法：`make_class_inner`（interp.mbt）把 `priv_names.length()` 记入
+ctor 的 `props["_priv_elems"]`；native_dispatch 在 stamp 前检查
+`object_private_brand(rt, result) == pb` → TypeError。限定
+`_priv_elems > 0` 是为了让**无私有元素**的类重复 `new C(obj)`
+仍不抛（规范只针对已安装的 PrivateElement）。
+
+独立副本 8960 例（class/elements 与含 private 的全域 + 400 条
+class 哨兵）**同树**双跑：**8 转绿 / 0 新红**，转绿全部是
+目标 8 条，无外溢收益也无回归。
+
+**YB262（23.1.3.30 SortCompare 默认比较器的 ToString）**
+`Array/prototype/sort/S15.4.4.11_A2.*_T3.js`、`_A3_T*.js`、
+`bug_596_1.js` 等 7 条 `Check ToString operator`。典型：
+```
+var obj = { valueOf: function(){return 1},
+            toString: function(){return -2} };
+[undefined, 2, 1, "X", -1, "a", true, obj, NaN, Infinity].sort();
+// 期望 obj 按 "-2" 排序，而非 "[object Object]"
+```
+规范 23.1.3.30 无 comparator 时对 x/y 用 `ToString`（7.1.17 =
+ToPrimitive(hint=string)）。引擎 `c23_sort_take_left`
+（ch23_indexed.mbt:223）非 callable 分支却用 `to_string(a, rt)`，
+对 VObj 直接渲染 "[object Object]"，跳过覆写的 toString。
+这是**同一套 ToPrimitive(string) 转换的第三个入口**：
+R246 已把 `String(value)` 换成 `to_string_checked`，
+R251 把 `to_property_key` 的 VFunc/VNative 分支对齐，
+此处是遗漏点。
+
+修法：非 callable 分支对 a、b 逐个 `to_string_checked`，Err 传播
+（SortCompare 的 ToString 可 abrupt），再 `c23_str_compare`。
+
+独立副本 685 例（sort 全域 185 + 500 条 Array/TypedArray 哨兵）
+**同树**双跑：**6 转绿 / 0 新红**，全部落在
+S15.4.4.11_A2.1_T3 / _A3_T1 / bug_596_1 的 default/strict。
+
+**两层合并**：YB263 门禁链定向集由 R260 集、YB261 与 YB262 诊断集
+并集裁剪而来，覆盖 class/elements 私有元素族、sort 族与回归哨兵。
+
+**R257 / yb260 收口**：`3086d83` 19505 ids 双跑
+`49 转绿 / 0 新红`；`b189574` 20330 ids 双跑
+`56 转绿 / 0 新红`（转绿全在 `test/built-ins/Array/prototype`）。
+`50529723752`（3086d83）249-batch 完整快照 89403 / 80299 / 9104
+/ 89.82%，`vs 1e69010` 146 转绿 0 新红、`vs e7d11a1` 798 转绿
+0 新红，但 CI 结论为 failure（超时批次标记），按口径纪律
+不入正式账表。下一版 CI `50536764695`（b189574）仍在跑。
