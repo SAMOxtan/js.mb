@@ -1154,8 +1154,15 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
       }
       i = i + 1
     }
-    // 10.4.2: array-exotic objects expose a non-enumerable "length" key.
-    out.push("length")
+    // 10.4.2: ONLY array-exotic objects own a non-enumerable "length".
+    // A TypedArray instance is an integer-indexed exotic object: its
+    // `length` is an inherited getter on %TypedArray%.prototype, NOT an
+    // own property (10.4.5.8). Emitting it here made every
+    // Reflect.ownKeys(ta) / Object.getOwnPropertyNames(ta) result carry
+    // a spurious "length" (internals/OwnPropertyKeys/ family).
+    if o.kind == "Array" {
+      out.push("length")
+    }
   }
   // 10.1.11.1 OrdinaryOwnPropertyKeys: array-index keys in ascending
   // numeric order, then the remaining string keys in creation order, then
@@ -1185,7 +1192,20 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
         k == "_dispose_state" ||
         k == "_dispose_stack"
       let hidden = private_key ||
-        (o.kind == "RegExp" && (k == "_pattern" || k == "_flags"))
+        (o.kind == "RegExp" && (k == "_pattern" || k == "_flags")) ||
+        // 10.4.5: integer-indexed exotic objects keep their buffer/view
+        // bookkeeping in the ordinary arena. These are internal slots,
+        // not ECMAScript own properties, and must never show up in
+        // [[OwnPropertyKeys]] / hasOwnProperty / getOwnPropertyNames.
+        (
+          is_ta_kind(o.kind) &&
+          (
+            k == "_byteLength" ||
+            k == "_byteOffset" ||
+            k == "_buf" ||
+            k == "_tracking"
+          )
+        )
       if hidden == false {
         if ch20_is_symbol_key(k) {
           sym_keys.push(k)
