@@ -62,7 +62,7 @@ fn iter_string_code_points(rt : RT, s : String) -> Value {
       i = i + 1
     }
   }
-  ch27_make_iterator(rt, vals)
+  ch27_make_iterator_spec(rt, vals, "StringIterator")
 }
 
 ///|

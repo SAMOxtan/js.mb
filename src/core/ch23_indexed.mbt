@@ -1164,7 +1164,7 @@ fn call_ta_method(
       }
       i = i + 1
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "ArrayIterator"))
   }
   if m == "fill" {
     // 23.2.3.9: ToIntegerOrInfinity(start/end) precedes the value

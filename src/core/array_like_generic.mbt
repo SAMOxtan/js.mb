@@ -975,7 +975,7 @@ fn array_like_iterator(
     }
     k = k + 1
   }
-  Ok(ch27_make_iterator(rt, out))
+  Ok(ch27_make_iterator_spec(rt, out, "ArrayIterator"))
 }
 
 ///|

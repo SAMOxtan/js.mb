@@ -671,6 +671,14 @@ fn bootstrap_protos(rt : RT) -> Unit {
     let p = new_obj(rt, its[ii], ip)
     set_prop(rt, p, itag, VStr(itags[ii]))
     ch20_set_flags(rt, VObj(p), itag, false, false, true)
+    // 23.1.5.2.2 / 24.1.5.2.2 / 24.2.5.2.2 / 22.1.5.2.2: each
+    // %*IteratorPrototype% owns a `next` method. The 4 snapshot
+    // specializations share the existing "Iterator.prototype.next"
+    // cursor fast path; Generator / AsyncGenerator install their own
+    // CEK-machine `next` in init_gen / init_async_gen.
+    if its[ii] != "Generator" && its[ii] != "AsyncGenerator" {
+      def(rt, p, "next", "Iterator.prototype.next")
+    }
     set_proto(rt, its[ii], p)
     ii = ii + 1
   }

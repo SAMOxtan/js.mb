@@ -287,6 +287,11 @@ fn init_gen(rt : RT) -> Unit {
   set_prop(rt, tp, iter_key, VNative("TypedArray.prototype.values"))
   ch20_set_flags(rt, VObj(tp), iter_key, true, false, true)
   let ip = proto_of(rt, "Iterator")
-  set_prop(rt, ip, iter_key, VNative("Iterator.prototype.@@iterator"))
+  // init_gen runs AFTER init_ch27, so this overwrites the earlier
+  // `def(ip, @@iterator, "IteratorPrototype[Symbol.iterator]")`.
+  // Keep the clause-17 token: intrinsic_attrs row 258 gives length 0
+  // and name "[Symbol.iterator]", which the 27.1.3 name/length/prop-desc
+  // fixtures assert through `Iterator.prototype[Symbol.iterator]`.
+  set_prop(rt, ip, iter_key, VNative("IteratorPrototype[Symbol.iterator]"))
   ch20_set_flags(rt, VObj(ip), iter_key, true, false, true)
 }

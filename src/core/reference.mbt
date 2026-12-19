@@ -247,10 +247,50 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, true))
       }
+      let key = private_brand_key(rt, r.name)
+      // 6.2.5.6 PutValue step 5.b -> 7.3.?? PrivateSet step 4:
+      // an entry whose [[Kind]] is ~method~ cannot be written to.
+      if is_private_prop_key(key) && private_method_kind(rt, v, key) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Private method cannot be written to"),
+          ),
+        )
+      }
       // 10.5.9: a Proxy receiver redirects [[Set]] to the "set" trap.
-      proxy_set(rt, v, private_brand_key(rt, r.name), w, r.strict)
+      proxy_set(rt, v, key, w, r.strict)
     }
   }
+}
+
+///|
+/// 15.7 / 7.3.?? PrivateSet: detect a ~method~-kind private entry.
+/// Private FIELDS live as own properties of the instance; private METHODS
+/// and ACCESSORS live on the class prototype (or, for static elements, on
+/// the constructor). Start the walk at the receiver's [[Prototype]] so a
+/// private field that happens to hold a function is never misclassified.
+fn private_method_kind(rt : RT, v : Value, key : String) -> Bool {
+  let mut cur = spec_get_prototype_of(rt, v)
+  let mut hops = 0
+  while hops < 32 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          if rt.objs[id].props.contains(key) {
+            match rt.objs[id].props[key] {
+              VFunc(_) | VNative(_) => return true
+              _ => return false
+            }
+          }
+          cur = spec_get_prototype_of(rt, cur)
+        } else {
+          return false
+        }
+      _ => return false
+    }
+    hops = hops + 1
+  }
+  false
 }
 
 ///|

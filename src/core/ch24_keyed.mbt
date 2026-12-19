@@ -267,7 +267,7 @@ fn call_map_method(
       out.push(e[i])
       i = i + 2
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
   }
   if m == "values" {
     let e = rt.objs[id].elems
@@ -277,7 +277,7 @@ fn call_map_method(
       out.push(e[i + 1])
       i = i + 2
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -288,7 +288,7 @@ fn call_map_method(
       out.push(make_array(rt, pair))
       i = i + 2
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
   }
   // 24.1.3.x / 24.3.3.x: getOrInsert and getOrInsertComputed share one
   // algorithm — a Has lookup first, then either the supplied default or
@@ -590,7 +590,7 @@ fn call_set_method(
       out.push(e[i])
       i = i + 1
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "SetIterator"))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -601,7 +601,7 @@ fn call_set_method(
       out.push(make_array(rt, pair))
       i = i + 1
     }
-    return Ok(ch27_make_iterator(rt, out))
+    return Ok(ch27_make_iterator_spec(rt, out, "SetIterator"))
   }
   // 24.2.3.x Set methods (ES2025/2026): union, intersection, difference,
   // symmetricDifference, isSubsetOf, isSupersetOf, isDisjointFrom.

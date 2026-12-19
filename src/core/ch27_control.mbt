@@ -868,7 +868,23 @@ fn ch27_iter_snapshot(rt : RT, v : Value) -> Array[Value] {
 /// This is the shared public constructor used by Map/Set/Array iterators and
 /// by the Iterator Helpers; `next()` consumes the `_index` cursor.
 pub fn ch27_make_iterator(rt : RT, values : Array[Value]) -> Value {
-  let id = new_obj(rt, "Iterator", proto_of(rt, "Iterator"))
+  ch27_make_iterator_spec(rt, values, "")
+}
+
+///|
+/// 27.1.3 / 23.1.5 / 24.1.5 / 24.2.5: an Iterator instance's
+/// [[Prototype]] is the matching %*IteratorPrototype% specialization,
+/// which itself chains to %IteratorPrototype%. The object's `kind`
+/// stays "Iterator" because call_iterator_method gates its fast path
+/// on that brand, not on the prototype.
+pub fn ch27_make_iterator_spec(
+  rt : RT,
+  values : Array[Value],
+  spec : String,
+) -> Value {
+  let sp = proto_of(rt, spec)
+  let proto = if sp >= 0 { sp } else { proto_of(rt, "Iterator") }
+  let id = new_obj(rt, "Iterator", proto)
   set_prop(rt, id, "_values", make_array(rt, values))
   set_prop(rt, id, "_index", VNum(0.0))
   VObj(id)
