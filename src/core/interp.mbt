@@ -3187,7 +3187,6 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
               ) {
               return b
             }
-          VFunc(_) => return b
           _ => ()
         }
       }

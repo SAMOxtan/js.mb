@@ -383,18 +383,9 @@ fn call_native(
             )
           _ => false
         }
-        // 20.2.1.1 / 20.2.1.1.1: CreateDynamicFunction returns a VFunc,
-        // not a VObj. obj_id_of(VFunc) == -1 so fresh / returned_external /
-        // brand_result are all false; `class Fn extends Function {}` must
-        // still BindThisValue to that function (13.3.7.1 step 8).
-        let func_result = match result {
-          VFunc(_) => true
-          _ => false
-        }
         rt.envs[cur2].vars["_this_binding"] = if returned_external ||
           (native_base && fresh) ||
-          (brand_result && fresh) ||
-          func_result {
+          (brand_result && fresh) {
           result
         } else if e.vars.contains("_super_this") {
           e.vars["_super_this"]
