@@ -3661,3 +3661,37 @@ shim 复制全局构造器，与真 realm 语义有差，不靠改 harness 硬�
 （前者给引擎异常、后者给 Test262Error 断言文本，合起来才定位到行）。
 增量 PRE 取同探针 `R188_POST`，累计判据取 `R188_PRE`（干净 HEAD），双判据。
 全程无 sleep/等待命令，逐条打印耗时，长任务后台、`tail --pid` 衔接。
+
+## 99. R190–R192：结构普查 + 三层同批试落地，最终 2 转绿 / 0 新红
+
+**零成本普查结论（定量钉死"单轮上千"的边界）**：
+- 10239 红例里 100% 全红且规模 ≥20 的族只剩 2 个（合计 68 条）：
+  legacy-accessors 48（R188/R189 已清 44）、TypedArray/OwnPropertyKeys 20。
+- 期望×实际最大矩阵块：`expected=OK / Test262Error:runtime` **8261 条**，
+  是断言值不符的分散长尾；其次 TypeError 888、ReferenceError 211、
+  SyntaxError:parse 211（引擎过度拒绝）、Early-Error 298。
+- 5619 条真消息诊断 join 后覆盖 4703 条「仍红×真消息」。对诊断空白区
+  再做 400 条分层抽样诊断，超时只测 72 条且消息完全分散（最大簇
+  `Expected SameValue` 11 条）——**没有单点千级开关**，是实证不是推断。
+- module goal 红例 260 条，其中 import-defer/evaluation-triggers 70、
+  module-code/namespace/internals 34 是成套层，但本地探针按 Script
+  goal 跑不了，只能靠 CI 验证，单轮成本高。
+
+**三层同批试落地（R191）**，全部由 100 条 `fast_assert_probe` 精确消息反查：
+| 层 | 诊断条 | 假设根因 | 结果 |
+|---|---|---|---|
+| A SuperCall `brand_result` 加 Set/Map/WeakMap/WeakSet | 19 | 派生类 SuperCall 丢弃 intrinsic brand | 5051 条验证后仍 `incompatible receiver`，假设不成立，回滚 |
+| B YearMonth 月粒度边界（只改 `tm_parse_iso_parts` fallback） | 26 | `tm_iso_range(y,mo,1)` 日粒度误用 | 只改到 fallback，主路径没动，0 收益 |
+| C ParseTemporalTimeString 歧义串拒绝 | 16 | R186 紧凑 TimeSpec 放宽过度 | 补丁生效（复验抛 `ambiguous Temporal time string...`），但用例仍红，回滚 |
+
+5051 条 PRE 207.8s / POST 202.9s、build gate 17.5s，**三层合批 0 转绿 / 0 新红**，门禁如实拦下。教训写死：改 `brand_result` 白名单不足以修 Set 子类；`tm_iso_range` 有 6 个调用点，必须逐个定位真实路径再动手。
+
+**R192 收口（`7c71212`）**：复验证实 `PlainYearMonth/limits.js` 的真实路径是
+`ch28_temporal_convert.mbt:749 tm_plain_from_bag`（属性包/构造），不是
+fallback。给 `cname=="PlainYearMonth" && y==-271821 && mo==4` 的
+`tm_iso_range` 单独用 `range_d=19`（月粒度），`tm_set_date` 仍用原 d。
+3280 条定向：**2 转绿 / 0 新红**，已推送并 dispatch CI。
+
+**加速**：诊断用 `fast_assert_probe` 100 条 52.6s、6 条复验 13.3s；
+PRE 复用 `R191_POST` 零成本；3280 条 POST 156.8s。全程无 sleep/等待命令，
+逐条打印耗时，长任务后台、退出事件衔接。
