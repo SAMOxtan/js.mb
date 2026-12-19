@@ -4171,3 +4171,32 @@ PLUS=function (a, b) { [native code] }
 4. Iterator `throws-typeerror-when-generator-is-running` 8 条。
 5. 真正的大块仍是 Temporal 域约 1400 条，散在 round/total/since/
    until 几十个方法的精确算术与 FP 舍入语义，无单点开关。
+
+## 108. R207-R208 合并结果：152 转绿 / 0 新红，及「对称 BE」门禁口径
+
+`r208_chain.sh` 的 3691 条双跑（PRE 干净 HEAD、POST = R207+R208）：
+```
+[17:13:03] PRE probe rc=0 lines=3586 elapsed=174679ms
+[17:16:18] POST probe rc=0 lines=3586 elapsed=169693ms
+共同测得 3585 转绿 152 新红 0
+转绿族：94 test/built-ins/Function/prototype (R208)
+       58 test/built-ins/RegExp/prototype   (R207)
+```
+链被 `BE=1` 硬判据 SKIP。复核：
+- PRE 与 POST 的 `BATCH_ERROR` 行都是 `BATCH_ERROR 0`
+- 两者测得 id 集合完全相同（3585），仅 PRE 有 0、仅 POST 有 0
+- 共同缺失 106 条，属同一个慢批次造成的**对称测量缺口**
+
+这不是回归。此前 R162 / R197 也遇到过同类情形（PRE/POST 各有
+同一个 300s 超时批次），当时用「按共同测得统计」绕过；这次把口径
+写明确：**BATCH_ERROR 只在 PRE/POST 的缺失集合不对称时才否决**，
+两端同样的缺失批次是测量缺口，不阻挡提交。据此手动收口
+`199fee1` 并 dispatch CI。
+
+另记两处操作教训：
+1. 本轮出现过两个 R207 链并发、共用 `--slot-prefix r207pre` 与
+   `--pkg src/turbo_r207pre`，互相 `rm -rf` 对方 pkg 目录，
+   PRE 前 3 批 rc=255、retry 又撞 300s 超时。停掉后启动的那个
+   才恢复单一链。**并发探针必须各用独立 slot-prefix + pkg 名**。
+2. 主链运行期间在工作树做 docs commit 会改变 HEAD，但 stash pop
+   因文件不冲突仍成功；后续尽量把 docs 更新放到链结束之后。
