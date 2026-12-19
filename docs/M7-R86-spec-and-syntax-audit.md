@@ -5490,3 +5490,91 @@ private-method-double-initialisation 全族）、
 `test/built-ins/Array/prototype` 6（= YB262 的 sort ToString），
 与两层各自副本诊断 8 + 6 **精确对账**。
 两次独立口径、一次合并门禁，均无外溢收益与回归。
+
+## 123. YB265：全 Temporal 当前精确诊断 → 派生构造白名单成套层
+
+### 方法升级（本轮最大加速）
+此前多轮用 `R198_ALIVE_MSG.json`（5479 条历史真消息）join 红清单
+找候选，但上一轮已证实**历史消息会过时**（waitAsync 13 条标着 R201
+已修的 capability 错误）。本轮改为：对 `b189574` 完整快照里的
+**1817 条 Temporal 红例一次性生成全量当前精确断言 + 引擎异常诊断**
+（diag_assert/diag_real 各 1817 cases，一次 build 37.5s、
+两次 run 28.8/29.1s，**总计 95s**），得到每条用例在当前 HEAD 下的
+真实断言文本与异常类型，再做归一化聚类。这比抽样诊断更完整，
+比历史矩阵更可信，且零额外探针开销。
+
+### 找到的成套层：Temporal 派生构造 BindThisValue
+聚类得 **66 条 `subclassing-ignored.js`**（33 文件 × default/strict），
+全部 expected=OK、全部报
+`Temporal.X method called on incompatible receiver`，
+散布在 Duration/Instant/PlainDate/PlainDateTime/PlainTime/
+PlainYearMonth/PlainMonthDay/ZonedDateTime 的 12+ 个 prototype 方法族。
+
+最小复现（diag_js，26s）：
+```
+class MySubclass extends Temporal.Duration {
+  constructor() { super(0,0,0,-4,-5,-6,-7,-987,-654,-321); }
+}
+var inst = new MySubclass();
+Object.getPrototypeOf(inst) === MySubclass.prototype   // true
+inst.abs()                                            // TypeError: incompatible receiver
+Temporal.Duration.prototype.abs.call(inst)             // 同上
+```
+原型链正确、实例 kind 却不是 `Temporal.Duration`，说明 derived
+[[Construct]] 的 provisional plain Object 泄漏为实例。
+
+**根因**（与 R196/R199 同构的"第二道白名单"）：
+`tm_brand(cname) = "Temporal." + cname`（ch28_temporal_impl.mbt:33），
+`tm_new` 用它建实例、`tm_require` 按它校验。
+`native_dispatch.mbt::"super.constructor"` 已把 `native_base && fresh`
+的 Temporal 对象写进 `_this_binding`，但
+`interp.mbt::derived_bound_this` 与
+`native_dispatch.mbt::brand_result` 两处 kind 白名单列了
+TypedArray/Set/Map/…/Error/ShadowRealm/Array，**独漏 `Temporal.`**，
+于是 `_this_binding` 被丢弃。补一个
+`slice_str(kind, 0, 9) == "Temporal."` 前缀判定覆盖全部 8 个类型。
+
+**副本验证**（1817 条 Temporal 全量诊断，同一 yb2_tree 贴补丁前后）：
+66 条从 `MSG:TypeError:Temporal.X …` 全部变 `MSG:NONE`，
+**其余 1751 条消息一字不变，0 回归**，且 66/66 全是
+subclassing-ignored.js。最小复现贴补丁后 `ABS 4`、`DIRECT 4`。
+
+### 负结果：ISO duration 字符串范围检查不宜在解析层做
+`out-of-range` 93 条聚类里 24 条
+`string with years > max is out of range Expected a RangeError …`
+指向 `tm_duration_parse`（ch28_temporal_convert.mbt:156）末尾
+直接 tm_new + tm_set、无范围检查。三层尝试与结果：
+
+| 尝试 | 结果 |
+|---|---|
+| 解析层加完整 IsValidDurationRecord（bi<3 + total_ns） | 6 转绿，但 **12 条 `argument-duration-max.js` 从 T262 变 RANGE**（合法最大值被 1 ULP Double 误差误拒）、44 条消息变化 |
+| 解析层只加 `years/months/weeks ≤ 2^32-1` | 0 转绿，24 条断言推进到 `property bag with years > max` 卡点 |
+| 再加 `tm_duration_from_bag` 完整检查 | 4 转绿，但 **14 条 T262→RANGE**，卡点转为 `string with days > max` 16 + `string with hours > max` 4 |
+
+结论：TotalDurationNanoseconds 上界只能在**平衡后的 Duration 记录**
+上判定（算法层 add/subtract/round），在未平衡的解析/转换入口做会
+误拒 `P104249991374D` 等合法最大串。三层补丁**全部不落地**，
+只作为方向性负结果记录，避免后续重复投入。
+
+### 下一批量化（b189574 快照，9034 红）
+`subclassing-ignored` 全域 70 条，YB265 清 66，剩 4 条是
+`checkSubclassingIgnoredStatic`（静态方法语义，另一根因）。
+Temporal 含 `out-of-range` 93、`relativeto` 120、`max` 59、`min` 42，
+彼此高度重叠且断言分散（`relativeto` 最大簇仅 19 条通用 RangeError）。
+
+### 正式账（completed success，249 batches 齐备）
+`50539634287`（75c91f9）：**89403 / 80292 通过 / 9111 红 / 89.81%**，
+对同为 success 的 `1e69010` 为 **140 转绿 / 1 新红**
+（累计 R254→YB263 各层的 CI 成绩）。
+
+再次坐实 failure↔success 差集陷阱：拿 `b189574`（failure）
+当基线会报「14 转绿 / **91 新红**」，与 140/1 完全矛盾；
+91 条是 failure 快照排除的批次重新出现造成的假新红。
+**唯一有效对账口径仍是 success↔success。**
+
+**YB266 收口**：20715 ids 同树双跑，
+`PRE rc=0 lines=20715 elapsed=953641ms`、
+`POST rc=0 lines=20715 elapsed=825286ms`，
+`共同测得 20715 转绿 66 新红 0 BE=0`，提交 `f3afb3a`。
+转绿数与 YB265 副本全量诊断的 66 条 **精确对账**，
+无外溢收益、无回归。
