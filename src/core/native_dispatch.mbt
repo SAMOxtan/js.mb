@@ -1132,6 +1132,15 @@ fn reflect_construct(
         Ok(v) => v
         Err(e) => return Err(e)
       }
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        match construct_newtarget(rt, target, argv, new_target) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      } else {
+        VUndefined
+      }
     _ => VUndefined
   }
   match r {

@@ -3238,16 +3238,70 @@ fn construct(
       }
     }
     VNative(n) => call_native_new(rt, n, args)
-    _ =>
-      Err(
-        FThrow(
-          error_obj(
-            rt,
-            "TypeError",
-            to_string(callee, rt) + " is not a constructor",
-          ),
-        ),
-      )
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        proxy_construct(rt, id, args, callee)
+      } else {
+        not_a_constructor(rt, callee)
+      }
+    _ => not_a_constructor(rt, callee)
+  }
+}
+
+///|
+/// 10.5.9.1 / 10.2.2: a non-constructor callee.
+fn not_a_constructor(rt : RT, callee : Value) -> Result[Value, Flow] {
+  Err(
+    FThrow(
+      error_obj(
+        rt,
+        "TypeError",
+        to_string(callee, rt) + " is not a constructor",
+      ),
+    ),
+  )
+}
+
+///|
+/// 10.5.9.1 [[Construct]] ( argumentsList, newTarget ) for a Proxy.
+/// proxy_chain_trap is 10.5.5.1 GetMethod on the handler across the whole
+/// [[ProxyTarget]] chain; None means no construct trap anywhere, so the
+/// innermost leaf is the Construct target. Mirrors call_value's Proxy
+/// [[Call]] branch (R198).
+fn proxy_construct(
+  rt : RT,
+  id : Int32,
+  args : Array[Value],
+  new_target : Value,
+) -> Result[Value, Flow] {
+  let owner : Array[Int32] = []
+  match proxy_chain_trap(rt, id, "construct", owner) {
+    Ok(Some(t)) => {
+      let oid = owner[0]
+      let r = match
+        call_value(rt, proxy_handler(rt, oid), t, [
+          proxy_target(rt, oid),
+          make_array(rt, args),
+          new_target,
+        ]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match r {
+        VObj(_) | VFunc(_) => Ok(r)
+        _ =>
+          Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy construct trap must return an object",
+              ),
+            ),
+          )
+      }
+    }
+    Ok(None) =>
+      construct_newtarget(rt, proxy_chain_leaf(rt, id), args, new_target)
+    Err(e) => Err(e)
   }
 }
 
@@ -3312,16 +3366,13 @@ fn construct_newtarget(
       }
     }
     VNative(n) => call_native_new(rt, n, args)
-    _ =>
-      Err(
-        FThrow(
-          error_obj(
-            rt,
-            "TypeError",
-            to_string(callee, rt) + " is not a constructor",
-          ),
-        ),
-      )
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        proxy_construct(rt, id, args, new_target)
+      } else {
+        not_a_constructor(rt, callee)
+      }
+    _ => not_a_constructor(rt, callee)
   }
 }
 

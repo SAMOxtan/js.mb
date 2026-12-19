@@ -187,7 +187,7 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   }
   let b = to_boolean(r, rt)
   if b == false {
-    let tgt = proxy_chain_leaf(rt, id)
+    let tgt = proxy_target(rt, oid)
     let desc = ch20_own_desc(rt, tgt, key)
     if (desc is VUndefined) == false {
       let configurable = to_boolean(
@@ -223,7 +223,16 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
 fn proxy_desc_of(rt : RT, id : Int32, k : String) -> Result[Value, Flow] {
   let owner : Array[Int32] = []
   let t = match proxy_chain_trap(rt, id, "getOwnPropertyDescriptor", owner) {
-    Ok(None) => return Ok(ch20_own_desc(rt, proxy_chain_leaf(rt, id), k))
+    // 10.5.5.1 step 7.a: target.[[GetOwnProperty]](P). Recurse so an
+    // inner Proxy's own getOwnPropertyDescriptor trap is not skipped.
+    Ok(None) => {
+      let tgt = proxy_target(rt, id)
+      let tid = obj_id_of(tgt)
+      if tid >= 0 && tid < rt.objs.length() && rt.objs[tid].kind == "Proxy" {
+        return proxy_desc_of(rt, tid, k)
+      }
+      return Ok(ch20_own_desc(rt, tgt, k))
+    }
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }
@@ -307,7 +316,7 @@ fn proxy_object_own_keys_dispatch(
   }
   // 10.5.11 step 12-17: a non-extensible target must have exactly the
   // same key set, and every non-configurable own key must be present.
-  let tgt = proxy_chain_leaf(rt, id)
+  let tgt = proxy_target(rt, oid)
   if spec_is_extensible(rt, tgt) == false {
     let actual = ch20_own_keys(rt, tgt)
     if actual.length() != ks.length() {
@@ -411,7 +420,7 @@ fn proxy_delete(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   }
   let b = to_boolean(r, rt)
   if b {
-    let tgt = proxy_chain_leaf(rt, id)
+    let tgt = proxy_target(rt, oid)
     let desc = ch20_own_desc(rt, tgt, key)
     if (desc is VUndefined) == false {
       let configurable = to_boolean(
@@ -488,7 +497,7 @@ fn proxy_set(
   }
   // 10.5.9 invariant: a non-configurable, non-writable data property on
   // the target must not be reported as successfully set to a different V.
-  let tgt = proxy_chain_leaf(rt, id)
+  let tgt = proxy_target(rt, oid)
   let desc = ch20_own_desc(rt, tgt, key)
   if (desc is VUndefined) == false {
     let configurable = to_boolean(get_value_prop(rt, desc, "configurable"), rt)
