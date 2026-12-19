@@ -1985,6 +1985,28 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       comp_of_result(get_value(rt, ref_prop(comp_value(__c), k, is_strict(rt))))
     }
     EIndex(o, i) => {
+      // 13.3.7.2 SuperProperty : super [ Expression ]. The computed form
+      // is an EIndex, not an EMember; without this branch the parser's
+      // EIdent("super") is evaluated as an ordinary identifier reference
+      // and throws "ReferenceError: super is not defined".
+      if o is EIdent("super") {
+        let __ic = eval_expr(rt, env, this_v, i)
+        if is_abrupt(__ic) {
+          return __ic
+        }
+        return comp_of_result(
+          get_value(
+            rt,
+            ref_super_property(
+              rt,
+              env,
+              this_v,
+              to_property_key(comp_value(__ic), rt),
+              is_strict(rt),
+            ),
+          ),
+        )
+      }
       let __c = eval_expr(rt, env, this_v, o)
       if is_abrupt(__c) {
         return __c
@@ -2078,30 +2100,51 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               Err(f) => return comp_of_flow(f)
             }
           }
-        EIndex(o, i) => {
-          let __c = eval_expr(rt, env, this_v, o)
-          if is_abrupt(__c) {
-            return __c
+        EIndex(o, i) =>
+          // 13.3.7.2: super["m"](...) must resolve through the
+          // [[HomeObject]] super reference AND use its thisValue as the
+          // call receiver, exactly like the EMember branch above.
+          if o is EIdent("super") {
+            let __ic = eval_expr(rt, env, this_v, i)
+            if is_abrupt(__ic) {
+              return __ic
+            }
+            let r = ref_super_property(
+              rt,
+              env,
+              this_v,
+              to_property_key(comp_value(__ic), rt),
+              is_strict(rt),
+            )
+            tv = get_this_value(r)
+            match get_value(rt, r) {
+              Ok(v) => v
+              Err(f) => return comp_of_flow(f)
+            }
+          } else {
+            let __c = eval_expr(rt, env, this_v, o)
+            if is_abrupt(__c) {
+              return __c
+            }
+            let ov = comp_value(__c)
+            if optional && is_nullish(ov) {
+              return normal_c(VUndefined)
+            }
+            let __ic = eval_expr(rt, env, this_v, i)
+            if is_abrupt(__ic) {
+              return __ic
+            }
+            let r = ref_prop(
+              ov,
+              to_property_key(comp_value(__ic), rt),
+              is_strict(rt),
+            )
+            tv = get_this_value(r)
+            match get_value(rt, r) {
+              Ok(v) => v
+              Err(f) => return comp_of_flow(f)
+            }
           }
-          let ov = comp_value(__c)
-          if optional && is_nullish(ov) {
-            return normal_c(VUndefined)
-          }
-          let __ic = eval_expr(rt, env, this_v, i)
-          if is_abrupt(__ic) {
-            return __ic
-          }
-          let r = ref_prop(
-            ov,
-            to_property_key(comp_value(__ic), rt),
-            is_strict(rt),
-          )
-          tv = get_this_value(r)
-          match get_value(rt, r) {
-            Ok(v) => v
-            Err(f) => return comp_of_flow(f)
-          }
-        }
         EOptMember(o, k) => {
           let __c = eval_expr(rt, env, this_v, o)
           if is_abrupt(__c) {

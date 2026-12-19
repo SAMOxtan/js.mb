@@ -421,6 +421,23 @@ fn make_ref_from_expr(
         Ok(ref_prop(ov, k, is_strict(rt)))
       }
     EIndex(o, i) => {
+      // 13.3.7.2 SuperProperty : super [ Expression ] as a reference
+      // (assignment / delete / update / for-of target).
+      if o is EIdent("super") {
+        let kv = match result_of_comp(eval_expr(rt, env, this_v, i)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        return Ok(
+          ref_super_property(
+            rt,
+            env,
+            this_v,
+            to_property_key(kv, rt),
+            is_strict(rt),
+          ),
+        )
+      }
       let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
