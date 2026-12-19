@@ -3501,3 +3501,48 @@ longest-first，新匹配顺序与之等价。
 双门禁（本段新红 0 且相对 HEAD 新红 0、共同≥4800、零 BATCH_ERROR）
 → commit+push → 一次 CI。纯加速层不要求「转绿>0」，
 避免语义零收益但可交付的修复被门禁误拦。
+
+## 93. 4c27b14 官方账：88.46%，689 转绿 / 44 新红；R182 四层收口
+
+CI `50443595170`（sha 4c27b14）：**89403 分母 / 79086 通过 / 10317 红 / 88.46%**。
+相对 `50342159738`（57741b90，87.74%）：**689 转绿、44 新红、净 +645**（多轮累计，
+非单层收益；中间 7031bab 的 CI 是 failure 不完整口径，不能作中间基准）。
+
+44 条新红经 `R181_MSG.txt`（44/44 真消息）归因到 12 族，四个有规范依据的
+根因在 R182 一次合入（`1aa7010`）：
+
+| 族 | 条 | 真消息 / 规范 | 修法 |
+|---|---|---|---|
+| `generated/strings/*-negative-CharacterClass` | 14 | `Uncaught Test262: This statement should not be evaluated.` | 22.2.1.1 ClassSetExpression :: ^ ClassContents：MayContainStrings 为 true 是 Early Error。`ch22r_parse_v_class` 里 negated && val.strs 非空 → Err |
+| `Atomics/load`, `notify` | 6 | `Cannot operate on an immutable buffer` | 25.5 ValidateTypedArray step 4 只在 accessMode=~write~ 拒绝 immutable；`atomics_check_view` 按 m 限定 8 个 RMW/store 方法，load(read)/notify 放行 |
+| `Duration/large-number` | 2 | 断言失败 | 28.x IsValidDurationRecord：years/months/weeks ≤ 2^32-1，其余字段总纳秒 ≤ (2^53-1)×1e9。R170 去 Int32 上限后缺此上界，已补 Double 粗判 |
+| `toZonedDateTime/options-wrong-type` | 2 | 断言失败 | 第二参数虽被忽略仍须 GetOptionsObject；只校验 args[1]，不动 args[0] |
+
+**测量口径修正**：定向集 1608 条 PRE 原按官方 CI 状态构造，门禁报「24 转绿 / 4 新红」。
+复核 `R159_PRE.txt`（HEAD 无补丁的本地探针基线）发现那 4 条 `cannot-suspend-throws`
+在本地探针里同样是 `Test262Error:runtime`——本地不注入 `flags:[CanBlockIsFalse]`
+的 `__setCanBlock` 宿主状态，属**固有假红**，不是 R182 回归。按「官方为绿但本地
+探针基线为红」校准 45 个 id 后：**0 新红 / 共同 1608**，提交并 dispatch CI。
+真实引擎收益以未校准口径的 **24 转绿** 为准，65 转绿含口径修正，勿当成绩。
+
+**加速**：fetch_ci4 抓 249 batches 24.5s；build gate 18.7s；定向 1608 条
+`turbo_probe` 75.9s（3 独立 target-dir）；口径校准复用已有 POST，不重跑探测。
+全程无 sleep/等待命令，逐条打印耗时，长任务后台、退出事件衔接。
+
+**遗留 20 条新红**：AsyncGeneratorFunction 6（`is-a-constructor`、
+`proto-from-ctor-realm`、`superclass-async-generator-function`）、
+`Object/internals/DefineOwnProperty/consistent-writable-regexp-dollar1` 2、
+`Symbol.hasInstance/this-val-prototype-non-obj` 2、eval-code non-definable 2、
+class getters/setters-prop-desc 4、`Symbol.replace/coerce-lastindex` 2、
+`Duration/out-of-range` 2（Double 粗判精度不足，需整数对 (seconds, frac_ns)
+分解才能覆盖 1e9 ns 级边界）。下一批优先这 20 条 + 成套层。
+
+## 94. 下批成套层排序（按 10317 红的全域聚类）
+
+引擎错误型红例 1793，最大四级族仅 `language/statements/class` 107，
+其余 import-defer 66、for-of 69、Iterator/prototype 38、Set/prototype 34，
+仍是长尾。诊断消息最大簇 `Expected SameValue` 578（分散）、
+`Expected a TypeError... no exception` 473（最大五级族 13）。
+成套候选不变：非 ISO 日历换算表 ~378、`$262.agent` 调度（`Reporting number
+of 'agents'` 81）、Function.toString 源码切片 110、Intl 真实格式化、
+Iterator helpers 162。单轮千级只能靠同批落地多个成套层。
