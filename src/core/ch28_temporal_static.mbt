@@ -386,7 +386,12 @@ fn tm_parse_iso_parts(
       }
       // The Temporal ISO year range is ±275760 (tm_iso_range). Six-digit
       // extended years outside it ("+999999-01") must be rejected.
-      match tm_iso_range(rt, y, mo, 1) {
+      // ParseTemporalYearMonthString is MONTH-granularity: the boundary
+      // year -271821 admits month 04 (its referenceISODay is a separate
+      // field). tm_iso_range's `-271821-04-19` lower bound is a DATE
+      // limit, so probing with day 1 wrongly rejects "-271821-04".
+      let probe_day = if y == -271821 && mo == 4 { 19 } else { 1 }
+      match tm_iso_range(rt, y, mo, probe_day) {
         Ok(_) => ()
         Err(e2) => return Err(e2)
       }

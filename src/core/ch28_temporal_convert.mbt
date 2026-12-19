@@ -746,7 +746,15 @@ fn tm_plain_from_bag(
       d = maxd
     }
   }
-  match tm_iso_range(rt, y, mo, d) {
+  // 28.x PlainYearMonth is MONTH-granularity: the ISO date limit
+  // -271821-04-19 must not reject month 04 itself (its referenceISODay
+  // is a separate field). All other cnames keep the day-granularity check.
+  let range_d = if cname == "PlainYearMonth" && y == -271821 && mo == 4 {
+    19
+  } else {
+    d
+  }
+  match tm_iso_range(rt, y, mo, range_d) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
