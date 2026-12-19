@@ -3888,3 +3888,72 @@ subclass-builtins ∪ 四个 ch24 prototype 族），**16 转绿 / 0 新红**，
    `ch28_temporal_impl.mbt:88 tm_to_int` 仍有 `t > 2147483647.0` 的
    Int32 上限；R170 只加了 `tm_to_int_d` 用于三个入口转换，
    Duration 算术内部若仍走 `tm_to_int` 就会截断。属精确有理数算术层。
+
+## 104. R200：Proxy [[Construct]] 成套层，22 转绿 / 0 新红
+
+**零成本归因**：4720 条真消息诊断与当前 10099 红清单 join，Proxy 域
+`trap-is-*-target-is-proxy` 形态 55 条（27 个文件 × default/strict），
+`[object Proxy] is not a constructor` 7 条诊断。
+54 条定向真消息诊断显示按 10 个 trap 目录分散（get/has/set/delete/
+defineProperty/getOwnPropertyDescriptor/setPrototypeOf/preventExtensions/
+apply/construct），每族 2–6 条，不是单一断言。
+
+**最小诊断实证（`diag_pxctor`）**，与 R198 层 B 修 call_value 之前完全对称：
+```
+plainERR=TypeError:[object Proxy] is not a constructor
+trapERR =TypeError:[object Proxy] is not a constructor
+chainERR=TypeError:[object Proxy] is not a constructor
+reflect =undefined
+```
+`interp.mbt::construct` / `construct_newtarget` 的 match callee 只有
+VFunc / VNative，VObj(Proxy) 落 `_` 抛 "is not a constructor"；
+`native_dispatch.mbt::reflect_construct` 的 `_ => VUndefined` 直接吞掉
+（`is_constructor_value` 其实已正确处理 VObj(Proxy)，前置检查能过）。
+
+**五层（`0a33c4c`）**：
+- A 10.5.9.1 [[Construct]]：抽 `proxy_construct(rt,id,args,new_target)`，
+  用 `proxy_chain_trap(...,"construct",owner)`（10.5.5.1 GetMethod 语义），
+  Some -> Call(trap, handler, [proxy_target(oid), argArray, new_target])
+  且结果必须是 Object；None -> Construct(proxy_chain_leaf, args, new_target)。
+  `construct()` 用 newTarget=callee，`construct_newtarget()` 用传入值。
+  抽出 `not_a_constructor` 共用错误消息。
+- B 10.5.x 不变式校验 target 对称化：`proxy_object.mbt` 4 处
+  `let tgt = proxy_chain_leaf(rt, id)`（has/ownKeys/deleteProperty/set
+  的 invariant 分支）改为 `proxy_target(rt, oid)`——规范里的 target 是
+  拥有该 trap 的 Proxy 的直接 [[ProxyTarget]]，不是最内层 leaf。
+- C 10.5.5.1 [[GetOwnProperty]] 委托：`proxy_desc_of` 的 None 分支
+  改为递归 `proxy_desc_of(rt, tid, k)` 到 `proxy_target(rt,id)`，
+  不再跳 leaf 直接 ch20_own_desc。
+- D 28.1.2 Reflect.construct 的 VObj(Proxy) 分支 ->
+  `construct_newtarget(rt, target, argv, new_target)`（与 R198 层 C 对称）。
+
+**验证**：补后 `plain=3 | trap=3 | chain=7 | reflect=7` 四形态全对。
+3441 条 stash/pop 同探针双跑：**22 转绿 / 0 新红**，
+全部在 test/built-ins/Proxy/construct（24 红里清掉 22），
+零 BATCH_ERROR；PRE 131.1s / POST 131.1s，build 40.6s + 23.1s。
+
+**诚实说明**：层 B/C 在本次定向集里**没有带来额外收益**（0 转绿之外
+无新增），说明 54 条 trap-is-*-target-is-proxy 的主要机制不在这些
+不变式校验分支，或本地 Script-goal 探针跑不出那些 fixture 形态。
+两层保持是无回归的语义对齐，不宣称收益。R198 层 D 已把
+`get_prop_accessor` 的 Get fallback 委托内层 Proxy，apply 6 条诊断
+现在为 `MSG:NONE`（本地已通过），说明 CI 旧红清单含已修未验项。
+
+**补丁脚本顺序坑**：A1 helper 的锚点内含后续 A2 要用的注释，先应用
+A1 会破坏 A2 锚点（count=0 断言失败）。改为 A2→A3→A1 顺序解决。
+
+**下轮候选（已定性）**：
+1. `Temporal: value out of range` 66 条诊断集中在 Duration 精确算术。
+   代表用例 `Duration/prototype/add/float64-representable-integer.js`
+   要求「内部表示用 float64 可表示整数，有 FP 精度损失」：
+   ℝ(𝔽(18014398509481981)) = 18014398509481980。
+   引擎用精确十进制字符串 `tm_dec_*`，结果"过于精确"而断言失败，
+   偶发还抛 value out of range。这是 R71 契约要求的
+   「精确有理数 → 一次 IEEE-754 舍入」语义，属成套算术层，
+   不是薄层能糊过去的，须先设计 FP 舍入注入点再动。
+2. `trap-is-*-target-is-proxy` 剩余约 32 条：需逐 trap 复刻用例形态
+   做最小诊断，确认是 fixture goal 假红还是不变式委托缺口，
+   不再靠静态猜层。
+3. `undefined is not a function` 15 条、`Cannot read properties of
+   undefined (reading 'push'/'value')` 各 12 条：诊断已定位到族，
+   下轮做消息细分与最小诊断。
