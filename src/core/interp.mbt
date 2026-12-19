@@ -1650,10 +1650,45 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             }
             return comp_of_result(rc)
           }
-          // `delete identifier` is a non-strict no-op here (the strict form
-          // is an early error); routing it through ResolveBinding would hit
-          // the global object record and could delete a real global var.
-          _ => return normal_c(VBool(true))
+          // 13.5.1.2 / 9.1.1.2.1: `delete Identifier` inside a `with`
+          // resolves to a Property Reference whose [[Base]] is the
+          // Object Environment Record's binding object, so the property
+          // must actually be deleted. Ordinary environment references
+          // (and the global object record) keep the non-strict no-op.
+          _ =>
+            match x {
+              EIdent(name) => {
+                let mut cur = env
+                let mut hops = 0
+                let mut binding_obj : Value = VUndefined
+                while binding_obj is VUndefined &&
+                      cur >= 0 &&
+                      cur < rt.envs.length() &&
+                      hops < 64 {
+                  let e = rt.envs[cur]
+                  if e.kind == "object" &&
+                    e.obj_env.length() > 0 &&
+                    e.obj_env[0] >= 0 {
+                    let oid = e.obj_env[0]
+                    if has_prop(rt, oid, name) {
+                      binding_obj = VObj(oid)
+                    }
+                  }
+                  if e.parent.length() == 0 {
+                    hops = 64
+                  } else {
+                    cur = e.parent[0]
+                    hops = hops + 1
+                  }
+                }
+                if binding_obj is VUndefined {
+                  return normal_c(VBool(true))
+                }
+                let rr = ref_prop(binding_obj, name, is_strict(rt))
+                return comp_of_result(delete_ref(rt, rr))
+              }
+              _ => return normal_c(VBool(true))
+            }
         }
       }
       let __c = eval_expr(rt, env, this_v, x)
