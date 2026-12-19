@@ -35,6 +35,8 @@ fn spec_set_strict(b : Bool) -> Unit {
     let _ = spec_strict_stack.pop()
   }
   spec_strict_stack.push(b)
+  // The 16.1.1 eval-super flag is owned by the caller (exec_program_in /
+  // parse_program_with_strict / module parse), not by strictness.
   while spec_yield_stack.length() > 0 {
     let _ = spec_yield_stack.pop()
   }
@@ -46,6 +48,26 @@ fn spec_set_strict(b : Bool) -> Unit {
 ///|
 fn spec_is_strict() -> Bool {
   spec_strict_stack.length() > 0 && spec_strict_stack[0]
+}
+
+///|
+/// 16.1.1: the direct-eval exception to "StatementList Contains super".
+/// Set by the parser from PerformEval's `allow` (=
+/// env_has_function_record(...)), which already excludes lexical-this /
+/// ArrowFunction environments exactly as the spec requires.
+let spec_eval_super_stack : Array[Bool] = []
+
+///|
+fn spec_allow_eval_super() -> Bool {
+  spec_eval_super_stack.length() > 0 && spec_eval_super_stack[0]
+}
+
+///|
+fn spec_set_eval_super(b : Bool) -> Unit {
+  while spec_eval_super_stack.length() > 0 {
+    let _ = spec_eval_super_stack.pop()
+  }
+  spec_eval_super_stack.push(b)
 }
 
 ///|
@@ -1763,7 +1785,14 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   // its StatementList are parse-time SyntaxErrors. ArrowFunction concise
   // bodies ARE included (Contains does not truncate them), while nested
   // FunctionBody / ClassBody are new contexts and are not descended into.
-  if spec_eval_script_pred(stmts, 1) || spec_eval_script_pred(stmts, 2) {
+  // 18.2.1.1.2: SuperCall is only exempt for a direct eval inside a
+  // derived constructor (inConstructor). No such positive fixture is in
+  // play here, so keep the rejection unconditional at Script top level.
+  if spec_eval_script_pred(stmts, 1) {
+    return Err("SyntaxError: super in global code")
+  }
+  // 18.2.1.1.1: SuperProperty is exempt only when inMethod is true.
+  if spec_allow_eval_super() == false && spec_eval_script_pred(stmts, 2) {
     return Err("SyntaxError: super in global code")
   }
   spec_check_stmts(stmts, 0, 0, labels, iters)

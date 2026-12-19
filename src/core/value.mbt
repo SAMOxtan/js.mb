@@ -549,6 +549,28 @@ fn env_has_function_record(rt : RT, env : Int32) -> Bool {
 }
 
 ///|
+/// 18.2.1.1 PerformEval step 6: `inMethod` is true exactly when
+/// thisEnvRec has a [[HomeObject]] field. The engine projects
+/// [[HomeObject]] as `_super_home` on the function environment
+/// (interp.mbt method call / field-initializer paths), and
+/// ref_super_property walks the same chain, so mirror that walk here.
+fn env_has_super_home(rt : RT, env : Int32) -> Bool {
+  let mut e = env
+  let mut hops = 0
+  while e >= 0 && e < rt.envs.length() && hops < 64 {
+    if rt.envs[e].vars.contains("_super_home") {
+      return true
+    }
+    if rt.envs[e].parent.length() == 0 {
+      return false
+    }
+    e = rt.envs[e].parent[0]
+    hops = hops + 1
+  }
+  false
+}
+
+///|
 /// Snapshot the PrivateEnvironment frames at function creation. The
 /// runtime stack is mutable and grows/shrinks on every class evaluation and
 /// ordinary call, so a function must own an immutable copy of the frame

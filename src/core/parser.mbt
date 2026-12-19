@@ -1082,6 +1082,8 @@ fn parse_program_with_strict(
   src : String,
 ) -> Result[(Array[Stmt], Bool), String] {
   let empty : Array[Array[String]] = []
+  // Ordinary Script code has no [[HomeObject]]: 16.1.1 rejects super.
+  spec_set_eval_super(false)
   parse_program_with_strict_ex(src, false, empty)
 }
 
@@ -1123,6 +1125,9 @@ fn parse_program_with_strict_ex(
   // finished parse tree, not during recursive descent. Source strictness
   // (11.2.2 / 12.7.2) is a property of the Program, not of any one node.
   spec_set_strict(strict)
+  // 16.1.1 / 18.2.1.1: the eval-super (inMethod) flag is set by
+  // exec_program_in BEFORE this parse, based on `_super_home`.
+  // `allow_new_target` here is only the [[NewTarget]] parse goal.
   // 18.2.1.1: a direct eval inherits the caller's PrivateEnvironment.
   // Install those frames as the OUTERMOST private scope for the single
   // static-check pass, then restore the global stack exactly.
@@ -5404,6 +5409,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   // (duplicate lexical declarations, invalid break/continue, ...).
   // 16.2: Module code is always strict (16.2.1.1).
   spec_set_strict(true)
+  spec_set_eval_super(false)
   let _ = match spec_static_check(syn.body) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

@@ -1901,9 +1901,7 @@ fn call_function_method(
         // representation is explicitly allowed. "{ ... }" satisfied
         // neither assertToStringOrNativeFunction's exact-source branch
         // nor validateNativeFunctionSource's `{ [native code] }` branch.
-        return Ok(
-          VStr("function " + f.name + "(" + ps + ") { [native code] }"),
-        )
+        return Ok(VStr("function " + f.name + "(" + ps + ") { [native code] }"))
       }
       VNative(n) =>
         return Ok(

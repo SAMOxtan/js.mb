@@ -3468,6 +3468,11 @@ fn exec_program_in(
   frames : Array[Array[String]],
   allow_fun : Bool,
 ) -> Result[Value, Flow] {
+  // 18.2.1.1 step 4-7: only a direct eval whose thisEnvRec has a
+  // [[HomeObject]] (i.e. inside a method / field initializer) may
+  // contain SuperProperty. `allow_fun` is the separate [[NewTarget]]
+  // goal and must NOT be reused for this.
+  spec_set_eval_super(env_has_super_home(rt, env))
   match parse_eval_program(src, allow_fun, frames) {
     Ok(stmts) => {
       // 19.2.1.3: the check is performed by eval, not by the Script
