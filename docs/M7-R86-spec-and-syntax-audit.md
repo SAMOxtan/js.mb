@@ -3590,3 +3590,39 @@ PlainDate 134/152），合计约 1180 条。但真消息反查显示各族内部
 goal，只能用 CI 验证。连同 `Iterator/prototype`、`ShadowRealm/evaluate`、
 `$262.agent` 调度、非 ISO 日历换算表，仍是单轮千级唯一路径（同批落地
 多个成套能力层）。
+
+## 97. R186/R187：零成本归因挖出 ISO 解析器三处对称缺口，34 转绿 / 0 新红
+
+**方法（零探针成本）**：把已有的 5619 条真消息诊断（`R148_*`/`R150_*`/`R181_MSG`）
+与最新 10317 红清单做 join，得到 4748 条「当前仍红 × 真消息」矩阵。
+三簇高度同根，且全部落在一个解析器：
+
+| 簇 | 诊断条 | 根因 |
+|---|---|---|
+| `RangeError:trailing characters in ISO string` | 17 | 全是 `*-with-time-designator.js` / `argument-string.js`：`tm_scan_iso` 的 TimeSpec 只认 `HH[:MM[:SS[.frac]]]`，紧凑 `T0030` / `152330` / `19761118T152330.1+0000` 剩数字 → 误导性 trailing 错误 |
+| `RangeError:invalid ISO year` | 14 | 全是 PlainMonthDay：`MM-DD` / `--MM-DD` / `MMDD` 无年份形式，`tm_parse_iso_parts` 此前只有 PlainYearMonth 有 fallback |
+| `RangeError:ISO date before minimum` | 13 | PlainYearMonth limits，边界范围语义，本轮未动 |
+
+**R186 三层（对称补齐，不改负向拒绝路径）**：
+1. `tm_scan_iso` DateSpec 加紧凑 `YYYYMMDD` / `±YYYYYYMMDD` 分支（仅当下一字符是数字时进入）
+2. `tm_scan_iso` TimeSpec 加紧凑 `HHmm[ss[.fraction]]` 分支（同样数字守卫，bare `HH` 后跟 Z/±/[ 不变）
+3. `tm_parse_iso_parts` 加 PlainMonthDay fallback：reference ISO year 1972，suffix 用规范全日期 probe 复用共享 scanner；注解值须为 ISO 日历（`str_contains(to_lower(rest),"u-ca=iso8601")` 做值大小写不敏感，key 大小写由 `tm_iso_annotations` 拒绝）
+
+**收口两轮，都是自己的回归**：R186 首轮 32 转绿 / 2 新红
+（`plainMonthDayStringsInvalid` 的 `[u-ca=gregory]` 被放行）。加 ISO-calendar
+守卫后 4 转绿 / 2 新红——守卫大小写敏感误伤了
+`argument-string-calendar-case-insensitive.js` 的 `[u-ca=ISO8601]`。
+改为值大小写不敏感后：相对干净 HEAD **34 转绿 / 0 新红**（共同 916），
+已提交 `3a03fec` 并 dispatch CI。
+
+**口径**：增量 PRE 取同探针的 `R186_POST`（中间态、含回归），另跑
+`R187_VS_HEAD.txt` 用 `R186_PRE`（干净 HEAD）作累计判据。只看增量会
+把「修掉中间态回归」误判成新红，双判据避免这个坑。
+
+**加速**：2956 条 PRE 147.2s / POST 117.6s（3 独立 target-dir），
+build gates 19.4s / 23.9s，收口 916 条 44.3s；诊断矩阵复用已有消息，
+没有重跑任何探针。全程无 sleep/等待命令，逐条打印耗时，长任务后台、
+`tail --pid` 退出事件衔接。
+
+**遗留**：`ISO date before minimum` 13 条（PlainYearMonth limits）与
+诊断矩阵里其余分散簇仍是长尾。单轮千级仍需同批落地多个成套能力层。
