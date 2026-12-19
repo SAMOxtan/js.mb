@@ -1277,6 +1277,28 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
 /// 20.4.1.1: a Symbol's identity string is `description NUL uniqueTag` for
 /// user-created symbols, and just `description` for well-known / registered
 /// ones. This projection recovers the human-readable description.
+/// 8.4.5 SetFunctionName: a symbol property key contributes
+/// "[" + description + "]" to the function name; an anonymous symbol
+/// contributes the empty String. Internal symbol keys are
+/// "Symbol(" + desc + NUL + counter + ")" (ch20_symbol_value), so a
+/// plain String key that merely looks like "Symbol(foo)" is left alone.
+fn sfn_name_key(key : String) -> String {
+  if key.length() > 8 &&
+    slice_str(key, 0, 7) == "Symbol(" &&
+    slice_str(key, key.length() - 1, key.length()) == ")" {
+    let inner = slice_str(key, 7, key.length() - 1)
+    let d = symbol_description(inner)
+    if d != inner {
+      if d.length() == 0 {
+        return ""
+      }
+      return "[" + d + "]"
+    }
+  }
+  key
+}
+
+///|
 fn symbol_description(s : String) -> String {
   let mut i = 0
   while i < s.length() {

@@ -36,11 +36,16 @@ fn make_func(
   }
   let id = new_func(rt, f)
   // 10.2.4 / 15.9: `length` is the number of formal parameters before the
-  // first default or rest parameter. `name` is installed by NamedEvaluation
-  // (8.4.5) where applicable, so it is not duplicated here.
+  // first default or rest parameter. `name` is installed here for EVERY
+  // user function (14.1.19 step 4 SetFunctionName for a declaration,
+  // "" for an anonymous arrow/expression); NamedEvaluation may later
+  // overwrite it with the binding name, but it must be an OWN property
+  // from creation on, with W=false E=false C=true (8.4.5 / 9.3.3).
   if native.length() == 0 {
     set_func_prop(rt, id, "length", VNum(param_length(params).to_double()))
     ch20_set_flags(rt, VFunc(id), "length", false, false, true)
+    set_func_prop(rt, id, "name", VStr(name))
+    ch20_set_flags(rt, VFunc(id), "name", false, false, true)
   }
   // ECMAScript: every non-arrow user function gets a .prototype object whose
   // objects created by `new` inherit from. Native constructors set their own.

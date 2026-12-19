@@ -1496,7 +1496,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
-            let __v = comp_value(__c)
+            let __v = named_evaluation(rt, comp_value(__c), sfn_name_key(k))
             // 12.2.6.x: the non-computed `__proto__` PropertyDefinition is a
             // SetPrototypeOf, NOT a data property. A non-object/non-null
             // value falls through to CreateDataProperty as usual. Computed
@@ -1521,11 +1521,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
+            let ck = to_property_key(comp_value(__kc), rt)
             set_prop(
               rt,
               id,
-              to_property_key(comp_value(__kc), rt),
-              comp_value(__c),
+              ck,
+              named_evaluation(rt, comp_value(__c), sfn_name_key(ck)),
             )
           }
           PropComputedMethod(ke, params, body, kind) => {
@@ -1536,7 +1537,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             let k = to_property_key(comp_value(__kc), rt)
             let f = make_func(
               rt,
-              k,
+              sfn_name_key(k),
               params,
               body,
               env,
@@ -1551,7 +1552,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           PropMethod(k, params, body, kind) => {
             let f = make_func(
               rt,
-              k,
+              sfn_name_key(k),
               params,
               body,
               env,
@@ -1564,9 +1565,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             set_prop(rt, id, k, f)
           }
           PropAccessor(k, is_get, params, body) => {
+            let prefix = if is_get { "get " } else { "set " }
             let f = make_func(
               rt,
-              k,
+              prefix + sfn_name_key(k),
               params,
               body,
               env,
@@ -1588,9 +1590,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               return __kc
             }
             let k = to_property_key(comp_value(__kc), rt)
+            let prefix = if is_get { "get " } else { "set " }
             let f = make_func(
               rt,
-              k,
+              prefix + sfn_name_key(k),
               params,
               body,
               env,
@@ -2643,7 +2646,7 @@ fn make_class_inner(
           // 15.7.14 / 10.2.4: ClassElement methods get SetFunctionName
           // with the ClassElementName, including PrivateIdentifiers
           // (`this.#m.name === "#m"`).
-          set_func_prop(rt, func_id_of(f), "name", VStr(k))
+          set_func_prop(rt, func_id_of(f), "name", VStr(sfn_name_key(k)))
           set_prop(rt, proto, bk, f)
           // 15.7 ClassElement: methods are W=true E=false C=true.
           ch20_set_flags(rt, VObj(proto), bk, true, false, true)
@@ -2653,7 +2656,7 @@ fn make_class_inner(
           let prefix = if is_get { "get " } else { "set " }
           let f = make_func(
             rt,
-            prefix + k,
+            prefix + sfn_name_key(k),
             params,
             body,
             env,
@@ -2729,7 +2732,7 @@ fn make_class_inner(
           )
           mark_gen_method(rt, f, kind)
           rt.funcs[func_id_of(f)].props["_home_obj"] = VFunc(cid)
-          set_func_prop(rt, func_id_of(f), "name", VStr(k))
+          set_func_prop(rt, func_id_of(f), "name", VStr(sfn_name_key(k)))
           set_func_prop(rt, cid, bk, f)
           ch20_set_flags(rt, VFunc(cid), bk, true, false, true)
         }
@@ -2773,7 +2776,7 @@ fn make_class_inner(
           let prefix = if is_get { "get " } else { "set " }
           let f = make_func(
             rt,
-            prefix + k,
+            prefix + sfn_name_key(k),
             params,
             b,
             env,
