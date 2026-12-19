@@ -4567,3 +4567,94 @@ in_progress 的 243-batch 版本（84652 cases / 9032 红）提交进仓库，
 2. Temporal 域仍约 1400 条，散在精确算术 / FP 舍入层。
 3. `import-defer/evaluation-triggers` 74 条（无真消息诊断）、
    `ShadowRealm/prototype/evaluate` 44 条、`for-of/dstr` 140 条。
+
+## 112. R225–R228：比较操作数转换纪律、Array length own-data、ForIn/OfHeadEvaluation TDZ
+
+**R223 的正式成绩与 CI 状态辨析**
+`d6fccb1`（R223）的 workflow conclusion 是 **failure**，但不是测试回归：
+`run (225)` 的 "Run the batch in cost-balanced chunks" 撞 420 s ceiling，
+report job 的 Integrity 段写 `**FAILED** - batch 225: no Total tests line
+(run did not finish)`。249 个 batch 结果文件仍齐，`fetch_ci5` 合成出
+完整 89403 cases：
+
+| run | sha | pass | failures | rate | 相对上一 run |
+|---|---|---|---|---|---|
+| 50477178420 | dbb30dd | 79868 | 9535 | 89.33% | 92 转绿 / 0 新红 |
+| 50480335725 | d6fccb1 | **79988** | **9415** | **89.47%** | **120 转绿 / 0 新红** |
+
+`d6fccb1 vs e7d11a1`：**487 转绿 / 0 新红**。
+R223 本地定向集只测到 22 条转绿，全量是 120 条 —— 定向集覆盖
+不全时不会高估收益，但会低估；以完整 success 快照为准。
+口径纪律补充：`workflow conclusion` 与**成绩好坏**不是同一件事，
+infrastructure timeout 会让 CI 标红而通过率反而上升；判定回归一律
+看 249-batch 合成红清单的差集。
+
+**R225（13.8.1 比较运算符的操作数转换纪律）**
+副本插桩 `diag_eq225` 在 R223 之上得到
+`C after ===:2`（`(receiver[0] === value)` 凭空 +2 次 valueOf）、
+`D after x === value:4`、`F after assert.sameValue:9`。
+根因：`eval_expr` 的 EBinary 在 `+` 特判后无条件执行
+`let x = to_number(a, rt); let y = to_number(b, rt)`，之后才分发
+`- * / % ** == != === !== < ... in instanceof & | ...`；
+`to_number` 对对象走 ToPrimitive(number) → valueOf，于是
+`===`/`!==`/`==`/`!=` 也把两个操作数都强制转换了一遍。
+规范：IsStrictlyEqual 不做任何转换；IsLooselyEqual 按类型规则
+转换（引擎已有 `loose_eq` / `spec_is_loosely_equal` 正确实现）。
+修法：把这四个分支**提前**到无条件 ToNumber 之前用原始 a/b，
+并删掉后面的重复分支；其余算术/关系/位运算顺序不动。
+副本验证：`C after ===:0`、`F after assert.sameValue:0`，
+两个 `*-reflect-set.js` 从
+"value should not be coerced Expected SameValue(«27», «0»)" 转 OK。
+
+**R226（10.1.8.1 Array `length` own-data 投影）**
+副本 `diag_len225`：
+`len0ERR=TypeError:TypedArray.prototype getter requires a TypedArray receiver ;;
+hasOwnLen=true ;; desc=0 ;; ... ;; strLen=0`
+`Object.setPrototypeOf([], new Int32Array([0]))` 后读 `length` 抛错，
+尽管 `hasOwnProperty("length")` 为真、descriptor 给 value 0。
+根因：`get_prop_accessor` 的 `own_has_data` 只查
+`props.contains(key) || own_has_index_data(...)`；Array 的 `length`
+是**虚拟 own data property**（`array_length_of` 从 dense store +
+hidden length slot 派生，不落在 props 表里），被误判为"无 own data"，
+走进原型链 getter 循环，命中 `%TypedArray%.prototype.length` 的
+23.2.5.1.3 brand check。
+修法：把 `kind == "Array" && key == "length"` 计入 own_has_data，
+末尾 `get_value_prop` 经 `get_prop` → `array_length_of` 给出正确值。
+TypedArray 实例不在此列（其 length 确实是继承 accessor，brand check
+必须保留）。
+副本验证：`len0=0 ;; len1=1`；4 个 `*-prototype-chain-set.js`
+全部转 OK。R225+R226 合起来让 Set 族 9 个诊断用例**全部 OK**。
+
+**R228（13.7.5.12 ForIn/OfHeadEvaluation TDZ）**
+最新红清单里 "Expected a ReferenceError to be thrown but no exception
+was thrown at all" 剩 21 条真消息，主体是 for-in/for-of 的
+head TDZ 族（`head-let-bound-names-fordecl-tdz.js` 的
+`let x = 1; for (let x of [x]) {}`、`scope-head-lex-open.js` 的
+probeExpr 等）。
+规范 step 2：TDZnames 非空时新建声明式环境、对 BoundNames
+CreateMutableBinding 且不初始化、把 LexicalEnvironment 设为它，
+step 3 在该环境下求值 expr，step 5 再恢复。
+引擎 `eval_for_in_comp`（stmt_comp.mbt:611）直接
+`expr_comp(rt, env, this_v, rhs)`，拿到外层绑定。
+修法：仅 `(_k, pat_expr)` 为 `(KLet, None)` / `(KConst, None)` 时
+新建 `new_env(rt, env)`，对 `spec_bound_names(pat)` 全部名字置
+`uninit[name] = true`，用该 env 求值 rhs；循环体仍用原来的
+`loop_env`（对应规范 step 6.f 的 iterationEnv）。`var` ForBinding
+与 assignment-form head 保持原环境。
+副本 12 例真实用例诊断：**8 例转 OK**（for-in/for-of head、
+scope-head/body 全族），剩 4 例（lexical-super-call、
+constructor-strict-by-default、`dstr/*put-let.js`）属别的根因。
+
+**下轮候选**：
+1. 函数对象的 own `name`/`length`：`Function.prototype.hasOwnProperty("name")`
+   与普通函数声明的 name 都返回 false / descriptor undefined，
+   而 arrow 正常。19 条 "name should be an own property" 真消息
+   （`function/name.js`、class accessor name、Promise resolve/reject
+   element function name、ShadowRealm WrappedFunction name 等）。
+2. `test/built-ins/RegExp/unicode_restricted_*` 与
+   `JSON/parse/15.12.1.1-g4-*`：21 条
+   "Expected a SyntaxError to be thrown but no exception was thrown"
+   （Unicode 模式正则语法约束 + JSON 解析早错）。
+3. Temporal 域仍约 1400 条，散在精确算术 / FP 舍入层；
+   `for-of/dstr` 140 条、`import-defer/evaluation-triggers` 74 条、
+   `ShadowRealm/prototype/evaluate` 43 条。
