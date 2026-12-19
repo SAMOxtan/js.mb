@@ -3546,3 +3546,47 @@ class getters/setters-prop-desc 4、`Symbol.replace/coerce-lastindex` 2、
 成套候选不变：非 ISO 日历换算表 ~378、`$262.agent` 调度（`Reporting number
 of 'agents'` 81）、Function.toString 源码切片 110、Intl 真实格式化、
 Iterator helpers 162。单轮千级只能靠同批落地多个成套层。
+
+## 95. R184/R185：%AsyncGeneratorFunction% 装机收口与 PRE 口径陷阱
+
+CI `50447037868`（1aa7010/R182）为 **failure**：251 jobs 里只有
+`run (225)` 与 `report` 失败，其余 249 全成功。属 **248/249 不完整口径**
+（一个 batch OOM 被完整性门禁排除），不能当正式成绩；正式账等 9fa3258 的 run。
+
+`9fa3258` 合入三层（R184）+ 一处收口（R185），均为 4c27b14 遗留新红的
+同根因，全部由真消息与规范条款反查定位：
+
+| 层 | 规范 | 修法 |
+|---|---|---|
+| A | 27.6.2 CreateDynamicFunction 产物有 [[Construct]] | `native_is_constructor` 的 `non_ctors` 删 `"AsyncGeneratorFunction"`；修 `is-a-constructor.js`、`proto-from-ctor-realm.js` |
+| A2 | 27.4.2/27.5.2/27.6.2 三个动态函数原型继承 %Function.prototype% | `bootstrap_protos` 的 `simple` 循环对 GeneratorFunction/AsyncFunction/AsyncGeneratorFunction 特判 parent；修 `superclass-async-generator-function.js` 的 `undefined is not a function`（`.bind` 原本沿 Object.prototype 找不到） |
+| B | 7.3.19 steps 1/4-6 | `Function.prototype[Symbol.hasInstance]` 先判 `is_callable(this_v)`（step 1 非 callable 返回 false），再 `get_value_slot(C,"prototype")` 校验 Type(P) is Object，否则 TypeError；修 `this-val-prototype-non-obj.js` |
+
+**口径教训（重要）**：R185 首轮用「期望值填充」构造 PRE（1072 ids 中仅 503
+条在同探针基线 `R184_PRE.txt` 里），报「6 转绿 / **406 新红**」，全是把
+官方红灯当绿灯填入 PRE 造成的假新红。改用同探针的 `R184_POST.txt` 作 PRE 后：
+**收口增量 2 转绿 / 0 新红**，相对干净 HEAD 累计 **6 转绿 / 0 新红**（共同 503）。
+结论：**PRE 必须由同一探针生成，绝不用 expected 补齐缺失 id**。
+
+**加速**：2634 条 PRE 104.4s、POST 103.4s（3 独立 `--target-dir`）；
+build gates 29.3s / 24.5s；收口只需 1072 条 59.7s；口径重算复用已有
+POST 不重跑探测。全程无 sleep/等待命令，逐条打印耗时，长任务后台、
+`tail --pid` 退出事件衔接。
+
+## 96. 下批成套层：五级族集中度普查（10317 红）
+
+规模 ≥25 且同一 actual 占比 ≥85% 的五级族共 25 个，最大是
+Temporal 各 prototype（ZonedDateTime 284/312、Duration 268/292、
+PlainDateTime 214/234、Instant 144/164、PlainTime 136/158、
+PlainDate 134/152），合计约 1180 条。但真消息反查显示各族内部消息
+**分散**（`Array/prototype/map` 21 条诊断有 6 种簇、`sort` 17 条有 5 种、
+`TypedArrayConstructors/internals/Set` 16 条有 5 种），不是单点根因，
+是各方法算法级长尾。整齐红 ≠ 同根因，不能据此整层糊补丁。
+
+真正成套、且本地探针覆盖不到的一块：
+`language/import/import-defer/evaluation-triggers` 69/74 全是
+`Test262Error:runtime`、`evaluation-top-level-await` 37 条全 TypeError、
+`module-code/namespace/internals` 36 条全 ReferenceError —— 均为 module
+goal，只能用 CI 验证。连同 `Iterator/prototype`、`ShadowRealm/evaluate`、
+`$262.agent` 调度、非 ISO 日历换算表，仍是单轮千级唯一路径（同批落地
+多个成套能力层）。
