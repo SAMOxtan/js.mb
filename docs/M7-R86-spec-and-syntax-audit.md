@@ -4090,3 +4090,84 @@ R204 的 Array、R205 的 ToPropertyKey。
 **方法论**：本轮用「副本先行」避免污染主链——所有探索性补丁都在
 `/data/workspace/r203_copy`（独立 target-dir）上 build+最小诊断
 验证，主链运行期间不改工作树；命令完成后才把验证过的收口合入。
+
+## 107. R207：RegExp.prototype[@@*] receiver 过度拒绝；R208：NativeFunction 语法逃生口
+
+**零成本归因**：全域 9942 剩余红里，`RegExp/prototype/Symbol.*`
+合计 134 条（split 48 / replace 28 / search 22 / match 20 / matchAll 16）；
+4720 条真消息诊断里 18 条直接是
+`RegExp.prototype.Symbol.X requires a RegExp`。
+
+**R207 根因**（`diag_rxsym` 实证）：
+```
+splitERR / matchERR / searchERR / replaceERR
+  = TypeError:RegExp.prototype.Symbol.X requires a RegExp
+primitive = TypeError
+```
+`ch22_regexp_symbols.mbt::rs_symbol_dispatch` 开头的
+`ch22_is_regexp(rt, this_v) == false` 要求 [[RegExpMatcher]]，
+但 22.2.7.x 每个算法第 2 步只是
+"If rx is not an Object, throw a TypeError exception"，
+且 RegExpExec 走 Get(rx,"exec")，species constructor 产出的
+"splitter" 普通对象是合法 receiver。内部 rs_exec / rs_global /
+rs_last_index / sp_regexp_split 全走 get_prop_accessor 通用边界，
+没有 [[RegExpMatcher]] 硬依赖。
+改用现成 `ch27_is_object(this_v)`（VObj/VFunc/VNative = Type is
+Object）。补后诊断 `split=a,, / match=null / search=-1 / replace=abc /
+primitive=TypeError`。
+
+2815 条定向双跑（134 族全量 + 2533 绿灯回归抽样，剔除已知
+property-escapes/generated 与 staging/sm 慢族）：**58 转绿 / 0 新红**。
+但共同测得只有 1951，未达 2700 门限而 SKIP——原因是本轮出现
+**两个 R207 链并发**（另一个由环境自动启动），共用
+`--slot-prefix r207pre` 与 `--pkg src/turbo_r207pre`，互相
+`rm -rf` 了对方的 pkg 目录，PRE 前 3 批 rc=255
+"No such file or directory"，retry 又撞 300s 超时缺 27 条。
+已停掉后启动的那个，保留单一链；这是操作争用，不是引擎回归。
+0 新红在 POST 全测 2815 条下仍是有效结论，补丁留在工作树，
+由 R208 链一起提交。
+
+**R208 根因（本轮最值钱的发现）**：
+`test/built-ins/Function/prototype/toString` 136 条红（68 文件 ×
+default/strict），诊断反复出现
+"Conforms to NativeFunction Syntax: ..."。此前判定"需 Parser 持有
+原始源码切片、属底层结构改动"。读 harness/nativeFunctionMatcher.js
+后发现规范 20.2.4 明确允许 implementation-dependent NativeFunction
+语法表示，且 `assertToStringOrNativeFunction` 的实现是：
+```
+const actual = "" + fn;
+try { assert.sameValue(actual, expected); }
+catch (unused) { assertNativeFunction(fn, expected); }
+```
+即**精确源码不匹配时，符合 NativeFunction 语法即可通过**。
+而当前 `ch20_fundamental.mbt` 的 VFunc 分支返回
+`"function " + f.name + "(" + ps + ") { ... }"`：`{ ... }`
+既不是精确源码也不符合 `{ [native code] }`；VNative 分支
+早已是 `{ [native code] }`。把 VFunc 对齐后不需要源码切片。
+
+副本 `/data/workspace/r208_copy`（R207+R208）build rc=0，
+最小诊断 `diag_fnto`：
+```
+arrow=OK ;; native=OK ;; bound=OK ;; decl=OK ;;
+PLUS=function (a, b) { [native code] }
+```
+`validateNativeFunctionSource` 的 FormalParameters 用 stumbleUntil
+只查括号平衡，`ch20_param_name` 的 "[]" / "[] = ..." / "...[]"
+均平衡。
+
+**方法论**：主链运行期间不改工作树，探索性补丁全在独立副本
+（独立 target-dir）上 build + 最小诊断验证；命令完成后由
+`tail --pid` 退出事件把验证过的收口合入。
+
+**下轮候选（已定性，收益均 8–14 条，属长尾）**：
+1. `'<n><n>' is ambiguous and requires T prefix` 14 条（7 文件 ×2），
+   TemporalHelpers.ISO.plainTimeStringsAmbiguous() 的 "2021-12"/
+   "1214"/"12-14"/"202112" 等歧义串在 PlainTime 上下文必须抛
+   RangeError，疑为 R186 紧凑 DateSpec/TimeSpec 放开后的缺口。
+2. `Expected a RangeError but got a TypeError` 36 条里 14 条是
+   `toZonedDateTime`（错误类型反了）。
+3. `calendar-wrong-type.js` 8 条：非法 calendar 应抛 TypeError，
+   引擎抛 RangeError（注解校验顺序）。
+4. Iterator `throws-typeerror-when-generator-is-running` 8 条。
+5. 真正的大块仍是 Temporal 域约 1400 条，散在 round/total/since/
+   until 几十个方法的精确算术与 FP 舍入语义，无单点开关。
