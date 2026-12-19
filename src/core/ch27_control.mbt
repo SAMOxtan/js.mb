@@ -1283,6 +1283,22 @@ fn call_promise_static(
   if m == "all" || m == "allSettled" || m == "race" || m == "any" {
     return ch27_promise_combine(rt, this_v, arg(args, 0), m)
   }
+  if m == "withResolvers" {
+    // 27.2.4.8 Promise.withResolvers (): NewPromiseCapability(C), then
+    // OrdinaryObjectCreate(%Object.prototype%) with three
+    // CreateDataPropertyOrThrow calls. set_prop writes straight into the
+    // arena, which is exactly Define (an inherited setter must not run).
+    let cap = match ch27_new_promise_capability(rt, this_v) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let cid = obj_id_of(cap)
+    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, oid, "promise", get_prop(rt, cid, "_promise"))
+    set_prop(rt, oid, "resolve", get_prop(rt, cid, "_resolve"))
+    set_prop(rt, oid, "reject", get_prop(rt, cid, "_reject"))
+    return Ok(VObj(oid))
+  }
   not_impl(rt, "Promise." + m)
 }
 
@@ -1484,6 +1500,7 @@ fn init_ch27(rt : RT) -> Unit {
   set_func_prop(rt, pid, "allSettled", VNative("Promise.allSettled"))
   set_func_prop(rt, pid, "race", VNative("Promise.race"))
   set_func_prop(rt, pid, "any", VNative("Promise.any"))
+  set_func_prop(rt, pid, "withResolvers", VNative("Promise.withResolvers"))
   def(rt, pp, "then", "Promise.prototype.then")
   def(rt, pp, "catch", "Promise.prototype.catch")
   def(rt, pp, "finally", "Promise.prototype.finally")

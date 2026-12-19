@@ -777,10 +777,13 @@ fn call_reflect(
   let target = arg(args, 0)
   // 28.1.1 Reflect.apply: IsCallable(target) first, then the argument list.
   if m == "apply" {
-    let callable = match target {
-      VObj(_) => false
-      _ => true
-    }
+    // 28.1.1 Reflect.apply: IsCallable(target). A Proxy of a function is
+    // callable (10.5.8.1); VNum/VStr are not.
+    let callable = is_callable(target) ||
+      (match target {
+        VObj(i) => i >= 0 && i < rt.objs.length() && rt.objs[i].kind == "Proxy"
+        _ => false
+      })
     if callable == false {
       return Err(
         FThrow(

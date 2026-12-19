@@ -235,7 +235,12 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
           proxy_key_value(key),
           ov,
         ])
-      Ok(None) => return Ok(get_value_prop(rt, target, key))
+      // 10.5.8.1 step 6.a: target.[[Get]](P, Receiver). Recurse through
+      // get_prop_accessor so a Proxy target re-enters its own get-trap
+      // lookup; a plain arena read (get_value_prop) only sees the Proxy
+      // object's %Object.prototype% chain and loses Function.prototype
+      // members such as `call` / `apply` / `bind`.
+      Ok(None) => return get_prop_accessor(rt, target, key)
       Err(e) => return Err(e)
     }
   }
@@ -3073,17 +3078,42 @@ fn call_value(
       rt.private_brand[0] = saved_pb
       result
     }
-    _ =>
-      Err(
-        FThrow(
-          error_obj(
-            rt,
-            "TypeError",
-            to_string(callee, rt) + " is not a function",
-          ),
-        ),
-      )
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        // 10.5.8.1 [[Call]] ( thisArgument, argumentsList ).
+        // proxy_chain_trap is 10.5.5.1 GetMethod on the handler across the
+        // whole [[ProxyTarget]] chain; None means no apply trap anywhere,
+        // so the innermost leaf is the Call target.
+        let owner : Array[Int32] = []
+        match proxy_chain_trap(rt, id, "apply", owner) {
+          Ok(Some(t)) => {
+            let oid = owner[0]
+            let arg_array = make_array(rt, args)
+            call_value(rt, proxy_handler(rt, oid), t, [
+              proxy_target(rt, oid),
+              this_v,
+              arg_array,
+            ])
+          }
+          Ok(None) => call_value(rt, this_v, proxy_chain_leaf(rt, id), args)
+          Err(e) => Err(e)
+        }
+      } else {
+        not_callable(rt, callee)
+      }
+    _ => not_callable(rt, callee)
   }
+}
+
+///|
+/// 9.2.1 / 10.5.8.1: a non-callable callee. Factored so the Proxy branch
+/// and the ordinary fallback report the same TypeError.
+fn not_callable(rt : RT, callee : Value) -> Result[Value, Flow] {
+  Err(
+    FThrow(
+      error_obj(rt, "TypeError", to_string(callee, rt) + " is not a function"),
+    ),
+  )
 }
 
 ///|
