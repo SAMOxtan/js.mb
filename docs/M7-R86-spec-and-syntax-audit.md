@@ -4658,3 +4658,133 @@ constructor-strict-by-default、`dstr/*put-let.js`）属别的根因。
 3. Temporal 域仍约 1400 条，散在精确算术 / FP 舍入层；
    `for-of/dstr` 140 条、`import-defer/evaluation-triggers` 74 条、
    `ShadowRealm/prototype/evaluate` 43 条。
+
+## 113. R230–R233：函数对象 own `name` 与 SetFunctionName 的 propKey 描述化
+
+**R229 正式收口**（链自动完成）：3445 ids 双跑
+`共同测得 3445 转绿 20 新红 0`，提交 `510265d`（R228
+ForIn/OfHeadEvaluation TDZ），dispatch CI。副本 12 例真实诊断里
+8 例转 OK（for-in/for-of head TDZ、scope-head/body 全族），
+与定向集 20 条转绿同向。
+
+**R230 归因**：最新完整红清单（d6fccb1 / 9415）里
+"name should be an own property" 19 条真消息，覆盖
+`Function/prototype/name.js`、`statements/function/name.js`、
+`arrow-function/name.js`、`Promise/any/reject-element-function-name.js`、
+`ShadowRealm/WrappedFunction/name.js`、`object/method-definition/*`、
+`class/definition/fn-name-accessor-*` 等。副本 `diag_fname225`：
+```
+fp name=undefined ;; fp length=undefined ;; fp descName=undef ;;
+func name=undefined ;; func length=2 ;; func descName=undef ;;
+func ownKeys=length,prototype ;; arrow descName=arrow/false/false/true
+```
+两个根因：
+- `make_func`（builtins.mbt:38-44）只装 own `length`，注释说 name 由
+  NamedEvaluation 装。但 FunctionDeclaration 的绑定名不走
+  NamedEvaluation（14.1.19 step 4 是创建时 SetFunctionName）：
+  `hoist_func_decls` / `SFunc` 传 `name = n` 给 make_func，
+  `f.name = n` 只是内部记录，`props` 里没有 "name"。
+- `%Function.prototype%` 的 init 装了 constructor/apply/bind/call/
+  toString/@@hasInstance/caller/arguments，唯独缺
+  20.2.4.1 `length`=0 与 20.2.4.2 `name`="".
+
+**R230 修法**：make_func 的 user-function 分支与 length 对称地装
+own `name` + `ch20_set_flags(..., false, false, true)`；
+Function.prototype init 装 own name/length + flags 001。
+副本 19 例诊断：7 例转 OK。
+
+**R231 双跑与一次真实回归**：10325 ids（分层抽样 1738 个五级族）
+```
+PRE  probe rc=0 lines=10325 elapsed=472665ms
+POST probe rc=0 lines=10325 elapsed=481282ms
+共同测得 10325 转绿 19 新红 2 BE=0
+```
+新红 2 条：`AsyncFunction/AsyncFunctionPrototype-is-not-callable.js`
+[default]/[strict]。该用例断言
+`!AsyncFunctionPrototype.hasOwnProperty("length")` 与
+`!("name")`。副本 `diag_afp232`：
+```
+ownKeys=constructor,length,name,apply,bind,call,toString,caller,arguments
+proto chain=false ;; FP hasOwn name=true
+```
+即引擎把 `%AsyncFunction.prototype%` 与 `%Function.prototype%`
+**合并成同一个对象**（async 函数对象的 [[Prototype]] 指向 fp），
+所以给 fp 装 own name/length 立刻违反了该用例。这是引擎既有的
+原型链缺口被 R230 的 B 部分暴露，而非 SetFunctionName 本身有错。
+规范上 `%AsyncFunction.prototype%` 是普通对象、继承
+%Function.prototype%，两者必须分离；但 `get_func_prop` 的 VFunc
+原型链遍历只认 VFunc(pid)，改成 VObj 原型会让 call/apply/bind
+全部丢失，属更大的独立层。
+
+**收口决定**：回退 R230 的 B 部分（Function.prototype own
+name/length），保留 A 部分（make_func own name），与 R232 合并成
+一轮，换取 0 新红；Function.prototype 层留到原型链分离后再做。
+`R231_FOCUS_IDS.json` 因含这 2 条回归哨兵，被复用为下一轮定向集。
+
+**R232（8.4.5 SetFunctionName 的 propKey 描述化 + accessor prefix）**
+副本 `diag_sfn232`（R230 之上）实测：
+```
+o.id.name=id（正确）
+set id2=id2                     <-- 期望 "set id2"（缺 prefix）
+set anonSym=Symbol(2)           <-- 期望 "set "
+set namedSym=Symbol(test2621)   <-- 期望 "set [test262]"
+arrow id3=                     <-- 期望 "id3"（NamedEvaluation 未用 propKey）
+[m] method=Symbol(method3)      <-- 期望 "[method]"
+class get id=get id（正确）
+class get anonSym=get Symbol(2)      <-- 期望 "get "
+class get namedSym=get Symbol(test2621)  <-- 期望 "get [test262]"
+```
+引擎内部 symbol 键是 `"Symbol(" + desc + NUL + counter + ")"`
+（ch20_symbol_value / to_property_key），`symbol_description()`
+剥掉 NUL 编号；规范 8.4.5 对 symbol propKey 用
+`"[" + description + "]"`，匿名 symbol 用 ""。
+
+修法：
+- 新增 `sfn_name_key(key)`（value.mbt）：只对**内部唯一 symbol 键**
+  （inner 含 NUL，即 `symbol_description(inner) != inner`）描述化；
+  普通字符串键包括长得像 "Symbol(foo)" 的一律原样返回，避免误伤。
+- 语法生成函数对象的 name 安装点统一走 sfn_name_key：
+  PropMethod / PropComputedMethod / PropAccessor /
+  PropComputedAccessor（并补 "get "/"set " prefix）、
+  CEMethod / CEAccessor（实例与 static 两处）。
+- 对象字面量 PropKV / PropComputed 的属性值走
+  `named_evaluation(rt, v, sfn_name_key(key))`（12.2.6.9 step 6）；
+  该函数只对 VFunc 且 f.name=="" 生效，其余值原样返回。
+
+副本 19 例最终诊断（R230A+R232，无 B 部分）：
+**16 例 OK**，剩 3 例属别的层：
+Promise resolve/reject element function name（native 层 2 条）、
+ShadowRealm WrappedFunction name accessor（1 条）。
+`diag_sfn` 复测全部期望值吻合：
+`set id2=set id2`、`set anonSym=set `、`set namedSym=set [test262]`、
+`arrow id3=id3`、`[m] method=[method]`、
+`class get anonSym=get `、`class get namedSym=get [test262]`。
+
+**下轮候选**：
+1. `%AsyncFunction.prototype%` / `%GeneratorFunction.prototype%` /
+   %AsyncGeneratorFunction.prototype% 与 %Function.prototype% 的
+   分离（需同步让 `get_func_prop` 支持 VObj 原型链），解锁
+   Function.prototype own name/length 与 async/generator 原型族。
+2. Promise resolve/reject element function 的 own `name`（native
+   层）、ShadowRealm WrappedFunction 的 name accessor。
+3. `RegExp/unicode_restricted_*` 与 `JSON/parse/15.12.1.1-g4-*`
+   的 21 条 "Expected a SyntaxError ..."；Temporal 约 1400 条；
+   `for-of/dstr` 140 条、`import-defer/evaluation-triggers` 74 条。
+
+**正式账（连续完整 249-batch 合成快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate |
+|---|---|---|---|---|---|
+| 50480335725 | d6fccb1 | R223 | 79988 | 9415 | 89.47%（CI 标 failure：batch 225 超时） |
+| 50501097929 | c1b2011 | R225-R226 | 79913 | 9490 | 89.39%（完整 success） |
+| 50501809858 | 510265d | R228 | **80030** | **9373** | **89.52%**（CI 标 failure） |
+
+`510265d vs c1b2011`：**117 转绿 / 0 新红**；
+`510265d vs e7d11a1`：**529 转绿 / 0 新红**。
+
+`d6fccb1 → c1b2011` 表面上是 "22 转绿 / 97 新红"，但那 97 条
+在 `510265d` 里**全部转绿**，且 `510265d` 的 117 转绿恰好等于
+97 + 20（R229 定向集的真实转绿数）。这精确证明 97 条是
+d6fccb1 超时批次（batch 225 无 Total tests 行）造成的**测量缺口/
+抖动 cohort**，不是 R225-R226 的真回归；也与
+"workflow conclusion 不等于成绩好坏、必须看完成态快照差集"
+的口径纪律一致。累积账依旧干净：529 转绿 / 0 新红。
