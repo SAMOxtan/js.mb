@@ -362,7 +362,11 @@ fn call_native(
               is_ta_kind(rt.objs[rid].kind) ||
               rt.objs[rid].kind == "DataView" ||
               rt.objs[rid].kind == "ArrayBuffer" ||
-              rt.objs[rid].kind == "SharedArrayBuffer"
+              rt.objs[rid].kind == "SharedArrayBuffer" ||
+              rt.objs[rid].kind == "Set" ||
+              rt.objs[rid].kind == "Map" ||
+              rt.objs[rid].kind == "WeakMap" ||
+              rt.objs[rid].kind == "WeakSet"
             )
           _ => false
         }

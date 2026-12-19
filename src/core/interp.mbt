@@ -3131,7 +3131,16 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
                 is_ta_kind(rt.objs[bid].kind) ||
                 rt.objs[bid].kind == "DataView" ||
                 rt.objs[bid].kind == "ArrayBuffer" ||
-                rt.objs[bid].kind == "SharedArrayBuffer"
+                rt.objs[bid].kind == "SharedArrayBuffer" ||
+                // 24.x: keyed collections own [[SetData]] / [[MapData]]
+                // internal slots on the SuperCall result. Without this
+                // symmetric whitelist, derived_bound_this returned the
+                // provisional plain Object and every Set-methods subclass
+                // case failed with "incompatible receiver".
+                rt.objs[bid].kind == "Set" ||
+                rt.objs[bid].kind == "Map" ||
+                rt.objs[bid].kind == "WeakMap" ||
+                rt.objs[bid].kind == "WeakSet"
               ) {
               return b
             }
