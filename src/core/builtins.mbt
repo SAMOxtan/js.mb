@@ -660,11 +660,11 @@ fn bootstrap_protos(rt : RT) -> Unit {
   ch20_set_flags(rt, VObj(ip), itag, false, false, true)
   let its : Array[String] = [
     "ArrayIterator", "StringIterator", "MapIterator", "SetIterator", "Generator",
-    "AsyncGenerator",
+    "AsyncGenerator", "RegExpStringIterator",
   ]
   let itags : Array[String] = [
     "Array Iterator", "String Iterator", "Map Iterator", "Set Iterator", "Generator",
-    "AsyncGenerator",
+    "AsyncGenerator", "RegExp String Iterator",
   ]
   let mut ii = 0
   while ii < its.length() {

@@ -627,7 +627,10 @@ fn rs_match_all(
   // 22.2.7.2: the iterator's [[Values]] are the RegExpExec results; the
   // snapshot cursor mirrors ch27_make_iterator's layout without adding a
   // cross-layer dependency edge.
-  let id = new_obj(rt, "Iterator", proto_of(rt, "Iterator"))
+  // 22.2.7.3: %RegExpStringIteratorPrototype% chains to
+  // %IteratorPrototype%, just like the other iterator specializations.
+  // ancestry.js compares this chain against %ArrayIteratorPrototype%'s.
+  let id = new_obj(rt, "Iterator", proto_of(rt, "RegExpStringIterator"))
   set_prop(rt, id, "_values", make_array(rt, out))
   set_prop(rt, id, "_index", VNum(0.0))
   Ok(VObj(id))
