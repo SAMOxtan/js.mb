@@ -3695,3 +3695,45 @@ fallback。给 `cname=="PlainYearMonth" && y==-271821 && mo==4` 的
 **加速**：诊断用 `fast_assert_probe` 100 条 52.6s、6 条复验 13.3s；
 PRE 复用 `R191_POST` 零成本；3280 条 POST 156.8s。全程无 sleep/等待命令，
 逐条打印耗时，长任务后台、退出事件衔接。
+
+## 100. R194/R195：最小诊断实证挖出 TypedArray OwnPropertyKeys 成套层，20 转绿 / 0 新红
+
+**方法升级：先做最小诊断 pkg，不再靠猜。** 上一轮三层同批假设全部证伪后，
+本轮对唯一剩下的 100% 全红族
+`test/built-ins/TypedArrayConstructors/internals/OwnPropertyKeys/`（20 条）
+写一个独立的 `@jsmb.evaluate` pkg，把结果用 `throw new Error` 带出：
+
+```
+Reflect.ownKeys(new Uint8Array(3)) -> 0,1,2,length,_byteLength,_byteOffset
+```
+
+这一行直接定位了两个根因，都在 `value.mbt::own_keys` 的投影边界：
+
+| 层 | 补丁 | 实证 |
+|---|---|---|
+| R194 (`a1251ac`) | `is_indexed_kind` 分支只在 `kind=="Array"` 时 push "length"；hidden 白名单加 TA 的 `_byteLength`/`_byteOffset`/`_buf`/`_tracking` | 修后 `0,1,2`；462 条定向 **12 转绿 / 0 新红**，12 条全在 OwnPropertyKeys 族 |
+| R195 (`048b5b4`) | `native_dispatch.mbt` 的 `m=="ownKeys"` 分支改用现成 `proxy_key_value(k)` 还原 VSymbol | 修后 `Symbol(s)` / `typeof=symbol` / `last===s true`；**8 转绿 / 0 新红** |
+
+`Reflect.ownKeys(a)` 此前把符号键返回为 `VStr("Symbol(s\0 1)")`，
+`compareArray(result, [..., s])` 恒失败。这是 20.1.2.10.1 / 10.5.11
+的通用语义修复，不只影响 TypedArray；`getOwnPropertySymbols` 早已用
+`ch20_symbol_of_key`，无需再改。
+
+**累计**：相对干净 HEAD（R194_PRE）**20 转绿 / 0 新红**，
+OwnPropertyKeys 20 条全红族清空。
+
+**另外两条官方新红已定性**：`test/harness/testIntl-getLocaleBaseName.js`
+[default]/[strict] 在本地 `fast_assert_probe` 复验为 `MSG:NONE`（不抛错），
+是 CI harness 自测偶发 flake，不是 R188/R189 的回归，不需修。
+
+**加速/口径**：462 条 PRE 94.5s，两次 POST 51.6s / 49.4s，
+build gate 16.2s / 13.6s；两份最小诊断各 11–27s（复用独立 target-dir
+增量缓存）。R195 的 PRE 直接复用 `R194_POST`，另跑 `R195_VS_HEAD`
+用 `R194_PRE` 作干净 HEAD 累计判据。全程无 sleep/等待命令，逐条打印耗时，
+长任务后台、退出事件衔接。
+
+**遗留**：462 定向集里仍红 92 条，78 条真消息诊断显示最大簇仅 6
+（`Set/BigInt`, `DefineOwnProperty`, `HasProperty` 等多根因长尾）。
+另发现并发探针的 `rm -rf src/fast_assert_*` 会互删 pkg 目录（R193 首轮
+报 `main.mbt` 缺失），已记入审计：并发诊断必须用不同 slot 前缀且
+不得共用清理通配。
