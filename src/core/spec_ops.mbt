@@ -670,7 +670,15 @@ fn to_property_key(v : Value, rt : RT) -> String {
     VStr(s) => s
     VNum(d) => format_num(d)
     VSymbol(s) => "Symbol(" + s + ")"
-    _ => to_string(v, rt)
+    // 7.1.19 ToPropertyKey step 1: ToPrimitive(argument, string), i.e.
+    // @@toPrimitive / toString / valueOf must be observable when the key
+    // is an object. value.mbt::to_string's VObj branch only formats
+    // "[object Kind]" and would silently turn such keys into a miss.
+    _ =>
+      match to_primitive_input(rt, v, "string") {
+        Ok(p) => to_string(p, rt)
+        Err(_) => to_string(v, rt)
+      }
   }
 }
 

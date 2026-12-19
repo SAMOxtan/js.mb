@@ -131,7 +131,12 @@ fn atm_do_wait(
   // Promise (its `async` flag is true in this branch).
   if m == "waitAsync" {
     let pr = match
-      call_native(rt, VUndefined, "Promise.resolve", [VStr("timed-out")]) {
+      call_native(
+        rt,
+        get_prop(rt, rt.global[0], "Promise"),
+        "Promise.resolve",
+        [VStr("timed-out")],
+      ) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

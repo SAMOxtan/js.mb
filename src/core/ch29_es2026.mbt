@@ -296,7 +296,40 @@ fn ch29_dispatch(
     return Ok(v)
   }
   if name == "ShadowRealm.prototype.importValue" {
-    return call_native(rt, VUndefined, "Promise.resolve", [VUndefined])
+    // 28.2.3.3 step 2: ValidateShadowRealmObject(O). The constructor
+    // (native_dispatch.mbt call_native_new_t) stamps kind="ShadowRealm".
+    let oid = obj_id_of(this_v)
+    if oid < 0 || oid >= rt.objs.length() || rt.objs[oid].kind != "ShadowRealm" {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ShadowRealm.prototype.importValue requires a ShadowRealm object",
+          ),
+        ),
+      )
+    }
+    // step 3: ToString(specifier) is observable before exportName matters.
+    let _spec = to_string(arg(args, 0), rt)
+    // step 4: exportName must ALREADY be a String. No ToString here —
+    // throws-if-exportname-not-string.js asserts the object's own
+    // toString is never called (count === 0).
+    match arg(args, 1) {
+      VStr(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "ShadowRealm importValue exportName must be a string",
+            ),
+          ),
+        )
+    }
+    return call_native(
+      rt,
+      get_prop(rt, rt.global[0], "Promise"),
+      "Promise.resolve",
+      [VUndefined],
+    )
   }
   if name == "Math.f16round" {
     let x = match to_number_checked(arg(args, 0), rt) {
