@@ -1073,6 +1073,44 @@ fn ch20_array_like_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
 }
 
 ///|
+
+///|
+/// 20.2.4.3 / nativeFunctionMatcher.js: the optional IdentifierName in a
+/// NativeFunction string must be a real IdentifierName. Internal names such
+/// as "#f" (private methods) or "hasInstance]" (ch20_tail_name of a
+/// Symbol-keyed intrinsic) are not, so omit the name entirely —
+/// "function () { [native code] }" is valid NativeFunction syntax.
+fn ch20_native_fn_name(s : String) -> String {
+  if s.length() == 0 {
+    return ""
+  }
+  let c0 = s[0].to_int()
+  let head_ok = (c0 >= 65 && c0 <= 90) ||
+    (c0 >= 97 && c0 <= 122) ||
+    c0 == 95 ||
+    c0 == 36 ||
+    c0 >= 128
+  if head_ok == false {
+    return ""
+  }
+  let mut i = 1
+  while i < s.length() {
+    let c = s[i].to_int()
+    if (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) ||
+      (c >= 48 && c <= 57) ||
+      c == 95 ||
+      c == 36 ||
+      c >= 128 {
+      i = i + 1
+    } else {
+      return ""
+    }
+  }
+  s
+}
+
+///|
 fn ch20_tail_name(name : String) -> String {
   let mut i = name.length() - 1
   while i >= 0 {
@@ -1884,7 +1922,9 @@ fn call_function_method(
         if f.native.length() > 0 {
           return Ok(
             VStr(
-              "function " + ch20_func_name(rt, this_v) + "() { [native code] }",
+              "function " +
+              ch20_native_fn_name(ch20_func_name(rt, this_v)) +
+              "() { [native code] }",
             ),
           )
         }
@@ -1901,11 +1941,23 @@ fn call_function_method(
         // representation is explicitly allowed. "{ ... }" satisfied
         // neither assertToStringOrNativeFunction's exact-source branch
         // nor validateNativeFunctionSource's `{ [native code] }` branch.
-        return Ok(VStr("function " + f.name + "(" + ps + ") { [native code] }"))
+        return Ok(
+          VStr(
+            "function " +
+            ch20_native_fn_name(f.name) +
+            "(" +
+            ps +
+            ") { [native code] }",
+          ),
+        )
       }
       VNative(n) =>
         return Ok(
-          VStr("function " + ch20_tail_name(n) + "() { [native code] }"),
+          VStr(
+            "function " +
+            ch20_native_fn_name(ch20_tail_name(n)) +
+            "() { [native code] }",
+          ),
         )
       // 20.2.4.3 step 3: a callable Proxy is an Object without
       // [[ECMAScriptCode]], so toString must return a NativeFunction-
