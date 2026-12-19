@@ -503,7 +503,7 @@ fn tm_dispatch(
   if m == "equals" {
     // 28.x: the argument goes through ToTemporalX, not a brand check —
     // strings and property bags are valid (equals/argument-string.js).
-    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
+    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -529,20 +529,23 @@ fn tm_dispatch(
         cname != "Instant" &&
         cname != "ZonedDateTime"
       )
-    let ov = if has_ov {
-      match tm_opt_read(rt, tm_arg(args, 1), "overflow", false) {
-        Ok(x) => if x == "" { "constrain" } else { x }
-        Err(e) => return Err(e)
-      }
-    } else {
-      "constrain"
-    }
+    // options reading is deferred until AFTER the field/duration bag has
+    // been observed (order-of-operations.js). tm_with does it internally;
+    // add/subtract do it after tm_duration_from.
     if m == "with" {
-      return tm_with(rt, id, cname, tm_arg(args, 0), ov, tm_arg(args, 1))
+      return tm_with(rt, id, cname, tm_arg(args, 0), tm_arg(args, 1))
     }
     let did = match tm_duration_from(rt, tm_arg(args, 0)) {
       Ok(x) => x
       Err(e) => return Err(e)
+    }
+    let ov = if has_ov {
+      match tm_overflow_of(rt, tm_arg(args, 1)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      "constrain"
     }
     return tm_add_duration(
       rt,
@@ -697,7 +700,6 @@ fn tm_with(
   id : Int32,
   cname : String,
   bag : Value,
-  overflow : String,
   options : Value,
 ) -> Result[Value, Flow] {
   match bag {
@@ -709,7 +711,7 @@ fn tm_with(
   if cname == "Duration" {
     // 28.x ToTemporalDurationRecord: ten fields, lexicographic order,
     // each Get followed immediately by ToNumber (single observable pass).
-    let dkeys = tm_dur_keys()
+    let dkeys = tm_dur_keys_sorted()
     let mut di = 0
     while di < dkeys.length() {
       let v = match tm_bag_value(rt, bag, dkeys[di]) {
@@ -740,6 +742,19 @@ fn tm_with(
   let f = match tm_read_fields(rt, cname, bag) {
     Ok(x) => x
     Err(e) => return Err(e)
+  }
+  // 28.x: GetTemporalOverflowOption AFTER the field bag. ZonedDateTime /
+  // Instant / Duration have no overflow option (ZDT reads its own option
+  // set through tm_options_check("withZDT") further below).
+  let overflow = if cname == "ZonedDateTime" ||
+    cname == "Instant" ||
+    cname == "Duration" {
+    "constrain"
+  } else {
+    match tm_overflow_of(rt, options) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if cname == "ZonedDateTime" {
     // 28.x RejectObjectWithCalendarOrTimeZone: an object carrying a

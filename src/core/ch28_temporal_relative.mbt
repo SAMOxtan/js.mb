@@ -56,7 +56,7 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     _ => false
   }
   let cname = if is_zdt { "ZonedDateTime" } else { "PlainDateTime" }
-  let id = match tm_to_temporal(rt, cname, v, "constrain") {
+  let id = match tm_to_temporal(rt, cname, v, VUndefined) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

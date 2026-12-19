@@ -15,11 +15,11 @@ fn tm_static(
   if m == "compare" {
     // 28.x: ToTemporalX on both arguments happens BEFORE
     // GetOptionsObject reads the third argument (order-of-operations.js).
-    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
+    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1), "constrain") {
+    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1), VUndefined) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -57,7 +57,7 @@ fn tm_static(
     // original order (from/overflow-invalid-string.js).
     let item = tm_arg(args, 0)
     if item is VStr(_) {
-      let id = match tm_to_temporal(rt, cname, item, "constrain") {
+      let id = match tm_to_temporal(rt, cname, item, VUndefined) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -76,11 +76,10 @@ fn tm_static(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    let ov = match tm_opt_read(rt, tm_arg(args, 1), "overflow", false) {
-      Ok(x) => if x == "" { "constrain" } else { x }
-      Err(e) => return Err(e)
-    }
-    let id = match tm_to_temporal(rt, cname, item, ov) {
+    // 28.x: the overflow option is read by tm_plain_from_bag AFTER
+    // PrepareTemporalFields; reading it here put the observable
+    // get/call toString triple at the front of order-of-operations.js.
+    let id = match tm_to_temporal(rt, cname, item, tm_arg(args, 1)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

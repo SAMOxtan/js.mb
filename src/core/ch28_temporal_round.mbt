@@ -537,7 +537,7 @@ fn tm_difference(
   // 28.x DifferenceTemporalX: ToTemporalX(other) happens BEFORE
   // GetOptionsObject / GetDifferenceSettings reads the options bag.
   // The official order-of-operations fixtures observe exactly this order.
-  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), "constrain") {
+  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

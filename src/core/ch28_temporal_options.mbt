@@ -156,6 +156,21 @@ fn tm_opt_read(
 }
 
 ///|
+/// 13.43 GetTemporalOverflowOption, invoked ONLY after the field bag has
+/// been read (order-of-operations.js / options-read-before-algorithmic-
+/// validation.js). VUndefined means the caller has no options object, so
+/// the default "constrain" applies without any observable Get.
+fn tm_overflow_of(rt : RT, options : Value) -> Result[String, Flow] {
+  if options is VUndefined {
+    return Ok("constrain")
+  }
+  match tm_opt_read(rt, options, "overflow", false) {
+    Ok(x) => Ok(if x == "" { "constrain" } else { x })
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// Validate the observable options grammar of one Temporal call.
 /// `tm_opt_type` handles the primitive-options TypeError first, then each
 /// key is read in the order of the calling abstract operation. A missing

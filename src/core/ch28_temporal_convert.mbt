@@ -22,6 +22,20 @@ fn tm_dur_keys() -> Array[String] {
 }
 
 ///|
+/// 28.x ToTemporalDurationRecord / ToTemporalDurationRecord in with():
+/// the ten field names are read in LEXICOGRAPHIC order (days, hours,
+/// microseconds, milliseconds, minutes, months, nanoseconds, seconds,
+/// weeks, years). Internal slot storage keeps tm_dur_keys() unit order —
+/// tm_make_duration constructs its array by index, so that one must not
+/// change. Only property-bag observation uses this sorted list.
+fn tm_dur_keys_sorted() -> Array[String] {
+  [
+    "days", "hours", "microseconds", "milliseconds", "minutes", "months", "nanoseconds",
+    "seconds", "weeks", "years",
+  ]
+}
+
+///|
 /// A Temporal instance of any brand carries its fields in hidden slots.
 /// Reading those slots (instead of invoking possibly-overridden getters)
 /// is exactly what 28.x "use internal slots" requires
@@ -111,7 +125,7 @@ fn tm_bag_value(rt : RT, bag : Value, key : String) -> Result[Value, Flow] {
 /// 28.x ToTemporalDurationRecord: at least one of the ten fields must be
 /// present, otherwise TypeError. Missing fields default to zero.
 fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
-  let keys = tm_dur_keys()
+  let keys = tm_dur_keys_sorted()
   let vals : Array[Double] = []
   let mut present = false
   // 28.x ToTemporalDurationRecord: each field is read EXACTLY ONCE, in
@@ -602,9 +616,15 @@ fn tm_plain_from_bag(
   rt : RT,
   cname : String,
   bag : Value,
-  overflow : String,
+  options : Value,
 ) -> Result[Int32, Flow] {
   let f = match tm_read_fields(rt, cname, bag) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // 28.x: GetTemporalOverflowOption happens AFTER PrepareTemporalFields.
+  // The caller no longer passes a pre-read overflow string.
+  let overflow = match tm_overflow_of(rt, options) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -828,7 +848,7 @@ fn tm_to_temporal(
   rt : RT,
   cname : String,
   v0 : Value,
-  overflow : String,
+  options : Value,
 ) -> Result[Int32, Flow] {
   // ParseTemporalTimeString accepts an optional leading "T"/"t".
   let v = match v0 {
@@ -841,6 +861,14 @@ fn tm_to_temporal(
   match v {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == tm_brand(cname) {
+        // 28.x ToTemporalX: even when item already carries the exact
+        // internal slots, GetTemporalOverflowOption is still observable
+        // (from/order-of-operations.js "cloning a PlainDate instance").
+        // Callers without options pass VUndefined -> no observable Get.
+        let _ = match tm_overflow_of(rt, options) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
         return Ok(id)
       }
     _ => ()
@@ -922,7 +950,7 @@ fn tm_to_temporal(
         }
         Ok(nid)
       }
-    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v, overflow)
+    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v, options)
     _ =>
       Err(
         FThrow(
