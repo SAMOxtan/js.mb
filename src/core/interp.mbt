@@ -3342,7 +3342,13 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
                 rt.objs[bid].kind == "Date" ||
                 rt.objs[bid].kind == "Error" ||
                 rt.objs[bid].kind == "ShadowRealm" ||
-                rt.objs[bid].kind == "Array"
+                rt.objs[bid].kind == "Array" ||
+                // 28.x: Temporal instances own [[InitializedTemporal*]]
+                // internal slots carried by the "Temporal.<cname>" kind
+                // (tm_brand / tm_new / tm_require). A derived class's
+                // SuperCall result must survive BindThisValue or every
+                // subclassing-ignored.js rejects with "incompatible receiver".
+                slice_str(rt.objs[bid].kind, 0, 9) == "Temporal."
               ) {
               return b
             }

@@ -379,7 +379,10 @@ fn call_native(
               rt.objs[rid].kind == "Date" ||
               rt.objs[rid].kind == "Error" ||
               rt.objs[rid].kind == "ShadowRealm" ||
-              rt.objs[rid].kind == "Array"
+              rt.objs[rid].kind == "Array" ||
+              // 28.x: symmetric with derived_bound_this — Temporal
+              // instances own intrinsic internal slots (tm_brand).
+              slice_str(rt.objs[rid].kind, 0, 9) == "Temporal."
             )
           _ => false
         }
