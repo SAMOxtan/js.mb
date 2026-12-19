@@ -7,6 +7,150 @@
 /// A missing trap returns None and the ordinary algorithm is used.
 
 ///|
+/// 7.3.15 SetIntegrityLevel ( O, level ) for a Proxy receiver.
+/// Step 3-4 [[PreventExtensions]], step 5 [[OwnPropertyKeys]],
+/// step 6/7 [[GetOwnProperty]] + DefinePropertyOrThrow with a PARTIAL
+/// descriptor. Trap absent -> fall back to the innermost target's
+/// ordinary algorithm, as proxy_chain_trap already models.
+fn proxy_set_integrity_level(
+  rt : RT,
+  v : Value,
+  frozen : Bool,
+) -> Result[Value?, Flow] {
+  let id = obj_id_of(v)
+  let leaf = proxy_chain_leaf(rt, id)
+  // ---- step 3: O.[[PreventExtensions]]() ----
+  let owner_pe : Array[Int32] = []
+  let pe = match proxy_chain_trap(rt, id, "preventExtensions", owner_pe) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match pe {
+    Some(t) => {
+      let oid = owner_pe[0]
+      let r = match
+        call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      // step 4: false means Object.freeze/seal throws TypeError (20.1.2.6
+      // step 3), distinct from a trap's own abrupt completion above.
+      if to_boolean(r, rt) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy preventExtensions trap returned false",
+            ),
+          ),
+        )
+      }
+      // 10.5.4 [[PreventExtensions]] invariant: a true result requires
+      // the target to actually be non-extensible.
+      if spec_is_extensible(rt, leaf) {
+        let _ = spec_prevent_extensions(rt, leaf)
+      }
+    }
+    None => {
+      let _ = spec_prevent_extensions(rt, leaf)
+    }
+  }
+  // ---- step 5: keys = ? O.[[OwnPropertyKeys]]() ----
+  let keys = proxy_own_keys(rt, id)
+  let mut i = 0
+  while i < keys.length() {
+    let k = keys[i]
+    let mut accessor = false
+    let mut present = true
+    if frozen {
+      // step 7.b.i: currentDesc = ? O.[[GetOwnProperty]](k)
+      let owner_gd : Array[Int32] = []
+      let gd = match
+        proxy_chain_trap(rt, id, "getOwnPropertyDescriptor", owner_gd) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match gd {
+        Some(t) => {
+          let oid = owner_gd[0]
+          let desc = match
+            call_value(rt, proxy_handler(rt, oid), t, [
+              proxy_target(rt, oid),
+              proxy_key_value(k),
+            ]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if ch27_is_object(desc) == false {
+            present = false
+          } else {
+            accessor = spec_has_own_prop(rt, desc, "get") ||
+              spec_has_own_prop(rt, desc, "set")
+          }
+        }
+        None => {
+          let d = ch20_own_desc(rt, leaf, k)
+          if ch27_is_object(d) == false {
+            present = false
+          } else {
+            accessor = spec_has_own_prop(rt, d, "get") ||
+              spec_has_own_prop(rt, d, "set")
+          }
+        }
+      }
+    }
+    if present {
+      // Partial PropertyDescriptor: only [[Configurable]]: false, plus
+      // [[Writable]]: false for frozen DATA properties.
+      let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+      set_prop(rt, did, "configurable", VBool(false))
+      if frozen && accessor == false {
+        set_prop(rt, did, "writable", VBool(false))
+      }
+      let owner_df : Array[Int32] = []
+      let df = match proxy_chain_trap(rt, id, "defineProperty", owner_df) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match df {
+        Some(t) => {
+          let oid = owner_df[0]
+          let r = match
+            call_value(rt, proxy_handler(rt, oid), t, [
+              proxy_target(rt, oid),
+              proxy_key_value(k),
+              VObj(did),
+            ]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if to_boolean(r, rt) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy defineProperty trap returned false",
+                ),
+              ),
+            )
+          }
+        }
+        None =>
+          if spec_has_own_prop(rt, leaf, k) {
+            let f = ch20_flags_of(rt, leaf, k)
+            let w = if frozen && accessor == false {
+              false
+            } else {
+              ch20_flag_at(f, 0)
+            }
+            ch20_set_flags(rt, leaf, k, w, ch20_flag_at(f, 1), false)
+          }
+      }
+    }
+    i = i + 1
+  }
+  Ok(Some(v))
+}
+
+///|
 fn proxy_object_dispatch(
   rt : RT,
   m : String,
@@ -20,6 +164,12 @@ fn proxy_object_dispatch(
   let id = obj_id_of(target)
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(None)
+  }
+  // 20.1.2.6 / 20.1.2.21 -> 7.3.15 SetIntegrityLevel: a Proxy receiver
+  // must go through four distinct internal methods, not one trap. Keep the
+  // ordinary algorithm for every non-Proxy receiver.
+  if m == "freeze" || m == "seal" {
+    return proxy_set_integrity_level(rt, target, m == "freeze")
   }
   let mut trap = m
   let mut extra : Array[Value] = []
