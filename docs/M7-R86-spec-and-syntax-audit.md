@@ -4965,3 +4965,55 @@ ch20_async_generator_function_ctor）改为
 in_progress(248/249 batches)，临时合成快照 88611 cases / 9299
 failures 比完整快照少 792 cases 的一个批次，不可作为正式账；
 随后 249 batches 齐备、CI 标 success，上表才是正式账。
+
+## 116. R237 / R241 收口与正式账
+
+**R237（R236 上链）**：14185 ids 双跑
+`PRE rc=0 lines=14185 elapsed=653520ms`、
+`POST rc=0 lines=14185 elapsed=571206ms`，
+`共同测得 14185 转绿 34 新红 0 BE=0`，提交 `30631c1`。
+转绿族：11 个 `unicode_restricted_*` 各 2（22），外加
+`test/built-ins/RegExp/property-escapes` 12 条——说明 [+U] 语法约束
+同时让一批 property-escape 负例正确进入 SyntaxError 分支，
+是副本 484 例诊断之外的正向溢出。
+
+**R241（R238+R240+R242 合并上链）**：14752 ids 双跑
+`PRE rc=0 lines=14752 elapsed=556534ms`、
+`POST rc=0 lines=14752 elapsed=560450ms`，
+`共同测得 14752 转绿 40 新红 0 BE=0`，提交 `6f688de`。
+转绿族：`test/built-ins/Function/prototype` 28（= R240 20 + R242 8）、
+`test/built-ins/JSON/parse` 12（= R238 12）。
+**恰好等于三层副本真实用例诊断的累计 12+20+8 = 40**，
+定向集与门禁链完美对账。
+
+**正式账（连续完整 249-batch 合成快照，89403 cases）**
+| run | sha | 提交内容 | pass | failures | rate | CI |
+|---|---|---|---|---|---|---|
+| 50501097929 | c1b2011 | R225-R226 | 79913 | 9490 | 89.39% | success |
+| 50501809858 | 510265d | R228 | 80030 | 9373 | 89.52% | **failure**（超时批次） |
+| 50505850839 | 620a6df | R230A+R232 | 79983 | 9420 | 89.46% | success |
+| 50509902939 | c895051 | R234 | 80008 | 9395 | 89.49% | success |
+| 50512337886 | 30631c1 | R236 | **80042** | **9361** | **89.53%** | success |
+
+`30631c1 vs c895051`：**34 转绿 / 0 新红**，与 R237 定向集 34 转绿一致；
+`c895051 vs 620a6df`：25 转绿 / 0 新红，与 R234 定向集 25 转绿一致；
+`30631c1 vs e7d11a1`：**541 转绿 / 0 新红**。
+
+`50512337886` 抓取过程中曾停在 in_progress(243/249) 与 247/249，
+临时合成快照分别为 84652 / 87819 cases，若据此记账会虚报
+"227 转绿"；249 齐备后的完整快照才给出真实的 34 转绿。
+**口径纪律第三次确认**：只有 completed success 且 249 batches 齐备
+的快照才进入正式账，中间态一律排除。
+
+**下轮候选**：
+1. %AsyncFunction.prototype% / %GeneratorFunction.prototype% /
+   %AsyncGeneratorFunction.prototype% 与 %Function.prototype% 分离
+   （需同步让 `get_func_prop` 支持 VObj 原型链），解锁
+   Function.prototype own name/length 与 async/generator 原型族。
+2. toString 剩余 14 条：`private-method-*` / `private-static-method-*`
+   的 `#f` NativeFunction 名、`built-in-function-object.js`、
+   `S15.3.4.2_A16.js`、`method-computed-property-name.js`、
+   `ch20_tail_name` 对 `Symbol.hasInstance` 的截断。
+3. ShadowRealm WrappedFunction 的 name accessor；Temporal 约 1400 条
+   散在精确算术 / FP 舍入层；`for-of/dstr` 140 条、
+   `import-defer/evaluation-triggers` 74 条。
