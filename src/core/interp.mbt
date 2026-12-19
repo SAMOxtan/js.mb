@@ -274,9 +274,22 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     }
     return Ok(VUndefined)
   }
-  let own_has_data = oid >= 0 &&
+  // 10.1.8.1: Array's `length` is a VIRTUAL own data property derived from
+  // the dense store + hidden length slot (array_length_of), so it never
+  // appears in `props`. Counting it as own data is what stops OrdinaryGet
+  // from walking into an inherited accessor when an Array's [[Prototype]]
+  // is set to a TypedArray (whose %TypedArray%.prototype owns a `length`
+  // getter that rightly rejects non-TypedArray receivers).
+  let own_has_length = oid >= 0 &&
     oid < rt.objs.length() &&
-    (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key))
+    rt.objs[oid].kind == "Array" &&
+    key == "length"
+  let own_has_data = own_has_length ||
+    (
+      oid >= 0 &&
+      oid < rt.objs.length() &&
+      (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key))
+    )
   if own_has_data == false {
     let mut cur = oid
     let mut hops = 0
@@ -1052,6 +1065,23 @@ fn apply_binop(
     }
     return Ok(VNum(to_number(av, rt) + to_number(bv, rt)))
   }
+  // 7.2.14 IsStrictlyEqual / 7.2.13 IsLooselyEqual must run BEFORE the
+  // unconditional ToNumeric below: `a === b` performs NO conversion at
+  // all, and `a == b` applies its own type-directed coercion. Converting
+  // both operands up front made user valueOf/@@toPrimitive hooks fire on
+  // equality comparisons (assert._isSameValue included).
+  if op == "==" {
+    return Ok(VBool(loose_eq(a, b, rt)))
+  }
+  if op == "!=" {
+    return Ok(VBool(loose_eq(a, b, rt) == false))
+  }
+  if op == "===" {
+    return Ok(VBool(strict_eq(a, b)))
+  }
+  if op == "!==" {
+    return Ok(VBool(strict_eq(a, b) == false))
+  }
   let x = to_number(a, rt)
   let y = to_number(b, rt)
   if op == "-" {
@@ -1096,18 +1126,6 @@ fn apply_binop(
     // place; calling pow_d() directly used to truncate fractional exponents
     // and hang on an infinite one.
     return Ok(VNum(ch21_pow(x, y)))
-  }
-  if op == "==" {
-    return Ok(VBool(loose_eq(a, b, rt)))
-  }
-  if op == "!=" {
-    return Ok(VBool(loose_eq(a, b, rt) == false))
-  }
-  if op == "===" {
-    return Ok(VBool(strict_eq(a, b)))
-  }
-  if op == "!==" {
-    return Ok(VBool(strict_eq(a, b) == false))
   }
   if op == "<" || op == ">" || op == "<=" || op == ">=" {
     let mut cmp = 0
