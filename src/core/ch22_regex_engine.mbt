@@ -92,6 +92,25 @@ fn ch22r_is_line_terminator(c : Int32) -> Bool {
 }
 
 ///|
+/// 22.2.1.1 SyntaxCharacter: ^ $ \ . * + ? ( ) [ ] { } |
+fn ch22r_is_syntax_char(c : Int32) -> Bool {
+  c == 94 ||
+  c == 36 ||
+  c == 92 ||
+  c == 46 ||
+  c == 42 ||
+  c == 43 ||
+  c == 63 ||
+  c == 40 ||
+  c == 41 ||
+  c == 91 ||
+  c == 93 ||
+  c == 123 ||
+  c == 125 ||
+  c == 124
+}
+
+///|
 fn ch22r_is_digit(c : Int32) -> Bool {
   c >= 48 && c <= 57
 }
@@ -444,6 +463,9 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
     d1 = d1 + 1
   }
   if d1 == 0 {
+    if p.unicode && p.vmode == false {
+      return Err("Incomplete quantifier")
+    }
     p.pos = save
     return Ok(None)
   }
@@ -459,6 +481,9 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
     }
   }
   if ch22r_peek(p) != 125 {
+    if p.unicode && p.vmode == false {
+      return Err("Incomplete quantifier")
+    }
     p.pos = save
     return Ok(None)
   }
@@ -480,6 +505,15 @@ fn ch22r_parse_piece(p : Ch22rParser) -> Result[Ch22rNode, String] {
   let q = match ch22r_read_quant(p) {
     Ok(v) => v
     Err(e) => return Err(e)
+  }
+  // 22.2.1.1 [+U]: B.1.4's "ExtendedTerm :: QuantifiableAssertion
+  // Quantifier" is [~U] only, so a lookahead/lookbehind cannot carry a
+  // quantifier in u mode.
+  if p.unicode && p.vmode == false && q is Some(_) {
+    match atom {
+      Ch22rNLook(_, _) => return Err("Nothing to repeat")
+      _ => ()
+    }
   }
   match q {
     None => Ok(atom)
@@ -643,6 +677,12 @@ fn ch22r_parse_atom(p : Ch22rParser) -> Result[Ch22rNode, String] {
   if c == 41 {
     return Err("Unmatched ')'")
   }
+  // 22.2.1.1 PatternCharacter[+U] :: SourceCharacter but not
+  // SyntaxCharacter. B.1.4's "Atom[U] :: PatternCharacter" extension is
+  // [~U] only, so a standalone `]`, `{` or `}` is a SyntaxError under u.
+  if p.unicode && p.vmode == false && (c == 93 || c == 123 || c == 125) {
+    return Err("Lone quantifier bracket")
+  }
   Ok(Ch22rNChar(ch22r_adv_cp(p)))
 }
 
@@ -658,7 +698,17 @@ fn ch22r_parse_escape(
     return Err("Trailing backslash")
   }
   if in_class && ch22r_is_digit(c) {
-    // Legacy octal inside a class: `[\1]` is code point 1.
+    // Legacy octal inside a class: `[\1]` is code point 1 ([~U] only).
+    // ClassEscape[+U] has no DecimalEscape alternative; `\0` (NUL) is
+    // still legal as CharacterEscape[+U].
+    if p.unicode && p.vmode == false && c != 48 {
+      return Err("Invalid decimal escape")
+    }
+    // CharacterEscape[+U] :: `0` [lookahead ∉ DecimalDigit]; `[\00]`
+    // is a legacy octal sequence, not a NUL followed by a literal `0`.
+    if p.unicode && p.vmode == false && ch22r_is_digit(ch22r_peek(p)) {
+      return Err("Invalid decimal escape")
+    }
     return Ok(Ch22rNChar(c - 48))
   }
   if ch22r_is_digit(c) && c != 48 {
@@ -671,6 +721,12 @@ fn ch22r_parse_escape(
       }
       p.pos = p.pos + 1
       g = nv
+    }
+    // 22.2.1.1 [+U] DecimalEscape: the value must not exceed
+    // NCapturingParens. Without this, `\9` with no groups silently
+    // becomes a never-matching backreference instead of a SyntaxError.
+    if p.unicode && p.vmode == false && g > p.ngroup {
+      return Err("Invalid backreference")
     }
     return Ok(Ch22rNBack(g))
   }
@@ -720,6 +776,11 @@ fn ch22r_parse_escape(
     return Ok(Ch22rNChar(11))
   }
   if c == 48 {
+    // 22.2.1.1 [+U] CharacterEscape :: `0` [lookahead ∉ DecimalDigit].
+    // `\00` under u is an Annex B legacy octal escape, thus SyntaxError.
+    if p.unicode && p.vmode == false && ch22r_is_digit(ch22r_peek(p)) {
+      return Err("Invalid decimal escape")
+    }
     return Ok(Ch22rNChar(0))
   }
   if c == 120 {
@@ -730,6 +791,9 @@ fn ch22r_parse_escape(
       let v = ch22r_hex_val(h1) * 16 + ch22r_hex_val(h2)
       p.pos = p.pos + 2
       return Ok(Ch22rNChar(v))
+    }
+    if p.unicode && p.vmode == false {
+      return Err("Invalid hex escape")
     }
     return Ok(Ch22rNChar(120))
   }
@@ -790,6 +854,9 @@ fn ch22r_parse_escape(
       }
       return Ok(Ch22rNChar(v))
     }
+    if p.unicode && p.vmode == false {
+      return Err("Invalid Unicode escape")
+    }
     return Ok(Ch22rNChar(117))
   }
   if c == 99 {
@@ -799,6 +866,9 @@ fn ch22r_parse_escape(
       p.pos = p.pos + 1
       return Ok(Ch22rNChar(ch22r_lower(c2) - 96))
     }
+    if p.unicode && p.vmode == false {
+      return Err("Invalid control escape")
+    }
     return Ok(Ch22rNChar(99))
   }
   if c == 112 || c == 80 {
@@ -806,6 +876,9 @@ fn ch22r_parse_escape(
     // (the following `{` is then ordinary pattern text). With u/v they
     // are Unicode property escapes resolved through the UCD data layer.
     if p.unicode == false || ch22r_peek(p) != 123 {
+      if p.unicode && p.vmode == false {
+        return Err("Invalid Unicode property escape")
+      }
       return Ok(Ch22rNChar(c))
     }
     p.pos = p.pos + 1
@@ -824,6 +897,15 @@ fn ch22r_parse_escape(
     let rs : Array[(Int32, Int32)] = []
     ch22_unicode_decode_set(id, rs)
     return Ok(Ch22rNClass(rs, c == 80))
+  }
+  // 22.2.1.1 IdentityEscape[+U] :: SyntaxCharacter | `/`.
+  // SyntaxCharacter is one of ^ $ \ . * + ? ( ) [ ] { } |.
+  // B.1.4's "SourceCharacter but not c" is [~U] only.
+  if p.unicode &&
+    p.vmode == false &&
+    ch22r_is_syntax_char(c) == false &&
+    c != 47 {
+    return Err("Invalid identity escape")
   }
   Ok(Ch22rNChar(c))
 }
@@ -881,6 +963,16 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
             ranges.push((c1, c1))
           }
         Ch22rNClass(rs2, neg2) => {
+          // 22.2.1.1 [+U]: B.1.4's ClassAtomNoDashInRange extension
+          // ("\ ClassEscape ... exactly one character") is [~U] only;
+          // `[\d-a]` must be a SyntaxError under u.
+          if p.unicode &&
+            p.vmode == false &&
+            ch22r_peek(p) == 45 &&
+            ch22r_peek_at(p, 1) != 93 &&
+            ch22r_peek_at(p, 1) >= 0 {
+            return Err("Invalid character class range")
+          }
           let add = if neg2 { ch22r_neg_ranges(rs2) } else { rs2 }
           let mut i = 0
           while i < add.length() {
