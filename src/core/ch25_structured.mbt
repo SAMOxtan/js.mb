@@ -446,6 +446,13 @@ fn c25_parse_string(src : String, pos : Array[Int32]) -> Result[String, String] 
         return Err("Invalid escape in JSON")
       }
     } else {
+      // 25.1.1.1 JSONStringCharacter: SourceCharacter but not `"` or `\`
+      // or U+0000 through U+001F. An unescaped control character is a
+      // SyntaxError; only \uHHHH / short escapes may carry those code
+      // points (15.12.1.1-g4-*, 15.12.2-2-*).
+      if c < 32 {
+        return Err("Unescaped control character in JSON string")
+      }
       out = out + char_of(c)
       i = i + 1
     }

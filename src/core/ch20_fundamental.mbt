@@ -1579,7 +1579,7 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     i = i + 1
   }
   let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
-  let src = "(function(" + ps + ") {" + body + "})"
+  let src = "(function(" + ps + "\n) {\n" + body + "\n})"
   // 20.2.1.1: unlike direct eval (18.2.1.1), the Function constructor always
   // creates non-strict code evaluated in the global environment. Save and
   // restore the caller's execution-context state around the parse.
@@ -1639,7 +1639,7 @@ fn ch20_generator_function_ctor(
     i = i + 1
   }
   let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
-  let src = "(function*(" + ps + ") {" + body + "})"
+  let src = "(function*(" + ps + "\n) {\n" + body + "\n})"
   let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
   let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
   if rt.strict.length() > 0 {
@@ -1693,7 +1693,7 @@ fn ch20_async_generator_function_ctor(
     i = i + 1
   }
   let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
-  let src = "(async function*(" + ps + ") {" + body + "})"
+  let src = "(async function*(" + ps + "\n) {\n" + body + "\n})"
   let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
   let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
   if rt.strict.length() > 0 {
@@ -1907,6 +1907,16 @@ fn call_function_method(
         return Ok(
           VStr("function " + ch20_tail_name(n) + "() { [native code] }"),
         )
+      // 20.2.4.3 step 3: a callable Proxy is an Object without
+      // [[ECMAScriptCode]], so toString must return a NativeFunction-
+      // syntax string instead of throwing (proxy-*-function.js family).
+      // proxy_target returns VNull after revocation, so a revoked Proxy
+      // still falls through to the TypeError branch.
+      VObj(id) if id >= 0 &&
+        id < rt.objs.length() &&
+        rt.objs[id].kind == "Proxy" &&
+        ch20_callable(proxy_target(rt, id)) =>
+        return Ok(VStr("function () { [native code] }"))
       _ =>
         return Err(
           FThrow(
