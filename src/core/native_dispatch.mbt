@@ -683,7 +683,15 @@ fn call_native_new_t(
     return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "Map" || head == "Set" || head == "WeakMap" || head == "WeakSet" {
-    return new_ch24(rt, name, args)
+    let r = match new_ch24(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+    // intrinsicDefaultProto): `class S extends Set {}` must produce an
+    // instance whose [[Prototype]] is S.prototype, not Set.prototype.
+    // SuperCall passes the derived constructor as newTarget here.
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "ArrayBuffer" || head == "SharedArrayBuffer" || head == "DataView" {
     let r = match new_ch25(rt, name, args) {
