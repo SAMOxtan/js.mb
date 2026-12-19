@@ -492,7 +492,20 @@ fn builtin_name_of(dispatch : String) -> String {
       }
     None => ()
   }
-  ch20_tail_name(dispatch)
+  // The installers use DOT-form dispatch names for @@well-known-symbol
+  // methods while the declaration table uses the bracket form, so the
+  // lookup above misses them. Their name must be "[Symbol.xxx]" (10.2.9),
+  // not ch20_tail_name's last dot segment ("match", "@@iterator", ...).
+  match dispatch {
+    "RegExp.prototype.Symbol.match" => "[Symbol.match]"
+    "RegExp.prototype.Symbol.matchAll" => "[Symbol.matchAll]"
+    "RegExp.prototype.Symbol.replace" => "[Symbol.replace]"
+    "RegExp.prototype.Symbol.search" => "[Symbol.search]"
+    "RegExp.prototype.Symbol.split" => "[Symbol.split]"
+    "String.prototype.@@iterator" => "[Symbol.iterator]"
+    "Symbol.prototype.toPrimitive" => "[Symbol.toPrimitive]"
+    _ => ch20_tail_name(dispatch)
+  }
 }
 
 ///|

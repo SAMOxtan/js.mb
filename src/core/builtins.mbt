@@ -147,7 +147,12 @@ fn def_getter(rt : RT, owner : Int32, key : String, native : String) -> Unit {
   // its `name` ("get <key>") and `length` (0) are own, non-enumerable,
   // non-writable, configurable properties. `make_func` stores the name in
   // the Func record only; property readers go through `props`.
-  set_func_prop(rt, fid, "name", VStr("get " + key))
+  // `key` is rewritten above to the projected "Symbol(...)" form for
+  // well-known-symbol accessors; `label` already holds the spec name
+  // ("get [Symbol.toStringTag]" / "get <key>"). Using the rewritten key
+  // produced "get Symbol(Symbol.toStringTag)" and failed the
+  // Symbol.toStringTag/name.js fixtures.
+  set_func_prop(rt, fid, "name", VStr(label))
   set_func_prop(rt, fid, "length", VNum(0.0))
   ch20_set_flags(rt, VFunc(fid), "name", false, false, true)
   ch20_set_flags(rt, VFunc(fid), "length", false, false, true)

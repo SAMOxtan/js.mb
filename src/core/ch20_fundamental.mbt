@@ -2528,6 +2528,12 @@ fn init_ch20(rt : RT) -> Unit {
     // 20.5.2/20.5.3.x: name and message live on the prototype; instances get
     // their own copies from error_obj.
     set_prop(rt, pid, "name", VStr(ek[ei]))
+    // 20.5.6.2 / 20.5.7.2: the prototype's own `name` is
+    // W=true E=false C=true. Without the attribute record
+    // ch20_flags_of returns the ordinary "111" default and
+    // verifyProperty(*.prototype, "name", ...) reports
+    // "name descriptor should not be enumerable".
+    ch20_set_flags(rt, VObj(pid), "name", true, false, true)
     set_prop(rt, pid, "message", VStr(""))
     set_prop(rt, pid, "constructor", c)
     if ei == 0 {
