@@ -61,6 +61,29 @@ fn call_native(
   // that abstract operation; the @@hasInstance override lookup belongs to
   // the `instanceof` operator, not to this intrinsic function.
   if name == "Function.prototype[Symbol.hasInstance]" {
+    // 7.3.19 step 1: IsCallable(C) false -> return false, no [[Get]] at
+    // all (this-val-not-callable.js calls the intrinsic with undefined
+    // and a plain object as `this`).
+    if is_callable(this_v) == false {
+      return Ok(VBool(false))
+    }
+    // 7.3.19 OrdinaryHasInstance steps 4-6: P = Get(C, "prototype") is a
+    // real [[Get]] (accessor side effects observable); if Type(P) is not
+    // Object, throw a TypeError. instance_of is a plain Bool helper shared
+    // with the `instanceof` operator, so the check belongs here.
+    let pv = match get_value_slot(rt, this_v, "prototype") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if ch27_is_object(pv) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Function.prototype[Symbol.hasInstance]: prototype is not an object",
+          ),
+        ),
+      )
+    }
     return Ok(VBool(instance_of(rt, arg(args, 0), this_v)))
   }
   // 21.4.4.45 Date.prototype[@@toPrimitive](hint): hint must be one of
@@ -979,7 +1002,7 @@ fn native_is_constructor(name : String) -> Bool {
   let non_ctors : Array[String] = [
     "%ThrowTypeError%", "BigInt", "eval", "parseInt", "parseFloat", "isFinite", "isNaN",
     "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape",
-    "unescape", "AsyncFunction", "AsyncGeneratorFunction", "TypedArray",
+    "unescape", "AsyncFunction", "TypedArray",
   ]
   let mut k = 0
   while k < non_ctors.length() {

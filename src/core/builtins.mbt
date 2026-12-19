@@ -588,8 +588,22 @@ fn bootstrap_protos(rt : RT) -> Unit {
   ]
   let mut si = 0
   while si < simple.length() {
-    let p = new_obj(rt, simple[si], op)
-    set_proto(rt, simple[si], p)
+    let nm = simple[si]
+    // 27.4.2 / 27.5.2 / 27.6.2: the three dynamic-function prototypes
+    // inherit from %Function.prototype%, NOT %Object.prototype%. Otherwise
+    // `(async function* () {}).bind` / .call / .apply resolve to undefined
+    // ("undefined is not a function" in
+    // superclass-async-generator-function.js). "Function" is created
+    // earlier in `simple`, so proto_of("Function") is available here.
+    let parent = if nm == "GeneratorFunction" ||
+      nm == "AsyncFunction" ||
+      nm == "AsyncGeneratorFunction" {
+      proto_of(rt, "Function")
+    } else {
+      op
+    }
+    let p = new_obj(rt, nm, parent)
+    set_proto(rt, nm, p)
     si = si + 1
   }
   // 28.1 / 27.x / 26.x: the ordinary prototypes of these intrinsics own
