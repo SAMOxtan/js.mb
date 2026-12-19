@@ -366,13 +366,35 @@ fn call_native(
               rt.objs[rid].kind == "Set" ||
               rt.objs[rid].kind == "Map" ||
               rt.objs[rid].kind == "WeakMap" ||
-              rt.objs[rid].kind == "WeakSet"
+              // 20.x-23.x: exotic objects owning an intrinsic internal
+              // slot must survive BindThisValue (R203, symmetric with
+              // derived_bound_this / brand_result).
+              rt.objs[rid].kind == "WeakSet" ||
+              rt.objs[rid].kind == "Number" ||
+              rt.objs[rid].kind == "String" ||
+              rt.objs[rid].kind == "Boolean" ||
+              rt.objs[rid].kind == "BigInt" ||
+              rt.objs[rid].kind == "Symbol" ||
+              rt.objs[rid].kind == "RegExp" ||
+              rt.objs[rid].kind == "Date" ||
+              rt.objs[rid].kind == "Error" ||
+              rt.objs[rid].kind == "ShadowRealm" ||
+              rt.objs[rid].kind == "Array"
             )
+          _ => false
+        }
+        // 20.2.1.1 / 20.2.1.1.1: CreateDynamicFunction returns a VFunc,
+        // not a VObj. obj_id_of(VFunc) == -1 so fresh / returned_external /
+        // brand_result are all false; `class Fn extends Function {}` must
+        // still BindThisValue to that function (13.3.7.1 step 8).
+        let func_result = match result {
+          VFunc(_) => true
           _ => false
         }
         rt.envs[cur2].vars["_this_binding"] = if returned_external ||
           (native_base && fresh) ||
-          (brand_result && fresh) {
+          (brand_result && fresh) ||
+          func_result {
           result
         } else if e.vars.contains("_super_this") {
           e.vars["_super_this"]
@@ -648,16 +670,32 @@ fn call_native_new_t(
     head == "TypeError" ||
     head == "URIError" ||
     head == "AggregateError" {
-    return new_ch20(rt, name, args)
+    let r = match new_ch20(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "Number" || head == "BigInt" || head == "Date" {
-    return new_ch21(rt, name, args)
+    let r = match new_ch21(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "String" {
-    return new_ch22_text(rt, name, args)
+    let r = match new_ch22_text(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "RegExp" {
-    return new_ch22_regexp(rt, name, args)
+    let r = match new_ch22_regexp(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "Array" ||
     head == "TypedArray" ||

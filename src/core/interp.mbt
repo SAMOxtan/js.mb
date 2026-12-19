@@ -3170,10 +3170,24 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
                 rt.objs[bid].kind == "Set" ||
                 rt.objs[bid].kind == "Map" ||
                 rt.objs[bid].kind == "WeakMap" ||
-                rt.objs[bid].kind == "WeakSet"
+                // 20.x-23.x: exotic objects owning an intrinsic internal
+                // slot must survive BindThisValue (R203, symmetric with
+                // derived_bound_this / brand_result).
+                rt.objs[bid].kind == "WeakSet" ||
+                rt.objs[bid].kind == "Number" ||
+                rt.objs[bid].kind == "String" ||
+                rt.objs[bid].kind == "Boolean" ||
+                rt.objs[bid].kind == "BigInt" ||
+                rt.objs[bid].kind == "Symbol" ||
+                rt.objs[bid].kind == "RegExp" ||
+                rt.objs[bid].kind == "Date" ||
+                rt.objs[bid].kind == "Error" ||
+                rt.objs[bid].kind == "ShadowRealm" ||
+                rt.objs[bid].kind == "Array"
               ) {
               return b
             }
+          VFunc(_) => return b
           _ => ()
         }
       }

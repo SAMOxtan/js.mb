@@ -674,6 +674,13 @@ fn to_property_key(v : Value, rt : RT) -> String {
     // @@toPrimitive / toString / valueOf must be observable when the key
     // is an object. value.mbt::to_string's VObj branch only formats
     // "[object Kind]" and would silently turn such keys into a miss.
+    // 7.1.19: an object key needs ToPrimitive(string). Function objects
+    // are NOT routed through OrdinaryToPrimitive: this engine's
+    // Function.prototype.toString is a placeholder, while String(fn)
+    // uses to_string(VFunc) directly. Sending VFunc through
+    // to_primitive_input made a computed property name [fn] disagree
+    // with o[String(fn)] (cpn-*-from-*-function-expression family).
+    VFunc(_) | VNative(_) => to_string(v, rt)
     _ =>
       match to_primitive_input(rt, v, "string") {
         Ok(p) => to_string(p, rt)
