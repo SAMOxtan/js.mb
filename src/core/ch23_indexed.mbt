@@ -1339,14 +1339,21 @@ fn call_ta_method(
     if n == 0 {
       return Ok(VNum(-1.0))
     }
-    let mut from = if args.length() > 1 && !is_nullish(arg(args, 1)) {
-      match ta_to_int(rt, args[1]) {
+    let from_arg = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+      match ta_from_index_double(rt, args[1]) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
     } else {
-      0
+      0.0
     }
+    // 23.2.3.13 step 6: +infinity starts beyond the captured length, so
+    // no element is scanned; -infinity starts at 0. ToIntegerOrInfinity
+    // must not be folded to 0 (to_integer_checked's Int32 projection).
+    if from_arg == inf() {
+      return Ok(VNum(-1.0))
+    }
+    let mut from = if from_arg == 0.0 - inf() { 0 } else { from_arg.to_int() }
     if from < 0 {
       from = n + from
       if from < 0 {
@@ -1377,14 +1384,20 @@ fn call_ta_method(
     if n == 0 {
       return Ok(VBool(false))
     }
-    let mut from = if args.length() > 1 {
-      match ta_to_int(rt, args[1]) {
+    let from_arg = if args.length() > 1 {
+      match ta_from_index_double(rt, args[1]) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
     } else {
-      0
+      0.0
     }
+    // 23.2.3.14: +infinity is past the captured length (false);
+    // -infinity starts at 0 like a large negative fromIndex.
+    if from_arg == inf() {
+      return Ok(VBool(false))
+    }
+    let mut from = if from_arg == 0.0 - inf() { 0 } else { from_arg.to_int() }
     if from < 0 {
       from = n + from
       if from < 0 {

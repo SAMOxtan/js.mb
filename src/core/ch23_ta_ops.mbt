@@ -273,21 +273,32 @@ fn call_ta_ext_method(
     if n == 0 {
       return Ok(VNum(-1.0))
     }
-    let from = if args.length() > 1 {
-      match ta_to_int(rt, args[1]) {
+    let from_arg = if args.length() > 1 {
+      match ta_from_index_double(rt, args[1]) {
         Ok(v) => v
         Err(e) => return Err(e)
       }
     } else {
-      n - 1
+      (n - 1).to_double()
     }
     // 23.2.3.17 step 3/7: len is captured BEFORE the fromIndex coercion,
     // so a resize inside valueOf cannot change the relative index space.
     // The detach/OOB effect is observed per element through
     // 10.4.5.2 [[HasProperty]] (ta_valid_index), not by re-deriving len.
-    let mut k = if from < 0 { n + from } else { from }
-    if k >= n {
-      k = n - 1
+    // +/-infinity are preserved by ToIntegerOrInfinity: +infinity clamps
+    // to n-1 (the last index), -infinity leaves k negative (no scan).
+    let mut k = if from_arg == inf() {
+      n - 1
+    } else if from_arg == 0.0 - inf() {
+      -1
+    } else {
+      let fi = from_arg.to_int()
+      let r = if fi < 0 { n + fi } else { fi }
+      if r >= n {
+        n - 1
+      } else {
+        r
+      }
     }
     while k >= 0 {
       if ta_valid_index(rt, tid, k) && strict_eq(ta_elem_at(rt, tid, k), target) {
@@ -453,6 +464,32 @@ fn call_ta_ext_method(
   }
 
   not_impl(rt, "TypedArray.prototype." + m)
+}
+
+///|
+
+///|
+/// 7.1.5 ToIntegerOrInfinity for fromIndex, preserving +/-infinity.
+/// `to_integer_checked` folds |d| > 1e308 into 0 because it returns an
+/// Int32; the indexOf / lastIndexOf / includes algorithms clamp to the
+/// captured length themselves, so that fold is observable
+/// (fromIndex-infinity.js). Infinity and any magnitude beyond Int32
+/// saturate here; finite values are floored toward -infinity.
+fn ta_from_index_double(rt : RT, v : Value) -> Result[Double, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) {
+    return Ok(0.0)
+  }
+  if d == inf() || d > 1.0e15 {
+    return Ok(inf())
+  }
+  if d == 0.0 - inf() || d < 0.0 - 1.0e15 {
+    return Ok(0.0 - inf())
+  }
+  Ok(floor_d(d))
 }
 
 ///|

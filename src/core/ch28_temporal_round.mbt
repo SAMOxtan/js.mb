@@ -1123,6 +1123,11 @@ fn tm_to_string_settings(
   let mut cal_name = ""
   let mut offset_opt = ""
   let mut tzname = ""
+  // 28.x ToTemporalDurationToStringPrecision: only a Number value takes
+  // the ToIntegerOrInfinity path. A non-Number is ToString'd and can ONLY
+  // be the string "auto"; "2" produced by 2n is a RangeError
+  // (fractionalseconddigits-wrong-type.js).
+  let mut fd_is_number = false
   let mut i = 0
   while i < keys.length() {
     let k = keys[i]
@@ -1136,6 +1141,7 @@ fn tm_to_string_settings(
         Err(e) => return Err(e)
       }
       if (raw is VUndefined) == false {
+        fd_is_number = raw is VNum(_)
         fd = match raw {
           VSymbol(_) =>
             return Err(
@@ -1254,6 +1260,14 @@ fn tm_to_string_settings(
   } else if has_fd {
     if fd == "auto" {
       digits = -2
+    } else if fd_is_number == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "fractionalSecondDigits must be auto or an integer 0..9",
+          ),
+        ),
+      )
     } else {
       // ToIntegerOrInfinity on the (stringified) number: floor toward
       // -inf, so "-0.6" becomes -1 and is out of range.
