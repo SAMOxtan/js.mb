@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50582105186 sha=fd583522e5219d77e1ea2b7078e08766064c3ae7e572e8257d56060b9edd77b7) ===
-run_id=50582105186 sha=fd583522e5219d77e1ea2b7078e08766064c3ae7e572e8257d56060b9edd77b7
+=== standard build diagnostics (run_id=50583744079 sha=5fb14fc44628155261a677cbe94493140cde2b9debb7ea86edf91754c52434ed) ===
+run_id=50583744079 sha=5fb14fc44628155261a677cbe94493140cde2b9debb7ea86edf91754c52434ed
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,11 +9,25 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/ded70784-4d8d-4459-a722-85cadf6bcd00.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/7f9c3c12-5774-4385-bc62-25c4f8e99fee.sh: line 11: cd: probe: No such file or directory
 === moon check ===
-Finished. moon: ran 18 tasks, now up to date
+Warning: [0001]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1379:4 ]
+      │
+ 1379 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+      │    ────────┬────────  
+      │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
+──────╯
+Finished. moon: ran 18 tasks, now up to date (1 warnings, 0 errors)
 === moon build ===
-Finished. moon: ran 4 tasks, now up to date
+Warning: [0001]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1379:4 ]
+      │
+ 1379 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+      │    ────────┬────────  
+      │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
+──────╯
+Finished. moon: ran 4 tasks, now up to date (1 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
