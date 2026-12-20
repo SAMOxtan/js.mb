@@ -121,11 +121,14 @@ jobs:
           # ceiling: on a slower runner they are killed by `timeout 420`,
           # the integrity gate then discards 792 cases and the whole run is
           # reported INCOMPLETE / failure (not an engine regression). Split
-          # ONLY these two into two disjoint chunks, each with its own 420 s
-          # ceiling; the union is exactly the original batch.
+          # ONLY these two into four disjoint chunks, each with its own 420 s
+          # ceiling; the union is exactly the original batch. Two chunks
+          # were not enough: LPT cost balancing puts the handful of very
+          # heavy Unicode-property-escape cases into one chunk, which still
+          # hit 420 s (50590419868 batch 224: only 787/793 tests executed).
           if [ "${{ matrix.batch }}" = "224" ] || \
              [ "${{ matrix.batch }}" = "225" ]; then
-            N=2
+            N=4
           fi
           : > /tmp/attempt.log
           # Each chunk is a DISJOINT subset of this batch; the union is the
