@@ -58,6 +58,51 @@ fn tm_rounding_increment(
 }
 
 ///|
+/// 28.x time-point round() (Instant / PlainTime / PlainDateTime /
+/// ZonedDateTime): ONE observable options pass in GetRoundingIncrementOption
+/// -> GetRoundingModeOption -> GetSmallestUnitOption order. The old code ran
+/// `tm_options_check("roundPoint")` (which reads and discards these three)
+/// and then read them again with `tm_opt_string` / `tm_rounding_increment`;
+/// the duplicate `get smallestUnit` broke every round/options-read-before-
+/// algorithmic-validation.js fixture, and plain `to_string` never called
+/// an object's toString, so smallestunit-wrong-type.js observers saw
+/// "[object Object]" -> "calendar units are not allowed here".
+fn tm_read_round_point_opts(
+  rt : RT,
+  options : Value,
+) -> Result[(Double, String, String), Flow] {
+  match tm_opt_type(rt, options) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if options is VUndefined {
+    return Ok((1.0, "", ""))
+  }
+  let mut inc = 1.0
+  let v = match tm_get_value(rt, options, "roundingIncrement") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (v is VUndefined) == false {
+    inc = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  let mode = match tm_opt_read(rt, options, "roundingMode", false) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let smallest = match tm_opt_read(rt, options, "smallestUnit", false) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok((inc, mode, smallest))
+}
+
+///|
+
+///|
 /// Validate an ALREADY READ roundingIncrement value. The single options
 /// pass uses this so that no property is read twice (13.46 requires one
 /// observable Get per key).
@@ -910,18 +955,12 @@ fn tm_round_time_point(
     _ => ""
   }
   let options = if shorthand != "" { VUndefined } else { arg0 }
-  match tm_options_check(rt, "roundPoint", options) {
-    Ok(_) => ()
+  let (inc_v, mode_v, smallest_v) = match
+    tm_read_round_point_opts(rt, options) {
+    Ok(x) => x
     Err(e) => return Err(e)
   }
-  let smallest = if shorthand != "" {
-    shorthand
-  } else {
-    match tm_opt_string(options, "smallestUnit", rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-  }
+  let smallest = if shorthand != "" { shorthand } else { smallest_v }
   if smallest == "" {
     return Err(
       FThrow(
@@ -943,14 +982,8 @@ fn tm_round_time_point(
       FThrow(error_obj(rt, "RangeError", "calendar units are not allowed here")),
     )
   }
-  let mut mode = match tm_opt_string(options, "roundingMode", rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if mode == "" {
-    mode = "halfExpand"
-  }
-  let inc = match tm_rounding_increment(rt, options, smallest) {
+  let mode = if mode_v == "" { "halfExpand" } else { mode_v }
+  let inc = match tm_check_increment_value(rt, inc_v, smallest) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
