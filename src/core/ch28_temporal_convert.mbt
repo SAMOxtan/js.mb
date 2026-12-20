@@ -1442,27 +1442,32 @@ fn tm_add_duration(
     )
   }
   let (as_, af) = tm_plain_time_pair(rt, id)
-  // 28.x: duration time fields reach 8.64e12 s / 9e15 ns; the Int32
-  // tm_duration_time_pair wrapped them. Wall-clock fields (as_/af) are
-  // small, so only the duration side needs the Double pair.
-  let (ds, df) = tm_duration_time_pair_d(rt, did)
-  let sg = sign.to_double()
-  let mut sec_total = as_.to_double() + ds * sg
-  let mut frac = af.to_double() + df * sg
-  while frac < 0.0 {
-    frac = frac + 1000000000.0
-    sec_total = sec_total - 1.0
-  }
-  while frac >= 1000000000.0 {
-    frac = frac - 1000000000.0
-    sec_total = sec_total + 1.0
+  // 28.x: duration time fields can reach the total-nanosecond bound
+  // (~9e18), where a Double's ulp is 1024 and the old repeated
+  // `frac -= 1e9` normalization lost 1 ns (add-large-subseconds.js on
+  // PlainDateTime / PlainTime / ZonedDateTime). Wall-clock fields are
+  // small, so do the whole sum in the exact decimal-string domain:
+  // tm_duration_time_ns_dec is precise now that tm_int_dec uses the
+  // exact integral Double value (YB868).
+  let base_ns = tm_int_dec(as_.to_double() * 1000000000.0 + af.to_double())
+  let dns = tm_duration_time_ns_dec(rt, did)
+  let signed_dns = if sign < 0 { tm_dec_neg(dns) } else { dns }
+  let total_ns = tm_dec_add(base_ns, signed_dns)
+  // 86400 * 1e9 ns per day; tm_dec_div_small truncates toward zero and
+  // returns a signed remainder < 8.64e13 (exact as a Double).
+  let (qdays, rns) = tm_dec_div_small(total_ns, 86400000000000.0)
+  let mut day_carry = tm_dec_number(qdays)
+  let mut rem_ns = rns
+  if rem_ns < 0.0 {
+    day_carry = day_carry - 1.0
+    rem_ns = rem_ns + 86400000000000.0
   }
   // 28.x AddDuration: whole-day carries from the time part MUST be
   // added back into the date part. Dropping them made a 240-hour
   // subtract keep the same calendar day (hidden by the old epoch=0
-  // placeholder). floor_d matches tm_floor_div's floor semantics.
-  let day_carry = floor_d(sec_total / 86400.0)
-  sec_total = sec_total - day_carry * 86400.0
+  // placeholder).
+  let sec_total = floor_d(rem_ns / 1000000000.0)
+  let frac = rem_ns - sec_total * 1000000000.0
   days = days + day_carry.to_int()
   let (cy, cm, cd) = tm_civil_from_days(days)
   // 28.x ISO date limits are a hard boundary on the RESULT of

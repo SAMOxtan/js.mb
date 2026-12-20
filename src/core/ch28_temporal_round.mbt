@@ -515,7 +515,7 @@ fn tm_calendar_nudge(
   sr : Int32,
   mode : String,
   inc : Double,
-) -> Array[Double] {
+) -> Result[Array[Double], Flow] {
   let (ly, lm, ld) = lo
   let (years, months, _) = tm_calendar_ymd(lo, hi)
   let raw = if sr == 0 {
@@ -535,6 +535,19 @@ fn tm_calendar_nudge(
   } else {
     tm_add_ym(ly, lm, ld, 0, candidate.to_int())
   }
+  // 13.46 NudgeToCalendarUnit / AddISODate: both candidate dates must
+  // satisfy ISODateWithinLimits, otherwise throw RangeError. With a huge
+  // roundingIncrement on a calendar smallestUnit the upper candidate is
+  // millions of years out of range
+  // (throws-if-rounded-date-outside-valid-iso-range.js).
+  match tm_iso_range(rt, by, bm, bd) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match tm_iso_range(rt, cy, cm, cd) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let (hy, hm, hd) = hi
   let db = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(by, bm, bd)
   let dc = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(cy, cm, cd)
@@ -545,7 +558,14 @@ fn tm_calendar_nudge(
   // 28.x NudgeToCalendarUnit: trunc/expand/floor/ceil are absolute
   // directional modes and must NOT compare distances; only the half*
   // modes compare the two neighbouring calendar boundaries.
-  let up = if mode == "trunc" {
+  let up = if tm_dec_cmp(tm_dec_abs(ns_b), "0") == 0 {
+    // The lower candidate date IS the endpoint (zero progress towards
+    // the upper candidate): NudgeToCalendarUnit has nothing to round, so
+    // even absolute directional modes (ceil/expand) must not advance.
+    // `raw == base0` was too coarse — an integral month count need not
+    // mean the epoch-nanosecond difference is zero.
+    false
+  } else if mode == "trunc" {
     false
   } else if mode == "expand" {
     true
@@ -585,7 +605,7 @@ fn tm_calendar_nudge(
   } else {
     fields[sr] = chosen * sign
   }
-  fields
+  Ok(fields)
 }
 
 ///|
@@ -646,9 +666,13 @@ fn tm_difference(
     // fixed-nanosecond division (until/roundingmode-* with smallestUnit
     // "years" / "months").
     if sr <= 1 {
-      let f = tm_calendar_nudge(
-        rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc,
-      )
+      let f = match
+        tm_calendar_nudge(
+          rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc,
+        ) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       return Ok(tm_make_duration(rt, f))
     }
     // Once years/months are extracted, the remaining quantity is balanced

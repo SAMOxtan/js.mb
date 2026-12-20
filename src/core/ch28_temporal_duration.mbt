@@ -174,7 +174,14 @@ fn tm_default_largest(cname : String) -> String {
 /// decimal string (used for time-of-day nanoseconds, which never exceed
 /// 8.64e13).
 fn tm_int_dec(d : Double) -> String {
-  tm_norm_dec(format_num(d))
+  // 7.1.12.1 Number::toString emits the SHORTEST decimal that round-trips,
+  // which for integral Doubles >= 2**53 need not equal the Double's exact
+  // mathematical value (9007199254740990976 prints as ...991000, off by
+  // 24). Duration fields must use ℝ(𝔽(x)), so take the exact integer.
+  match bi_double_exact_dec(d) {
+    Some(x) => x
+    None => tm_norm_dec(format_num(d))
+  }
 }
 
 ///|
