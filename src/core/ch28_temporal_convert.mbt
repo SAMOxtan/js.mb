@@ -1349,26 +1349,76 @@ fn tm_add_duration(
     let units : Array[Double] = [
       3600000000000.0, 60000000000.0, 1000000000.0, 1000000.0, 1000.0, 1.0,
     ]
-    let mut rem = f[4] * 3600000000000.0 +
-      f[5] * 60000000000.0 +
-      f[6] * 1000000000.0 +
-      f[7] * 1000000.0 +
-      f[8] * 1000.0 +
-      f[9]
+    // 28.x AddDuration / BalanceTimeDuration: the sum of the time fields
+    // is a MATHEMATICAL value (up to ~9e18 ns), so balance it in the exact
+    // decimal-string domain and round each resulting field with 𝔽(x).
+    // The old Double-domain accumulation lost the 616 ns sub-microsecond
+    // tail of float64-representable-integer.js: result.add({µs:1}) then
+    // compared unequal to result although the +1 µs is not representable.
+    let a_ns = tm_duration_time_ns_dec(rt, id)
+    let b_ns = tm_duration_time_ns_dec(rt, did)
+    let mut rem_s = if sign < 0 {
+      tm_dec_sub(a_ns, b_ns)
+    } else {
+      tm_dec_add(a_ns, b_ns)
+    }
     let mut k = 4
     while k < 10 {
       if k < largest_time {
         f[k] = 0.0
       } else {
         let u = units[k - 4]
-        let x = rem / u
-        let q = if x < 0.0 { 0.0 - floor_d(0.0 - x) } else { floor_d(x) }
-        f[k] = q
-        rem = rem - q * u
+        let (qs, r) = tm_dec_div_small(rem_s, u)
+        f[k] = tm_dec_int_to_double(qs)
+        rem_s = tm_int_dec(r)
       }
       k = k + 1
     }
+    // 28.x AddDuration: the balanced result must still satisfy
+    // IsValidDurationRecord. The 𝔽(x) rounding of a field can push the
+    // total nanoseconds just past 2**53 s - 1 ns
+    // (argument-duration-precision-exact-numerical-values.js).
+    match tm_duration_record_limits(rt, f) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     return Ok(tm_make_duration(rt, f))
+  }
+  if cname == "PlainTime" {
+    // 28.x AddDurationToPlainTime: only time-of-day is balanced; there is
+    // no ISO date part, hence no ISODateWithinLimits check. The generic
+    // plain branch below read year/month/day as 0 and threw
+    // "ISO year out of range" (argument-duration-max.js on PlainTime).
+    let (as_, af) = tm_plain_time_pair(rt, id)
+    let base_ns = tm_int_dec(as_.to_double() * 1000000000.0 + af.to_double())
+    let dns = tm_duration_time_ns_dec(rt, did)
+    let total = tm_dec_add(
+      base_ns,
+      if sign < 0 {
+        tm_dec_neg(dns)
+      } else {
+        dns
+      },
+    )
+    let (_, rns) = tm_dec_div_small(total, 86400000000000.0)
+    let mut rem_ns = rns
+    if rem_ns < 0.0 {
+      rem_ns = rem_ns + 86400000000000.0
+    }
+    let sec_total = floor_d(rem_ns / 1000000000.0)
+    let fr = rem_ns - sec_total * 1000000000.0
+    let st = sec_total.to_int()
+    let frn = fr.to_int()
+    let nid = obj_id_of(tm_new(rt, "PlainTime"))
+    tm_set_time(rt, nid, [
+      st / 3600,
+      st % 3600 / 60,
+      st % 60,
+      frn / 1000000 % 1000,
+      frn / 1000 % 1000,
+      frn % 1000,
+    ])
+    return Ok(VObj(nid))
   }
   let mut y = tm_num_field(rt, id, "year")
   let mut mo = tm_num_field(rt, id, "month")
@@ -1400,7 +1450,17 @@ fn tm_add_duration(
     }
     d = maxd
   }
-  let mut days = tm_days_from_civil(y, mo, d) + nw * 7 + nd
+  // 28.x CheckISODaysRange: weeks/days can be mathematical values far
+  // beyond Int32 (makedate-float-arithmetic.js: weeks 4294967295 +
+  // days 76694882661). Accumulate in the Double domain and reject before
+  // any Int32 projection, otherwise overflow wraps back into range.
+  let days_d = tm_days_from_civil(y, mo, d).to_double() +
+    tm_dur_double_field(rt, did, "weeks") * sign.to_double() * 7.0 +
+    tm_dur_double_field(rt, did, "days") * sign.to_double()
+  if days_d > 200000000.0 || days_d < 0.0 - 200000000.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO date out of range")))
+  }
+  let mut days = days_d.to_int()
   // Time-of-day arithmetic as an (seconds, nanoseconds) pair; no single
   // Int32 ever holds a nanosecond-of-day value (which would overflow).
   // 28.x AddDuration: the time part of the duration must be checked
@@ -1419,7 +1479,7 @@ fn tm_add_duration(
       tm_dur_double_field(rt, did, "nanoseconds")
     ) /
     1000000000.0
-  if sec_d > 17280000000000.0 || sec_d < 0.0 - 17280000000000.0 {
+  if sec_d > 17280000086400.0 || sec_d < 0.0 - 17280000086400.0 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "resulting exact time out of range")),
     )

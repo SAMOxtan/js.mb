@@ -1472,10 +1472,18 @@ fn tm_round_ns_for_string(
   ns : String,
   unit_ns : Double,
   mode : String,
+  duration_mode : Bool,
 ) -> String {
   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
   let (q, r) = tm_dec_div_small(ns, unit_ns)
-  let q2 = tm_apply_rounding_exact(q, r, unit_ns, mode)
+  // Duration.toString rounds the MATHEMATICAL duration value away from
+  // zero (RoundNumberToIncrement); the other toString paths round on the
+  // exact-time axis (YB555, proposal-temporal#2423).
+  let q2 = if duration_mode {
+    tm_apply_rounding(q, r, unit_ns, mode, sign)
+  } else {
+    tm_apply_rounding_exact(q, r, unit_ns, mode)
+  }
   tm_dec_mul_small(q2, unit_ns)
 }
 
@@ -1615,7 +1623,7 @@ fn tm_to_string_with_options(
       ti = ti + 1
     }
     let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
-    let rounded = tm_round_ns_for_string(ns, unit_ns, mode)
+    let rounded = tm_round_ns_for_string(ns, unit_ns, mode, true)
     // 28.x TemporalDurationToString: the ROUNDED exact time must remain
     // inside the valid duration range (+/-(2**53 s - 1 ns)). Rounding
     // 9007199254740991.000000001 s up with "expand" to whole seconds
@@ -1684,7 +1692,7 @@ fn tm_to_string_with_options(
     }
     digits = d
     if d != -2 {
-      ns = tm_round_ns_for_string(ns, unit_ns, mode)
+      ns = tm_round_ns_for_string(ns, unit_ns, mode, false)
     }
     let base = if cname == "PlainTime" {
       tm_time_from_ns(ns, digits)

@@ -99,6 +99,67 @@ fn tm_dec_mul_small(s : String, d : Double) -> String {
 }
 
 ///|
+/// Exact signed decimal integer -> nearest IEEE-754 binary64 (ties to
+/// even), i.e. 𝔽 of a mathematical value. 28.x CreateTemporalDuration
+/// stores each balanced Duration field as a Double, so an exact decimal
+/// quotient must be rounded like the spec, not accumulated digit by digit
+/// (that gives ...556 for 18446744073709553). bi_twos_bits gives the exact
+/// bit array; the top 53 bits are the significand, bit shift-1 is guard,
+/// the rest is sticky.
+fn tm_dec_int_to_double(s : String) -> Double {
+  let neg = s.length() > 0 && s[0].to_int() == 45
+  let body = tm_dec_abs(s)
+  if body == "0" {
+    return 0.0
+  }
+  let bits = bi_twos_bits(body, 0)
+  let n = bits.length()
+  let mut m = 0.0
+  let mut shift = 0
+  let mut i = n - 1
+  if n > 53 {
+    shift = n - 53
+    while i >= shift {
+      m = m * 2.0 + bits[i].to_double()
+      i = i - 1
+    }
+    let gbit = bits[i]
+    let mut sticky = false
+    i = i - 1
+    while i >= 0 {
+      if bits[i] != 0 {
+        sticky = true
+      }
+      i = i - 1
+    }
+    let odd = m - floor_d(m / 2.0) * 2.0 == 1.0
+    if gbit == 1 && (sticky || odd) {
+      m = m + 1.0
+    }
+    if m >= 9007199254740992.0 {
+      m = m / 2.0
+      shift = shift + 1
+    }
+  } else {
+    while i >= 0 {
+      m = m * 2.0 + bits[i].to_double()
+      i = i - 1
+    }
+  }
+  let mut r = m
+  let mut j = 0
+  while j < shift {
+    r = r * 2.0
+    j = j + 1
+  }
+  if neg {
+    0.0 - r
+  } else {
+    r
+  }
+}
+
+///|
 /// Convert a canonical decimal to a JS Number, matching the spec's
 /// "mathematical value rounded to the nearest Double" for Duration fields.
 fn tm_dec_number(s : String) -> Double {
