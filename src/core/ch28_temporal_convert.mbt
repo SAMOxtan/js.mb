@@ -178,6 +178,23 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
     }
     vi = vi + 1
   }
+  let keys_nat = tm_dur_keys()
+  let vals_nat : Array[Double] = []
+  let mut ni = 0
+  while ni < keys_nat.length() {
+    let mut nj = 0
+    while nj < keys.length() {
+      if keys[nj] == keys_nat[ni] {
+        vals_nat.push(vals[nj])
+      }
+      nj = nj + 1
+    }
+    ni = ni + 1
+  }
+  match tm_duration_record_limits(rt, vals_nat) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut j = 0
   while j < keys.length() {
@@ -344,6 +361,10 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
     if cur != 0.0 {
       return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
     }
+  }
+  match tm_duration_record_limits(rt, vals) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut k = 0
@@ -1388,4 +1409,39 @@ fn tm_dec_sub_abs(x : String, y : String) -> String {
     j = j - 1
   }
   tm_norm_dec(out)
+}
+
+///|
+/// 28.x IsValidDurationRecord, shared by the property-bag and ISO-string
+/// exits of ToTemporalDurationRecord. Exact decimal arithmetic is required:
+/// at 9e24 ns a Double's ULP is ~1e9 ns (one whole second), so it cannot
+/// distinguish the legal max from the first out-of-range value.
+fn tm_duration_record_limits(
+  rt : RT,
+  vals : Array[Double],
+) -> Result[Unit, Flow] {
+  let factors : Array[Double] = [
+    -1.0, -1.0, -1.0, 86400000000000.0, 3600000000000.0, 60000000000.0, 1000000000.0,
+    1000000.0, 1000.0, 1.0,
+  ]
+  let mut i = 0
+  while i < 3 {
+    if vals[i] > 4294967295.0 || vals[i] < 0.0 - 4294967295.0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "duration field out of range")),
+      )
+    }
+    i = i + 1
+  }
+  let mut total = "0"
+  i = 3
+  while i < 10 {
+    total = tm_dec_add(total, tm_dec_mul_small(tm_int_dec(vals[i]), factors[i]))
+    i = i + 1
+  }
+  let lim = "9007199254740991999999999"
+  if tm_dec_cmp(total, lim) > 0 || tm_dec_cmp(total, "-" + lim) < 0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
+  }
+  Ok(())
 }
