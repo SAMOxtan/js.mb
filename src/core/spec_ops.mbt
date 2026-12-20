@@ -717,6 +717,17 @@ fn to_uint32(v : Value, rt : RT) -> Double {
 }
 
 ///|
+/// 7.1.7 ToUint32 of an ALREADY ToNumber'd double (used by
+/// apply_binop's >>> which owns the ToPrimitive/ToNumeric pass).
+fn binop_uint32(d : Double) -> Double {
+  if is_nan(d) || d == inf() || d == 0.0 - inf() || d == 0.0 {
+    return 0.0
+  }
+  let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+  mod_u(t, 4294967296.0)
+}
+
+///|
 /// 7.1.6 ToInt32.
 fn to_int32(v : Value, rt : RT) -> Int32 {
   let u = to_uint32(v, rt)

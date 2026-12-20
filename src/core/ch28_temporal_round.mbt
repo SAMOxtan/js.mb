@@ -242,10 +242,21 @@ fn tm_read_diff_settings(
       // rejects a missing smallestUnit + missing largestUnit but must
       // accept an explicit largestUnit: "auto".
       largest
-    } else if smallest_explicit {
-      smallest
     } else {
-      tm_default_largest(cname)
+      // 13.46 GetDifferenceSettings: auto largestUnit becomes
+      // LargerOfTwoTemporalUnits(defaultLargestUnit, smallestUnit).
+      // Taking the plain default alone made 72 since/until cases throw
+      // "smallestUnit must be smaller than largestUnit" when the
+      // requested smallestUnit is COARSER than the type's default
+      // (ZonedDateTime/PlainDateTime with smallestUnit "day"/"hour");
+      // collapsing to `smallest` alone (the old behaviour) instead
+      // flattened every difference into one field.
+      let dl = tm_default_largest(cname)
+      if smallest == "" || tm_unit_rank(dl) <= tm_unit_rank(smallest) {
+        dl
+      } else {
+        smallest
+      }
     }
   }
   // "auto" has no rank; its lr/sr relation is checked by the caller
@@ -660,11 +671,18 @@ fn tm_duration_round_total(
   // `total({ unit: "hours" })` are both legal; a bare string is NOT an
   // options object and must not be rejected by GetOptionsObject.
   let options = if arg0 is VStr(_) { VUndefined } else { arg0 }
+  // 28.x ToTemporalDurationTotalOptions reads `unit` only for total().
+  // Duration.round takes GetDifferenceSettings options (largestUnit,
+  // relativeTo, roundingIncrement, roundingMode, smallestUnit), so an
+  // options object must NOT be observed with `get options.unit`
+  // (Duration/prototype/round/options-read-before-algorithmic-validation.js).
   let total_unit = if arg0 is VStr(_) {
     match arg0 {
       VStr(t) => t
       _ => ""
     }
+  } else if is_total == false {
+    ""
   } else {
     match tm_opt_string(arg0, "unit", rt) {
       Ok(x) => x
@@ -846,7 +864,7 @@ fn tm_round_time_point(
     _ => ""
   }
   let options = if shorthand != "" { VUndefined } else { arg0 }
-  match tm_options_check(rt, "round", options) {
+  match tm_options_check(rt, "roundPoint", options) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
@@ -1021,6 +1039,20 @@ fn tm_to_string_settings(
               Err(e) => return Err(e)
             }
         }
+      }
+    } else if k == "timeZone" {
+      // 28.x Instant.prototype.toString passes options.timeZone through
+      // ToTemporalTimeZone: only a String (or undefined) is admissible.
+      // tm_option_valid has no `timeZone` grammar, so tm_opt_read silently
+      // accepted "null" / "1" / "true" and the option was then ignored.
+      let v = match tm_get_value(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false && (v is VStr(_)) == false {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
+        )
       }
     } else {
       let v = match tm_opt_read(rt, options, k, true) {

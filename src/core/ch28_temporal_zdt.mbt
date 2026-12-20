@@ -147,9 +147,12 @@ fn tm_tz_string_has_z(s : String) -> Bool {
 fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
   let s = match v {
     VStr(x) => x
+    // 28.x ToTemporalTimeZone: a primitive that is not a String is a
+    // TypeError, NOT a RangeError. Illegal STRING identifiers are the
+    // RangeError path (timezone-wrong-type.js).
     VNum(_) | VBigInt(_) =>
       return Err(
-        FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
+        FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
       )
     _ =>
       return Err(

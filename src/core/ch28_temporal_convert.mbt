@@ -1214,6 +1214,15 @@ fn tm_add_duration(
   sec_total = sec_total - day_carry * 86400
   days = days + day_carry
   let (cy, cm, cd) = tm_civil_from_days(days)
+  // 28.x ISO date limits are a hard boundary on the RESULT of
+  // AddDuration / SubtractDuration, independent of `overflow`
+  // (limits.js: min.add({days:-1}) / max.add({days:1}) must throw
+  // RangeError for both "reject" and "constrain"). The field-bag
+  // constructors already check this; the arithmetic path did not.
+  match tm_iso_range(rt, cy, cm, cd) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let h = sec_total / 3600
   let mi = sec_total % 3600 / 60
   let se = sec_total % 60

@@ -205,6 +205,11 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     [
       "largestUnit", "relativeTo", "roundingIncrement", "roundingMode", "smallestUnit",
     ]
+  } else if m == "roundPoint" {
+    // 28.x time-point round() (Instant / PlainTime / PlainDateTime / ZDT)
+    // reads only these three options. Duration.round's largestUnit /
+    // relativeTo are read through GetDifferenceSettings instead.
+    ["roundingIncrement", "roundingMode", "smallestUnit"]
   } else if m == "withZDT" {
     // 28.x ZonedDateTime.prototype.with: GetTemporalDisambiguationOption,
     // GetTemporalOffsetOption, GetTemporalOverflowOption in that order,

@@ -982,7 +982,14 @@ fn apply_binop(
   // values.js), so every type check below uses the CONVERTED operands.
   // Non-arithmetic operators keep the raw operands (equality must not
   // fire user hooks; relational has its own Result-carrying pass).
-  let pa = if arith {
+  let to_numeric_pass = arith ||
+    op == "&" ||
+    op == "|" ||
+    op == "^" ||
+    op == "<<" ||
+    op == ">>" ||
+    op == ">>>"
+  let pa = if to_numeric_pass {
     match
       to_primitive_input(rt, a, if op == "+" { "default" } else { "number" }) {
       Ok(x) => x
@@ -991,7 +998,18 @@ fn apply_binop(
   } else {
     a
   }
-  let pb = if arith {
+  // 13.15 / 13.8: for every operator except `+`, ToNumeric(lval)
+  // (which includes ToPrimitive(lval)) completes BEFORE ToNumeric(rval)
+  // begins. A Symbol from lhs's valueOf must throw TypeError now, so
+  // rhs's valueOf is never evaluated (?ToNumeric(lhs) throws in
+  // order-of-evaluation.js). `+` is the exception: 13.8.1 first does
+  // ToPrimitive on BOTH sides to decide string concatenation.
+  if to_numeric_pass && op != "+" && pa is VSymbol(_) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot convert a Symbol to a number")),
+    )
+  }
+  let pb = if to_numeric_pass {
     match
       to_primitive_input(rt, b, if op == "+" { "default" } else { "number" }) {
       Ok(x) => x
@@ -999,6 +1017,17 @@ fn apply_binop(
     }
   } else {
     b
+  }
+  // 7.1.4 ToNumber(Symbol) / 7.1.18 ToString(Symbol) are abrupt
+  // TypeErrors, but the non-Flow projections to_number_prim / to_string
+  // silently yield NaN / "Symbol(...)". Every operator reaching the
+  // numeric/string part below performs ToNumeric (or ToString) on its
+  // operands, so a Symbol anywhere in the converted pair must throw.
+  // order-of-evaluation.js asserts this for all 12 operator directories.
+  if to_numeric_pass && (pa is VSymbol(_) || pb is VSymbol(_)) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot convert a Symbol to a number")),
+    )
   }
   let big_pair = match (pa, pb) {
     (VBigInt(x), VBigInt(y)) => Some((x, y))
@@ -1124,8 +1153,11 @@ fn apply_binop(
     }
     return Ok(VBool(cmp >= 0))
   }
-  let x = to_number(a, rt)
-  let y = to_number(b, rt)
+  // pa/pb are already ToPrimitive results when this operator performs
+  // ToNumeric; to_number_prim is side-effect-free on primitives, so the
+  // observable hooks fire exactly once (in the Result pass above).
+  let x = to_number_prim(pa, rt)
+  let y = to_number_prim(pb, rt)
   if op == "-" {
     return Ok(VNum(x - y))
   }
@@ -1181,8 +1213,21 @@ fn apply_binop(
   if op == "instanceof" {
     return Ok(VBool(instance_of(rt, a, b)))
   }
-  let ia = to_integer(a, rt)
-  let ib = to_integer(b, rt)
+  // 13.15: ToInt32 via the already-converted operands. The old
+  // to_integer(a, rt) re-ran ToPrimitive a THIRD time and swallowed a
+  // throwing valueOf into NaN (order-of-evaluation.js).
+  let nx = to_number_prim(pa, rt)
+  let ny = to_number_prim(pb, rt)
+  let ia = if is_nan(nx) || nx > 1.0e308 || nx < -1.0e308 {
+    0
+  } else {
+    nx.to_int()
+  }
+  let ib = if is_nan(ny) || ny > 1.0e308 || ny < -1.0e308 {
+    0
+  } else {
+    ny.to_int()
+  }
   if op == "&" {
     return Ok(VNum((ia & ib).to_double()))
   }
@@ -1204,8 +1249,10 @@ fn apply_binop(
     // [0, 2^32); dividing a non-negative Double by an exact power of two
     // and truncating is bit-identical to a logical shift and avoids relying
     // on platform-specific Int32 shift semantics for the sign bit.
-    let ua = to_uint32(a, rt)
-    let shift = mod_u(to_uint32(b, rt), 32.0)
+    // 6.1.6.1.11 ToUint32 on the converted operands, not the raw
+    // values (would re-trigger valueOf and swallow its exception).
+    let ua = binop_uint32(nx)
+    let shift = mod_u(binop_uint32(ny), 32.0)
     return Ok(VNum(floor_d(ua / pow_d(2.0, shift))))
   }
   Err(FError("unsupported binary operator " + op))
