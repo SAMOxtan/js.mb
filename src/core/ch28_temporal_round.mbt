@@ -1518,7 +1518,29 @@ fn tm_to_string_with_options(
     } else {
       9
     }
-    let tf = tm_decompose(q, 4, sr, sign)
+    // 28.x BalanceTimeDuration: the largest unit of the result is the
+    // largest NON-ZERO time unit of the duration itself, clamped to the
+    // precision's smallestUnit. Hard-coding 4 (hour) re-balanced a
+    // microseconds-only duration into "PT5003999H35M9.48198S" instead of
+    // the spec's "PT18014398509.48198S" (float64-representable-integer.js).
+    let lr = {
+      let ks = tm_dur_keys()
+      let mut r = 9
+      let mut k = 4
+      while k < 10 {
+        if tm_dur_double_field(rt, id, ks[k]) != 0.0 {
+          r = k
+          break
+        }
+        k = k + 1
+      }
+      if r > sr {
+        sr
+      } else {
+        r
+      }
+    }
+    let tf = tm_decompose(q, lr, sr, sign)
     let keys = tm_dur_keys()
     let out : Array[Double] = []
     let mut k = 0

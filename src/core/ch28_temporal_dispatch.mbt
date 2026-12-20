@@ -142,85 +142,89 @@ fn tm_time_string(rt : RT, id : Int32) -> String {
 fn tm_duration_string_ex(rt : RT, id : Int32, digits : Int32) -> String {
   // 28.x TemporalDurationToString: date units before `T`, time units
   // after it, fractional seconds folded into a single 9-digit tail with
-  // trailing zeros removed. `PT0S` is the canonical zero duration. A
-  // duration whose non-zero fields all share a negative sign is written
+  // trailing zeros removed (auto). `PT0S` is the canonical zero duration.
+  // A duration whose non-zero fields all share a negative sign is written
   // with a single leading "-" (toJSON/basic.js: "-P1Y", not "P-1Y").
-  let keys : Array[String] = [
-    "years", "months", "weeks", "days", "hours", "minutes", "seconds",
-  ]
-  let tags : Array[String] = ["Y", "M", "W", "D", "H", "M", "S"]
-  let ms = tm_num_field(rt, id, "milliseconds")
-  let us = tm_num_field(rt, id, "microseconds")
-  let ns = tm_num_field(rt, id, "nanoseconds")
-  let all_fields = tm_dur_keys()
+  //
+  // Duration fields are mathematical integers up to 2**53-1, so they are
+  // read as Doubles and formatted to EXACT canonical decimal strings.
+  // tm_num_field's Int32 projection silently wrapped the large subsecond
+  // fields of max-value.js / float64-representable-integer.js.
+  let keys = tm_dur_keys()
+  let tags : Array[String] = ["Y", "M", "W", "D"]
+  let f : Array[String] = []
   let mut all_neg = true
   let mut any = false
   let mut i = 0
-  while i < all_fields.length() {
-    let v = tm_num_field(rt, id, all_fields[i])
-    if v != 0 {
+  while i < 10 {
+    let d = tm_dur_double_field(rt, id, keys[i])
+    if d != 0.0 {
       any = true
-      if v > 0 {
+      if d > 0.0 {
         all_neg = false
       }
     }
+    f.push(tm_int_dec(if d < 0.0 { 0.0 - d } else { d }))
     i = i + 1
   }
   let neg = all_neg && any
-  let av = fn(n : Int32) -> Int32 { if neg && n < 0 { 0 - n } else { n } }
   let mut date_part = ""
   let mut j = 0
   while j < 4 {
-    let n = av(tm_num_field(rt, id, keys[j]))
-    if n != 0 {
-      date_part = date_part + n.to_string() + tags[j]
+    if f[j] != "0" {
+      date_part = date_part + f[j] + tags[j]
     }
     j = j + 1
   }
   let mut time_part = ""
-  let h = av(tm_num_field(rt, id, "hours"))
-  let mi = av(tm_num_field(rt, id, "minutes"))
-  let se = av(tm_num_field(rt, id, "seconds"))
-  let ams = av(ms)
-  let aus = av(us)
-  let ans = av(ns)
-  if h != 0 {
-    time_part = time_part + h.to_string() + "H"
+  if f[4] != "0" {
+    time_part = time_part + f[4] + "H"
   }
-  if mi != 0 {
-    time_part = time_part + mi.to_string() + "M"
+  if f[5] != "0" {
+    time_part = time_part + f[5] + "M"
   }
-  // 28.x: subseconds are concatenated as TEXT. The old Int32 product
-  // ams*1000000+aus*1000+ans overflowed for legitimate 9-digit tails.
-  let has_frac = ams != 0 || aus != 0 || ans != 0
+  // 13.2.3.4 / 28.x: millisecond / microsecond / nanosecond fields may
+  // each exceed 999 (ℝ of a Number field up to 2**53-1). Concatenate
+  // them as an EXACT decimal nanosecond total, carry the whole seconds
+  // into the seconds field, and keep the 9-digit subsecond tail. The
+  // seconds field itself is never re-balanced into hours / minutes.
+  let sub = tm_dec_add(
+    tm_dec_add(
+      tm_dec_mul_small(f[7], 1000000.0),
+      tm_dec_mul_small(f[8], 1000.0),
+    ),
+    f[9],
+  )
+  let (carry, frac_d) = tm_dec_div_small(sub, 1000000000.0)
+  let se = tm_dec_add(f[6], carry)
+  let mut frac = tm_int_dec(frac_d)
+  while frac.length() < 9 {
+    frac = "0" + frac
+  }
+  let has_frac = frac != "000000000"
   if digits >= 0 && digits <= 9 {
     // ToTemporalDurationToStringPrecision with an explicit precision:
     // fixed width, trailing zeros kept (FSD / smallestUnit cases).
-    let frac = tm_pad(ams, 3) + tm_pad(aus, 3) + tm_pad(ans, 3)
+    let tail = slice_str(frac, 0, digits)
     if digits > 0 {
-      time_part = time_part +
-        se.to_string() +
-        "." +
-        slice_str(frac, 0, digits) +
-        "S"
-    } else if se != 0 || has_frac {
-      time_part = time_part + se.to_string() + "S"
+      time_part = time_part + se + "." + tail + "S"
+    } else if se != "0" || has_frac {
+      time_part = time_part + se + "S"
     }
   } else if digits == -1 {
     // smallestUnit minute: seconds and finer are zeroed by the caller.
-    if se != 0 {
-      time_part = time_part + se.to_string() + "S"
+    if se != "0" {
+      time_part = time_part + se + "S"
     }
   } else if has_frac {
     // auto: drop trailing zeros, keep the exact 9-digit tail otherwise.
-    let frac = tm_pad(ams, 3) + tm_pad(aus, 3) + tm_pad(ans, 3)
     let mut end = 9
     while end > 0 && frac[end - 1].to_int() == 48 {
       end = end - 1
     }
-    time_part = time_part + se.to_string() + "." + slice_str(frac, 0, end) + "S"
-  } else if se != 0 {
-    time_part = time_part + se.to_string() + "S"
+    time_part = time_part + se + "." + slice_str(frac, 0, end) + "S"
+  } else if se != "0" {
+    time_part = time_part + se + "S"
   }
   let body = if time_part.length() == 0 {
     if date_part.length() == 0 {
