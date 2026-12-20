@@ -688,13 +688,17 @@ fn tm_duration_ns(rt : RT, id : Int32, relative_ns : String) -> String {
   let mut total = relative_ns
   let mut i = 0
   while i < keys.length() {
-    let v = tm_num_field(rt, id, keys[i])
-    if v != 0 && factors[i] > 0.0 {
-      // 28.x: intermediate values are exact mathematical integers. A
-      // Double product v*factor overflows the 2^53 exact-integer range
+    // 28.x: duration fields are mathematical integers up to 2**53-1.
+    // tm_num_field truncates via Double.to_int() BEFORE the decimal
+    // domain is reached, wrapping the max-value fixtures
+    // (Duration/from/argument-duration-max.js). Read the exact Double
+    // and format it as a canonical decimal string first.
+    let v = tm_int_dec(tm_dur_double_field(rt, id, keys[i]))
+    if v != "0" && factors[i] > 0.0 {
+      // A Double product v*factor overflows the 2^53 exact-integer range
       // (4000 hours = 1.44e16 ns), so accumulate in the decimal-string
       // domain and only project to Number at the total() exit.
-      total = tm_dec_add(total, tm_dec_mul_small(v.to_string(), factors[i]))
+      total = tm_dec_add(total, tm_dec_mul_small(v, factors[i]))
     }
     i = i + 1
   }
