@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50669055397 sha=d9cfffec63d3e0b6657d1e6001623bd38f677ba118d598e6b15417d0a93b9f3c) ===
-run_id=50669055397 sha=d9cfffec63d3e0b6657d1e6001623bd38f677ba118d598e6b15417d0a93b9f3c
+=== standard build diagnostics (run_id=50674003641 sha=ea0b6a8a6e78b6d4776a3ec30d7019d7145568a3c7d9946c3e09d13f167523bd) ===
+run_id=50674003641 sha=ea0b6a8a6e78b6d4776a3ec30d7019d7145568a3c7d9946c3e09d13f167523bd
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/f804c845-4c4a-470c-b7b0-8eca0658b08c.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/96719e9f-55dc-4da9-858e-6920c6896b66.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
@@ -33,9 +33,16 @@ Warning: [0002]
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1584:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1576:4 ]
       │
- 1584 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 1576 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+      │    ───────────┬───────────  
+      │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
+──────╯
+Warning: [0001]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1589:4 ]
+      │
+ 1589 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
@@ -54,20 +61,20 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1067:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1091:7 ]
       │
- 1067 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1091 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1452:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1476:7 ]
       │
- 1452 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+ 1476 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
-Finished. moon: ran 18 tasks, now up to date (8 warnings, 0 errors)
+Finished. moon: ran 18 tasks, now up to date (9 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
@@ -91,9 +98,16 @@ Warning: [0002]
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1584:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1576:4 ]
       │
- 1584 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 1576 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+      │    ───────────┬───────────  
+      │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
+──────╯
+Warning: [0001]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1589:4 ]
+      │
+ 1589 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
@@ -112,20 +126,20 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1067:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1091:7 ]
       │
- 1067 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1091 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1452:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1476:7 ]
       │
- 1452 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+ 1476 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
-Finished. moon: ran 4 tasks, now up to date (8 warnings, 0 errors)
+Finished. moon: ran 4 tasks, now up to date (9 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
