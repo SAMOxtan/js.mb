@@ -970,16 +970,40 @@ fn apply_binop(
   // 6.1.6.2: when BOTH operands are BigInts the exact decimal-string
   // arithmetic layer owns the result. A mixed Number/BigInt arithmetic
   // operand is a TypeError (13.x), never an implicit ToNumber conversion.
-  let big_pair = match (a, b) {
-    (VBigInt(x), VBigInt(y)) => Some((x, y))
-    _ => None
-  }
   let arith = op == "+" ||
     op == "-" ||
     op == "*" ||
     op == "/" ||
     op == "%" ||
     op == "**"
+  // 13.8.1 ApplyStringOrNumericBinaryOperator runs ToPrimitive FIRST.
+  // An object whose @@toPrimitive / valueOf yields a BigInt must take
+  // part in BigInt arithmetic (bigint-toprimitive.js / bigint-wrapped-
+  // values.js), so every type check below uses the CONVERTED operands.
+  // Non-arithmetic operators keep the raw operands (equality must not
+  // fire user hooks; relational has its own Result-carrying pass).
+  let pa = if arith {
+    match
+      to_primitive_input(rt, a, if op == "+" { "default" } else { "number" }) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    a
+  }
+  let pb = if arith {
+    match
+      to_primitive_input(rt, b, if op == "+" { "default" } else { "number" }) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    b
+  }
+  let big_pair = match (pa, pb) {
+    (VBigInt(x), VBigInt(y)) => Some((x, y))
+    _ => None
+  }
   if arith {
     match big_pair {
       Some((x, y)) =>
@@ -994,7 +1018,7 @@ fn apply_binop(
           // the ToNumeric step rejects a mixed BigInt/Number pair (and a
           // Symbol operand reached through ToBigInt/ToNumber) BEFORE any
           // non-checked ToNumber projection can swallow the TypeError.
-          match (a, b) {
+          match (pa, pb) {
             (VBigInt(_), _) | (_, VBigInt(_)) =>
               return Err(
                 FThrow(
@@ -1012,50 +1036,30 @@ fn apply_binop(
   // A BigInt + String is a string concatenation, not a mixed-type
   // arithmetic TypeError; the type check belongs after ToNumeric.
   if op == "+" {
-    let av0 = match to_primitive_input(rt, a, "default") {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    // 13.8.1: only a MIXED BigInt/Number pair is a TypeError. The old
+    // "(VBigInt(_), _)" arm also rejected BigInt + BigInt, and the two
+    // separate ToPrimitive passes above observed the hooks twice.
+    if (pa is VStr(_)) == false &&
+      (pb is VStr(_)) == false &&
+      (pa is VBigInt(_)) != (pb is VBigInt(_)) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
+          ),
+        ),
+      )
     }
-    let bv0 = match to_primitive_input(rt, b, "default") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if (av0 is VStr(_)) == false && (bv0 is VStr(_)) == false {
-      match (av0, bv0) {
-        (VBigInt(_), _) | (_, VBigInt(_)) =>
-          return Err(
-            FThrow(
-              error_obj(
-                rt, "TypeError", "Cannot mix BigInt and other types in arithmetic",
-              ),
-            ),
-          )
-        _ => ()
-      }
-    }
-  }
-  if op == "+" {
-    // 13.8.1: ToPrimitive with the default hint ("default", not "number").
-    // A throwing valueOf/@@toPrimitive must propagate, so use the Flow-aware
-    // form rather than the projection.
-    let av = match to_primitive_input(rt, a, "default") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let bv = match to_primitive_input(rt, b, "default") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    match (av, bv) {
+    match (pa, pb) {
       (VStr(x), _) => {
-        let s = match budget_concat(rt, x, to_string(bv, rt)) {
+        let s = match budget_concat(rt, x, to_string(pb, rt)) {
           Ok(v) => v
           Err(f) => return Err(f)
         }
         return Ok(VStr(s))
       }
       (_, VStr(y)) => {
-        let s = match budget_concat(rt, to_string(av, rt), y) {
+        let s = match budget_concat(rt, to_string(pa, rt), y) {
           Ok(v) => v
           Err(f) => return Err(f)
         }
@@ -1063,7 +1067,7 @@ fn apply_binop(
       }
       _ => ()
     }
-    return Ok(VNum(to_number(av, rt) + to_number(bv, rt)))
+    return Ok(VNum(to_number(pa, rt) + to_number(pb, rt)))
   }
   // 7.2.14 IsStrictlyEqual / 7.2.13 IsLooselyEqual must run BEFORE the
   // unconditional ToNumeric below: `a === b` performs NO conversion at

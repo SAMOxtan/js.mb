@@ -144,7 +144,7 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
     let n = if v is VUndefined {
       0.0
     } else {
-      match tm_to_int_d(rt, v) {
+      match tm_dur_field_num(rt, v) {
         Ok(x) => x
         Err(e) => return Err(e)
       }

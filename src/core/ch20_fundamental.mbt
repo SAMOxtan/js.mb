@@ -2509,6 +2509,15 @@ fn init_ch20(rt : RT) -> Unit {
     to_property_key(VSymbol("Symbol.toPrimitive"), rt),
     "Symbol.prototype.toPrimitive",
   )
+  // Clause 17: @@well-known-symbol method properties are W=false.
+  ch20_set_flags(
+    rt,
+    VObj(sp),
+    to_property_key(VSymbol("Symbol.toPrimitive"), rt),
+    false,
+    false,
+    true,
+  )
   set_global(rt, "Symbol", symbol_ctor)
 
   // 20.4.2.1's global symbol registry (hidden from every JS path).
@@ -2535,6 +2544,8 @@ fn init_ch20(rt : RT) -> Unit {
     // "name descriptor should not be enumerable".
     ch20_set_flags(rt, VObj(pid), "name", true, false, true)
     set_prop(rt, pid, "message", VStr(""))
+    // 20.5.6.3 / 20.5.7.3: `message` is likewise W=true E=false C=true.
+    ch20_set_flags(rt, VObj(pid), "message", true, false, true)
     set_prop(rt, pid, "constructor", c)
     if ei == 0 {
       def(rt, pid, "toString", "Error.prototype.toString")

@@ -682,11 +682,11 @@ fn tm_with(
       }
       if (v is VUndefined) == false {
         present = true
-        let n = match tm_fields_num(rt, v) {
+        let n = match tm_dur_field_num(rt, v) {
           Ok(x) => x
           Err(e) => return Err(e)
         }
-        tm_set(rt, nid, dkeys[di], n)
+        tm_set(rt, nid, dkeys[di], VNum(n))
       }
       di = di + 1
     }

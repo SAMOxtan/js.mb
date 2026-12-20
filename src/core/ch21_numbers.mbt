@@ -2409,5 +2409,7 @@ fn init_ch21(rt : RT) -> Unit {
   def(
     rt, dp, "Symbol(Symbol.toPrimitive)", "Date.prototype[Symbol.toPrimitive]",
   )
+  // 21.4.4.45 / clause 17: @@toPrimitive is W=false E=false C=true.
+  ch20_set_flags(rt, VObj(dp), "Symbol(Symbol.toPrimitive)", false, false, true)
   set_global(rt, "Date", date_ctor)
 }

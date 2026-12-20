@@ -141,6 +141,41 @@ fn tm_to_int_d(rt : RT, v : Value) -> Result[Double, Flow] {
 }
 
 ///|
+/// 28.x ToTemporalDurationRecord field conversion: ToNumber, then
+/// REQUIRE an integral value. Unlike PrepareTemporalFields'
+/// ToIntegerWithTruncation (which accepts 1.7 and truncates it), a
+/// duration record field of 1.5 / -1.5 is a RangeError
+/// (non-integer-throws-rangeerror.js across 8 Temporal receivers).
+/// Only the duration-bag path uses this; every other caller of
+/// tm_to_int_d / tm_fields_num keeps truncation semantics.
+fn tm_dur_field_num(rt : RT, v : Value) -> Result[Double, Flow] {
+  match v {
+    VSymbol(_) | VBigInt(_) =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "cannot convert to a number")),
+      )
+    _ => ()
+  }
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d == inf() || d == 0.0 - inf() {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
+    )
+  }
+  // 28.x: truncate(number) must equal number.
+  let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+  if t != d {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "duration field must be an integer")),
+    )
+  }
+  Ok(d)
+}
+
+///|
 /// Decimal-string division by 10^k with floor semantics (used for the
 /// epochSeconds / epochMilliseconds / epochMicroseconds getters, where a
 /// Double would lose nanosecond precision above 2^53).
