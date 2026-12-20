@@ -1009,6 +1009,62 @@ fn call_iterator_method(
     }
     return Ok(VObj(res))
   }
+  // 27.1.2.12: includes is LAZY. It must NOT go through
+  // ch27_iter_snapshot (which drains the whole cursor), otherwise the
+  // underlying iterator is exhausted before the match and
+  // iterator-has-no-return.js sees done:true instead of the leftover 5.
+  if m == "includes" {
+    let target = arg(args, 0)
+    let mut skipped = 0.0
+    if args.length() > 1 {
+      let d = match arg(args, 1) {
+        // "If skippedElements is undefined, let skipped be 0":
+        // skipped-elements-default.js passes an explicit undefined.
+        VUndefined => 0.0
+        VNum(x) => x
+        _ => {
+          let _ = iter_close(rt, this_v)
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "skippedElements is not a Number"),
+            ),
+          )
+        }
+      }
+      if is_nan(d) || (d != inf() && d != 0.0 - inf() && d != floor_d(d)) {
+        let _ = iter_close(rt, this_v)
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "skippedElements must be an integral Number",
+            ),
+          ),
+        )
+      }
+      if d < 0.0 || (d != inf() && d > 9007199254740991.0) {
+        let _ = iter_close(rt, this_v)
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
+        )
+      }
+      skipped = d
+    }
+    let oid = obj_id_of(this_v)
+    let elems = array_elems(rt, get_prop(rt, oid, "_values"))
+    let mut i = to_integer(get_prop(rt, oid, "_index"), rt)
+    while i < elems.length() {
+      set_prop(rt, oid, "_index", VNum((i + 1).to_double()))
+      if i.to_double() >= skipped && spec_same_value_zero(elems[i], target) {
+        match iter_close(rt, this_v) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        return Ok(VBool(true))
+      }
+      i = i + 1
+    }
+    return Ok(VBool(false))
+  }
   let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
     return Ok(make_array(rt, src))
@@ -1187,46 +1243,6 @@ fn call_iterator_method(
       i = i + 1
     }
     return Ok(VUndefined)
-  }
-  if m == "includes" {
-    // 27.1.2.12 Iterator.prototype.includes: SameValueZero against every
-    // remaining value; the search element's coercions must NOT run (the
-    // object-identity / symbol-identity self-tests define throwing getters).
-    let target = arg(args, 0)
-    // 27.1.2.12: skippedElements defaults to 0; ToIntegerOrInfinity of a
-    // negative value or +Infinity throws RangeError. The snapshot already
-    // consumed the underlying iterator, so searching from `skipped` is the
-    // observable equivalent of stepping-and-discarding.
-    let mut skipped = 0
-    if args.length() > 1 {
-      let d = match to_number_checked(arg(args, 1), rt) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      if is_nan(d) {
-        skipped = 0
-      } else if d == inf() || d == 0.0 - inf() {
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
-        )
-      } else {
-        let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
-        if t < 0.0 {
-          return Err(
-            FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
-          )
-        }
-        skipped = t.to_int()
-      }
-    }
-    let mut i = skipped
-    while i < src.length() {
-      if spec_same_value_zero(src[i], target) {
-        return Ok(VBool(true))
-      }
-      i = i + 1
-    }
-    return Ok(VBool(false))
   }
   if m == "join" {
     // 27.1.2.13: separator defaults to ","; undefined/null stringify as "".

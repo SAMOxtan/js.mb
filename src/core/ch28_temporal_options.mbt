@@ -215,6 +215,12 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     // GetTemporalOffsetOption, GetTemporalOverflowOption in that order,
     // AFTER the field bag has been read.
     ["disambiguation", "offset", "overflow"]
+  } else if m == "fromZDT" {
+    // 28.x ZonedDateTime.from: disambiguation / offset are read BEFORE
+    // algorithmic validation; overflow is read by tm_plain_from_bag's
+    // tm_overflow_of (after PrepareTemporalFields), so the full observed
+    // order is disambiguation -> offset -> overflow with no duplicate.
+    ["disambiguation", "offset"]
   } else if m == "from" {
     // 28.x GetTemporalOverflowOption: from() reads it in the static layer.
     ["overflow"]

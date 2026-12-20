@@ -970,6 +970,22 @@ fn tm_to_temporal(
           Ok(x) => x
           Err(e) => return Err(e)
         }
+      // 28.x ToTemporalInstant: an ordinary object goes through
+      // ToPrimitive(item, string) -> ToString before parsing. This is
+      // observable (toPrimitiveObserver asserts "get other.toString",
+      // "call other.toString" in since/until/subtract/order-of-
+      // operations.js). Primitives stay a TypeError per
+      // argument-wrong-type.js, so only object-ish Values take this arm.
+      VObj(_) | VFunc(_) | VNative(_) => {
+        let str = match to_string_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match tm_parse_instant_string(rt, str) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
       _ =>
         return Err(
           FThrow(
@@ -1137,11 +1153,12 @@ fn tm_add_duration(
       let secs = tm_norm_dec((ds * sign).to_string())
       let whole = tm_dec_mul_pow10(secs, 9)
       let frac = tm_dec_mul_pow10(tm_norm_dec((df * sign).to_string()), 0)
-      let delta = if df * sign < 0 {
-        tm_dec_sub_signed(whole, frac)
-      } else {
-        tm_dec_add(whole, frac)
-      }
+      // secs/frac already carry `sign`; both are canonical signed
+      // decimals of the SAME sign, so one addition is exact. The old
+      // `tm_dec_sub_signed` branch assumed a non-negative `frac` and
+      // built "--1001001" for subtract (double minus), swallowing the
+      // whole delta (Instant/prototype/subtract/order-of-operations.js).
+      let delta = tm_dec_add(whole, frac)
       let ns = tm_dec_add(base, delta)
       match tm_check_instant_range(rt, ns) {
         Ok(_) => ()
@@ -1250,6 +1267,27 @@ fn tm_add_duration(
   let mut days = tm_days_from_civil(y, mo, d) + nw * 7 + nd
   // Time-of-day arithmetic as an (seconds, nanoseconds) pair; no single
   // Int32 ever holds a nanosecond-of-day value (which would overflow).
+  // 28.x AddDuration: the time part of the duration must be checked
+  // BEFORE the Int32 (seconds, nanoseconds) pair arithmetic, otherwise
+  // huge values are truncated by tm_num_field and the resulting exact
+  // time is never rejected (options-read-before-algorithmic-validation
+  // .js, ZonedDateTime add/subtract). |base| ≤ 8.64e12 s and a valid
+  // result needs |base + d| ≤ 8.64e12 s, so |d| ≤ 1.728e13 s; any
+  // value beyond that bound can never produce a valid instant.
+  let sec_d = tm_dur_double_field(rt, did, "hours") * 3600.0 +
+    tm_dur_double_field(rt, did, "minutes") * 60.0 +
+    tm_dur_double_field(rt, did, "seconds") +
+    (
+      tm_dur_double_field(rt, did, "milliseconds") * 1000000.0 +
+      tm_dur_double_field(rt, did, "microseconds") * 1000.0 +
+      tm_dur_double_field(rt, did, "nanoseconds")
+    ) /
+    1000000000.0
+  if sec_d > 17280000000000.0 || sec_d < 0.0 - 17280000000000.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "resulting exact time out of range")),
+    )
+  }
   let (as_, af) = tm_plain_time_pair(rt, id)
   let (ds, df) = tm_duration_time_pair(rt, did)
   let mut sec_total = as_ + ds * sign
@@ -1444,4 +1482,15 @@ fn tm_duration_record_limits(
     return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
   }
   Ok(())
+}
+
+///|
+/// Read a Duration field without Int32 truncation (28.x AddDuration
+/// range pre-check). tm_num_field truncates via Double.to_int(), which
+/// silently wraps Number.MAX_SAFE_INTEGER seconds.
+fn tm_dur_double_field(rt : RT, id : Int32, key : String) -> Double {
+  match tm_get(rt, id, key) {
+    VNum(d) => d
+    _ => 0.0
+  }
 }

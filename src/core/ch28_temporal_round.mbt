@@ -676,17 +676,36 @@ fn tm_duration_round_total(
   // relativeTo, roundingIncrement, roundingMode, smallestUnit), so an
   // options object must NOT be observed with `get options.unit`
   // (Duration/prototype/round/options-read-before-algorithmic-validation.js).
-  let total_unit = if arg0 is VStr(_) {
+  // 28.x TemporalDurationPrototypeTotal: ToRelativeTemporalObject
+  // reads "relativeTo" FIRST, then GetOption "unit"; no other option
+  // key is observable. The shared GetDifferenceSettings pass used to
+  // read 5 keys and put "unit" at the head, so total/order-of-
+  // operations.js saw a long spurious "actual" array.
+  let mut total_unit = if arg0 is VStr(_) {
     match arg0 {
       VStr(t) => t
       _ => ""
     }
-  } else if is_total == false {
-    ""
   } else {
-    match tm_opt_string(arg0, "unit", rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    ""
+  }
+  let mut total_rel : Value = VUndefined
+  if is_total {
+    if (options is VUndefined) == false {
+      total_rel = match tm_get_value(rt, options, "relativeTo") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    if total_unit == "" {
+      // tm_opt_read uses to_string_checked (abrupt + observable), unlike
+      // tm_opt_string's plain to_string. propertyBagObserver wraps the
+      // "unit" value so GetOption's ToString must emit
+      // `get options.unit.toString` / `call options.unit.toString`.
+      total_unit = match tm_opt_read(rt, options, "unit", false) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
   }
   // Duration.round("hours") is the same shorthand as total("hours").
@@ -695,9 +714,36 @@ fn tm_duration_round_total(
   } else {
     ""
   }
-  let opts = match tm_read_diff_settings(rt, "Duration", options, false, true) {
-    Ok(o) => o
-    Err(e) => return Err(e)
+  let opts : TMDiffOpts = if is_total {
+    {
+      rel_value: total_rel,
+      largest: "",
+      smallest_explicit: false,
+      mode: "halfExpand",
+      increment: 1.0,
+      lr: 0,
+      sr: 9,
+    }
+  } else {
+    match tm_read_diff_settings(rt, "Duration", options, false, true) {
+      Ok(o) => o
+      Err(e) => return Err(e)
+    }
+  }
+  // 28.x TotalDuration: a calendar unit cannot be balanced without a
+  // starting point. This check runs AFTER the two observable Gets, so
+  // options-read-before-algorithmic-validation.js still sees them all.
+  if is_total &&
+    opts.rel_value is VUndefined &&
+    total_unit != "" &&
+    tm_unit_rank(total_unit) <= 3 {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "a starting point is required for balancing calendar units",
+        ),
+      ),
+    )
   }
   let has_smallest = opts.smallest_explicit || round_shorthand != ""
   let has_largest = opts.largest != ""
@@ -909,11 +955,31 @@ fn tm_round_time_point(
     Err(e) => return Err(e)
   }
   let ns = tm_point_ns(rt, id, cname)
+  // 28.x TemporalZonedDateTimeRoundTo: rounding happens on the LOCAL
+  // time axis (epochNs + offset(tz)), then the offset is subtracted
+  // back. Rounding the absolute epoch instead and storing the result as
+  // local civil fields applied the offset TWICE, shifting every sub-day
+  // unit by -offset (roundingmode-*.js "rounds to minute").
+  let off = if cname == "ZonedDateTime" {
+    tm_int_dec(tm_fixed_offset_ns(tm_zdt_tzid(rt, id)))
+  } else {
+    "0"
+  }
+  let axis = if cname == "ZonedDateTime" { tm_dec_add(ns, off) } else { ns }
   let div = unit_ns * inc
-  let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
-  let (q, r) = tm_dec_div_small(ns, div)
+  let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+    -1.0
+  } else {
+    1.0
+  }
+  let (q, r) = tm_dec_div_small(axis, div)
   let q2 = tm_apply_rounding(q, r, div, mode, sign)
-  let rounded = tm_dec_mul_small(q2, div)
+  let rounded_axis = tm_dec_mul_small(q2, div)
+  let rounded = if cname == "ZonedDateTime" {
+    tm_dec_sub(rounded_axis, off)
+  } else {
+    rounded_axis
+  }
   if cname == "Instant" {
     match tm_check_instant_range(rt, rounded) {
       Ok(_) => ()
@@ -924,7 +990,7 @@ fn tm_round_time_point(
     return Ok(VObj(nid))
   }
   // Split the rounded epoch back into a civil day and a time-of-day.
-  let (qd, rd0) = tm_dec_div_small(rounded, 86400000000000.0)
+  let (qd, rd0) = tm_dec_div_small(rounded_axis, 86400000000000.0)
   let (days_str, rd) = if rd0 < 0.0 {
     (tm_dec_add(qd, "-1"), rd0 + 86400000000000.0)
   } else {
@@ -947,6 +1013,19 @@ fn tm_round_time_point(
   let nid = obj_id_of(v)
   tm_set_date(rt, nid, y, mo, d)
   tm_set_time(rt, nid, fields)
+  // 28.x TemporalZonedDateTimeRoundTo: the result is a NEW record whose
+  // [[EpochNanoseconds]] must be derived from the just-written civil
+  // fields. tm_new_like copied the old `_ns` slot, so without this the
+  // epochNanoseconds getter and toString() (via tm_zdt_local_ns) both
+  // reported the un-rounded original (roundingmode-*.js / smallestunit-
+  // wrong-type.js). This is the ONE derivation exit used by convert.mbt
+  // and dispatch.mbt; round() was the missing caller.
+  if cname == "ZonedDateTime" {
+    match tm_zdt_recompute_epoch_ns(rt, nid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
   Ok(v)
 }
 

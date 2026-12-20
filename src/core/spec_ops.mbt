@@ -122,6 +122,11 @@ fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
       spec_is_loosely_equal(x, VNum(if by { 1.0 } else { 0.0 }), rt)
     (VBigInt(x), VStr(y)) => x == y
     (VStr(x), VBigInt(y)) => x == y
+    // 7.2.13: BigInt vs Number compares mathematical values (no
+    // ToPrimitive hooks here; that is handled by the default arm).
+    // bigint-and-number.js across equals/ and does-not-equals/.
+    (VBigInt(x), VNum(y)) => bigint_num_loose_eq(x, y)
+    (VNum(x), VBigInt(y)) => bigint_num_loose_eq(y, x)
     (x, y) => {
       let tx = spec_type(x)
       let ty = spec_type(y)
@@ -877,4 +882,25 @@ fn spec_delete_prop(rt : RT, v : Value, key : String) -> Bool {
     VStr(_) => false
     _ => true
   }
+}
+
+///|
+/// 7.2.13: IsLooselyEqual on a BigInt/Number pair compares their
+/// mathematical values. A finite integral Number whose decimal form
+/// equals the BigInt's canonical decimal string has the same R-value.
+/// VBigInt carries a canonical decimal string, and Double.to_string()
+/// produces that same form for integral Doubles (including -0 -> "0").
+fn bigint_num_loose_eq(bs : String, n : Double) -> Bool {
+  if is_nan(n) || n == inf() || n == 0.0 - inf() {
+    return false
+  }
+  // |n| >= 2^53: an IEEE-754 Double is already an integer, so no
+  // floor_d is needed (it would overflow its Int64 conversion).
+  if n >= 9007199254740992.0 || n <= 0.0 - 9007199254740992.0 {
+    return bs == n.to_string()
+  }
+  if n != floor_d(n) {
+    return false
+  }
+  bs == n.to_string()
 }

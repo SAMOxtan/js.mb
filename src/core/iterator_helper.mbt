@@ -220,6 +220,7 @@ fn ch27_generic_helper(
     // BEFORE GetIteratorDirect, i.e. before any observable `Get(next)`.
     let cb = arg(args, 0)
     if ch27_callable(cb) == false {
+      let _ = iter_close(rt, it)
       return Err(FThrow(error_obj(rt, "TypeError", "mapper is not callable")))
     }
     Some(helper_new(rt, m, it, cb, 0))
@@ -229,7 +230,10 @@ fn ch27_generic_helper(
     // any observable Get(next) (argument-effect-order.js).
     let n = match helper_limit(rt, arg(args, 0)) {
       Ok(x) => x
-      Err(e) => return Err(e)
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
     }
     Some(helper_new(rt, m, it, VUndefined, n))
   } else {
@@ -311,31 +315,49 @@ fn ch27_generic_consume(
     m == "forEach" ||
     m == "reduce" {
     if ch27_callable(cb) == false {
+      let _ = iter_close(rt, it)
       return Err(FThrow(error_obj(rt, "TypeError", "callback is not callable")))
     }
   }
   let target = if m == "includes" { arg(args, 0) } else { VUndefined }
-  let mut skipped = 0
+  // 27.1.2.12: skippedElements is ALREADY a Number. There is NO
+  // ToNumber coercion (skipped-elements-no-coercion.js asserts valueOf /
+  // toString are never called); NaN and non-integral Numbers are
+  // TypeError; +Infinity is legal (skips everything, no IteratorClose);
+  // negative or > 2^53-1 is RangeError. Keep this as a Double: the
+  // previous Int32 `to_int()` overflowed at MAX_SAFE_INTEGER+1 and let
+  // the helper fall through to `next` ("next should not be read").
+  let mut skipped = 0.0
   if m == "includes" && args.length() > 1 {
-    let d = match to_number_checked(arg(args, 1), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let d = match arg(args, 1) {
+      // "If skippedElements is undefined, let skipped be 0":
+      // skipped-elements-default.js passes an explicit undefined.
+      VUndefined => 0.0
+      VNum(x) => x
+      _ => {
+        let _ = iter_close(rt, it)
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "skippedElements is not a Number")),
+        )
+      }
     }
-    if is_nan(d) {
-      skipped = 0
-    } else if d == inf() || d == 0.0 - inf() {
+    if is_nan(d) || (d != inf() && d != 0.0 - inf() && d != floor_d(d)) {
+      let _ = iter_close(rt, it)
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "skippedElements must be an integral Number",
+          ),
+        ),
+      )
+    }
+    if d < 0.0 || (d != inf() && d > 9007199254740991.0) {
+      let _ = iter_close(rt, it)
       return Err(
         FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
       )
-    } else {
-      let t = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
-      if t < 0.0 {
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
-        )
-      }
-      skipped = t.to_int()
     }
+    skipped = d
   }
   let sep = if m == "join" {
     let s = arg(args, 0)
@@ -424,7 +446,7 @@ fn ch27_generic_consume(
       }
       return Ok(v)
     } else if m == "includes" &&
-      idx >= skipped &&
+      idx.to_double() >= skipped &&
       spec_same_value_zero(v, target) {
       match iter_close(rt, it) {
         Ok(_) => ()

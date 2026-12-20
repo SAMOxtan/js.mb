@@ -229,6 +229,14 @@ fn tm_method_generic(
     }
     let local_ns = tm_point_ns(rt, id, cname)
     let ns = tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    // 28.x toZonedDateTime / toZonedDateTimeISO: the resulting
+    // epochNanoseconds must satisfy ±8.64e21. Subtracting a fixed UTC
+    // offset from a boundary wall-clock date can push the instant out
+    // of range (options-read-before-algorithmic-validation.js).
+    match tm_check_instant_range(rt, ns) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     let nid = obj_id_of(tm_new(rt, "ZonedDateTime"))
     tm_set(rt, nid, "_ns", VStr(ns))
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
@@ -238,6 +246,18 @@ fn tm_method_generic(
   }
   if m == "toZonedDateTime" {
     let arg0 = tm_arg(args, 0)
+    // 28.x GetTemporalDisambiguationOption: options must be read BEFORE
+    // the algorithmic epoch-range validation. Without this the
+    // RangeError was thrown (YB345) but propertyBagObserver recorded an
+    // empty operation list (options-read-before-algorithmic-validation
+    // .js for PlainDateTime.prototype.toZonedDateTime).
+    let opts_zd = tm_arg(args, 1)
+    if (opts_zd is VUndefined) == false {
+      let _ = match tm_opt_read(rt, opts_zd, "disambiguation", false) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
     let tz_v = if arg0 is VObj(_) || arg0 is VFunc(_) || arg0 is VNative(_) {
       match tm_get_value(rt, arg0, "timeZone") {
         Ok(x) => x
@@ -294,6 +314,14 @@ fn tm_method_generic(
       ),
     )
     let ns = tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    // 28.x toZonedDateTime / toZonedDateTimeISO: the resulting
+    // epochNanoseconds must satisfy ±8.64e21. Subtracting a fixed UTC
+    // offset from a boundary wall-clock date can push the instant out
+    // of range (options-read-before-algorithmic-validation.js).
+    match tm_check_instant_range(rt, ns) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     let nid = obj_id_of(tm_new(rt, "ZonedDateTime"))
     tm_set(rt, nid, "_ns", VStr(ns))
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
@@ -390,14 +418,93 @@ fn tm_method_generic(
     tm_set_time(rt, nid, t)
     return Ok(VObj(nid))
   }
+  // 28.x TemporalPlainYearMonthPrototype.toPlainDate /
+  // TemporalPlainMonthDayPrototype.toPlainDate: the item supplies the ONE
+  // field missing from the receiver's record (day / year). Previously
+  // this fell through to plain record projection, so the reference day 1
+  // / reference year 1972 leaked into results and no validation ran.
+  if m == "toPlainDate" &&
+    (cname == "PlainYearMonth" || cname == "PlainMonthDay") {
+    let item = tm_arg(args, 0)
+    match item {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "toPlainDate requires an object")),
+        )
+    }
+    let key = if cname == "PlainYearMonth" { "day" } else { "year" }
+    let v = match tm_get_value(rt, item, key) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if v is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "required field is missing")),
+      )
+    }
+    // 7.1.4 ToNumber with the abrupt channel: one observable
+    // `get fields.<key>`, then `get/call <key>.valueOf` exactly once.
+    let n = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // ToIntegerWithTruncation: non-finite is a RangeError, otherwise
+    // truncate toward zero (1.7 -> 1).
+    if is_nan(n) || n == inf() || n == 0.0 - inf() {
+      return Err(FThrow(error_obj(rt, "RangeError", "field must be finite")))
+    }
+    let ni = if n < 0.0 {
+      (0.0 - floor_d(0.0 - n)).to_int()
+    } else {
+      floor_d(n).to_int()
+    }
+    let mut y = tm_num_field(rt, id, "year")
+    let mo = tm_num_field(rt, id, "month")
+    let mut d = tm_num_field(rt, id, "day")
+    if cname == "PlainYearMonth" {
+      d = ni
+    } else {
+      y = ni
+    }
+    // CalendarDateFromFields with the default "constrain" overflow.
+    let maxd = tm_days_in_month(y, mo)
+    if d < 1 {
+      d = 1
+    } else if d > maxd {
+      d = maxd
+    }
+    match tm_iso_range(rt, y, mo, d) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, "PlainDate"))
+    tm_set(rt, nid, "year", VNum(y.to_double()))
+    tm_set(rt, nid, "month", VNum(mo.to_double()))
+    tm_set(rt, nid, "day", VNum(d.to_double()))
+    return Ok(VObj(nid))
+  }
   if m == "getTimeZoneTransition" {
-    match tm_arg(args, 0) {
-      VStr(_) => ()
+    // 28.x TemporalZonedDateTimePrototype.getTimeZoneTransition:
+    // the argument is either the direction string itself or an options
+    // bag carrying `direction` (GetOption with ToString observable).
+    let a = tm_arg(args, 0)
+    let d = match a {
+      VStr(t) => t
+      VObj(_) | VFunc(_) | VNative(_) =>
+        match tm_opt_read(rt, a, "direction", false) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
       _ =>
         return Err(
           FThrow(error_obj(rt, "TypeError", "direction must be a string")),
         )
     }
+    if d != "next" && d != "previous" {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid direction")))
+    }
+    // Fixed-offset / UTC zones have no transitions.
     return Ok(VNull)
   }
   // All remaining methods (add / subtract / round / with* / toXxx /

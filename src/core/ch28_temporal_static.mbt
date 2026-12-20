@@ -77,6 +77,15 @@ fn tm_static(
     // tm_plain_from_bag AFTER
     // PrepareTemporalFields; reading it here put the observable
     // get/call toString triple at the front of order-of-operations.js.
+    // 28.x ZonedDateTime.from: disambiguation / offset must be observed
+    // before the property bag's algorithmic validation (monthCode).
+    // overflow is read downstream by tm_plain_from_bag, so no double Get.
+    if cname == "ZonedDateTime" {
+      match tm_options_check(rt, "fromZDT", tm_arg(args, 1)) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
     let id = match tm_to_temporal(rt, cname, item, tm_arg(args, 1)) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -480,8 +489,8 @@ fn tm_parse_iso_parts(
   // i.e. |epoch| never exceeds 8.64e21; the ONLY illegal case is a
   // date-only string whose start-of-day epoch is EXACTLY the bound
   // ("-271821-04-19" -> -8.64e21, "+275760-09-14" -> +8.64e21).
-  // Testing equality rather than >= / <= is equivalent here and cannot
-  // misfire on legal strings one nanosecond inside the bound.
+  // Equality (rather than >= / <=) is equivalent here and cannot misfire
+  // on legal strings one nanosecond inside the bound.
   if cname == "PlainDateTime" {
     let ns_dt = tm_iso_epoch_ns(rt, r)
     let lim_dt = "8640000000000000000000"

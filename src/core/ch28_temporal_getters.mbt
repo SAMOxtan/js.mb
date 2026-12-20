@@ -86,7 +86,12 @@ fn tm_days_from_civil(y : Int32, m : Int32, d : Int32) -> Int32 {
 ///|
 fn tm_day_of_week(y : Int32, m : Int32, d : Int32) -> Int32 {
   let n = tm_days_from_civil(y, m, d)
-  let r = n % 7
+  // 1970-01-01 (day 0) is a THURSDAY, i.e. ISO dayOfWeek 4. The week
+  // number / yearOfWeek algorithms downstream consume 1=Monday..7=Sunday,
+  // so a +3 phase shift is required. Without it 1976-11-15 (Monday)
+  // returned 5 and all ISO week-date getters were off by 3 days
+  // (dayOfWeek/weekOfYear/yearOfWeek basic.js across 8 directories).
+  let r = (n + 3) % 7
   (if r < 0 { r + 7 } else { r }) + 1
 }
 

@@ -1033,6 +1033,27 @@ fn apply_binop(
     (VBigInt(x), VBigInt(y)) => Some((x, y))
     _ => None
   }
+  // 6.1.6.2: BigInt::bitwiseAND / leftShift et al. require BOTH
+  // operands to be BigInt after ToNumeric. The `arith` branch below
+  // only guards + - * / % **, so &, |, ^, <<, >>, >>> used to fall
+  // through to to_number_prim and silently coerce the BigInt
+  // (bigint-and-number.js across 6 operator directories).
+  if op == "&" ||
+    op == "|" ||
+    op == "^" ||
+    op == "<<" ||
+    op == ">>" ||
+    op == ">>>" {
+    if (pa is VBigInt(_)) != (pb is VBigInt(_)) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot mix BigInt and other types in bitwise operations",
+          ),
+        ),
+      )
+    }
+  }
   if arith {
     match big_pair {
       Some((x, y)) =>

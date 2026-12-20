@@ -727,6 +727,14 @@ fn tm_with(
     }
   }
   if cname == "ZonedDateTime" {
+    // 28.x: options must be observed BEFORE algorithmic validation
+    // (options-read-before-algorithmic-validation.js). The monthCode
+    // check below throws RangeError, so a late pass left `actual` empty.
+    // tm_read_fields already consumed the field bag above.
+    match tm_options_check(rt, "withZDT", options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     // 28.x RejectObjectWithCalendarOrTimeZone: an object carrying a
     // Temporal internal slot is rejected even when it has no enumerable
     // `calendar` / `timeZone` property (this engine exposes calendarId /
@@ -745,6 +753,50 @@ fn tm_with(
           ),
         ),
       )
+    }
+  }
+  // 28.x CalendarResolveFields (with() non-ZDT path): tm_read_fields
+  // caches `monthCode` but only the ZonedDateTime branch consumed it.
+  // Ignoring it made `instance.with({ monthCode: "M08L" })` succeed
+  // instead of throwing RangeError (options-read-before-algorithmic-
+  // validation.js across 5 Temporal receivers). Options are already
+  // read above, so this adds no observable get/call sequence.
+  if cname != "ZonedDateTime" && (f.monthCode is VUndefined) == false {
+    present = true
+    match f.monthCode {
+      VStr(t) => {
+        let mcv = if t.length() == 3 &&
+          t[0].to_int() == 77 &&
+          t[1].to_int() >= 48 &&
+          t[1].to_int() <= 57 &&
+          t[2].to_int() >= 48 &&
+          t[2].to_int() <= 57 {
+          tm_str_to_int(slice_str(t, 1, 3))
+        } else {
+          0
+        }
+        if mcv < 1 || mcv > 12 {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+        }
+        if (f.month is VUndefined) == false {
+          let mon = match f.month {
+            VNum(d) => d.to_int()
+            _ => 0
+          }
+          if mon != mcv {
+            return Err(
+              FThrow(
+                error_obj(rt, "RangeError", "month and monthCode conflict"),
+              ),
+            )
+          }
+        }
+        tm_set(rt, nid, "month", VNum(mcv.to_double()))
+      }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
+        )
     }
   }
   let iso : Array[(String, Value)] = [
@@ -835,11 +887,6 @@ fn tm_with(
     }
     if tm_num_field(rt, nid, "month") < 0 || tm_num_field(rt, nid, "day") < 0 {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
-    }
-    // Options are read AFTER the field bag (order-of-operations.js).
-    match tm_options_check(rt, "withZDT", options) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
     }
   }
   // 28.x CalendarDateFromFields with the given overflow: the merged
