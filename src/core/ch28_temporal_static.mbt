@@ -67,16 +67,14 @@ fn tm_static(
       }
       return Ok(VObj(id))
     }
-    // 13.43 GetOption is read exactly once below. Calling
-    // tm_options_check("from") here as well duplicated the observable
-    // get/call toString sequence (checkStringOptionWrongType's
-    // "order of operations" assertion). Keep only the primitive-options
-    // TypeError guard that check used to provide.
-    match tm_opt_type(rt, tm_arg(args, 1)) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
-    }
-    // 28.x: the overflow option is read by tm_plain_from_bag AFTER
+    // 28.x ToTemporalX: the item's fields are observed BEFORE
+    // GetOptionsObject rejects a primitive options value
+    // ("item fields are read before TypeError is thrown for primitive
+    // options"). The primitive-options check now lives in
+    // tm_overflow_of, which tm_plain_from_bag calls after
+    // PrepareTemporalFields. Keeping tm_opt_type here threw first and
+    // left `actual` empty. The overflow option is likewise read by
+    // tm_plain_from_bag AFTER
     // PrepareTemporalFields; reading it here put the observable
     // get/call toString triple at the front of order-of-operations.js.
     let id = match tm_to_temporal(rt, cname, item, tm_arg(args, 1)) {

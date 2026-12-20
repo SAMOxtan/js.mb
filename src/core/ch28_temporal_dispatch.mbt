@@ -701,7 +701,7 @@ fn tm_with(
   }
   // 28.x PrepareTemporalFields / RejectObjectWithCalendarOrTimeZone:
   // one lexicographic pass of Get + interleaved conversion, cached once.
-  let f = match tm_read_fields(rt, cname, bag) {
+  let f = match tm_read_fields(rt, cname, bag, true) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

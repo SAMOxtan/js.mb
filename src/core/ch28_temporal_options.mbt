@@ -164,6 +164,14 @@ fn tm_overflow_of(rt : RT, options : Value) -> Result[String, Flow] {
   if options is VUndefined {
     return Ok("constrain")
   }
+  // 13.46 GetOptionsObject: a primitive options argument is a
+  // TypeError, but only AFTER the caller has observed the item's
+  // fields (from/order-of-operations.js). Every call site of this
+  // helper is already past PrepareTemporalFields / ToTemporalDurationRecord.
+  match tm_opt_type(rt, options) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   match tm_opt_read(rt, options, "overflow", false) {
     Ok(x) => Ok(if x == "" { "constrain" } else { x })
     Err(e) => Err(e)

@@ -453,6 +453,7 @@ fn tm_read_fields(
   rt : RT,
   cname : String,
   bag : Value,
+  reject_ct : Bool,
 ) -> Result[TMFields, Flow] {
   let mut calendar = VUndefined
   let mut timeZone = VUndefined
@@ -467,15 +468,21 @@ fn tm_read_fields(
   let mut nanosecond = VUndefined
   let mut second = VUndefined
   let mut year = VUndefined
-  // RejectObjectWithCalendarOrTimeZone reads these two first.
-  if cname != "PlainTime" {
+  // 28.x RejectObjectWithCalendarOrTimeZone (with() only) reads BOTH
+  // calendar and timeZone first for EVERY cname. Other paths read
+  // calendar alone (ToTemporalCalendar) and, for ZonedDateTime, read
+  // timeZone later at its lexicographic PrepareTemporalFields position.
+  if reject_ct {
     calendar = match tm_bag_value(rt, bag, "calendar") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-  }
-  if cname == "ZonedDateTime" {
     timeZone = match tm_bag_value(rt, bag, "timeZone") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else if cname != "PlainTime" {
+    calendar = match tm_bag_value(rt, bag, "calendar") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -486,7 +493,11 @@ fn tm_read_fields(
   let want_time = cname == "PlainTime" ||
     cname == "PlainDateTime" ||
     cname == "ZonedDateTime"
-  if want_date {
+  // 28.x PrepareTemporalFields: PlainYearMonth's field set is
+  // [year, month, monthCode] — no `day`. Reading it produced a spurious
+  // observable `get fields.day` in PlainYearMonth from/with/since/until
+  // order-of-operations.js.
+  if want_date && cname != "PlainYearMonth" {
     day = match tm_bag_value(rt, bag, "day") {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -559,7 +570,14 @@ fn tm_read_fields(
     }
   }
   if cname == "ZonedDateTime" {
-    offset = match tm_bag_value(rt, bag, "offset") {
+    // 28.x ToTemporalOffsetOption / PrepareTemporalFields: `offset`
+    // goes through ToPrimitive(hint=string), so propertyBagObserver
+    // records `get offset`, `get offset.toString`, `call offset.toString`.
+    let raw = match tm_bag_value(rt, bag, "offset") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    offset = match tm_fields_str(rt, raw) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -570,6 +588,15 @@ fn tm_read_fields(
       Err(e) => return Err(e)
     }
     second = match tm_fields_num(rt, second) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  // 28.x PrepareTemporalFields for ToTemporalZonedDateTime: timeZone is
+  // a lexicographic field (after second, before year), observed with a
+  // plain Get. with()'s RejectObject already read it up front instead.
+  if cname == "ZonedDateTime" && reject_ct == false {
+    timeZone = match tm_bag_value(rt, bag, "timeZone") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -618,7 +645,7 @@ fn tm_plain_from_bag(
   bag : Value,
   options : Value,
 ) -> Result[Int32, Flow] {
-  let f = match tm_read_fields(rt, cname, bag) {
+  let f = match tm_read_fields(rt, cname, bag, false) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
