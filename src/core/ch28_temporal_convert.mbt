@@ -1327,24 +1327,28 @@ fn tm_add_duration(
     )
   }
   let (as_, af) = tm_plain_time_pair(rt, id)
-  let (ds, df) = tm_duration_time_pair(rt, did)
-  let mut sec_total = as_ + ds * sign
-  let mut frac = af + df * sign
-  while frac < 0 {
-    frac = frac + 1000000000
-    sec_total = sec_total - 1
+  // 28.x: duration time fields reach 8.64e12 s / 9e15 ns; the Int32
+  // tm_duration_time_pair wrapped them. Wall-clock fields (as_/af) are
+  // small, so only the duration side needs the Double pair.
+  let (ds, df) = tm_duration_time_pair_d(rt, did)
+  let sg = sign.to_double()
+  let mut sec_total = as_.to_double() + ds * sg
+  let mut frac = af.to_double() + df * sg
+  while frac < 0.0 {
+    frac = frac + 1000000000.0
+    sec_total = sec_total - 1.0
   }
-  while frac >= 1000000000 {
-    frac = frac - 1000000000
-    sec_total = sec_total + 1
+  while frac >= 1000000000.0 {
+    frac = frac - 1000000000.0
+    sec_total = sec_total + 1.0
   }
   // 28.x AddDuration: whole-day carries from the time part MUST be
   // added back into the date part. Dropping them made a 240-hour
   // subtract keep the same calendar day (hidden by the old epoch=0
-  // placeholder).
-  let day_carry = tm_floor_div(sec_total, 86400)
-  sec_total = sec_total - day_carry * 86400
-  days = days + day_carry
+  // placeholder). floor_d matches tm_floor_div's floor semantics.
+  let day_carry = floor_d(sec_total / 86400.0)
+  sec_total = sec_total - day_carry * 86400.0
+  days = days + day_carry.to_int()
   let (cy, cm, cd) = tm_civil_from_days(days)
   // 28.x ISO date limits are a hard boundary on the RESULT of
   // AddDuration / SubtractDuration, independent of `overflow`
@@ -1355,12 +1359,15 @@ fn tm_add_duration(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  let h = sec_total / 3600
-  let mi = sec_total % 3600 / 60
-  let se = sec_total % 60
-  let ms = frac / 1000000 % 1000
-  let us = frac / 1000 % 1000
-  let ns = frac % 1000
+  // Normalised: sec_total < 86400, frac < 1e9, both exact integers.
+  let st = sec_total.to_int()
+  let fr = frac.to_int()
+  let h = st / 3600
+  let mi = st % 3600 / 60
+  let se = st % 60
+  let ms = fr / 1000000 % 1000
+  let us = fr / 1000 % 1000
+  let ns = fr % 1000
   let nid = obj_id_of(tm_new(rt, cname))
   tm_set_date(rt, nid, cy, cm, cd)
   tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
@@ -1438,6 +1445,23 @@ fn tm_duration_time_ns_dec(rt : RT, did : Int32) -> String {
     i = i + 1
   }
   t
+}
+
+///|
+/// Double-precision counterpart of tm_duration_time_pair, for 28.x
+/// AddDuration on plain/zoned types. Duration time fields are mathematical
+/// integers up to 2**53-1; the Int32 projection wrapped 2400000000 hours
+/// (argument-duration-max.js). All products stay below 2**53, so Double
+/// is exact here.
+fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+  (
+    tm_dur_double_field(rt, did, "hours") * 3600.0 +
+    tm_dur_double_field(rt, did, "minutes") * 60.0 +
+    tm_dur_double_field(rt, did, "seconds"),
+    tm_dur_double_field(rt, did, "milliseconds") * 1000000.0 +
+    tm_dur_double_field(rt, did, "microseconds") * 1000.0 +
+    tm_dur_double_field(rt, did, "nanoseconds"),
+  )
 }
 
 ///|
