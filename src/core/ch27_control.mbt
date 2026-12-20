@@ -945,18 +945,23 @@ fn ch27_live_values(rt : RT, src : Int32, mode : String) -> Array[Value] {
     mode == "ta:keys" ||
     mode == "ta:values" ||
     mode == "ta:entries" {
-    let n = if mode == "array:keys" ||
+    let is_array_mode = mode == "array:keys" ||
       mode == "array:values" ||
-      mode == "array:entries" {
+      mode == "array:entries"
+    let ta_src = is_ta_kind(o.kind) && o.kind != "TypedArray"
+    // 23.2.5.1.3 / 10.4.5: a length-tracking view derives its length
+    // from the CURRENT Data Block, so a resize between next() calls is
+    // observable (resizable-buffer-grow-mid-iteration.js). The element
+    // cache alone is the construction-time length.
+    let n = if is_array_mode && ta_src == false {
       array_length_of(rt, src).to_int()
     } else {
-      o.elems.length()
+      ta_resync_view(rt, src)
+      ta_view_len(rt, src)
     }
     let mut k = 0
     while k < n {
-      let v = if mode == "array:keys" ||
-        mode == "array:values" ||
-        mode == "array:entries" {
+      let v = if is_array_mode && ta_src == false {
         match array_like_get(rt, VObj(src), k.to_string()) {
           Ok(x) => x
           Err(_) => VUndefined
