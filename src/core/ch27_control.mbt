@@ -1111,6 +1111,23 @@ fn call_iterator_method(
       VBool(b) => b
       _ => false
     }
+    // 23.1.5.2.1 %ArrayIteratorPrototype%.next: an iterated TypedArray
+    // that is out of bounds (RAB shrunk below the view) makes next()
+    // throw TypeError instead of quietly finishing the iteration.
+    if live_src >= 0 &&
+      closed == false &&
+      live_src < rt.objs.length() &&
+      is_ta_kind(rt.objs[live_src].kind) &&
+      rt.objs[live_src].kind != "TypedArray" &&
+      ta_view_oob(rt, live_src) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot operate on an out-of-bounds TypedArray",
+          ),
+        ),
+      )
+    }
     if live_src >= 0 && closed == false {
       vals = ch27_live_values(rt, live_src, live_mode)
     }

@@ -1134,8 +1134,12 @@ fn call_ta_method(
     )
   }
   if m == "byteOffset" {
-    // 23.2.5.1.3: IsDetachedBuffer(buffer) is true → return 0 (web-reality
-    // alignment). Must be checked before the cached offset slot.
+    // 23.2.5.1.3: IsDetachedBuffer(buffer) OR IsViewOutOfBounds(view)
+    // → return 0 (web-reality alignment). ta_view_oob also covers the
+    // RAB-shrink case for both length-tracking and fixed views.
+    if ta_view_oob(rt, tid) {
+      return Ok(VNum(0.0))
+    }
     match get_prop(rt, tid, "_buf") {
       VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VNum(0.0)) }
       _ => ()

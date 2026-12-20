@@ -1012,6 +1012,22 @@ fn tm_to_temporal(
           Ok(x) => x
           Err(e) => return Err(e)
         }
+        if cname == "ZonedDateTime" {
+          // 28.x ToTemporalZonedDateTime: `ZonedDateTime.from(zdt)`
+          // creates a NEW instance with the same internal slots; returning
+          // the input object made assert.notSameValue fail.
+          let nid = obj_id_of(tm_new(rt, cname))
+          let keys : Array[String] = [
+            "_ns", "timeZoneId", "calendarId", "year", "month", "monthCode", "day",
+            "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
+          ]
+          let mut ki = 0
+          while ki < keys.length() {
+            tm_set(rt, nid, keys[ki], tm_get(rt, id, keys[ki]))
+            ki = ki + 1
+          }
+          return Ok(nid)
+        }
         return Ok(id)
       }
     _ => ()
@@ -1024,6 +1040,29 @@ fn tm_to_temporal(
     // of the exact brand, handled above) is accepted. Every primitive —
     // undefined, null, Boolean, Number, BigInt, Symbol — is a TypeError,
     // not a RangeError (Instant/from/argument-wrong-type.js).
+    // 28.x ToTemporalInstant fast path: an already-initialized
+    // ZonedDateTime has [[EpochNanoseconds]], so no ToPrimitive / ToString
+    // of the object may be observed (argument-zoneddatetime.js installs a
+    // recording `toString` getter).
+    match v {
+      VObj(oid) =>
+        if oid >= 0 &&
+          oid < rt.objs.length() &&
+          rt.objs[oid].kind == tm_brand("ZonedDateTime") {
+          let x = match tm_get(rt, oid, "_ns") {
+            VStr(t) => t
+            _ => "0"
+          }
+          match tm_check_instant_range(rt, x) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+          let nid = obj_id_of(tm_new(rt, "Instant"))
+          tm_set(rt, nid, "_ns", VStr(x))
+          return Ok(nid)
+        }
+      _ => ()
+    }
     let ns = match v {
       VStr(str) =>
         match tm_parse_instant_string(rt, str) {

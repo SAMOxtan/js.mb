@@ -1427,9 +1427,26 @@ fn call_dataview(
     Some(VNum(d)) => d.to_int()
     _ => 0
   }
-  let len = match rt.objs[vid].props.get("_len") {
+  let fixed_len = match rt.objs[vid].props.get("_len") {
     Some(VNum(d)) => d.to_int()
     _ => 0
+  }
+  let auto = match rt.objs[vid].props.get("_auto") {
+    Some(VBool(b)) => b
+    _ => false
+  }
+  // 6.2.9 IsViewOutOfBounds / 25.4.4.3: an `auto` view's effective
+  // [[ByteLength]] is max(0, current buffer byte length - byteOffset).
+  let blen_now = ab_size(rt, bufid)
+  let len = if auto {
+    let v = blen_now - base
+    if v < 0 {
+      0
+    } else {
+      v
+    }
+  } else {
+    fixed_len
   }
   // 25.4.4.1–25.4.4.3: get buffer / byteOffset / byteLength. These are
   // accessor getters on DataView.prototype, not own data properties.
@@ -1438,14 +1455,22 @@ fn call_dataview(
   }
   if m == "byteOffset" {
     // 25.4.4.2 / 25.4.4.3: a detached Data Block makes [[ByteOffset]]
-    // and [[ByteLength]] read as +0 (detached-buffer.js).
-    if ab_is_detached(rt, bufid) {
+    // and [[ByteLength]] read as +0 (detached-buffer.js). The same
+    // web-reality zero applies while the view is out of bounds after a
+    // RAB shrink (resizable-array-buffer-{auto,fixed}.js).
+    if ab_is_detached(rt, bufid) ||
+      base > blen_now ||
+      (auto == false && base + len > blen_now) {
       return Ok(VNum(0.0))
     }
     return Ok(VNum(base.to_double()))
   }
   if m == "byteLength" {
     if ab_is_detached(rt, bufid) {
+      return Ok(VNum(0.0))
+    }
+    // 25.4.4.3: a fixed view that is out of bounds reads as +0.
+    if auto == false && base + len > blen_now {
       return Ok(VNum(0.0))
     }
     return Ok(VNum(len.to_double()))
@@ -2225,11 +2250,13 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
       }
     }
     let mut len = blen - off
+    let mut auto = true
     if args.length() > 2 && !is_nullish(arg(args, 2)) {
       len = match ta_to_index(args[2], rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      auto = false
     }
     // 25.4.2.1 step 8: IsDetachedBuffer runs AFTER ToIndex(byteOffset)
     // and ToIndex(byteLength), so a user valueOf hook is still observed
@@ -2244,6 +2271,12 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     set_prop(rt, id, "_buf", VNum(bid.to_double()))
     set_prop(rt, id, "_offset", VNum(off.to_double()))
     set_prop(rt, id, "_len", VNum(len.to_double()))
+    // 25.4.2.1: [[ByteLength]] is `auto` when byteLength was omitted;
+    // get byteLength and the view bounds must then track the RAB's
+    // current byte length (resizable-array-buffer-auto.js).
+    if auto {
+      set_prop(rt, id, "_auto", VBool(true))
+    }
     return Ok(VObj(id))
   }
   not_impl(rt, name)

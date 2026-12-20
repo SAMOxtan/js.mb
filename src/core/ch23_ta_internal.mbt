@@ -244,6 +244,16 @@ fn ta_exotic_set(
     return Ok((true, true))
   }
   let kind = rt.objs[tid].kind
+  // 10.4.5.5: ta_valid_index uses the CURRENT view length (which a
+  // length-tracking view derives from the RAB), while elems is the
+  // construction-time cache. A grow between view creation and this
+  // write leaves the cache shorter and Array::set traps.
+  if idx >= rt.objs[tid].elems.length() {
+    ta_resync_view(rt, tid)
+  }
+  if idx >= rt.objs[tid].elems.length() {
+    return Ok((true, true))
+  }
   if ta_content_is_big(kind) {
     if v is VNum(_) || v is VSymbol(_) {
       return Err(
