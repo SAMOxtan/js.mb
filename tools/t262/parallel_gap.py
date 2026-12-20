@@ -119,6 +119,13 @@ def cmd_emit_chunk(archive, batch, chunk, nchunks, out):
             "chunk_sizes": [len(x) for x in parts]}
     with open("/tmp/chunk_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f)
+    # Accumulate the emitted chunk's case ids so cmd_collect can derive
+    # per-area denominators for the WHOLE batch when nchunks > 1 (the
+    # generated file only ever contains the last chunk).
+    with open("/tmp/chunk_case_ids.txt", "w" if chunk == 0 else "a",
+              encoding="utf-8") as f:
+        for c in parts[chunk]:
+            f.write(c["id"] + "\n")
     print("emit batch %d chunk %d/%d: %d cases, digest %s" %
           (batch, chunk, nchunks, info["cases"], info["digest"]))
     return 0
@@ -180,9 +187,20 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
         path = test_id.split(" [")[0].replace("full-gap: ", "")
         return path.split("/")[1] if path.startswith("test/") else "?"
 
-    area_cases = collections.Counter(
-        area_of(t) for t in re.findall(r'test "(full-gap: [^"]+)"', src)
-        if t != "full-gap: harness smoke")
+    # With nchunks > 1 the generated file holds only the last chunk, so
+    # prefer the accumulated ids written by cmd_emit_chunk when they cover
+    # exactly this batch's case count.
+    area_ids_path = "/tmp/chunk_case_ids.txt"
+    area_ids = []
+    if os.path.exists(area_ids_path):
+        with open(area_ids_path, encoding="utf-8") as f:
+            area_ids = [line.strip() for line in f if line.strip()]
+    if len(area_ids) == case_count:
+        area_cases = collections.Counter(area_of(x) for x in area_ids)
+    else:
+        area_cases = collections.Counter(
+            area_of(t) for t in re.findall(r'test "(full-gap: [^"]+)"', src)
+            if t != "full-gap: harness smoke")
     area_failed = collections.Counter(area_of(f["id"]) for f in failures)
 
     doc = {

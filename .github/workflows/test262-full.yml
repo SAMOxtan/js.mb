@@ -117,6 +117,16 @@ jobs:
           # untouched and the integrity gate still rejects any batch whose
           # single chunk did not execute (segs != N).
           N=1
+          # Cost-balanced batches 224 / 225 sit right at the 420 s command
+          # ceiling: on a slower runner they are killed by `timeout 420`,
+          # the integrity gate then discards 792 cases and the whole run is
+          # reported INCOMPLETE / failure (not an engine regression). Split
+          # ONLY these two into two disjoint chunks, each with its own 420 s
+          # ceiling; the union is exactly the original batch.
+          if [ "${{ matrix.batch }}" = "224" ] || \
+             [ "${{ matrix.batch }}" = "225" ]; then
+            N=2
+          fi
           : > /tmp/attempt.log
           # Each chunk is a DISJOINT subset of this batch; the union is the
           # whole batch. The 420 s ceiling stays a per-command integrity
