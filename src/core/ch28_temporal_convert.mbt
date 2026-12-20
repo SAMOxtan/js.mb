@@ -933,14 +933,12 @@ fn tm_to_temporal(
   v0 : Value,
   options : Value,
 ) -> Result[Int32, Flow] {
-  // ParseTemporalTimeString accepts an optional leading "T"/"t".
-  let v = match v0 {
-    VStr(s) if cname == "PlainTime" &&
-      s.length() > 0 &&
-      (s[0].to_int() == 84 || s[0].to_int() == 116) =>
-      VStr(slice_str(s, 1, s.length()))
-    _ => v0
-  }
+  // 13.43 ParseTemporalTimeString: the optional leading "T"/"t" is kept
+  // on the string. tm_temporal_time_fields' VStr exit locates the
+  // TimeDesignator itself and applies the ambiguity / leading-space
+  // guard, so stripping T here would make a legal `T2021-12` look like
+  // an ambiguous bare `2021-12`.
+  let v = v0
   match v {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == tm_brand(cname) {

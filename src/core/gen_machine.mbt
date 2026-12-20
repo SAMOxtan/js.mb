@@ -52,6 +52,14 @@ pub(all) enum GK {
   KIf(Stmt, Stmt?, Int32, Value)
   KWhileCond(Expr, Stmt, Int32, Value)
   KWhileTest(Expr, Stmt, Int32, Value)
+  /// 14.7.4 / 27.4: `for(init; test; update)` decomposed for the
+  /// generator CEK so a YieldExpression in init / test / update / body
+  /// becomes a real suspension point. KForBody is the loop boundary
+  /// (the counterpart of KWhileCond) for break / continue unwinding.
+  KForInit(Expr?, Expr?, Stmt, Int32, Value)
+  KForTest(Expr?, Expr?, Stmt, Int32, Value)
+  KForBody(Expr?, Expr?, Stmt, Int32, Value)
+  KForUpdate(Expr?, Expr?, Stmt, Int32, Value)
   KVarNext(VarKind, Array[(Pat, Expr?)], Int32, Int32, Value)
   KVarInit(VarKind, Pat, Array[(Pat, Expr?)], Int32, Int32, Value)
   KTry((Pat, Array[Stmt])?, Array[Stmt]?, Int32, Value)
@@ -461,6 +469,17 @@ fn gen_step_stmt(
       stack.push(KWhileTest(c, b, env, tv))
       CEval(c, env, tv)
     }
+    SFor(init, cond, upd, body) => {
+      // 27.4: a for loop containing a YieldExpression must be reified into
+      // the CEK. Falling through to eval_stmt_comp swallowed the yield and
+      // ended the generator on the very first next() (get-next-method-
+      // only-once.js across 8 Iterator helper directories).
+      stack.push(KForInit(cond, upd, body, env, tv))
+      match init {
+        Some(x) => CExec(x, env, tv)
+        None => CValue(VUndefined)
+      }
+    }
     STry(body, cc, fin) => {
       stack.push(KTry(cc, fin, env, tv))
       CNext(body, 0, env, tv)
@@ -529,6 +548,29 @@ fn gen_obj_prop_step(
     i = i + 1
   }
   CValue(VObj(id))
+}
+
+///|
+/// 14.7.4 ForLoopEvaluation: after init (or update), evaluate `test`
+/// through the CEK; an absent test goes straight to the body.
+fn gen_for_test(
+  cond : Expr?,
+  upd : Expr?,
+  body : Stmt,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  match cond {
+    Some(c) => {
+      stack.push(KForTest(cond, upd, body, env, tv))
+      CEval(c, env, tv)
+    }
+    None => {
+      stack.push(KForBody(cond, upd, body, env, tv))
+      CExec(body, env, tv)
+    }
+  }
 }
 
 ///|
@@ -672,6 +714,27 @@ fn gen_apply_frame(
       stack.push(KWhileTest(c, b, env, tv))
       CEval(c, env, tv)
     }
+    KForInit(cond, upd, body, env, tv) =>
+      gen_for_test(cond, upd, body, env, tv, stack)
+    KForTest(cond, upd, body, env, tv) =>
+      if to_boolean(v, rt) {
+        stack.push(KForBody(cond, upd, body, env, tv))
+        CExec(body, env, tv)
+      } else {
+        CValue(VUndefined)
+      }
+    KForBody(cond, upd, body, env, tv) => {
+      // Body finished: run `update` (also a CEK suspension point) then
+      // re-check the test. The KForUpdate frame is the "waiting for the
+      // update value" continuation.
+      stack.push(KForUpdate(cond, upd, body, env, tv))
+      match upd {
+        Some(u) => CEval(u, env, tv)
+        None => CValue(VUndefined)
+      }
+    }
+    KForUpdate(cond, upd, body, env, tv) =>
+      gen_for_test(cond, upd, body, env, tv, stack)
     KVarNext(k, ds, i, env, tv) => gen_var_step(rt, k, ds, i, env, tv, stack)
     KVarInit(k, pat, ds, i, env, tv) => {
       let _ = (ds, i, tv)
@@ -1079,6 +1142,7 @@ fn gen_unwind(
       match stack[idx] {
         KTry(_, _, _, _)
         | KWhileCond(_, _, _, _)
+        | KForBody(_, _, _, _, _)
         | KLabel(_)
         | KYieldStar(_, _) => if barrier < 0 { barrier = idx }
         _ => ()
@@ -1159,7 +1223,7 @@ fn gen_unwind(
             out = Some(next_ctrl)
             searching = false
           }
-        KWhileCond(_, _, _, _) | KLabel(_) => {
+        KWhileCond(_, _, _, _) | KForBody(_, _, _, _, _) | KLabel(_) => {
           let lbl = match frame {
             KLabel(n) => n
             _ => ""

@@ -45,6 +45,121 @@ fn tm_target_class(cname : String, m : String) -> String {
 /// receiver type (28.x DifferenceTemporalX).
 
 ///|
+/// 13.43 ParseTemporalTimeString helpers. Without a TimeDesignator the
+/// grammar can also match a PlainYearMonth / PlainMonthDay; those shapes
+/// are ambiguous and must throw RangeError. `part` is the text after the
+/// optional date prefix / separator, with annotations stripped for the
+/// shape test.
+fn tm_iso_decimal(s : String, a : Int32, b : Int32) -> Int32 {
+  if b <= a {
+    return -1
+  }
+  let mut v = 0
+  let mut i = a
+  while i < b {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return -1
+    }
+    v = v * 10 + (c - 48)
+    i = i + 1
+  }
+  v
+}
+
+///|
+/// Valid ISO month-day (02-29 is admissible for a leap year).
+fn tm_iso_month_valid(mm : Int32, dd : Int32) -> Bool {
+  if mm < 1 || mm > 12 || dd < 1 {
+    return false
+  }
+  let days = if mm == 2 {
+    29
+  } else if mm == 4 || mm == 6 || mm == 9 || mm == 11 {
+    30
+  } else {
+    31
+  }
+  dd <= days
+}
+
+///|
+fn tm_time_string_ambiguous(rt : RT, part : String) -> Result[Unit, Flow] {
+  let mut end = part.length()
+  let mut i = 0
+  while i < part.length() {
+    if part[i].to_int() == 91 {
+      end = i
+      break
+    }
+    i = i + 1
+  }
+  let b = slice_str(part, 0, end)
+  let n = b.length()
+  let mut amb = false
+  if n == 4 {
+    // MMDD (DateMonthDay basic form) vs HHMM
+    let mm = tm_iso_decimal(b, 0, 2)
+    let dd = tm_iso_decimal(b, 2, 4)
+    if mm >= 0 && dd >= 0 && tm_iso_month_valid(mm, dd) {
+      amb = true
+    }
+  } else if n == 5 && b[2].to_int() == 45 {
+    // MM-DD (DateMonthDay extended form) vs HH-UU
+    let mm = tm_iso_decimal(b, 0, 2)
+    let dd = tm_iso_decimal(b, 3, 5)
+    if mm >= 0 && dd >= 0 && tm_iso_month_valid(mm, dd) {
+      amb = true
+    }
+  } else if n == 6 {
+    // YYYYMM (DateYearMonth basic) vs HHMMSS
+    let mm = tm_iso_decimal(b, 4, 6)
+    if tm_iso_decimal(b, 0, 4) >= 0 && mm >= 1 && mm <= 12 {
+      amb = true
+    }
+  } else if n == 7 && b[4].to_int() == 45 {
+    // YYYY-MM (DateYearMonth extended) vs HHMM-UU
+    let mm = tm_iso_decimal(b, 5, 7)
+    if tm_iso_decimal(b, 0, 4) >= 0 && mm >= 1 && mm <= 12 {
+      amb = true
+    }
+  }
+  if amb {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "ambiguous ISO time string requires T prefix",
+        ),
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// 13.43 step 4 guard shared by both ParseTemporalTimeString exits.
+/// `j` is the index of the first T/t (TimeDesignator) or space
+/// (date-time separator); -1 means no designator at all.
+fn tm_time_no_designator_check(
+  rt : RT,
+  s : String,
+  j : Int32,
+  time_part : String,
+) -> Result[Unit, Flow] {
+  // A leading space is NOT a substitute for the T designator.
+  if j == 0 && s[0].to_int() == 32 {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO time string")))
+  }
+  if j < 0 || (j >= 0 && s[j].to_int() == 32) {
+    match tm_time_string_ambiguous(rt, time_part) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(())
+}
+
+///|
 /// 28.x ToTemporalTime shared by toPlainDateTime(item) and
 /// toZonedDateTime({ timeZone, plainTime }). Accepts a PlainTime
 /// instance, an ISO time string (with optional date part, UTC offset and
@@ -109,6 +224,12 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
         }
       }
       let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
+      // 13.43 ParseTemporalTimeString: no TimeDesignator means a string
+      // that can be read as PlainYearMonth / PlainMonthDay is ambiguous.
+      match tm_time_no_designator_check(rt, s, j, time_part) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
       // 28.x ParseTemporalTimeString ignores calendar annotation VALUES:
       // `[u-ca=hebrew]`, `[u-ca=unknown]`, `[!u-ca=unknown]` and a
       // second `[u-ca=discord]` are all legal. The general ISO scanner
@@ -370,6 +491,12 @@ fn tm_method_generic(
           k = k + 1
         }
         let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
+        // 13.43: same ambiguity / leading-space guard as the ToTemporalTime
+        // string exit (withPlainTime / toPlainDateTime / toZonedDateTime).
+        match tm_time_no_designator_check(rt, s, j, time_part) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
         let parts = match
           tm_parse_iso_parts(rt, "1970-01-01T" + time_part, "PlainDateTime") {
           Ok(x) => x
