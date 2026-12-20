@@ -836,7 +836,7 @@ fn call_reflect(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
-  let target = arg(args, 0)
+  let mut target = arg(args, 0)
   // 28.1.1 Reflect.apply: IsCallable(target) first, then the argument list.
   if m == "apply" {
     // 28.1.1 Reflect.apply: IsCallable(target). A Proxy of a function is
@@ -876,7 +876,14 @@ fn call_reflect(
   // 10.5.x: route the ten missing Proxy internal methods at this single
   // boundary. None => no matching trap (or not a Proxy), keep ordinary path.
   match proxy_reflect_dispatch(rt, m, target, key, args) {
-    Ok(None) => ()
+    Ok(None) =>
+      // 10.5.x trap-absent fallback: the dispatcher replaced args[0]
+      // with proxy_chain_leaf (the innermost non-Proxy target) so the
+      // ordinary algorithm below runs on the right object. Refresh the
+      // local projection: every branch after this point reads `target`,
+      // not arg(args, 0). Without this, Reflect.has/get/set/... on a
+      // trap-less Proxy inspected the Proxy's own (empty) arena slots.
+      target = arg(args, 0)
     Ok(Some(v)) => return Ok(v)
     Err(e) => return Err(e)
   }

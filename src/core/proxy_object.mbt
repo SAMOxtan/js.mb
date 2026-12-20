@@ -201,6 +201,25 @@ fn proxy_object_dispatch(
       // arg(args, 0)，就地替换保持分发边界签名不变）。
       if m != "hasOwnProperty" && m != "propertyIsEnumerable" {
         args[0] = proxy_chain_leaf(rt, id)
+      } else {
+        // 20.1.3.2 / 20.1.3.4 are receiver-based: call_object_method
+        // uses `this_v` (the original Proxy), not arg(args, 0), so the
+        // in-place replacement cannot reach them. Compute the ordinary
+        // algorithm on the leaf here, exactly as those two branches do.
+        // verifyProperty's "should be an own property" assertion depends
+        // on this (getOwnPropertyDescriptor/trap-is-*-target-is-proxy.js).
+        let leaf = proxy_chain_leaf(rt, id)
+        let kk = if m == "getOwnPropertyDescriptor" {
+          arg(args, 1)
+        } else {
+          arg(args, 0)
+        }
+        let pk = to_property_key(kk, rt)
+        let has = spec_has_own_prop(rt, leaf, pk)
+        if m == "hasOwnProperty" {
+          return Ok(Some(VBool(has)))
+        }
+        return Ok(Some(VBool(has && ch20_is_enumerable(rt, leaf, pk))))
       }
       return Ok(None)
     }

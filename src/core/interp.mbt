@@ -295,6 +295,12 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
+      // 10.1.8.1 + 10.5.8: an inherited accessor may live behind a
+      // Proxy in the chain; entering its [[Get]] resolves the getter on
+      // the leaf target (get-next / plainObjectProxy[0] families).
+      if o.kind == "Proxy" {
+        return get_prop_accessor(rt, proxy_chain_leaf(rt, cur), key)
+      }
       if o.getters.contains(key) {
         let g = o.getters[key]
         if g >= 0 {

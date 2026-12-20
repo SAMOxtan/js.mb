@@ -789,6 +789,10 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
+    // 10.5.8: same Proxy-in-prototype-chain landing as has_prop.
+    if o.kind == "Proxy" {
+      return get_value_prop(rt, proxy_chain_leaf(rt, cur), key)
+    }
     if is_indexed_kind(o.kind) {
       if key == "length" {
         return VNum(array_length_of(rt, cur))
@@ -1062,6 +1066,12 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
+    // 10.5.7: a Proxy in the MIDDLE of the prototype chain owns a
+    // [[HasProperty]] internal method. Walking its arena slots (empty)
+    // and %Object.prototype% loses the target's property entirely.
+    if o.kind == "Proxy" {
+      return spec_has_prop(rt, proxy_chain_leaf(rt, cur), key)
+    }
     if is_indexed_kind(o.kind) {
       if key == "length" {
         return true

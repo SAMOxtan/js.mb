@@ -135,8 +135,11 @@ fn call_ta_ext_method(
   let n = elems.length()
   let cb = arg(args, 0)
   // 23.2.3.x algorithms are the 23.1.3.x ones with [[ArrayLength]]: the
-  // optional thisArg becomes the callback's this value.
-  let this_arg = arg(args, 1)
+  // optional thisArg becomes the callback's this value — EXCEPT reduceRight
+  // (and reduce), whose args[1] is the initialValue and which has NO
+  // thisArg parameter. Passing 0 as the callback's `this` broke
+  // reduceRight/callbackfn-this.js (expected globalThis).
+  let this_arg = if m == "reduceRight" { VUndefined } else { arg(args, 1) }
 
   // 23.2.3.7 / 23.2.3.xx: every / some. Abort as soon as the predicate
   // decides the answer; callback receives (value, index, O).
