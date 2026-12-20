@@ -1082,8 +1082,11 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
     let cal : Array[String] = ["years", "months", "weeks", "days"]
     let mut ci = 0
     while ci < cal.length() {
-      let x = tm_num_field(rt, a, cal[ci])
-      let y = tm_num_field(rt, b, cal[ci])
+      // 28.x: these are mathematical values up to 2**53-1; Double is
+      // exact for every integer in that range, while tm_num_field's
+      // Double.to_int() wraps to Int32.
+      let x = tm_dur_double_field(rt, a, cal[ci])
+      let y = tm_dur_double_field(rt, b, cal[ci])
       if x > y {
         return 1
       }
@@ -1092,18 +1095,16 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
       }
       ci = ci + 1
     }
-    let (ax, af) = tm_duration_time_pair(rt, a)
-    let (bx, bf) = tm_duration_time_pair(rt, b)
-    if ax > bx {
+    // 28.x: time units are normalised before comparison (1 hour == 60
+    // minutes). Compare exact total nanoseconds in decimal so the
+    // 2**53-scale max cases do not wrap.
+    let an = tm_duration_time_ns_dec(rt, a)
+    let bn = tm_duration_time_ns_dec(rt, b)
+    let r = tm_dec_cmp(an, bn)
+    if r > 0 {
       return 1
     }
-    if ax < bx {
-      return -1
-    }
-    if af > bf {
-      return 1
-    }
-    if af < bf {
+    if r < 0 {
       return -1
     }
     return 0
@@ -1150,15 +1151,23 @@ fn tm_add_duration(
         VStr(s) => s
         _ => "0"
       }
-      let secs = tm_norm_dec((ds * sign).to_string())
-      let whole = tm_dec_mul_pow10(secs, 9)
-      let frac = tm_dec_mul_pow10(tm_norm_dec((df * sign).to_string()), 0)
-      // secs/frac already carry `sign`; both are canonical signed
-      // decimals of the SAME sign, so one addition is exact. The old
-      // `tm_dec_sub_signed` branch assumed a non-negative `frac` and
-      // built "--1001001" for subtract (double minus), swallowing the
-      // whole delta (Instant/prototype/subtract/order-of-operations.js).
-      let delta = tm_dec_add(whole, frac)
+      // 28.x: the duration's time fields are mathematical values up to
+      // 2**53-1; tm_duration_time_pair's Int32 projection wrapped them
+      // (Instant/prototype/add/argument-duration-max.js produced
+      // -3600000000000n for a 2501999792983-hour duration). Use the
+      // exact decimal total-nanoseconds helper instead.
+      let d = tm_duration_time_ns_dec(rt, did)
+      let delta = if sign < 0 {
+        if d.length() > 0 && d[0].to_int() == 45 {
+          slice_str(d, 1, d.length())
+        } else if d == "0" {
+          "0"
+        } else {
+          "-" + d
+        }
+      } else {
+        d
+      }
       let ns = tm_dec_add(base, delta)
       match tm_check_instant_range(rt, ns) {
         Ok(_) => ()
@@ -1401,6 +1410,34 @@ fn tm_duration_time_pair(rt : RT, did : Int32) -> (Int32, Int32) {
     tm_num_field(rt, did, "microseconds") * 1000 +
     tm_num_field(rt, did, "nanoseconds"),
   )
+}
+
+///|
+/// Exact total nanoseconds of a Duration record's TIME fields, as a
+/// canonical signed decimal string. 28.x duration fields are mathematical
+/// integers up to 2**53-1; tm_duration_time_pair's Int32 projection wraps
+/// them (Duration.compare/argument-duration-max.js). Each factor satisfies
+/// digit*factor + carry < 2**53, so tm_dec_mul_small is exact here.
+fn tm_duration_time_ns_dec(rt : RT, did : Int32) -> String {
+  let keys : Array[String] = [
+    "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds",
+  ]
+  let factors : Array[Double] = [
+    3600000000000.0, 60000000000.0, 1000000000.0, 1000000.0, 1000.0, 1.0,
+  ]
+  let mut t = "0"
+  let mut i = 0
+  while i < keys.length() {
+    t = tm_dec_add(
+      t,
+      tm_dec_mul_small(
+        tm_int_dec(tm_dur_double_field(rt, did, keys[i])),
+        factors[i],
+      ),
+    )
+    i = i + 1
+  }
+  t
 }
 
 ///|
