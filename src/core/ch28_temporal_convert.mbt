@@ -1107,10 +1107,26 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
     }
     return 0
   }
-  let keys : Array[String] = [
-    "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
-    "nanosecond",
-  ]
+  // 28.x: equals / compare only look at the fields of THIS brand.
+  // tm_to_temporal keeps unrelated fields from the source string or
+  // property bag (PlainDate.from("...T23:59:60") keeps hour=23,
+  // PlainYearMonth.from(s) keeps isoDay=31, PlainMonthDay.from(s)
+  // keeps isoYear=2016), so comparing all nine ISO fields made
+  // leap-second.js report 1 / false for equal values.
+  let keys : Array[String] = if cname == "PlainDate" {
+    ["year", "month", "day"]
+  } else if cname == "PlainYearMonth" {
+    ["year", "month"]
+  } else if cname == "PlainMonthDay" {
+    ["month", "day"]
+  } else if cname == "PlainTime" {
+    ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"]
+  } else {
+    [
+      "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
+      "nanosecond",
+    ]
+  }
   let mut i = 0
   while i < keys.length() {
     let x = tm_num_field(rt, a, keys[i])

@@ -221,7 +221,15 @@ fn init_async_gen(rt : RT) -> Unit {
     let agf = make_native_func(
       rt, "AsyncGeneratorFunction", "AsyncGeneratorFunction", "AsyncGenerator",
     )
+    // 27.6.2.2: %AsyncGeneratorFunction%.prototype is
+    // %AsyncGeneratorFunction.prototype% (gfp), not %AsyncGenerator.prototype%.
+    set_func_prop(rt, func_id_of(agf), "prototype", VObj(gfp))
+    ch20_set_flags(rt, agf, "prototype", false, false, false)
     set_prop(rt, gfp, "constructor", agf)
-    ch20_set_flags(rt, VObj(gfp), "constructor", true, false, true)
+    ch20_set_flags(rt, VObj(gfp), "constructor", false, false, true)
+    // make_native_func(..., "AsyncGenerator") re-installed
+    // ap.constructor as agf. Restore %AsyncGeneratorFunction.prototype%.
+    set_prop(rt, ap, "constructor", VObj(gfp))
+    ch20_set_flags(rt, VObj(ap), "constructor", false, false, true)
   }
 }

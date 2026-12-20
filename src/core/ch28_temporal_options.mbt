@@ -36,6 +36,28 @@ fn tm_unit_valid(s : String, allow_auto : Bool) -> Bool {
 }
 
 ///|
+/// 13.4x GetTemporalUnitValuedOption's "time" unit group: the six
+/// sub-day units (singular + plural). ToTemporalRoundingOptions passes
+/// this group for smallestUnit, so `round("week")` / `round("day")`
+/// are RangeErrors even though tm_unit_valid accepts them as general
+/// TemporalUnits. Mirrors the `time_unit` predicate in
+/// tm_check_increment_value (ch28_temporal_round.mbt).
+fn tm_time_unit_valid(s : String) -> Bool {
+  s == "hour" ||
+  s == "hours" ||
+  s == "minute" ||
+  s == "minutes" ||
+  s == "second" ||
+  s == "seconds" ||
+  s == "millisecond" ||
+  s == "milliseconds" ||
+  s == "microsecond" ||
+  s == "microseconds" ||
+  s == "nanosecond" ||
+  s == "nanoseconds"
+}
+
+///|
 /// 28.x GetRoundingModeOption: exactly nine case-sensitive names.
 fn tm_rounding_mode_valid(s : String) -> Bool {
   let modes : Array[String] = [

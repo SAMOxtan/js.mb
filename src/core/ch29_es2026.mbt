@@ -279,10 +279,11 @@ fn ch29_dispatch(
     // TypeError (WrappedFunction/length-throws-typeerror, name-...).
     if is_callable(v) {
       let keys : Array[String] = ["length", "name"]
+      let mut len_v = VUndefined
       let mut ki = 0
       while ki < keys.length() {
         match get_value(rt, ref_prop(v, keys[ki], false)) {
-          Ok(_) => ()
+          Ok(got) => if ki == 0 { len_v = got }
           Err(_) =>
             return Err(
               FThrow(
@@ -291,6 +292,36 @@ fn ch29_dispatch(
             )
         }
         ki = ki + 1
+      }
+      // 3.1.x WrappedFunctionCreate: the wrapped function OWNS length
+      // = ToIntegerOrInfinity(Get(target,"length")), clamped at 0.
+      // The engine returns the realm's function object directly, so a
+      // `delete fn.length` inside the realm used to leave it without an
+      // own length (WrappedFunction/length.js).
+      match v {
+        VFunc(fid) => {
+          // The wrapped function owns a fresh DATA property; the realm
+          // function's own accessor descriptor (installed by
+          // Object.defineProperty(fn,'length',{get:...})) must not leak
+          // into Object.getOwnPropertyDescriptor(wrapped,'length').
+          let f = rt.funcs[fid]
+          let _ = f.getters.remove("length")
+          let _ = f.setters.remove("length")
+          let d = match to_number_checked(len_v, rt) {
+            Ok(x) => x
+            Err(_) => nan()
+          }
+          let l = if is_nan(d) || d <= 0.0 {
+            0.0
+          } else if d == inf() {
+            d
+          } else {
+            floor_d(d)
+          }
+          set_func_prop(rt, fid, "length", VNum(l))
+          ch20_set_flags(rt, v, "length", false, false, true)
+        }
+        _ => ()
       }
     }
     return Ok(v)

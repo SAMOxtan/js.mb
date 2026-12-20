@@ -713,6 +713,33 @@ fn to_property_key(v : Value, rt : RT) -> String {
 }
 
 ///|
+/// 7.1.19 with an abrupt-capable ToPrimitive. Reflect.*'s propertyKey
+/// conversion is a Result step: a throwing toString / @@toPrimitive must
+/// propagate instead of being projected to "[object Object]".
+/// Kept separate from to_property_key so the 79 existing call sites
+/// (computed property names, ordinary member access, ...) keep their
+/// established projection semantics.
+fn to_property_key_checked(v : Value, rt : RT) -> Result[String, Flow] {
+  match v {
+    VStr(s) => Ok(s)
+    VNum(d) => Ok(format_num(d))
+    VSymbol(s) => Ok("Symbol(" + s + ")")
+    VFunc(_) | VNative(_) =>
+      Ok(
+        match to_string_checked(v, rt) {
+          Ok(t) => t
+          Err(_) => to_string(v, rt)
+        },
+      )
+    _ =>
+      match to_primitive_input(rt, v, "string") {
+        Ok(pv) => Ok(to_string(pv, rt))
+        Err(e) => Err(e)
+      }
+  }
+}
+
+///|
 /// Unsigned remainder helper for the integer conversions below.
 fn mod_u(x : Double, m : Double) -> Double {
   x - m * floor_d(x / m)

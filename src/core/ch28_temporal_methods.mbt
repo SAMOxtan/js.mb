@@ -85,21 +85,31 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   if v is VUndefined {
     return Ok("iso8601")
   }
-  // 28.x ToTemporalCalendarIdentifier: ToString is a 7.1.18 [[Get]]-capable
-  // operation (Symbol -> TypeError, object with throwing toString -> that
-  // completion), then the identifier grammar gates RangeError.
-  let s = match to_string_checked(v, rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 28.x ToTemporalCalendarSlotValue: only a String (or an object with
+  // a calendar slot) is admissible. Projecting null / true / 1 / 1n /
+  // Symbol() through ToString made them strings that hit the
+  // identifier grammar's RangeError (calendar-wrong-type.js expects
+  // TypeError). A String with an unknown identifier stays RangeError.
+  match v {
+    VStr(s) =>
+      if tm_lower(s) == "iso8601" {
+        return Ok("iso8601")
+      } else {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)),
+        )
+      }
+    // Only the five Temporal brands carry the calendar slot.
+    VObj(oid) if tm_calendar_obj_ok(rt, VObj(oid)) => return Ok("iso8601")
+    _ =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "calendar must be a string or Temporal object",
+          ),
+        ),
+      )
   }
-  // ToTemporalCalendarIdentifier rejects ISO-date strings used as a
-  // calendar name ("1997-12-04[u-ca=iso8601]", "11111111", ...).
-  // tm_calendar_value_ok is for calendar ANNOTATIONS inside an ISO string,
-  // not for the identifier argument itself.
-  if tm_lower(s) == "iso8601" {
-    return Ok("iso8601")
-  }
-  Err(FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)))
 }
 
 ///|

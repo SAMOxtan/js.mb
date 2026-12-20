@@ -634,6 +634,16 @@ fn tm_method_generic(
     // Fixed-offset / UTC zones have no transitions.
     return Ok(VNull)
   }
+  // 28.x withCalendar(calendar): ToTemporalCalendarSlotValue must run
+  // before creating the result. The generic projection used to ignore
+  // the argument entirely (calendar-wrong-type.js "no exception was
+  // thrown at all").
+  if m == "withCalendar" {
+    let _ = match tm_calendar(rt, tm_arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
   // All remaining methods (add / subtract / round / with* / toXxx /
   // startOfDay / negated / abs) return a Temporal object of the same or a
   // projected brand, with the source record preserved.

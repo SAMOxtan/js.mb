@@ -716,6 +716,24 @@ fn tm_duration_round_total(
   is_total : Bool,
 ) -> Result[Value, Flow] {
   let arg0 = tm_arg(args, 0)
+  // 28.x ToTemporalDurationTotalOptions: a missing options argument is
+  // a TypeError (total's unit is mandatory). The string shorthand and
+  // an options bag with `unit` remain legal.
+  if is_total && arg0 is VUndefined {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "total requires a unit or options")),
+    )
+  }
+  // 28.x ToTemporalDurationTotalOptions: GetOptionsObject rejects a
+  // primitive (null / true / 1 / 2n / Symbol()) with TypeError. Only a
+  // String shorthand or an options object is admissible.
+  if is_total &&
+    (arg0 is VStr(_)) == false &&
+    (arg0 is VObj(_) || arg0 is VFunc(_) || arg0 is VNative(_)) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "total options must be an object")),
+    )
+  }
   // 28.x ToTemporalDurationTotalOptions: `total("hours")` and
   // `total({ unit: "hours" })` are both legal; a bare string is NOT an
   // options object and must not be rejected by GetOptionsObject.
@@ -831,6 +849,14 @@ fn tm_duration_round_total(
       k = k + 1
     }
     r
+  }
+  // 28.x: the string shorthand is exactly { smallestUnit: u }, so a
+  // non-TemporalUnit such as "era" / "eraYear" / "auto" must be a
+  // RangeError. tm_unit_rank's fallback (9) used to let them through.
+  if round_shorthand != "" && tm_unit_valid(round_shorthand, false) == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "invalid smallestUnit for round")),
+    )
   }
   let (lr, sr, mode) = if round_shorthand != "" {
     let r = tm_unit_rank(round_shorthand)
@@ -963,6 +989,23 @@ fn tm_round_time_point(
     tm_read_round_point_opts(rt, options) {
     Ok(x) => x
     Err(e) => return Err(e)
+  }
+  // 13.4x: the string shorthand is exactly { smallestUnit: u } and
+  // must satisfy the SAME "time" unit group as the options path.
+  // tm_unit_ns("week") is a valid nanosecond count, so without this
+  // gate the shorthand silently accepted calendar units
+  // (roundto-invalid-string.js "week").
+  // 13.4x ToTemporalRoundingOptions: Instant / PlainTime pass the
+  // "time" unit group (hour..nanosecond), while PlainDateTime and
+  // ZonedDateTime pass the "day" group (day..nanosecond). Rejecting
+  // "day" for the latter broke smallestunit-string-shorthand.js.
+  let day_group = cname == "PlainDateTime" || cname == "ZonedDateTime"
+  let shorthand_ok = tm_time_unit_valid(shorthand) ||
+    (day_group && (shorthand == "day" || shorthand == "days"))
+  if shorthand != "" && shorthand_ok == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "invalid smallestUnit for round")),
+    )
   }
   let smallest = if shorthand != "" { shorthand } else { smallest_v }
   if smallest == "" {
@@ -1115,7 +1158,7 @@ fn tm_to_string_settings(
   rt : RT,
   options : Value,
   cname : String,
-) -> Result[(Int32, Double, String, String, String, String), Flow] {
+) -> Result[(Int32, Double, String, String, String, String, String), Flow] {
   let keys = tm_to_string_order(cname)
   let mut su = ""
   let mut fd = ""
@@ -1123,6 +1166,9 @@ fn tm_to_string_settings(
   let mut cal_name = ""
   let mut offset_opt = ""
   let mut tzname = ""
+  // 28.x Instant.prototype.toString: the resolved time-zone identifier
+  // determines the output offset string. "" means no timeZone option.
+  let mut tz_id = ""
   // 28.x ToTemporalDurationToStringPrecision: only a Number value takes
   // the ToIntegerOrInfinity path. A non-Number is ToString'd and can ONLY
   // be the string "auto"; "2" produced by 2n is a RangeError
@@ -1185,11 +1231,17 @@ fn tm_to_string_settings(
       match v {
         VStr(s) =>
           if tm_time_zone_name_ok(s) == false {
-            return Err(
-              FThrow(
-                error_obj(rt, "RangeError", "invalid time zone identifier"),
-              ),
-            )
+            // 28.x ToTemporalTimeZoneIdentifier also accepts an ISO
+            // date-time string whose Z / offset / annotation resolves to
+            // a minute-precision identifier. tm_time_zone_name_ok only
+            // knows IANA names and bare offsets, so
+            // Instant.toString({timeZone:"2021-08-19T17:30Z"}) used to
+            // throw "invalid time zone identifier". Pure string parse,
+            // no additional observable Get.
+            match tm_parse_time_zone_identifier(rt, VStr(s)) {
+              Ok(id) => tz_id = id
+              Err(e) => return Err(e)
+            }
           }
         _ => ()
       }
@@ -1292,7 +1344,7 @@ fn tm_to_string_settings(
       }
     }
   }
-  Ok((digits, unit_ns, mode, cal_name, offset_opt, tzname))
+  Ok((digits, unit_ns, mode, cal_name, offset_opt, tzname, tz_id))
 }
 
 ///|
@@ -1496,7 +1548,7 @@ fn tm_to_string_with_options(
   if cname == "Duration" && has_options {
     // 28.x TemporalDurationToString with ToTemporalDurationToStringPrecision:
     // only the TIME part is rounded; calendar fields are emitted unchanged.
-    let (digits, unit_ns, mode, _, _, _) = match
+    let (digits, unit_ns, mode, _, _, _, _) = match
       tm_to_string_settings(rt, options, cname) {
       Ok(t) => t
       Err(e) => return Err(e)
@@ -1584,7 +1636,7 @@ fn tm_to_string_with_options(
     tm_point_ns(rt, id, cname)
   }
   if has_options {
-    let (d, unit_ns, mode, cal_name, offset_opt, tzname) = match
+    let (d, unit_ns, mode, cal_name, offset_opt, tzname, tz_id) = match
       tm_to_string_settings(rt, options, cname) {
       Ok(t) => t
       Err(e) => return Err(e)
@@ -1602,7 +1654,22 @@ fn tm_to_string_with_options(
       let time = tm_time_from_ns(ns, digits)
       tm_point_string_base(rt, id, cname, date, time)
     }
-    let shown = tm_zdt_show_options(base, cname, offset_opt, tzname)
+    // 28.x: an explicit timeZone replaces Instant's UTC designator with
+    // the resolved offset string (+00:00 for UTC / Z / annotation).
+    let base2 = if cname == "Instant" && tz_id != "" {
+      let off = if tz_id == "UTC" || tz_id == "+00:00" {
+        "+00:00"
+      } else if tz_id.length() == 6 &&
+        (tz_id[0].to_int() == 43 || tz_id[0].to_int() == 45) {
+        tz_id
+      } else {
+        "+00:00"
+      }
+      slice_str(base, 0, base.length() - 1) + off
+    } else {
+      base
+    }
+    let shown = tm_zdt_show_options(base2, cname, offset_opt, tzname)
     return Ok(tm_calendar_annotation(shown, cname, cal_name))
   }
   let time = tm_time_from_ns(ns, digits)

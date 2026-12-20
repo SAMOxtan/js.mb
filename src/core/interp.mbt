@@ -2784,6 +2784,11 @@ fn make_class_inner(
   let ctor_params : Array[Param] = []
   let ctor_body : Array[Stmt] = []
   let mut has_explicit_ctor = false
+  // 15.7: a COMPUTED ['constructor'] is a normal prototype method,
+  // not the constructor ClassElement (computed-property-names/class/method/
+  // constructor.js). Remember it so the final proto.constructor install
+  // does not overwrite the method.
+  let mut has_computed_ctor = false
   // 15.7.14: F (the constructor) exists and is bound in classScope
   // BEFORE ClassElement evaluation, so static blocks / decorator
   // expressions can reference the class name. `body` / `ctor_params`
@@ -2853,8 +2858,16 @@ fn make_class_inner(
             SExpr(EAssign("=", EMember(EThis, k), EFieldInit(ve, priv_names))),
           )
         }
-      CEMethod(_, params, body, st, kind) =>
-        if k == "constructor" && st == false {
+      CEMethod(ck, params, body, st, kind) =>
+        // Only a literal ClassElementName "constructor" defines the
+        // constructor method; CKComputed(e) evaluating to "constructor"
+        // is an ordinary method with that name.
+        if k == "constructor" &&
+          st == false &&
+          (match ck {
+            CKName(_) => true
+            _ => false
+          }) {
           has_explicit_ctor = true
           let mut j = 0
           while j < params.length() {
@@ -2867,6 +2880,9 @@ fn make_class_inner(
             j2 = j2 + 1
           }
         } else if st == false {
+          if k == "constructor" {
+            has_computed_ctor = true
+          }
           let f = make_func(
             rt,
             k,
@@ -2944,8 +2960,10 @@ fn make_class_inner(
   set_func_prop(rt, cid, "prototype", VObj(proto))
   // 15.7.14: the class prototype object owns `constructor` (W=true,
   // E=false, C=true) pointing back at the constructor function.
-  set_prop(rt, proto, "constructor", ctor)
-  ch20_set_flags(rt, VObj(proto), "constructor", true, false, true)
+  if has_computed_ctor == false {
+    set_prop(rt, proto, "constructor", ctor)
+    ch20_set_flags(rt, VObj(proto), "constructor", true, false, true)
+  }
   // 15.7.14: a class constructor's `prototype` is W=false E=false C=false.
   ch20_set_flags(rt, VFunc(cid), "prototype", false, false, false)
   set_func_prop(rt, cid, "name", VStr(cname))

@@ -711,20 +711,25 @@ fn tm_with(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // 28.x: GetTemporalOverflowOption AFTER the field bag. ZonedDateTime /
-  // Instant / Duration have no overflow option (ZDT reads its own option
-  // set through tm_options_check("withZDT") further below).
-  // GetOptionsObject happens after the field bag (primitive options must
-  // still throw TypeError, but only after the observed Gets above).
-  // For ZDT the fuller "withZDT" pass below reads disambiguation/offset/
-  // overflow in order; tm_opt_type here does not observe any property.
-  match tm_options_check(rt, "with", options) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // 28.x: GetTemporalOverflowOption AFTER the field bag. A PRIMITIVE
+  // options argument is a TypeError, but only AFTER CalendarDateFromFields
+  // has processed the (possibly invalid) fields: with({day:-1}, null) is
+  // RangeError, not TypeError (options-wrong-type.js "Partial date
+  // processed before throwing TypeError"). Defer that TypeError to the
+  // end of this function; object options keep their observable Get order.
+  let bad_options = (options is VUndefined) == false &&
+    (options is VObj(_) || options is VFunc(_) || options is VNative(_)) ==
+    false
+  if bad_options == false {
+    match tm_options_check(rt, "with", options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   let overflow = if cname == "ZonedDateTime" ||
     cname == "Instant" ||
-    cname == "Duration" {
+    cname == "Duration" ||
+    bad_options {
     "constrain"
   } else {
     match tm_overflow_of(rt, options) {
@@ -737,9 +742,11 @@ fn tm_with(
     // (options-read-before-algorithmic-validation.js). The monthCode
     // check below throws RangeError, so a late pass left `actual` empty.
     // tm_read_fields already consumed the field bag above.
-    match tm_options_check(rt, "withZDT", options) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    if bad_options == false {
+      match tm_options_check(rt, "withZDT", options) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
     // 28.x RejectObjectWithCalendarOrTimeZone: an object carrying a
     // Temporal internal slot is rejected even when it has no enumerable
@@ -829,6 +836,19 @@ fn tm_with(
             FThrow(error_obj(rt, "TypeError", "field must be a number")),
           )
       }
+      // 28.x CalendarResolveFields / ISODateFromFields: the LOWER
+      // bound is a RangeError even under overflow "constrain"; only
+      // the upper bound is clamped. This check precedes
+      // GetOptionsObject, so with({day:-1}, null) is a RangeError
+      // rather than a TypeError (options-wrong-type.js "Partial date
+      // processed before throwing TypeError"). V8 confirms day:0 /
+      // month:0 / day:-1 are RangeError while day:32 clamps to 31.
+      // i == 0 is `year`, which may legitimately be negative.
+      if i > 0 && (n < 0 || (i <= 2 && n == 0)) {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "date field out of range")),
+        )
+      }
       // 28.x CalendarDateFromFields / ToTemporalTimeRecord: overflow
       // "reject" throws, "constrain" clamps each time field into range.
       let val = if n < 0 {
@@ -837,7 +857,7 @@ fn tm_with(
             FThrow(error_obj(rt, "RangeError", "time field out of range")),
           )
         }
-        0
+        n
       } else if i >= 3 && n > time_limits[i - 3] {
         if overflow == "reject" {
           return Err(
@@ -930,6 +950,11 @@ fn tm_with(
       Ok(_) => ()
       Err(e) => return Err(e)
     }
+  }
+  if bad_options {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "with() options must be an object")),
+    )
   }
   Ok(VObj(nid))
 }

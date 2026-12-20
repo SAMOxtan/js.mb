@@ -35,6 +35,18 @@ fn builtin_length_of(dispatch : String) -> Double {
     None => ()
   }
   let tail = ch20_tail_name(dispatch)
+  // 27.4.1.2 / 27.6.1.2: the generator prototypes' `next` takes one
+  // argument, while the generic tail-table "next" entry (0) belongs to
+  // iterator prototypes. 22.1.3: String.prototype[@@iterator] takes 0.
+  // Declaration-table names differ from these dispatch names, so exact
+  // overrides are needed before the tail fallback.
+  if dispatch == "Generator.prototype.next" ||
+    dispatch == "AsyncGenerator.prototype.next" {
+    return 1.0
+  }
+  if dispatch == "String.prototype.@@iterator" {
+    return 0.0
+  }
   // Prefix-specific overrides (checked first, O(1) on the common path).
   if dispatch == "Date.UTC" {
     return 7.0

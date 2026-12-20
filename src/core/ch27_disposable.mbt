@@ -498,6 +498,8 @@ fn init_disposable(rt : RT) -> Unit {
   let se_ctor = make_native_func(
     rt, "SuppressedError", "SuppressedError", "SuppressedError",
   )
+  // 20.5.9: %SuppressedError% inherits from %Error% (proto.js).
+  rt.func_prototypes[func_id_of(se_ctor)] = get_prop(rt, rt.global[0], "Error")
   set_prop(rt, sep, "constructor", se_ctor)
   ch20_set_flags(rt, VObj(sep), "constructor", true, false, true)
   set_prop(rt, sep, "name", VStr("SuppressedError"))

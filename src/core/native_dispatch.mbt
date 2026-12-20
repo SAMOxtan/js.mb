@@ -927,7 +927,17 @@ fn call_reflect(
     m == "deleteProperty" ||
     m == "defineProperty" ||
     m == "getOwnPropertyDescriptor"
-  let key = if needs_key { to_property_key(arg(args, 1), rt) } else { "" }
+  // 28.1.x: ToPropertyKey(propertyKey) is abrupt-capable. The plain
+  // to_property_key projection swallowed a throwing toString, so
+  // return-abrupt-from-property-key.js saw no exception at all.
+  let key = if needs_key {
+    match to_property_key_checked(arg(args, 1), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   // 10.5.x: route the ten missing Proxy internal methods at this single
   // boundary. None => no matching trap (or not a Proxy), keep ordinary path.
   match proxy_reflect_dispatch(rt, m, target, key, args) {

@@ -129,6 +129,13 @@ fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
             fid < rt.funcs.length() &&
             rt.funcs[fid].native.length() > 0
           if is_builtin {
+            // 10.2.4 %ThrowTypeError%: unlike ordinary built-in
+            // functions, its length and name are non-configurable
+            // (ThrowTypeError/length.js).
+            if rt.funcs[fid].native == "%ThrowTypeError%" &&
+              is_native_own_key(key) {
+              return "000"
+            }
             // 9.3.3 CreateBuiltinFunction: `length` / `name` are
             // W=false E=false C=true. Every other intrinsic property
             // installed on a built-in function object (Number.parseInt,
@@ -2210,7 +2217,17 @@ fn ch20_error_ctor(
   let msg_v = if kind == "AggregateError" { arg(args, 1) } else { arg(args, 0) }
   let opt_v = if kind == "AggregateError" { arg(args, 2) } else { arg(args, 1) }
   let has_msg = (msg_v is VUndefined) == false
-  let msg = if has_msg { to_string(msg_v, rt) } else { "" }
+  // 20.5.1.1: ToString(message) is observable (Error/constructor.js
+  // expects ["toString", "cause"]). The plain to_string projection
+  // skipped a throwing / recording toString on an object message.
+  let msg = if has_msg {
+    match to_string_checked(msg_v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   let ev = error_obj(rt, kind, msg)
   let id = obj_id_of(ev)
   // 20.5.1.1 / 20.5.8.1: message is installed ONLY when the argument is
@@ -2230,10 +2247,14 @@ fn ch20_error_ctor(
   }
   match opt_v {
     VObj(oid) =>
-      // The instance's own "cause" is a plain property (non-enumerability is
-      // not modelled, see the file header).
+      // 20.5.1.1 step 3: Get(options, "cause") is a real [[Get]] —
+      // an accessor getter must run AFTER ToString(message).
       if has_prop(rt, oid, "cause") {
-        set_prop(rt, id, "cause", get_prop(rt, oid, "cause"))
+        let cv = match get_prop_accessor(rt, VObj(oid), "cause") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        set_prop(rt, id, "cause", cv)
       }
     _ => ()
   }
@@ -2562,9 +2583,22 @@ fn init_ch20(rt : RT) -> Unit {
     "URIError", "AggregateError",
   ]
   let mut ei = 0
+  let mut error_ctor = VUndefined
   while ei < ek.length() {
     let c = make_native_func(rt, ek[ei], ek[ei], ek[ei])
-    set_func_prop(rt, func_id_of(c), "length", VNum(1.0))
+    // 20.5.8.1: AggregateError(errors, message, options) has length 2.
+    // The old unconditional 1.0 overwrote make_native_func's
+    // table-derived value (AggregateError/length.js).
+    set_func_prop(rt, func_id_of(c), "length", VNum(builtin_length_of(ek[ei])))
+    // 20.5.x: every NativeError / AggregateError constructor's
+    // [[Prototype]] is %Error% itself, not %Function.prototype%.
+    // func_prototypes is the projection table consulted by
+    // spec_get_prototype_of for VFunc values.
+    if ei == 0 {
+      error_ctor = c
+    } else {
+      rt.func_prototypes[func_id_of(c)] = error_ctor
+    }
     let pid = proto_of(rt, ek[ei])
     // 20.5.2/20.5.3.x: name and message live on the prototype; instances get
     // their own copies from error_obj.

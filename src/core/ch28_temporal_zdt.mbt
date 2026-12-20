@@ -184,6 +184,40 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
           FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
         )
     }
+    // 28.x ParseTimeZoneIdentifier: the offset string must have MINUTE
+    // precision. tm_scan_iso accepts "-07:00:00" (and "-07:00:00.000")
+    // with os == 0 / off_nanos == 0, so the numeric check below cannot
+    // see that a second / fraction field was WRITTEN. Scan the body up
+    // to the annotation and reject a second colon or a fraction mark
+    // after the offset's sign (timezone-string-datetime.js).
+    let mut body_end = s.length()
+    let mut bi = 0
+    while bi < s.length() {
+      if s[bi].to_int() == 91 {
+        body_end = bi
+      }
+      bi = bi + 1
+    }
+    let mut in_offset = false
+    let mut off_colons = 0
+    let mut off_frac = false
+    let mut oj = 10
+    while oj < body_end {
+      let c = s[oj].to_int()
+      if c == 43 || c == 45 {
+        in_offset = true
+      } else if in_offset && c == 58 {
+        off_colons = off_colons + 1
+      } else if in_offset && (c == 46 || c == 44) {
+        off_frac = true
+      }
+      oj = oj + 1
+    }
+    if in_offset && (off_colons >= 2 || off_frac) {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "sub-minute time zone offset")),
+      )
+    }
     // Sub-minute offsets are not TimeZoneIdentifiers.
     if r.offset_seconds % 60 != 0 || r.offset_nanos != 0 {
       return Err(

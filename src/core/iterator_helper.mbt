@@ -185,10 +185,16 @@ fn ch27_helper_return(
   if chunk_kind(rt, it) != "" {
     return chunk_return(rt, it, args)
   }
-  let (_, inner, _, _, counter, _) = helper_state(rt, it)
-  match iter_close(rt, inner) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  let (_, inner, _, _, counter, done) = helper_state(rt, it)
+  // 27.1.2.3: once the helper is exhausted its
+  // [[UnderlyingIterator]] is EMPTY, so return() must NOT forward to
+  // the underlying iterator again (return-is-not-forwarded-after-
+  // exhaustion.js). Only an active helper runs IteratorClose.
+  if done == false {
+    match iter_close(rt, inner) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   helper_set(rt, it, counter, true)
   Ok(helper_result(rt, arg(args, 0), true))

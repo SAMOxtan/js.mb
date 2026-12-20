@@ -270,8 +270,18 @@ fn init_gen(rt : RT) -> Unit {
     let gf = make_native_func(
       rt, "GeneratorFunction", "GeneratorFunction", "Generator",
     )
+    // 27.4.2.2: %GeneratorFunction%.prototype is
+    // %GeneratorFunction.prototype% (gfp), NOT %Generator.prototype%.
+    // make_native_func's proto_name "Generator" installed the latter.
+    set_func_prop(rt, func_id_of(gf), "prototype", VObj(gfp))
+    ch20_set_flags(rt, gf, "prototype", false, false, false)
     set_prop(rt, gfp, "constructor", gf)
-    ch20_set_flags(rt, VObj(gfp), "constructor", true, false, true)
+    ch20_set_flags(rt, VObj(gfp), "constructor", false, false, true)
+    // make_native_func(..., "Generator") re-installed gp.constructor as
+    // gf. Restore the spec value (%GeneratorFunction.prototype%) and
+    // its W=false E=false C=true attributes.
+    set_prop(rt, gp, "constructor", VObj(gfp))
+    ch20_set_flags(rt, VObj(gp), "constructor", false, false, true)
     set_global(rt, "__GeneratorFunction", gf)
   }
   // 7.4.1: the @@iterator method of every intrinsic iterable prototype.
