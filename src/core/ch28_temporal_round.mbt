@@ -1479,14 +1479,29 @@ fn tm_to_string_with_options(
     let mut ns = "0"
     let mut ti = 0
     while ti < tkeys.length() {
-      let v = tm_num_field(rt, id, tkeys[ti])
-      if v != 0 {
-        ns = tm_dec_add(ns, tm_dec_mul_small(v.to_string(), factors[ti]))
+      // 28.x: duration fields are mathematical values up to 2**53-1;
+      // tm_num_field truncates via Double.to_int() and silently loses
+      // MAX_SAFE_INTEGER seconds. Read the exact Double and turn it into
+      // a canonical decimal string before the per-digit multiply (which
+      // stays exact: digit*factor + carry < 2**53 for all six factors).
+      let v = tm_int_dec(tm_dur_double_field(rt, id, tkeys[ti]))
+      if v != "0" {
+        ns = tm_dec_add(ns, tm_dec_mul_small(v, factors[ti]))
       }
       ti = ti + 1
     }
     let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
     let rounded = tm_round_ns_for_string(ns, unit_ns, mode)
+    // 28.x TemporalDurationToString: the ROUNDED exact time must remain
+    // inside the valid duration range (+/-(2**53 s - 1 ns)). Rounding
+    // 9007199254740991.000000001 s up with "expand" to whole seconds
+    // yields 2**53 s = 9007199254740992000000000 ns, one ns past the
+    // bound (toString/options-read-before-algorithmic-validation.js).
+    // Exact decimal comparison: a Double would lose the 1 ns difference.
+    let lim = "9007199254740991999999999"
+    if tm_dec_cmp(rounded, lim) > 0 || tm_dec_cmp(rounded, "-" + lim) < 0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
+    }
     let (q, _) = tm_dec_div_small(rounded, unit_ns)
     let sr = if unit_ns == 60000000000.0 {
       5
