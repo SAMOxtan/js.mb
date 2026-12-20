@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50615669590 sha=a37b955c3e4ff4548878aa4abda13867c3d9f5b52ca25034fefd1c0d15000cab) ===
-run_id=50615669590 sha=a37b955c3e4ff4548878aa4abda13867c3d9f5b52ca25034fefd1c0d15000cab
+=== standard build diagnostics (run_id=50623653224 sha=ea8d044d5aef3bdcc451a86af1ed9fb09d1aa0643074e1978e48251166fc31b9) ===
+run_id=50623653224 sha=ea8d044d5aef3bdcc451a86af1ed9fb09d1aa0643074e1978e48251166fc31b9
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/81bf5bc3-e577-4237-861f-6c5a62c08a0e.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/77ae1fc0-e481-421a-ad0a-017dcf1548d3.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
@@ -53,7 +53,21 @@ Warning: [0001]
     │    ──────────┬──────────  
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
-Finished. moon: ran 18 tasks, now up to date (6 warnings, 0 errors)
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1007:7 ]
+      │
+ 1007 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+      │       ──┬─  
+      │         ╰─── Warning (unused_value): Unused variable 'sign'
+──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1383:7 ]
+      │
+ 1383 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+      │       ──┬─  
+      │         ╰─── Warning (unused_value): Unused variable 'sign'
+──────╯
+Finished. moon: ran 18 tasks, now up to date (8 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
@@ -97,7 +111,21 @@ Warning: [0001]
     │    ──────────┬──────────  
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
-Finished. moon: ran 4 tasks, now up to date (6 warnings, 0 errors)
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1007:7 ]
+      │
+ 1007 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+      │       ──┬─  
+      │         ╰─── Warning (unused_value): Unused variable 'sign'
+──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1383:7 ]
+      │
+ 1383 │   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
+      │       ──┬─  
+      │         ╰─── Warning (unused_value): Unused variable 'sign'
+──────╯
+Finished. moon: ran 4 tasks, now up to date (8 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
