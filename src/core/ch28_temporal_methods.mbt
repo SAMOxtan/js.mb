@@ -391,7 +391,18 @@ fn tm_construct(
         Err(e) => return Err(e)
       }
     }
-    match tm_iso_range(rt, y, m, d) {
+    // 28.x PlainYearMonth is MONTH-granularity: -271821-04 itself is
+    // a valid year-month even though its reference ISO day (1) is before
+    // the -271821-04-19 date lower bound. Mirror tm_plain_from_bag's
+    // range_d clamp for the ISO limit check only; the stored day stays 1
+    // so add/subtract still throw when converting to a concrete date
+    // (options-read-before-algorithmic-validation.js).
+    let range_d = if cname == "PlainYearMonth" && y == -271821 && m == 4 {
+      19
+    } else {
+      d
+    }
+    match tm_iso_range(rt, y, m, range_d) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
