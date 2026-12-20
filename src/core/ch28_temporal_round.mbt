@@ -957,10 +957,16 @@ fn tm_to_string_order(cname : String) -> Array[String] {
       "fractionalSecondDigits", "roundingMode", "smallestUnit", "timeZone",
     ]
   }
-  if cname == "PlainDateTime" ||
-    cname == "PlainDate" ||
+  // 28.x: PlainDate / PlainYearMonth / PlainMonthDay.toString only
+  // call GetTemporalShowCalendarNameOption. Reading the precision
+  // options produced three spurious observable `get` events in
+  // toString/order-of-operations.js. PlainDateTime does read all four.
+  if cname == "PlainDate" ||
     cname == "PlainYearMonth" ||
     cname == "PlainMonthDay" {
+    return ["calendarName"]
+  }
+  if cname == "PlainDateTime" {
     return [
       "calendarName", "fractionalSecondDigits", "roundingMode", "smallestUnit",
     ]
@@ -1004,7 +1010,16 @@ fn tm_to_string_settings(
               ),
             )
           VStr(x) => x
-          _ => to_string(raw, rt)
+          // 28.x ToTemporalDurationToStringPrecision: the value is
+          // ToString'd (13.43 GetOption-observable), so use the
+          // Result-carrying primitive channel just like tm_opt_read.
+          // The plain `to_string` projection swallowed the
+          // get/call .toString pair that propertyBagObserver asserts.
+          _ =>
+            match to_string_checked(raw, rt) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
         }
       }
     } else {

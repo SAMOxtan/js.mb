@@ -1082,6 +1082,44 @@ fn apply_binop(
   if op == "!==" {
     return Ok(VBool(strict_eq(a, b) == false))
   }
+  if op == "<" || op == ">" || op == "<=" || op == ">=" {
+    // 7.2.12 Abstract Relational Comparison: ToPrimitive(hint number)
+    // is an abrupt-capable step. The x/y projection above (and the one
+    // below) swallows a throwing valueOf / @@toPrimitive into NaN, so a
+    // Temporal object's deliberately-throwing valueOf made `d < d`
+    // return false instead of propagating TypeError. Use the Result
+    // channel here and derive the operands from pa/pb exactly once.
+    let pa = match to_primitive_input(rt, a, "number") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let pb = match to_primitive_input(rt, b, "number") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let rx = to_number_prim(pa, rt)
+    let ry = to_number_prim(pb, rt)
+    let mut cmp = 0
+    match (pa, pb) {
+      (VStr(sa), VStr(sb)) =>
+        if str_lt(sa, sb) {
+          cmp = -1
+        } else if str_lt(sb, sa) {
+          cmp = 1
+        }
+      _ => if rx < ry { cmp = -1 } else if rx > ry { cmp = 1 }
+    }
+    if op == "<" {
+      return Ok(VBool(cmp < 0))
+    }
+    if op == ">" {
+      return Ok(VBool(cmp > 0))
+    }
+    if op == "<=" {
+      return Ok(VBool(cmp <= 0))
+    }
+    return Ok(VBool(cmp >= 0))
+  }
   let x = to_number(a, rt)
   let y = to_number(b, rt)
   if op == "-" {
@@ -1126,28 +1164,6 @@ fn apply_binop(
     // place; calling pow_d() directly used to truncate fractional exponents
     // and hang on an infinite one.
     return Ok(VNum(ch21_pow(x, y)))
-  }
-  if op == "<" || op == ">" || op == "<=" || op == ">=" {
-    let mut cmp = 0
-    match (a, b) {
-      (VStr(sa), VStr(sb)) =>
-        if str_lt(sa, sb) {
-          cmp = -1
-        } else if str_lt(sb, sa) {
-          cmp = 1
-        }
-      _ => if x < y { cmp = -1 } else if x > y { cmp = 1 }
-    }
-    if op == "<" {
-      return Ok(VBool(cmp < 0))
-    }
-    if op == ">" {
-      return Ok(VBool(cmp > 0))
-    }
-    if op == "<=" {
-      return Ok(VBool(cmp <= 0))
-    }
-    return Ok(VBool(cmp >= 0))
   }
   if op == "in" {
     // 10.5.7: the `in` operator invokes [[HasProperty]], which for a Proxy
