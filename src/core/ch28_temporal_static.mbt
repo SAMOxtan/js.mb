@@ -423,11 +423,27 @@ fn tm_parse_iso_parts(
           let mut base = tm_year_str(y) + "-" + tm_pad(mo, 2)
           let dv = tm_iso_digits(rest, j, 2)
           let mut tail = rest
+          // 28.x ParseTemporalYearMonthString is MONTH-granularity: the
+          // suffix is validated by re-scanning a canonical full-date
+          // string, so its day must be clamped into the representable
+          // date range of the BOUNDARY months. Probing with "-01" /
+          // "-30" made validStrings like "-271821-04-01" and
+          // "+275760-09-30T23:59:59.999999999" throw a spurious
+          // "ISO date before/beyond ..." RangeError
+          // (argument-string-limits.js across 5 PlainYearMonth dirs).
+          let mut pd = if y == -271821 && mo == 4 { 19 } else { 1 }
           if dv >= 0 && dv >= 1 && dv <= 31 {
-            base = base + "-" + tm_pad(dv, 2)
+            pd = dv
+            if y == -271821 && mo == 4 && pd < 19 {
+              pd = 19
+            }
+            if y == 275760 && mo == 9 && pd > 13 {
+              pd = 13
+            }
+            base = base + "-" + tm_pad(pd, 2)
             tail = slice_str(rest, j + 2, rest.length())
           } else {
-            base = base + "-01"
+            base = base + "-" + tm_pad(pd, 2)
           }
           // Compact time HHMMSS[.fraction] is canonicalised to the
           // extended HH:MM:SS form understood by the shared scanner.
@@ -456,6 +472,23 @@ fn tm_parse_iso_parts(
         }
       }
       return Ok((y, mo, 1, 0, 0, 0, 0, 0, 0))
+    }
+  }
+  // 28.x ISODateTimeWithinLimits: a PlainDateTime derived from a string
+  // must have epochNanoseconds STRICTLY inside (-8.64e21, +8.64e21).
+  // tm_iso_range already guarantees the date is within ±275760 years,
+  // i.e. |epoch| never exceeds 8.64e21; the ONLY illegal case is a
+  // date-only string whose start-of-day epoch is EXACTLY the bound
+  // ("-271821-04-19" -> -8.64e21, "+275760-09-14" -> +8.64e21).
+  // Testing equality rather than >= / <= is equivalent here and cannot
+  // misfire on legal strings one nanosecond inside the bound.
+  if cname == "PlainDateTime" {
+    let ns_dt = tm_iso_epoch_ns(rt, r)
+    let lim_dt = "8640000000000000000000"
+    if tm_dec_cmp(ns_dt, lim_dt) == 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) == 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+      )
     }
   }
   // 28.x InterpretISODateTimeOffset / GetStartOfDay: the resulting
