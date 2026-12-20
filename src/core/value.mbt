@@ -1111,8 +1111,13 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
     return false
   }
   let o = rt.objs[id]
-  if is_indexed_kind(o.kind) && key == "length" {
-    // 10.4.2.1: the "length" property is non-configurable.
+  if is_indexed_kind(o.kind) &&
+    key == "length" &&
+    o.props.contains(ch20_desc_key(key)) == false {
+    // 10.4.2.1: an Array/TypedArray INSTANCE's virtual "length" is
+    // non-configurable. %TypedArray%.prototype's `length` is instead a
+    // configurable accessor installed by def_getter (it owns a hidden
+    // attribute record), and spec_delete_prop already checked the flag.
     return false
   }
   if is_indexed_kind(o.kind) && is_index_key(key) >= 0 {

@@ -1064,7 +1064,13 @@ fn gen_after_try(
 /// `done: false` keeps the frame so the next resume drives the iterator
 /// again; `done: true` completes the yield* expression with the value.
 fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
-  let m = get_value_prop(rt, iter, "throw")
+  // 27.6.3.9: GetMethod(iterator, "throw") is a real [[Get]]; an
+  // accessor getter must run (and its completion propagate). The data-slot
+  // fast path made yield-star-async-throw.js see no `throw` method.
+  let m = match get_prop_accessor(rt, iter, "throw") {
+    Ok(x) => x
+    Err(f) => return (gen_ctrl_of_comp(rt, comp_of_flow(f)), true)
+  }
   if ch27_callable(m) == false {
     match iter_close(rt, iter) {
       Err(FThrow(te)) => (CThrow(te), true)
@@ -1103,18 +1109,24 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
         true,
       )
     }
-    let value = match get_prop_accessor(rt, r, "value") {
-      Ok(x) => x
-      Err(FThrow(e)) => return (CThrow(e), true)
-      Err(_) => VUndefined
-    }
+    // 7.4.3 IteratorStepValue: Get(done) BEFORE Get(value). The
+    // generated yield-star-async-throw.js records both accessor reads
+    // and asserts that exact order.
     let done = match get_prop_accessor(rt, r, "done") {
       Ok(x) => x
       Err(FThrow(e)) => return (CThrow(e), true)
       Err(_) => VUndefined
     }
+    let value = match get_prop_accessor(rt, r, "value") {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => VUndefined
+    }
     if to_boolean(done, rt) {
-      (CThrow(value), true)
+      // 27.6.3.9 step 6.b.v: innerResult done:true COMPLETES the yield*
+      // expression with its value; the generator keeps running. Treating
+      // it as a throw skipped "after yield*" and the final return.
+      (CValue(value), true)
     } else {
       (CYield(value), false)
     }
@@ -1217,8 +1229,14 @@ fn gen_unwind(
             // method, Await the result for an async record, then propagate
             // an abrupt IteratorValue or resume the delegation.
             let (next_ctrl, drop_frame) = gen_delegated_throw(rt, iter, val)
-            if drop_frame {
-              let _ = stack.pop()
+            // gen_unwind already popped everything through `barrier`
+            // above, so the delegation frame is GONE at this point.
+            // drop_frame == false means the delegation keeps running
+            // (CYield): put the frame back so the next resume sees it.
+            // drop_frame == true means the yield* expression completed;
+            // leaving the frame popped is exactly the "consume" case.
+            if drop_frame == false {
+              stack.push(frame)
             }
             out = Some(next_ctrl)
             searching = false

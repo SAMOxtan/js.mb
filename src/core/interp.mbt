@@ -1232,7 +1232,18 @@ fn apply_binop(
           Some(x) => cmp = tm_dec_cmp(x, y)
           None => undef = true
         }
-      _ => if rx < ry { cmp = -1 } else if rx > ry { cmp = 1 }
+      _ =>
+        // 7.2.12: if either numeric operand is NaN, Abstract Relational
+        // Comparison returns `undefined` and all four operators are false.
+        // The three-state `cmp` cannot express that (0 reads as "equal",
+        // making <= and >= true), so mark undef explicitly.
+        if is_nan(rx) || is_nan(ry) {
+          undef = true
+        } else if rx < ry {
+          cmp = -1
+        } else if rx > ry {
+          cmp = 1
+        }
     }
     if undef {
       return Ok(VBool(false))
