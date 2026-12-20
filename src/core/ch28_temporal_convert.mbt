@@ -157,6 +157,27 @@ fn tm_duration_from_bag(rt : RT, bag : Value) -> Result[Int32, Flow] {
       FThrow(error_obj(rt, "TypeError", "duration property bag has no fields")),
     )
   }
+  // 28.x IsValidDurationRecord: all ten non-zero fields must share one
+  // sign. `tm_add_duration` only checks the SUM of two records, so a
+  // single bag with { hours: 1, minutes: -30 } slipped through
+  // (argument-mixed-sign.js across 14 Temporal receivers).
+  let mut sg = 0.0
+  let mut vi = 0
+  while vi < vals.length() {
+    let n = vals[vi]
+    if n > 0.0 {
+      if sg < 0.0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+      }
+      sg = 1.0
+    } else if n < 0.0 {
+      if sg > 0.0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+      }
+      sg = -1.0
+    }
+    vi = vi + 1
+  }
   let nid = obj_id_of(tm_new(rt, "Duration"))
   let mut j = 0
   while j < keys.length() {
@@ -738,10 +759,24 @@ fn tm_plain_from_bag(
     }
     match mc {
       VStr(t) =>
-        if t.length() >= 2 && t[0].to_int() == 77 {
+        // 28.x CalendarResolveFields: monthCode is "M" followed by
+        // EXACTLY two decimal digits, and for the ISO calendar its value
+        // must be 1..12. The old `length() >= 2` let "M08L" through,
+        // tm_str_to_int turned it into 108 and overflow=constrain then
+        // clamped it to 12, silently accepting an invalid month code
+        // (from/options-read-before-algorithmic-validation.js).
+        if t.length() == 3 &&
+          t[0].to_int() == 77 &&
+          t[1].to_int() >= 48 &&
+          t[1].to_int() <= 57 &&
+          t[2].to_int() >= 48 &&
+          t[2].to_int() <= 57 {
+          let mcv = tm_str_to_int(slice_str(t, 1, t.length()))
+          if mcv < 1 || mcv > 12 {
+            return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+          }
           // 28.x CalendarResolveFields: monthCode wins over month, and
           // an explicit conflict is a RangeError under either overflow.
-          let mcv = tm_str_to_int(slice_str(t, 1, t.length()))
           if mo != 0 && mo != mcv {
             return Err(
               FThrow(
