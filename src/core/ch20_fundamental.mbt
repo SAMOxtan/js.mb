@@ -1141,6 +1141,27 @@ fn ch20_array_like_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
       }
     _ => ()
   }
+  // 7.3.24 CreateListFromArrayLike on a TypedArray must observe the
+  // CURRENT Data Block: get_prop's indexed fast path returns the
+  // construction-time element cache, which is stale after another view
+  // wrote the RAB (Function/prototype/apply/resizable-buffer.js).
+  match v {
+    VObj(id) =>
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        is_ta_kind(rt.objs[id].kind) &&
+        rt.objs[id].kind != "TypedArray" {
+        ta_resync_view(rt, id)
+        let tn = ta_view_len(rt, id)
+        let mut k = 0
+        while k < tn {
+          out.push(ta_elem_at(rt, id, k))
+          k = k + 1
+        }
+        return Ok(out)
+      }
+    _ => ()
+  }
   let n = to_len_int(get_value_prop(rt, v, "length"), rt)
   let mut i = 0
   while i < n {

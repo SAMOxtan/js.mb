@@ -313,19 +313,25 @@ fn call_ta_ext_method(
   // copy from a snapshot so overlapping regions cannot be overwritten
   // before being read.
   if m == "copyWithin" {
+    // 23.2.3.5: [[ArrayLength]] and the element values must come from
+    // the CURRENT Data Block. ta_resync_view refreshes the element cache
+    // for a length-tracking view (RAB grow/shrink between writes and the
+    // copyWithin call); the outer `n` is a construction-time Int32 snapshot.
+    ta_resync_view(rt, tid)
+    let cw_n = elems.length()
     let to = ta_rel_index(
       match ta_to_int(rt, arg(args, 0)) {
         Ok(v) => v
         Err(e) => return Err(e)
       },
-      n,
+      cw_n,
     )
     let from = ta_rel_index(
       match ta_to_int(rt, arg(args, 1)) {
         Ok(v) => v
         Err(e) => return Err(e)
       },
-      n,
+      cw_n,
     )
     let fin = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
       ta_rel_index(
@@ -333,12 +339,12 @@ fn call_ta_ext_method(
           Ok(v) => v
           Err(e) => return Err(e)
         },
-        n,
+        cw_n,
       )
     } else {
-      n
+      cw_n
     }
-    let count = if fin - from < n - to { fin - from } else { n - to }
+    let count = if fin - from < cw_n - to { fin - from } else { cw_n - to }
     if count <= 0 {
       return Ok(this_v)
     }
@@ -352,7 +358,11 @@ fn call_ta_ext_method(
     let snapshot : Array[Value] = []
     let mut j = 0
     while j < count {
-      snapshot.push(elems[from + j])
+      // 10.4.5.6 [[Get]]: decode the CURRENT Data Block bytes, not the
+      // view's element cache. ta_resync_view fixes only the LENGTH, so a
+      // same-length write through another view over the same RAB would
+      // otherwise stay invisible (copyWithin/resizable-buffer.js).
+      snapshot.push(ta_elem_at(rt, tid, from + j))
       j = j + 1
     }
     let mut q = 0
