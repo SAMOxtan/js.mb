@@ -910,6 +910,101 @@ pub fn ch27_make_iterator_spec(
 }
 
 ///|
+/// 23.1.3.x / 24.1.3.x / 24.2.3.x: %ArrayIteratorPrototype%,
+/// %MapIteratorPrototype% and %SetIteratorPrototype% keep a live
+/// [[IteratedObject]] / [[MapNextIndex]] cursor, NOT a snapshot.
+/// `mode` encodes the source shape and the iteration kind.
+pub fn ch27_make_live_iterator(
+  rt : RT,
+  values : Array[Value],
+  src : Int32,
+  mode : String,
+  spec : String,
+) -> Value {
+  let v = ch27_make_iterator_spec(rt, values, spec)
+  let id = obj_id_of(v)
+  set_prop(rt, id, "_src", VObj(src))
+  set_prop(rt, id, "_mode", VStr(mode))
+  set_prop(rt, id, "_closed", VBool(false))
+  v
+}
+
+///|
+/// Rebuild the result sequence from the CURRENT state of the source
+/// object. Array length comes from `array_length_of` (push is visible),
+/// Map/Set from the pair/single element store, TypedArray from elems.
+fn ch27_live_values(rt : RT, src : Int32, mode : String) -> Array[Value] {
+  let out : Array[Value] = []
+  if src < 0 || src >= rt.objs.length() {
+    return out
+  }
+  let o = rt.objs[src]
+  if mode == "array:keys" ||
+    mode == "array:values" ||
+    mode == "array:entries" ||
+    mode == "ta:keys" ||
+    mode == "ta:values" ||
+    mode == "ta:entries" {
+    let n = if mode == "array:keys" ||
+      mode == "array:values" ||
+      mode == "array:entries" {
+      array_length_of(rt, src).to_int()
+    } else {
+      o.elems.length()
+    }
+    let mut k = 0
+    while k < n {
+      let v = if mode == "array:keys" ||
+        mode == "array:values" ||
+        mode == "array:entries" {
+        match array_like_get(rt, VObj(src), k.to_string()) {
+          Ok(x) => x
+          Err(_) => VUndefined
+        }
+      } else {
+        ta_elem_at(rt, src, k)
+      }
+      if mode == "array:keys" || mode == "ta:keys" {
+        out.push(VNum(k.to_double()))
+      } else if mode == "array:values" || mode == "ta:values" {
+        out.push(v)
+      } else {
+        let pair : Array[Value] = [VNum(k.to_double()), v]
+        out.push(make_array(rt, pair))
+      }
+      k = k + 1
+    }
+  } else if mode == "map:keys" || mode == "map:values" || mode == "map:entries" {
+    let e = o.elems
+    let mut i = 0
+    while i + 1 < e.length() {
+      if mode == "map:keys" {
+        out.push(e[i])
+      } else if mode == "map:values" {
+        out.push(e[i + 1])
+      } else {
+        let pair : Array[Value] = [e[i], e[i + 1]]
+        out.push(make_array(rt, pair))
+      }
+      i = i + 2
+    }
+  } else if mode == "set:values" || mode == "set:entries" {
+    let e = o.elems
+    let mut i = 0
+    while i < e.length() {
+      if mode == "set:values" {
+        out.push(e[i])
+      } else {
+        let pair : Array[Value] = [e[i], e[i]]
+        out.push(make_array(rt, pair))
+      }
+      i = i + 1
+    }
+  }
+  out
+}
+
+///|
 fn call_iterator_method(
   rt : RT,
   this_v : Value,
@@ -996,12 +1091,34 @@ fn call_iterator_method(
   // cursor — putting next() after it returned done:true on the first call.
   if m == "next" {
     let id = obj_id_of(this_v)
-    let vals = array_elems(rt, get_prop(rt, id, "_values"))
+    let mut vals = array_elems(rt, get_prop(rt, id, "_values"))
+    // Live collection iterators rebuild their sequence on every next(),
+    // so a push/add AFTER iterator creation is visible (iteration-mutable.js).
+    let live_src = match get_prop(rt, id, "_src") {
+      VObj(x) => x
+      _ => -1
+    }
+    let live_mode = match get_prop(rt, id, "_mode") {
+      VStr(x) => x
+      _ => ""
+    }
+    let closed = match get_prop(rt, id, "_closed") {
+      VBool(b) => b
+      _ => false
+    }
+    if live_src >= 0 && closed == false {
+      vals = ch27_live_values(rt, live_src, live_mode)
+    }
     let idx = to_integer(get_prop(rt, id, "_index"), rt)
     let res = new_obj(rt, "Object", proto_of(rt, "Object"))
-    if idx < 0 || idx >= vals.length() {
+    if closed || idx < 0 || idx >= vals.length() {
       set_prop(rt, res, "done", VBool(true))
       set_prop(rt, res, "value", VUndefined)
+      // 23.1.3.x / 24.1.3.x: once exhausted, %Iterator% stays
+      // exhausted even if the source grows again.
+      if live_src >= 0 && closed == false {
+        set_prop(rt, id, "_closed", VBool(true))
+      }
     } else {
       set_prop(rt, res, "done", VBool(false))
       set_prop(rt, res, "value", vals[idx])
@@ -1418,23 +1535,25 @@ fn call_ch27(
     return Ok(VUndefined)
   }
   if name == "Promise.capability.executor" {
-    // 27.2.1.5 step 4: the capability executor may be called only once.
+    // 27.2.1.5.1 GetCapabilitiesExecutor Functions: the guard is on the
+    // [[Resolve]] / [[Reject]] SLOTS being undefined, NOT on a "called
+    // once" flag. `executor()` sets both slots to undefined, so a second
+    // call is legal and checkPoint reaches "abc"; `executor(undefined,
+    // fn)` leaves [[Reject]] set and the second call throws TypeError.
     let cap = obj_id_of(this_v)
     if cap < 0 || cap >= rt.objs.length() {
       return Ok(VUndefined)
     }
-    let called = match get_prop(rt, cap, "_called") {
-      VBool(b) => b
-      _ => false
-    }
-    if called {
+    let cur_resolve = get_prop(rt, cap, "_resolve")
+    let cur_reject = get_prop(rt, cap, "_reject")
+    if (cur_resolve is VUndefined) == false ||
+      (cur_reject is VUndefined) == false {
       return Err(
         FThrow(
           error_obj(rt, "TypeError", "Promise capability executor called twice"),
         ),
       )
     }
-    set_prop(rt, cap, "_called", VBool(true))
     set_prop(rt, cap, "_resolve", arg(args, 0))
     set_prop(rt, cap, "_reject", arg(args, 1))
     return Ok(VUndefined)

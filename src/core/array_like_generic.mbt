@@ -997,7 +997,12 @@ fn array_like_iterator(
     }
     k = k + 1
   }
-  Ok(ch27_make_iterator_spec(rt, out, "ArrayIterator"))
+  let sid = obj_id_of(ov)
+  if sid >= 0 {
+    Ok(ch27_make_live_iterator(rt, out, sid, "array:" + m, "ArrayIterator"))
+  } else {
+    Ok(ch27_make_iterator_spec(rt, out, "ArrayIterator"))
+  }
 }
 
 ///|

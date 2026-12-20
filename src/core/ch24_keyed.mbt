@@ -267,7 +267,7 @@ fn call_map_method(
       out.push(e[i])
       i = i + 2
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
+    return Ok(ch27_make_live_iterator(rt, out, id, "map:" + m, "MapIterator"))
   }
   if m == "values" {
     let e = rt.objs[id].elems
@@ -277,7 +277,7 @@ fn call_map_method(
       out.push(e[i + 1])
       i = i + 2
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
+    return Ok(ch27_make_live_iterator(rt, out, id, "map:" + m, "MapIterator"))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -288,7 +288,7 @@ fn call_map_method(
       out.push(make_array(rt, pair))
       i = i + 2
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "MapIterator"))
+    return Ok(ch27_make_live_iterator(rt, out, id, "map:" + m, "MapIterator"))
   }
   // 24.1.3.x / 24.3.3.x: getOrInsert and getOrInsertComputed share one
   // algorithm — a Has lookup first, then either the supplied default or
@@ -583,7 +583,11 @@ fn call_set_method(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let id = obj_id_of(this_v)
-  if ch24_valid_obj(rt, id, "Set") == false {
+  // 24.2.3.x RequireInternalSlot(O, [[SetData]]): %Set.prototype% has
+  // the arena kind "Set" but NO [[SetData]], so a kind check alone lets
+  // Set.prototype.forEach.call(Set.prototype, fn) and
+  // union.call(Set.prototype, realSet) succeed silently.
+  if ch24_valid_obj(rt, id, "Set") == false || id == proto_of(rt, "Set") {
     return Err(
       FThrow(
         error_obj(
@@ -655,7 +659,8 @@ fn call_set_method(
       out.push(e[i])
       i = i + 1
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "SetIterator"))
+    let smode = if m == "entries" { "set:entries" } else { "set:values" }
+    return Ok(ch27_make_live_iterator(rt, out, id, smode, "SetIterator"))
   }
   if m == "entries" {
     let e = rt.objs[id].elems
@@ -666,7 +671,8 @@ fn call_set_method(
       out.push(make_array(rt, pair))
       i = i + 1
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "SetIterator"))
+    let smode = if m == "entries" { "set:entries" } else { "set:values" }
+    return Ok(ch27_make_live_iterator(rt, out, id, smode, "SetIterator"))
   }
   // 24.2.3.x Set methods (ES2025/2026): union, intersection, difference,
   // symmetricDifference, isSubsetOf, isSupersetOf, isDisjointFrom.

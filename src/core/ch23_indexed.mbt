@@ -1008,6 +1008,22 @@ fn call_ta_method(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let tid = obj_id_of(this_v)
+  // 23.2.3.33 get %TypedArray%.prototype [ @@toStringTag ]: a BRAND-ONLY
+  // getter. When `getter()` is invoked as a plain function the this value
+  // is not an Object; the spec returns undefined, NOT a TypeError. This
+  // branch must precede the generic receiver check below.
+  if m == "Symbol.toStringTag" {
+    if tid < 0 {
+      return Ok(VUndefined)
+    }
+    let gkind = rt.objs[tid].kind
+    if is_ta_kind(gkind) == false ||
+      gkind == "TypedArray" ||
+      tid == proto_of(rt, gkind) {
+      return Ok(VUndefined)
+    }
+    return Ok(VStr(gkind))
+  }
   if tid < 0 {
     return Err(
       FThrow(
@@ -1018,18 +1034,6 @@ fn call_ta_method(
     )
   }
   let kind = rt.objs[tid].kind
-  // 23.2.3.33 get %TypedArray%.prototype [ @@toStringTag ]: this is a
-  // BRAND-ONLY getter, not a ValidateTypedArray method. A receiver without
-  // [[TypedArrayName]] (including the intrinsic prototypes themselves)
-  // yields undefined, with no detach / out-of-bounds check.
-  if m == "Symbol.toStringTag" {
-    if is_ta_kind(kind) == false ||
-      kind == "TypedArray" ||
-      tid == proto_of(rt, kind) {
-      return Ok(VUndefined)
-    }
-    return Ok(VStr(kind))
-  }
   // 23.2.5.1.1 ValidateTypedArray: EVERY %TypedArray%.prototype method
   // (not only the ext-method layer) requires [[TypedArrayName]] /
   // [[ViewedArrayBuffer]]. Without this brand check, `TypedArray.prototype.map.call({})`
@@ -1188,7 +1192,7 @@ fn call_ta_method(
       }
       i = i + 1
     }
-    return Ok(ch27_make_iterator_spec(rt, out, "ArrayIterator"))
+    return Ok(ch27_make_live_iterator(rt, out, tid, "ta:" + m, "ArrayIterator"))
   }
   if m == "fill" {
     // 23.2.3.9: ToIntegerOrInfinity(start/end) precedes the value

@@ -828,6 +828,12 @@ fn ch21_number_method(
       return Ok(VStr(ch21_to_exponential_auto(d)))
     }
     let digits = to_integer(args[0], rt)
+    // 21.1.3.3 step 4: x not finite returns Number::toString(x, 10)
+    // BEFORE the fractionDigits range check (step 5). Infinity with an
+    // out-of-range digits argument is "Infinity", not a RangeError.
+    if is_nan(d) || d == inf() || d == 0.0 - inf() {
+      return Ok(VStr(ch21_num_to_radix(d, 10)))
+    }
     if digits < 0 || digits > 100 {
       return Err(
         FThrow(
@@ -852,6 +858,11 @@ fn ch21_number_method(
     let p = match to_integer_checked(args[0], rt) {
       Ok(x) => x
       Err(e) => return Err(e)
+    }
+    // 21.1.3.5 step 5: a non-finite x returns Number::toString(x, 10)
+    // BEFORE the precision range check (step 6).
+    if is_nan(d) || d == inf() || d == 0.0 - inf() {
+      return Ok(VStr(ch21_num_to_radix(d, 10)))
     }
     if p < 1 || p > 100 {
       return Err(

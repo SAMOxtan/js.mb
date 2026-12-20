@@ -89,6 +89,20 @@ fn call_ta_from_of(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 23.2.2.1 / 23.2.2.2 step 2: C is `this`. A detached
+  // `var from = TA.from; from([])` has a non-constructor `this` and MUST
+  // throw TypeError BEFORE any argument coercion. The old fallback to
+  // the global constructor of `fallback_kind` silently succeeded
+  // (invoked-as-func.js).
+  if is_constructor_value(rt, ctor) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "TypedArray.from/of called on non-constructor",
+        ),
+      ),
+    )
+  }
   let mut vals : Array[Value] = []
   if m == "of" {
     let mut i = 0
@@ -102,11 +116,7 @@ fn call_ta_from_of(
       Err(e) => return Err(e)
     }
   }
-  let c = if is_constructor_value(rt, ctor) {
-    ctor
-  } else {
-    get_prop(rt, rt.global[0], fallback_kind)
-  }
+  let c = ctor
   let a = match ta_typed_array_create(rt, c, vals.length()) {
     Ok(x) => x
     Err(e) => return Err(e)

@@ -282,6 +282,36 @@ fn ta_set_target_elem(
 ///|
 /// The five species-adjacent algorithms. `call_ta_method` owns the brand
 /// check; this layer owns everything after ValidateTypedArray.
+
+///|
+/// 7.1.5 ToIntegerOrInfinity for the slice / subarray relative index.
+/// `to_integer_checked` clamps |d| > 1e308 (including both infinities)
+/// to 0, which turned `slice(Infinity)` into `slice(0)`. Map the two
+/// infinities onto Int32 sentinels; c23_norm then clamps to [0, len].
+fn ta_species_index(rt : RT, v : Value) -> Result[Int32, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) {
+    return Ok(0)
+  }
+  if d == inf() {
+    return Ok(2147483647)
+  }
+  if d == 0.0 - inf() {
+    return Ok(-2147483648)
+  }
+  if d > 2147483647.0 {
+    return Ok(2147483647)
+  }
+  if d < -2147483648.0 {
+    return Ok(-2147483648)
+  }
+  Ok(d.to_int())
+}
+
+///|
 fn call_ta_species_method(
   rt : RT,
   this_v : Value,
@@ -299,7 +329,7 @@ fn call_ta_species_method(
   let len = ta_view_len(rt, tid)
   if m == "slice" {
     let start = c23_norm(
-      match ta_to_int(rt, arg(args, 0)) {
+      match ta_species_index(rt, arg(args, 0)) {
         Ok(x) => x
         Err(e) => return Err(e)
       },
@@ -307,7 +337,7 @@ fn call_ta_species_method(
     )
     let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
       c23_norm(
-        match ta_to_int(rt, args[1]) {
+        match ta_species_index(rt, args[1]) {
           Ok(x) => x
           Err(e) => return Err(e)
         },
@@ -350,7 +380,7 @@ fn call_ta_species_method(
   }
   if m == "subarray" {
     let begin = c23_norm(
-      match ta_to_int(rt, arg(args, 0)) {
+      match ta_species_index(rt, arg(args, 0)) {
         Ok(x) => x
         Err(e) => return Err(e)
       },
@@ -358,7 +388,7 @@ fn call_ta_species_method(
     )
     let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
       c23_norm(
-        match ta_to_int(rt, args[1]) {
+        match ta_species_index(rt, args[1]) {
           Ok(x) => x
           Err(e) => return Err(e)
         },
