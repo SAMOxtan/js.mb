@@ -264,6 +264,193 @@ fn puncts() -> Array[String] {
 }
 
 ///|
+
+///|
+/// Exact decimal-string helpers for 12.9.3.3 MV (correctly-rounded
+/// NumericLiteral -> IEEE-754 binary64). All arithmetic is done in the
+/// decimal-string domain so no Double rounding can accumulate an ulp.
+fn dec_cmp(a : String, b : String) -> Int32 {
+  if a.length() != b.length() {
+    return if a.length() > b.length() { 1 } else { 0 - 1 }
+  }
+  let mut i = 0
+  while i < a.length() {
+    let x = a[i].to_int()
+    let y = b[i].to_int()
+    if x != y {
+      return if x > y { 1 } else { 0 - 1 }
+    }
+    i = i + 1
+  }
+  0
+}
+
+///|
+fn dec_sub(a : String, b : String) -> String {
+  let mut out = ""
+  let mut borrow = 0
+  let mut i = 0
+  while i < a.length() {
+    let da = a[a.length() - 1 - i].to_int() - 48
+    let db = if i < b.length() {
+      b[b.length() - 1 - i].to_int() - 48
+    } else {
+      0
+    }
+    let mut x = da - db - borrow
+    if x < 0 {
+      x = x + 10
+      borrow = 1
+    } else {
+      borrow = 0
+    }
+    out = x.to_string() + out
+    i = i + 1
+  }
+  let mut j = 0
+  while j + 1 < out.length() && out[j].to_int() == 48 {
+    j = j + 1
+  }
+  slice(out, j, out.length())
+}
+
+///|
+fn dec_add_one(s : String) -> String {
+  let mut out = ""
+  let mut carry = 1
+  let mut i = s.length() - 1
+  while i >= 0 {
+    let v = s[i].to_int() - 48 + carry
+    out = (v % 10).to_string() + out
+    carry = v / 10
+    i = i - 1
+  }
+  if carry > 0 {
+    out = carry.to_string() + out
+  }
+  out
+}
+
+///|
+fn dec_pow2(s : String, k : Int32) -> String {
+  let mut r = s
+  let mut i = 0
+  while i < k {
+    r = bi_lit_mul_add(r, 2, 0)
+    i = i + 1
+  }
+  r
+}
+
+///|
+/// Round(num/den) to an integer decimal string, ties to even.
+fn dec_div_round(num : String, den : String) -> String {
+  let mut rem = "0"
+  let mut quo = ""
+  let mut i = 0
+  while i < num.length() {
+    rem = bi_lit_mul_add(rem, 10, num[i].to_int() - 48)
+    let mut x = 0
+    while x < 9 {
+      if dec_cmp(bi_lit_mul_add(den, x + 1, 0), rem) > 0 {
+        break
+      }
+      x = x + 1
+    }
+    quo = quo + x.to_string()
+    rem = dec_sub(rem, bi_lit_mul_add(den, x, 0))
+    i = i + 1
+  }
+  let c = dec_cmp(bi_lit_mul_add(rem, 2, 0), den)
+  if c > 0 || (c == 0 && (quo[quo.length() - 1].to_int() - 48) % 2 == 1) {
+    quo = dec_add_one(quo)
+  }
+  quo
+}
+
+///|
+/// val = (P/Q) * 2^K ; returns whether val >= 2^b.
+fn dec_ge_pow2(p : String, q : String, k : Int32, b : Int32) -> Bool {
+  let d = k - b
+  let mut a = p
+  let mut c = q
+  let mut i = 0
+  if d >= 0 {
+    while i < d {
+      a = bi_lit_mul_add(a, 2, 0)
+      i = i + 1
+    }
+  } else {
+    while i < 0 - d {
+      c = bi_lit_mul_add(c, 2, 0)
+      i = i + 1
+    }
+  }
+  dec_cmp(a, c) >= 0
+}
+
+///|
+/// Correctly-rounded decimal -> binary64: digits * 10^exp10.
+fn dec_str_to_double(digits : String, exp10 : Int32) -> Double {
+  if digits == "0" {
+    return 0.0
+  }
+  let mut p = digits
+  let mut q = "1"
+  let k = exp10
+  if exp10 >= 0 {
+    let mut i = 0
+    while i < exp10 {
+      p = bi_lit_mul_add(p, 5, 0)
+      i = i + 1
+    }
+  } else {
+    let mut i = 0
+    while i < 0 - exp10 {
+      q = bi_lit_mul_add(q, 5, 0)
+      i = i + 1
+    }
+  }
+  // log2(10) ~= 3.3219; refine with exact decimal-string comparisons.
+  let mut b = (p.length() - q.length()) * 33219 / 10000 + k
+  while dec_ge_pow2(p, q, k, b) == false {
+    b = b - 1
+  }
+  while dec_ge_pow2(p, q, k, b + 1) {
+    b = b + 1
+  }
+  let t = k - b + 52
+  let num = if t >= 0 { dec_pow2(p, t) } else { p }
+  let den = if t < 0 { dec_pow2(q, 0 - t) } else { q }
+  let mut qs = dec_div_round(num, den)
+  if qs == "9007199254740992" {
+    qs = "4503599627370496"
+    b = b + 1
+  }
+  let mut qv = 0.0
+  let mut i = 0
+  while i < qs.length() {
+    qv = qv * 10.0 + (qs[i].to_int() - 48).to_double()
+    i = i + 1
+  }
+  let mut r = qv
+  let kk = b - 52
+  let mut j = 0
+  if kk >= 0 {
+    while j < kk {
+      r = r * 2.0
+      j = j + 1
+    }
+  } else {
+    while j < 0 - kk {
+      r = r / 2.0
+      j = j + 1
+    }
+  }
+  r
+}
+
+///|
 fn scale(v : Double, exp : Int32) -> Double {
   let mut r = v
   let mut e = exp
@@ -486,6 +673,7 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
   let mut int_part = 0.0
   let mut frac_part = 0.0
   let mut concat = 0.0
+  let mut digits = "0"
   let mut frac = 0
   while true {
     let d = peek(l, 0)
@@ -498,6 +686,7 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
     }
     int_part = int_part * 10.0 + (d - 48).to_double()
     concat = concat * 10.0 + (d - 48).to_double()
+    digits = bi_lit_mul_add(digits, 10, d - 48)
     advance(l)
   }
   if peek(l, 0) == 46 {
@@ -513,6 +702,7 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
       }
       frac_part = frac_part * 10.0 + (d - 48).to_double()
       concat = concat * 10.0 + (d - 48).to_double()
+      digits = bi_lit_mul_add(digits, 10, d - 48)
       frac = frac + 1
       advance(l)
     }
@@ -558,7 +748,12 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
     exp10 = sign * exp10
   }
   let e = if exact_concat { exp10 - frac } else { exp10 }
-  let value = if e == 0 {
+  let value = if exact_concat == false || e > 22 || e < -22 {
+    // 12.9.3.3 MV must be the correctly-rounded binary64 nearest to the
+    // exact decimal value. The Double-domain accumulation above can be
+    // 1-2 ulp off for >2^53 concatenations or large exponents.
+    dec_str_to_double(digits, exp10 - frac)
+  } else if e == 0 {
     mantissa
   } else if e > 0 && e <= 22 {
     mantissa * pow10(e)

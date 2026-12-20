@@ -559,6 +559,73 @@ fn ch21_to_fixed(d : Double, digits : Int32) -> String {
 }
 
 ///|
+
+///|
+/// Exact decimal expansion of a finite positive Double as (D, e10) with
+/// value = D * 10^e10. M * 2^E with M in [2^52, 2^53) is recovered by
+/// exact power-of-two scaling; M is exactly representable as Int64.
+fn ch21_exact_dec(a : Double) -> (String, Int32) {
+  let mut m = a
+  let mut e2 = 0
+  while m >= 9007199254740992.0 {
+    m = m / 2.0
+    e2 = e2 + 1
+  }
+  while m < 4503599627370496.0 {
+    m = m * 2.0
+    e2 = e2 - 1
+  }
+  let d = m.to_int64().to_string()
+  if e2 >= 0 {
+    let mut r = d
+    let mut i = 0
+    while i < e2 {
+      r = bi_mul_small(r, 2)
+      i = i + 1
+    }
+    (r, 0)
+  } else {
+    let mut r = d
+    let mut i = 0
+    while i < 0 - e2 {
+      r = bi_mul_small(r, 5)
+      i = i + 1
+    }
+    (r, e2)
+  }
+}
+
+///|
+/// round_half_up(D / 10^k) as a decimal string (20.1.2.10: on a tie the
+/// larger n is chosen, so only the first dropped digit matters).
+fn ch21_div_half_up(d : String, k : Int32) -> String {
+  let cut = d.length() - k
+  if cut <= 0 {
+    if cut == 0 && d[0].to_int() - 48 >= 5 {
+      return "1"
+    }
+    return "0"
+  }
+  let head = slice_str(d, 0, cut)
+  if d[cut].to_int() - 48 >= 5 {
+    tm_dec_add_one(head)
+  } else {
+    head
+  }
+}
+
+///|
+fn ch21_zeros(k : Int32) -> String {
+  let mut r = ""
+  let mut i = 0
+  while i < k {
+    r = r + "0"
+    i = i + 1
+  }
+  r
+}
+
+///|
 fn ch21_to_exponential(d : Double, digits : Int32) -> String {
   if is_nan(d) {
     return "NaN"
@@ -571,34 +638,29 @@ fn ch21_to_exponential(d : Double, digits : Int32) -> String {
   }
   let neg = d < 0.0
   let a = abs_d(d)
-  let mut e = 0
-  let mut m = 0.0
-  if a == 0.0 {
-    e = 0
-    m = 0.0
+  // 20.1.2.10: n is the integer nearest to (a / 10^e) * 10^digits,
+  // with ties choosing the larger n. Floating-point m*scale+0.5 lost
+  // low bits at 17 digits (toExponential/return-values.js).
+  let (dd, e10) = if a == 0.0 { ("0", 0) } else { ch21_exact_dec(a) }
+  let mut e = ch21_dec_exp10(a)
+  let k = e10 + digits - e
+  let mut n = if k >= 0 {
+    dd + ch21_zeros(k)
   } else {
-    e = floor_d(ch21_ln(a) / ch21_lc_ln10()).to_int()
-    m = a / ch21_pow10(e)
-    while m >= 10.0 {
-      m = m / 10.0
-      e = e + 1
-    }
-    while m < 1.0 {
-      m = m * 10.0
-      e = e - 1
-    }
-    let scale = ch21_pow10(digits)
-    let rm = floor_d(m * scale + 0.5) / scale
-    if rm >= 10.0 {
-      m = rm / 10.0
-      e = e + 1
-    } else {
-      m = rm
-    }
+    ch21_div_half_up(dd, 0 - k)
   }
-  let mstr = ch21_fixed_abs(m, digits)
+  if n.length() > digits + 1 {
+    n = slice_str(n, 0, n.length() - 1)
+    e = e + 1
+  }
+  let mstr = if digits <= 0 {
+    n
+  } else {
+    let padded = ch21_zeros(digits + 1 - n.length()) + n
+    slice_str(padded, 0, 1) + "." + slice_str(padded, 1, padded.length())
+  }
   let esign = if e >= 0 { "+" } else { "-" }
-  let eabs = if e < 0 { -e } else { e }
+  let eabs = if e < 0 { 0 - e } else { e }
   let out = mstr + "e" + esign + eabs.to_string()
   if neg {
     "-" + out
