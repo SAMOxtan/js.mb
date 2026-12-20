@@ -1660,13 +1660,34 @@ fn tm_to_string_with_options(
       }
       r
     }
-    let tf = tm_decompose(q, lr, 9, sign)
+    // 28.x TemporalDurationToString: a rounded time part reaching one
+    // whole day is balanced INTO dateDuration.days, and never further
+    // into months/years ("units balance only up to days"). tm_decompose
+    // only emits time fields, so 86400e9 ns otherwise shows as "T24H".
+    // DefaultTemporalLargestUnit: only a NON-ZERO dateDuration makes
+    // "day" the largest balancing unit of the time part. A pure time
+    // duration keeps its own largest non-zero time unit (hours), so
+    // 18446744073 s stays "PT18446744073.709552616S" and never becomes
+    // "P213503DT...".
+    let has_date = tm_dur_double_field(rt, id, "years") != 0.0 ||
+      tm_dur_double_field(rt, id, "months") != 0.0 ||
+      tm_dur_double_field(rt, id, "weeks") != 0.0 ||
+      tm_dur_double_field(rt, id, "days") != 0.0
+    let mut day_carry = 0.0
+    let mut day_rem = q
+    if has_date {
+      let (ds, dr) = tm_dec_div_small(q, 86400000000000.0)
+      day_carry = tm_dec_number(ds)
+      day_rem = tm_int_dec(dr)
+    }
+    let tf = tm_decompose(day_rem, lr, 9, sign)
     let keys = tm_dur_keys()
     let out : Array[Double] = []
     let mut k = 0
     while k < 10 {
       if k < 4 {
-        out.push(tm_num_field(rt, id, keys[k]).to_double())
+        let v = tm_dur_double_field(rt, id, keys[k])
+        out.push(if k == 3 { v + day_carry } else { v })
       } else {
         out.push(tf[k])
       }
