@@ -614,11 +614,15 @@ fn ch23_apply_newtarget_proto(
         // An own accessor getter runs exactly once; a non-Object result
         // falls back to the intrinsic default proto already installed.
         let f = rt.funcs[fid]
-        // 10.4.1: bound function newTargets have no own "prototype";
-        // GetPrototypeFromConstructor falls back to the intrinsic default.
-        if f.props.contains("_is_bound") {
-          return Ok(v)
-        }
+        // 9.1.1.3.3: GetPrototypeFromConstructor is ONE ordinary [[Get]]
+        // of "prototype" on newTarget, independent of whether newTarget is
+        // a bound function. A bound function normally has NO own
+        // "prototype", so the own-descriptor check below returns the
+        // intrinsic default; but Object.defineProperty(boundFn,
+        // "prototype", { get(){ throw ... } }) creates an OWN accessor
+        // whose getter MUST run (custom-proto-access-throws.js across all
+        // TypedArrayConstructors/ctors* families). Do NOT early-return
+        // on `_is_bound` here.
         if f.props.contains("prototype") == false &&
           f.getters.contains("prototype") == false &&
           f.setters.contains("prototype") == false {
