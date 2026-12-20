@@ -307,6 +307,18 @@ fn proxy_object_dispatch(
     return Ok(Some(VBool(b)))
   }
   if m == "preventExtensions" {
+    // 10.5.4 step 2: a false trap result is a TypeError. The inner
+    // Proxy in preventExtensions/trap-is-missing-target-is-proxy.js
+    // returns false; without this the call silently succeeded.
+    if b == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy preventExtensions trap returned false",
+          ),
+        ),
+      )
+    }
     // 10.5.4: true requires the target to be non-extensible afterwards.
     if b && spec_is_extensible(rt, tgt) {
       return Err(
@@ -341,7 +353,10 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   let owner : Array[Int32] = []
   let t = match proxy_chain_trap(rt, id, "has", owner) {
     Ok(None) =>
-      return Ok(has_prop(rt, obj_id_of(proxy_chain_leaf(rt, id)), key))
+      // 10.5.7 step 6: target.[[HasProperty]](P). Use the Value-level
+      // projection so a VFunc / VStr / BigInt leaf is not reduced to
+      // obj_id_of == -1 (has/trap-is-*-target-is-proxy.js "name"/"length").
+      return Ok(spec_has_prop(rt, proxy_chain_leaf(rt, id), key))
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }

@@ -299,7 +299,11 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
       // Proxy in the chain; entering its [[Get]] resolves the getter on
       // the leaf target (get-next / plainObjectProxy[0] families).
       if o.kind == "Proxy" {
-        return get_prop_accessor(rt, proxy_chain_leaf(rt, cur), key)
+        // 10.1.8.1 + 10.5.8: enter the Proxy's [[Get]] internal
+        // method so an INNER Proxy's `get` trap is observed; flattening
+        // to the leaf skipped it (get/trap-is-null-target-is-proxy.js
+        // "Object.create(proxy).foo").
+        return get_prop_accessor(rt, VObj(cur), key)
       }
       if o.getters.contains(key) {
         let g = o.getters[key]
@@ -456,6 +460,16 @@ fn set_prop_accessor(
     _ => ()
   }
   let oid = obj_id_of(ov)
+  // 10.5.9 / 10.1.9: when the Receiver is a Proxy whose whole chain has
+  // no `set` trap, OrdinarySet's O is the innermost leaf while Receiver
+  // stays `ov`. Only the LOOKUP origin changes; setter `this`, the
+  // write projection (proxy_chain_leaf at the tail) and strictness keep
+  // the original receiver.
+  let is_proxy_receiver = oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy"
+  let leaf_v = if is_proxy_receiver { proxy_chain_leaf(rt, oid) } else { ov }
+  let lookup_id = obj_id_of(leaf_v)
   // 10.4.6.6 [[Set]]: namespace exports are read-only; strict module code
   // must see a TypeError.
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
@@ -474,13 +488,16 @@ fn set_prop_accessor(
   // 10.1.9 [[Set]]: an inherited accessor's setter is invoked with the
   // original receiver. Own data properties still take precedence: only walk
   // the chain when the receiver has no own property of this key.
-  let own_has_data = oid >= 0 &&
-    oid < rt.objs.length() &&
-    (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key)) &&
-    rt.objs[oid].getters.contains(key) == false &&
-    rt.objs[oid].setters.contains(key) == false
+  let own_has_data = lookup_id >= 0 &&
+    lookup_id < rt.objs.length() &&
+    (
+      rt.objs[lookup_id].props.contains(key) ||
+      own_has_index_data(rt, leaf_v, key)
+    ) &&
+    rt.objs[lookup_id].getters.contains(key) == false &&
+    rt.objs[lookup_id].setters.contains(key) == false
   if own_has_data == false {
-    let mut cur = oid
+    let mut cur = lookup_id
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
@@ -526,10 +543,10 @@ fn set_prop_accessor(
   // unconditional `set_value_prop` invalidated every descriptor assertion
   // on a built-in function's `length` / `name`.
   let mut non_writable = false
-  if spec_has_own_prop(rt, ov, key) {
-    non_writable = ch20_flag_at(ch20_flags_of(rt, ov, key), 0) == false
+  if spec_has_own_prop(rt, leaf_v, key) {
+    non_writable = ch20_flag_at(ch20_flags_of(rt, leaf_v, key), 0) == false
   } else {
-    let mut cur2 = oid
+    let mut cur2 = lookup_id
     let mut hops2 = 0
     while cur2 >= 0 &&
           cur2 < rt.objs.length() &&
@@ -3573,6 +3590,31 @@ fn construct(
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
+      // 10.4.1.2 BoundFunction [[Construct]]: `new FB(...)` has
+      // newTarget == FB, so SameValue(F, newTarget) replaces it with
+      // the bound target. [[BoundThis]] is ignored; construct_newtarget
+      // already implements the forwarding (YB524).
+      if f.props.contains("_is_bound") {
+        let tgt = match f.props.get("_bound_target") {
+          Some(x) => x
+          None => callee
+        }
+        let full : Array[Value] = []
+        if f.props.contains("_bound_args") {
+          let bel = array_elems(rt, f.props["_bound_args"])
+          let mut bi = 0
+          while bi < bel.length() {
+            full.push(bel[bi])
+            bi = bi + 1
+          }
+        }
+        let mut ai = 0
+        while ai < args.length() {
+          full.push(args[ai])
+          ai = ai + 1
+        }
+        return construct_newtarget(rt, tgt, full, tgt)
+      }
       if f.native.length() > 0 {
         return call_native_new_t(rt, f.native, args, callee)
       }
@@ -3711,6 +3753,33 @@ fn construct_newtarget(
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
+      // 10.4.1.2 BoundFunction [[Construct]]: forward to the bound
+      // target with [[BoundArguments]] prepended; [[BoundThis]] is NOT
+      // used. Calling `callee` through call_value below would apply
+      // bound_this and write the constructor's `this` onto the wrong
+      // object (construct/trap-is-undefined-target-is-proxy.js).
+      if f.props.contains("_is_bound") {
+        let tgt = match f.props.get("_bound_target") {
+          Some(x) => x
+          None => callee
+        }
+        let nt = if strict_eq(new_target, callee) { tgt } else { new_target }
+        let full : Array[Value] = []
+        if f.props.contains("_bound_args") {
+          let bel = array_elems(rt, f.props["_bound_args"])
+          let mut bi = 0
+          while bi < bel.length() {
+            full.push(bel[bi])
+            bi = bi + 1
+          }
+        }
+        let mut ai = 0
+        while ai < args.length() {
+          full.push(args[ai])
+          ai = ai + 1
+        }
+        return construct_newtarget(rt, tgt, full, nt)
+      }
       if f.native.length() > 0 {
         return call_native_new_t(rt, f.native, args, new_target)
       }

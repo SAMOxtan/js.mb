@@ -1070,7 +1070,14 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
     // [[HasProperty]] internal method. Walking its arena slots (empty)
     // and %Object.prototype% loses the target's property entirely.
     if o.kind == "Proxy" {
-      return spec_has_prop(rt, proxy_chain_leaf(rt, cur), key)
+      // 10.5.7: enter this Proxy's [[HasProperty]] internal method so
+      // an INNER Proxy's `has` trap is still observed. Flattening to
+      // proxy_chain_leaf skipped every trap in the chain and lost
+      // VFunc/VStr leaves (obj_id_of == -1 -> has_prop false).
+      return match proxy_has(rt, VObj(cur), key) {
+        Ok(b) => b
+        Err(_) => false
+      }
     }
     if is_indexed_kind(o.kind) {
       if key == "length" {

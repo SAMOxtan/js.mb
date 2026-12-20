@@ -225,7 +225,16 @@ fn proxy_set_prototype_of(rt : RT, id : Int32, v : Value) -> Result[Bool, Flow] 
     Err(e) => return Err(e)
   }
   match t {
-    VUndefined | VNull => return Ok(spec_set_prototype_of(rt, target, v))
+    VUndefined | VNull => {
+      // 10.5.6 step 5: target.[[SetPrototypeOf]](V). When target is
+      // ITSELF a Proxy, enter its internal method (and any inner
+      // setPrototypeOf trap) instead of flattening onto the arena slot.
+      let tid = obj_id_of(target)
+      if tid >= 0 && tid < rt.objs.length() && rt.objs[tid].kind == "Proxy" {
+        return proxy_set_prototype_of(rt, tid, v)
+      }
+      return Ok(spec_set_prototype_of(rt, target, v))
+    }
     _ =>
       if is_callable(t) == false {
         return Err(

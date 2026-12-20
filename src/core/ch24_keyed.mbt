@@ -348,17 +348,45 @@ fn ch24_set_record(rt : RT, v : Value) -> Result[(Double, Value, Value), Flow] {
 /// 24.2.3.x GetIteratorFromMethod(setRec.[[Keys]], setLike) + full
 /// iterator consumption. GetSetRecord does NOT impose any relation
 /// between [[Size]] and the number of yielded keys.
-fn ch24_record_keys(
+fn ch24_array_remove(out : Array[Value], v : Value) -> Unit {
+  let mut k = 0
+  let mut found = -1
+  while k < out.length() {
+    if found < 0 && spec_same_value_zero(out[k], v) {
+      found = k
+    }
+    k = k + 1
+  }
+  if found >= 0 {
+    let mut q = found
+    while q + 1 < out.length() {
+      out[q] = out[q + 1]
+      q = q + 1
+    }
+    let _ = out.pop()
+  }
+}
+
+///|
+/// 24.2.3.x GetIteratorFromMethod + LAZY consumption. Each combination
+/// method processes a yielded key immediately, so predicate methods can
+/// short-circuit after a single `IteratorStep` (set-like-class-order.js).
+/// `out` is an inout Array pre-seeded with this's SetData by the caller
+/// for the result-producing methods. Returns the predicate result (true
+/// when the iterator is exhausted without a short-circuit).
+fn ch24_keys_consume(
   rt : RT,
   v : Value,
   keys : Value,
-) -> Result[Array[Value], Flow] {
+  m : String,
+  mine : Array[Value],
+  out : Array[Value],
+) -> Result[Bool, Flow] {
   let no_args : Array[Value] = []
   let it = match call_value(rt, v, keys, no_args) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let out : Array[Value] = []
   let mut gcount : Int32 = 0
   while gcount < 100000 {
     let next = match iter_record_next(rt, it) {
@@ -383,10 +411,35 @@ fn ch24_record_keys(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    out.push(value)
+    if m == "union" || m == "intersection" {
+      let keep = if m == "union" {
+        ch24_array_has(out, value) == false
+      } else {
+        ch24_array_has(mine, value) && ch24_array_has(out, value) == false
+      }
+      if keep {
+        out.push(value)
+      }
+    } else if m == "symmetricDifference" {
+      if ch24_array_has(out, value) {
+        ch24_array_remove(out, value)
+      } else {
+        out.push(value)
+      }
+    } else if m == "difference" {
+      ch24_array_remove(out, value)
+    } else if m == "isDisjointFrom" {
+      if ch24_array_has(mine, value) {
+        return Ok(false)
+      }
+    } else if m == "isSupersetOf" {
+      if ch24_array_has(mine, value) == false {
+        return Ok(false)
+      }
+    }
     gcount = gcount + 1
   }
-  Ok(out)
+  Ok(true)
 }
 
 ///|
@@ -419,107 +472,53 @@ fn ch24_set_combine(
   let mine = rt.objs[id].elems
   let mine_size = mine.length().to_double()
   let out : Array[Value] = []
-  // union / symmetricDifference always consume the other's keys iterator.
+  // 24.2.3.6 union / 24.2.3.9 symmetricDifference always consume keys;
+  // the result Set starts as a copy of this's SetData.
   if m == "union" || m == "symmetricDifference" {
-    let theirs = match ch24_record_keys(rt, other, keys) {
+    let mut i = 0
+    while i < mine.length() {
+      out.push(mine[i])
+      i = i + 1
+    }
+    let _ = match ch24_keys_consume(rt, other, keys, m, mine, out) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if m == "union" {
-      let mut i = 0
-      while i < mine.length() {
-        out.push(mine[i])
-        i = i + 1
-      }
-      let mut j = 0
-      while j < theirs.length() {
-        if ch24_array_has(out, theirs[j]) == false {
-          out.push(theirs[j])
-        }
-        j = j + 1
-      }
-    } else {
-      // 24.2.3.9: copy this's SetData, then for each key of other either
-      // remove it from the result or append it.
-      let mut i = 0
-      while i < mine.length() {
-        out.push(mine[i])
-        i = i + 1
-      }
-      let mut j = 0
-      while j < theirs.length() {
-        let v = theirs[j]
-        let mut k = 0
-        let mut found = -1
-        while k < out.length() {
-          if found < 0 && spec_same_value_zero(out[k], v) {
-            found = k
-          }
-          k = k + 1
-        }
-        if found >= 0 {
-          // Array-like removal preserves order of the remaining entries.
-          let mut q = found
-          while q + 1 < out.length() {
-            out[q] = out[q + 1]
-            q = q + 1
-          }
-          let _ = out.pop()
-        } else {
-          out.push(v)
-        }
-        j = j + 1
-      }
-    }
     return Ok(VObj(ch24_obj_from_values(rt, "Set", out)))
   }
-  // Predicate / has-driven methods. `size` is a heuristic only: when
-  // this's data is no larger than the other's, iterate this and call
-  // other.has; otherwise consume other's keys (or short-circuit).
+  // 24.2.3.12 isSupersetOf: an other larger than this can never be a
+  // subset; otherwise consume keys with an eager short-circuit.
   if m == "isSupersetOf" {
     if size > mine_size {
       return Ok(VBool(false))
     }
-    let theirs = match ch24_record_keys(rt, other, keys) {
+    let ok = match ch24_keys_consume(rt, other, keys, m, mine, out) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let mut j = 0
-    while j < theirs.length() {
-      if ch24_array_has(mine, theirs[j]) == false {
-        return Ok(VBool(false))
-      }
-      j = j + 1
-    }
-    return Ok(VBool(true))
+    return Ok(VBool(ok))
   }
+  // 24.2.3.11 isSubsetOf: only the has branch is ever used.
   if m == "isSubsetOf" && mine_size > size {
-    // 24.2.3.11: no [[Has]] / [[Keys]] call is made in this branch.
     return Ok(VBool(false))
   }
-  let use_has = m == "difference" ||
-    m == "isSubsetOf" ||
-    m == "isDisjointFrom" ||
-    (m == "intersection" && mine_size <= size)
+  // 24.2.3.7 difference / 24.2.3.8 intersection / 24.2.3.10
+  // isDisjointFrom pick the has branch iff this.size <= other.size.
+  let use_has = mine_size <= size
   if use_has == false {
-    let theirs = match ch24_record_keys(rt, other, keys) {
+    if m == "difference" {
+      let mut i = 0
+      while i < mine.length() {
+        out.push(mine[i])
+        i = i + 1
+      }
+    }
+    let ok = match ch24_keys_consume(rt, other, keys, m, mine, out) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let mut j = 0
-    while j < theirs.length() {
-      let v = theirs[j]
-      if m == "intersection" {
-        if ch24_array_has(mine, v) && ch24_array_has(out, v) == false {
-          out.push(v)
-        }
-      } else if ch24_array_has(mine, v) {
-        return Ok(VBool(false))
-      }
-      j = j + 1
-    }
     if m == "isDisjointFrom" {
-      return Ok(VBool(true))
+      return Ok(VBool(ok))
     }
     return Ok(VObj(ch24_obj_from_values(rt, "Set", out)))
   }

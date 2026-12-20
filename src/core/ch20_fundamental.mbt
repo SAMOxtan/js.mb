@@ -562,6 +562,27 @@ fn ch20_define_prop(
   // `has_x && d.x`, which silently made `Object.defineProperty(arr,"length",
   // {value:1})` non-writable and dropped unrelated attributes.
   let exists = spec_has_own_prop(rt, target, key)
+  // 10.1.6.3 ValidateAndApplyPropertyDescriptor step 2: when `current`
+  // is undefined and O is NOT extensible, the descriptor is rejected.
+  // Reflect.defineProperty maps this abrupt completion to `false`;
+  // Object.defineProperty propagates the TypeError.
+  // `spec_is_extensible` reports false for any Value whose obj_id_of is
+  // < 0 (VFunc / VNative), but function objects ARE extensible; a
+  // BoundFunction in particular has no own "prototype" and MUST allow
+  // Object.defineProperty(newTarget, "prototype", { get }) — see
+  // DataView/custom-proto-access-throws.js and the TypedArray ctors
+  // family. Restrict the rejection to real arena objects.
+  if exists == false &&
+    obj_id_of(target) >= 0 &&
+    spec_is_extensible(rt, target) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot define property on a non-extensible object",
+        ),
+      ),
+    )
+  }
   let cur = if exists { ch20_flags_of(rt, target, key) } else { "000" }
   let w_flag = if has_w { d.writable } else { ch20_flag_at(cur, 0) }
   let e_flag = if has_e { d.enumerable } else { ch20_flag_at(cur, 1) }
@@ -1877,6 +1898,9 @@ fn call_function_method(
     // explicitly so [[Construct]] / GetPrototypeFromConstructor can tell
     // a bound newTarget from an ordinary constructor.
     set_func_prop(rt, bid, "_is_bound", VBool(true))
+    // 10.4.1.2 [[Construct]] needs [[BoundTargetFunction]]: boundThis is
+    // deliberately ignored and newTarget may be replaced by the target.
+    set_func_prop(rt, bid, "_bound_target", this_v)
     // 10.4.1: a BoundFunction exotic object has NO own "prototype"
     // property. make_func installs one for every non-arrow user function;
     // remove it here so defining an accessor on "prototype" is legal
