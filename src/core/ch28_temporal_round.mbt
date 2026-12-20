@@ -660,7 +660,13 @@ fn tm_difference(
       0.0,
     ]
     let (id_a, id_b) = if operation == "since" { (oid, id) } else { (id, oid) }
-    let rem = tm_remainder_ns(rt, id_a, id_b, cname, days)
+    // 28.x DifferenceISODateTime: the sub-day remainder is always
+    // oriented from the earlier ISO date to the later one; tm_remainder_ns
+    // computes t_b - t_a and adds the positive calendar day remainder.
+    // "since" passes (hi, lo), which reversed the time difference while
+    // days stayed positive, so expand produced -1µs instead of -2Y.
+    let (rid_a, rid_b) = if swapped { (id_b, id_a) } else { (id_a, id_b) }
+    let rem = tm_remainder_ns(rt, rid_a, rid_b, cname, days)
     let rem_signed = if swapped { tm_dec_neg(rem) } else { rem }
     // Rounding to a calendar unit requires NudgeToCalendarUnit, not a
     // fixed-nanosecond division (until/roundingmode-* with smallestUnit
@@ -694,6 +700,25 @@ fn tm_difference(
       tm_round_and_decompose(rem_signed, 3, sr, mode, inc, folded)
     } else {
       tm_round_and_decompose(rem_signed, 3, sr, mode, inc, basic)
+    }
+    // 28.x DifferenceTemporalX / BalanceDateDurationRelative: rounding a
+    // time-only remainder up to whole days must be re-balanced against the
+    // relative ISO date into years/months (round-cross-unit-boundary.js
+    // "rounding up 1 ns balances to 2 years"): 1Y11M31D -> 2Y.
+    if lr <= 1 && sr > 3 {
+      let ay = if f[0] < 0.0 { 0.0 - f[0] } else { f[0] }
+      let am = if f[1] < 0.0 { 0.0 - f[1] } else { f[1] }
+      let ad = if f[3] < 0.0 { 0.0 - f[3] } else { f[3] }
+      let (ly, lm, ld) = lo
+      let tot_m = ay * 12.0 + am
+      let ny = (tot_m / 12.0).to_int()
+      let nm = (tot_m - ny.to_double() * 12.0).to_int()
+      let (cy, cm, cd) = tm_add_ym(ly, lm, ld, ny, nm)
+      let end_days = tm_days_from_civil(cy, cm, cd) + ad.to_int()
+      let (ry, rm, rd) = tm_calendar_ymd(lo, tm_civil_from_days(end_days))
+      f[0] = ry.to_double() * sign
+      f[1] = rm.to_double() * sign
+      f[3] = rd.to_double() * sign
     }
     return Ok(tm_make_duration(rt, f))
   }
@@ -1601,6 +1626,14 @@ fn tm_to_string_with_options(
       tm_to_string_settings(rt, options, cname) {
       Ok(t) => t
       Err(e) => return Err(e)
+    }
+    // 28.x TemporalDurationToString with auto precision: no rounding and
+    // no re-balancing, so format the ORIGINAL fields. Re-decomposing the
+    // exact nanosecond total into Double fields would introduce a second
+    // 𝔽(x) rounding on a value > 2**53
+    // (argument-duration-precision-exact-numerical-values.js).
+    if digits == -2 {
+      return Ok(tm_duration_string_ex(rt, id, -2))
     }
     let tkeys : Array[String] = [
       "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds",
