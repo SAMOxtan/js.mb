@@ -120,8 +120,16 @@ fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
       spec_is_loosely_equal(VNum(if bx { 1.0 } else { 0.0 }), y, rt)
     (x, VBool(by)) =>
       spec_is_loosely_equal(x, VNum(if by { 1.0 } else { 0.0 }), rt)
-    (VBigInt(x), VStr(y)) => x == y
-    (VStr(x), VBigInt(y)) => x == y
+    (VBigInt(x), VStr(y)) =>
+      match bi_string_to_bigint(y) {
+        Some(z) => tm_dec_cmp(x, z) == 0
+        None => false
+      }
+    (VStr(x), VBigInt(y)) =>
+      match bi_string_to_bigint(x) {
+        Some(z) => tm_dec_cmp(z, y) == 0
+        None => false
+      }
     // 7.2.13: BigInt vs Number compares mathematical values (no
     // ToPrimitive hooks here; that is handled by the default arm).
     // bigint-and-number.js across equals/ and does-not-equals/.
@@ -891,16 +899,11 @@ fn spec_delete_prop(rt : RT, v : Value, key : String) -> Bool {
 /// VBigInt carries a canonical decimal string, and Double.to_string()
 /// produces that same form for integral Doubles (including -0 -> "0").
 fn bigint_num_loose_eq(bs : String, n : Double) -> Bool {
-  if is_nan(n) || n == inf() || n == 0.0 - inf() {
-    return false
+  // 7.2.13: compare MATHEMATICAL values. n.to_string() is scientific
+  // notation for Number.MAX_VALUE, so it can never equal a BigInt's
+  // canonical decimal string (bigint-and-number-extremes.js).
+  match bi_double_exact_dec(n) {
+    Some(d) => tm_dec_cmp(bs, d) == 0
+    None => false
   }
-  // |n| >= 2^53: an IEEE-754 Double is already an integer, so no
-  // floor_d is needed (it would overflow its Int64 conversion).
-  if n >= 9007199254740992.0 || n <= 0.0 - 9007199254740992.0 {
-    return bs == n.to_string()
-  }
-  if n != floor_d(n) {
-    return false
-  }
-  bs == n.to_string()
 }

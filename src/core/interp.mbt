@@ -1053,6 +1053,18 @@ fn apply_binop(
         ),
       )
     }
+    // 6.1.6.2: BOTH BigInts -> the exact decimal/bit-array layer owns
+    // the result. Falling through to the Int32 Number path produced
+    // VNum(0) for `0n << 0n` and silently ignored >>>'s TypeError.
+    match big_pair {
+      Some((x, y)) =>
+        match bigint_binop(rt, op, x, y) {
+          Ok(Some(r)) => return Ok(VBigInt(r))
+          Ok(None) => ()
+          Err(e) => return Err(e)
+        }
+      None => ()
+    }
   }
   if arith {
     match big_pair {
@@ -1153,7 +1165,18 @@ fn apply_binop(
     }
     let rx = to_number_prim(pa, rt)
     let ry = to_number_prim(pb, rt)
+    // 7.2.12: ToNumeric on a Symbol is an abrupt TypeError; the
+    // non-Flow to_number_prim projection would otherwise swallow it
+    // into NaN (bigint-and-symbol.js).
+    if pa is VSymbol(_) || pb is VSymbol(_) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot convert a Symbol to a number"),
+        ),
+      )
+    }
     let mut cmp = 0
+    let mut undef = false
     match (pa, pb) {
       (VStr(sa), VStr(sb)) =>
         if str_lt(sa, sb) {
@@ -1161,7 +1184,35 @@ fn apply_binop(
         } else if str_lt(sb, sa) {
           cmp = 1
         }
+      (VBigInt(x), VBigInt(y)) => cmp = tm_dec_cmp(x, y)
+      (VBigInt(x), VNum(y)) => {
+        if is_nan(y) {
+          undef = true
+        }
+        cmp = bi_cmp_bigint_number(x, y)
+      }
+      (VNum(y), VBigInt(x)) => {
+        if is_nan(y) {
+          undef = true
+        }
+        cmp = 0 - bi_cmp_bigint_number(x, y)
+      }
+      // 7.2.12 step 3/4: StringToBigInt failure is `undefined`,
+      // NOT a Number fallback ("0." / "Infinity" / "0e0").
+      (VBigInt(x), VStr(sb)) =>
+        match bi_string_to_bigint(sb) {
+          Some(y) => cmp = tm_dec_cmp(x, y)
+          None => undef = true
+        }
+      (VStr(sa), VBigInt(y)) =>
+        match bi_string_to_bigint(sa) {
+          Some(x) => cmp = tm_dec_cmp(x, y)
+          None => undef = true
+        }
       _ => if rx < ry { cmp = -1 } else if rx > ry { cmp = 1 }
+    }
+    if undef {
+      return Ok(VBool(false))
     }
     if op == "<" {
       return Ok(VBool(cmp < 0))

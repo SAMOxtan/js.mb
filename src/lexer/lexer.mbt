@@ -293,6 +293,34 @@ fn clean_number(raw : String) -> String {
 }
 
 ///|
+/// Exact decimal-string accumulation for radix BigInt literals:
+/// s * mul + add, digit by digit, with no 32/64-bit bound. Radix BigInt
+/// literals must reach the runtime as canonical decimal strings (the
+/// VBigInt payload), so an Int32 accumulator silently truncated every
+/// 0x/0b/0o literal above 2**31 (bigint-arithmetic.js,
+/// bigint-and-bigint.js).
+fn bi_lit_mul_add(s : String, mul : Int32, add : Int32) -> String {
+  let mut carry = add
+  let mut out = ""
+  let mut i = s.length() - 1
+  while i >= 0 {
+    let cur = (s[i].to_int() - 48) * mul + carry
+    out = (cur % 10).to_string() + out
+    carry = cur / 10
+    i = i - 1
+  }
+  while carry > 0 {
+    out = (carry % 10).to_string() + out
+    carry = carry / 10
+  }
+  let mut j = 0
+  while j + 1 < out.length() && out[j].to_int() == 48 {
+    j = j + 1
+  }
+  slice(out, j, out.length())
+}
+
+///|
 /// 12.9.3 NumericLiteralSeparator grammar, checked once on the whole
 /// scanned token. A separator must sit strictly between two digits of the
 /// literal's base; a leading-zero legacy/non-octal decimal integer never
@@ -391,7 +419,11 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
     if base != 0 {
       advance(l)
       advance(l)
-      let mut acc = 0
+      // 12.9.3: `acc` is the Number MV (Double), `big` is the exact
+      // mathematical value as a decimal string for the BigInt suffix.
+      // The old single Int32 accumulator truncated BOTH.
+      let mut acc = 0.0
+      let mut big = "0"
       let mut any = false
       while true {
         let d = peek(l, 0)
@@ -403,7 +435,8 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
         if h < 0 || h >= base {
           break
         }
-        acc = acc * base + h
+        acc = acc * base.to_double() + h.to_double()
+        big = bi_lit_mul_add(big, base, h)
         any = true
         advance(l)
       }
@@ -412,9 +445,9 @@ fn read_number_raw(l : Lexer) -> Result[Token, String] {
       }
       if peek(l, 0) == 110 {
         advance(l)
-        return Ok(BigIntLit(acc.to_string()))
+        return Ok(BigIntLit(big))
       }
-      return Ok(Num(acc.to_double()))
+      return Ok(Num(acc))
     }
   }
   // B.1.1 LegacyOctalIntegerLiteral and NonOctalDecimalIntegerLiteral.
