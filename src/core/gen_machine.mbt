@@ -41,6 +41,9 @@ pub(all) enum GK {
     Value,
   )
   KArrayItem(Array[Expr], Int32, Array[Value], Int32, Value)
+  /// 13.2.4.1: object-literal property accumulation inside a generator,
+  /// reified so a YieldExpression in a spread / value can suspend.
+  KObjProp(Array[Prop], Int32, Int32, Int32, Value)
   /// 13.16 CommaOperator: value of the LAST expression; every operand is
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
@@ -395,6 +398,10 @@ fn gen_step_expr(
         stack.push(KSeqItem(xs, 0, env, tv))
         CEval(xs[0], env, tv)
       }
+    EObject(ps) => {
+      let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+      gen_obj_prop_step(rt, ps, 0, id, env, tv, stack)
+    }
     EAssign(op, target, ve) =>
       if op == "=" &&
         spec_simple_target(target) &&
@@ -409,6 +416,13 @@ fn gen_step_expr(
       } else {
         gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
       }
+    // 27.4 CEK: a SpreadElement inside an array/argument list may itself
+    // contain a YieldExpression (yield [...yield]). Delegating the whole
+    // ESpread to eval_expr would swallow that yield as VUndefined; evaluate
+    // its operand through the CEK so the suspension point is reified. The
+    // parent frame sees the original ESpread in `xs[idx]` and performs
+    // GetIterator/collection on the resumed value.
+    ESpread(x) => CEval(x, env, tv)
     _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
   }
 }
@@ -457,6 +471,64 @@ fn gen_step_stmt(
     }
     _ => gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
   }
+}
+
+///|
+/// 13.2.4.1 / 27.4: accumulate object-literal properties in a generator.
+/// Properties WITHOUT a nested yield are delegated to the ordinary
+/// evaluator (one EObject containing just that property), so every
+/// __proto__ / computed-key / method / accessor semantic stays shared.
+/// A property WITH a nested yield is handed to the CEK (KObjProp frame).
+fn gen_copy_obj_props(rt : RT, dst : Int32, src_v : Value) -> Unit {
+  let src = obj_id_of(src_v)
+  if src >= 0 {
+    let ks = own_keys(rt, src)
+    let mut j = 0
+    while j < ks.length() {
+      let k = ks[j]
+      let hidden = k.length() > 0 && k[0].to_int() == 0
+      if hidden == false && ch20_is_enumerable(rt, VObj(src), k) {
+        set_prop(rt, dst, k, get_prop(rt, src, k))
+      }
+      j = j + 1
+    }
+  }
+}
+
+///|
+fn gen_obj_prop_step(
+  rt : RT,
+  ps : Array[Prop],
+  idx : Int32,
+  id : Int32,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  let mut i = idx
+  while i < ps.length() {
+    match ps[i] {
+      PropSpread(x) =>
+        if gen_expr_has_yield(x) {
+          stack.push(KObjProp(ps, i, id, env, tv))
+          return CEval(x, env, tv)
+        }
+      PropKV(_, ve) =>
+        if gen_expr_has_yield(ve) {
+          stack.push(KObjProp(ps, i, id, env, tv))
+          return CEval(ve, env, tv)
+        }
+      _ => ()
+    }
+    // No yield in this property: reuse the ordinary evaluator wholesale.
+    let c = eval_expr(rt, env, tv, EObject([ps[i]]))
+    if is_abrupt(c) {
+      return gen_ctrl_of_comp(rt, c)
+    }
+    gen_copy_obj_props(rt, id, comp_value(c))
+    i = i + 1
+  }
+  CValue(VObj(id))
 }
 
 ///|
@@ -536,13 +608,49 @@ fn gen_apply_frame(
         CValue(v)
       }
     KArrayItem(xs, idx, acc, env, tv) => {
-      acc.push(v)
+      // 13.2.3.4 / 7.4.1: a spread item collects the iterable into
+      // individual elements; the CEK has already delivered its operand
+      // value, which may be a resumed nested YieldExpression.
+      match xs[idx] {
+        ESpread(_) =>
+          match ch20_collect_iterable(rt, v) {
+            Ok(items) => {
+              let mut j = 0
+              while j < items.length() {
+                acc.push(items[j])
+                j = j + 1
+              }
+            }
+            Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+          }
+        _ => acc.push(v)
+      }
       if idx + 1 < xs.length() {
         stack.push(KArrayItem(xs, idx + 1, acc, env, tv))
         CEval(xs[idx + 1], env, tv)
       } else {
         CValue(make_array(rt, acc))
       }
+    }
+    KObjProp(ps, idx, id, env, tv) => {
+      match ps[idx] {
+        PropSpread(_) => gen_copy_obj_props(rt, id, v)
+        PropKV(k, _) => {
+          let nv = named_evaluation(rt, v, sfn_name_key(k))
+          if k == "__proto__" {
+            match nv {
+              VObj(_) | VNull => {
+                let _ = spec_set_prototype_of(rt, VObj(id), nv)
+              }
+              _ => set_prop(rt, id, k, nv)
+            }
+          } else {
+            set_prop(rt, id, k, nv)
+          }
+        }
+        _ => ()
+      }
+      gen_obj_prop_step(rt, ps, idx + 1, id, env, tv, stack)
     }
     KIf(a, b, env, tv) =>
       if to_boolean(v, rt) {
