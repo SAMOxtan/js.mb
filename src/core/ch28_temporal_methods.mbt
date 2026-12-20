@@ -337,6 +337,14 @@ fn tm_construct(
       if tz is VUndefined {
         return tm_type(rt, "time zone is required")
       }
+      // 28.x ToTemporalTimeZoneIdentifier: a primitive that is not a
+      // String is a TypeError. to_string_checked(null) would produce
+      // "null", which passes the named-zone grammar and silently builds
+      // a ZonedDateTime (ZonedDateTime/timezone-wrong-type.js).
+      if (tz is VStr(_)) == false &&
+        (tz is VObj(_) || tz is VFunc(_) || tz is VNative(_)) == false {
+        return tm_type(rt, "time zone must be a string")
+      }
       let tzid = match to_string_checked(tz, rt) {
         Ok(x) => x
         Err(e) => return Err(e)

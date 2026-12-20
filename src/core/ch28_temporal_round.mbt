@@ -1054,6 +1054,21 @@ fn tm_to_string_settings(
           FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
         )
       }
+      // A STRING time zone still has to be a valid identifier: "" is a
+      // RangeError (timezone-wrong-type.js "empty string"). Use the same
+      // grammar as the ZonedDateTime constructor so "UTC" / named zones
+      // stay admissible and no extra observable get is introduced.
+      match v {
+        VStr(s) =>
+          if tm_time_zone_name_ok(s) == false {
+            return Err(
+              FThrow(
+                error_obj(rt, "RangeError", "invalid time zone identifier"),
+              ),
+            )
+          }
+        _ => ()
+      }
     } else {
       let v = match tm_opt_read(rt, options, k, true) {
         Ok(x) => x
