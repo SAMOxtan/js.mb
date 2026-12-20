@@ -955,13 +955,34 @@ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
   if pid < 0 {
     return false
   }
-  let mut cur = obj_id_of(a)
+  // 7.3.19 OrdinaryHasInstance walks [[GetPrototypeOf]]. A FUNCTION
+  // object's prototype is projected by spec_get_prototype_of (generator
+  // functions -> %GeneratorFunction.prototype%), so obj_id_of(a) == -1
+  // must not end the walk (GeneratorFunction/has-instance.js).
+  let mut cur_v : Value = a
   let mut hops = 0
-  while cur >= 0 && hops < 64 {
-    if cur == pid {
-      return true
+  while hops < 64 {
+    let next : Value = match cur_v {
+      VObj(id) => {
+        if id == pid {
+          return true
+        }
+        let p = rt.objs[id].proto[0]
+        if p < 0 {
+          return false
+        }
+        VObj(p)
+      }
+      VFunc(_) => spec_get_prototype_of(rt, cur_v)
+      VNative(_) => spec_get_prototype_of(rt, cur_v)
+      _ => return false
     }
-    cur = rt.objs[cur].proto[0]
+    match next {
+      VObj(_) => cur_v = next
+      VFunc(_) => cur_v = next
+      VNative(_) => cur_v = next
+      _ => return false
+    }
     hops = hops + 1
   }
   false
@@ -1847,6 +1868,8 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         rt.funcs[func_id_of(v)].props[brand] = VBool(true)
         if is_async {
           ch27_fix_async_gen_proto(rt, v)
+        } else {
+          ch27_fix_gen_proto(rt, v)
         }
       }
       normal_c(v)
@@ -2670,7 +2693,11 @@ fn class_key_value(
     CKName(n) => Ok(n)
     CKComputed(e) =>
       match result_of_comp(eval_expr(rt, env, this_v, e)) {
-        Ok(v) => Ok(to_property_key(v, rt))
+        // 15.8 / 7.1.19: ToPropertyKey on a computed ClassElementName
+        // is abrupt-aware. A null-prototype object has no
+        // toString/valueOf, so ToPrimitive throws TypeError
+        // (computed-err-to-prop-key.js).
+        Ok(v) => to_property_key_checked(v, rt)
         Err(f) => Err(f)
       }
   }
@@ -3191,10 +3218,21 @@ fn call_value(
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
       let env = new_env_kind(rt, f.env, "function")
+      // 10.2.1.1 FunctionDeclarationInstantiation: a NON-SIMPLE parameter
+      // list gets a separate parameterEnv (here `env`) and varEnv (`venv`).
+      // Default-value expressions evaluated by bind_params close over the
+      // parameterEnv and therefore cannot see the body's `var` bindings
+      // (scope-paramsbody-var-open.js). Simple lists keep one env.
+      let venv = if has_non_simple_params(f.params) {
+        new_env_kind(rt, env, "function")
+      } else {
+        env
+      }
       // 13.3.7.1: the object bound by SuperCall (may differ from tv when
       // the base constructor returned an object). [[Construct]] adopts it.
       let mut super_this : Value = VUndefined
       rt.envs[env].this_mode_lexical = f.is_arrow
+      rt.envs[venv].this_mode_lexical = f.is_arrow
       // 19.2.1.3 EvalDeclarationInstantiation: a parameter named
       // `arguments` conflicts with a var-scoped `arguments` declared by a
       // direct eval in a default-parameter expression. The parameter list
@@ -3213,6 +3251,7 @@ fn call_value(
         while ni < pn.length() {
           if pn[ni] == "arguments" {
             rt.envs[env].vars["_param_arguments"] = VBool(true)
+            rt.envs[venv].vars["_param_arguments"] = VBool(true)
           }
           ni = ni + 1
         }
@@ -3222,12 +3261,15 @@ fn call_value(
       // carry a [[HomeObject]]; the arrow-created lexical chain inherits it.
       if f.props.contains("_home_obj") {
         rt.envs[env].vars["_super_home"] = f.props["_home_obj"]
+        rt.envs[venv].vars["_super_home"] = f.props["_home_obj"]
       }
       // 10.2.1 OrdinaryCallBindThis: consume the [[Construct]] newTarget
       // exactly once. Arrows inherit lexically from creation time.
       let nt = rt.construct_target[0]
       rt.construct_target[0] = VUndefined
-      rt.envs[env].new_target = if f.is_arrow { f.new_target } else { nt }
+      let ntv = if f.is_arrow { f.new_target } else { nt }
+      rt.envs[env].new_target = ntv
+      rt.envs[venv].new_target = ntv
       // 10.2.1 / 8.2.6: FunctionDeclarationInstantiation creates a mutable
       // binding for EVERY var-declared name before any body statement runs.
       let vnames : Array[String] = []
@@ -3255,24 +3297,24 @@ fn call_value(
         f_ppacked = f_ppacked + f_params[fpi] + "\u{1}"
         fpi = fpi + 1
       }
-      rt.envs[env].vars["_b33_param_blockers"] = VStr(f_ppacked)
+      rt.envs[venv].vars["_b33_param_blockers"] = VStr(f_ppacked)
       let mut f_packed = "\u{1}"
       let mut fbi = 0
       while fbi < f_blk.length() {
         f_packed = f_packed + f_blk[fbi] + "\u{1}"
         fbi = fbi + 1
       }
-      rt.envs[env].vars["_b33_annexb_blockers"] = VStr(f_packed)
+      rt.envs[venv].vars["_b33_annexb_blockers"] = VStr(f_packed)
       let f_sloppy = (f.strict || body_is_strict(f.body)) == false
-      let f_had = rt.envs[env].vars.contains("_b33_annexb")
+      let f_had = rt.envs[venv].vars.contains("_b33_annexb")
       if f_sloppy && f_annex.length() > 0 {
-        rt.envs[env].vars["_b33_annexb"] = VBool(true)
+        rt.envs[venv].vars["_b33_annexb"] = VBool(true)
       }
       let mut fi = 0
       while fi < f_annex.length() {
         // Annex B is web-legacy semantics: a strict FunctionBody never
         // creates the var-scoped shadow bindings (onlystrict family).
-        if f_sloppy && annexb_eval_blocked(rt, env, f_annex[fi]) == false {
+        if f_sloppy && annexb_eval_blocked(rt, venv, f_annex[fi]) == false {
           vnames.push(f_annex[fi])
         }
         fi = fi + 1
@@ -3384,7 +3426,7 @@ fn call_value(
         looping = false
         let mut hi = 0
         while hi < vnames.length() {
-          rt.envs[env].vars[vnames[hi]] = VUndefined
+          rt.envs[venv].vars[vnames[hi]] = VUndefined
           hi = hi + 1
         }
         // 10.2.1.1: a `var arguments` declaration does NOT erase the
@@ -3392,7 +3434,7 @@ fn call_value(
         // binding AFTER var hoisting. Re-install it on every loop iteration
         // (S13_A15_T4: `return typeof arguments; var arguments = ...`).
         if f.is_arrow == false {
-          rt.envs[env].vars["arguments"] = arguments_obj
+          rt.envs[venv].vars["arguments"] = arguments_obj
         }
         if f.is_arrow == false {
           let aid = obj_id_of(arguments_obj)
@@ -3429,11 +3471,13 @@ fn call_value(
           Ok(_) => ()
         }
         let _ = rt.envs[env].vars.remove("_in_param_binding")
+        // Body statements (and direct eval inside them) run in varEnv.
+        rt.eval_env[0] = venv
         if proceed {
           // Tier-1 bytecode JIT: compile the FunctionBody once per function
           // id and dispatch it in tier1_vm.mbt. Uncompilable bodies stay on
           // the AST tier; both tiers produce the same Completion Record.
-          let r = match unit_of_comp(tier1_body(rt, fid, env, tv, f.body)) {
+          let r = match unit_of_comp(tier1_body(rt, fid, venv, tv, f.body)) {
             Ok(_) =>
               if f.is_async {
                 Ok(make_promise(rt, VUndefined))
@@ -3477,8 +3521,8 @@ fn call_value(
       }
       rt.tail_fn[0] = saved_tail_fn
       if f_sloppy && f_had == false {
-        let _ = rt.envs[env].vars.remove("_b33_annexb")
-        let _ = rt.envs[env].vars.remove("_b33_annexb_blockers")
+        let _ = rt.envs[venv].vars.remove("_b33_annexb")
+        let _ = rt.envs[venv].vars.remove("_b33_annexb_blockers")
       }
       rt.call_depth[0] = rt.call_depth[0] - 1
       restore_private_env(rt, pe_base)

@@ -491,6 +491,31 @@ fn tm_fields_str(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 28.x CalendarResolveFields: monthCode SYNTAX. "M" + exactly two
+/// decimal digits + an optional "L" (leap-month marker). Suitability
+/// (ISO 1..12, no leap months) is checked LATER, after year's type
+/// validation (monthcode-invalid.js).
+fn tm_month_code_syntax_ok(t : String) -> Bool {
+  let n = t.length()
+  if n != 3 && n != 4 {
+    return false
+  }
+  if t[0].to_int() != 77 {
+    return false
+  }
+  if t[1].to_int() < 48 || t[1].to_int() > 57 {
+    return false
+  }
+  if t[2].to_int() < 48 || t[2].to_int() > 57 {
+    return false
+  }
+  if n == 4 && t[3].to_int() != 76 {
+    return false
+  }
+  true
+}
+
+///|
 fn tm_read_fields(
   rt : RT,
   cname : String,
@@ -599,6 +624,22 @@ fn tm_read_fields(
     monthCode = match tm_fields_str(rt, monthCode) {
       Ok(x) => x
       Err(e) => return Err(e)
+    }
+    // 28.x CalendarResolveFields: monthCode SYNTAX is validated BEFORE
+    // the numeric fields (incl. year) are converted. tm_fields_num(year)
+    // below would otherwise turn `year: Symbol()` into a TypeError too
+    // early (monthcode-invalid.js "Month code syntax is validated before
+    // year type is validated"). Suitability stays in tm_plain_from_bag.
+    match monthCode {
+      VStr(t) =>
+        if tm_month_code_syntax_ok(t) == false {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+        }
+      VUndefined => ()
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
+        )
     }
   }
   if want_time {
@@ -759,6 +800,26 @@ fn tm_plain_from_bag(
         )
     }
   }
+  // Syntax validation happens BEFORE year's type validation; cache the
+  // ToPrimitive result so it is still performed exactly once.
+  let mut mc_cached : Value = VUndefined
+  if (f.monthCode is VUndefined) == false {
+    let mc = match to_primitive_input(rt, f.monthCode, "string") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match mc {
+      VStr(t) =>
+        if tm_month_code_syntax_ok(t) == false {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+        }
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
+        )
+    }
+    mc_cached = mc
+  }
   let y = match tm_field_int(rt, f.year) {
     Ok(n) => n
     Err(e) => return Err(e)
@@ -768,51 +829,22 @@ fn tm_plain_from_bag(
     Err(e) => return Err(e)
   }
   if (f.monthCode is VUndefined) == false {
-    // 28.x CalendarResolveFields: monthCode is obtained by
-    // ToPrimitive(fields, string); the RESULT must be a String. The
-    // cached Value may be an object (propertyBagObserver wraps every
-    // primitive in a toPrimitiveObserver with toString/valueOf getters),
-    // so a plain VStr match would reject valid strings and lose the
-    // observable `get x.toString` / `call x.toString` sequence.
-    let mc = match to_primitive_input(rt, f.monthCode, "string") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    match mc {
-      VStr(t) =>
-        // 28.x CalendarResolveFields: monthCode is "M" followed by
-        // EXACTLY two decimal digits, and for the ISO calendar its value
-        // must be 1..12. The old `length() >= 2` let "M08L" through,
-        // tm_str_to_int turned it into 108 and overflow=constrain then
-        // clamped it to 12, silently accepting an invalid month code
-        // (from/options-read-before-algorithmic-validation.js).
-        if t.length() == 3 &&
-          t[0].to_int() == 77 &&
-          t[1].to_int() >= 48 &&
-          t[1].to_int() <= 57 &&
-          t[2].to_int() >= 48 &&
-          t[2].to_int() <= 57 {
-          let mcv = tm_str_to_int(slice_str(t, 1, t.length()))
-          if mcv < 1 || mcv > 12 {
-            return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
-          }
-          // 28.x CalendarResolveFields: monthCode wins over month, and
-          // an explicit conflict is a RangeError under either overflow.
-          if mo != 0 && mo != mcv {
-            return Err(
-              FThrow(
-                error_obj(rt, "RangeError", "month and monthCode conflict"),
-              ),
-            )
-          }
-          mo = mcv
-        } else {
+    // Suitability (ISO calendar: 1..12, no leap months) is checked
+    // AFTER year/month type validation.
+    match mc_cached {
+      VStr(t) => {
+        let mcv = tm_str_to_int(slice_str(t, 1, 3))
+        if mcv < 1 || mcv > 12 || t.length() == 4 {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
-      _ =>
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
-        )
+        if mo != 0 && mo != mcv {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "month and monthCode conflict")),
+          )
+        }
+        mo = mcv
+      }
+      _ => ()
     }
   }
   let mut d = match tm_field_int(rt, f.day) {

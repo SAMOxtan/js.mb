@@ -70,6 +70,8 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           rt.funcs[func_id_of(f)].props[brand] = VBool(true)
           if is_async {
             ch27_fix_async_gen_proto(rt, f)
+          } else {
+            ch27_fix_gen_proto(rt, f)
           }
         }
         rt.envs[env].vars[n] = f
@@ -1274,6 +1276,8 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         rt.funcs[func_id_of(f)].props[brand] = VBool(true)
         if is_async {
           ch27_fix_async_gen_proto(rt, f)
+        } else {
+          ch27_fix_gen_proto(rt, f)
         }
       }
       rt.envs[env].vars[n] = f

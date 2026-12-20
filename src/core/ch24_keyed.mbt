@@ -700,6 +700,9 @@ fn ch24_is_object_key(v : Value) -> Bool {
     VObj(_) => true
     VFunc(_) => true
     VNative(_) => true
+    // Symbols as WeakMap / WeakSet keys: regular AND well-known
+    // symbols are both valid (adds-symbol-element.js).
+    VSymbol(_) => true
     _ => false
   }
 }

@@ -561,6 +561,26 @@ fn spec_is_extensible(rt : RT, v : Value) -> Bool {
   if id < 0 || id >= rt.objs.length() {
     return false
   }
+  // 10.5.3.1 [[IsExtensible]]: a Proxy forwards to the handler's
+  // isExtensible trap, or (trap absent) to its [[ProxyTarget]].
+  // Reading the arena bit directly reported `true` for a Proxy over a
+  // frozen target, short-circuiting Object.isFrozen/isSealed before the
+  // getOwnPropertyDescriptor trap could run.
+  if rt.objs[id].kind == "Proxy" {
+    let owner : Array[Int32] = []
+    match proxy_chain_trap(rt, id, "isExtensible", owner) {
+      Ok(None) => return spec_is_extensible(rt, proxy_chain_leaf(rt, id))
+      Ok(Some(t)) => {
+        let oid = owner[0]
+        match
+          call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
+          Ok(x) => return to_boolean(x, rt)
+          Err(_) => return false
+        }
+      }
+      Err(_) => return false
+    }
+  }
   rt.objs[id].extensible[0]
 }
 

@@ -377,7 +377,27 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
     if e.kind == "object" && e.obj_env[0] >= 0 {
       let oid = e.obj_env[0]
       if has_prop(rt, oid, name) {
-        return ref_prop(VObj(oid), name, strict)
+        // 9.1.1.2.1 HasBinding steps 4-7: consult the binding
+        // object's @@unscopables. A truthy entry means this name is
+        // NOT bound by the with environment, so keep walking the chain
+        // (unscopables-with*.js). Array.prototype[@@unscopables] is
+        // installed in ch23_indexed.mbt; this is its consumer.
+        let us_key = to_property_key(VSymbol("Symbol.unscopables"), rt)
+        let blocked = match get_prop_accessor(rt, VObj(oid), us_key) {
+          Ok(uv) =>
+            if ch27_is_object(uv) {
+              match get_prop_accessor(rt, uv, name) {
+                Ok(bv) => to_boolean(bv, rt)
+                Err(_) => false
+              }
+            } else {
+              false
+            }
+          Err(_) => false
+        }
+        if blocked == false {
+          return ref_prop(VObj(oid), name, strict)
+        }
       }
     }
     cur = e.parent[0]

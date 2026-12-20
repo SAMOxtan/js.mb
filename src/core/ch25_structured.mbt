@@ -2141,7 +2141,10 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      if is_nan(raw) == false && (raw < 0.0 || raw > 67108864.0) {
+      // 7.1.21 ToIndex: negative FRACTIONS (-0.1, -0.99999)
+      // truncate to -0 and are valid index 0; only a negative
+      // INTEGER is a RangeError (toindex-length.js).
+      if is_nan(raw) == false && (raw.to_int() < 0 || raw > 67108864.0) {
         return Err(
           FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
         )

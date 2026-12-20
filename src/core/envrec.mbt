@@ -184,6 +184,16 @@ fn env_set_mutable_binding(
   }
   if e.vars.contains(name) {
     e.vars[name] = v
+    // 9.1.1.4.6 SetMutableBinding on the Global Environment Record:
+    // the declarative record mirrors the global OBJECT's property
+    // (CreateGlobalVarBinding installed it). Without this sync a
+    // top-level `var v = 1` left globalThis.v undefined while plain
+    // `v` read 1 (unscopables-with*.js final assertion).
+    // annexb_eval_publish uses the same channel; the own-prop guard
+    // keeps internal _b33_* markers out of the global object.
+    if e.kind == "global" && spec_has_own_prop(rt, VObj(rt.global[0]), name) {
+      set_prop(rt, rt.global[0], name, v)
+    }
     return Ok(())
   }
   if strict {

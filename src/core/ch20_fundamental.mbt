@@ -385,6 +385,22 @@ fn ch20_own_desc(rt : RT, target : Value, key : String) -> Value {
 }
 
 ///|
+/// 10.5.5.1 / 20.1.2.x: [[GetOwnProperty]] routed through the Proxy
+/// getOwnPropertyDescriptor trap. Non-proxy receivers keep the ordinary
+/// (non-abrupt) descriptor projection.
+fn ch20_get_own_desc_trap(
+  rt : RT,
+  target : Value,
+  key : String,
+) -> Result[Value, Flow] {
+  let id = obj_id_of(target)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+    return proxy_desc_of(rt, id, key)
+  }
+  Ok(ch20_own_desc(rt, target, key))
+}
+
+///|
 fn ch20_store(rt : RT, target : Value, key : String, v : Value) -> Unit {
   match target {
     VObj(id) => set_prop(rt, id, key, v)
@@ -725,7 +741,15 @@ fn ch20_define_properties(
   let mut i = 0
   while i < ks.length() {
     let k = ks[i]
-    if ch20_is_enumerable(rt, obj, k) {
+    // 20.1.2.3 step 4: ? props.[[GetOwnProperty]](nextKey) is a real
+    // internal-method call, so a Proxy's getOwnPropertyDescriptor trap
+    // must run for EVERY own key before any descriptor is collected
+    // (proxy-no-ownkeys-returned-keys-order.js).
+    let own = match ch20_get_own_desc_trap(rt, obj, k) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (own is VUndefined) == false && ch20_is_enumerable(rt, obj, k) {
       let desc = match get_prop_accessor(rt, obj, k) {
         Ok(v) => v
         Err(e) => return Err(e)
@@ -773,7 +797,7 @@ fn ch20_is_frozen_val(rt : RT, v : Value) -> Bool {
       let ks = ch20_own_keys(rt, v)
       let mut i = 0
       while i < ks.length() {
-        let f = ch20_flags_of(rt, v, ks[i])
+        let f = ch20_integrity_flags(rt, v, ks[i])
         if ch20_flag_at(f, 0) || ch20_flag_at(f, 2) {
           return false
         }
@@ -782,6 +806,32 @@ fn ch20_is_frozen_val(rt : RT, v : Value) -> Bool {
       true
     }
     _ => true
+  }
+}
+
+///|
+/// 10.5.5.1 / 20.1.2.17-18: integrity checks read descriptors through
+/// [[GetOwnProperty]], so a Proxy's getOwnPropertyDescriptor trap must
+/// run for every own key (proxy-no-ownkeys-returned-keys-order.js).
+fn ch20_integrity_flags(rt : RT, v : Value, k : String) -> String {
+  let id = obj_id_of(v)
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
+    return ch20_flags_of(rt, v, k)
+  }
+  let d = match proxy_desc_of(rt, id, k) {
+    Ok(x) => x
+    Err(_) => return "111"
+  }
+  match d {
+    VUndefined => "111"
+    _ => {
+      let w = to_boolean(get_value_prop(rt, d, "writable"), rt)
+      let e = to_boolean(get_value_prop(rt, d, "enumerable"), rt)
+      let c = to_boolean(get_value_prop(rt, d, "configurable"), rt)
+      (if w { "1" } else { "0" }) +
+      (if e { "1" } else { "0" }) +
+      (if c { "1" } else { "0" })
+    }
   }
 }
 
@@ -796,7 +846,7 @@ fn ch20_is_sealed_val(rt : RT, v : Value) -> Bool {
       let ks = ch20_own_keys(rt, v)
       let mut i = 0
       while i < ks.length() {
-        if ch20_flag_at(ch20_flags_of(rt, v, ks[i]), 2) {
+        if ch20_flag_at(ch20_integrity_flags(rt, v, ks[i]), 2) {
           return false
         }
         i = i + 1
@@ -1439,7 +1489,10 @@ fn call_object_method(
     let ks = ch20_own_keys(rt, target)
     let mut i = 0
     while i < ks.length() {
-      let d = ch20_own_desc(rt, target, ks[i])
+      let d = match ch20_get_own_desc_trap(rt, target, ks[i]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       match d {
         VUndefined => ()
         _ => set_prop(rt, out_id, ks[i], d)
@@ -1678,8 +1731,11 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   match v {
     VFunc(fid) => {
       set_func_prop(rt, fid, "name", VStr("anonymous"))
-      let ln = if n > 0 { n - 1 } else { 0 }
-      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+      // 20.2.1.1.1 / 27.6.2 CreateDynamicFunction: length comes from
+      // the PARSED FormalParameters, not the number of argument strings
+      // (instance-length.js "x, y").
+      let ln = param_length(rt.funcs[fid].params).to_double()
+      set_func_prop(rt, fid, "length", VNum(ln))
     }
     _ => ()
   }
@@ -1729,8 +1785,11 @@ fn ch20_generator_function_ctor(
     VFunc(fid) => {
       set_func_prop(rt, fid, "name", VStr("anonymous"))
       ch20_set_flags(rt, out, "name", false, false, true)
-      let ln = if n > 0 { n - 1 } else { 0 }
-      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+      // 20.2.1.1.1 / 27.6.2 CreateDynamicFunction: length comes from
+      // the PARSED FormalParameters, not the number of argument strings
+      // (instance-length.js "x, y").
+      let ln = param_length(rt.funcs[fid].params).to_double()
+      set_func_prop(rt, fid, "length", VNum(ln))
       ch20_set_flags(rt, out, "length", false, false, true)
     }
     _ => ()
@@ -1783,8 +1842,11 @@ fn ch20_async_generator_function_ctor(
     VFunc(fid) => {
       set_func_prop(rt, fid, "name", VStr("anonymous"))
       ch20_set_flags(rt, out, "name", false, false, true)
-      let ln = if n > 0 { n - 1 } else { 0 }
-      set_func_prop(rt, fid, "length", VNum(ln.to_double()))
+      // 20.2.1.1.1 / 27.6.2 CreateDynamicFunction: length comes from
+      // the PARSED FormalParameters, not the number of argument strings
+      // (instance-length.js "x, y").
+      let ln = param_length(rt.funcs[fid].params).to_double()
+      set_func_prop(rt, fid, "length", VNum(ln))
       ch20_set_flags(rt, out, "length", false, false, true)
     }
     _ => ()

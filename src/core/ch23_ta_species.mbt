@@ -335,7 +335,10 @@ fn call_ta_species_method(
       },
       len,
     )
-    let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+    // 23.2.3.x: relativeEnd is len ONLY when end is undefined;
+    // every other value (including null -> 0) goes through
+    // ToIntegerOrInfinity (tointeger-end.js).
+    let mut end = if args.length() > 1 && (args[1] is VUndefined) == false {
       c23_norm(
         match ta_species_index(rt, args[1]) {
           Ok(x) => x
@@ -386,7 +389,10 @@ fn call_ta_species_method(
       },
       len,
     )
-    let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+    // 23.2.3.x: relativeEnd is len ONLY when end is undefined;
+    // every other value (including null -> 0) goes through
+    // ToIntegerOrInfinity (tointeger-end.js).
+    let mut end = if args.length() > 1 && (args[1] is VUndefined) == false {
       c23_norm(
         match ta_species_index(rt, args[1]) {
           Ok(x) => x

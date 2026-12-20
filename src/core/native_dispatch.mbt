@@ -390,6 +390,9 @@ fn call_native(
         // Only an object that EXISTED before this SuperCall is a base
         // constructor's explicit `return o`; a fresh object produced by
         // the derived [[Construct]] keeps the established arena receiver.
+        // 20.2.1.1 / 27.4.2: %Function% and %GeneratorFunction%
+        // return a FUNCTION object (VFunc), not an arena VObj. It is
+        // still the base constructor's result and must become this.
         let returned_external = obj_id_of(result) >= 0 &&
           obj_id_of(result) < arena_before
         // 13.3.7.1 step 8: BindThisValue(F, result). A native-backed base
@@ -442,6 +445,8 @@ fn call_native(
           _ => false
         }
         rt.envs[cur2].vars["_this_binding"] = if returned_external ||
+          result is VFunc(_) ||
+          result is VNative(_) ||
           (native_base && fresh) ||
           (brand_result && fresh) {
           result
@@ -488,6 +493,9 @@ fn call_native(
     if obj_id_of(result) >= 0 && obj_id_of(result) < arena_before {
       return Ok(result)
     }
+    if result is VFunc(_) || result is VNative(_) {
+      return Ok(result)
+    }
     return Ok(VUndefined)
   }
   // INTERPRETING.md host hook, used by harness/detachArrayBuffer.js.
@@ -516,6 +524,33 @@ fn call_native(
     return Ok(VUndefined)
   }
   let head = native_head(name)
+  // 24.x / 25.x / 27.x: these intrinsic constructors have NO [[Call]]
+  // behaviour. Reaching call_native with one of these names means a plain
+  // call ([[Construct]] is dispatched by call_native_new_t), so the
+  // NewTarget is undefined and the spec requires a TypeError
+  // (undefined-newtarget.js). Constructors that legitimately work without
+  // new (Object/Function/Error/Array/RegExp/...) are deliberately absent.
+  let needs_new : Array[String] = [
+    "Map", "Set", "WeakMap", "WeakSet", "Promise", "ArrayBuffer", "SharedArrayBuffer",
+    "DataView", "WeakRef", "FinalizationRegistry", "Int8Array", "Uint8Array", "Uint8ClampedArray",
+    "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "BigInt64Array", "BigUint64Array",
+  ]
+  let mut ni = 0
+  while ni < needs_new.length() {
+    if needs_new[ni] == name {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            name + " constructor cannot be called without new",
+          ),
+        ),
+      )
+    }
+    ni = ni + 1
+  }
   // 10.2.4 %ThrowTypeError% (): always throws a TypeError. Every strict
   // `arguments.caller` / `.callee` access routes here through the accessor
   // dispatch, so this must be the first check in the routing layer.
@@ -822,6 +857,16 @@ fn call_native_new_t(
     return new_ch27(rt, name, args)
   }
   if head == "Proxy" {
+    // 28.2.2.1: Proxy.revocable is NOT a constructor. Reaching
+    // [[Construct]] with it must throw TypeError
+    // (Proxy/revocable/not-a-constructor.js).
+    if name == "Proxy.revocable" {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Proxy.revocable is not a constructor"),
+        ),
+      )
+    }
     return proxy_create(rt, args)
   }
   not_impl(rt, name)

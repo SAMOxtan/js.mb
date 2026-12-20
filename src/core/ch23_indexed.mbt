@@ -705,7 +705,11 @@ fn new_typed_array(
     _ => ()
   }
   match a0 {
-    VNum(_) => {
+    // 23.2.5.1 step 6.c.ii: when firstArgument is NOT an Object,
+    // AllocateTypedArray applies ToIndex to it. Strings / booleans /
+    // null / undefined are lengths, NOT array-like sources
+    // (length-arg/toindex-length.js "string '0'").
+    VNum(_) | VStr(_) | VBool(_) | VNull | VUndefined => {
       let n = match ta_to_index(a0, rt) {
         Ok(x) => x
         Err(e) => return Err(e)
@@ -733,21 +737,7 @@ fn new_typed_array(
         ta_from_object_arg(rt, kind, a0)
       }
     }
-    _ =>
-      if c23_object_arg_len_too_large(rt, a0) {
-        Err(FThrow(error_obj(rt, "RangeError", "Invalid typed array length")))
-      } else {
-        Ok(
-          ta_make(
-            rt,
-            kind,
-            match c23_to_list(rt, a0) {
-              Ok(x) => x
-              Err(e) => return Err(e)
-            },
-          ),
-        )
-      }
+    _ => Ok(ta_make(rt, kind, []))
   }
 }
 

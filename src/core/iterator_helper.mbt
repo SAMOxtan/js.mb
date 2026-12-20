@@ -71,13 +71,35 @@ fn helper_set(rt : RT, it : Value, counter : Int32, done : Bool) -> Unit {
 }
 
 ///|
-/// 27.1.2.2 %IteratorHelperPrototype%.next: step the underlying iterator
-/// until one value passes the helper's transform, or mark the helper done.
-/// Every abrupt completion runs IteratorClose on the underlying iterator.
+/// 27.1.2.2 %IteratorHelperPrototype%.next is a generator resume: a
+/// re-entrant call while the closure is executing must throw TypeError
+/// (throws-typeerror-when-generator-is-running.js). Without the phase
+/// check the nested call re-stepped the underlying iterator recursively
+/// until the stack overflowed into a RangeError.
 fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
   if chunk_kind(rt, it) != "" {
     return chunk_next(rt, it)
   }
+  let hid = obj_id_of(it)
+  let running = match get_prop(rt, hid, "_running") {
+    VBool(b) => b
+    _ => false
+  }
+  if running {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Iterator helper is already running")),
+    )
+  }
+  set_prop(rt, hid, "_running", VBool(true))
+  let r = ch27_helper_next_body(rt, it)
+  set_prop(rt, hid, "_running", VBool(false))
+  r
+}
+
+///|
+/// Body of the helper's next: step the underlying iterator until one
+/// value passes the helper's transform, or mark the helper done.
+fn ch27_helper_next_body(rt : RT, it : Value) -> Result[Value, Flow] {
   let (kind, inner, cb, limit, counter, done) = helper_state(rt, it)
   if done {
     return Ok(helper_result(rt, VUndefined, true))
@@ -98,7 +120,14 @@ fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
       }
       Ok(Some(v)) => v
       Err(e) => {
-        let _ = iter_close(rt, inner)
+        // 27.1.2.2: an abrupt completion from IteratorStepValue is
+        // propagated as is — only the callback's abrupt completion runs
+        // IfAbruptCloseIterator. Closing here called the underlying
+        // return() (underlying-iterator-not-closed-when-step-throws.js).
+        // The generator body's abrupt completion also COMPLETES the
+        // helper, so later next()/return() must not touch the underlying
+        // iterator again (completed-after-abrupt-completion.js).
+        helper_set(rt, it, idx, true)
         return Err(e)
       }
     }
@@ -108,6 +137,9 @@ fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
         Ok(v) => v
         Err(e) => {
           let _ = iter_close(rt, inner)
+          // IfAbruptCloseIterator's abrupt completion also completes the
+          // generator body (completed-after-abrupt-completion.js).
+          helper_set(rt, it, idx, true)
           return Err(e)
         }
       }
@@ -121,6 +153,9 @@ fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
         Ok(v) => v
         Err(e) => {
           let _ = iter_close(rt, inner)
+          // IfAbruptCloseIterator's abrupt completion also completes the
+          // generator body (completed-after-abrupt-completion.js).
+          helper_set(rt, it, idx, true)
           return Err(e)
         }
       }
@@ -149,6 +184,9 @@ fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
         Ok(v) => v
         Err(e) => {
           let _ = iter_close(rt, inner)
+          // IfAbruptCloseIterator's abrupt completion also completes the
+          // generator body (completed-after-abrupt-completion.js).
+          helper_set(rt, it, idx, true)
           return Err(e)
         }
       }
@@ -158,6 +196,7 @@ fn ch27_helper_next(rt : RT, it : Value) -> Result[Value, Flow] {
         Ok(x) => x
         Err(e) => {
           let _ = iter_close(rt, inner)
+          helper_set(rt, it, idx, true)
           return Err(e)
         }
       }

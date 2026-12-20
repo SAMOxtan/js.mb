@@ -55,8 +55,15 @@ fn make_func(
     // %AsyncIteratorPrototype%), NOT from %Object.prototype%. Two
     // getPrototypeOf calls in AsyncIteratorPrototype/*/prop-desc.js
     // must land on that intrinsic layer.
+    // 27.4 / 27.6: a GeneratorFunction's .prototype object inherits
+    // %Generator.prototype% (and an AsyncGeneratorFunction's from
+    // %AsyncGenerator.prototype%), so the shared next/return/throw
+    // methods are visible on Object.getPrototypeOf(g.prototype)
+    // (GeneratorPrototype/*/not-a-constructor.js).
     let parent = if is_async && gen_stmts_has_yield(body) {
       proto_of(rt, "AsyncGenerator")
+    } else if gen_stmts_has_yield(body) {
+      proto_of(rt, "Generator")
     } else {
       proto_of(rt, "Object")
     }
@@ -97,6 +104,30 @@ fn ch27_fix_async_gen_proto(rt : RT, f : Value) -> Unit {
 }
 
 ///|
+/// 27.4: a GeneratorFunction's .prototype object inherits
+/// %Generator.prototype%. Unlike the async variant this must be set
+/// from the is_gen marker sites, because make_func cannot see the
+/// generator flag and `gen_stmts_has_yield` is false for an EMPTY body
+/// (`function* g() {}` in GeneratorPrototype/*/not-a-constructor.js).
+fn ch27_fix_gen_proto(rt : RT, f : Value) -> Unit {
+  let fid = func_id_of(f)
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  let gp = proto_of(rt, "Generator")
+  if gp < 0 {
+    return
+  }
+  match rt.funcs[fid].props.get("prototype") {
+    Some(VObj(pid)) =>
+      if pid >= 0 && pid < rt.objs.length() {
+        rt.objs[pid].proto[0] = gp
+      }
+    _ => ()
+  }
+}
+
+///|
 /// 10.2.4: count leading simple parameters. The first PDefault / PRest stops
 /// the count, exactly as the subclause headings in clause 17 do.
 fn param_length(params : Array[Param]) -> Int32 {
@@ -108,6 +139,22 @@ fn param_length(params : Array[Param]) -> Int32 {
     }
   }
   n
+}
+
+///|
+/// 10.2.1.1: a "simple" parameter list is all PSimple; any default,
+/// rest or pattern makes the list non-simple and forces a separate
+/// parameterEnv / varEnv.
+fn has_non_simple_params(params : Array[Param]) -> Bool {
+  let mut i = 0
+  while i < params.length() {
+    match params[i] {
+      PSimple(_) => ()
+      _ => return true
+    }
+    i = i + 1
+  }
+  false
 }
 
 ///|

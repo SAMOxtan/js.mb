@@ -31,15 +31,21 @@ fn gen_create(
   // *-init-throws / *-init-unresolvable clusters assert.throws around the
   // call itself, so an abrupt default-value expression must propagate here.
   let env = new_env_kind(rt, f.env, "function")
+  // 10.2.1.1: same parameterEnv / varEnv split for generators.
+  let venv = if has_non_simple_params(f.params) {
+    new_env_kind(rt, env, "function")
+  } else {
+    env
+  }
   let vnames : Array[String] = []
   spec_var_declared_names_stmts(f.body, vnames)
   let mut hi = 0
   while hi < vnames.length() {
-    rt.envs[env].vars[vnames[hi]] = VUndefined
+    rt.envs[venv].vars[vnames[hi]] = VUndefined
     hi = hi + 1
   }
   let arguments_obj = make_array(rt, fargs)
-  rt.envs[env].vars["arguments"] = arguments_obj
+  rt.envs[venv].vars["arguments"] = arguments_obj
   let saved_eval_env = rt.eval_env[0]
   let saved_strict = rt.strict[0]
   rt.eval_env[0] = env
@@ -77,12 +83,21 @@ fn gen_create(
   // [[Prototype]]; the suspended CEK state slots are identical, so the
   // same object-level creation path serves both kinds.
   let kind = if async_gen { "AsyncGenerator" } else { "Generator" }
-  let id = new_obj(rt, kind, proto_of(rt, kind))
+  // 27.4.1.1 / 27.6.1.1: GetPrototypeFromConstructor is NOT involved;
+  // the generator object's [[Prototype]] is the generator FUNCTION's
+  // `.prototype` (which itself inherits the intrinsic prototype, carrying
+  // next/return/throw). `g() instanceof g` depends on this link.
+  let mut base = proto_of(rt, kind)
+  match f.props.get("prototype") {
+    Some(VObj(pid)) => if pid >= 0 && pid < rt.objs.length() { base = pid }
+    _ => ()
+  }
+  let id = new_obj(rt, kind, base)
   set_prop(rt, id, "_fid", VNum(fid.to_double()))
   set_prop(rt, id, "_this", this_v)
   set_prop(rt, id, "_args", make_array(rt, fargs))
   set_prop(rt, id, "_state", VStr("suspendedStart"))
-  set_prop(rt, id, "_active_env", VNum(env.to_double()))
+  set_prop(rt, id, "_active_env", VNum(venv.to_double()))
   set_prop(rt, id, "_strict", VBool(f.strict || body_is_strict(f.body)))
   rt.gen_frames[id] = []
   Ok(VObj(id))

@@ -103,6 +103,19 @@ fn tm_read_round_point_opts(
 ///|
 
 ///|
+/// 13.4x ToTemporalRoundingOptions: the admissible unit group for a
+/// time-point round. Instant / PlainTime take "time" (hour..nanosecond),
+/// PlainDateTime / ZonedDateTime take "day" (day..nanosecond). Singular
+/// and plural forms are both allowed by GetTemporalUnitValuedOption.
+fn tm_round_smallest_ok(cname : String, s : String) -> Bool {
+  if tm_time_unit_valid(s) {
+    return true
+  }
+  let day_group = cname == "PlainDateTime" || cname == "ZonedDateTime"
+  day_group && (s == "day" || s == "days")
+}
+
+///|
 /// Validate an ALREADY READ roundingIncrement value. The single options
 /// pass uses this so that no property is read twice (13.46 requires one
 /// observable Get per key).
@@ -999,9 +1012,7 @@ fn tm_round_time_point(
   // "time" unit group (hour..nanosecond), while PlainDateTime and
   // ZonedDateTime pass the "day" group (day..nanosecond). Rejecting
   // "day" for the latter broke smallestunit-string-shorthand.js.
-  let day_group = cname == "PlainDateTime" || cname == "ZonedDateTime"
-  let shorthand_ok = tm_time_unit_valid(shorthand) ||
-    (day_group && (shorthand == "day" || shorthand == "days"))
+  let shorthand_ok = tm_round_smallest_ok(cname, shorthand)
   if shorthand != "" && shorthand_ok == false {
     return Err(
       FThrow(error_obj(rt, "RangeError", "invalid smallestUnit for round")),
@@ -1023,12 +1034,18 @@ fn tm_round_time_point(
       ),
     )
   }
-  let unit_ns = tm_unit_ns(smallest)
-  if unit_ns < 0.0 {
+  // 13.4x ToTemporalRoundingOptions: smallestUnit must belong to the
+  // "time" group (Instant / PlainTime) or the "day" group (PlainDateTime
+  // / ZonedDateTime). tm_unit_ns("week") is a positive nanosecond count,
+  // so the old < 0 test silently accepted calendar units and every
+  // misspelled / case-changed / suffixed string
+  // (smallestunit-invalid-string.js).
+  if tm_round_smallest_ok(cname, smallest) == false {
     return Err(
-      FThrow(error_obj(rt, "RangeError", "calendar units are not allowed here")),
+      FThrow(error_obj(rt, "RangeError", "invalid smallestUnit for round")),
     )
   }
+  let unit_ns = tm_unit_ns(smallest)
   let mode = if mode_v == "" { "halfExpand" } else { mode_v }
   let inc = match tm_check_increment_value(rt, inc_v, smallest) {
     Ok(x) => x
