@@ -483,18 +483,19 @@ fn tm_parse_iso_parts(
       return Ok((y, mo, 1, 0, 0, 0, 0, 0, 0))
     }
   }
-  // 28.x ISODateTimeWithinLimits: a PlainDateTime derived from a string
-  // must have epochNanoseconds STRICTLY inside (-8.64e21, +8.64e21).
-  // tm_iso_range already guarantees the date is within ±275760 years,
-  // i.e. |epoch| never exceeds 8.64e21; the ONLY illegal case is a
-  // date-only string whose start-of-day epoch is EXACTLY the bound
-  // ("-271821-04-19" -> -8.64e21, "+275760-09-14" -> +8.64e21).
-  // Equality (rather than >= / <=) is equivalent here and cannot misfire
-  // on legal strings one nanosecond inside the bound.
+  // 28.x ISODateTimeWithinLimits: returns false iff
+  // ns <= -nsMaxInstant - nsPerDay OR ns >= nsMaxInstant + nsPerDay,
+  // i.e. the two boundary DAYS of wall-clock time are allowed in full;
+  // only their exact outer edge is excluded. nsMaxInstant = 8.64e21 ns,
+  // nsPerDay = 8.64e13 ns. The old check used == ±nsMaxInstant and
+  // therefore rejected the two legal boundary dates
+  // ("-271821-04-20", "+275760-09-13") while letting the two illegal
+  // boundary start-of-days ("-271821-04-19", "+275760-09-14T00:00")
+  // through. tm_iso_range / tm_days_from_civil stay untouched.
   if cname == "PlainDateTime" {
     let ns_dt = tm_iso_epoch_ns(rt, r)
-    let lim_dt = "8640000000000000000000"
-    if tm_dec_cmp(ns_dt, lim_dt) == 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) == 0 {
+    let lim_dt = "8640000086400000000000"
+    if tm_dec_cmp(ns_dt, lim_dt) >= 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) <= 0 {
       return Err(
         FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
       )
