@@ -639,7 +639,14 @@ fn ta_from_buffer(
   let tracking = args.length() <= 2 || is_nullish(arg(args, 2))
   let mut length = 0
   if tracking {
-    if (blen - byteoff) % bpe != 0 {
+    // 23.2.5.1.3: a LENGTH-TRACKING view over a RESIZABLE ArrayBuffer
+    // derives [[ArrayLength]] from
+    // floor((bufferByteLength - byteOffset) / elementSize) and does NOT
+    // require byteLength to be element-size aligned. Only fixed-length
+    // buffers keep the alignment invariant (Node v24: a 10-byte RAB
+    // yields Float64Array length 1). `_maxByteLength` marks a RAB.
+    let resizable = get_prop(rt, bid, "_maxByteLength") is VNum(_)
+    if resizable == false && (blen - byteoff) % bpe != 0 {
       return Err(
         FThrow(error_obj(rt, "RangeError", "buffer length not element-aligned")),
       )
@@ -1051,6 +1058,24 @@ fn call_ta_method(
       "TypedArray method called on incompatible receiver"
     }
     return Err(FThrow(error_obj(rt, "TypeError", msg)))
+  }
+  // 23.2.5.1.1 / 25.1: accessMode=write rejects an immutable Data
+  // Block at METHOD ENTRY, before any ToNumber / ToBigInt of arguments
+  // (immutable-buffer.js asserts `calls === []`). The mutating methods
+  // in this layer are fill / reverse / sort; `set` and the species
+  // methods have their own ValidateTypedArray(write) channels.
+  if m == "fill" || m == "reverse" || m == "sort" {
+    let wbid = match get_prop(rt, tid, "_buf") {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    if wbid >= 0 && ab_is_immutable(rt, wbid) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot write to an immutable buffer"),
+        ),
+      )
+    }
   }
   // 23.2.5.1.1: ValidateTypedArray rejects an out-of-bounds view at
   // method entry. The four inherited getters use web-reality zeros

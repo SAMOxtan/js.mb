@@ -284,6 +284,64 @@ fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
 }
 
 ///|
+/// 28.x exact-time rounding: "up" is towards the END of time and "down"
+/// towards the BEGINNING of time, never towards the Unix epoch or ISO
+/// year 0 (tc39/proposal-temporal #2423). Unlike Duration.round, `floor`
+/// and `trunc` coincide here, and so do `ceil` and `expand`.
+/// `q` is the truncated-towards-zero quotient and `r` the SIGNED
+/// remainder, so delta -1 / +1 are absolute timeline directions.
+fn tm_apply_rounding_exact(
+  q : String,
+  r : Double,
+  div : Double,
+  mode : String,
+) -> String {
+  let ar = if r < 0.0 { 0.0 - r } else { r }
+  let twice = 2.0 * ar
+  let mut delta = 0
+  if mode == "floor" || mode == "trunc" {
+    if r < 0.0 {
+      delta = -1
+    }
+  } else if mode == "ceil" || mode == "expand" {
+    if r > 0.0 {
+      delta = 1
+    }
+  } else if twice > div {
+    if r > 0.0 {
+      delta = 1
+    } else if r < 0.0 {
+      delta = -1
+    }
+  } else if twice == div {
+    if mode == "halfFloor" || mode == "halfTrunc" {
+      if r < 0.0 {
+        delta = -1
+      }
+    } else if mode == "halfCeil" || mode == "halfExpand" {
+      if r > 0.0 {
+        delta = 1
+      }
+    } else {
+      // halfEven: ties go to the even neighbour.
+      let n = tm_dec_number(q)
+      if n - floor_d(n / 2.0) * 2.0 != 0.0 {
+        if r > 0.0 {
+          delta = 1
+        } else if r < 0.0 {
+          delta = -1
+        }
+      }
+    }
+  }
+  if delta == 0 {
+    return q
+  }
+  let d = if delta > 0 { "1" } else { "-1" }
+  tm_dec_add(q, d)
+}
+
+///|
 /// Apply a spec rounding mode to a truncated quotient `q` with signed
 /// remainder `r` over divisor `div`. The result is `q` ± 1 (or `q`) as a
 /// canonical decimal. `sign` is the sign of the original difference.

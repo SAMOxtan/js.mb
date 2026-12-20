@@ -989,6 +989,14 @@ fn array_like_stack(
       len
     }
     let count = if end > start { end - start } else { 0 }
+    // 23.1.3.30: ArraySpeciesCreate(O, count), then for each present
+    // source index CreateDataPropertyOrThrow(A, k, fromValue). Going
+    // through the species channel makes a non-extensible custom target
+    // throw (target-array-non-extensible.js), as map/filter already do.
+    let a = match array_like_species_create(rt, ov, count.to_double()) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     // `span < count` keeps the addition inside Int32 bounds.
     let scan_end = if span < count { start + span } else { end }
     let mut k = start
@@ -999,13 +1007,19 @@ fn array_like_stack(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        out.push(v)
-      } else {
-        out.push(VUndefined)
+        let _ = match array_like_cdp(rt, a, (k - start).to_string(), v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
       }
       k = k + 1
     }
-    return Ok(make_sparse_array_result(rt, count, out))
+    let _ = match
+      array_like_set_throw(rt, a, "length", VNum(count.to_double())) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(a)
   }
   Ok(make_sparse_array_result(rt, len, out))
 }

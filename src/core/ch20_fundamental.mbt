@@ -2467,6 +2467,14 @@ fn init_ch20(rt : RT) -> Unit {
   let fid2 = func_id_of(func_ctor)
   set_func_prop(rt, fid2, "length", VNum(1.0))
   let fp = proto_of(rt, "Function")
+  // 20.2.4: %Function.prototype% is itself an anonymous built-in
+  // function: own `length` (0) then `name` ("") in that ORDER, both
+  // non-writable, non-enumerable, configurable. getOwnPropertyNames
+  // must see lengthIndex + 1 == nameIndex (property-order.js).
+  set_prop(rt, fp, "length", VNum(0.0))
+  ch20_set_flags(rt, VObj(fp), "length", false, false, true)
+  set_prop(rt, fp, "name", VStr(""))
+  ch20_set_flags(rt, VObj(fp), "name", false, false, true)
   set_prop(rt, fp, "constructor", func_ctor)
   def(rt, fp, "apply", "Function.prototype.apply")
   def(rt, fp, "bind", "Function.prototype.bind")

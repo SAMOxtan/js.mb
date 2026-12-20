@@ -1010,7 +1010,9 @@ fn tm_round_time_point(
     1.0
   }
   let (q, r) = tm_dec_div_small(axis, div)
-  let q2 = tm_apply_rounding(q, r, div, mode, sign)
+  // 28.x exact-time rounding: directional modes are relative to the
+  // timeline, not to zero (see tm_apply_rounding_exact).
+  let q2 = tm_apply_rounding_exact(q, r, div, mode)
   let rounded_axis = tm_dec_mul_small(q2, div)
   let rounded = if cname == "ZonedDateTime" {
     tm_dec_sub(rounded_axis, off)
@@ -1366,7 +1368,7 @@ fn tm_round_ns_for_string(
 ) -> String {
   let sign = if ns.length() > 0 && ns[0].to_int() == 45 { -1.0 } else { 1.0 }
   let (q, r) = tm_dec_div_small(ns, unit_ns)
-  let q2 = tm_apply_rounding(q, r, unit_ns, mode, sign)
+  let q2 = tm_apply_rounding_exact(q, r, unit_ns, mode)
   tm_dec_mul_small(q2, unit_ns)
 }
 

@@ -132,6 +132,22 @@ fn call_ta_ext_method(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  // 23.2.5.1.1 accessMode=write: copyWithin is the only mutating method
+  // in the ext-method layer; reject an immutable Data Block BEFORE
+  // `arg(args, 0)` / any parameter coercion (immutable-buffer.js).
+  if m == "copyWithin" {
+    let wbid = match get_prop(rt, tid, "_buf") {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    if wbid >= 0 && ab_is_immutable(rt, wbid) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot write to an immutable buffer"),
+        ),
+      )
+    }
+  }
   let n = elems.length()
   let cb = arg(args, 0)
   // 23.2.3.x algorithms are the 23.1.3.x ones with [[ArrayLength]]: the

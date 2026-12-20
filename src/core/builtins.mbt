@@ -94,8 +94,12 @@ fn make_native_func(
 ) -> Value {
   let v = make_func(rt, name, [], [], 0, false, false, VUndefined, native)
   let fid = func_id_of(v)
-  set_func_prop(rt, fid, "name", VStr(name))
+  // 17 / 9.3.3: a built-in function's own property ORDER is
+  // `length` then `name`; set_func_prop appends to f.keys on first
+  // insertion, so this order is observable via getOwnPropertyNames
+  // (property-order.js). make_func does the same for user functions.
   set_func_prop(rt, fid, "length", VNum(builtin_length_of(native)))
+  set_func_prop(rt, fid, "name", VStr(name))
   let pid = proto_of(rt, proto_name)
   if pid >= 0 {
     set_func_prop(rt, fid, "prototype", VObj(pid))

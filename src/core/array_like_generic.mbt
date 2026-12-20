@@ -151,6 +151,14 @@ fn array_like_cdp(
         ),
       )
     }
+  } else if spec_is_extensible(rt, out) == false {
+    // 10.1.6.3 step 2: current is undefined and O is NOT extensible ->
+    // ValidateAndApply returns false; CreateDataPropertyOrThrow throws.
+    // A custom @@species constructor that calls Object.preventExtensions
+    // on its result relies on this (target-array-non-extensible.js).
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot create property '" + key + "'")),
+    )
   }
   set_prop(rt, obj_id_of(out), key, v)
   // 7.3.5 defines a NEW data property with all three attributes true;
