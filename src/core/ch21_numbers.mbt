@@ -639,6 +639,35 @@ fn ch21_to_exponential_auto(d : Double) -> String {
 }
 
 ///|
+
+///|
+/// Exact floor(log10(a)) for finite a > 0. ch21_pow10 shares the same
+/// double power construction, so a literal power of ten compares equal to
+/// its boundary (the ln/ln10 ratio was just below 1 at 10, 100, ...).
+fn ch21_pow10_signed(e : Int32) -> Double {
+  if e >= 0 {
+    ch21_pow10(e)
+  } else {
+    1.0 / ch21_pow10(0 - e)
+  }
+}
+
+///|
+fn ch21_dec_exp10(a : Double) -> Int32 {
+  let mut e = 0
+  if a >= 1.0 {
+    while e < 308 && a >= ch21_pow10_signed(e + 1) {
+      e = e + 1
+    }
+  } else {
+    while e > -324 && a < ch21_pow10_signed(e) {
+      e = e - 1
+    }
+  }
+  e
+}
+
+///|
 fn ch21_to_precision(d : Double, p : Int32) -> String {
   if is_nan(d) {
     return "NaN"
@@ -662,7 +691,7 @@ fn ch21_to_precision(d : Double, p : Int32) -> String {
     return s
   }
   let a = abs_d(d)
-  let e = floor_d(ch21_ln(a) / ch21_lc_ln10()).to_int()
+  let e = ch21_dec_exp10(a)
   if e < -6 || e >= p {
     return ch21_to_exponential(d, p - 1)
   }

@@ -938,13 +938,43 @@ fn tm_plain_from_bag(
     i = i + 1
   }
   if cname == "ZonedDateTime" {
+    // 28.x ToTemporalZonedDateTime (property bag): the identifier is
+    // validated, never silently defaulted for a present value.
     let tzid = match f.timeZone {
       VStr(t) =>
         match tm_parse_time_zone_identifier(rt, VStr(t)) {
           Ok(x) => x
           Err(e) => return Err(e)
         }
-      _ => "UTC"
+      VUndefined => "UTC"
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
+        )
+    }
+    if (f.offset is VUndefined) == false {
+      // 28.x: offset must be a String (ToPrimitive was already done by
+      // tm_read_fields), and a valid UTCOffset with minute precision.
+      let os = match f.offset {
+        VStr(x) => x
+        _ =>
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "offset must be a string")),
+          )
+      }
+      let os_norm = tm_normalize_offset_id(os)
+      if os_norm.length() == 0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "invalid offset string")))
+      }
+      // For an offset time-zone identifier the supplied offset must
+      // agree with the zone; for a named zone it is a disambiguation
+      // hint and no rejection happens here.
+      let tz_off = tm_normalize_offset_id(tzid)
+      if tz_off.length() > 0 && os_norm != tz_off {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "offset does not match time zone")),
+        )
+      }
     }
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
     match tm_zdt_recompute_epoch_ns(rt, nid) {

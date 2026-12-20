@@ -3224,7 +3224,13 @@ fn call_value(
       // parameterEnv and therefore cannot see the body's `var` bindings
       // (scope-paramsbody-var-open.js). Simple lists keep one env.
       let venv = if has_non_simple_params(f.params) {
-        new_env_kind(rt, env, "function")
+        let ve = new_env_kind(rt, env, "function")
+        // 10.2.1.1 / 19.2.1.3: the running execution context's
+        // VariableEnvironment is `ve`, while parameter expressions see
+        // `env` as LexicalEnvironment. Record it so direct eval inside a
+        // default expression resolves the correct varEnv.
+        rt.envs[env].vars["_var_env"] = VNum(ve.to_double())
+        ve
       } else {
         env
       }
@@ -4076,7 +4082,10 @@ fn exec_program_in(
         let _ = rt.envs[ve].vars.remove("_b33_eval")
         let _ = rt.envs[ve].vars.remove("_b33_annexb")
       }
-      eval_decl_instantiation(rt, stmts, env, is_sloppy)
+      match eval_decl_instantiation(rt, stmts, env, is_sloppy) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
       let had_marker = rt.envs[ve].vars.contains("_b33_eval")
       if is_sloppy {
         rt.envs[ve].vars["_b33_eval"] = VBool(true)

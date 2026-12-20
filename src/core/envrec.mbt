@@ -210,6 +210,21 @@ fn env_set_mutable_binding(
 /// declarative block environments to the nearest Function / Global / Module
 /// Environment Record.
 fn var_target_env(rt : RT, env : Int32) -> Int32 {
+  // 10.2.1.1: a non-simple parameter list has a separate varEnv; the
+  // parameterEnv records it under `_var_env` so eval / var declarations
+  // starting from a default-expression environment land on the right
+  // Environment Record instead of the parameterEnv itself.
+  if env >= 0 && env < rt.envs.length() {
+    match rt.envs[env].vars.get("_var_env") {
+      Some(VNum(d)) => {
+        let ve = d.to_int()
+        if ve >= 0 && ve < rt.envs.length() {
+          return ve
+        }
+      }
+      _ => ()
+    }
+  }
   let mut cur = env
   let mut hops = 0
   while cur >= 0 && cur < rt.envs.length() && hops < 64 {
@@ -315,10 +330,40 @@ fn eval_decl_instantiation(
   stmts : Array[Stmt],
   env : Int32,
   is_sloppy : Bool,
-) -> Unit {
+) -> Result[Unit, Flow] {
   let names : Array[String] = []
   spec_top_level_var_declared_names(stmts, names)
   let ve = var_target_env(rt, env)
+  // 19.2.1.3 step 6.c (sloppy only): walk from lexEnv up to (but
+  // excluding) varEnv. A non-object Environment Record that already
+  // binds a VarDeclaredName makes `eval("var a = 42")` inside a default
+  // parameter expression a SyntaxError (eval-var-scope-syntax-err.js).
+  if is_sloppy && ve != env {
+    let mut cur = env
+    let mut hops = 0
+    while cur != ve && cur >= 0 && cur < rt.envs.length() && hops < 64 {
+      if rt.envs[cur].kind != "object" {
+        let mut vi = 0
+        while vi < names.length() {
+          let n = names[vi]
+          if rt.envs[cur].vars.contains(n) ||
+            rt.envs[cur].consts.contains(n) ||
+            rt.envs[cur].uninit.contains(n) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "SyntaxError", "eval var declaration conflicts with a lexical binding",
+                ),
+              ),
+            )
+          }
+          vi = vi + 1
+        }
+      }
+      cur = rt.envs[cur].parent[0]
+      hops = hops + 1
+    }
+  }
   // Publish the lexical blocker set for annexb_eval_publish (same Script).
   let blk : Array[String] = []
   spec_eval_lexical_blockers(stmts, blk)
@@ -372,6 +417,7 @@ fn eval_decl_instantiation(
       ai = ai + 1
     }
   }
+  Ok(())
 }
 
 ///|

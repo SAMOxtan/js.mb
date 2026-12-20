@@ -1524,6 +1524,13 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
       return parse_function_decl(p)
     }
     if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" {
+      // 5.1.5: `async` is a terminal symbol; a Unicode-escaped spelling
+      // is an IdentifierName, not the AsyncFunctionDeclaration modifier.
+      if raw_has_no_escape(raw_at(p, 0)) == false {
+        return Err(
+          "SyntaxError: async modifier may not contain Unicode escapes",
+        )
+      }
       return parse_function_decl(p)
     }
     if t == "class" {
@@ -4749,6 +4756,12 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       return parse_function_expr(p, false)
     }
     if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" {
+      // 5.1.5: same terminal-symbol rule for AsyncFunctionExpression.
+      if raw_has_no_escape(raw_at(p, 0)) == false {
+        return Err(
+          "SyntaxError: async modifier may not contain Unicode escapes",
+        )
+      }
       next(p)
       return parse_function_expr(p, true)
     }

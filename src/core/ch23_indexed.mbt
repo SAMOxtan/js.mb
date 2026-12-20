@@ -1670,8 +1670,10 @@ fn init_ch23(rt : RT) -> Unit {
     let tn = tas[ti]
     let ctor = make_native_func(rt, tn, tn, tn)
     let cfid = func_id_of(ctor)
-    set_func_prop(rt, cfid, "from", VNative(tn + ".from"))
-    set_func_prop(rt, cfid, "of", VNative(tn + ".of"))
+    // 23.2.2: `from` / `of` are OWN properties of %TypedArray% only;
+    // concrete constructors inherit the very same function objects
+    // through rt.func_prototypes (inherited.js). Installing own copies
+    // made TA.from !== TypedArray.from and hasOwnProperty("from") true.
     let bpe = ta_bpe(tn)
     // 23.2.4: BYTES_PER_ELEMENT is {w:false,e:false,c:false} on BOTH the
     // constructor and its .prototype. Plain set_prop made it writable and

@@ -49,6 +49,7 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
     match
       agen_yield_await(
         rt,
+        gid,
         match gen_next(rt, gid, action, arg) {
           Ok(v) => v
           Err(FThrow(e)) => {
@@ -81,7 +82,7 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
 /// the Await. A non-object result or a `done: true` result passes through;
 /// an abrupt Await becomes a rejection of the capability (the generator
 /// itself is NOT completed here -- that is AsyncGeneratorReject's job).
-fn agen_yield_await(rt : RT, res : Value) -> Result[Value, Flow] {
+fn agen_yield_await(rt : RT, gid : Int32, res : Value) -> Result[Value, Flow] {
   match res {
     VObj(id) => {
       let done = match get_prop_accessor(rt, VObj(id), "done") {
@@ -97,6 +98,18 @@ fn agen_yield_await(rt : RT, res : Value) -> Result[Value, Flow] {
       }
       let awaited = match async_await_value(rt, v) {
         Ok(x) => x
+        Err(FThrow(e)) => {
+          // 27.6.3.8 / 27.6.3.13 AsyncGeneratorUnwrapYieldResumption:
+          // an abrupt Await resumes the generator with a throw
+          // completion BEFORE the capability is rejected. Without this
+          // the body keeps running after `yield Promise.reject(error)`
+          // and the next `next()` yields "unreachable" instead of done.
+          let _ = match gen_next(rt, gid, "throw", e) {
+            Ok(_) => ()
+            Err(_) => ()
+          }
+          return Err(FThrow(e))
+        }
         Err(e) => return Err(e)
       }
       set_prop(rt, id, "value", awaited)
@@ -128,6 +141,7 @@ fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
   match
     agen_yield_await(
       rt,
+      gid,
       match gen_next(rt, gid, action, arg) {
         Ok(v) => v
         Err(FThrow(e)) => {

@@ -1134,6 +1134,70 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
 }
 
 ///|
+/// 14.4.14 / 27.6.3.9: `return` delegation through a yield* frame.
+/// IteratorClose is NOT enough: the completion value must be forwarded to
+/// the delegated iterator's `return` method and its IteratorResult decides
+/// whether the generator yields again (done:false, frame kept) or returns
+/// (done:true, frame consumed). Async delegations Await the result first.
+fn gen_delegated_return(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
+  let m = match get_prop_accessor(rt, iter, "return") {
+    Ok(x) => x
+    Err(f) => return (gen_ctrl_of_comp(rt, comp_of_flow(f)), true)
+  }
+  if m is VUndefined || m is VNull {
+    return (CReturn(val), true)
+  }
+  if ch27_callable(m) == false {
+    return (
+      CThrow(
+        error_obj(rt, "TypeError", "delegated iterator return is not callable"),
+      ),
+      true,
+    )
+  }
+  let res = match call_value(rt, iter, m, [val]) {
+    Ok(x) => x
+    Err(FThrow(e)) => return (CThrow(e), true)
+    Err(_) =>
+      return (
+        CThrow(error_obj(rt, "TypeError", "delegated iterator return failed")),
+        true,
+      )
+  }
+  let r = if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+    match async_await_value(rt, res) {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => return (CThrow(res), true)
+    }
+  } else {
+    res
+  }
+  if iter_is_object(r) == false {
+    return (
+      CThrow(error_obj(rt, "TypeError", "IteratorResult is not an object")),
+      true,
+    )
+  }
+  // 7.4.3 IteratorStepValue: Get(done) BEFORE Get(value).
+  let done = match get_prop_accessor(rt, r, "done") {
+    Ok(x) => x
+    Err(FThrow(e)) => return (CThrow(e), true)
+    Err(_) => VUndefined
+  }
+  let value = match get_prop_accessor(rt, r, "value") {
+    Ok(x) => x
+    Err(FThrow(e)) => return (CThrow(e), true)
+    Err(_) => VUndefined
+  }
+  if to_boolean(done, rt) {
+    (CReturn(value), true)
+  } else {
+    (CYield(value), false)
+  }
+}
+
+///|
 /// 14.15.3 / 27.4.3.4: unwind the continuation stack for an abrupt
 /// completion, executing `catch` / `finally` clauses and honouring loop and
 /// label boundaries. `None` means no boundary remains: the driver terminates
@@ -1215,15 +1279,14 @@ fn gen_unwind(
           // 14.4.5 Yield*: an abrupt completion through a delegation frame
           // must run the iterator protocol before reaching a user `try`.
           if kind == "return" {
-            // 7.4.6 IteratorClose: `return()` returning a non-object is a
-            // TypeError that replaces the original return completion.
-            match iter_close(rt, iter) {
-              Err(FThrow(te)) => {
-                out = Some(CThrow(te))
-                searching = false
-              }
-              _ => ()
+            // 14.4.14 / 27.6.3.9: forward the return completion value to
+            // the delegated iterator and honour its IteratorResult.
+            let (next_ctrl, drop_frame) = gen_delegated_return(rt, iter, val)
+            if drop_frame == false {
+              stack.push(frame)
             }
+            out = Some(next_ctrl)
+            searching = false
           } else if kind == "throw" {
             // 14.4.14 step 7.b / 25.1.4.2: call the iterator's `throw`
             // method, Await the result for an async record, then propagate

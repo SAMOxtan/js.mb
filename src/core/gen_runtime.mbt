@@ -33,7 +33,9 @@ fn gen_create(
   let env = new_env_kind(rt, f.env, "function")
   // 10.2.1.1: same parameterEnv / varEnv split for generators.
   let venv = if has_non_simple_params(f.params) {
-    new_env_kind(rt, env, "function")
+    let ve = new_env_kind(rt, env, "function")
+    rt.envs[env].vars["_var_env"] = VNum(ve.to_double())
+    ve
   } else {
     env
   }

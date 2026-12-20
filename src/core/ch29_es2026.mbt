@@ -560,9 +560,12 @@ fn ch29_dispatch(
     return Ok(VUndefined)
   }
   if name == "TypedArray.from" || name == "TypedArray.of" {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "%TypedArray% is not a constructor")),
-    )
+    // 23.2.4.3 / .4: C is `this`, not the %TypedArray% intrinsic.
+    // `TypedArray.from.call(customCtor, src)` must Construct(customCtor);
+    // a bare %TypedArray% receiver is rejected by call_ta_from_of's
+    // IsConstructor check (native "TypedArray" is not a constructor).
+    let m = if name == "TypedArray.from" { "from" } else { "of" }
+    return call_ta_static(rt, this_v, "TypedArray", m, args)
   }
   if name == "Generator.prototype.next" ||
     name == "Generator.prototype.return" ||
