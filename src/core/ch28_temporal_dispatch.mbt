@@ -208,7 +208,9 @@ fn tm_duration_string_ex(rt : RT, id : Int32, digits : Int32) -> String {
     let tail = slice_str(frac, 0, digits)
     if digits > 0 {
       time_part = time_part + se + "." + tail + "S"
-    } else if se != "0" || has_frac {
+    } else {
+      // 28.x: an explicit precision ALWAYS emits the seconds part, even
+      // when it is zero ("PT2H0S" in round-cross-unit-boundary.js).
       time_part = time_part + se + "S"
     }
   } else if digits == -1 {

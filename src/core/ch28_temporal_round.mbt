@@ -1220,6 +1220,17 @@ fn tm_to_string_settings(
     // smallestUnit-plurals-accepted.js: the plural forms of the five
     // sub-minute units are accepted by toString as well.
     if su == "minute" || su == "minutes" {
+      // ToTemporalDurationToStringPrecision accepts ONLY second and
+      // finer; smallestunit-valid-units.js lists "minute" as notValid.
+      // Other prototypes (Instant.toString) DO allow minute, and this
+      // settings reader is shared across every cname.
+      if cname == "Duration" {
+        return Err(
+          FThrow(
+            error_obj(rt, "RangeError", "invalid smallestUnit for toString"),
+          ),
+        )
+      }
       digits = -1
       unit_ns = 60000000000.0
     } else if su == "second" || su == "seconds" {
@@ -1506,18 +1517,14 @@ fn tm_to_string_with_options(
     if tm_dec_cmp(rounded, lim) > 0 || tm_dec_cmp(rounded, "-" + lim) < 0 {
       return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
     }
-    let (q, _) = tm_dec_div_small(rounded, unit_ns)
-    let sr = if unit_ns == 60000000000.0 {
-      5
-    } else if unit_ns == 1000000000.0 {
-      6
-    } else if unit_ns == 1000000.0 {
-      7
-    } else if unit_ns == 1000.0 {
-      8
-    } else {
-      9
-    }
+    // 28.x: `rounded` is an EXACT decimal NANOSECOND total, already
+    // rounded to unit_ns (so its low digits are zero). Feeding
+    // rounded/unit_ns to tm_decompose was wrong: decompose's smallest_ns
+    // comes from the rank (1 ns, 1e3 ns, 1e6 ns, 1e9 ns), and the
+    // fractionalSecondDigits 1/2/4/5/7/8 unit_ns values have NO rank,
+    // so q was silently rescaled and the H/M/S fields disappeared.
+    // Pass the nanosecond total directly with smallest_rank 9 instead.
+    let q = rounded
     // 28.x BalanceTimeDuration: the largest unit of the result is the
     // largest NON-ZERO time unit of the duration itself, clamped to the
     // precision's smallestUnit. Hard-coding 4 (hour) re-balanced a
@@ -1534,13 +1541,9 @@ fn tm_to_string_with_options(
         }
         k = k + 1
       }
-      if r > sr {
-        sr
-      } else {
-        r
-      }
+      r
     }
-    let tf = tm_decompose(q, lr, sr, sign)
+    let tf = tm_decompose(q, lr, 9, sign)
     let keys = tm_dur_keys()
     let out : Array[Double] = []
     let mut k = 0
