@@ -1253,6 +1253,18 @@ fn tm_add_duration(
   let nm = tm_num_field(rt, did, "months") * sign
   let nw = tm_num_field(rt, did, "weeks") * sign
   let nd = tm_num_field(rt, did, "days") * sign
+  // 28.x AddDurationToOrSubtractDurationFromPlainYearMonth: the
+  // year-month is first turned into an ISO date using its reference ISO
+  // day, and CheckISODaysRange runs on THAT date. The result-side
+  // tm_iso_range below is a different check; without this one,
+  // -271821-04.add({months:1}) silently produced -271821-05 instead of
+  // throwing ("exception thrown when converting -271821-04 to date").
+  if cname == "PlainYearMonth" {
+    match tm_iso_range(rt, y, mo, d) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
   // Balance year/month, then clamp the day into the target month.
   let total = (y + ny) * 12 + (mo - 1) + nm
   y = tm_floor_div(total, 12)
@@ -1286,6 +1298,23 @@ fn tm_add_duration(
   if sec_d > 17280000000000.0 || sec_d < 0.0 - 17280000000000.0 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "resulting exact time out of range")),
+    )
+  }
+  // 28.x AddDurationToOrSubtractDurationFromPlainYearMonth: a NONZERO
+  // duration must contain months or years. Weeks and finer units cannot
+  // be the largest unit of month-granularity arithmetic
+  // ("exception thrown when attempting to add too-low unit"). An
+  // all-zero duration is fine, and finer units may accompany a
+  // years/months duration (they are converted to days and usually have
+  // no effect on the resulting month).
+  if cname == "PlainYearMonth" &&
+    ny == 0 &&
+    nm == 0 &&
+    (nw != 0 || nd != 0 || sec_d != 0.0) {
+    return Err(
+      FThrow(
+        error_obj(rt, "RangeError", "duration unit too low for PlainYearMonth"),
+      ),
     )
   }
   let (as_, af) = tm_plain_time_pair(rt, id)
