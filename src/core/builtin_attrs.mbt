@@ -48,6 +48,16 @@ fn builtin_length_of(dispatch : String) -> Double {
   if dispatch == "parseInt" {
     return 2.0
   }
+  // 25.2.4.x: sliceToImmutable(start, end) has length 2,
+  // transferToImmutable() has length 0. ch29 installs both as VNative
+  // tokens whose length is derived here, so the declaration table's
+  // absence would otherwise fall through to the 1.0 default.
+  if dispatch == "ArrayBuffer.prototype.sliceToImmutable" {
+    return 2.0
+  }
+  if dispatch == "ArrayBuffer.prototype.transferToImmutable" {
+    return 0.0
+  }
   if dispatch == "JSON.parse" {
     return 2.0
   }

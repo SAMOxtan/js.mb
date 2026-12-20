@@ -50,7 +50,17 @@ fn make_func(
   // ECMAScript: every non-arrow user function gets a .prototype object whose
   // objects created by `new` inherit from. Native constructors set their own.
   if is_arrow == false && native.length() == 0 {
-    let pid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    // 27.6: an AsyncGeneratorFunction's .prototype inherits from
+    // %AsyncGenerator.prototype% (whose own parent is
+    // %AsyncIteratorPrototype%), NOT from %Object.prototype%. Two
+    // getPrototypeOf calls in AsyncIteratorPrototype/*/prop-desc.js
+    // must land on that intrinsic layer.
+    let parent = if is_async && gen_stmts_has_yield(body) {
+      proto_of(rt, "AsyncGenerator")
+    } else {
+      proto_of(rt, "Object")
+    }
+    let pid = new_obj(rt, "Object", parent)
     set_func_prop(rt, id, "prototype", VObj(pid))
     set_prop(rt, pid, "constructor", VFunc(id))
     // 10.2.2 / 20.2.4: a user function's prototype is writable,
@@ -61,6 +71,29 @@ fn make_func(
     ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
   }
   VFunc(id)
+}
+
+///|
+/// 27.6: an async generator function's `prototype` object inherits from
+/// %AsyncGenerator.prototype% (installed by init_async_gen), whose own
+/// parent is %AsyncIteratorPrototype%. make_func cannot see `is_gen`, so
+/// the two creation sites that know it call this right after branding.
+fn ch27_fix_async_gen_proto(rt : RT, f : Value) -> Unit {
+  let fid = func_id_of(f)
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  let ap = proto_of(rt, "AsyncGenerator")
+  if ap < 0 {
+    return
+  }
+  match rt.funcs[fid].props.get("prototype") {
+    Some(VObj(pid)) =>
+      if pid >= 0 && pid < rt.objs.length() {
+        rt.objs[pid].proto[0] = ap
+      }
+    _ => ()
+  }
 }
 
 ///|

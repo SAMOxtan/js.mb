@@ -1834,6 +1834,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           "_is_generator"
         }
         rt.funcs[func_id_of(v)].props[brand] = VBool(true)
+        if is_async {
+          ch27_fix_async_gen_proto(rt, v)
+        }
       }
       normal_c(v)
     }

@@ -114,6 +114,61 @@ fn call_native(
     }
     return ordinary_to_primitive(rt, this_v, string_first)
   }
+  // 27.1.3 / 27.6.1.4: %AsyncIteratorPrototype% own methods.
+  if name == "AsyncIteratorPrototype[Symbol.asyncIterator]" {
+    return Ok(this_v)
+  }
+  if name == "AsyncIteratorPrototype[Symbol.asyncDispose]" {
+    return Ok(VUndefined)
+  }
+  // 27.1.3: %Iterator.prototype% accessor getters/setters.
+  if name == "Iterator.prototype.constructor" {
+    return Ok(get_prop(rt, rt.global[0], "Iterator"))
+  }
+  if name == "Iterator.prototype[Symbol.toStringTag]" {
+    return Ok(VStr("Iterator"))
+  }
+  if name == "Iterator.prototype.constructor.set" ||
+    name == "Iterator.prototype[Symbol.toStringTag].set" {
+    return Ok(VUndefined)
+  }
+  // 23.1.3.29 Array.prototype.toLocaleString: invoke toLocaleString on
+  // each element and join with the default separator.
+  if name == "Array.prototype.toLocaleString" {
+    let full = match array_like_len_full(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let span = array_like_scan_upper(rt, this_v, full)
+    let mut out = ""
+    let mut k = 0
+    while k < span {
+      if k > 0 {
+        out = out + ","
+      }
+      let v = match array_like_get(rt, this_v, k.to_string()) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if is_nullish(v) == false {
+        let f = match get_value_slot(rt, v, "toLocaleString") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let s = match call_value(rt, v, f, []) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let t = match to_string_checked(s, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out = out + t
+      }
+      k = k + 1
+    }
+    return Ok(VStr(out))
+  }
   // 9.3.3 / 23.x / 24.x / 27.x: `get C[@@species]` returns the receiver.
   // Each constructor owns its own getter function (distinct VFunc ids),
   // installed by def_getter_func in init_runtime.

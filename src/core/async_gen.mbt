@@ -176,7 +176,30 @@ fn call_async_generator(
 /// constructor link. The prototype is an ordinary extensible object whose
 /// @@asyncIterator is the self-returning method required by 27.6.1.4.
 fn init_async_gen(rt : RT) -> Unit {
-  let ap = new_obj(rt, "AsyncGenerator.prototype", proto_of(rt, "Object"))
+  // 27.6.1.4: %AsyncGenerator.prototype% inherits from
+  // %AsyncIteratorPrototype%, which owns @@asyncIterator and
+  // @@asyncDispose and itself inherits from %Object.prototype%.
+  // Skipping that layer made
+  // Object.getPrototypeOf(Object.getPrototypeOf(gen.prototype)) === null
+  // (AsyncIteratorPrototype/*/prop-desc.js).
+  let aip = new_obj(rt, "AsyncIteratorPrototype", proto_of(rt, "Object"))
+  let ai_key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+  set_prop(
+    rt,
+    aip,
+    ai_key,
+    VNative("AsyncIteratorPrototype[Symbol.asyncIterator]"),
+  )
+  ch20_set_flags(rt, VObj(aip), ai_key, true, false, true)
+  let ad_key = to_property_key(VSymbol("Symbol.asyncDispose"), rt)
+  set_prop(
+    rt,
+    aip,
+    ad_key,
+    VNative("AsyncIteratorPrototype[Symbol.asyncDispose]"),
+  )
+  ch20_set_flags(rt, VObj(aip), ad_key, true, false, true)
+  let ap = new_obj(rt, "AsyncGenerator.prototype", aip)
   set_proto(rt, "AsyncGenerator", ap)
   def(rt, ap, "next", "AsyncGenerator.prototype.next")
   def(rt, ap, "return", "AsyncGenerator.prototype.return")

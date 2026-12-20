@@ -1708,11 +1708,13 @@ fn init_ch27(rt : RT) -> Unit {
   // 27.1.3: %Iterator.prototype% own properties. The dispatch names are
   // exactly the intrinsic_attrs keys (rows 257/258), so length/name project
   // to 0 / "[Symbol.iterator]" / "[Symbol.dispose]" without a fixture table.
-  set_prop(rt, ip, "constructor", iterator_ctor)
-  ch20_set_flags(rt, VObj(ip), "constructor", true, false, true)
+  // 27.1.3: `constructor` and @@toStringTag are ACCESSORS, not data
+  // properties (prop-desc.js asserts typeof desc.get/desc.set === "function"
+  // and desc.value === undefined). def_getter_setter installs a getter and
+  // a setter Function object with the right name/length/attributes.
+  def_getter_setter(rt, ip, "constructor", "Iterator.prototype.constructor")
   let tag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
-  set_prop(rt, ip, tag, VStr("Iterator"))
-  ch20_set_flags(rt, VObj(ip), tag, false, false, true)
+  def_getter_setter(rt, ip, tag, "Iterator.prototype[Symbol.toStringTag]")
   def(
     rt,
     ip,

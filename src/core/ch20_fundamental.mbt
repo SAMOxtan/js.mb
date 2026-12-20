@@ -2486,12 +2486,12 @@ fn init_ch20(rt : RT) -> Unit {
   set_prop(rt, fp, hi_key, VNative("Function.prototype[Symbol.hasInstance]"))
   ch20_set_flags(rt, VObj(fp), hi_key, false, false, false)
   // 20.2.4.1/2: caller / arguments share the SAME %ThrowTypeError% for
-  // both getter and setter; non-enumerable, non-configurable.
+  // both getter and setter; non-enumerable, CONFIGURABLE.
   let tte = rt.throw_type_error[0]
   define_accessor(rt, fp, "caller", tte, tte)
-  ch20_set_flags(rt, VObj(fp), "caller", false, false, false)
+  ch20_set_flags(rt, VObj(fp), "caller", false, false, true)
   define_accessor(rt, fp, "arguments", tte, tte)
-  ch20_set_flags(rt, VObj(fp), "arguments", false, false, false)
+  ch20_set_flags(rt, VObj(fp), "arguments", false, false, true)
   set_global(rt, "Function", func_ctor)
 
   // ---- 20.3 Boolean ----

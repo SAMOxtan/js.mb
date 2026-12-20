@@ -1437,9 +1437,17 @@ fn call_dataview(
     return Ok(VObj(bufid))
   }
   if m == "byteOffset" {
+    // 25.4.4.2 / 25.4.4.3: a detached Data Block makes [[ByteOffset]]
+    // and [[ByteLength]] read as +0 (detached-buffer.js).
+    if ab_is_detached(rt, bufid) {
+      return Ok(VNum(0.0))
+    }
     return Ok(VNum(base.to_double()))
   }
   if m == "byteLength" {
+    if ab_is_detached(rt, bufid) {
+      return Ok(VNum(0.0))
+    }
     return Ok(VNum(len.to_double()))
   }
   let nbytes = dv_byte_size(m)
@@ -2219,6 +2227,12 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
         Ok(x) => x
         Err(e) => return Err(e)
       }
+    }
+    // 25.4.2.1 step 8: IsDetachedBuffer runs AFTER ToIndex(byteOffset)
+    // and ToIndex(byteLength), so a user valueOf hook is still observed
+    // (detached-buffer.js asserts toNumberOffset === 1).
+    if ab_is_detached(rt, bid) {
+      return Err(FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")))
     }
     if off + len > blen {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid DataView length")))

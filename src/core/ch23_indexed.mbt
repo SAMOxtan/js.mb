@@ -1593,7 +1593,7 @@ fn init_ch23(rt : RT) -> Unit {
     "includes", "reverse", "sort", "forEach", "map", "filter", "reduce", "reduceRight",
     "find", "findIndex", "findLast", "findLastIndex", "some", "every", "at", "fill",
     "flat", "flatMap", "copyWithin", "splice", "toReversed", "toSorted", "toSpliced",
-    "with", "toString", "keys", "values", "entries",
+    "with", "toString", "toLocaleString", "keys", "values", "entries",
   ]
   let mut ai = 0
   while ai < am.length() {

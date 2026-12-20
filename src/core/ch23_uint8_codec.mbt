@@ -72,11 +72,26 @@ fn c23_u8_syntax(rt : RT, msg : String) -> Result[Value, Flow] {
 }
 
 ///|
-fn c23_u8_option(rt : RT, v : Value, key : String) -> String {
-  let o = get_value_prop(rt, v, key)
-  match o {
-    VStr(s) => s
-    _ => ""
+fn c23_u8_option(rt : RT, v : Value, key : String) -> Result[String, Flow] {
+  // 13.46 GetOptionsObject: every Get is a real [[Get]] with the original
+  // receiver, so an accessor installed by detached-buffer.js actually runs
+  // (and may detach the buffer) before ValidateTypedArray.
+  if v is VUndefined || v is VNull {
+    return Ok("")
+  }
+  let o = match get_prop_accessor(rt, v, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if o is VUndefined {
+    return Ok("")
+  }
+  if o is VSymbol(_) {
+    return Err(FThrow(error_obj(rt, "TypeError", key + " cannot be a Symbol")))
+  }
+  match to_string_checked(o, rt) {
+    Ok(x) => Ok(x)
+    Err(e) => Err(e)
   }
 }
 
@@ -138,7 +153,10 @@ fn c23_b64_decode(
   s : String,
   options : Value,
 ) -> Result[(Array[Int32], Int32), Flow] {
-  let alpha = c23_u8_option(rt, options, "alphabet")
+  let alpha = match c23_u8_option(rt, options, "alphabet") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let url = if alpha == "base64url" {
     true
   } else if alpha == "" || alpha == "base64" {
@@ -146,7 +164,10 @@ fn c23_b64_decode(
   } else {
     return Err(FThrow(error_obj(rt, "TypeError", "Invalid base64 alphabet")))
   }
-  let lch = c23_u8_option(rt, options, "lastChunkHandling")
+  let lch = match c23_u8_option(rt, options, "lastChunkHandling") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if lch != "" &&
     lch != "loose" &&
     lch != "strict" &&
@@ -281,12 +302,14 @@ fn c23_u8_codec(
     return Ok(c23_u8_result_obj(rt, s.length(), written))
   }
   if m == "toBase64" {
-    let id = match c23_u8_store(rt, this_v) {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
+    // 23.2.6.x: the options Gets happen BEFORE ValidateTypedArray, so an
+    // alphabet getter is observed even on an already-detached view
+    // (toBase64/detached-buffer.js asserts getterCalls === 1).
     let options = arg(args, 0)
-    let alpha = c23_u8_option(rt, options, "alphabet")
+    let alpha = match c23_u8_option(rt, options, "alphabet") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let url = alpha == "base64url"
     if alpha != "" && alpha != "base64" && alpha != "base64url" {
       return Err(FThrow(error_obj(rt, "TypeError", "Invalid base64 alphabet")))
@@ -294,6 +317,12 @@ fn c23_u8_codec(
     let omit = match get_value_prop(rt, options, "omitPadding") {
       VBool(b) => b
       _ => false
+    }
+    // ValidateTypedArray, after the observable option Gets. A getter may
+    // detach the buffer here, and an already-detached view is rejected.
+    let id = match c23_u8_store(rt, this_v) {
+      Ok(x) => x
+      Err(f) => return Err(f)
     }
     let e = rt.objs[id].elems
     let mut out = ""
