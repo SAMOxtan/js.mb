@@ -334,6 +334,29 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
           ),
         )
       }
+      // 6.2.5.6 step 5.b: a Super Reference invokes [[Set]] on
+      // [[Base]] with GetThisValue(V) as the Receiver. OrdinarySet then
+      // creates the property on the THIS object, so freezing the receiver
+      // makes the next `super.y = ...` fail (prop-dot-*-ref-strict.js).
+      // Merging O and Receiver into `v` polluted %Object.prototype%.
+      if r.super_ref {
+        let ok = match ta_internal_set(rt, v, key, w, r.this_value) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if ok == false && r.strict {
+          return Err(
+            FThrow(
+              error_obj(
+                rt,
+                "TypeError",
+                "Cannot assign to read only property '" + key + "'",
+              ),
+            ),
+          )
+        }
+        return Ok(())
+      }
       // 10.5.9: a Proxy receiver redirects [[Set]] to the "set" trap.
       proxy_set(rt, v, key, w, r.strict)
     }
