@@ -185,6 +185,19 @@ fn array_like_set_throw(
   // completion. Accessor properties are NOT checked here: an inherited
   // setter must still be invoked with the original receiver.
   let oid = obj_id_of(ov)
+  // 10.4.2.2 ArraySetLength: this is Set(O, "length", V, true), NOT the
+  // assignment path, so an invalid array length must surface as a
+  // RangeError here. set_prop silently ignores it (S15.4.4.7_A3.js:
+  // push on a 2^32-1-length array must throw RangeError).
+  if key == "length" &&
+    oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Array" {
+    let n = spec_to_integer_or_infinity(v, rt)
+    if is_nan(n) || n < 0.0 || n != floor_d(n) || n >= 4294967296.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+    }
+  }
   let mut non_writable = false
   if spec_has_own_prop(rt, ov, key) {
     let is_acc = oid >= 0 &&

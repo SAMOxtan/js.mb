@@ -151,6 +151,31 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 }
 
 ///|
+
+///|
+/// 15.7 PrivateGet: an accessor PrivateElement with no [[Get]] throws a
+/// TypeError. Ordinary accessor descriptors (10.1.8.1) return undefined
+/// instead, so the check is gated on the private-name key.
+fn private_accessor_no_getter(rt : RT, ov : Value, key : String) -> Bool {
+  match ov {
+    VFunc(fid) =>
+      fid >= 0 &&
+      fid < rt.funcs.length() &&
+      (
+        rt.funcs[fid].getters.contains(key) ||
+        rt.funcs[fid].setters.contains(key)
+      ) &&
+      rt.funcs[fid].getters.contains(key) == false
+    VObj(id) =>
+      id >= 0 &&
+      id < rt.objs.length() &&
+      (rt.objs[id].getters.contains(key) || rt.objs[id].setters.contains(key)) &&
+      rt.objs[id].getters.contains(key) == false
+    _ => false
+  }
+}
+
+///|
 /// 10.1.8 [[Get]] / 10.1.9 [[Set]] for accessor properties. Dispatch lives
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
@@ -171,6 +196,15 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
       FThrow(
         error_obj(
           rt, "TypeError", "Cannot read private member from a foreign object",
+        ),
+      ),
+    )
+  }
+  if is_private_prop_key(key) && private_accessor_no_getter(rt, ov, key) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot read private accessor without getter",
         ),
       ),
     )
@@ -398,6 +432,15 @@ fn get_prop_accessor_receiver(
       FThrow(
         error_obj(
           rt, "TypeError", "Cannot read private member from a foreign object",
+        ),
+      ),
+    )
+  }
+  if is_private_prop_key(key) && private_accessor_no_getter(rt, ov, key) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot read private accessor without getter",
         ),
       ),
     )
