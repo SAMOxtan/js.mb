@@ -757,7 +757,18 @@ fn ch23_apply_newtarget_proto(
           Err(e) => return Err(e)
         }
         match p {
-          VObj(pp) => if pp != proto_of(rt, kind) { rt.objs[id].proto[0] = pp }
+          VObj(pp) =>
+            if pp != proto_of(rt, kind) {
+              rt.objs[id].proto[0] = pp
+              // 20.5.1.1: with a derived newTarget the instance inherits
+              // constructor from newTarget.prototype. error_obj installed
+              // an OWN constructor for the intrinsic error family; leaving
+              // it in place shadows the subclass constructor and breaks
+              // assert.throws(SubError, ...) (class X extends Error).
+              if rt.objs[id].props.contains("constructor") {
+                set_prop(rt, id, "constructor", new_target)
+              }
+            }
           _ => ()
         }
       }

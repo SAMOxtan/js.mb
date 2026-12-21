@@ -2511,6 +2511,29 @@ fn ch21_new_date(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+/// 7.1.4 ToNumber with abrupt propagation, including the BigInt -> 𝔽(ℤ)
+/// row. to_number_checked in value.mbt rejects BigInt (ToNumeric behavior);
+/// Number() must accept it and round the exact decimal to binary64.
+fn ch21_number_checked(v : Value, rt : RT) -> Result[Double, Flow] {
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match p {
+    VSymbol(_) =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Symbol value to a number",
+          ),
+        ),
+      )
+    VBigInt(s) => Ok(tm_dec_int_to_double(s))
+    _ => Ok(to_number_prim(p, rt))
+  }
+}
+
+///|
 fn ch21_date_static(
   rt : RT,
   m : String,
@@ -2549,9 +2572,16 @@ fn call_ch21(
   if name == "Number" {
     // 21.1.1.1: "If value is not present, let n be +0". arg() pads with
     // undefined, whose ToNumber is NaN — distinct from an absent argument.
-    return Ok(
-      VNum(if args.length() == 0 { 0.0 } else { to_number(args[0], rt) }),
-    )
+    // 21.1.1.1 step 3: ? ToNumber(value) propagates abrupt completions
+    // from @@toPrimitive / valueOf / toString; BigInt rounds to binary64.
+    if args.length() == 0 {
+      return Ok(VNum(0.0))
+    }
+    let d = match ch21_number_checked(args[0], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VNum(d))
   }
   if name == "BigInt" {
     return ch21_bigint_value(rt, arg(args, 0))
@@ -2608,7 +2638,14 @@ fn new_ch21(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
   if name == "Number" {
     // 21.1.1.1: the Number exotic object's [[NumberData]] is +0 when
     // no value argument was supplied, NaN only for an explicit undefined.
-    let d = if args.length() == 0 { 0.0 } else { to_number(args[0], rt) }
+    let d = if args.length() == 0 {
+      0.0
+    } else {
+      match ch21_number_checked(args[0], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
     let id = new_obj(rt, "Number", proto_of(rt, "Number"))
     rt.objs[id].elems.push(VNum(d))
     return Ok(VObj(id))

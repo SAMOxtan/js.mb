@@ -274,29 +274,38 @@ fn spec_string_to_number(s : String) -> Double {
     neg = c0 == 45
     i = 1
   }
-  // HexIntegerLiteral : 0x HexDigits / 0X HexDigits
-  if i + 2 <= n &&
-    t[i].to_int() == 48 &&
-    (t[i + 1].to_int() == 120 || t[i + 1].to_int() == 88) {
-    let mut hv = 0.0
-    let mut k = i + 2
-    let mut digits = 0
-    while k < n {
-      let d = spec_hex_digit(t[k].to_int())
-      if d < 0 {
+  // 7.1.4.1 NonDecimalIntegerLiteral: Binary(0b/0B), Octal(0o/0O),
+  // Hex(0x/0X). The sign of StrNumericLiteral applies ONLY to
+  // StrDecimalLiteral, so "+0x10" / "-0b1" fall through to NaN below.
+  if i == 0 && n >= 2 && t[0].to_int() == 48 {
+    let c1 = t[1].to_int()
+    let radix = if c1 == 120 || c1 == 88 {
+      16
+    } else if c1 == 98 || c1 == 66 {
+      2
+    } else if c1 == 111 || c1 == 79 {
+      8
+    } else {
+      0
+    }
+    if radix > 0 {
+      let mut hv = 0.0
+      let mut k = 2
+      let mut digits = 0
+      while k < n {
+        let d = spec_hex_digit(t[k].to_int())
+        if d < 0 || d >= radix {
+          return nan()
+        }
+        hv = hv * radix.to_double() + d.to_double()
+        digits = digits + 1
+        k = k + 1
+      }
+      if digits == 0 {
         return nan()
       }
-      hv = hv * 16.0 + d.to_double()
-      digits = digits + 1
-      k = k + 1
+      return hv
     }
-    if digits == 0 {
-      return nan()
-    }
-    if neg {
-      return hv * -1.0
-    }
-    return hv
   }
   // StrDecimalLiteral (sign already consumed).
   let mut value = 0.0
