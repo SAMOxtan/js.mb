@@ -991,6 +991,17 @@ fn c25_ser(
       Err(e) => return Err(e)
     }
   }
+  // 25.5.1 SerializeJSONProperty steps 9-10: after toJSON and the
+  // replacer, a built-in wrapper object is replaced by the value in its
+  // [[NumberData]] / [[StringData]] / [[BooleanData]] / [[BigIntData]] slot.
+  let vid = obj_id_of(v)
+  if vid >= 0 && vid < rt.objs.length() {
+    let wk = rt.objs[vid].kind
+    if (wk == "Number" || wk == "String" || wk == "Boolean" || wk == "BigInt") &&
+      rt.objs[vid].elems.length() > 0 {
+      v = rt.objs[vid].elems[0]
+    }
+  }
   match v {
     VNull => Ok(Some("null"))
     VBool(b) => Ok(Some(if b { "true" } else { "false" }))
@@ -1025,7 +1036,7 @@ fn c25_ser(
       }
       ctx.stack.push(id)
       let kind = rt.objs[id].kind
-      let is_arr = kind == "Array" || (is_ta_kind(kind) && kind != "TypedArray")
+      let is_arr = is_array(rt, v) || (is_ta_kind(kind) && kind != "TypedArray")
       let res = if is_arr {
         c25_ser_array(rt, ctx, id, indent)
       } else {
@@ -1096,9 +1107,19 @@ fn c25_json_stringify(
     }
   }
   let mut gap = ""
-  match space {
+  // 25.5.1 step 6: Object-typed space is normalized through its
+  // [[NumberData]] or [[StringData]] internal slot first.
+  let mut space_v = space
+  let sid = obj_id_of(space)
+  if sid >= 0 && sid < rt.objs.length() {
+    let sk = rt.objs[sid].kind
+    if (sk == "Number" || sk == "String") && rt.objs[sid].elems.length() > 0 {
+      space_v = rt.objs[sid].elems[0]
+    }
+  }
+  match space_v {
     VNum(_) => {
-      let mut k = to_integer(space, rt)
+      let mut k = to_integer(space_v, rt)
       if k > 10 {
         k = 10
       }
