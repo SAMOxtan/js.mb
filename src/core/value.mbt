@@ -715,6 +715,25 @@ fn hidden_len_key() -> String {
 }
 
 ///|
+/// Canonical array-index key in the Double domain. is_index_key uses an
+/// Int32 accumulator and overflows past 2^31, so a key like
+/// "4294967294" falls through to the ordinary-property branch; the array
+/// exotic object must still grow its `length` for it (10.4.2.2).
+fn ch20_array_index_d(rt : RT, key : String) -> Double {
+  if key.length() == 0 {
+    return 0.0 - 1.0
+  }
+  let d = to_number(VStr(key), rt)
+  if d != floor_d(d) || d < 0.0 || d >= 4294967295.0 {
+    return 0.0 - 1.0
+  }
+  if d.to_int64().to_string() != key {
+    return 0.0 - 1.0
+  }
+  d
+}
+
+///|
 fn max_dense_elems() -> Int32 {
   100000
 }
@@ -897,6 +916,21 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
           o.keys.push(key)
         }
         o.props[key] = v
+        // 10.4.2.2: an array-index write beyond the dense ceiling still
+        // grows length; the hidden slot records it without materialising.
+        let lk = hidden_len_key()
+        let cur = if o.props.contains(lk) {
+          match o.props[lk] {
+            VNum(x) => x
+            _ => o.elems.length().to_double()
+          }
+        } else {
+          o.elems.length().to_double()
+        }
+        let nl = idx.to_double() + 1.0
+        if nl > cur {
+          o.props[lk] = VNum(nl)
+        }
         return
       }
       while o.elems.length() <= idx {
@@ -920,6 +954,26 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
       return
     }
     o.keys.push(key)
+  }
+  // A canonical array index whose Int32 parse overflowed still grows an
+  // Array exotic object's length (10.4.2.2); TypedArrays own no "length".
+  if is_indexed_kind(o.kind) && o.kind == "Array" {
+    let d = ch20_array_index_d(rt, key)
+    if d >= 0.0 {
+      let lk = hidden_len_key()
+      let cur = if o.props.contains(lk) {
+        match o.props[lk] {
+          VNum(x) => x
+          _ => o.elems.length().to_double()
+        }
+      } else {
+        o.elems.length().to_double()
+      }
+      let nl = d + 1.0
+      if nl > cur {
+        o.props[lk] = VNum(nl)
+      }
+    }
   }
   o.props[key] = v
 }
