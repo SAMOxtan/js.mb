@@ -874,7 +874,14 @@ fn tm_with(
       } else {
         n
       }
-      tm_set(rt, nid, iso[i].0, VNum(val.to_double()))
+      // 28.x PlainMonthDay.prototype.with: `year` is consumed by
+      // CalendarResolveFields for overflow only; the result keeps the
+      // receiver's reference ISO year (tm_new_like already copied it).
+      if cname == "PlainMonthDay" && iso[i].0 == "year" {
+        ()
+      } else {
+        tm_set(rt, nid, iso[i].0, VNum(val.to_double()))
+      }
     }
     i = i + 1
   }

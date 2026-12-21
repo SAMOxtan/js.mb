@@ -180,6 +180,17 @@ fn private_accessor_no_getter(rt : RT, ov : Value, key : String) -> Bool {
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  // Annex B.3.7: accessors installed on $262.IsHTMLDDA via
+  // Object.defineProperty live on the Realm, not in an arena object.
+  if is_html_dda_value(ov) {
+    let gk = "g:" + key
+    if rt.html_dda_acc.contains(gk) {
+      return call_value(rt, ov, VFunc(rt.html_dda_acc[gk]), [])
+    }
+    if rt.html_dda_acc.contains("s:" + key) {
+      return Ok(VUndefined)
+    }
+  }
   // 10.4.5.6 [[Get]]: canonical integer indices bypass the ordinary
   // accessor resolution, so an inherited getter on the same key is never
   // called ("OrdinaryGet was called!" sentinel family).
@@ -2658,7 +2669,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         if op == "||" && to_boolean(av, rt) {
           return normal_c(av)
         }
-        if op == "??" && is_nullish(av) == false {
+        if op == "??" && is_undef_or_null(av) == false {
           return normal_c(av)
         }
         return eval_expr(rt, env, this_v, b)
@@ -2738,7 +2749,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           } else if op == "||=" {
             to_boolean(old, rt) == false
           } else {
-            is_nullish(old)
+            is_undef_or_null(old)
           }
           if proceed == false {
             return normal_c(old)
@@ -2772,7 +2783,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         } else if op == "||=" {
           to_boolean(old, rt) == false
         } else {
-          is_nullish(old)
+          is_undef_or_null(old)
         }
         if proceed == false {
           return normal_c(old)

@@ -203,7 +203,7 @@ fn st_get_method(rt : RT, v : Value, key : String) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if is_nullish(m) {
+  if is_undef_or_null(m) {
     return Ok(VUndefined)
   }
   if ch27_callable(m) == false {
@@ -305,7 +305,7 @@ fn st_string_iterator_method(rt : RT, s : String) -> Result[Value, Flow] {
       m = rt.objs[sp].props[key]
     }
   }
-  if is_nullish(m) {
+  if is_undef_or_null(m) {
     m = VNative("String.prototype.@@iterator")
   }
   if ch27_callable(m) == false {
@@ -918,7 +918,7 @@ fn ch27_wrap_return(rt : RT, this_v : Value) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if is_nullish(m) {
+  if is_undef_or_null(m) {
     return Ok(iter_result(rt, VUndefined, true))
   }
   if ch27_callable(m) == false {

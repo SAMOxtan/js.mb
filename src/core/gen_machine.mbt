@@ -602,7 +602,7 @@ fn gen_apply_frame(
       if op == "||" && to_boolean(v, rt) {
         return CValue(v)
       }
-      if op == "??" && is_nullish(v) == false {
+      if op == "??" && is_undef_or_null(v) == false {
         return CValue(v)
       }
       if op == "&&" || op == "||" || op == "??" {

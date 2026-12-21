@@ -55,8 +55,13 @@ fn sp_get_method(rt : RT, v : Value, name : String) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if is_nullish(m) {
-    return Ok(VUndefined)
+  // 7.3.11 step 2: "If func is either undefined or null" is a TYPE
+  // check. is_nullish() special-cases [[IsHTMLDDA]] for the loose-equality
+  // / coalesce semantics; using it here made GetMethod discard a callable
+  // IsHTMLDDA returned from @@match/@@search/@@replace/@@split getters.
+  match m {
+    VUndefined | VNull => return Ok(VUndefined)
+    _ => ()
   }
   if is_callable(m) == false {
     return Err(FThrow(error_obj(rt, "TypeError", name + " is not callable")))

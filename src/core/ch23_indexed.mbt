@@ -68,7 +68,7 @@ fn ch23_from_items(
     Err(e) => return Err(e)
   }
   let out : Array[Value] = []
-  if is_nullish(meth) {
+  if is_undef_or_null(meth) {
     let items = match c23_to_list(rt, src) {
       Ok(x) => x
       Err(e) => return Err(e)

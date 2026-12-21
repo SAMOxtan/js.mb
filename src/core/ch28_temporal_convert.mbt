@@ -1073,6 +1073,24 @@ fn tm_to_temporal(
           }
           return Ok(nid)
         }
+        // 28.x ToTemporalMonthDay: even an already-initialized
+        // PlainMonthDay is copied into a NEW instance (assert.notSameValue
+        // in argument-plainmonthday.js / fields-object.js). The internal
+        // reference ISO year ("year") must be carried over so
+        // assertPlainMonthDay(..., 2000) and fields-plainmonthday.js (1960)
+        // keep seeing the original reference year.
+        if cname == "PlainMonthDay" {
+          let nid = obj_id_of(tm_new(rt, cname))
+          let keys : Array[String] = [
+            "year", "month", "monthCode", "day", "calendarId",
+          ]
+          let mut ki = 0
+          while ki < keys.length() {
+            tm_set(rt, nid, keys[ki], tm_get(rt, id, keys[ki]))
+            ki = ki + 1
+          }
+          return Ok(nid)
+        }
         return Ok(id)
       }
     _ => ()
@@ -1302,7 +1320,10 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
   } else if cname == "PlainYearMonth" {
     ["year", "month"]
   } else if cname == "PlainMonthDay" {
-    ["month", "day"]
+    // 28.x: [[ISOYear]] (reference ISO year) is part of the value, so
+    // equals() distinguishes PlainMonthDays with different 4th-arg years
+    // (equals/basic.js "different reference years").
+    ["year", "month", "day"]
   } else if cname == "PlainTime" {
     ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"]
   } else {

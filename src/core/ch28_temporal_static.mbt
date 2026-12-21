@@ -258,6 +258,25 @@ fn tm_parse_month_day(
   if s.length() >= 2 && s[0].to_int() == 45 && s[1].to_int() == 45 {
     i = 2
   }
+  // 13.35 ParseTemporalMonthDayString: a full Date with a six-digit
+  // extended year ("±YYYYYY-MM-DD") is a valid month-day source. The year
+  // does NOT go through ISODateWithinLimits here (it only drives overflow),
+  // so tm_scan_iso's ±275760 year limit must not reject ±999999. Skip the
+  // "±YYYYYY-" prefix and parse the month-day as usual.
+  if i == 0 &&
+    s.length() >= 8 &&
+    (s[0].to_int() == 43 || s[0].to_int() == 45) &&
+    tm_iso_digits(s, 1, 6) >= 0 &&
+    s[7].to_int() == 45 {
+    // 13.35 / ParseISODateTime: "-000000" is a negative-zero extended
+    // year and MUST be a RangeError (year-zero.js in 4 PlainMonthDay dirs).
+    if s[0].to_int() == 45 && tm_iso_digits(s, 1, 6) == 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid extended ISO year")),
+      )
+    }
+    i = 8
+  }
   if i + 2 > s.length() {
     return Err(FThrow(error_obj(rt, "RangeError", "invalid ISO month")))
   }

@@ -226,6 +226,10 @@ pub(all) struct RT {
   /// [[OwnPropertyKeys]] all consult it. Kept on the Realm so two
   /// evaluations never share deletion state.
   native_deleted : Map[String, Bool]
+  /// Annex B.3.7 / $262.IsHTMLDDA: this one VNative token can carry
+  /// user-defined accessor descriptors (custom-*-emulates-undefined.js).
+  /// Key = "g:" / "s:" + property key, value = func id.
+  html_dda_acc : Map[String, Int32]
   /// Host execution budget. Every evaluation gets a fresh Realm and a fresh
   /// budget; an unbounded script (or a test262 stress case with millions of
   /// iterations) terminates with an explicit InternalError completion instead
@@ -397,6 +401,7 @@ fn new_rt() -> RT {
     iter_next_method: Map::from_array([]),
     gen_frames: Map::from_array([]),
     native_deleted: Map::from_array([]),
+    html_dda_acc: Map::from_array([]),
     // 8M is the measured value with zero regressions in batch 0 (282 real
     // failures, 0 InternalError). Lowering it to 1M / 200K manufactured
     // 28 / 38 fake InternalError failures in the decodeURI stress cases.
@@ -1804,6 +1809,20 @@ fn is_nullish(v : Value) -> Bool {
   if is_html_dda_value(v) {
     return true
   }
+  match v {
+    VUndefined | VNull => true
+    _ => false
+  }
+}
+
+///|
+
+///|
+/// 13.15 / 13.16 / 7.3.11: "is undefined or null" is a TYPE check.
+/// is_nullish() also folds an [[IsHTMLDDA]] object into null for the
+/// Annex B IsLooselyEqual semantics; short-circuit decisions must not
+/// use it (coalesce/emulates-undefined.js).
+fn is_undef_or_null(v : Value) -> Bool {
   match v {
     VUndefined | VNull => true
     _ => false

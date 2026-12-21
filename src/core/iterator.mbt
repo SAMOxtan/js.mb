@@ -259,7 +259,7 @@ fn iter_close(rt : RT, it : Value) -> Result[Unit, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if is_nullish(m) {
+  if is_undef_or_null(m) {
     return Ok(())
   }
   if ch27_callable(m) == false {

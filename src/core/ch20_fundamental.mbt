@@ -726,6 +726,20 @@ fn ch20_define_prop(
           }
           define_func_accessor(rt, fid, key, g, s)
         }
+      VNative(d) if d == "host.IsHTMLDDA" => {
+        // This dispatch token has no arena object; keep its accessor
+        // halves on the Realm so OrdinaryGet can dispatch them.
+        if has_get && g < 0 {
+          let _ = rt.html_dda_acc.remove("g:" + key)
+        } else if g >= 0 {
+          rt.html_dda_acc["g:" + key] = g
+        }
+        if has_set && s < 0 {
+          let _ = rt.html_dda_acc.remove("s:" + key)
+        } else if s >= 0 {
+          rt.html_dda_acc["s:" + key] = s
+        }
+      }
       _ => define_accessor(rt, oid, key, g, s)
     }
     if g < 0 && s < 0 {

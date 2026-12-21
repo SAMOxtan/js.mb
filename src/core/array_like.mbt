@@ -470,13 +470,13 @@ fn array_like_index_of(
   // included via ch20_own_keys) instead of a 2^53-step loop.
   let big_keys : Array[String] = []
   let big_vals : Array[Double] = []
-  if full > 2147483648.0 {
+  if full > len.to_double() {
     let ks = ch20_own_keys(rt, ov)
     let mut ki = 0
     while ki < ks.length() {
       let key = ks[ki]
       let d = to_number(VStr(key), rt)
-      if d >= 2147483648.0 &&
+      if d >= len.to_double() &&
         d < full &&
         d == floor_d(d) &&
         d.to_int64().to_string() == key &&

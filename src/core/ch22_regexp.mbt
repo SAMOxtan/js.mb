@@ -577,6 +577,13 @@ fn ch22r_ctor(
   let p = arg(args, 0)
   let f = arg(args, 1)
   let has_flags = args.length() > 1 && (f is VUndefined) == false
+  // 22.2.1.1 step 1: ? IsRegExp(pattern) is an observable Get(pattern,
+  // @@match). Construct(C, « R, flagsString ») in @@matchAll relies on it
+  // (isregexp-called-once.js / isregexp-this-throws.js).
+  let _ = match sp_is_reg_exp(rt, p) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   // RegExp(re) with no flags returns the same object; RegExp(re) with `new`
   // and explicit-flag variants are resolved through ch22r_resolve_args.
   if ch22r_is_re_obj(rt, p) && has_flags == false && is_new == false {
