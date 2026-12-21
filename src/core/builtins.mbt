@@ -1259,6 +1259,10 @@ fn init_runtime(rt : RT) -> Unit {
   def(rt, console, "warn", "console.warn")
   def(rt, console, "error", "console.error")
   set_global(rt, "console", VObj(console))
+  // Legacy test262 host facility: `Array.print = print;` in
+  // RegExp/prototype/Symbol.replace/coerce-global.js expects a global
+  // `print` function. Reuse the already-registered console.log native.
+  set_global(rt, "print", VNative("console.log"))
 
   // ---- 10.5 Proxy ----
   // Proxy is a constructor (unlike Symbol / BigInt, listed in
