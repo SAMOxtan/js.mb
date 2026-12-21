@@ -46,6 +46,14 @@ fn tm_static(
           ),
         )
       }
+      // 28.x Duration.compare step 4: ? ToRelativeTemporalObject(options)
+      // is UNCONDITIONAL. An invalid relativeTo (bad ISO string, bare Z,
+      // offset/zone mismatch) must throw even when both durations are
+      // identical and no calendar unit needs balancing.
+      let _ = match tm_resolve_relative(rt, rel) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     return Ok(VNum(tm_cmp_records(rt, ai, bi, cname).to_double()))
   }
