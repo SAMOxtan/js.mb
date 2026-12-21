@@ -1159,6 +1159,20 @@ fn c25_json_stringify(
   if c25_is_callable(replacer) {
     replacer_fn = replacer
     has_fn = true
+  } else if obj_id_of(replacer) >= 0 &&
+    obj_id_of(replacer) < rt.objs.length() &&
+    rt.objs[obj_id_of(replacer)].kind == "Proxy" &&
+    ch27_is_object(proxy_handler(rt, obj_id_of(replacer))) == false {
+    // 7.2.2 IsArray: a Proxy with a null [[ProxyHandler]] throws.
+    // is_array() returns Bool and silently falls through, so the whole
+    // PropertyList path (and every revoked trap) was skipped.
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot perform 'get' on a proxy that has been revoked",
+        ),
+      ),
+    )
   } else if is_array(rt, replacer) {
     has_list = true
     // 25.5.1 step 4.b: len = ? ToLength(? Get(replacer, "length")),
