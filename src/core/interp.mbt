@@ -3926,7 +3926,12 @@ fn call_value(
       let arguments_obj = if f.is_arrow {
         VUndefined
       } else {
-        make_array(rt, fargs)
+        let ao = make_array(rt, fargs)
+        // 10.4.4 Arguments Exotic Objects: tag the hidden slot so
+        // Object.prototype.toString's builtinTag can report "Arguments"
+        // without changing the arena kind (Array fast paths stay intact).
+        set_prop(rt, obj_id_of(ao), char_of(0) + "arguments", VBool(true))
+        ao
       }
       if f.is_arrow == false {
         rt.envs[env].vars["arguments"] = arguments_obj

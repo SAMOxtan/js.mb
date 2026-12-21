@@ -962,7 +962,9 @@ fn ch21_number_method(
       Ok(d) => d
       Err(e) => return Err(e)
     }
-    if args.length() == 0 || is_nullish(args[0]) {
+    // 21.1.3.2 step 3: ONLY undefined selects the auto (shortest) form.
+    // null goes through ? ToIntegerOrInfinity -> 0 (tointeger-fractiondigits.js).
+    if args.length() == 0 || args[0] is VUndefined {
       return Ok(VStr(ch21_to_exponential_auto(d)))
     }
     // 21.1.3.2: ? ToIntegerOrInfinity(fractionDigits).
@@ -1477,8 +1479,18 @@ fn ch21_bigint_static(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let xv = arg(args, 1)
-    let s = to_string(xv, rt)
+    // 21.2.1.1 / 21.2.1.2 step 3: ? ToBigInt(value). Reuse the
+    // single abrupt-aware 7.1.14 channel (ToPrimitive(number), TypeError
+    // for undefined/null/Symbol, bool -> 1n/0n); the old to_string
+    // projection turned true into "true" -> 0n and swallowed hooks.
+    let bv = match ch21_bigint_value(rt, arg(args, 1)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let s = match bv {
+      VBigInt(x) => x
+      _ => "0"
+    }
     let v = ch21_int64_of_str(s)
     if m == "asIntN" {
       if bits <= 0 {

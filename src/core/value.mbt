@@ -1505,7 +1505,8 @@ fn to_index_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
   // 7.1.5 truncates toward zero BEFORE the 7.1.22 `integerIndex < 0`
   // check: -0.9 becomes -0, which is NOT < 0 (bits-toindex.js).
   let n = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
-  if n < 0.0 {
+  // 7.1.22 step 2: integerIndex > 2^53-1 is a RangeError.
+  if n < 0.0 || n > 9007199254740991.0 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "ToIndex: index out of range")),
     )

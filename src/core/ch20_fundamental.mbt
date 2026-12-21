@@ -1051,7 +1051,20 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
         _ => ov
       }
       let builtin_tag = if is_array(rt, leaf) {
-        "Array"
+        // 20.1.3.6 step 12: builtinTag is "Arguments" for an arguments
+        // exotic object. The engine models it as an Array with a hidden
+        // internal-slot marker (own_keys hides NUL-prefixed keys).
+        match leaf {
+          VObj(id) =>
+            if id >= 0 &&
+              id < rt.objs.length() &&
+              get_prop(rt, id, char_of(0) + "arguments") is VBool(true) {
+              "Arguments"
+            } else {
+              "Array"
+            }
+          _ => "Array"
+        }
       } else {
         match leaf {
           VFunc(_) | VNative(_) => "Function"
@@ -2461,16 +2474,25 @@ fn ch20_boolean_method(
 fn ch20_symbol_value(rt : RT, v : Value) -> Result[Value, Flow] {
   // 20.4.1.1 step 2: if description is not undefined,
   // set desc to ? ToString(description).
-  let desc = if v is VUndefined {
-    ""
-  } else {
+  let has_desc = (v is VUndefined) == false
+  let desc = if has_desc {
     match to_string_checked(v, rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
+  } else {
+    ""
   }
   rt.sym_counter[0] = rt.sym_counter[0] + 1
-  let id = desc + char_of(0) + rt.sym_counter[0].to_string()
+  // 20.4.1.1: Symbol() has NO [[Description]] while Symbol("") has the
+  // empty string. Keep a 'u'/'s' tag after the NUL separator so the
+  // description getter can tell them apart; symbol_description() still
+  // truncates at the first NUL, so all other projections are unchanged.
+  let id = desc +
+    char_of(0) +
+    (if has_desc { "s" } else { "u" }) +
+    char_of(0) +
+    rt.sym_counter[0].to_string()
   Ok(VSymbol(id))
 }
 
@@ -2573,13 +2595,15 @@ fn ch20_symbol_proto_method(
     }
   }
   if m == "description" {
-    // 20.4.3.1 Symbol.prototype.description (getter in the spec; registered
-    // as a method because the engine has no accessors). Symbol() with no
-    // description shares Symbol("")'s identity and reports undefined here.
+    // 20.4.3.1 get Symbol.prototype.description: return the optional
+    // [[Description]] (undefined when absent, "" for Symbol("")).
     match sym {
       VSymbol(s) => {
         let d = symbol_description(s)
-        if d.length() == 0 {
+        let tag_pos = d.length() + 1
+        if s.length() > tag_pos + 1 &&
+          slice_str(s, tag_pos, tag_pos + 1) == "u" &&
+          slice_str(s, d.length(), d.length() + 1) == char_of(0) {
           return Ok(VUndefined)
         }
         return Ok(VStr(d))
