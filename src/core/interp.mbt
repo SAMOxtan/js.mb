@@ -3778,6 +3778,19 @@ fn make_class_inner(
       }
       CEAccessor(_, is_get, params, b, st) =>
         if st {
+          // 15.7.14: F.prototype is non-configurable; defining a static
+          // accessor named "prototype" violates the ValidateAndApply
+          // invariants and must throw TypeError, like static fields do
+          // via ch20_define_prop (getters-non-configurable-err.js).
+          if bk == "prototype" {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot define static accessor prototype",
+                ),
+              ),
+            )
+          }
           // Static accessors live on the constructor (a Func value, which has
           // no accessor table). Install the function value so the element is
           // at least addressable; prototype accessors are fully implemented.
