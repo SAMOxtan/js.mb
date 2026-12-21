@@ -318,8 +318,13 @@ fn helper_limit(rt : RT, v : Value) -> Result[Int32, Flow] {
     _ => ()
   }
   let d = to_number_prim(p, rt)
+  // 27.1.2.4: truncate(+Infinity) is +Infinity, which is NOT < 0, so
+  // take/drop(Infinity) are legal. The Int32 counter can never reach
+  // this bound, so projecting it to the Int32 max is equivalent.
+  if d == inf() {
+    return Ok(2147483647)
+  }
   if is_nan(d) ||
-    d == inf() ||
     d == 0.0 - inf() ||
     d < 0.0 ||
     d > 9007199254740991.0 ||

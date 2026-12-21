@@ -432,13 +432,24 @@ fn call_ta_ext_method(
         FThrow(error_obj(rt, "RangeError", "Invalid typed array index")),
       )
     }
-    // The result keeps the length captured at step 3. Reading through
-    // ta_elem_at (which decodes the CURRENT Data Block) gives undefined ->
-    // 0 / NaN for elements lost to a shrink, exactly as specified.
+    // The result keeps the length captured at step 3. ta_elem_at decodes
+    // the CURRENT Data Block, so a coercion hook that shrinks the RAB
+    // makes the remaining reads return undefined. Only BigInt views reject
+    // undefined (Set with a BigInt content type -> TypeError); numeric
+    // views convert it to 0 / NaN as the spec's `converted` expects.
+    let big_view = kind == "BigInt64Array" || kind == "BigUint64Array"
     let vals : Array[Value] = []
     let mut j = 0
     while j < n {
-      vals.push(ta_elem_at(rt, tid, j))
+      let ev = ta_elem_at(rt, tid, j)
+      if big_view && ev is VUndefined {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "TypedArray element is out of bounds"),
+          ),
+        )
+      }
+      vals.push(ev)
       j = j + 1
     }
     let ki = kd.to_int()
