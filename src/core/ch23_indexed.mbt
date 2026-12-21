@@ -151,7 +151,11 @@ fn c23_norm(i : Int32, n : Int32) -> Int32 {
 fn c23_to_list(rt : RT, src : Value) -> Result[Array[Value], Flow] {
   let out : Array[Value] = []
   let len_d = match get_value_slot(rt, src, "length") {
-    Ok(v) => to_number(v, rt)
+    Ok(v) =>
+      match to_number_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     Err(e) => return Err(e)
   }
   if is_nan(len_d) || len_d <= 0.0 {

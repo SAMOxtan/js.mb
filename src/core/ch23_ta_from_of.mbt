@@ -36,6 +36,15 @@ fn ta_from_items(
   this_arg : Value,
 ) -> Result[Array[Value], Flow] {
   let out : Array[Value] = []
+  // 23.2.4.3 step 3 must precede step 4 (GetMethod(items, @@iterator)):
+  // a non-callable mapfn throws before the source's @@iterator getter is
+  // ever observed (mapfn-is-not-callable.js asserts getIterator === 0).
+  let use_map = c23_is_callable(mapfn)
+  if mapfn is VUndefined {
+    let _ = ()
+  } else if use_map == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "mapfn is not callable")))
+  }
   let iter_key = to_property_key(VSymbol("Symbol.iterator"), rt)
   let iter_method = match get_value_slot(rt, items_v, iter_key) {
     Ok(x) => x
@@ -52,14 +61,6 @@ fn ta_from_items(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-  }
-  let use_map = c23_is_callable(mapfn)
-  if mapfn is VUndefined {
-    // 23.2.4.3 step 8: an explicitly supplied non-callable mapfn is a
-    // TypeError; undefined (absent or explicit) means no mapping.
-    let _ = ()
-  } else if use_map == false {
-    return Err(FThrow(error_obj(rt, "TypeError", "mapfn is not callable")))
   }
   let mut i = 0
   while i < items.length() {

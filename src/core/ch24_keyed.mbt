@@ -143,9 +143,18 @@ fn ch24_get_or_insert(
   } else {
     arg(args, 1)
   }
-  rt.objs[id].elems.push(key)
-  rt.objs[id].elems.push(val)
-  ch24_sync_size(rt, id, true)
+  // 24.1.3.x: the callback may have inserted the SAME key (or deleted
+  // and re-added it). Re-resolve so the computed value OVERWRITES the
+  // callback's own set instead of creating a duplicate entry that
+  // ch24_pair_find would return first.
+  let again = ch24_pair_find(rt, id, key)
+  if again >= 0 {
+    rt.objs[id].elems[again + 1] = val
+  } else {
+    rt.objs[id].elems.push(key)
+    rt.objs[id].elems.push(val)
+    ch24_sync_size(rt, id, true)
+  }
   Ok(val)
 }
 
