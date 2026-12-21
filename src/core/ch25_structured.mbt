@@ -656,6 +656,107 @@ fn c25_parse_value(
 }
 
 ///|
+
+///|
+/// 25.5.1 InternalizeJSONProperty(holder, name, reviver).
+/// Recursively walks the parsed value through [[Get]] / [[Delete]] /
+/// CreateDataPropertyOrThrow, then calls the reviver bottom-up. Both the
+/// array and the ordinary-object branch must be observable: reviver tests
+/// inject Proxies and getters into `this` to check the exact operation order.
+fn c25_internalize(
+  rt : RT,
+  holder : Value,
+  name : String,
+  reviver : Value,
+) -> Result[Value, Flow] {
+  let val = match get_value_slot(rt, holder, name) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let id = obj_id_of(val)
+  if id >= 0 {
+    if is_array(rt, val) {
+      // 7.3.18 LengthOfArrayLike: Get(val, "length") with abrupt checks.
+      let len_v = match get_value_slot(rt, val, "length") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let len = match to_len_int_checked(len_v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let mut i = 0
+      while i < len {
+        let prop = i.to_string()
+        let ne = match c25_internalize(rt, val, prop, reviver) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match ne {
+          VUndefined =>
+            if delete_prop(rt, obj_id_of(val), prop) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot delete JSON property " + prop,
+                  ),
+                ),
+              )
+            }
+          _ =>
+            match array_like_cdp(rt, val, prop, ne) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+        }
+        i = i + 1
+      }
+    } else {
+      let ks = own_keys(rt, obj_id_of(val))
+      let keys : Array[String] = []
+      let mut ki = 0
+      while ki < ks.length() {
+        if ch20_is_enumerable(rt, val, ks[ki]) {
+          keys.push(ks[ki])
+        }
+        ki = ki + 1
+      }
+      let mut j = 0
+      while j < keys.length() {
+        let prop = keys[j]
+        let ne = match c25_internalize(rt, val, prop, reviver) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match ne {
+          VUndefined =>
+            if delete_prop(rt, obj_id_of(val), prop) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot delete JSON property " + prop,
+                  ),
+                ),
+              )
+            }
+          _ =>
+            match array_like_cdp(rt, val, prop, ne) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+        }
+        j = j + 1
+      }
+    }
+  }
+  call_value(rt, holder, reviver, [VStr(name), val])
+}
+
+///|
 fn c25_json_parse(rt : RT, src : String) -> Result[Value, Flow] {
   let pos : Array[Int32] = [0]
   let v = match c25_parse_value(rt, src, pos) {
@@ -2130,7 +2231,17 @@ fn call_json(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     }
   } else if m == "parse" {
     let src = to_string(arg(args, 0), rt)
-    return c25_json_parse(rt, src)
+    let unfiltered = match c25_json_parse(rt, src) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let reviver = arg(args, 1)
+    if c25_is_callable(reviver) {
+      let root = new_obj(rt, "Object", proto_of(rt, "Object"))
+      set_prop(rt, root, "", unfiltered)
+      return c25_internalize(rt, VObj(root), "", reviver)
+    }
+    return Ok(unfiltered)
   } else {
     not_impl(rt, "JSON." + m)
   }
