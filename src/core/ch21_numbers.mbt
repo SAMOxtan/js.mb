@@ -887,8 +887,9 @@ fn ch21_number_method(
       Err(e) => return Err(e)
     }
     let mut radix = 10
-    if args.length() > 0 && is_nullish(args[0]) == false {
-      // 21.1.3.6: ? ToIntegerOrInfinity(radix).
+    if args.length() > 0 && (args[0] is VUndefined) == false {
+      // 21.1.3.6: ONLY undefined selects the default radix 10; null
+      // goes through ? ToIntegerOrInfinity -> 0 -> RangeError.
       radix = match to_integer_checked(args[0], rt) {
         Ok(x) => x
         Err(e) => return Err(e)
@@ -994,7 +995,7 @@ fn ch21_number_method(
       Ok(d) => d
       Err(e) => return Err(e)
     }
-    if args.length() == 0 || is_nullish(args[0]) {
+    if args.length() == 0 || args[0] is VUndefined {
       return Ok(VStr(ch21_num_to_radix(d, 10)))
     }
     // 21.1.3.5 step 4: ToIntegerOrInfinity(precision) must propagate
@@ -1463,8 +1464,9 @@ fn ch21_bigint_method(
       Err(e) => return Err(e)
     }
     let mut radix = 10
-    if args.length() > 0 && is_nullish(args[0]) == false {
-      // 21.1.3.6: ? ToIntegerOrInfinity(radix).
+    if args.length() > 0 && (args[0] is VUndefined) == false {
+      // 21.1.3.6: ONLY undefined selects the default radix 10; null
+      // goes through ? ToIntegerOrInfinity -> 0 -> RangeError.
       radix = match to_integer_checked(args[0], rt) {
         Ok(x) => x
         Err(e) => return Err(e)

@@ -1361,6 +1361,52 @@ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
 }
 
 ///|
+/// 7.3.19 OrdinaryHasInstance with abrupt [[GetPrototypeOf]] propagation.
+fn instance_of_checked(rt : RT, a : Value, b : Value) -> Result[Bool, Flow] {
+  let pid = obj_id_of(get_value_prop(rt, b, "prototype"))
+  if pid < 0 {
+    return Ok(false)
+  }
+  let mut cur_v : Value = a
+  let mut hops = 0
+  while hops < 64 {
+    let next : Value = match cur_v {
+      VObj(id) => {
+        if id == pid {
+          return Ok(true)
+        }
+        if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+          // 10.5.1: the Proxy [[GetPrototypeOf]] internal method runs
+          // the trap; a throwing trap must propagate (value-get-
+          // prototype-of-err.js).
+          match call_object_method(rt, cur_v, "getPrototypeOf", [cur_v]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+        } else {
+          let p = rt.objs[id].proto[0]
+          if p < 0 {
+            return Ok(false)
+          }
+          VObj(p)
+        }
+      }
+      VFunc(_) => spec_get_prototype_of(rt, cur_v)
+      VNative(_) => spec_get_prototype_of(rt, cur_v)
+      _ => return Ok(false)
+    }
+    match next {
+      VObj(_) => cur_v = next
+      VFunc(_) => cur_v = next
+      VNative(_) => cur_v = next
+      _ => return Ok(false)
+    }
+    hops = hops + 1
+  }
+  Ok(false)
+}
+
+///|
 /// Host memory budget for string concatenation. `s = s + s` doubles the
 /// string on every step, so the step counter (`tick`) cannot prevent the wasm
 /// heap from reaching ~1.4 GB and killing the entire `moon test` process with
@@ -1731,7 +1777,11 @@ fn apply_binop(
     return Ok(VBool(hb))
   }
   if op == "instanceof" {
-    return Ok(VBool(instance_of(rt, a, b)))
+    let hit = match instance_of_checked(rt, a, b) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(hit))
   }
   // 13.15: ToInt32 via the already-converted operands. The old
   // to_integer(a, rt) re-ran ToPrimitive a THIRD time and swallowed a
@@ -2037,7 +2087,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         if is_abrupt(__c) {
           return __c
         }
-        out = out + to_string(comp_value(__c), rt)
+        // 13.2.3.7: ? ToString(value) — to_string() is a non-throwing
+        // projection that bypasses ToPrimitive (a Symbol wrapper would
+        // stringify to its [[SymbolData]] slot). Propagate abrupt flows.
+        let part = match to_string_checked(comp_value(__c), rt) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        out = out + part
         i = i + 1
       }
       if quasis.length() > exprs.length() {

@@ -71,6 +71,32 @@ fn call_native(
     // real [[Get]] (accessor side effects observable); if Type(P) is not
     // Object, throw a TypeError. instance_of is a plain Bool helper shared
     // with the `instanceof` operator, so the check belongs here.
+    // 7.3.19 step 2: a [[BoundTargetFunction]] delegates to
+    // ? InstanceofOperator(O, BC) BEFORE ? Get(C, "prototype").
+    let btv = match this_v {
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          if f.props.contains("_is_bound") {
+            match f.props.get("_bound_target") {
+              Some(x) => x
+              None => VUndefined
+            }
+          } else {
+            VUndefined
+          }
+        } else {
+          VUndefined
+        }
+      _ => VUndefined
+    }
+    if is_callable(btv) {
+      let hit = match instance_of_checked(rt, arg(args, 0), btv) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(hit))
+    }
     let pv = match get_value_slot(rt, this_v, "prototype") {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -84,7 +110,11 @@ fn call_native(
         ),
       )
     }
-    return Ok(VBool(instance_of(rt, arg(args, 0), this_v)))
+    let hit = match instance_of_checked(rt, arg(args, 0), this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(hit))
   }
   // 21.4.4.45 Date.prototype[@@toPrimitive](hint): hint must be one of
   // "string"/"default"/"number"; then OrdinaryToPrimitive with the
