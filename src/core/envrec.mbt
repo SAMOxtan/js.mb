@@ -339,6 +339,26 @@ fn eval_decl_instantiation(
   // binds a VarDeclaredName makes `eval("var a = 42")` inside a default
   // parameter expression a SyntaxError (eval-var-scope-syntax-err.js).
   if is_sloppy && ve != env {
+    // 19.2.1.3 step 5.d: the walk is lexEnv -> varEnv. A non-simple
+    // parameter list stores its separate varEnv in `_var_env`, and that
+    // env is a DESCENDANT of parameterEnv, not an ancestor. Walking up
+    // from `env` then never reaches ve and falls through to the global
+    // record, where an ordinary `var x` binding is mistaken for a
+    // lexical conflict (scope-*-meth-param-*-var-* family).
+    let mut stop = ve
+    let mut probe = env
+    let mut ph = 0
+    let mut on_chain = false
+    while probe >= 0 && probe < rt.envs.length() && ph < 64 {
+      if probe == ve {
+        on_chain = true
+      }
+      probe = rt.envs[probe].parent[0]
+      ph = ph + 1
+    }
+    if on_chain == false && ve >= 0 && ve < rt.envs.length() {
+      stop = rt.envs[ve].parent[0]
+    }
     let mut cur = env
     let mut hops = 0
     while cur != ve && cur >= 0 && cur < rt.envs.length() && hops < 64 {
@@ -359,6 +379,9 @@ fn eval_decl_instantiation(
           }
           vi = vi + 1
         }
+      }
+      if on_chain == false && cur == stop {
+        break
       }
       cur = rt.envs[cur].parent[0]
       hops = hops + 1
