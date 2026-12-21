@@ -1947,11 +1947,13 @@ fn ch21_date_getter(rt : RT, this_v : Value, m : String) -> Result[Value, Flow] 
   if m == "getTime" || m == "valueOf" {
     return Ok(VNum(ms))
   }
-  if m == "getTimezoneOffset" {
-    return Ok(VNum(0.0))
-  }
+  // 21.4.4.4: If t is NaN, return NaN (checked BEFORE the UTC-offset 0
+  // projection, which assumes the host has no DST/offset).
   if is_nan(ms) {
     return Ok(VNum(nan()))
+  }
+  if m == "getTimezoneOffset" {
+    return Ok(VNum(0.0))
   }
   let f = ch21_date_fields(ms)
   if m == "getFullYear" || m == "getUTCFullYear" {

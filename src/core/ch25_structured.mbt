@@ -862,6 +862,19 @@ fn c25_escape(s : String) -> String {
       out = out + "\\t"
     } else if c < 32 {
       out = out + "\\u00" + c25_hex2(c)
+    } else if c >= 55296 && c <= 56319 && i + 1 < s.length() {
+      // 25.5.1.1 QuoteJSONString: a well-formed surrogate PAIR is emitted
+      // verbatim; anything else in the surrogate range is a lone unit and
+      // must be escaped as \uXXXX (lowercase hex).
+      let c2 = s[i + 1].to_int()
+      if c2 >= 56320 && c2 <= 57343 {
+        out = out + char_of(c) + char_of(c2)
+        i = i + 2
+        continue
+      }
+      out = out + "\\u" + c25_hex2(c / 256) + c25_hex2(c % 256)
+    } else if c >= 55296 && c <= 57343 {
+      out = out + "\\u" + c25_hex2(c / 256) + c25_hex2(c % 256)
     } else {
       out = out + char_of(c)
     }
