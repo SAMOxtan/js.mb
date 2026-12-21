@@ -538,6 +538,14 @@ fn make_ref_from_expr_compound(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        // 13.3.1.1: RequireObjectCoercible(base) precedes ToPropertyKey.
+        // A null/undefined base must throw its TypeError BEFORE the key's
+        // toString is consulted (S11.13.2_A7.*_T1/T2.js); the key
+        // EXPRESSION itself has already been evaluated above, so its
+        // side effects and abrupt completions still win.
+        if is_nullish(ov) {
+          return Ok(ref_prop(ov, "", is_strict(rt)))
+        }
         let key = match to_property_key_checked(kv, rt) {
           Ok(x) => x
           Err(e) => return Err(e)
