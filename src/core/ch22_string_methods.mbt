@@ -595,17 +595,28 @@ fn sp_replace(
         Err(e) => return Err(e)
       }
     } else {
-      rs_get_substitution(needle, s, pos, [], template)
+      // 22.1.3.17: no namedCaptures on the String path, so $<...>
+      // stays literal, exactly as GetSubstitution specifies.
+      match rs_get_substitution(rt, needle, s, pos, [], VUndefined, template) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     out = out + replacement
     next = pos + needle.length()
     if replace_all == false {
       break
     }
-    if needle.length() == 0 {
-      next = rs_advance(s, next, false)
+    // 22.1.3.17: for an EMPTY searchString the next match position is
+    // found from `next + advanceBy`, while nextSourcePosition stays at
+    // `pos + 0`. Moving `next` forward first made the substring between
+    // the two insertion points empty, dropping every original character
+    // (searchValue-empty-string.js: "__________" instead of "_a_a_...").
+    pos = if needle.length() == 0 {
+      str_index_of(s, needle, next + 1)
+    } else {
+      str_index_of(s, needle, next)
     }
-    pos = str_index_of(s, needle, next)
   }
   Ok(VStr(out + slice_str(s, next, s.length())))
 }

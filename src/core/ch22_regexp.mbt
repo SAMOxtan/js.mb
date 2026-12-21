@@ -432,7 +432,14 @@ fn call_regexp_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    return ch22r_exec(rt, this_v, to_string(arg(args, 0), rt))
+    // 22.2.3.3 step 1: ? ToString(S). The plain to_string projection
+    // turned {toString(){return "abcdefghi"}} into "[object Object]"
+    // and swallowed thrown completions (S15.10.6.2_A1_T4/T7).
+    let str = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch22r_exec(rt, this_v, str)
   }
   // 22.2.3.20 RegExp.prototype.test.
   if m == "test" {
@@ -440,7 +447,12 @@ fn call_regexp_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let r = match ch22r_exec(rt, this_v, to_string(arg(args, 0), rt)) {
+    // 22.2.3.20 step 1: ? ToString(S), same abrupt rule as exec.
+    let str = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let r = match ch22r_exec(rt, this_v, str) {
       Ok(v) => v
       Err(e) => return Err(e)
     }

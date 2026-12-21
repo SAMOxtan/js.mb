@@ -94,15 +94,13 @@ fn rs_result_elem(rt : RT, z : Value, i : Int32) -> Result[Value, Flow] {
 ///|
 /// 22.2.6.x GetSubstitution / @@replace: when namedCaptures is not
 /// undefined, ToObject(namedCaptures) is an abrupt TypeError for null.
-fn rs_named_captures(rt : RT, z : Value) -> Result[Unit, Flow] {
-  let g = match get_value_slot(rt, z, "groups") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if (g is VUndefined) == false && is_nullish(g) {
-    return Err(FThrow(error_obj(rt, "TypeError", "namedCaptures is nullish")))
-  }
-  Ok(())
+fn rs_named_captures(rt : RT, z : Value) -> Result[Value, Flow] {
+  // 22.2.7.1: ? Get(result, "groups") — a REAL [[Get]], so a throwing
+  // getter is observed (result-get-groups-prop-err.js). The ToObject
+  // TypeError for null is NOT here: it belongs to GetSubstitution's
+  // non-functional path only (named-groups-fn.js passes null to a
+  // functional replacer as its last argument).
+  get_prop_accessor(rt, z, "groups")
 }
 
 ///|
@@ -225,12 +223,14 @@ fn rs_search(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
 /// namedCaptures, replacementTemplate ). Named captures are unsupported by
 /// the engine's compile layer; $<name> expands to the empty string.
 fn rs_get_substitution(
+  rt : RT,
   matched : String,
   str : String,
   position : Int32,
   captures : Array[String],
+  named : Value,
   template : String,
-) -> String {
+) -> Result[String, Flow] {
   let m = template.length()
   let mut out = ""
   let mut i = 0
@@ -254,17 +254,30 @@ fn rs_get_substitution(
     } else if next == "'" {
       out = out + slice_str(str, position + matched.length(), str.length())
       i = i + 2
-    } else if next == "<" {
-      // Skip to the closing '>' (named capture groups are unavailable).
+    } else if next == "<" && (named is VUndefined) == false {
+      // 22.2.7.2: $<GroupName> is a substitution ONLY when
+      // namedCaptures is not undefined. Otherwise "$<" is literal.
       let mut j = i + 2
       while j < m && slice_str(template, j, j + 1) != ">" {
         j = j + 1
       }
-      if j < m {
-        i = j + 1
+      if j >= m {
+        out = out + "$"
+        i = i + 1
       } else {
-        out = out + "$<"
-        i = i + 2
+        let name = slice_str(template, i + 2, j)
+        let capture = match get_prop_accessor(rt, named, name) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if (capture is VUndefined) == false {
+          let cv = match to_string_checked(capture, rt) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          out = out + cv
+        }
+        i = j + 1
       }
     } else if next >= "0" && next <= "9" {
       let d1 = next
@@ -288,7 +301,7 @@ fn rs_get_substitution(
       i = i + 1
     }
   }
-  out
+  Ok(out)
 }
 
 ///|
@@ -403,8 +416,8 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
       Ok(x) => x
       Err(f) => return Err(f)
     }
-    match rs_named_captures(rt, z) {
-      Ok(_) => ()
+    let named = match rs_named_captures(rt, z) {
+      Ok(x) => x
       Err(f) => return Err(f)
     }
     let pos = if position < 0 {
@@ -442,6 +455,11 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
       }
       fargs.push(VNum(pos.to_double()))
       fargs.push(VStr(s))
+      // 22.2.7.1: namedCaptures (or S when undefined) is the LAST
+      // argument of a functional replacer.
+      if (named is VUndefined) == false {
+        fargs.push(named)
+      }
       let rv = match call_value(rt, VUndefined, rep, fargs) {
         Ok(x) => x
         Err(f) => return Err(f)
@@ -451,7 +469,17 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
         Err(f) => return Err(f)
       }
     } else {
-      rs_get_substitution(matched, s, pos, caps, template)
+      // 22.2.7.2 GetSubstitution: ToObject(namedCaptures) on null is a
+      // TypeError; only the non-functional path reaches it.
+      if (named is VUndefined) == false && is_nullish(named) {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "namedCaptures is nullish")),
+        )
+      }
+      match rs_get_substitution(rt, matched, s, pos, caps, named, template) {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
     }
     if pos >= next_pos {
       out = out + slice_str(s, next_pos, pos) + replacement
