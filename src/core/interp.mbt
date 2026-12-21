@@ -2929,10 +2929,24 @@ fn make_class_inner(
             )
           }
       }
-      let pp = get_value_prop(rt, pv, "prototype")
+      // 15.7.14 step 6.f: ? Get(superclass, "prototype") runs accessors
+      // and must yield an Object or null. A plain data-slot read silently
+      // skipped poison getters and fell back to %Object.prototype%.
+      let pp = match get_prop_accessor(rt, pv, "prototype") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       match pp {
         VObj(i) => i
-        _ => proto_of(rt, "Object")
+        VNull => -1
+        _ =>
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "Class extends value has non-object prototype",
+              ),
+            ),
+          )
       }
     }
     None => proto_of(rt, "Object")

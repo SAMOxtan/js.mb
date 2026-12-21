@@ -735,6 +735,9 @@ fn to_property_key(v : Value, rt : RT) -> String {
       }
     _ =>
       match to_primitive_input(rt, v, "string") {
+        // 7.1.19 step 2: a Symbol produced by ToPrimitive IS the
+        // property key; ToString(Symbol) would lose the identity tag.
+        Ok(VSymbol(x)) => "Symbol(" + x + ")"
         Ok(p) => to_string(p, rt)
         Err(_) => to_string(v, rt)
       }
@@ -762,6 +765,7 @@ fn to_property_key_checked(v : Value, rt : RT) -> Result[String, Flow] {
       )
     _ =>
       match to_primitive_input(rt, v, "string") {
+        Ok(VSymbol(x)) => Ok("Symbol(" + x + ")")
         Ok(pv) => Ok(to_string(pv, rt))
         Err(e) => Err(e)
       }
