@@ -1661,7 +1661,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           // a flagless pattern (e.g. `\p{...}` degraded to an identity
           // escape), a whole-family conformance gap.
           let id = new_obj(rt, "RegExp", proto_of(rt, "RegExp"))
-          ch22r_set_meta(rt, id, p, f)
+          // 22.2.6.1: toString reads ? Get(R,"flags"), whose getter emits
+          // letters in "dgimsuvy" order. new RegExp normalizes via
+          // ch22r_validate; the literal path stored the raw "ig" and
+          // produced "/abcd/ig" instead of "/abcd/gi".
+          let nf = match ch22r_norm_flags(f) {
+            Ok(x) => x
+            Err(_) => f
+          }
+          ch22r_set_meta(rt, id, p, nf)
           normal_c(VObj(id))
         }
         _ => normal_c(lit_value(l))
