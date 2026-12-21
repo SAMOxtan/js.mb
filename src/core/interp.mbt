@@ -3276,7 +3276,11 @@ fn make_class_inner(
     let bk = private_brand_key(rt, k)
     match elems[i2] {
       CEMethod(_, params, b, st, kind) =>
-        if st && k != "constructor" {
+        // 15.7.14: only a NON-static literal "constructor" is the class
+        // constructor. `static constructor` (and static ['constructor'])
+        // is an ordinary MethodDefinition installed on F, so it must not
+        // be skipped here (grammar-static-ctor-*-valid.js, 16 cases).
+        if st {
           let f = make_func(
             rt,
             k,
