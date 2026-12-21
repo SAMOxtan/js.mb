@@ -299,6 +299,18 @@ fn iter_collect(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  iter_collect_from(rt, it, count, has_rest)
+}
+
+///|
+/// Same stepping protocol for callers that must hold the iterator record
+/// themselves (13.15.1 evaluates lRefs before the first IteratorStepValue).
+fn iter_collect_from(
+  rt : RT,
+  it : Value,
+  count : Int32,
+  has_rest : Bool,
+) -> Result[IterCollect, Flow] {
   let items : Array[Value] = []
   let rest : Array[Value] = []
   let mut i = 0

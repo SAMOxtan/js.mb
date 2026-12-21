@@ -1426,6 +1426,31 @@ fn ch21_bigint_value(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 7.1.14 ToBigInt: unlike the BigInt() constructor, a Number primitive
+/// is a TypeError (there is no Number branch in the abstract operation).
+fn ch21_to_bigint_strict(rt : RT, v : Value) -> Result[Value, Flow] {
+  let prim = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match prim {
+    VNum(_) =>
+      Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert a Number value to a BigInt",
+          ),
+        ),
+      )
+    VObj(_) | VFunc(_) | VNative(_) =>
+      Err(
+        FThrow(error_obj(rt, "TypeError", "Cannot convert object to a BigInt")),
+      )
+    _ => ch21_bigint_value(rt, prim)
+  }
+}
+
+///|
 fn ch21_bigint_method(
   rt : RT,
   this_v : Value,
@@ -1483,7 +1508,7 @@ fn ch21_bigint_static(
     // single abrupt-aware 7.1.14 channel (ToPrimitive(number), TypeError
     // for undefined/null/Symbol, bool -> 1n/0n); the old to_string
     // projection turned true into "true" -> 0n and swallowed hooks.
-    let bv = match ch21_bigint_value(rt, arg(args, 1)) {
+    let bv = match ch21_to_bigint_strict(rt, arg(args, 1)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

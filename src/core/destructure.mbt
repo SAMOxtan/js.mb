@@ -85,6 +85,41 @@ fn assign_pattern(
 }
 
 ///|
+/// 13.15.1 AssignmentElement: put through an already-evaluated lRef,
+/// applying the Initializer (and NamedEvaluation) on that same reference.
+fn dstr_put(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  t : Expr,
+  lr : Ref?,
+  v : Value,
+) -> Result[Unit, Flow] {
+  match lr {
+    Some(r) => {
+      let out = match t {
+        EAssign("=", tgt, d) if v is VUndefined =>
+          match result_of_comp(eval_expr(rt, env, this_v, d)) {
+            Ok(dv) =>
+              if spec_is_anonymous_function_definition(d) {
+                match tgt {
+                  EIdent(n) => named_evaluation(rt, dv, n)
+                  _ => dv
+                }
+              } else {
+                dv
+              }
+            Err(e) => return Err(e)
+          }
+        _ => v
+      }
+      put_value(rt, r, out)
+    }
+    None => assign_pattern(rt, env, this_v, t, v)
+  }
+}
+
+///|
 fn assign_pattern_dispatch(
   rt : RT,
   env : Int32,
@@ -114,7 +149,35 @@ fn assign_pattern_dispatch(
         }
         k = k + 1
       }
-      let c = match iter_collect(rt, v, count, has_rest) {
+      // 13.15.1: GetIterator first, then each AssignmentElement evaluates
+      // its lRef BEFORE the matching IteratorStepValue. A throwing computed
+      // key must therefore IteratorClose without ever calling next().
+      let it = match iter_get(rt, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let refs : Array[Ref?] = []
+      let mut ri = 0
+      while ri < items.length() {
+        let tgt = match items[ri] {
+          EAssign("=", t, _) => t
+          x => x
+        }
+        if spec_simple_target(tgt) {
+          let r = match make_ref_from_expr(rt, env, this_v, tgt) {
+            Ok(x) => x
+            Err(e) => {
+              let _ = iter_close(rt, it)
+              return Err(e)
+            }
+          }
+          refs.push(Some(r))
+        } else {
+          refs.push(None)
+        }
+        ri = ri + 1
+      }
+      let c = match iter_collect_from(rt, it, count, has_rest) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -126,9 +189,9 @@ fn assign_pattern_dispatch(
             assign_pattern(rt, env, this_v, x, make_array(rt, c.rest))
           x =>
             if i < c.items.length() {
-              assign_pattern(rt, env, this_v, x, c.items[i])
+              dstr_put(rt, env, this_v, x, refs[i], c.items[i])
             } else {
-              assign_pattern(rt, env, this_v, x, VUndefined)
+              dstr_put(rt, env, this_v, x, refs[i], VUndefined)
             }
         }
         match r {
