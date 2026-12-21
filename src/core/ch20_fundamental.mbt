@@ -1037,23 +1037,36 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
       // the receiver before consulting builtin_tag.
       let ov = ch20_to_object_value(rt, this_v)
       let tag_key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+      // 20.1.3.6: builtinTag (step 4-15) MUST be computed BEFORE
+      // ? Get(O, @@toStringTag) (step 16). A get trap that revokes the
+      // proxy clears [[ProxyTarget]], so evaluating builtinTag after
+      // the Get loses "Array"/"Function" (proxy-revoked-during-get-call).
+      let leaf = match ov {
+        VObj(id) =>
+          if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+            proxy_chain_leaf(rt, id)
+          } else {
+            ov
+          }
+        _ => ov
+      }
+      let builtin_tag = if is_array(rt, leaf) {
+        "Array"
+      } else {
+        match leaf {
+          VFunc(_) | VNative(_) => "Function"
+          VObj(id) =>
+            if id >= 0 && id < rt.objs.length() {
+              ch20_builtin_tag(rt.objs[id].kind)
+            } else {
+              "Object"
+            }
+          _ => "Object"
+        }
+      }
       match get_value_slot(rt, ov, tag_key) {
         Ok(VStr(x)) => Ok(x)
-        Ok(_) =>
-          if is_array(rt, ov) {
-            Ok("Array")
-          } else {
-            match ov {
-              VFunc(_) | VNative(_) => Ok("Function")
-              VObj(id) =>
-                if id >= 0 && id < rt.objs.length() {
-                  Ok(ch20_builtin_tag(rt.objs[id].kind))
-                } else {
-                  Ok("Object")
-                }
-              _ => Ok("Object")
-            }
-          }
+        Ok(_) => Ok(builtin_tag)
         Err(e) => Err(e)
       }
     }

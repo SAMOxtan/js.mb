@@ -336,6 +336,15 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
         }
         return Ok(VUndefined)
       }
+      // 10.1.8.1: [[GetOwnProperty]] also returns DATA descriptors.
+      // Stopping at the first own data property on the chain is what
+      // makes %ArrayIteratorPrototype%[@@toStringTag] =
+      // "Array Iterator" win over %Iterator.prototype%[@@toStringTag]
+      // = "Iterator" (symbol-tag-*-builtin.js, 12 cases).
+      match o.props.get(key) {
+        Some(v) => return Ok(v)
+        None => ()
+      }
       cur = o.proto[0]
       hops = hops + 1
     }
