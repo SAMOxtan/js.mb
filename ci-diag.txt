@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50809642627 sha=d880e5d3e4e44135f538a237bfe09e6c142de49ba5c598677146adf2f0dd75f3) ===
-run_id=50809642627 sha=d880e5d3e4e44135f538a237bfe09e6c142de49ba5c598677146adf2f0dd75f3
+=== standard build diagnostics (run_id=50818013895 sha=68ee734f254d617903d92506badca136f00d9b460f3a351c49be2a4ce3e653b3) ===
+run_id=50818013895 sha=68ee734f254d617903d92506badca136f00d9b460f3a351c49be2a4ce3e653b3
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/8444d172-675b-4030-bd76-adf93d486b1f.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/35feb01d-4fba-4096-98f3-be64ce425d31.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2067:13 ]
@@ -75,9 +75,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:697:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:713:4 ]
      │
- 697 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 713 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
@@ -147,9 +147,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:697:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:713:4 ]
      │
- 697 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 713 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
