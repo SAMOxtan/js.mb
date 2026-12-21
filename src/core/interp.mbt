@@ -3160,7 +3160,17 @@ fn make_class_inner(
               }
             None => VUndefined
           }
-          set_func_prop(rt, cid, bk, v)
+          // 15.7.14: a static field is installed with
+          // DefinePropertyOrThrow(F, name, { value, writable:true,
+          // enumerable:true, configurable:true }). set_func_prop bypasses
+          // ValidateAndApply: `static ['prototype']` would silently
+          // overwrite the non-writable/non-configurable "prototype",
+          // and ordinary static fields would miss their enumerable flag.
+          let d = ch20_make_desc(rt, v, true, true, true)
+          let _ = match ch20_define_prop(rt, VFunc(cid), bk, d) {
+            Ok(__jsmb_u) => __jsmb_u
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
       CEDecoratorList(_) => ()
       CEStaticBlock(stmts) => {

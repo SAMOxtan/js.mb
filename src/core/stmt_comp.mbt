@@ -1059,6 +1059,15 @@ fn eval_switch_comp(
   while j < cases.length() {
     let (_, body) = cases[j]
     let s = eval_block_comp(rt, switch_env, this_v, body)
+    // 14.12.2 CaseBlockEvaluation step 3: an abrupt completion is
+    // returned as ? UpdateEmpty(R, V) instead of falling through to the
+    // next CaseClause. loop_iter treats an unlabelled CContinue as "next
+    // iteration" (correct for loops, wrong for switch), so short-circuit
+    // it here; CBreak keeps loop_iter's established normal_c(next).
+    match s.kind {
+      CContinue => return update_empty(s, v)
+      _ => ()
+    }
     match loop_iter(s, v, label) {
       Ok(nv) => v = nv
       Err(out) => return out
