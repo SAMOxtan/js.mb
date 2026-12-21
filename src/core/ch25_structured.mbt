@@ -1055,6 +1055,21 @@ fn c25_ser(
       Err(e) => return Err(e)
     }
   }
+  // 25.5.1 SerializeJSONProperty step 5: an object with a [[RawJSON]]
+  // internal slot serialises to its raw text verbatim (no quoting, no
+  // escaping), after toJSON and the replacer have been applied.
+  let rid = obj_id_of(v)
+  if rid >= 0 && rid < rt.objs.length() && rt.objs[rid].kind == "RawJSON" {
+    let raw = match get_value_slot(rt, v, "rawJSON") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let txt = match to_string_checked(raw, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(Some(txt))
+  }
   // 25.5.1 SerializeJSONProperty step 4: Number/String wrappers go
   // through the abrupt-capable ? ToNumber / ? ToString (a valueOf or
   // toString hook is observable); Boolean/BigInt read their internal slot.

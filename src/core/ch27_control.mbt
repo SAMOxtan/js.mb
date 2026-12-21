@@ -1204,6 +1204,14 @@ fn call_iterator_method(
     }
     return Ok(VBool(false))
   }
+  // 27.1.2.x consuming helpers are LAZY even on a snapshot Iterator:
+  // ch27_iter_snapshot drains the whole cursor, so an early exit would
+  // leave next() done:true instead of the remaining value
+  // (iterator-has-no-return.js in every/find/some). Same reasoning as the
+  // `includes` branch above, but routed through the shared consume channel.
+  if m == "every" || m == "some" || m == "find" {
+    return ch27_generic_consume(rt, this_v, m, args)
+  }
   let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
     return Ok(make_array(rt, src))

@@ -876,6 +876,54 @@ fn make_sparse_array_result(
 /// one. Every loop below scans `[0, span)` — indices beyond it are guaranteed
 /// holes, so skipping them is observably equivalent under 23.1.3 and avoids
 /// an O(len) loop inside a builtin that never calls `tick`.
+
+///|
+/// 23.1.3.30 steps 3/4/6: ? ToIntegerOrInfinity(start|end) in the Double
+/// domain (up to 2^53-1), then max(len + i, 0) / min(i, len). The generic
+/// array_like_to_int_checked folds to Int32 and would lose 2^32.
+fn array_like_slice_index(
+  rt : RT,
+  v : Value,
+  full : Double,
+) -> Result[Double, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let i = if is_nan(d) || d == 0.0 {
+    0.0
+  } else if d == inf() {
+    inf()
+  } else if d == 0.0 - inf() {
+    0.0 - inf()
+  } else if d < 0.0 {
+    ceil_d(d)
+  } else {
+    floor_d(d)
+  }
+  if i < 0.0 {
+    let r = full + i
+    Ok(if r < 0.0 { 0.0 } else { r })
+  } else if i > full {
+    Ok(full)
+  } else {
+    Ok(i)
+  }
+}
+
+///|
+/// Int32 projection of a Double index for the sparse scan loops only.
+fn array_like_slice_clamp(d : Double) -> Int32 {
+  if d >= 2147483647.0 {
+    2147483647
+  } else if d <= 0.0 - 2147483648.0 {
+    0 - 2147483647 - 1
+  } else {
+    d.to_int()
+  }
+}
+
+///|
 fn array_like_stack(
   rt : RT,
   ov : Value,
@@ -883,6 +931,7 @@ fn array_like_stack(
   args : Array[Value],
   len : Int32,
   span : Int32,
+  full : Double,
 ) -> Result[Value, Flow] {
   if m == "push" {
     let mut k = 0
@@ -902,16 +951,18 @@ fn array_like_stack(
     return Ok(VNum(nl.to_double()))
   }
   if m == "pop" {
-    // 23.1.3.19 step 3: even an empty receiver performs
-    // Set(O, "length", +0, true) — pop.call('') and frozen arrays throw.
-    if len == 0 {
+    // 23.1.3.19: len is ? LengthOfArrayLike(O), a ToLength value up to
+    // 2^53-1. The Int32 `len` projection loses it (clamps-to-integer-limit.js).
+    let flen = full
+    if flen == 0.0 {
       let _ = match array_like_set_throw(rt, ov, "length", VNum(0.0)) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       return Ok(VUndefined)
     }
-    let key = (len - 1).to_string()
+    let new_len = flen - 1.0
+    let key = new_len.to_int64().to_string()
     let v = match array_like_get(rt, ov, key) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
@@ -921,8 +972,7 @@ fn array_like_stack(
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let _ = match
-      array_like_set_throw(rt, ov, "length", VNum((len - 1).to_double())) {
+    let _ = match array_like_set_throw(rt, ov, "length", VNum(new_len)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1013,26 +1063,32 @@ fn array_like_stack(
   // `{length: 2**53-1}` and killed the whole moon test process (SIGTRAP).
   let out : Array[Value] = []
   if m == "slice" {
-    let __s0 = match array_like_to_int_checked(rt, arg(args, 0)) {
+    // 23.1.3.30 steps 3-7: relativeStart / relativeEnd are
+    // ToIntegerOrInfinity in the Double domain; count may exceed 2^32-1
+    // and ArraySpeciesCreate must then throw RangeError BEFORE any
+    // element write (create-*-invalid-len.js asserts callCount == 0).
+    let sf = match array_like_slice_index(rt, arg(args, 0), full) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let start = c23_norm(__s0, len)
-    let end = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
-      let __e1 = match array_like_to_int_checked(rt, args[1]) {
+    let ef = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
+      match array_like_slice_index(rt, args[1], full) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      c23_norm(__e1, len)
     } else {
-      len
+      full
     }
+    let count_d = if ef > sf { ef - sf } else { 0.0 }
+    // The sparse scan loops stay in the Int32 domain (span bounds them).
+    let start = array_like_slice_clamp(sf)
+    let end = array_like_slice_clamp(ef)
     let count = if end > start { end - start } else { 0 }
     // 23.1.3.30: ArraySpeciesCreate(O, count), then for each present
     // source index CreateDataPropertyOrThrow(A, k, fromValue). Going
     // through the species channel makes a non-extensible custom target
     // throw (target-array-non-extensible.js), as map/filter already do.
-    let a = match array_like_species_create(rt, ov, count.to_double()) {
+    let a = match array_like_species_create(rt, ov, count_d) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1053,8 +1109,7 @@ fn array_like_stack(
       }
       k = k + 1
     }
-    let _ = match
-      array_like_set_throw(rt, a, "length", VNum(count.to_double())) {
+    let _ = match array_like_set_throw(rt, a, "length", VNum(count_d)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -1149,7 +1204,7 @@ fn call_array_like_method(
     return array_like_concat(rt, ov, args)
   }
   if m == "push" || m == "pop" || m == "shift" || m == "unshift" || m == "slice" {
-    return array_like_stack(rt, ov, m, args, len, span)
+    return array_like_stack(rt, ov, m, args, len, span, full)
   }
   not_impl(rt, "Array.prototype." + m + " (array-like receiver)")
 }

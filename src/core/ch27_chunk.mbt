@@ -106,14 +106,14 @@ fn chunk_partial(rt : RT, it : Value) -> Bool {
 /// GetIteratorDirect(O): one cached Get(O, "next") and an IsCallable check.
 /// A throwing getter propagates WITHOUT IteratorClose (get-next-method-throws.js).
 fn chunk_get_direct(rt : RT, it : Value) -> Result[Value, Flow] {
+  // 7.4.1 GetIteratorDirect only does `? Get(O, "next")` and caches
+  // [[NextMethod]]. IsCallable is checked by 7.4.2 IteratorStep, i.e. at
+  // the first `iter.next()` (this-non-callable-next.js asserts the
+  // construction itself succeeds). iter_step already throws the same
+  // TypeError there, so no abrupt completion is lost.
   let next = match iter_record_next(rt, it) {
     Ok(x) => x
     Err(e) => return Err(e)
-  }
-  if ch27_callable(next) == false {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "iterator.next is not callable")),
-    )
   }
   Ok(next)
 }

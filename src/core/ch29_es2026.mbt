@@ -398,6 +398,27 @@ fn ch29_dispatch(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 25.5.x: text must be a valid JSON text with NO leading/trailing
+    // JSON whitespace. c25_json_parse already rejects empty text and
+    // trailing non-whitespace characters with a SyntaxError.
+    let bad_ws = if t.length() == 0 {
+      true
+    } else {
+      let first = t[0].to_int()
+      let last = t[t.length() - 1].to_int()
+      (first == 32 || first == 9 || first == 10 || first == 13) ||
+      last == 32 ||
+      last == 9 ||
+      last == 10 ||
+      last == 13
+    }
+    if bad_ws {
+      return Err(FThrow(error_obj(rt, "SyntaxError", "Invalid raw JSON text")))
+    }
+    let _ = match c25_json_parse(rt, t) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(ch29_make_raw_json(rt, t))
   }
   if name == "Error.prototype.stack" {
@@ -728,8 +749,11 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
 ///|
 /// 25.5.x JSON.rawJSON: a string wrapper carrying [[RawJSON]].
 fn ch29_make_raw_json(rt : RT, text : String) -> Value {
-  let id = new_obj(rt, "RawJSON", proto_of(rt, "String"))
-  set_prop(rt, id, "_raw_json", VStr(text))
+  // 25.5.x: a null-prototype object with ONE own "rawJSON" data property.
+  // The kind tag ("RawJSON") is the unobservable [[RawJSON]] internal slot.
+  let id = new_obj(rt, "RawJSON", -1)
+  set_prop(rt, id, "rawJSON", VStr(text))
+  ch20_set_flags(rt, VObj(id), "rawJSON", true, true, true)
   VObj(id)
 }
 
