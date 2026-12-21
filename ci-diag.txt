@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50859458962 sha=009558f6f240b0001d4bd3cf17d638c22c3233384a89eef1f0947074b2b87887) ===
-run_id=50859458962 sha=009558f6f240b0001d4bd3cf17d638c22c3233384a89eef1f0947074b2b87887
+=== standard build diagnostics (run_id=50861966598 sha=cf623145105c0617b82a9c2a3c9037039b00ff0ba3d9e85c93bf97f694c0ce89) ===
+run_id=50861966598 sha=cf623145105c0617b82a9c2a3c9037039b00ff0ba3d9e85c93bf97f694c0ce89
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/bcdbb8d4-bdaf-4d30-ae60-700afb0cf780.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/63c4971f-a2b1-4e92-a832-05c765f310c2.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2199:13 ]
@@ -18,6 +18,13 @@ Warning: [0002]
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:471:4 ]
+     │
+ 471 │ fn ch21_trim_zeros(s : String) -> String {
+     │    ───────┬───────  
+     │           ╰───────── Warning (unused_value): Unused function 'ch21_trim_zeros'
+─────╯
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
@@ -88,7 +95,7 @@ Warning: [0001]
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
-Finished. moon: ran 18 tasks, now up to date (11 warnings, 0 errors)
+Finished. moon: ran 18 tasks, now up to date (12 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2199:13 ]
@@ -97,6 +104,13 @@ Warning: [0002]
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
+Warning: [0001]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:471:4 ]
+     │
+ 471 │ fn ch21_trim_zeros(s : String) -> String {
+     │    ───────┬───────  
+     │           ╰───────── Warning (unused_value): Unused function 'ch21_trim_zeros'
+─────╯
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
@@ -167,7 +181,7 @@ Warning: [0001]
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
-Finished. moon: ran 4 tasks, now up to date (11 warnings, 0 errors)
+Finished. moon: ran 4 tasks, now up to date (12 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
