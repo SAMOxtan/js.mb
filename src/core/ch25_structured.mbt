@@ -656,6 +656,37 @@ fn c25_parse_value(
 }
 
 ///|
+/// 7.3.5 CreateDataPropertyOrThrow with the Proxy defineProperty trap.
+/// InternalizeJSONProperty writes into a value the reviver may have
+/// swapped for a Proxy, so the trap's abrupt completion is observable.
+fn c25_cdp_checked(
+  rt : RT,
+  out : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  let oid = obj_id_of(out)
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, did, "value", v)
+    set_prop(rt, did, "writable", VBool(true))
+    set_prop(rt, did, "enumerable", VBool(true))
+    set_prop(rt, did, "configurable", VBool(true))
+    let ps : Array[Value] = [out, proxy_key_value(key), VObj(did)]
+    match proxy_reflect_dispatch(rt, "defineProperty", out, key, ps) {
+      Ok(Some(VBool(b))) => if b { return Ok(()) }
+      Ok(Some(_)) => return Ok(())
+      Ok(None) => return array_like_cdp(rt, proxy_chain_leaf(rt, oid), key, v)
+      Err(e) => return Err(e)
+    }
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot create property '" + key + "'")),
+    )
+  }
+  array_like_cdp(rt, out, key, v)
+}
+
+///|
 
 ///|
 /// 25.5.1 InternalizeJSONProperty(holder, name, reviver).
@@ -693,8 +724,13 @@ fn c25_internalize(
           Err(e) => return Err(e)
         }
         match ne {
-          VUndefined =>
-            if delete_prop(rt, obj_id_of(val), prop) == false {
+          VUndefined => {
+            // step 4.c: ? val.[[Delete]](prop) (deleteProperty trap).
+            let ok = match proxy_delete(rt, val, prop) {
+              Ok(b) => b
+              Err(e) => return Err(e)
+            }
+            if ok == false {
               return Err(
                 FThrow(
                   error_obj(
@@ -705,8 +741,9 @@ fn c25_internalize(
                 ),
               )
             }
+          }
           _ =>
-            match array_like_cdp(rt, val, prop, ne) {
+            match c25_cdp_checked(rt, val, prop, ne) {
               Ok(_) => ()
               Err(e) => return Err(e)
             }
@@ -714,14 +751,11 @@ fn c25_internalize(
         i = i + 1
       }
     } else {
-      let ks = own_keys(rt, obj_id_of(val))
-      let keys : Array[String] = []
-      let mut ki = 0
-      while ki < ks.length() {
-        if ch20_is_enumerable(rt, val, ks[ki]) {
-          keys.push(ks[ki])
-        }
-        ki = ki + 1
+      // 25.5.1 step 3: ? EnumerableOwnPropertyNames -> ownKeys /
+      // getOwnPropertyDescriptor traps of a Proxy val must be observable.
+      let keys = match proxy_enumerable_own_keys(rt, val) {
+        Ok(xs) => xs
+        Err(e) => return Err(e)
       }
       let mut j = 0
       while j < keys.length() {
@@ -731,8 +765,13 @@ fn c25_internalize(
           Err(e) => return Err(e)
         }
         match ne {
-          VUndefined =>
-            if delete_prop(rt, obj_id_of(val), prop) == false {
+          VUndefined => {
+            // step 4.c: ? val.[[Delete]](prop) (deleteProperty trap).
+            let ok = match proxy_delete(rt, val, prop) {
+              Ok(b) => b
+              Err(e) => return Err(e)
+            }
+            if ok == false {
               return Err(
                 FThrow(
                   error_obj(
@@ -743,8 +782,9 @@ fn c25_internalize(
                 ),
               )
             }
+          }
           _ =>
-            match array_like_cdp(rt, val, prop, ne) {
+            match c25_cdp_checked(rt, val, prop, ne) {
               Ok(_) => ()
               Err(e) => return Err(e)
             }
@@ -875,15 +915,28 @@ fn c25_ser_array(
   id : Int32,
   indent : String,
 ) -> Result[String, Flow] {
-  let o = rt.objs[id]
-  let n = o.elems.length()
+  // 25.5.1 SerializeJSONArray step 4: ? LengthOfArrayLike(value) =
+  // ? Get(value, "length") then ToLength. A Proxy get trap that supplies
+  // length and a poisoned length getter are both observable.
+  let len_v = match get_value_slot(rt, VObj(id), "length") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let n = match to_len_int_checked(len_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if n == 0 {
     return Ok("[]")
   }
   let parts : Array[String] = []
   let mut i = 0
   while i < n {
-    let ev = o.elems[i]
+    // step 8: ? Get(value, !ToString(i)) before SerializeJSONProperty.
+    let ev = match get_value_slot(rt, VObj(id), i.to_string()) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let r = match c25_ser(rt, ctx, ev, VObj(id), i.to_string(), indent) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -920,9 +973,17 @@ fn c25_ser_object(
       li = li + 1
     }
   } else {
+    // 25.5.1 SerializeJSONObject: ? EnumerableOwnPropertyNames — string
+    // keys only, enumerable, through the Proxy ownKeys/descriptor traps.
+    // own_keys() leaked symbol keys (value-symbol.js) and non-enumerable
+    // internals such as RegExp lastIndex (value-tojson-not-function.js).
+    let ek = match proxy_enumerable_own_keys(rt, VObj(id)) {
+      Ok(xs) => xs
+      Err(e) => return Err(e)
+    }
     let mut ki = 0
-    while ki < keys0.length() {
-      keys.push(keys0[ki])
+    while ki < ek.length() {
+      keys.push(ek[ki])
       ki = ki + 1
     }
   }
@@ -973,7 +1034,10 @@ fn c25_ser(
   indent : String,
 ) -> Result[String?, Flow] {
   let mut v = value
-  if obj_id_of(v) >= 0 {
+  // 25.5.1 SerializeJSONProperty step 3: Type(value) is Object OR BigInt.
+  // GetV on a BigInt primitive starts at %BigInt.prototype% (yb1280), so
+  // BigInt.prototype.toJSON is observable and its receiver is `v` itself.
+  if obj_id_of(v) >= 0 || v is VBigInt(_) {
     let tj = match get_value_slot(rt, v, "toJSON") {
       Ok(x) => x
       Err(e) => return Err(e)
