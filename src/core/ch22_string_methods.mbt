@@ -544,9 +544,18 @@ fn sp_replace(
       }
     }
   }
-  let m = match sp_get_method(rt, search, "Symbol.replace") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.1.3.x step 2: If searchValue is not Object, skip the
+  // @@replace protocol lookup entirely. Reading Number.prototype /
+  // String.prototype [@@replace] on a primitive is not observable
+  // (cstm-replace*-on-*-primitive.js, 16 cases), while an Object
+  // searchValue still goes through GetMethod (cstm-replace-get-err.js).
+  let m = if ch27_is_object(search) == false {
+    VUndefined
+  } else {
+    match sp_get_method(rt, search, "Symbol.replace") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   let custom = match m {
     VUndefined => false
