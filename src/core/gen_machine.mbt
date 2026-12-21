@@ -498,7 +498,11 @@ fn gen_step_stmt(
 /// evaluator (one EObject containing just that property), so every
 /// __proto__ / computed-key / method / accessor semantic stays shared.
 /// A property WITH a nested yield is handed to the CEK (KObjProp frame).
-fn gen_copy_obj_props(rt : RT, dst : Int32, src_v : Value) -> Unit {
+fn gen_copy_obj_props(
+  rt : RT,
+  dst : Int32,
+  src_v : Value,
+) -> Result[Unit, Flow] {
   let src = obj_id_of(src_v)
   if src >= 0 {
     let ks = own_keys(rt, src)
@@ -507,11 +511,15 @@ fn gen_copy_obj_props(rt : RT, dst : Int32, src_v : Value) -> Unit {
       let k = ks[j]
       let hidden = k.length() > 0 && k[0].to_int() == 0
       if hidden == false && ch20_is_enumerable(rt, VObj(src), k) {
-        set_prop(rt, dst, k, get_prop(rt, src, k))
+        match get_prop_accessor(rt, VObj(src), k) {
+          Ok(v) => set_prop(rt, dst, k, v)
+          Err(f) => return Err(f)
+        }
       }
       j = j + 1
     }
   }
+  Ok(())
 }
 
 ///|
@@ -544,7 +552,10 @@ fn gen_obj_prop_step(
     if is_abrupt(c) {
       return gen_ctrl_of_comp(rt, c)
     }
-    gen_copy_obj_props(rt, id, comp_value(c))
+    match gen_copy_obj_props(rt, id, comp_value(c)) {
+      Ok(_) => ()
+      Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+    }
     i = i + 1
   }
   CValue(VObj(id))
@@ -676,7 +687,11 @@ fn gen_apply_frame(
     }
     KObjProp(ps, idx, id, env, tv) => {
       match ps[idx] {
-        PropSpread(_) => gen_copy_obj_props(rt, id, v)
+        PropSpread(_) =>
+          match gen_copy_obj_props(rt, id, v) {
+            Ok(_) => ()
+            Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+          }
         PropKV(k, _) => {
           let nv = named_evaluation(rt, v, sfn_name_key(k))
           if k == "__proto__" {

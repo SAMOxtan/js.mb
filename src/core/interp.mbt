@@ -1825,7 +1825,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
                 let k = ks[j]
                 let hidden = k.length() > 0 && k[0].to_int() == 0
                 if hidden == false && ch20_is_enumerable(rt, VObj(sid), k) {
-                  set_prop(rt, id, k, get_prop(rt, sid, k))
+                  // 7.3.17: [[Get]] on the SOURCE, so getters are observable
+                  // (spread-obj-spread-order / mult-spread-getter families).
+                  match get_prop_accessor(rt, VObj(sid), k) {
+                    Ok(v) => set_prop(rt, id, k, v)
+                    Err(f) => return comp_of_flow(f)
+                  }
                 }
                 j = j + 1
               }
