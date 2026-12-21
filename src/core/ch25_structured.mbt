@@ -991,13 +991,28 @@ fn c25_ser(
       Err(e) => return Err(e)
     }
   }
-  // 25.5.1 SerializeJSONProperty steps 9-10: after toJSON and the
-  // replacer, a built-in wrapper object is replaced by the value in its
-  // [[NumberData]] / [[StringData]] / [[BooleanData]] / [[BigIntData]] slot.
+  // 25.5.1 SerializeJSONProperty step 4: Number/String wrappers go
+  // through the abrupt-capable ? ToNumber / ? ToString (a valueOf or
+  // toString hook is observable); Boolean/BigInt read their internal slot.
+  // The replacer-array branch above already uses to_string_checked.
   let vid = obj_id_of(v)
   if vid >= 0 && vid < rt.objs.length() {
     let wk = rt.objs[vid].kind
-    if (wk == "Number" || wk == "String" || wk == "Boolean" || wk == "BigInt") &&
+    if (wk == "Number" || wk == "String") && rt.objs[vid].elems.length() > 0 {
+      if wk == "Number" {
+        let d = match to_number_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        v = VNum(d)
+      } else {
+        let s = match to_string_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        v = VStr(s)
+      }
+    } else if (wk == "Boolean" || wk == "BigInt") &&
       rt.objs[vid].elems.length() > 0 {
       v = rt.objs[vid].elems[0]
     }
@@ -1107,14 +1122,26 @@ fn c25_json_stringify(
     }
   }
   let mut gap = ""
-  // 25.5.1 step 6: Object-typed space is normalized through its
-  // [[NumberData]] or [[StringData]] internal slot first.
+  // 25.5.1 step 6: an Object-typed space is first ? ToNumber / ? ToString
+  // (observable valueOf/toString), not an internal-slot projection.
   let mut space_v = space
   let sid = obj_id_of(space)
   if sid >= 0 && sid < rt.objs.length() {
     let sk = rt.objs[sid].kind
     if (sk == "Number" || sk == "String") && rt.objs[sid].elems.length() > 0 {
-      space_v = rt.objs[sid].elems[0]
+      if sk == "Number" {
+        let d = match to_number_checked(space, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        space_v = VNum(d)
+      } else {
+        let s = match to_string_checked(space, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        space_v = VStr(s)
+      }
     }
   }
   match space_v {
