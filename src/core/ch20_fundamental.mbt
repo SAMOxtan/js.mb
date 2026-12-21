@@ -101,6 +101,17 @@ fn ch20_attr_set(rt : RT, v : Value, key : String, val : Value) -> Unit {
 }
 
 ///|
+/// An accessor descriptor whose [[Get]] and [[Set]] are BOTH undefined
+/// leaves no entry in the object's getter/setter maps, so the descriptor
+/// kind must be recorded separately (6.2.6 / 10.1.6.3).
+fn ch20_is_accessor_mark(rt : RT, v : Value, key : String) -> Bool {
+  match ch20_attr_get(rt, v, ch20_hidden("acc:" + key)) {
+    VBool(true) => true
+    _ => false
+  }
+}
+
+///|
 /// Attribute record for an own key: three flag characters
 /// (writable, enumerable, configurable), each "1" or "0".
 fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
@@ -320,6 +331,16 @@ fn ch20_own_desc(rt : RT, target : Value, key : String) -> Value {
   if spec_has_own_prop(rt, target, key) == false {
     return VUndefined
   }
+  if ch20_is_accessor_mark(rt, target, key) {
+    let fl = ch20_flags_of(rt, target, key)
+    return ch20_make_accessor_desc(
+      rt,
+      VUndefined,
+      VUndefined,
+      ch20_flag_at(fl, 1),
+      ch20_flag_at(fl, 2),
+    )
+  }
   // 9.3.3 / 15.7: accessor descriptors on a FUNCTION object (get
   // @@species on %TypedArray% / ArrayBuffer) live in the Func record,
   // not in rt.objs. `get_prop_accessor` already routes reads through
@@ -530,7 +551,9 @@ fn ch20_define_prop(
     let oid = obj_id_of(target)
     if oid >= 0 && oid < rt.objs.length() {
       let o = rt.objs[oid]
-      is_acc = o.getters.contains(key) || o.setters.contains(key)
+      is_acc = ch20_is_accessor_mark(rt, target, key) ||
+        o.getters.contains(key) ||
+        o.setters.contains(key)
       if o.getters.contains(key) {
         cur_get = VFunc(o.getters[key])
       }
@@ -546,7 +569,9 @@ fn ch20_define_prop(
         VFunc(fid) =>
           if fid >= 0 && fid < rt.funcs.length() {
             let f = rt.funcs[fid]
-            is_acc = f.getters.contains(key) || f.setters.contains(key)
+            is_acc = ch20_is_accessor_mark(rt, target, key) ||
+              f.getters.contains(key) ||
+              f.setters.contains(key)
             if f.getters.contains(key) {
               cur_get = VFunc(f.getters[key])
             }
@@ -629,6 +654,7 @@ fn ch20_define_prop(
       let _ = o.setters.remove(key)
     }
     ch20_store(rt, target, key, v)
+    ch20_attr_set(rt, target, ch20_hidden("acc:" + key), VBool(false))
     ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
   } else if has_get || has_set {
     // 6.2.6 / 10.1.5: register a real accessor descriptor. The evaluator's
@@ -684,6 +710,12 @@ fn ch20_define_prop(
           define_func_accessor(rt, fid, key, g, s)
         }
       _ => define_accessor(rt, oid, key, g, s)
+    }
+    if g < 0 && s < 0 {
+      ch20_store(rt, target, key, VUndefined)
+      ch20_attr_set(rt, target, ch20_hidden("acc:" + key), VBool(true))
+    } else {
+      ch20_attr_set(rt, target, ch20_hidden("acc:" + key), VBool(false))
     }
     ch20_set_flags(rt, target, key, false, e_flag, c_flag)
   } else if is_generic_descriptor(d) {
