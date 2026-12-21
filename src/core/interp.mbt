@@ -3029,42 +3029,50 @@ fn make_class_inner(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      super_ctor = pv
-      // 15.7.14 ClassDefinitionEvaluation: a non-null superclass MUST be a
-      // constructor. Arrow / async / generator functions have no
-      // [[Construct]], so `class extends (() => {}) {}` fails here with a
-      // runtime TypeError (the parenthesized heritage is valid syntax).
-      match pv {
-        VNull => ()
-        _ =>
-          if is_constructor_value(rt, pv) == false {
+      // 15.7.14 step 6.e: superclass === null → protoParent = null,
+      // constructorParent = %Function.prototype%. There is NO
+      // `? Get(superclass, "prototype")` in this case, and no super
+      // constructor to bind (super_ctor stays VUndefined).
+      if pv is VNull {
+        -1
+      } else {
+        super_ctor = pv
+        // 15.7.14 ClassDefinitionEvaluation: a non-null superclass MUST be a
+        // constructor. Arrow / async / generator functions have no
+        // [[Construct]], so `class extends (() => {}) {}` fails here with a
+        // runtime TypeError (the parenthesized heritage is valid syntax).
+        match pv {
+          VNull => ()
+          _ =>
+            if is_constructor_value(rt, pv) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "Class extends value is not a constructor",
+                  ),
+                ),
+              )
+            }
+        }
+        // 15.7.14 step 6.f: ? Get(superclass, "prototype") runs accessors
+        // and must yield an Object or null. A plain data-slot read silently
+        // skipped poison getters and fell back to %Object.prototype%.
+        let pp = match get_prop_accessor(rt, pv, "prototype") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match pp {
+          VObj(i) => i
+          VNull => -1
+          _ =>
             return Err(
               FThrow(
                 error_obj(
-                  rt, "TypeError", "Class extends value is not a constructor",
+                  rt, "TypeError", "Class extends value has non-object prototype",
                 ),
               ),
             )
-          }
-      }
-      // 15.7.14 step 6.f: ? Get(superclass, "prototype") runs accessors
-      // and must yield an Object or null. A plain data-slot read silently
-      // skipped poison getters and fell back to %Object.prototype%.
-      let pp = match get_prop_accessor(rt, pv, "prototype") {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      match pp {
-        VObj(i) => i
-        VNull => -1
-        _ =>
-          return Err(
-            FThrow(
-              error_obj(
-                rt, "TypeError", "Class extends value has non-object prototype",
-              ),
-            ),
-          )
+        }
       }
     }
     None => proto_of(rt, "Object")

@@ -189,7 +189,12 @@ fn ch19_pow10(n : Int32) -> Double {
 /// interpreted as part of the notation of an integer…".
 /// Aligned to spec: 19.2.5 step 3 returns NaN when R is outside 2-36.
 fn ch19_parse_int(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let s = spec_trim_ws(to_string(arg(args, 0), rt))
+  // 19.2.x step 1: ? ToString(string).
+  let sv = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let s = spec_trim_ws(sv)
   let mut radix = if args.length() > 1 { to_integer(args[1], rt) } else { 0 }
   // 19.2.5 step 3: if R < 2 or R > 36, return NaN.
   if radix != 0 && (radix < 2 || radix > 36) {
@@ -251,7 +256,12 @@ fn ch19_parse_int(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// string as a Number value; it ignores any code units that cannot be
 /// interpreted as part of the notation of a decimal literal…".
 fn ch19_parse_float(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let s = spec_trim_ws(to_string(arg(args, 0), rt))
+  // 19.2.x step 1: ? ToString(string).
+  let sv = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let s = spec_trim_ws(sv)
   let n = s.length()
   let mut i = 0
   let mut neg = false
@@ -423,7 +433,12 @@ fn ch19_encode_uri(
   args : Array[Value],
   extra : String,
 ) -> Result[Value, Flow] {
-  let s = to_string(arg(args, 0), rt)
+  // 19.2.x step 1: ? ToString(x). The plain to_string projection
+  // skipped ToPrimitive(hint=string) and swallowed abrupt completions.
+  let s = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let len = s.length()
   let mut out = ""
   let mut k = 0
@@ -472,7 +487,12 @@ fn ch19_decode_uri(
   args : Array[Value],
   preserve : String,
 ) -> Result[Value, Flow] {
-  let s = to_string(arg(args, 0), rt)
+  // 19.2.x step 1: ? ToString(x). The plain to_string projection
+  // skipped ToPrimitive(hint=string) and swallowed abrupt completions.
+  let s = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let len = s.length()
   let mut out = ""
   let mut k = 0
@@ -544,7 +564,12 @@ fn ch19_decode_uri(
 /// plus "@*_+-./"; code units ≤ 0xFF become "%XX", larger ones "%uXXXX"
 /// (per UTF-16 code unit, so a non-BMP character is two escapes).
 fn ch19_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let s = to_string(arg(args, 0), rt)
+  // 19.2.x step 1: ? ToString(x). The plain to_string projection
+  // skipped ToPrimitive(hint=string) and swallowed abrupt completions.
+  let s = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let mut out = ""
   let mut k = 0
   while k < s.length() {
@@ -575,7 +600,12 @@ fn ch19_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// Annex B.2.2 unescape ( string ): "%uXXXX" / "%XX" are replaced by their
 /// code units; malformed sequences are copied verbatim and never throw.
 fn ch19_unescape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let s = to_string(arg(args, 0), rt)
+  // 19.2.x step 1: ? ToString(x). The plain to_string projection
+  // skipped ToPrimitive(hint=string) and swallowed abrupt completions.
+  let s = match to_string_checked(arg(args, 0), rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let len = s.length()
   let mut out = ""
   let mut k = 0

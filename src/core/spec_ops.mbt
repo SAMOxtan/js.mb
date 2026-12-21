@@ -151,7 +151,23 @@ fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
 
 ///|
 fn spec_is_ws(c : Int32) -> Bool {
-  c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12 || c == 160
+  // 12.2 WhiteSpace + 12.3 LineTerminator (StrWhiteSpace):
+  // TAB VT FF SP NBSP ZWNBSP, LF CR LS PS, and Unicode Space_Separator.
+  c == 32 ||
+  c == 9 ||
+  c == 10 ||
+  c == 13 ||
+  c == 11 ||
+  c == 12 ||
+  c == 160 ||
+  c == 65279 ||
+  c == 8232 ||
+  c == 8233 ||
+  c == 5760 ||
+  (c >= 8192 && c <= 8202) ||
+  c == 8239 ||
+  c == 8287 ||
+  c == 12288
 }
 
 ///|
