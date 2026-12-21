@@ -190,6 +190,14 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
           }
           return Ok(VUndefined)
         }
+        // 10.1.8.1: an own DATA descriptor shadows every inherited
+        // accessor. get_func_prop already starts with f.props; the
+        // OrdinaryGet path must do the same for VFunc receivers
+        // (15.3.4.5-6-4.js defines an own "property" on a bound function
+        // while Function.prototype carries a getter of the same name).
+        if f.props.contains(key) {
+          return Ok(f.props[key])
+        }
         // 23.2.2 / 10.1.8: concrete TypedArray constructors inherit from
         // %TypedArray% (a function object), so an inherited accessor such
         // as get @@species must resolve through the [[Prototype]] chain

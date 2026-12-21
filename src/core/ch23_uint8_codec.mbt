@@ -202,6 +202,9 @@ fn c23_b64_decode(
     let chunk : Array[Int32] = []
     let mut padded = false
     let mut bad = false
+    // True when the final chunk has FEWER '=' than its length requires
+    // (partial padding, e.g. "Zg=" where "Zg==" is needed).
+    let mut pad_short = false
     // Gather ONE 4-character chunk; ASCII whitespace is skipped but
     // counted in `read`. An illegal character is NOT consumed.
     while chunk.length() < 4 && i < n && bad == false {
@@ -225,6 +228,9 @@ fn c23_b64_decode(
           j = j + 1
         }
         if ok == false || n - i != want {
+          if ok && n - i < want {
+            pad_short = true
+          }
           bad = true
           continue
         }
@@ -275,6 +281,14 @@ fn c23_b64_decode(
     // SyntaxError — but every earlier accepted chunk is already written.
     // This must precede the lastChunkHandling branch, otherwise
     // "a#" with stop-before-partial would be silently skipped.
+    // stop-before-partial rolls back ANY incomplete final chunk, including
+    // one with too few '='. Excess padding and illegal characters still
+    // throw for every lastChunkHandling mode.
+    if bad && pad_short && lch == "stop-before-partial" {
+      read = chunk_read
+      running = false
+      continue
+    }
     if bad {
       return c23_u8_syntax_bad(rt, "Invalid base64 character")
     }

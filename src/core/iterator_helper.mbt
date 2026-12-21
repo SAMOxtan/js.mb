@@ -105,8 +105,14 @@ fn ch27_helper_next_body(rt : RT, it : Value) -> Result[Value, Flow] {
     return Ok(helper_result(rt, VUndefined, true))
   }
   if kind == "take" && counter >= limit {
+    // 27.1.2.4: IteratorClose's abrupt completion propagates. Mark the
+    // helper done FIRST (completed-after-abrupt-completion), then let a
+    // throwing return() surface instead of swallowing its Flow.
     helper_set(rt, it, counter, true)
-    let _ = iter_close(rt, inner)
+    match iter_close(rt, inner) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     return Ok(helper_result(rt, VUndefined, true))
   }
   let mut idx = counter
@@ -232,7 +238,14 @@ fn ch27_helper_return(
   if done == false {
     match iter_close(rt, inner) {
       Ok(_) => ()
-      Err(e) => return Err(e)
+      Err(e) => {
+        // 27.1.2.3: an abrupt IteratorClose also COMPLETES the helper,
+        // so its [[UnderlyingIterator]] becomes EMPTY. Without this mark
+        // a later next() would close the underlying iterator a second time
+        // (return-is-not-forwarded-after-exhaustion.js).
+        helper_set(rt, it, counter, true)
+        return Err(e)
+      }
     }
   }
   helper_set(rt, it, counter, true)
