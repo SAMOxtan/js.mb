@@ -1760,7 +1760,14 @@ fn tm_to_string_with_options(
     let base = if cname == "PlainTime" {
       tm_time_from_ns(ns, digits)
     } else if cname == "PlainYearMonth" || cname == "PlainMonthDay" {
-      tm_to_string_value(rt, id, cname)
+      let raw = tm_to_string_value(rt, id, cname)
+      if cname == "PlainMonthDay" &&
+        cal_name != "always" &&
+        cal_name != "critical" {
+        slice_str(raw, 5, raw.length())
+      } else {
+        raw
+      }
     } else {
       let date = tm_date_from_ns(ns)
       let time = tm_time_from_ns(ns, digits)

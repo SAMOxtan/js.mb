@@ -439,7 +439,13 @@ fn tm_dispatch(
     return Ok(VStr(s))
   }
   if m == "toJSON" || m == "toLocaleString" {
-    return Ok(VStr(tm_to_string_value(rt, id, cname)))
+    let raw = tm_to_string_value(rt, id, cname)
+    // 28.x TemporalPlainMonthDayToString: showCalendar=auto emits only
+    // "MM-DD"; the 1972 reference year is for always/critical only.
+    if cname == "PlainMonthDay" {
+      return Ok(VStr(slice_str(raw, 5, raw.length())))
+    }
+    return Ok(VStr(raw))
   }
   if m == "getISOFields" {
     return Ok(tm_iso_fields(rt, id, cname))
