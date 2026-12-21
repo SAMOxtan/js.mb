@@ -403,10 +403,14 @@ fn c23_u8_codec(
     if alpha != "" && alpha != "base64" && alpha != "base64url" {
       return Err(FThrow(error_obj(rt, "TypeError", "Invalid base64 alphabet")))
     }
-    let omit = match get_value_prop(rt, options, "omitPadding") {
-      VBool(b) => b
-      _ => false
+    // 23.2.6.x: ? ToBoolean(? Get(options, "omitPadding")). The plain
+    // value-slot read skipped getters and only accepted a VBool, so
+    // `omitPadding: 1` was treated as false (omit-padding.js).
+    let omit_v = match get_prop_accessor(rt, options, "omitPadding") {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
+    let omit = to_boolean(omit_v, rt)
     // ValidateTypedArray, after the observable option Gets. A getter may
     // detach the buffer here, and an already-detached view is rejected.
     let id = match c23_u8_store(rt, this_v) {
