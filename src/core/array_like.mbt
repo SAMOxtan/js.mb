@@ -428,8 +428,9 @@ fn array_like_index_of(
   m : String,
   args : Array[Value],
   len : Int32,
+  full : Double,
 ) -> Result[Value, Flow] {
-  if len == 0 {
+  if full == 0.0 {
     return Ok(VNum(-1.0))
   }
   let target = arg(args, 0)
@@ -437,39 +438,93 @@ fn array_like_index_of(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let mut from = 0
-  if m == "indexOf" {
+  // 23.1.3.16/17: fromIndex is a ToIntegerOrInfinity DOUBLE; folding it
+  // to Int32 loses every index past 2^31 (length-near-integer-limit.js).
+  let from = if m == "indexOf" {
     let n = from_d
-    from = if n < 0.0 {
-      let t = n + len.to_double()
+    let f = if n < 0.0 {
+      let t = n + full
       if t < 0.0 {
-        0
+        0.0
       } else {
-        t.to_int()
+        t
       }
     } else {
-      n.to_int()
+      n
+    }
+    if f >= full {
+      return Ok(VNum(-1.0))
+    }
+    f
+  } else {
+    // An ABSENT fromIndex means n = len - 1; an explicit undefined is
+    // ToIntegerOrInfinity -> 0, which is distinct.
+    let n = if args.length() > 1 { from_d } else { full - 1.0 }
+    let f = if n < 0.0 { n + full } else if n >= full { full - 1.0 } else { n }
+    if f < 0.0 {
+      return Ok(VNum(-1.0))
+    }
+    f
+  }
+  // Big-index region: enumerate OwnPropertyKeys (Proxy ownKeys trap
+  // included via ch20_own_keys) instead of a 2^53-step loop.
+  let big_keys : Array[String] = []
+  let big_vals : Array[Double] = []
+  if full > 2147483648.0 {
+    let ks = ch20_own_keys(rt, ov)
+    let mut ki = 0
+    while ki < ks.length() {
+      let key = ks[ki]
+      let d = to_number(VStr(key), rt)
+      if d >= 2147483648.0 &&
+        d < full &&
+        d == floor_d(d) &&
+        d.to_int64().to_string() == key &&
+        ((m == "indexOf" && d >= from) || (m == "lastIndexOf" && d <= from)) {
+        let mut pos = 0
+        while pos < big_vals.length() && big_vals[pos] < d {
+          pos = pos + 1
+        }
+        big_vals.insert(pos, d)
+        big_keys.insert(pos, key)
+      }
+      ki = ki + 1
+    }
+  }
+  // lastIndexOf scans high indices first, so the big-index region
+  // precedes the small one; indexOf is the reverse.
+  if m == "lastIndexOf" {
+    let mut bi = big_keys.length() - 1
+    while bi >= 0 {
+      let key = big_keys[bi]
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if strict_eq(v, target) {
+          return Ok(VNum(big_vals[bi]))
+        }
+      }
+      bi = bi - 1
+    }
+  }
+  let mut k = if m == "indexOf" {
+    let f = array_like_clamped_len(from)
+    if f > len {
+      len
+    } else {
+      f
     }
   } else {
-    // 23.1.3.17 step 5: when fromIndex is ABSENT, n = len - 1.
-    // An explicitly passed undefined is ToIntegerOrInfinity -> 0, which
-    // is distinct; `arg()` cannot tell the two apart after conversion.
-    let n = if args.length() > 1 { from_d } else { len.to_double() - 1.0 }
-    from = if n < 0.0 {
-      let t = n + len.to_double()
-      if t < 0.0 {
-        -1
-      } else {
-        t.to_int()
-      }
-    } else if n >= len.to_double() {
+    let f = array_like_clamped_len(from)
+    if f >= len {
       len - 1
     } else {
-      n.to_int()
+      f
     }
   }
   if m == "indexOf" {
-    let mut k = from
     while k < len {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
@@ -484,7 +539,6 @@ fn array_like_index_of(
       k = k + 1
     }
   } else {
-    let mut k = from
     while k >= 0 {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
@@ -497,6 +551,22 @@ fn array_like_index_of(
         }
       }
       k = k - 1
+    }
+  }
+  if m == "indexOf" {
+    let mut bi = 0
+    while bi < big_keys.length() {
+      let key = big_keys[bi]
+      if array_like_has(rt, ov, key) {
+        let v = match array_like_get(rt, ov, key) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if strict_eq(v, target) {
+          return Ok(VNum(big_vals[bi]))
+        }
+      }
+      bi = bi + 1
     }
   }
   Ok(VNum(-1.0))
@@ -1242,7 +1312,7 @@ fn call_array_like_method(
     return array_like_iterate(rt, ov, m, args, len)
   }
   if m == "indexOf" || m == "lastIndexOf" {
-    return array_like_index_of(rt, ov, m, args, len)
+    return array_like_index_of(rt, ov, m, args, len, full)
   }
   if m == "reduce" || m == "reduceRight" {
     return array_like_reduce(rt, ov, m, args, len)
