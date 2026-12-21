@@ -92,8 +92,25 @@ fn tm_calendar_value_ok(t : String) -> Bool {
   if tm_lower(t) == "iso8601" {
     return true
   }
-  if t.length() == 0 || t[0].to_int() < 48 || t[0].to_int() > 57 {
+  if t.length() == 0 {
     return false
+  }
+  let c0 = t[0].to_int()
+  let digit0 = c0 >= 48 && c0 <= 57
+  // TemporalISOString may start with an extended-year sign or a
+  // TimeDesignator (T/t) before the digits.
+  let prefix0 = c0 == 43 || c0 == 45 || c0 == 84 || c0 == 116
+  if digit0 == false && prefix0 == false {
+    return false
+  }
+  if prefix0 {
+    if t.length() < 2 {
+      return false
+    }
+    let c1 = t[1].to_int()
+    if (c1 >= 48 && c1 <= 57) == false && c1 != 58 {
+      return false
+    }
   }
   let mut i = 0
   while i < t.length() {

@@ -306,6 +306,18 @@ fn tm_parse_iso_parts(
   (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32),
   Flow,
 ] {
+  // 13.38 ParseTemporalZonedDateTimeString REQUIRES a [time-zone]
+  // annotation; a bare date-time (with or without Z / offset) is not a
+  // ZonedDateTimeString. tm_iso_zone_annotation skips [u-ca=...].
+  if cname == "ZonedDateTime" && tm_iso_zone_annotation(s).length() == 0 {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "ZonedDateTime string needs a time zone annotation",
+        ),
+      ),
+    )
+  }
   let r = match tm_scan_iso(rt, s, cname == "ZonedDateTime") {
     Ok(x) => x
     Err(e) => {
@@ -551,7 +563,60 @@ fn tm_parse_iso_parts(
 ///|
 /// ParseTemporalInstantString: full ISO scan plus exact epoch-nanoseconds
 /// conversion including the signed UTC offset.
+
+///|
+/// 13.37 ParseTemporalInstantString: the body (before the first
+/// annotation) must carry a UTC designator or a UTC offset AFTER the
+/// TimeDesignator. tm_scan_iso cannot express this because a zero
+/// offset, `Z` and a missing offset all yield offset_seconds == 0.
+fn tm_instant_string_form_ok(s : String) -> Bool {
+  let mut body_end = s.length()
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 91 {
+      body_end = i
+      break
+    }
+    i = i + 1
+  }
+  let mut j = 0
+  let mut tpos = -1
+  while j < body_end {
+    let c = s[j].to_int()
+    if c == 84 || c == 116 {
+      tpos = j
+      break
+    }
+    j = j + 1
+  }
+  if tpos < 0 {
+    return false
+  }
+  let mut k = tpos + 1
+  while k < body_end {
+    let c = s[k].to_int()
+    if c == 90 || c == 122 {
+      return true
+    }
+    if c == 43 || c == 45 {
+      return k + 2 < body_end &&
+        s[k + 1].to_int() >= 48 &&
+        s[k + 1].to_int() <= 57 &&
+        s[k + 2].to_int() >= 48 &&
+        s[k + 2].to_int() <= 57
+    }
+    k = k + 1
+  }
+  false
+}
+
+///|
 fn tm_parse_instant_string(rt : RT, s : String) -> Result[String, Flow] {
+  if tm_instant_string_form_ok(s) == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "not a valid TemporalInstantString")),
+    )
+  }
   let r = match tm_scan_iso(rt, s, true) {
     Ok(x) => x
     Err(e) => return Err(e)

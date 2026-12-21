@@ -639,6 +639,13 @@ fn tm_method_generic(
   // the argument entirely (calendar-wrong-type.js "no exception was
   // thrown at all").
   if m == "withCalendar" {
+    // 28.x withCalendar(calendar): the argument is REQUIRED; an absent
+    // or explicit undefined must not fall back to iso8601.
+    if tm_arg(args, 0) is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "withCalendar requires a calendar")),
+      )
+    }
     let _ = match tm_calendar(rt, tm_arg(args, 0)) {
       Ok(x) => x
       Err(e) => return Err(e)

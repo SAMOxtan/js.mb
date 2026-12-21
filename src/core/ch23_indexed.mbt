@@ -616,7 +616,7 @@ fn ta_from_buffer(
 ) -> Result[Value, Flow] {
   let bpe = ta_bpe(kind)
   let mut byteoff = 0
-  if args.length() > 1 && !is_nullish(arg(args, 1)) {
+  if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
     byteoff = match ta_to_index(arg(args, 1), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -636,7 +636,7 @@ fn ta_from_buffer(
       FThrow(error_obj(rt, "RangeError", "byteOffset not element-aligned")),
     )
   }
-  let tracking = args.length() <= 2 || is_nullish(arg(args, 2))
+  let tracking = arg(args, 2) is VUndefined
   let mut length = 0
   if tracking {
     // 23.2.5.1.3: a LENGTH-TRACKING view over a RESIZABLE ArrayBuffer
@@ -1223,7 +1223,7 @@ fn call_ta_method(
       },
       n,
     )
-    let end = if args.length() > 2 && !is_nullish(arg(args, 2)) {
+    let end = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
       c23_norm(
         match ta_to_int(rt, args[2]) {
           Ok(x) => x
@@ -1333,7 +1333,7 @@ fn call_ta_method(
     if n == 0 {
       return Ok(VNum(-1.0))
     }
-    let from_arg = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+    let from_arg = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       match ta_from_index_double(rt, args[1]) {
         Ok(x) => x
         Err(e) => return Err(e)

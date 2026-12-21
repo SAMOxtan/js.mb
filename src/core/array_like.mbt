@@ -588,7 +588,7 @@ fn array_like_mutate(
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     let start = c23_norm(__s1, len)
-    let end = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+    let end = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
       let __e2 = match array_like_to_int_checked(rt, args[2]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -652,7 +652,7 @@ fn array_like_mutate(
     } else {
       rel_from
     }
-    let final_d = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+    let final_d = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
       let re = match array_like_to_integer_checked(rt, arg(args, 2)) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -979,7 +979,7 @@ fn array_like_stack(
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     let start = c23_norm(__s0, len)
-    let end = if args.length() > 1 && is_nullish(arg(args, 1)) == false {
+    let end = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       let __e1 = match array_like_to_int_checked(rt, args[1]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)

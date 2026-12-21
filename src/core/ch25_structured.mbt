@@ -1175,7 +1175,7 @@ fn call_arraybuffer(
       },
       size,
     )
-    let mut end = if args.length() > 1 && !is_nullish(arg(args, 1)) {
+    let mut end = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       c23_norm(
         match ta_to_int(rt, args[1]) {
           Ok(x) => x
@@ -2243,7 +2243,7 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     }
     let blen = ab_size(rt, bid)
     let mut off = 0
-    if args.length() > 1 && !is_nullish(arg(args, 1)) {
+    if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       off = match ta_to_index(args[1], rt) {
         Ok(x) => x
         Err(e) => return Err(e)
@@ -2251,7 +2251,7 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     }
     let mut len = blen - off
     let mut auto = true
-    if args.length() > 2 && !is_nullish(arg(args, 2)) {
+    if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
       len = match ta_to_index(args[2], rt) {
         Ok(x) => x
         Err(e) => return Err(e)

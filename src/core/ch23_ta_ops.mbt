@@ -333,7 +333,7 @@ fn call_ta_ext_method(
       },
       cw_n,
     )
-    let fin = if args.length() > 2 && is_nullish(arg(args, 2)) == false {
+    let fin = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
       ta_rel_index(
         match ta_to_int(rt, args[2]) {
           Ok(v) => v

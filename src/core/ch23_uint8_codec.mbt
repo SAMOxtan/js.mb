@@ -86,12 +86,12 @@ fn c23_u8_option(rt : RT, v : Value, key : String) -> Result[String, Flow] {
   if o is VUndefined {
     return Ok("")
   }
-  if o is VSymbol(_) {
-    return Err(FThrow(error_obj(rt, "TypeError", key + " cannot be a Symbol")))
-  }
-  match to_string_checked(o, rt) {
-    Ok(x) => Ok(x)
-    Err(e) => Err(e)
+  // 7.1.x GetOption with type=string: a non-String value is a TypeError
+  // and ToString must NOT be called (option-coercion.js asserts 0
+  // toStringCalls). String objects / throwy toString objects are rejected.
+  match o {
+    VStr(x) => Ok(x)
+    _ => Err(FThrow(error_obj(rt, "TypeError", key + " must be a string")))
   }
 }
 
