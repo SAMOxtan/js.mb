@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50744399725 sha=8b3990c95fe88c1e35824dbdd60aea6d058b728dd57f0d788c2787953cc6e47c) ===
-run_id=50744399725 sha=8b3990c95fe88c1e35824dbdd60aea6d058b728dd57f0d788c2787953cc6e47c
+=== standard build diagnostics (run_id=50770636868 sha=d4c344b513ff31197c2141d33dfca623aa195a05cfb67bd5951546548bc33beb) ===
+run_id=50770636868 sha=d4c344b513ff31197c2141d33dfca623aa195a05cfb67bd5951546548bc33beb
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,12 +9,12 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/1fe07e3a-3b80-464a-9fb6-8bb8657e5d4e.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/58a62f04-a348-42b1-8498-433e4cb4c487.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
- 88 │   fallback_kind : String,
+ 89 │   fallback_kind : String,
     │   ──────┬──────  
     │         ╰──────── Warning (unused_value): Unused variable 'fallback_kind'
 ────╯
@@ -70,9 +70,9 @@ Warning: [0002]
 Finished. moon: ran 18 tasks, now up to date (8 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
- 88 │   fallback_kind : String,
+ 89 │   fallback_kind : String,
     │   ──────┬──────  
     │         ╰──────── Warning (unused_value): Unused variable 'fallback_kind'
 ────╯
