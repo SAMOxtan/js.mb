@@ -1625,15 +1625,18 @@ fn ch21_date_parse(s : String) -> Double {
       return nan()
     }
     mi = ch21_read_uint(t, 14 + off, 2)
-    if mi < 0 || t[16 + off].to_int() != 58 {
+    if mi < 0 {
       return nan()
     }
-    se = ch21_read_uint(t, 17 + off, 2)
-    if se < 0 {
-      return nan()
-    }
-    if n >= 21 + off && t[19 + off].to_int() == 46 {
-      milli = ch21_read_uint(t, 20 + off, 3)
+    // 21.4.1.13.1: the seconds field is OPTIONAL ("...T00:00Z").
+    if n > 16 + off && t[16 + off].to_int() == 58 {
+      se = ch21_read_uint(t, 17 + off, 2)
+      if se < 0 {
+        return nan()
+      }
+      if n >= 21 + off && t[19 + off].to_int() == 46 {
+        milli = ch21_read_uint(t, 20 + off, 3)
+      }
     }
     if milli < 0 {
       milli = 0

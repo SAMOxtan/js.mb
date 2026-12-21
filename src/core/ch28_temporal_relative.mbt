@@ -71,7 +71,23 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     _ => false
   }
   let cname = if is_zdt { "ZonedDateTime" } else { "PlainDateTime" }
-  let id = match tm_to_temporal(rt, cname, v, VUndefined) {
+  // 28.x ToRelativeTemporalObject / ParseTemporalRelativeToString:
+  // InterpretISODateTimeOffset is called with offset option "prefer",
+  // NOT the "reject" default of ZonedDateTime.from. A Z (or an offset)
+  // that disagrees with the bracketed zone is therefore not an error here.
+  let rel_opts = if is_zdt {
+    match v {
+      VStr(_) => {
+        let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+        set_prop(rt, oid, "offset", VStr("prefer"))
+        VObj(oid)
+      }
+      _ => VUndefined
+    }
+  } else {
+    VUndefined
+  }
+  let id = match tm_to_temporal(rt, cname, v, rel_opts) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

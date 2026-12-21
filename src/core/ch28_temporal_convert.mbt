@@ -1194,7 +1194,7 @@ fn tm_to_temporal(
           // the annotation's time zone unless GetTemporalOffsetOption says
           // otherwise. Reading the option only here keeps the observable
           // "parse string before reading options" order intact.
-          if body_has_offset && r0.offset_seconds != tzoff {
+          if tm_iso_body_offset_present(s) && r0.offset_seconds != tzoff {
             let mode = match tm_opt_read(rt, options, "offset", false) {
               Ok(x) => x
               Err(e) => return Err(e)

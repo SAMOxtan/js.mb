@@ -862,10 +862,19 @@ fn tm_duration_round_total(
   // 28.x TotalDuration: a calendar unit cannot be balanced without a
   // starting point. This check runs AFTER the two observable Gets, so
   // options-read-before-algorithmic-validation.js still sees them all.
+  // 28.x TotalDuration: a calendar unit needs a starting point EXCEPT
+  // "days" when the duration has no calendar fields at all (then a day is
+  // exactly 24 hours). balance-negative-result.js (-60h.total(days) === -2.5)
+  // vs relativeto-wrong-type.js (1y+24h.total({unit:"days"}) → RangeError).
+  let has_calendar_fields = tm_num_field(rt, id, "years") != 0 ||
+    tm_num_field(rt, id, "months") != 0 ||
+    tm_num_field(rt, id, "weeks") != 0 ||
+    tm_num_field(rt, id, "days") != 0
   if is_total &&
     opts.rel_value is VUndefined &&
     total_unit != "" &&
-    tm_unit_rank(total_unit) < 3 {
+    tm_unit_rank(total_unit) <= 3 &&
+    (tm_unit_rank(total_unit) < 3 || has_calendar_fields) {
     return Err(
       FThrow(
         error_obj(

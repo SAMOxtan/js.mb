@@ -621,6 +621,53 @@ fn tm_instant_string_form_ok(s : String) -> Bool {
 }
 
 ///|
+
+///|
+/// 13.38 InterpretISODateTimeOffset: only an explicit ±HH:MM
+/// TimeZoneOffset in the body takes part in the offset-consistency check.
+/// A UTC designator `Z` supplies an exact time and must NOT be compared
+/// against the annotation's time zone (1970-01-01T00:00Z[+01:00] has
+/// epochNanoseconds 0n). The date part's `-` separators are excluded by
+/// starting the scan at the date/time separator.
+fn tm_iso_body_offset_present(s : String) -> Bool {
+  let mut body_end = s.length()
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 91 {
+      body_end = i
+      break
+    }
+    i = i + 1
+  }
+  let mut j = 0
+  let mut tpos = -1
+  while j < body_end {
+    let c = s[j].to_int()
+    if c == 84 || c == 116 || c == 32 {
+      tpos = j
+      break
+    }
+    j = j + 1
+  }
+  if tpos < 0 {
+    return false
+  }
+  let mut k = tpos + 1
+  while k < body_end {
+    let c = s[k].to_int()
+    if c == 43 || c == 45 {
+      return k + 2 < body_end &&
+        s[k + 1].to_int() >= 48 &&
+        s[k + 1].to_int() <= 57 &&
+        s[k + 2].to_int() >= 48 &&
+        s[k + 2].to_int() <= 57
+    }
+    k = k + 1
+  }
+  false
+}
+
+///|
 fn tm_parse_instant_string(rt : RT, s : String) -> Result[String, Flow] {
   if tm_instant_string_form_ok(s) == false {
     return Err(
