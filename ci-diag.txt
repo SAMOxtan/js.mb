@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50906380748 sha=2b5eb08cdacaea3cc6da4eccde7737b80a87b8296c10a850264e08103dd1c24c) ===
-run_id=50906380748 sha=2b5eb08cdacaea3cc6da4eccde7737b80a87b8296c10a850264e08103dd1c24c
+=== standard build diagnostics (run_id=50909452524 sha=cf3bfc83995464dfd4f1a95999cb7f2b79525aa12719478e35073e745eb453d0) ===
+run_id=50909452524 sha=cf3bfc83995464dfd4f1a95999cb7f2b79525aa12719478e35073e745eb453d0
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/fca2759d-c028-4ce7-a5e2-dc76a46758d9.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/5c359e19-421e-4070-b87d-eeeaf2b55393.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2199:13 ]
@@ -110,9 +110,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1325:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1368:4 ]
       │
- 1325 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1368 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
@@ -231,9 +231,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1325:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1368:4 ]
       │
- 1325 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1368 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
