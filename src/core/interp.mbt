@@ -213,6 +213,30 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
               } else {
                 break
               }
+            // 20.2.4.1/2: %Function.prototype% is a VObj arena object,
+            // not a VFunc. Its shared %ThrowTypeError% accessor for
+            // `caller` / `arguments` must still resolve for EVERY function
+            // (strict functions, class methods, bound functions). Keep the
+            // ORIGINAL receiver ov so the getter's `this` is correct.
+            VObj(pid) =>
+              if pid >= 0 && pid < rt.objs.length() {
+                let o = rt.objs[pid]
+                if o.getters.contains(key) || o.setters.contains(key) {
+                  if o.getters.contains(key) {
+                    let g = o.getters[key]
+                    if g >= 0 {
+                      return call_value(rt, ov, VFunc(g), [])
+                    }
+                  }
+                  return Ok(VUndefined)
+                }
+                // 10.1.8.1: an own data property shadows inherited accessors.
+                if o.props.contains(key) {
+                  break
+                }
+              } else {
+                break
+              }
             _ => break
           }
           cur = spec_get_prototype_of(rt, cur)
