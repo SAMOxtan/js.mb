@@ -1761,7 +1761,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
-            let __v = named_evaluation(rt, comp_value(__c), sfn_name_key(k))
+            // 13.2.5.5 step 3: NamedEvaluation only when
+            // IsAnonymousFunctionDefinition(AssignmentExpression). A comma
+            // expression `(0, function(){})` is NOT one, so its value must
+            // keep the empty name (fn-name-cover.js).
+            let __v = if spec_is_anonymous_function_definition(ve) {
+              named_evaluation(rt, comp_value(__c), sfn_name_key(k))
+            } else {
+              comp_value(__c)
+            }
             // 12.2.6.x: the non-computed `__proto__` PropertyDefinition is a
             // SetPrototypeOf, NOT a data property. A non-object/non-null
             // value falls through to CreateDataProperty as usual. Computed
@@ -1789,12 +1797,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               return __c
             }
             let ck = to_property_key(comp_value(__kc), rt)
-            set_prop(
-              rt,
-              id,
-              ck,
-              named_evaluation(rt, comp_value(__c), sfn_name_key(ck)),
-            )
+            let pv = if spec_is_anonymous_function_definition(ve) {
+              named_evaluation(rt, comp_value(__c), sfn_name_key(ck))
+            } else {
+              comp_value(__c)
+            }
+            set_prop(rt, id, ck, pv)
           }
           PropComputedMethod(ke, params, body, kind) => {
             let __kc = eval_expr(rt, env, this_v, ke)
