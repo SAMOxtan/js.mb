@@ -255,6 +255,99 @@ fn spec_hex_digit(c : Int32) -> Int32 {
 /// 7.1.4.1 ToNumber Applied to the String Type / StringNumericLiteral.
 /// An empty or whitespace-only String becomes +0; hex, Infinity, decimal
 /// and exponent forms are accepted; everything else is NaN.
+
+///|
+/// 12.9.3.3 exact-StrDecimalLiteral fast path. When the mantissa D and
+/// 10^|E| are both exact Doubles, ONE IEEE-754 multiply/divide yields the
+/// correctly-rounded MV of D * 10^E. The generic path rounds once per
+/// digit and again at the exponent scale, drifting by an ULP for short
+/// strings ("2.3E2" -> 229.99999999999997, "1.1e-1" -> 0.11000000000000001).
+/// Returns None for anything that must stay on the generic path.
+fn spec_decimal_exact(t : String, start : Int32, neg : Bool) -> Double? {
+  let n = t.length()
+  let mut j = start
+  let mut ds = ""
+  let mut frac = 0
+  let mut seen_dot = false
+  while j < n {
+    let c = t[j].to_int()
+    if c >= 48 && c <= 57 {
+      ds = ds + char_of(c)
+      if seen_dot {
+        frac = frac + 1
+      }
+      j = j + 1
+    } else if c == 46 && seen_dot == false {
+      seen_dot = true
+      j = j + 1
+    } else {
+      break
+    }
+  }
+  if ds.length() == 0 {
+    return None
+  }
+  let mut e = 0
+  if j < n && (t[j].to_int() == 101 || t[j].to_int() == 69) {
+    j = j + 1
+    let mut eneg = false
+    if j < n && (t[j].to_int() == 43 || t[j].to_int() == 45) {
+      eneg = t[j].to_int() == 45
+      j = j + 1
+    }
+    let mut ed = 0
+    let mut edigits = 0
+    while j < n {
+      let c = t[j].to_int()
+      if c < 48 || c > 57 {
+        return None
+      }
+      if ed < 100000 {
+        ed = ed * 10 + (c - 48)
+      }
+      edigits = edigits + 1
+      j = j + 1
+    }
+    if edigits == 0 {
+      return None
+    }
+    e = if eneg { 0 - ed } else { ed }
+  }
+  if j != n {
+    return None
+  }
+  // Horner in the Double domain is exact while D stays <= 2^53.
+  let mut d = 0.0
+  let mut exact = true
+  let mut di = 0
+  while di < ds.length() {
+    if d > 900719925474099.0 {
+      exact = false
+    }
+    d = d * 10.0 + (ds[di].to_int() - 48).to_double()
+    di = di + 1
+  }
+  if d > 9007199254740991.0 {
+    exact = false
+  }
+  let ee = e - frac
+  let ae = if ee < 0 { 0 - ee } else { ee }
+  if exact == false || ae > 15 {
+    return None
+  }
+  let mut p = 1.0
+  let mut k = 0
+  while k < ae {
+    p = p * 10.0
+    k = k + 1
+  }
+  let v = if ee >= 0 { d * p } else { d / p }
+  // Multiplying by -1.0 preserves the sign of zero; 0.0 - v would turn
+  // ToNumber("-0") into +0 (JSON/parse/reviver.../text-negative-zero.js).
+  Some(if neg { v * -1.0 } else { v })
+}
+
+///|
 fn spec_string_to_number(s : String) -> Double {
   let t = spec_trim_ws(s)
   let n = t.length()
@@ -308,6 +401,12 @@ fn spec_string_to_number(s : String) -> Double {
     }
   }
   // StrDecimalLiteral (sign already consumed).
+  // Short decimal strings take the single-rounding exact path; anything
+  // else (long mantissa, huge exponent, non-decimal syntax) falls through.
+  match spec_decimal_exact(t, i, neg) {
+    Some(x) => return x
+    None => ()
+  }
   let mut value = 0.0
   let mut digits = 0
   while i < n {
