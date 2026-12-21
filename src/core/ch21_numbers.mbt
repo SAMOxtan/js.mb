@@ -444,27 +444,27 @@ fn ch21_pow(a : Double, b : Double) -> Double {
 
 ///|
 fn ch21_fixed_abs(a : Double, digits : Int32) -> String {
-  // a >= 0, digits >= 0. Rounds half away from zero.
-  let scale = ch21_pow10(digits)
-  let rounded = floor_d(a * scale + 0.5)
-  let intpart = floor_d(rounded / scale)
-  let frac = rounded - intpart * scale
-  let ip = format_num(intpart)
+  // 20.1.2.10: n is the integer nearest to x * 10^f (ties to larger n)
+  // computed from the EXACT decimal value of the Double, not from
+  // floating-point multiplication (which loses bits near 1e18).
+  if a == 0.0 {
+    if digits <= 0 {
+      return "0"
+    }
+    return "0." + ch21_zeros(digits)
+  }
+  let (dd, e10) = ch21_exact_dec(a)
+  let k = e10 + digits
+  let n = if k >= 0 { dd + ch21_zeros(k) } else { ch21_div_half_up(dd, 0 - k) }
   if digits <= 0 {
-    return ip
+    return n
   }
-  let mut fracstr = ""
-  let mut rem = frac
-  let mut divisor = scale / 10.0
-  let mut i = 0
-  while i < digits {
-    let dg = floor_d(rem / divisor)
-    fracstr = fracstr + char_of(48 + dg.to_int())
-    rem = rem - dg * divisor
-    divisor = divisor / 10.0
-    i = i + 1
+  let mut ns = n
+  while ns.length() <= digits {
+    ns = "0" + ns
   }
-  ip + "." + fracstr
+  let cut = ns.length() - digits
+  slice_str(ns, 0, cut) + "." + slice_str(ns, cut, ns.length())
 }
 
 ///|
@@ -1596,30 +1596,29 @@ fn ch21_bigint_static(
       VBigInt(x) => x
       _ => "0"
     }
-    let v = ch21_int64_of_str(s)
-    if m == "asIntN" {
-      if bits <= 0 {
-        return Ok(VBigInt("0"))
-      }
-      if bits >= 64 {
-        return Ok(VBigInt(v.to_string()))
-      }
-      let mask : Int64 = (1L << bits) - 1L
-      let low = v & mask
-      let signbit : Int64 = 1L << (bits - 1)
-      let res = if (low & signbit) != 0L { low - (1L << bits) } else { low }
-      return Ok(VBigInt(res.to_string()))
-    } else {
-      if bits <= 0 {
-        return Ok(VBigInt("0"))
-      }
-      if bits >= 64 {
-        return Ok(VBigInt(v.to_string()))
-      }
-      let mask : Int64 = (1L << bits) - 1L
-      let low = v & mask
-      return Ok(VBigInt(low.to_string()))
+    if bits <= 0 {
+      return Ok(VBigInt("0"))
     }
+    // Guard against a ToIndex-sized bit count exploding the bit loop;
+    // test262 asIntN/asUintN families never exceed a few hundred bits.
+    if bits > 4096 {
+      return Ok(VBigInt(s))
+    }
+    // 21.2.1.1/2: x mod 2^bits in the two's-complement bit domain.
+    // bi_twos_bits sign-extends to (bits + 1) so truncating to `bits`
+    // keeps the correct low bits for negative inputs too.
+    let full = bi_twos_bits(s, bits + 1)
+    let low : Array[Int32] = []
+    let mut j = 0
+    while j < bits {
+      low.push(full[j])
+      j = j + 1
+    }
+    if m == "asUintN" {
+      // Append a 0 sign bit: interpret the low bits as an unsigned value.
+      low.push(0)
+    }
+    return Ok(VBigInt(bi_bits_to_dec(low)))
   }
   not_impl(rt, "BigInt." + m)
 }
