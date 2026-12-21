@@ -498,7 +498,7 @@ fn sp_search(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
 /// functional replacer through the same checked abstract operations.
 fn sp_replace(
   rt : RT,
-  s : String,
+  this_v : Value,
   args : Array[Value],
   replace_all : Bool,
 ) -> Result[Value, Flow] {
@@ -541,7 +541,14 @@ fn sp_replace(
     _ => true
   }
   if custom {
-    return call_value(rt, search, m, [VStr(s), rep])
+    // step 4: Call(replacer, searchValue, « O, replaceValue ») — the
+    // ORIGINAL receiver, not its ToString result.
+    return call_value(rt, search, m, [this_v, rep])
+  }
+  // step 5: ? ToString(O) — only now, after the whole @@replace protocol.
+  let s = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   let needle = match to_string_checked(search, rt) {
     Ok(x) => x

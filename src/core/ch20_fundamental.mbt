@@ -1211,10 +1211,24 @@ fn ch20_array_like_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
       }
     _ => ()
   }
-  let n = to_len_int(get_value_prop(rt, v, "length"), rt)
+  // 7.3.24: ? Get(obj,"length") then ? Get(obj,indexName). The non-checked
+  // get_value_prop swallowed getters that throw (get-length-abrupt.js /
+  // get-index-abrupt.js) and bypassed ToNumber/ToLength side effects.
+  let lv = match get_prop_accessor(rt, v, "length") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let n = match to_len_int_checked(lv, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let mut i = 0
   while i < n {
-    out.push(get_value_prop(rt, v, i.to_string()))
+    let iv = match get_prop_accessor(rt, v, i.to_string()) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    out.push(iv)
     i = i + 1
   }
   Ok(out)

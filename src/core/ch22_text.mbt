@@ -108,6 +108,14 @@ fn call_string_method(
   // 22.1.3: ToString(O) is an abrupt completion for a Symbol-valued
   // primitive or an object whose ToPrimitive(string) throws. The checked
   // channel is the single entry for every method below.
+  // 22.1.3.17 / 22.1.3.19: ToString(O) is step 5, AFTER the IsRegExp /
+  // flags / GetMethod(@@replace) protocol. The shared entry below would
+  // stringify a poisoned `this` first (searchValue-flags-no-g-throws.js
+  // asserts poisoned === 0) and hand the custom @@replace a String
+  // instead of the original object (searchValue-replacer-call.js).
+  if m == "replace" || m == "replaceAll" {
+    return sp_replace(rt, this_v, args, m == "replaceAll")
+  }
   let s = match to_string_checked(this_v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -359,9 +367,6 @@ fn call_string_method(
       i = i + 1
     }
     return Ok(VStr(out))
-  }
-  if m == "replace" || m == "replaceAll" {
-    return sp_replace(rt, s, args, m == "replaceAll")
   }
   if m == "toLocaleLowerCase" {
     // 22.1.3.21 / 22.1.3.22: without an ECMA-402 implementation the
