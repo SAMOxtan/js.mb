@@ -1400,12 +1400,10 @@ fn call_ta_method(
     }
     // 23.2.5.1.1 / align-detached-buffer-semantics-with-web-reality:
     // ValidateTypedArray runs BEFORE ToIntegerOrInfinity(fromIndex), so the
-    // coercion hook may detach the buffer mid-call. Every subsequent
-    // Get(O, ToString(k)) then yields undefined, hence `false`.
-    match get_prop(rt, tid, "_buf") {
-      VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VBool(false)) }
-      _ => ()
-    }
+    // coercion hook may detach the buffer mid-call. The algorithm does NOT
+    // re-check detachment: it keeps walking the captured len, and every
+    // Get(O, ToString(k)) on the detached view yields undefined. With
+    // searchElement === undefined that is a SameValueZero hit -> true.
     let mut hit = false
     let mut i = from
     while i < n {

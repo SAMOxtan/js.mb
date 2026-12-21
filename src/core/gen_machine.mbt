@@ -699,7 +699,7 @@ fn gen_apply_frame(
               VObj(_) | VNull => {
                 let _ = spec_set_prototype_of(rt, VObj(id), nv)
               }
-              _ => set_prop(rt, id, k, nv)
+              _ => ()
             }
           } else {
             set_prop(rt, id, k, nv)

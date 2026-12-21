@@ -599,6 +599,18 @@ fn eval_for_comp(
 }
 
 ///|
+fn for_in_seen(seen : Array[String], k : String) -> Bool {
+  let mut i = 0
+  while i < seen.length() {
+    if seen[i] == k {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 /// 14.7.5.2 ForIn/OfHeadEvaluation is reduced to Array/String/own-keys
 /// enumeration (see COMPAT.md); V accumulation follows 13.7.1.7.
 fn eval_for_in_comp(
@@ -638,16 +650,31 @@ fn eval_for_in_comp(
   }
   if is_of == false {
     let keys : Array[Value] = []
-    let ks = own_keys(rt, obj_id_of(rv))
-    let mut i = 0
-    while i < ks.length() {
-      // 13.7.5.15 EnumerateObjectProperties visits enumerable String
-      // keys only. A non-enumerable accessor installed by
-      // Object.defineProperties must not appear (15.2.3.7-6-a-203.js).
-      if ch20_is_enumerable(rt, rv, ks[i]) {
-        keys.push(VStr(ks[i]))
+    // 13.7.5.15 EnumerateObjectProperties: visit own + prototype-chain
+    // enumerable String keys. `visited` records EVERY own key we encounter
+    // (including non-enumerable ones) so a prototype key shadowed by an
+    // own property of the same name is never enumerated twice.
+    let visited : Array[String] = []
+    let mut cur = rv
+    let mut walking = true
+    while walking {
+      let ks = ch20_own_keys(rt, cur)
+      let mut i = 0
+      while i < ks.length() {
+        let k = ks[i]
+        if for_in_seen(visited, k) == false {
+          visited.push(k)
+          if ch20_is_symbol_key(k) == false && ch20_is_enumerable(rt, cur, k) {
+            keys.push(VStr(k))
+          }
+        }
+        i = i + 1
       }
-      i = i + 1
+      let proto = spec_get_prototype_of(rt, cur)
+      match proto {
+        VNull => walking = false
+        _ => cur = proto
+      }
     }
     let loop_env = new_env(rt, env)
     let mut v = VUndefined

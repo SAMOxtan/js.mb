@@ -1354,9 +1354,24 @@ fn apply_binop(
     return Ok(VNum(ch21_pow(x, y)))
   }
   if op == "in" {
+    // 13.10.1 step 5: if rval is not an Object, throw a TypeError. This
+    // MUST precede ToPropertyKey(lval) (step 6), otherwise a lhs toString
+    // hook is observable even though the operator is invalid.
+    match b {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Cannot use 'in' operator: right-hand side is not an object",
+            ),
+          ),
+        )
+    }
+    let key = to_property_key(a, rt)
     // 10.5.7: the `in` operator invokes [[HasProperty]], which for a Proxy
     // is the "has" trap (including its false-result invariants).
-    let hb = match proxy_has(rt, b, to_property_key(a, rt)) {
+    let hb = match proxy_has(rt, b, key) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -1728,11 +1743,13 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             // value falls through to CreateDataProperty as usual. Computed
             // ["__proto__"] and shorthand/method/accessor forms are ordinary.
             if k == "__proto__" {
+              // 14.3.6: a non-object/non-null __proto__ value is silently
+              // ignored — no prototype change AND no own property.
               match __v {
                 VObj(_) | VNull => {
                   let _ = spec_set_prototype_of(rt, VObj(id), __v)
                 }
-                _ => set_prop(rt, id, k, __v)
+                _ => ()
               }
             } else {
               set_prop(rt, id, k, __v)

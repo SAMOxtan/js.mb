@@ -3951,6 +3951,9 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let props : Array[Prop] = []
+  // 14.3.6 Early Errors: duplicate "__proto__" entries coming from the
+  // PropertyName : AssignmentExpression form are a SyntaxError.
+  let mut proto_seen = false
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     // 5.1.5 / 15.6: a Unicode-escaped `async` is not the modifier.
     if escaped_async_prefix(p) {
@@ -4080,6 +4083,12 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         let v = match parse_assign(p) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if key == "__proto__" {
+          if proto_seen {
+            return Err("duplicate __proto__ property definition")
+          }
+          proto_seen = true
         }
         props.push(PropKV(key, v))
       } else if is_p(p, "(") {
@@ -4475,6 +4484,75 @@ fn template_escape_len(raw : String, i : Int32) -> Int32 {
 }
 
 ///|
+/// 12.9.5 TV: decode ONE validated escape segment (including its leading
+/// backslash). Hex/code-point escapes are turned into UTF-16 code units;
+/// everything else is the SingleEscapeCharacter / NonEscapeCharacter table.
+fn template_escape_value(seg : String) -> String {
+  let c = seg[1].to_int()
+  if c == 120 || c == 117 {
+    let mut cp = 0
+    let mut j = 2
+    if seg[2].to_int() == 123 {
+      j = 3
+      while seg[j].to_int() != 125 {
+        let d = seg[j].to_int()
+        let h = if d >= 48 && d <= 57 {
+          d - 48
+        } else if d >= 65 && d <= 70 {
+          d - 55
+        } else {
+          d - 87
+        }
+        cp = cp * 16 + h
+        j = j + 1
+      }
+    } else {
+      let count = if c == 120 { 2 } else { 4 }
+      let mut k = 0
+      while k < count {
+        let d = seg[2 + k].to_int()
+        let h = if d >= 48 && d <= 57 {
+          d - 48
+        } else if d >= 65 && d <= 70 {
+          d - 55
+        } else {
+          d - 87
+        }
+        cp = cp * 16 + h
+        k = k + 1
+      }
+    }
+    if cp > 65535 {
+      let u = cp - 65536
+      return char_of(55296 + (u >> 10)) + char_of(56320 + u % 1024)
+    }
+    return char_of(cp)
+  }
+  if c == 110 {
+    return "\n"
+  }
+  if c == 116 {
+    return "\t"
+  }
+  if c == 114 {
+    return "\r"
+  }
+  if c == 98 {
+    return "\b"
+  }
+  if c == 102 {
+    return "\f"
+  }
+  if c == 118 {
+    return char_of(11)
+  }
+  if c == 48 {
+    return char_of(0)
+  }
+  char_of(c)
+}
+
+///|
 fn parse_template_parts(
   raw : String,
 ) -> Result[(Array[String], Array[String], Array[Expr]), String] {
@@ -4484,9 +4562,10 @@ fn parse_template_parts(
   let mut i = 0
   let mut buf = ""
   let mut rbuf = ""
-  while i < raw.length() {
+  let n = raw.length()
+  while i < n {
     let c = raw[i].to_int()
-    if c == 36 && i + 1 < raw.length() && raw[i + 1].to_int() == 123 {
+    if c == 36 && i + 1 < n && raw[i + 1].to_int() == 123 {
       cooked.push(buf)
       raws.push(rbuf)
       buf = ""
@@ -4505,22 +4584,37 @@ fn parse_template_parts(
       i = end + 1
       continue
     }
-    if c == 92 && i + 1 < raw.length() {
-      if template_escape_len(raw, i) < 0 {
+    // 11.8.4 / 12.9.5: a LineTerminatorSequence is normalised to a
+    // single LF in BOTH TV and TRV (CR and CRLF included).
+    if c == 13 {
+      rbuf = rbuf + "\n"
+      buf = buf + "\n"
+      i = if i + 1 < n && raw[i + 1].to_int() == 10 { i + 2 } else { i + 1 }
+      continue
+    }
+    if c == 92 && i + 1 < n {
+      let e2 = raw[i + 1].to_int()
+      // LineContinuation: the cooked value is empty; TRV keeps the
+      // backslash plus the NORMALISED LineTerminatorSequence.
+      if e2 == 10 || e2 == 13 || e2 == 8232 || e2 == 8233 {
+        let len = if e2 == 13 && i + 2 < n && raw[i + 2].to_int() == 10 {
+          3
+        } else {
+          2
+        }
+        let term = if e2 == 13 { "\n" } else { char_of(e2) }
+        rbuf = rbuf + char_of(92) + term
+        i = i + len
+        continue
+      }
+      let len = template_escape_len(raw, i)
+      if len < 0 {
         return Err("Invalid escape sequence in template literal")
       }
-      let e2 = raw[i + 1].to_int()
-      rbuf = rbuf + char_of(c) + char_of(e2)
-      if e2 == 110 {
-        buf = buf + "\n"
-      } else if e2 == 116 {
-        buf = buf + "\t"
-      } else if e2 == 114 {
-        buf = buf + "\r"
-      } else {
-        buf = buf + char_of(e2)
-      }
-      i = i + 2
+      let seg = slice_str(raw, i, i + len)
+      rbuf = rbuf + seg
+      buf = buf + template_escape_value(seg)
+      i = i + len
       continue
     }
     rbuf = rbuf + char_of(c)

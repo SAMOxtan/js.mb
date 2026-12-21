@@ -152,6 +152,8 @@ fn c23_b64_decode(
   rt : RT,
   s : String,
   options : Value,
+  max_bytes : Int32,
+  target_id : Int32,
 ) -> Result[(Array[Int32], Int32), Flow] {
   let alpha = match c23_u8_option(rt, options, "alphabet") {
     Ok(x) => x
@@ -175,51 +177,131 @@ fn c23_b64_decode(
     return Err(FThrow(error_obj(rt, "TypeError", "Invalid lastChunkHandling")))
   }
   let out : Array[Int32] = []
-  let mut acc = 0
-  let mut bits = 0
   let mut read = 0
   let mut i = 0
-  let mut padded = false
   let n = s.length()
-  while i < n {
-    let c = s[i].to_int()
-    if c == 32 || c == 9 || c == 10 || c == 13 || c == 12 {
-      i = i + 1
-      read = read + 1
+  let mut running = true
+  while running {
+    // 13.47 FromBase64: once the target is full, no further characters
+    // (not even ASCII whitespace or a trailing '#') are consumed.
+    if max_bytes >= 0 && out.length() >= max_bytes {
+      running = false
       continue
     }
-    if c == 61 {
-      padded = true
-      // 13.47 FromBase64: `read` counts every consumed character,
-      // INCLUDING the padding characters. "Zg==" must report 4, not 2.
-      read = read + (n - i)
-      break
+    let chunk_read = read
+    let chunk : Array[Int32] = []
+    let mut padded = false
+    let mut bad = false
+    // Gather ONE 4-character chunk; ASCII whitespace is skipped but
+    // counted in `read`. An illegal character is NOT consumed.
+    while chunk.length() < 4 && i < n && bad == false {
+      let c = s[i].to_int()
+      if c == 32 || c == 9 || c == 10 || c == 13 || c == 12 {
+        i = i + 1
+        read = read + 1
+        continue
+      }
+      if c == 61 {
+        // Padding is legal only as the chunk's 3rd/4th character and
+        // must run to the end of the string: a 2-char chunk takes "==",
+        // a 3-char chunk takes "=". "MjYyZg===" / "Zg==&" are errors.
+        let want = 4 - chunk.length()
+        let mut ok = want == 1 || want == 2
+        let mut j = i
+        while j < n && ok {
+          if s[j].to_int() != 61 {
+            ok = false
+          }
+          j = j + 1
+        }
+        if ok == false || n - i != want {
+          bad = true
+          continue
+        }
+        padded = true
+        // `read` counts every consumed character INCLUDING padding
+        // ("Zg==" reports 4, not 2).
+        read = read + (n - i)
+        i = n
+        continue
+      }
+      let d = c23_b64_val(c, url)
+      if d < 0 {
+        bad = true
+      } else {
+        chunk.push(d)
+        i = i + 1
+        read = read + 1
+      }
     }
-    let d = c23_b64_val(c, url)
-    if d < 0 {
+    // Decode this chunk into its own byte list before committing it, so
+    // a capacity overflow / partial-chunk rejection can roll it back.
+    let cb : Array[Int32] = []
+    let mut acc = 0
+    let mut k = 0
+    while k < chunk.length() {
+      acc = acc * 64 + chunk[k]
+      k = k + 1
+    }
+    let total_bits = chunk.length() * 6
+    let nb = total_bits / 8
+    let leftover = total_bits - nb * 8
+    let partial = acc % (1 << leftover)
+    let shifted = acc >> leftover
+    k = 0
+    while k < nb {
+      cb.push((shifted >> (8 * (nb - 1 - k))) % 256)
+      k = k + 1
+    }
+    // Roll back the WHOLE chunk when the target cannot hold its bytes.
+    // This is what makes cap=5 + "Zm9vYmFy" report read 4 while
+    // cap=5 + "Zm9vYmE" (2-byte last chunk) reports read 7.
+    if max_bytes >= 0 && out.length() + cb.length() > max_bytes {
+      read = chunk_read
+      running = false
+      continue
+    }
+    // An illegal character reached before the target was full is a
+    // SyntaxError — but every earlier accepted chunk is already written.
+    // This must precede the lastChunkHandling branch, otherwise
+    // "a#" with stop-before-partial would be silently skipped.
+    if bad {
       return c23_u8_syntax_bad(rt, "Invalid base64 character")
     }
-    acc = acc * 64 + d
-    bits = bits + 6
-    if bits >= 8 {
-      bits = bits - 8
-      out.push((acc >> bits) % 256)
-    }
-    i = i + 1
-    read = read + 1
-  }
-  if bits > 0 {
-    let partial = acc % (1 << bits)
-    // 13.47: a `=`-padded final chunk is complete, so strict /
-    // stop-before-partial never applies to its leftover padding bits.
-    if lch == "strict" && padded == false {
-      return c23_u8_syntax_bad(rt, "Partial base64 chunk")
-    }
-    if lch == "loose" && lch != "stop-before-partial" {
-      if partial != 0 {
+    // A NON-EMPTY partial final chunk is governed by lastChunkHandling.
+    // An empty chunk just means end-of-input ("" and exact-length strings).
+    if chunk.length() > 0 && chunk.length() < 4 {
+      if lch == "strict" && padded == false {
+        return c23_u8_syntax_bad(rt, "Partial base64 chunk")
+      }
+      // Only strict checks non-zero padding bits on a padded chunk
+      // ("ZXhhZh==" is accepted by default/loose/stop-before-partial).
+      if lch == "strict" && padded && partial != 0 {
         return c23_u8_syntax_bad(rt, "Non-zero base64 padding bits")
       }
-      let _ = partial
+      if lch == "stop-before-partial" && padded == false {
+        read = chunk_read
+        running = false
+        continue
+      }
+      if chunk.length() == 1 && padded == false {
+        return c23_u8_syntax_bad(rt, "Partial base64 chunk")
+      }
+    }
+    let base = out.length()
+    k = 0
+    while k < cb.length() {
+      out.push(cb[k])
+      if target_id >= 0 {
+        rt.objs[target_id].elems[base + k] = VNum(cb[k].to_double())
+        // Write through to the Data Block so another view on the same
+        // buffer (subarray.js) observes it.
+        ta_sync_elem(rt, target_id, base + k)
+      }
+      k = k + 1
+    }
+    if i >= n {
+      running = false
     }
   }
   Ok((out, read))
@@ -370,8 +452,24 @@ fn c23_u8_codec(
       Ok(x) => x
       Err(f) => return Err(f)
     }
+    // 23.2.6.x setFromBase64: ValidateTypedArray(accessMode=write) must
+    // happen BEFORE the string argument and any options Get. An immutable
+    // Data Block is rejected with zero `calls` on the options getters.
+    let mut sid = -1
+    let mut cap = -1
+    if m == "setFromBase64" {
+      sid = match c23_u8_store(rt, this_v) {
+        Ok(x) => x
+        Err(f) => return Err(f)
+      }
+      match ta_validate_typed_array(rt, sid, true) {
+        Ok(_) => ()
+        Err(f) => return Err(f)
+      }
+      cap = c23_u8_cap(rt, sid)
+    }
     let options = arg(args, 1)
-    let decoded = match c23_b64_decode(rt, s, options) {
+    let decoded = match c23_b64_decode(rt, s, options, cap, sid) {
       Ok(x) => x
       Err(f) => return Err(f)
     }
@@ -386,18 +484,7 @@ fn c23_u8_codec(
       }
       return Ok(ta_make(rt, "Uint8Array", vals))
     }
-    let id = match c23_u8_store(rt, this_v) {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
-    let cap = c23_u8_cap(rt, id)
-    let written = if bytes.length() < cap { bytes.length() } else { cap }
-    let mut i = 0
-    while i < written {
-      rt.objs[id].elems[i] = VNum(bytes[i].to_double())
-      i = i + 1
-    }
-    return Ok(c23_u8_result_obj(rt, read, written))
+    return Ok(c23_u8_result_obj(rt, read, bytes.length()))
   }
   not_impl(rt, name)
 }

@@ -471,6 +471,23 @@ fn ch20_define_prop(
   let is_array = oid >= 0 &&
     oid < rt.objs.length() &&
     rt.objs[oid].kind == "Array"
+  // 10.4.2.1 ArrayDefineOwnProperty step 3-4: when P is an array index
+  // at or beyond the current length, a non-writable "length" rejects the
+  // definition (15.2.3.6-4-188.js / -189.js). Object.defineProperty turns
+  // that `false` into a TypeError; Reflect.defineProperty returns false.
+  if is_array && key != "length" && is_index_key(key) >= 0 {
+    let cur_len = to_number(get_value_prop(rt, target, "length"), rt)
+    if is_index_key(key).to_double() >= cur_len &&
+      ch20_flag_at(ch20_flags_of(rt, target, "length"), 0) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot define array index past non-writable length",
+          ),
+        ),
+      )
+    }
+  }
   if is_array && key == "length" {
     if is_accessor_descriptor(d) {
       return Err(
@@ -1449,7 +1466,13 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    let key = to_property_key(arg(args, 1), rt)
+    // 20.1.2.4 step 2: ToPropertyKey is abrupt-capable. A key whose
+    // toString / valueOf both return objects must surface the TypeError
+    // instead of being projected to "[object Object]" (15.2.3.6-2-47.js).
+    let key = match to_property_key_checked(arg(args, 1), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
     let _ = match ch20_define_prop(rt, target, key, arg(args, 2)) {
       Ok(u) => u
       Err(e) => return Err(e)

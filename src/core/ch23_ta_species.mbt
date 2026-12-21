@@ -522,7 +522,7 @@ fn call_ta_species_method(
         ),
       )
     }
-    let target_offset = match ta_to_int(rt, arg(args, 1)) {
+    let target_offset = match ta_species_index(rt, arg(args, 1)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -541,7 +541,7 @@ fn call_ta_species_method(
       rt.objs[sid].kind != "TypedArray"
     if src_is_ta {
       let src_len = ta_view_len(rt, sid)
-      if target_offset + src_len > len {
+      if target_offset > len || src_len > len - target_offset {
         return Err(FThrow(error_obj(rt, "RangeError", "source is too long")))
       }
       if ta_content_is_big(rt.objs[sid].kind) != ta_content_is_big(kind) {
@@ -587,7 +587,7 @@ fn call_ta_species_method(
     if src_len < 0 {
       src_len = 0
     }
-    if target_offset + src_len > len {
+    if target_offset > len || src_len > len - target_offset {
       return Err(FThrow(error_obj(rt, "RangeError", "source is too long")))
     }
     let mut j = 0

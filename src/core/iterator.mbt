@@ -285,8 +285,10 @@ fn iter_close(rt : RT, it : Value) -> Result[Unit, Flow] {
 ///|
 /// 8.6.2.2 IteratorBindingInitialization's iteration part: step the iterator
 /// `count` times (undefined for exhausted positions), then collect the rest
-/// until done when `has_rest` is true. On an abrupt step, IteratorClose runs
-/// once before the error is propagated (14.7.5.7 / 8.6.2.2).
+/// until done when `has_rest` is true. An abrupt IteratorStepValue is
+/// propagated directly: 14.7.5.7 / 8.6.2.2 only run IteratorClose when a
+/// BINDING INITIALIZER completes abruptly (the `needs_close` channel below),
+/// not when `next()` itself throws (thrw-close-skip.js).
 fn iter_collect(
   rt : RT,
   v : Value,
@@ -311,10 +313,7 @@ fn iter_collect(
           items.push(VUndefined)
         }
         Ok(Some(x)) => items.push(x)
-        Err(e) => {
-          let _ = iter_close(rt, it)
-          return Err(e)
-        }
+        Err(e) => return Err(e)
       }
     }
     i = i + 1
@@ -325,10 +324,7 @@ fn iter_collect(
       match iter_step_value(rt, it) {
         Ok(None) => stepping = false
         Ok(Some(x)) => rest.push(x)
-        Err(e) => {
-          let _ = iter_close(rt, it)
-          return Err(e)
-        }
+        Err(e) => return Err(e)
       }
     }
     return Ok({ items, rest, iterator: it, needs_close: false, })

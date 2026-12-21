@@ -348,7 +348,12 @@ fn proxy_object_dispatch(
 fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
   let id = obj_id_of(v)
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
-    return Ok(has_prop(rt, id, key))
+    // 10.5.7 / 10.1.7: keep the Value-shaped receiver. A VFunc / VNative
+    // leaf has obj_id_of == -1; reducing it to has_prop(rt, -1, key) made
+    // `"MAX_VALUE" in Number` false. spec_has_prop delegates straight back
+    // to has_prop for VObj and adds the Function.prototype fallback for
+    // function-like leaves, mirroring the Proxy branch below.
+    return Ok(spec_has_prop(rt, v, key))
   }
   let owner : Array[Int32] = []
   let t = match proxy_chain_trap(rt, id, "has", owner) {
