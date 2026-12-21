@@ -252,6 +252,40 @@ fn private_accessor_without_setter(rt : RT, v : Value, key : String) -> Bool {
 }
 
 ///|
+
+///|
+/// 9.1.1.4.6 / 9.1.1.2.4: a property Reference produced by
+/// ResolveBinding for the Global Environment Record's object record, or by
+/// an Object Environment Record (`with`), is a *binding* whose
+/// SetMutableBinding checks HasBinding before writing. Ordinary member
+/// references (`obj.x`, `globalThis.x`) are not.
+fn ref_is_env_binding_object(rt : RT, r : Ref) -> Bool {
+  match r.base {
+    RBProp(v) => {
+      let id = obj_id_of(v)
+      if id < 0 || id >= rt.objs.length() {
+        return false
+      }
+      // resolve_binding's global-object-record branch sets [[ThisValue]]
+      // to undefined (WithBaseObject is undefined for a Global Env Rec),
+      // while ref_prop sets it to the base value.
+      if r.this_value is VUndefined && id == rt.global[0] {
+        return true
+      }
+      let mut i = 0
+      while i < rt.envs.length() {
+        if rt.envs[i].kind == "object" && rt.envs[i].obj_env[0] == id {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
@@ -273,6 +307,18 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
     RBProp(v) => {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, true))
+      }
+      // 9.1.1.4.6 / 9.1.1.2.4 SetMutableBinding: if the binding object
+      // no longer HasBinding(N) (the getter deleted it during GetValue),
+      // strict PutValue throws ReferenceError instead of recreating the
+      // property via [[Set]] (compound-assignment-operator-calls-
+      // putvalue-lref--v--*.js).
+      if r.strict &&
+        ref_is_env_binding_object(rt, r) &&
+        has_prop(rt, obj_id_of(v), r.name) == false {
+        return Err(
+          FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")),
+        )
       }
       let key = private_brand_key(rt, r.name)
       // 6.2.5.6 PutValue step 5.b -> 7.3.?? PrivateSet step 4:
