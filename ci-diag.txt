@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50715302313 sha=3efdc0a855d8e2cce53808156853ae3981bb41801933296005a3bb5b629f014d) ===
-run_id=50715302313 sha=3efdc0a855d8e2cce53808156853ae3981bb41801933296005a3bb5b629f014d
+=== standard build diagnostics (run_id=50715950389 sha=866c4511000357e7fd0309a639351b0a81fad0b8b7caec9cddaa31bcfd46f24e) ===
+run_id=50715950389 sha=866c4511000357e7fd0309a639351b0a81fad0b8b7caec9cddaa31bcfd46f24e
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/98701262-0096-4d1c-a6bc-7101b2c824e4.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/11d6ebbc-3358-4f7c-90f3-c7a61be701ba.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:88:3 ]
@@ -33,16 +33,16 @@ Warning: [0002]
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1718:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1731:4 ]
       │
- 1718 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 1731 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1731:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1744:4 ]
       │
- 1731 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 1744 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
@@ -91,16 +91,16 @@ Warning: [0002]
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1718:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1731:4 ]
       │
- 1718 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 1731 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1731:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1744:4 ]
       │
- 1731 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 1744 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
