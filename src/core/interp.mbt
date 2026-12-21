@@ -315,7 +315,22 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
       (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key))
     )
   if own_has_data == false {
-    let mut cur = oid
+    // 7.3.1 / 10.1.8.1: a primitive receiver has no own object record;
+    // OrdinaryGet starts at its intrinsic prototype. Otherwise an
+    // inherited getter such as get Symbol.prototype.description is
+    // invisible and the read silently returns undefined.
+    let mut cur = if oid < 0 {
+      match ov {
+        VSymbol(_) => proto_of(rt, "Symbol")
+        VStr(_) => proto_of(rt, "String")
+        VNum(_) => proto_of(rt, "Number")
+        VBool(_) => proto_of(rt, "Boolean")
+        VBigInt(_) => proto_of(rt, "BigInt")
+        _ => -1
+      }
+    } else {
+      oid
+    }
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
