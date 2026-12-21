@@ -239,41 +239,46 @@ fn call_string_method(
     return Ok(VBool(slice_str(s, end - needle.length(), end) == needle))
   }
   if m == "slice" || m == "substring" {
-    // 22.1.3.? String.prototype.slice: clamps both ends but NEVER swaps
-    // them (a > b yields the empty string). 22.1.3.? substring swaps
-    // before clamping. Sharing one body incorrectly gave slice the
-    // substring swap and broke slice/S15.5.4.13_A2_T8.
+    // 22.1.3.20 / 22.1.3.23: ToIntegerOrInfinity KEEPS ±Infinity, and
+    // "If end is undefined, let intEnd be len" checks the VALUE, not
+    // args.length(). to_integer_checked folded ±Infinity to 0, so
+    // substring(NaN, Infinity), substring(Infinity, NaN) and the whole
+    // S15.5.4.15_* family (explicit undefined end) were all wrong.
+    // slice counts negative bounds from the end; substring clamps both
+    // ends to [0, len] FIRST and only then swaps.
     let n = s.length()
-    let mut a = match sp_integer_checked(arg(args, 0), rt) {
+    let nd = n.to_double()
+    let da = match sp_int_or_inf_checked(arg(args, 0), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let mut b = if args.length() > 1 {
-      match sp_integer_checked(arg(args, 1), rt) {
+    let db = if arg(args, 1) is VUndefined {
+      nd
+    } else {
+      match sp_int_or_inf_checked(arg(args, 1), rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+    }
+    let mut lo = 0
+    let mut hi = 0
+    if m == "slice" {
+      let from = if da < 0.0 { nd + da } else { da }
+      let to = if db < 0.0 { nd + db } else { db }
+      lo = sp_clamp_bound(from, n)
+      hi = sp_clamp_bound(to, n)
     } else {
-      n
+      let a = sp_clamp_bound(da, n)
+      let b = sp_clamp_bound(db, n)
+      if a > b {
+        lo = b
+        hi = a
+      } else {
+        lo = a
+        hi = b
+      }
     }
-    if a < 0 {
-      a = n + a
-    }
-    if b < 0 {
-      b = n + b
-    }
-    if a < 0 {
-      a = 0
-    }
-    if b > n {
-      b = n
-    }
-    if m == "substring" && a > b {
-      let t = a
-      a = b
-      b = t
-    }
-    return Ok(VStr(slice_str(s, a, b)))
+    return Ok(VStr(slice_str(s, lo, hi)))
   }
   if m == "substr" {
     let n = s.length()

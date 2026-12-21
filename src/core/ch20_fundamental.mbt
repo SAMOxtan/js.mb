@@ -2146,13 +2146,38 @@ fn call_function_method(
     }
     // 20.2.3.2/20.2.3.3: name is "bound <target>", length drops by the number
     // of prepended arguments (floored at 0).
-    set_func_prop(rt, bid, "name", VStr("bound " + ch20_func_name(rt, this_v)))
-    let blen = if target_len > merged.length() {
-      target_len - merged.length()
-    } else {
-      0
+    // 20.2.3.2 step 3-4: ? Get(Target,"name") is OBSERVABLE — a getter
+    // that throws must abort bind (instance-name-error.js). ch20_func_name
+    // only reads the prop slot and could never trigger it.
+    let tname = match get_prop_accessor(rt, this_v, "name") {
+      Ok(VStr(x)) => x
+      Ok(_) => ""
+      Err(e) => return Err(e)
     }
-    set_func_prop(rt, bid, "length", VNum(blen.to_double()))
+    set_func_prop(rt, bid, "name", VStr("bound " + tname))
+    // 20.2.3.2 step 5-9: lval is the OWN "length" of Target, Number-only.
+    // ToIntegerOrInfinity keeps ±Infinity; max(lval - argCount, 0). Working
+    // in the Double domain is essential: f.params.length() folded
+    // 2147483648 / MAX_SAFE_INTEGER / Infinity to an Int32 count
+    // (instance-length-exceeds-int32 / instance-length-tointeger).
+    let mut lval = 0.0
+    if spec_has_own_prop(rt, this_v, "length") {
+      match get_prop_accessor(rt, this_v, "length") {
+        Ok(VNum(d)) => lval = d
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    if is_nan(lval) || lval <= 0.0 {
+      lval = 0.0
+    } else {
+      lval = floor_d(lval)
+    }
+    let mut blen = lval - merged.length().to_double()
+    if is_nan(blen) || blen < 0.0 {
+      blen = 0.0
+    }
+    set_func_prop(rt, bid, "length", VNum(blen))
     return Ok(bound)
   }
   if m == "toString" {

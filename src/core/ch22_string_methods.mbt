@@ -124,6 +124,35 @@ fn sp_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
 }
 
 ///|
+/// 7.1.5 ToIntegerOrInfinity WITHOUT folding ±Infinity to zero
+/// (to_integer_checked does that for ToIndex callers). String.prototype
+/// slice/substring need the infinity to survive until the [0, len] clamp.
+fn sp_int_or_inf_checked(v : Value, rt : RT) -> Result[Double, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) {
+    return Ok(0.0)
+  }
+  Ok(d)
+}
+
+///|
+/// min(max(ToIntegerOrInfinity(d), 0), n). IEEE comparisons make
+/// +Infinity -> n and -Infinity -> 0 fall out naturally; d.to_int()
+/// is only reached for 0 < d < n so it can never overflow Int32.
+fn sp_clamp_bound(d : Double, n : Int32) -> Int32 {
+  if is_nan(d) || d <= 0.0 {
+    0
+  } else if d >= n.to_double() {
+    n
+  } else {
+    d.to_int()
+  }
+}
+
+///|
 /// 22.2.6.x RegExp.prototype[@@split] reached as a checked helper when the
 /// RegExp prototype has no @@split method registered yet. Iterates
 /// RegExpExec on a sticky clone, preserving captures and the limit, then

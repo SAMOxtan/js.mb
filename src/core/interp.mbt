@@ -1900,6 +1900,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             mark_gen_method(rt, f, kind)
+            // 15.4.1: an object-literal MethodDefinition's [[HomeObject]]
+            // is the literal itself, so `super.x` resolves through
+            // GetPrototypeOf(home). call_value copies `_home_obj` into the
+            // environment's `_super_home` for arrows/direct eval.
+            rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(id)
             set_prop(rt, id, k, f)
           }
           PropMethod(k, params, body, kind) => {
@@ -1915,6 +1920,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             mark_gen_method(rt, f, kind)
+            // 15.4.1: an object-literal MethodDefinition's [[HomeObject]]
+            // is the literal itself, so `super.x` resolves through
+            // GetPrototypeOf(home). call_value copies `_home_obj` into the
+            // environment's `_super_home` for arrows/direct eval.
+            rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(id)
             set_prop(rt, id, k, f)
           }
           PropAccessor(k, is_get, params, body) => {
@@ -1931,6 +1941,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             let fid = func_id_of(f)
+            // 15.4.1: getter/setter defined in an object literal also
+            // carries [[HomeObject]] = the literal (super.x in a getter).
+            rt.funcs[fid].props["_home_obj"] = VObj(id)
             if is_get {
               define_accessor(rt, id, k, fid, -1)
             } else {
@@ -1956,6 +1969,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             let fid = func_id_of(f)
+            // 15.4.1: getter/setter defined in an object literal also
+            // carries [[HomeObject]] = the literal (super.x in a getter).
+            rt.funcs[fid].props["_home_obj"] = VObj(id)
             if is_get {
               define_accessor(rt, id, k, fid, -1)
             } else {

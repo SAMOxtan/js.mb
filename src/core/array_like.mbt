@@ -897,7 +897,13 @@ fn array_like_stack(
     return Ok(VNum(nl.to_double()))
   }
   if m == "pop" {
+    // 23.1.3.19 step 3: even an empty receiver performs
+    // Set(O, "length", +0, true) — pop.call('') and frozen arrays throw.
     if len == 0 {
+      let _ = match array_like_set_throw(rt, ov, "length", VNum(0.0)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(VUndefined)
     }
     let key = (len - 1).to_string()
@@ -905,15 +911,25 @@ fn array_like_stack(
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
+    // step 5: DeletePropertyOrThrow(O, Pk)
+    let _ = match array_like_delete_or_throw(rt, ov, key) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     let _ = match
-      array_like_set(rt, ov, "length", VNum((len - 1).to_double())) {
+      array_like_set_throw(rt, ov, "length", VNum((len - 1).to_double())) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
     return Ok(v)
   }
   if m == "shift" {
+    // 23.1.3.?? step 3: len=0 still performs Set(O,"length",+0,true).
     if len == 0 {
+      let _ = match array_like_set_throw(rt, ov, "length", VNum(0.0)) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       return Ok(VUndefined)
     }
     let first = match array_like_get(rt, ov, "0") {
@@ -924,19 +940,31 @@ fn array_like_stack(
     while k < span {
       let key = k.to_string()
       if array_like_has(rt, ov, key) {
+        // step 4.d: Set(O, ToString(k-1), fromVal, true)
         let v = match array_like_get(rt, ov, key) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let _ = match array_like_set(rt, ov, (k - 1).to_string(), v) {
+        let _ = match array_like_set_throw(rt, ov, (k - 1).to_string(), v) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+      } else {
+        // step 4.e: DeletePropertyOrThrow(O, ToString(k-1))
+        let _ = match array_like_delete_or_throw(rt, ov, (k - 1).to_string()) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
       k = k + 1
     }
+    // step 5: DeletePropertyOrThrow(O, ToString(len-1))
+    let _ = match array_like_delete_or_throw(rt, ov, (len - 1).to_string()) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
     let _ = match
-      array_like_set(rt, ov, "length", VNum((len - 1).to_double())) {
+      array_like_set_throw(rt, ov, "length", VNum((len - 1).to_double())) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
