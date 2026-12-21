@@ -99,7 +99,10 @@ fn tm_calendar_value_ok(t : String) -> Bool {
   let digit0 = c0 >= 48 && c0 <= 57
   // TemporalISOString may start with an extended-year sign or a
   // TimeDesignator (T/t) before the digits.
-  let prefix0 = c0 == 43 || c0 == 45 || c0 == 84 || c0 == 116
+  // A leading '-' would admit the forbidden negative-zero extended year
+  // "-000000-..." (argument-propertybag-calendar-year-zero.js); legitimate
+  // ISO calendar strings only need '+' (extended year) or T/t (TimeDesignator).
+  let prefix0 = c0 == 43 || c0 == 84 || c0 == 116
   if digit0 == false && prefix0 == false {
     return false
   }
@@ -1006,6 +1009,27 @@ fn tm_plain_from_bag(
 /// Unified 28.x ToTemporalX conversion. `Instant` accepts an epoch-
 /// nanoseconds BigInt / integer string; every other type accepts an ISO
 /// string or a property bag.
+
+///|
+/// 13.38 InterpretISODateTimeOffset: for a fixed-offset TimeZoneIdentifier
+/// (±HH:MM) GetOffsetNanosecondsFor is a constant. Parse it as whole
+/// seconds so tm_iso_epoch_ns can subtract it exactly (no Double roundtrip).
+fn tm_zdt_annotation_offset_seconds(tz : String) -> Int32 {
+  if tz.length() == 6 &&
+    (tz[0].to_int() == 43 || tz[0].to_int() == 45) &&
+    tz[3].to_int() == 58 {
+    let h = tm_iso_digits(tz, 1, 2)
+    let mi = tm_iso_digits(tz, 4, 2)
+    if h < 0 || h > 23 || mi < 0 || mi > 59 {
+      return 0
+    }
+    let v = h * 3600 + mi * 60
+    return if tz[0].to_int() == 45 { 0 - v } else { v }
+  }
+  0
+}
+
+///|
 fn tm_to_temporal(
   rt : RT,
   cname : String,
@@ -1152,11 +1176,41 @@ fn tm_to_temporal(
           // wins, and the epoch is localNs minus the string's UTC offset.
           let tzid = tm_resolve_zdt_tzid(s)
           tm_set(rt, nid, "timeZoneId", VStr(tzid))
-          let r = match tm_scan_iso(rt, s, true) {
+          let r0 = match tm_scan_iso(rt, s, true) {
             Ok(x) => x
             Err(e) => return Err(e)
           }
-          let ns = tm_iso_epoch_ns(rt, r)
+          let tzoff = tm_zdt_annotation_offset_seconds(tzid)
+          let body_has_offset = tm_instant_string_form_ok(s)
+          // 13.38: with no Z / offset in the body, wall time is resolved
+          // against the annotation's time zone.
+          let r = if body_has_offset {
+            r0
+          } else {
+            { ..r0, offset_seconds: r0.offset_seconds + tzoff, }
+          }
+          let mut ns = tm_iso_epoch_ns(rt, r)
+          // 13.38: when the body DOES carry an offset, it must agree with
+          // the annotation's time zone unless GetTemporalOffsetOption says
+          // otherwise. Reading the option only here keeps the observable
+          // "parse string before reading options" order intact.
+          if body_has_offset && r0.offset_seconds != tzoff {
+            let mode = match tm_opt_read(rt, options, "offset", false) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            if mode == "ignore" {
+              ns = tm_iso_epoch_ns(rt, { ..r0, offset_seconds: tzoff, })
+            } else if mode == "use" || mode == "prefer" {
+              ()
+            } else {
+              return Err(
+                FThrow(
+                  error_obj(rt, "RangeError", "offset does not match time zone"),
+                ),
+              )
+            }
+          }
           match tm_check_instant_range(rt, ns) {
             Ok(_) => ()
             Err(e) => return Err(e)

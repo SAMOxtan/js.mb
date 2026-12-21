@@ -57,7 +57,15 @@ fn tm_static(
     // original order (from/overflow-invalid-string.js).
     let item = tm_arg(args, 0)
     if item is VStr(_) {
-      let id = match tm_to_temporal(rt, cname, item, VUndefined) {
+      // ZonedDateTime.from: the string is parsed BEFORE any option Get,
+      // but InterpretISODateTimeOffset still needs the `offset` option on a
+      // mismatch. tm_to_temporal only reads it in that branch.
+      let str_opts = if cname == "ZonedDateTime" {
+        tm_arg(args, 1)
+      } else {
+        VUndefined
+      }
+      let id = match tm_to_temporal(rt, cname, item, str_opts) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -581,9 +589,11 @@ fn tm_instant_string_form_ok(s : String) -> Bool {
   }
   let mut j = 0
   let mut tpos = -1
+  // 13.37: the date/time separator may be T, t, or a space
+  // ("1970-01-01 00:00Z" in argument-string-time-separators.js).
   while j < body_end {
     let c = s[j].to_int()
-    if c == 84 || c == 116 {
+    if c == 84 || c == 116 || c == 32 {
       tpos = j
       break
     }

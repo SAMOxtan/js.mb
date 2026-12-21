@@ -2931,12 +2931,10 @@ fn check_accessor_params(
     }
   } else if params.length() != 1 {
     return Err("SyntaxError: setter must have exactly one parameter")
-  } else {
-    match params[0] {
-      PSimple(_) => ()
-      _ => return Err("SyntaxError: setter parameter must be simple")
-    }
   }
+  // 12.2.6 / 15.7.1: PropertySetParameterList is a single FormalParameter,
+  // which may itself be a BindingElement with a default (`set m(x = 42) {}`).
+  // Only the parameter COUNT is an Early Error, not IsSimpleParameterList.
   Ok(())
 }
 
@@ -3590,6 +3588,12 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
     // must not try to parse the `:` as the yield operand.
     // 15.5 [no LineTerminator here]: `yield\n1` is `yield` followed by
     // a separate `1` statement via ASI, NOT `yield 1`.
+    // `yield\n* x` is neither a delegate yield (forbidden by the same
+    // restriction) nor a valid ASI split (`* x` cannot start a statement),
+    // so it is a parse-time SyntaxError (yield-star-after-newline.js).
+    if nl_before(p, 0) && is_p(p, "*") {
+      return Err("SyntaxError: newline before * in yield expression")
+    }
     if is_end_of_expr(p) || is_p(p, ":") || nl_before(p, 0) {
       return Ok(EYield(None))
     }

@@ -1563,6 +1563,22 @@ fn ch21_read_uint(s : String, start : Int32, len : Int32) -> Int32 {
 }
 
 ///|
+
+///|
+/// 21.4.1.13.1 Date Time String Format: a negative year is serialized as
+/// "-" followed by at least four digits ("-0001"); positive extended years
+/// (>= 10000) are emitted as-is without a "+" prefix.
+fn ch21_year_string(y : Int32) -> String {
+  if y < 0 {
+    "-" + ch21_pad(0 - y, 4)
+  } else if y >= 10000 {
+    y.to_string()
+  } else {
+    ch21_pad(y, 4)
+  }
+}
+
+///|
 fn ch21_date_parse(s : String) -> Double {
   if is_nan(0.0) {
     return nan()
@@ -1572,15 +1588,29 @@ fn ch21_date_parse(s : String) -> Double {
   if n < 10 {
     return nan()
   }
-  let y = ch21_read_uint(t, 0, 4)
-  if y < 0 || t[4].to_int() != 45 {
+  // 21.4.1.13.1: an extended year is a sign followed by exactly six
+  // digits ("-000001-07-01T00:00Z"), shifting every later field by 3.
+  let mut off = 0
+  let mut y = ch21_read_uint(t, 0, 4)
+  let c0 = t[0].to_int()
+  if (c0 == 43 || c0 == 45) && n >= 14 && t[7].to_int() == 45 {
+    let yy = ch21_read_uint(t, 1, 6)
+    if yy < 0 {
+      return nan()
+    }
+    y = if c0 == 45 { 0 - yy } else { yy }
+    off = 3
+  } else if y < 0 || t[4].to_int() != 45 {
     return nan()
   }
-  let mo = ch21_read_uint(t, 5, 2)
-  if mo < 0 || t[7].to_int() != 45 {
+  if t[4 + off].to_int() != 45 {
     return nan()
   }
-  let d = ch21_read_uint(t, 8, 2)
+  let mo = ch21_read_uint(t, 5 + off, 2)
+  if mo < 0 || t[7 + off].to_int() != 45 {
+    return nan()
+  }
+  let d = ch21_read_uint(t, 8 + off, 2)
   if d < 0 {
     return nan()
   }
@@ -1588,21 +1618,22 @@ fn ch21_date_parse(s : String) -> Double {
   let mut mi = 0
   let mut se = 0
   let mut milli = 0
-  if n >= 16 && (t[10].to_int() == 84 || t[10].to_int() == 116) {
-    h = ch21_read_uint(t, 11, 2)
-    if h < 0 || t[13].to_int() != 58 {
+  if n >= 16 + off &&
+    (t[10 + off].to_int() == 84 || t[10 + off].to_int() == 116) {
+    h = ch21_read_uint(t, 11 + off, 2)
+    if h < 0 || t[13 + off].to_int() != 58 {
       return nan()
     }
-    mi = ch21_read_uint(t, 14, 2)
-    if mi < 0 || t[16].to_int() != 58 {
+    mi = ch21_read_uint(t, 14 + off, 2)
+    if mi < 0 || t[16 + off].to_int() != 58 {
       return nan()
     }
-    se = ch21_read_uint(t, 17, 2)
+    se = ch21_read_uint(t, 17 + off, 2)
     if se < 0 {
       return nan()
     }
-    if n >= 21 && t[19].to_int() == 46 {
-      milli = ch21_read_uint(t, 20, 3)
+    if n >= 21 + off && t[19 + off].to_int() == 46 {
+      milli = ch21_read_uint(t, 20 + off, 3)
     }
     if milli < 0 {
       milli = 0
@@ -1653,7 +1684,7 @@ fn ch21_pad(v : Int32, width : Int32) -> String {
 fn ch21_date_iso(ms : Double) -> String {
   let f = ch21_date_fields(ms)
   let y = f[0]
-  let ys = if y >= 10000 { y.to_string() } else { ch21_pad(y, 4) }
+  let ys = ch21_year_string(y)
   ys +
   "-" +
   ch21_pad(f[1] + 1, 2) +
@@ -1705,7 +1736,7 @@ fn ch21_date_string(ms : Double) -> String {
   " " +
   ch21_pad(f[2], 2) +
   " " +
-  f[0].to_string()
+  ch21_year_string(f[0])
 }
 
 ///|
@@ -1717,7 +1748,7 @@ fn ch21_date_tostring(ms : Double) -> String {
   " " +
   ch21_pad(f[2], 2) +
   " " +
-  f[0].to_string() +
+  ch21_year_string(f[0]) +
   " " +
   ch21_time_string(ms)
 }
@@ -2150,11 +2181,7 @@ fn ch21_date_method(
       return Ok(VStr("Invalid Date"))
     }
     let f = ch21_date_fields(ms)
-    let ys = if f[0] >= 10000 || f[0] < 0 {
-      f[0].to_string()
-    } else {
-      ch21_pad(f[0], 4)
-    }
+    let ys = ch21_year_string(f[0])
     return Ok(
       VStr(
         ch21_weekday_name(f[3]) +
