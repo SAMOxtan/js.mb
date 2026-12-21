@@ -150,6 +150,61 @@ fn spec_is_loosely_equal(a : Value, b : Value, rt : RT) -> Bool {
 }
 
 ///|
+/// 7.2.14 IsLooselyEqual with abrupt-capable ? ToPrimitive (default hint).
+fn spec_is_loosely_equal_checked(
+  a : Value,
+  b : Value,
+  rt : RT,
+) -> Result[Bool, Flow] {
+  let x = if is_html_dda_value(a) { VNull } else { a }
+  let y = if is_html_dda_value(b) { VNull } else { b }
+  if spec_is_strictly_equal(x, y) {
+    return Ok(true)
+  }
+  match (x, y) {
+    (VNull, VUndefined) => Ok(true)
+    (VUndefined, VNull) => Ok(true)
+    (VNum(x), VStr(y)) => Ok(x == spec_string_to_number(y))
+    (VStr(x), VNum(y)) => Ok(spec_string_to_number(x) == y)
+    (VBool(bx), y) =>
+      spec_is_loosely_equal_checked(VNum(if bx { 1.0 } else { 0.0 }), y, rt)
+    (x, VBool(by)) =>
+      spec_is_loosely_equal_checked(x, VNum(if by { 1.0 } else { 0.0 }), rt)
+    (VBigInt(x), VStr(y)) =>
+      match bi_string_to_bigint(y) {
+        Some(z) => Ok(tm_dec_cmp(x, z) == 0)
+        None => Ok(false)
+      }
+    (VStr(x), VBigInt(y)) =>
+      match bi_string_to_bigint(x) {
+        Some(z) => Ok(tm_dec_cmp(z, y) == 0)
+        None => Ok(false)
+      }
+    (VBigInt(x), VNum(y)) => Ok(bigint_num_loose_eq(x, y))
+    (VNum(x), VBigInt(y)) => Ok(bigint_num_loose_eq(y, x))
+    (x, y) => {
+      let tx = spec_type(x)
+      let ty = spec_type(y)
+      if tx == "Object" && ty != "Object" {
+        let p = match to_primitive_input(rt, x, "default") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        spec_is_loosely_equal_checked(p, y, rt)
+      } else if ty == "Object" && tx != "Object" {
+        let p = match to_primitive_input(rt, y, "default") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        spec_is_loosely_equal_checked(x, p, rt)
+      } else {
+        Ok(false)
+      }
+    }
+  }
+}
+
+///|
 fn spec_is_ws(c : Int32) -> Bool {
   // 12.2 WhiteSpace + 12.3 LineTerminator (StrWhiteSpace):
   // TAB VT FF SP NBSP ZWNBSP, LF CR LS PS, and Unicode Space_Separator.

@@ -393,20 +393,25 @@ fn helper_limit(rt : RT, v : Value) -> Result[Int32, Flow] {
     _ => ()
   }
   let d = to_number_prim(p, rt)
+  if is_nan(d) {
+    return Err(FThrow(error_obj(rt, "RangeError", "limit out of range")))
+  }
   // 27.1.2.4: truncate(+Infinity) is +Infinity, which is NOT < 0, so
   // take/drop(Infinity) are legal. The Int32 counter can never reach
   // this bound, so projecting it to the Int32 max is equivalent.
   if d == inf() {
     return Ok(2147483647)
   }
-  if is_nan(d) ||
-    d == 0.0 - inf() ||
-    d < 0.0 ||
-    d > 9007199254740991.0 ||
-    d != floor_d(d) {
+  if d == 0.0 - inf() {
     return Err(FThrow(error_obj(rt, "RangeError", "limit out of range")))
   }
-  Ok(d.to_int())
+  // 7.1.5 ToIntegerOrInfinity truncates BEFORE the 27.1.2.4 range check:
+  // -0.5 -> +0 is legal, while -1 is not.
+  let t = if d < 0.0 { 0.0 - floor_d(0.0 - d) } else { floor_d(d) }
+  if t < 0.0 || t > 9007199254740991.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "limit out of range")))
+  }
+  Ok(if t > 2147483647.0 { 2147483647 } else { t.to_int() })
 }
 
 ///|

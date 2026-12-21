@@ -94,6 +94,77 @@ fn rs_set_last_index_value(
 }
 
 ///|
+/// 7.1.20 ToLength in the Double domain (checked ToNumber channel).
+fn rs_to_length_checked(v : Value, rt : RT) -> Result[Double, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) || d <= 0.0 {
+    return Ok(0.0)
+  }
+  if d > 9007199254740991.0 {
+    return Ok(9007199254740991.0)
+  }
+  Ok(floor_d(d))
+}
+
+///|
+/// 22.2.7.2: ? ToLength(? Get(rx, "lastIndex")) in the Double domain.
+fn rs_last_index_d(rt : RT, rx : Value) -> Result[Double, Flow] {
+  let v = match get_prop_accessor(rt, rx, "lastIndex") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  rs_to_length_checked(v, rt)
+}
+
+///|
+/// Set(rx, "lastIndex", n, true) with a Double value (up to 2^53).
+fn rs_set_last_index_d(rt : RT, rx : Value, n : Double) -> Result[Unit, Flow] {
+  if spec_has_own_prop(rt, rx, "lastIndex") &&
+    ch20_flag_at(ch20_flags_of(rt, rx, "lastIndex"), 0) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
+    )
+  }
+  let oid = obj_id_of(rx)
+  if oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].getters.contains("lastIndex") &&
+    (
+      rt.objs[oid].setters.contains("lastIndex") == false ||
+      rt.objs[oid].setters["lastIndex"] < 0
+    ) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
+    )
+  }
+  match set_prop_accessor(rt, rx, "lastIndex", VNum(n)) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// 22.2.6.x AdvanceStringIndex on a ToLength Double value.
+fn rs_advance_d(s : String, i : Double, unicode : Bool) -> Double {
+  let n = s.length().to_double()
+  if unicode == false || i + 1.0 >= n {
+    return i + 1.0
+  }
+  let k = i.to_int()
+  let c = s[k].to_int()
+  if c >= 55296 && c <= 56319 {
+    let c2 = s[k + 1].to_int()
+    if c2 >= 56320 && c2 <= 57343 {
+      return i + 2.0
+    }
+  }
+  i + 1.0
+}
+
+///|
 /// 22.2.6.2 RegExpExec ( R, S ): Get(R, "exec") is observable, and a
 /// callable override's result must be an Object or null. When exec is not
 /// callable the engine's built-in RegExpBuiltinExec is the single fallback.
@@ -442,11 +513,13 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
         Err(f) => return Err(f)
       }
       if matched.length() == 0 {
-        let li = match rs_last_index(rt, rx) {
+        // 22.2.7.2: ToLength / AdvanceStringIndex / Set stay in the
+        // Double domain (2^53-1 + 1 must not wrap a 32-bit Int).
+        let li = match rs_last_index_d(rt, rx) {
           Ok(x) => x
           Err(f) => return Err(f)
         }
-        match rs_set_last_index(rt, rx, rs_advance(s, li, unicode)) {
+        match rs_set_last_index_d(rt, rx, rs_advance_d(s, li, unicode)) {
           Ok(_) => ()
           Err(e) => return Err(e)
         }

@@ -1298,26 +1298,54 @@ fn ch21_parse_bigint(s : String) -> Result[String, String] {
   if i >= n {
     return Err("Cannot convert string to BigInt")
   }
+  // 7.1.14 StringToBigInt: StrNumericLiteral also admits the binary,
+  // octal and hexadecimal BigInt forms (0b/0o/0x, case-insensitive).
+  let mut radix = 10
+  // StrNumericLiteral: NonDecimalIntegerLiteral has NO leading sign.
+  // "-0x1" / "-0XFFab" must stay a SyntaxError.
+  if i == 0 && t[i].to_int() == 48 && i + 1 < n {
+    let c1 = t[i + 1].to_int()
+    if c1 == 98 || c1 == 66 {
+      radix = 2
+      i = i + 2
+    } else if c1 == 111 || c1 == 79 {
+      radix = 8
+      i = i + 2
+    } else if c1 == 120 || c1 == 88 {
+      radix = 16
+      i = i + 2
+    }
+  }
+  if i >= n {
+    return Err("Cannot convert string to BigInt")
+  }
+  let mut acc = "0"
   let mut j = i
   while j < n {
     let c = t[j].to_int()
-    if c < 48 || c > 57 {
+    let dv = if c >= 48 && c <= 57 {
+      c - 48
+    } else if c >= 65 && c <= 70 {
+      c - 55
+    } else if c >= 97 && c <= 102 {
+      c - 87
+    } else {
+      -1
+    }
+    if dv < 0 || dv >= radix {
       return Err("Cannot convert string to BigInt")
     }
+    // Decimal-string Horner step: exact for arbitrarily long inputs.
+    acc = tm_dec_add(tm_dec_mul_small(acc, radix.to_double()), dv.to_string())
     j = j + 1
   }
-  let mut k = i
-  while k < n - 1 && t[k].to_int() == 48 {
-    k = k + 1
-  }
-  let digits = slice_str(t, k, n)
-  if digits == "0" {
+  if acc == "0" {
     return Ok("0")
   }
   if neg {
-    Ok("-" + digits)
+    Ok("-" + acc)
   } else {
-    Ok(digits)
+    Ok(acc)
   }
 }
 

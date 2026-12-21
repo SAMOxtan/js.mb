@@ -937,7 +937,8 @@ fn c25_ser_array(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let r = match c25_ser(rt, ctx, ev, VObj(id), i.to_string(), indent) {
+    let r = match
+      c25_ser(rt, ctx, ev, VObj(id), i.to_string(), indent + ctx.gap) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -997,7 +998,7 @@ fn c25_ser_object(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let r = match c25_ser(rt, ctx, pv, VObj(id), k, indent) {
+    let r = match c25_ser(rt, ctx, pv, VObj(id), k, indent + ctx.gap) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

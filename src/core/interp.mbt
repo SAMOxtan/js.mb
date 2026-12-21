@@ -1599,10 +1599,18 @@ fn apply_binop(
   // both operands up front made user valueOf/@@toPrimitive hooks fire on
   // equality comparisons (assert._isSameValue included).
   if op == "==" {
-    return Ok(VBool(loose_eq(a, b, rt)))
+    let eq = match spec_is_loosely_equal_checked(a, b, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(eq))
   }
   if op == "!=" {
-    return Ok(VBool(loose_eq(a, b, rt) == false))
+    let eq = match spec_is_loosely_equal_checked(a, b, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(eq == false))
   }
   if op == "===" {
     return Ok(VBool(strict_eq(a, b)))
