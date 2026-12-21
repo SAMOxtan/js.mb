@@ -176,6 +176,16 @@ fn c23_b64_decode(
     lch != "stop-before-partial" {
     return Err(FThrow(error_obj(rt, "TypeError", "Invalid lastChunkHandling")))
   }
+  // 23.2.6.x setFromBase64: an options getter (read above) may detach
+  // the target's Data Block. Re-validate before ANY chunk is written —
+  // detached-buffer.js asserts TypeError with getterCalls === 1.
+  // fromBase64 has target_id = -1 and skips this.
+  if target_id >= 0 {
+    match ta_validate_typed_array(rt, target_id, true) {
+      Ok(_) => ()
+      Err(f) => return Err(f)
+    }
+  }
   let out : Array[Int32] = []
   let mut read = 0
   let mut i = 0
@@ -391,6 +401,21 @@ fn c23_u8_codec(
     return Ok(c23_u8_result_obj(rt, s.length(), written))
   }
   if m == "toBase64" {
+    // 23.2.6.x step 2: ValidateUint8Array(O) precedes ANY options Get.
+    // A non-Uint8Array receiver must raise TypeError without touching
+    // the `alphabet` getter (receiver-not-uint8array.js). Detached views
+    // are NOT rejected here: detached-buffer.js requires getterCalls===1
+    // on them, so the detached check stays inside c23_u8_store below.
+    let rid = obj_id_of(this_v)
+    if rid < 0 || rid >= rt.objs.length() || rt.objs[rid].kind != "Uint8Array" {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Uint8Array method called on incompatible receiver",
+          ),
+        ),
+      )
+    }
     // 23.2.6.x: the options Gets happen BEFORE ValidateTypedArray, so an
     // alphabet getter is observed even on an already-detached view
     // (toBase64/detached-buffer.js asserts getterCalls === 1).
