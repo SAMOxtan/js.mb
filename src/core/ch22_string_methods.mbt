@@ -467,7 +467,14 @@ fn sp_match(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  rs_match(rt, rx, [VStr(s)])
+  // 22.1.3.12 step 5.b: Invoke(rx, @@match, « S »). The Get on the
+  // freshly created rx is observable — RegExp.prototype[@@match] may
+  // be a user override (invoke-builtin-match.js).
+  let mm = match sp_get_method(rt, rx, "Symbol.match") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  call_value(rt, rx, mm, [VStr(s)])
 }
 
 ///|
@@ -489,7 +496,12 @@ fn sp_search(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  rs_search(rt, rx, [VStr(s)])
+  // 22.1.3.15 step 4.b: Invoke(rx, @@search, « S »).
+  let sm = match sp_get_method(rt, rx, "Symbol.search") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  call_value(rt, rx, sm, [VStr(s)])
 }
 
 ///|

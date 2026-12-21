@@ -270,12 +270,22 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
         ),
       )
   }
-  // 22.2.3.3 steps 5-7: lastIndex is consulted for `g`/`y`, else the search
-  // starts at 0 and lastIndex is left untouched.
-  let mut start = 0
-  if has_g || has_y {
-    start = to_len_int(get_prop(rt, id, "lastIndex"), rt)
+  // 22.2.6.2 step 2: ? ToLength(? Get(R, "lastIndex")) is UNCONDITIONAL
+  // since ES2023 — even a non-global / non-sticky RegExp observes its
+  // lastIndex once (success/failure-lastindex-access.js assert gets===1).
+  // get_prop_accessor + to_len_int_checked also propagate a throwing
+  // getter / valueOf instead of swallowing it like the old plain read.
+  let li = match get_prop_accessor(rt, re, "lastIndex") {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
+  let li_len = match to_len_int_checked(li, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // Only `g`/`y` actually start the search at lastIndex; other flags
+  // leave lastIndex untouched and search from 0.
+  let start = if has_g || has_y { li_len } else { 0 }
   let out : Array[Int32] = []
   let out_caps : Array[Int32] = []
   let ok = ch22r_exec_prog(prog, s, start, has_y, out, out_caps)

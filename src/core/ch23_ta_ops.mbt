@@ -406,31 +406,45 @@ fn call_ta_ext_method(
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "with" {
-    // 23.2.3.x (2025 revision): ToBigInt/ToNumber(value) happens BEFORE
-    // the index range check, and its abrupt completion must propagate.
+    // 23.2.3.x (2025 revision) step 4-8: ToIntegerOrInfinity(index) runs
+    // BEFORE ToNumber/ToBigInt(value), but BOTH run before the index range
+    // check (order-of-evaluation.js, index-throw-completion.js). The old
+    // order coerced value first, and ta_to_int folded ±Infinity / 2**53 to
+    // zero, so every out-of-range infinity silently succeeded.
+    let di = match ta_from_index_double(rt, arg(args, 0)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     // ta_checked_convert is the single abrupt-aware element-conversion
     // channel (it covers both content types and ToPrimitive hooks).
     let nv = match ta_checked_convert(rt, kind, arg(args, 1)) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let idx = match ta_to_int(rt, arg(args, 0)) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let k = if idx < 0 { n + idx } else { idx }
-    if k < 0 || k >= n {
+    // step 7: IsValidIntegerIndex against the view's CURRENT state. A
+    // coercion hook may resize the RAB, so re-sync and re-read the length
+    // here instead of using the dispatch-time snapshot `n`.
+    ta_resync_view(rt, tid)
+    let cur = ta_view_len(rt, tid)
+    let kd = if di < 0.0 { n.to_double() + di } else { di }
+    if is_nan(kd) || kd < 0.0 || kd >= cur.to_double() || kd != floor_d(kd) {
       return Err(
         FThrow(error_obj(rt, "RangeError", "Invalid typed array index")),
       )
     }
+    // The result keeps the length captured at step 3. Reading through
+    // ta_elem_at (which decodes the CURRENT Data Block) gives undefined ->
+    // 0 / NaN for elements lost to a shrink, exactly as specified.
     let vals : Array[Value] = []
     let mut j = 0
     while j < n {
       vals.push(ta_elem_at(rt, tid, j))
       j = j + 1
     }
-    vals[k] = nv
+    let ki = kd.to_int()
+    if ki < n {
+      vals[ki] = nv
+    }
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "toSpliced" {

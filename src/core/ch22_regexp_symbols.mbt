@@ -14,10 +14,9 @@ fn rs_global(rt : RT, rx : Value) -> Result[Bool, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  match g {
-    VBool(b) => Ok(b)
-    _ => Ok(false)
-  }
+  // 22.2.7.x: ToBoolean(? Get(R, "global")), not a VBool-only
+  // destructure. r.global = 86 is truthy (coerce-global.js).
+  Ok(to_boolean(g, rt))
 }
 
 ///|
