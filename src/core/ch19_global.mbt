@@ -195,7 +195,22 @@ fn ch19_parse_int(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     Err(e) => return Err(e)
   }
   let s = spec_trim_ws(sv)
-  let mut radix = if args.length() > 1 { to_integer(args[1], rt) } else { 0 }
+  // 19.2.5 step 2: Let R be ? ToInt32(radix). The old `to_integer`
+  // skipped the abrupt check (a throwing valueOf was swallowed) and had
+  // no modulo-2^32 wraparound (4294967298 must behave like radix 2).
+  let mut radix = if args.length() > 1 {
+    let u = match sp_to_uint32_checked(args[1], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if u >= 2147483648.0 {
+      (u - 4294967296.0).to_int()
+    } else {
+      u.to_int()
+    }
+  } else {
+    0
+  }
   // 19.2.5 step 3: if R < 2 or R > 36, return NaN.
   if radix != 0 && (radix < 2 || radix > 36) {
     return Ok(VNum(nan()))

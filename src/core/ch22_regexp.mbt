@@ -487,6 +487,19 @@ fn call_regexp_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
+    // B.2.5.1: O must be an instance of THIS realm's %RegExp%
+    // constructor. A subclass instance carries the subclass's
+    // .prototype, so it is rejected even though its kind is "RegExp"
+    // (this-subclass-instance.js).
+    if rt.objs[id].proto[0] != proto_of(rt, "RegExp") {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "compile: receiver is not a RegExp instance",
+          ),
+        ),
+      )
+    }
     // B.2.5.1 step 6.a: a RegExp pattern with an explicit flags
     // argument is a TypeError (pattern-regexp-flags-defined.js).
     let fv = arg(args, 1)
@@ -509,7 +522,17 @@ fn call_regexp_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    ch22r_set_meta(rt, id, pat, norm)
+    // B.2.5.1 step 9-10: [[OriginalSource]] / [[OriginalFlags]] are
+    // updated BEFORE the Throw-flagged Set of lastIndex (step 11).
+    // ch22r_set_meta writes 0 straight into the slot AND resets the
+    // descriptor to writable, which swallowed the TypeError for a
+    // non-writable lastIndex and clobbered the value 45.
+    set_prop(rt, id, "_pattern", VStr(pat))
+    set_prop(rt, id, "_flags", VStr(norm))
+    match rs_set_last_index(rt, this_v, 0) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     // B.2.5.1 step 12: Return O. every compile/* case asserts
     // `sameValue(result, subject, 'method return value')`.
     return Ok(this_v)

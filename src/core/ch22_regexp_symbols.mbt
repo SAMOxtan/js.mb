@@ -127,27 +127,34 @@ fn rs_match(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 22.2.7.1: ? ToString(? Get(rx, "flags")) is UNCONDITIONAL and
+  // precedes Get(global)/Get(unicode). flags-tostring-error.js poisons
+  // global/unicode with "should not be read" getters and expects the
+  // CustomError from ToString(flags). get_value_slot skipped the getter.
+  match get_prop_accessor(rt, rx, "flags") {
+    Ok(fv) =>
+      match to_string_checked(fv, rt) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    Err(e) => return Err(e)
+  }
   let g = match rs_global(rt, rx) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // fullUnicode = ? ToBoolean(? Get(rx,"unicode")) — unconditional, and
+  // NOT inferred from the flags string (builtin-infer-unicode.js overrides
+  // the unicode property; get-unicode-error.js needs a throwing getter
+  // even on a non-global RegExp).
+  let uv = match get_prop_accessor(rt, rx, "unicode") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let unicode = to_boolean(uv, rt)
   if g == false {
     return rs_exec(rt, rx, s)
   }
-  // 22.2.7.1 step 5: `Get(R, "flags")` is a real [[Get]], so the
-  // %RegExp.prototype%.flags accessor (and any user override) must run.
-  // get_value_prop is a plain read that only sees the value slot; using it
-  // here turned every flags read into VUndefined -> "undefined" and made
-  // ch22r_norm_flags reject the string as an invalid flag alphabet.
-  let flags_v = match get_value_slot(rt, rx, "flags") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  let flags = match to_string_checked(flags_v, rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  let unicode = str_contains(flags, "u") || str_contains(flags, "v")
   match rs_set_last_index(rt, rx, 0) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -286,7 +293,9 @@ fn rs_get_substitution(
       let d2v = if d2 >= "0" && d2 <= "9" { d2[0].to_int() - 48 } else { -1 }
       let two = if d2v >= 0 { d1v * 10 + d2v } else { 0 }
       let cap_len = captures.length()
-      if two >= 10 && two <= 99 && two <= cap_len {
+      // 22.2.7.2: $nn covers 01..99, not just 10..99. $01 on a
+      // 3-capture regexp is the 1st capture (subst-capture-idx-2.js).
+      if two >= 1 && two <= 99 && two <= cap_len {
         out = out + captures[two - 1]
         i = i + 3
       } else if d1v >= 1 && d1v <= cap_len {
@@ -321,24 +330,27 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
       Err(e) => return Err(e)
     }
   }
+  // 22.2.7.2: ? ToString(? Get(rx,"flags")) first and unconditionally
+  // (get-flags-err.js: global/unicode getters must stay unobserved).
+  match get_prop_accessor(rt, rx, "flags") {
+    Ok(fv) =>
+      match to_string_checked(fv, rt) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    Err(e) => return Err(e)
+  }
   let g = match rs_global(rt, rx) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // 22.2.7.1 step 5: `Get(R, "flags")` is a real [[Get]], so the
-  // %RegExp.prototype%.flags accessor (and any user override) must run.
-  // get_value_prop is a plain read that only sees the value slot; using it
-  // here turned every flags read into VUndefined -> "undefined" and made
-  // ch22r_norm_flags reject the string as an invalid flag alphabet.
-  let flags_v = match get_value_slot(rt, rx, "flags") {
+  // fullUnicode = ? ToBoolean(? Get(rx,"unicode")), not str_contains
+  // on the flags string (builtin-infer-unicode.js / get-unicode-error.js).
+  let uv = match get_prop_accessor(rt, rx, "unicode") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let flags = match to_string_checked(flags_v, rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  let unicode = str_contains(flags, "u") || str_contains(flags, "v")
+  let unicode = to_boolean(uv, rt)
   let results : Array[Value] = []
   if g {
     match rs_set_last_index(rt, rx, 0) {
