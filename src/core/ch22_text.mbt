@@ -294,7 +294,9 @@ fn call_string_method(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let len = if args.length() > 1 {
+    // B.2.2.1 step 4: an explicit `undefined` length is +∞, exactly
+    // like an absent one; only coerce it when it is NOT undefined.
+    let len = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       match sp_integer_checked(arg(args, 1), rt) {
         Ok(x) => x
         Err(e) => return Err(e)
