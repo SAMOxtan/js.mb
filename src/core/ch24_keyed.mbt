@@ -563,12 +563,21 @@ fn ch24_array_has(a : Array[Value], v : Value) -> Bool {
 }
 
 ///|
+/// 24.2.3.x: [[SetData]] and Map keys canonicalize -0𝔽 to +0𝔽.
+fn ch24_plus_zero(v : Value) -> Value {
+  match v {
+    VNum(d) if d == 0.0 && 1.0 / d < 0.0 => VNum(0.0)
+    _ => v
+  }
+}
+
+///|
 /// 24.2.3.x: allocate a fresh Set whose [[SetData]] is exactly `vals`.
 fn ch24_obj_from_values(rt : RT, kind : String, vals : Array[Value]) -> Int32 {
   let id = new_obj(rt, kind, proto_of(rt, kind))
   let mut i = 0
   while i < vals.length() {
-    rt.objs[id].elems.push(vals[i])
+    rt.objs[id].elems.push(ch24_plus_zero(vals[i]))
     i = i + 1
   }
   ch24_sync_size(rt, id, false)
@@ -597,7 +606,7 @@ fn call_set_method(
     )
   }
   if m == "add" {
-    let key = arg(args, 0)
+    let key = ch24_plus_zero(arg(args, 0))
     let idx = ch24_single_find(rt, id, key)
     if idx < 0 {
       rt.objs[id].elems.push(key)
@@ -833,6 +842,19 @@ fn call_weakset_method(
 // Constructors.
 
 ///|
+/// 24.x constructors: materialize a non-nullish iterable into an Array so
+/// the existing entry/value consumers can stay unchanged. GetIterator,
+/// IteratorStep and IteratorValue errors (including throwing `next`) are
+/// propagated by ch20_collect_iterable.
+fn ch24_iterable_to_array(rt : RT, v : Value) -> Result[Value, Flow] {
+  let items = match ch20_collect_iterable(rt, v) {
+    Ok(xs) => xs
+    Err(e) => return Err(e)
+  }
+  Ok(make_array(rt, items))
+}
+
+///|
 fn ch24_map_from_entries(
   rt : RT,
   id : Int32,
@@ -880,6 +902,7 @@ fn ch24_set_from_values(
   let mut i = 0
   while i < els.length() {
     let v = els[i]
+    let v = ch24_plus_zero(v)
     if ch24_single_find(rt, id, v) < 0 {
       rt.objs[id].elems.push(v)
     }
@@ -893,7 +916,11 @@ fn ch24_new_map(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Map", proto_of(rt, "Map"))
   set_prop(rt, id, "size", VNum(0.0))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let _ = match ch24_map_from_entries(rt, id, args[0]) {
+    let src = match ch24_iterable_to_array(rt, args[0]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let _ = match ch24_map_from_entries(rt, id, src) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -907,7 +934,11 @@ fn ch24_new_set(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Set", proto_of(rt, "Set"))
   set_prop(rt, id, "size", VNum(0.0))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let _ = match ch24_set_from_values(rt, id, args[0]) {
+    let src = match ch24_iterable_to_array(rt, args[0]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let _ = match ch24_set_from_values(rt, id, src) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -919,8 +950,12 @@ fn ch24_new_set(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 ///|
 fn ch24_new_weakmap(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "WeakMap", proto_of(rt, "WeakMap"))
-  if args.length() > 0 && is_nullish(args[0]) == false && is_array(rt, args[0]) {
-    let _ = match ch24_map_from_entries(rt, id, args[0]) {
+  if args.length() > 0 && is_nullish(args[0]) == false {
+    let src = match ch24_iterable_to_array(rt, args[0]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let _ = match ch24_map_from_entries(rt, id, src) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -931,8 +966,12 @@ fn ch24_new_weakmap(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 ///|
 fn ch24_new_weakset(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "WeakSet", proto_of(rt, "WeakSet"))
-  if args.length() > 0 && is_nullish(args[0]) == false && is_array(rt, args[0]) {
-    let els = array_elems(rt, args[0])
+  if args.length() > 0 && is_nullish(args[0]) == false {
+    let src = match ch24_iterable_to_array(rt, args[0]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let els = array_elems(rt, src)
     let mut i = 0
     while i < els.length() {
       if ch24_is_object_key(els[i]) == false {

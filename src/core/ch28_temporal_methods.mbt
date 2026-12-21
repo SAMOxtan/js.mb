@@ -92,7 +92,11 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   // TypeError). A String with an unknown identifier stays RangeError.
   match v {
     VStr(s) =>
-      if tm_lower(s) == "iso8601" {
+      // 28.x ParseTemporalCalendarString: a Temporal ISO string (optionally
+      // with a [u-ca=...] annotation) carries its calendar in the
+      // annotation, defaulting to iso8601. tm_calendar_value_ok is the
+      // shared ISO-string / annotation check used by property bags.
+      if tm_lower(s) == "iso8601" || tm_calendar_value_ok(s) {
         return Ok("iso8601")
       } else {
         return Err(

@@ -812,30 +812,31 @@ fn ch21_number_method(
 ) -> Result[Value, Flow] {
   // Statics that ignore the receiver.
   if m == "isNaN" {
-    let d = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    // 21.1.2.4: Type(number) is Number is checked BEFORE any conversion.
+    let d = match arg(args, 0) {
+      VNum(x) => x
+      _ => return Ok(VBool(false))
     }
     return Ok(VBool(is_nan(d)))
   }
   if m == "isFinite" {
-    let d = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let d = match arg(args, 0) {
+      VNum(x) => x
+      _ => return Ok(VBool(false))
     }
     return Ok(VBool(is_nan(d) == false && d < inf() && d > 0.0 - inf()))
   }
   if m == "isInteger" {
-    let d = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let d = match arg(args, 0) {
+      VNum(x) => x
+      _ => return Ok(VBool(false))
     }
     return Ok(VBool(ch21_is_integral(d)))
   }
   if m == "isSafeInteger" {
-    let d = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let d = match arg(args, 0) {
+      VNum(x) => x
+      _ => return Ok(VBool(false))
     }
     let safe = ch21_is_integral(d) && abs_d(d) <= 9007199254740991.0
     return Ok(VBool(safe))
