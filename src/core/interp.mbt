@@ -2152,6 +2152,38 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
         return normal_c(v)
       }
+      // 13.15.2: the LeftHandSideExpression is evaluated to a Reference
+      // EXACTLY ONCE, before the RHS. read_target + assign_target used to
+      // resolve it twice, doubling ToPropertyKey on computed keys and
+      // re-reading base objects after the RHS (left-hand-side-property-
+      // reference-topropertykey-once-*.js, S11.13.2_A7.*_T3.js).
+      if spec_simple_target(target) {
+        let r = match make_ref_from_expr(rt, env, this_v, target) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        let old = match get_value(rt, r) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        let __c = eval_expr(rt, env, this_v, ve)
+        if is_abrupt(__c) {
+          return __c
+        }
+        let rhs = comp_value(__c)
+        let binop = slice_str(op, 0, op.length() - 1)
+        let v = match apply_binop(rt, binop, old, rhs) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        // PutValue on the SAME ref carries the strict flag, so writing to
+        // a non-extensible object / setter-less property throws TypeError.
+        let _ = match put_value(rt, r, v) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        return normal_c(v)
+      }
       let old = match read_target(rt, env, this_v, target) {
         Ok(v) => v
         Err(f) => return comp_of_flow(f)
