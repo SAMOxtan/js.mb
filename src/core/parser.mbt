@@ -4746,7 +4746,8 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       p.pos = save_async
     } else if kind(p, 1) == "ident" &&
       kind(p, 2) == "punct" &&
-      text(p, 2) == "=>" {
+      text(p, 2) == "=>" &&
+      nl_before(p, 2) == false {
       let n = text(p, 1)
       next(p)
       next(p)
@@ -4871,7 +4872,8 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     if p.strict && is_strict_reserved(t) {
       return Err("strict mode: '" + t + "' is a reserved identifier")
     }
-    if kind(p, 1) == "punct" && text(p, 1) == "=>" {
+    // 15.2: [no LineTerminator here] between ArrowParameters and `=>`.
+    if kind(p, 1) == "punct" && text(p, 1) == "=>" && nl_before(p, 1) == false {
       let n = t
       next(p)
       next(p)

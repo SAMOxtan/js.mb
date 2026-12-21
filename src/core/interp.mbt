@@ -3839,7 +3839,11 @@ fn construct(
       // AsyncGeneratorFunction and AsyncFunction have NO [[Construct]].
       // The dynamic-function constructors build them via eval, so both
       // the Func flags and the branded props are consulted.
-      if f.is_async ||
+      // 15.2: an ArrowFunction has NO [[Construct]]. is_constructor_value
+      // already excludes it, but construct() is called directly by ENew,
+      // so `new (() => {})` used to build an object instead of throwing.
+      if f.is_arrow ||
+        f.is_async ||
         f.is_generator ||
         f.props.contains("_is_generator") ||
         f.props.contains("_is_async_generator") {
