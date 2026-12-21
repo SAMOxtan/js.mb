@@ -1921,6 +1921,34 @@ fn method_is_generator(kind : MethodKind) -> Bool {
 }
 
 ///|
+/// 15.4.1 / 15.7.14: a MethodDefinition does NOT run MakeConstructor, so
+/// the function has no own "prototype" (methods are not constructors).
+/// make_func installs one for every non-arrow user function; the
+/// object-literal accessor branch already removed it inline. Generator
+/// methods DO have a prototype object (15.5 / 27.4), so keep theirs.
+fn drop_method_prototype(rt : RT, f : Value) -> Unit {
+  let fid = func_id_of(f)
+  if fid < 0 || fid >= rt.funcs.length() {
+    return
+  }
+  let gf = rt.funcs[fid]
+  if gf.props.contains("_is_generator") ||
+    gf.props.contains("_is_async_generator") {
+    return
+  }
+  let _ = gf.props.remove("prototype")
+  let _ = gf.props.remove(ch20_desc_key("prototype"))
+  let mut gki = 0
+  while gki < gf.keys.length() {
+    if gf.keys[gki] == "prototype" {
+      let _ = gf.keys.remove(gki)
+    } else {
+      gki = gki + 1
+    }
+  }
+}
+
+///|
 fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
   let fid = func_id_of(f)
   if fid < 0 || fid >= rt.funcs.length() {
@@ -2229,6 +2257,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             // GetPrototypeOf(home). call_value copies `_home_obj` into the
             // environment's `_super_home` for arrows/direct eval.
             rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(id)
+            drop_method_prototype(rt, f)
             set_prop(rt, id, k, f)
           }
           PropMethod(k, params, body, kind) => {
@@ -2249,6 +2278,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             // GetPrototypeOf(home). call_value copies `_home_obj` into the
             // environment's `_super_home` for arrows/direct eval.
             rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(id)
+            drop_method_prototype(rt, f)
             set_prop(rt, id, k, f)
           }
           PropAccessor(k, is_get, params, body) => {
@@ -3559,6 +3589,7 @@ fn make_class_inner(
           )
           mark_gen_method(rt, f, kind)
           rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(proto)
+          drop_method_prototype(rt, f)
           // 15.7.14 / 10.2.4: ClassElement methods get SetFunctionName
           // with the ClassElementName, including PrivateIdentifiers
           // (`this.#m.name === "#m"`).
@@ -3583,6 +3614,7 @@ fn make_class_inner(
           )
           let fid = func_id_of(f)
           rt.funcs[fid].props["_home_obj"] = VObj(proto)
+          drop_method_prototype(rt, f)
           if is_get {
             define_accessor(rt, proto, bk, fid, -1)
           } else {
@@ -3654,6 +3686,7 @@ fn make_class_inner(
           )
           mark_gen_method(rt, f, kind)
           rt.funcs[func_id_of(f)].props["_home_obj"] = VFunc(cid)
+          drop_method_prototype(rt, f)
           set_func_prop(rt, func_id_of(f), "name", VStr(sfn_name_key(k)))
           set_func_prop(rt, cid, bk, f)
           ch20_set_flags(rt, VFunc(cid), bk, true, false, true)
@@ -3719,6 +3752,7 @@ fn make_class_inner(
           )
           let fid = func_id_of(f)
           rt.funcs[fid].props["_home_obj"] = VFunc(cid)
+          drop_method_prototype(rt, f)
           if is_get {
             define_func_accessor(rt, cid, bk, fid, -1)
           } else {
