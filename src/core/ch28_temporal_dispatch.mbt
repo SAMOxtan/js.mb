@@ -717,6 +717,24 @@ fn tm_with(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 28.x RejectObjectWithCalendarOrTimeZone / IsPartialTemporalObject:
+  // applies to EVERY Temporal with() receiver, not just ZonedDateTime.
+  // tm_read_fields already read calendar and timeZone into `f`, so this
+  // adds no observable Get. A Temporal object carries no enumerable
+  // calendar/timeZone property (this engine exposes calendarId /
+  // timeZoneId), hence the explicit brand check.
+  if tm_is_temporal_obj(rt, bag) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "with() rejects Temporal objects")),
+    )
+  }
+  if (f.calendar is VUndefined) == false || (f.timeZone is VUndefined) == false {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "with() rejects calendar or timeZone field"),
+      ),
+    )
+  }
   // 28.x: GetTemporalOverflowOption AFTER the field bag. A PRIMITIVE
   // options argument is a TypeError, but only AFTER CalendarDateFromFields
   // has processed the (possibly invalid) fields: with({day:-1}, null) is
@@ -753,25 +771,6 @@ fn tm_with(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
-    }
-    // 28.x RejectObjectWithCalendarOrTimeZone: an object carrying a
-    // Temporal internal slot is rejected even when it has no enumerable
-    // `calendar` / `timeZone` property (this engine exposes calendarId /
-    // timeZoneId), so property-bag checks alone cannot detect it.
-    if tm_is_temporal_obj(rt, bag) {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "with() rejects Temporal objects")),
-      )
-    }
-    if (f.calendar is VUndefined) == false ||
-      (f.timeZone is VUndefined) == false {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "with() rejects calendar or timeZone field",
-          ),
-        ),
-      )
     }
   }
   // 28.x CalendarResolveFields (with() non-ZDT path): tm_read_fields
@@ -884,6 +883,21 @@ fn tm_with(
       }
     }
     i = i + 1
+  }
+  // 28.x IsPartialTemporalObject / PrepareTemporalFields: with() must
+  // reject a bag with no relevant field ({} / { months: 12 }) for EVERY
+  // receiver, not only ZonedDateTime. tm_read_fields cached only the
+  // fields relevant to `cname`, so `present` is exactly that check.
+  if present == false && cname != "ZonedDateTime" {
+    // ZonedDateTime has its own present check at the END of the ZDT
+    // branch (monthCode may set present there); checking earlier would
+    // turn `with({monthCode})` into a TypeError (ZDT/prototype/with/
+    // basic.js, options-read-before-algorithmic-validation.js).
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "at least one Temporal field is required"),
+      ),
+    )
   }
   if cname == "ZonedDateTime" {
     // 28.x CalendarResolveFields: monthCode wins over month; a conflict
