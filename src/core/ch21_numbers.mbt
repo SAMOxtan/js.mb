@@ -687,24 +687,74 @@ fn ch21_to_exponential_auto(d : Double) -> String {
   if d == 0.0 - inf() {
     return "-Infinity"
   }
-  let full = ch21_to_exponential(d, 17)
-  // split mantissa / exponent at the 'e'
+  // 21.1.3.2 with fractionDigits = undefined: use the SHORTEST
+  // round-tripping decimal digits (Double::to_string via format_num),
+  // not a 17-digit expansion with trailing zeros trimmed.
+  let neg = d < 0.0
+  let s = format_num(abs_d(d))
+  let mut mant = s
+  let mut e = 0
   let mut i = 0
-  let mut epos = -1
-  while i < full.length() {
-    if full[i].to_int() == 101 {
-      epos = i
-      i = full.length()
+  while i < s.length() {
+    if s[i].to_int() == 101 {
+      mant = slice_str(s, 0, i)
+      let mut j = i + 1
+      let mut esign = 1
+      if j < s.length() && s[j].to_int() == 43 {
+        j = j + 1
+      } else if j < s.length() && s[j].to_int() == 45 {
+        esign = 0 - 1
+        j = j + 1
+      }
+      while j < s.length() {
+        e = e * 10 + (s[j].to_int() - 48)
+        j = j + 1
+      }
+      e = e * esign
+      i = s.length()
     } else {
       i = i + 1
     }
   }
-  if epos < 0 {
-    return full
+  let mut digits = ""
+  let mut dot = -1
+  i = 0
+  while i < mant.length() {
+    if mant[i].to_int() == 46 {
+      dot = digits.length()
+    } else {
+      digits = digits + slice_str(mant, i, i + 1)
+    }
+    i = i + 1
   }
-  let mant = slice_str(full, 0, epos)
-  let exp = slice_str(full, epos, full.length())
-  ch21_trim_zeros(mant) + exp
+  if dot < 0 {
+    dot = digits.length()
+  }
+  let mut exp = dot - 1 + e
+  let mut start = 0
+  while start < digits.length() - 1 && digits[start].to_int() == 48 {
+    start = start + 1
+    exp = exp - 1
+  }
+  let mut end = digits.length()
+  while end > start + 1 && digits[end - 1].to_int() == 48 {
+    end = end - 1
+  }
+  let core = slice_str(digits, start, end)
+  let mut out = ""
+  if neg {
+    out = "-"
+  }
+  if core.length() > 1 {
+    out = out + slice_str(core, 0, 1) + "." + slice_str(core, 1, core.length())
+  } else {
+    out = out + core
+  }
+  if exp >= 0 {
+    out + "e+" + exp.to_string()
+  } else {
+    out + "e-" + (0 - exp).to_string()
+  }
 }
 
 ///|
@@ -2405,7 +2455,9 @@ fn ch21_new_date(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     if has_dv {
       dv
     } else {
-      let p = match to_primitive_input(rt, args[0], "string") {
+      // 21.4.2.1 step 3.b: ? ToPrimitive(value) with NO hint, i.e.
+      // "default" (valueOf first, and "default" passed to @@toPrimitive).
+      let p = match to_primitive_input(rt, args[0], "default") {
         Ok(x) => x
         Err(f) => return Err(f)
       }

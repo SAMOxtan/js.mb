@@ -40,6 +40,20 @@ fn rs_set_last_index(rt : RT, rx : Value, n : Int32) -> Result[Unit, Flow] {
       FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
     )
   }
+  // 10.1.9.2 + 22.2.7.2: Set(..., Throw=true) on an own accessor with
+  // no setter must reject regardless of the caller's strictness.
+  let oid = obj_id_of(rx)
+  if oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].getters.contains("lastIndex") &&
+    (
+      rt.objs[oid].setters.contains("lastIndex") == false ||
+      rt.objs[oid].setters["lastIndex"] < 0
+    ) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
+    )
+  }
   match set_prop_accessor(rt, rx, "lastIndex", VNum(n.to_double())) {
     Ok(_) => Ok(())
     Err(e) => Err(e)
@@ -57,6 +71,18 @@ fn rs_set_last_index_value(
 ) -> Result[Unit, Flow] {
   if spec_has_own_prop(rt, rx, "lastIndex") &&
     ch20_flag_at(ch20_flags_of(rt, rx, "lastIndex"), 0) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
+    )
+  }
+  let oid = obj_id_of(rx)
+  if oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].getters.contains("lastIndex") &&
+    (
+      rt.objs[oid].setters.contains("lastIndex") == false ||
+      rt.objs[oid].setters["lastIndex"] < 0
+    ) {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
     )
