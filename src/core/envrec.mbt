@@ -406,6 +406,24 @@ fn eval_decl_instantiation(
     }
     i = i + 1
   }
+  // 19.2.1.3 step 7.a: for a Global Environment Record, the eval
+  // var/function names become OWN properties of the global object with
+  // CreateGlobalVarBinding / CreateGlobalFunctionBinding(D=true):
+  // W=true, E=true, C=true. Writing only rt.envs[ve].vars left
+  // `var-env-var-init-global-new` without the property and
+  // `var-env-func-init-global-update-configurable` with the stale
+  // non-enumerable/non-writable attribute record.
+  if rt.envs[ve].kind == "global" {
+    let mut gi = 0
+    while gi < names.length() {
+      let n = names[gi]
+      if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
+        set_prop(rt, rt.global[0], n, VUndefined)
+      }
+      ch20_set_flags(rt, VObj(rt.global[0]), n, true, true, true)
+      gi = gi + 1
+    }
+  }
   // B.3.3.3 Changes to EvalDeclarationInstantiation: a non-strict eval
   // with Annex B block-level FunctionDeclarations also gets a var-scoped
   // shadow binding (initially undefined), so reading `f` BEFORE the block

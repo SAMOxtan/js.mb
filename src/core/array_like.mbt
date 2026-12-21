@@ -65,16 +65,22 @@ fn array_like_to_integer_checked(rt : RT, v : Value) -> Result[Double, Flow] {
 }
 
 ///|
-/// Int32 projection for the c23_norm / stack bounds helpers. Extremely
-/// large finite values and infinities collapse to 0 (as the pre-existing
-/// `to_integer` did); no test262 case distinguishes them from 0 here.
+/// 7.1.5 ToIntegerOrInfinity projected onto the Int32 sentinel that
+/// c23_norm / the stack bounds helpers consume. ±Infinity MUST stay at the
+/// extremes, not collapse to 0: `x.slice(Infinity, 3)` clamps start to len
+/// and yields an empty array (S15.4.4.10_A2.1_T3.js). Same shape as
+/// ta_species_index in ch23_ta_species.mbt.
 fn array_like_to_int_checked(rt : RT, v : Value) -> Result[Int32, Flow] {
   let d = match array_like_to_integer_checked(rt, v) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  if is_nan(d) || d > 1.0e308 || d < -1.0e308 {
+  if is_nan(d) || d == 0.0 {
     Ok(0)
+  } else if d == inf() || d > 2147483647.0 {
+    Ok(2147483647)
+  } else if d == 0.0 - inf() || d < -2147483648.0 {
+    Ok(-2147483648)
   } else {
     Ok(d.to_int())
   }

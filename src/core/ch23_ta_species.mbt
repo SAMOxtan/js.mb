@@ -423,9 +423,16 @@ fn call_ta_species_method(
       _ => 0
     }
     let begin_byte = off + begin * ta_bpe(kind)
+    // 23.2.3.28 step 15-18: the 2-argument species form is reserved for
+    // a LENGTH-TRACKING view over a RESIZABLE ArrayBuffer. `_tracking`
+    // alone is not enough — ta_from_buffer sets it whenever `length` was
+    // omitted, even for a fixed-length ArrayBuffer, so subarray dropped
+    // newLength from the Construct argumentList. `_maxByteLength` marks
+    // a RAB (same test as ta_from_buffer).
     let tracking = get_prop(rt, tid, "_tracking") is VBool(true)
+    let resizable = get_prop(rt, bid, "_maxByteLength") is VNum(_)
     let arguments : Array[Value] = [VObj(bid), VNum(begin_byte.to_double())]
-    if tracking == false || args.length() > 1 {
+    if tracking == false || resizable == false || args.length() > 1 {
       arguments.push(VNum(new_len.to_double()))
     }
     return ta_species_create(rt, this_v, kind, arguments, false)

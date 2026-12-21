@@ -1078,6 +1078,23 @@ fn eval_switch_comp(
 }
 
 ///|
+/// 14.3.1.1 / 8.4.5: desugar_using wraps a UsingDeclaration initializer as
+/// `__jsmb_using_stack.use(<init>)`. The SVar NamedEvaluation gate sees an
+/// ECall instead of the anonymous function definition, so
+/// `await using fn = function(){}` lost its inferred name. Recognise only
+/// this exact wrapper; ds_use returns the ORIGINAL value (Ok(v)), so
+/// naming the ECall result is equivalent to naming <init>.
+fn using_stack_init_anon(x : Expr) -> Bool {
+  match x {
+    ECall(EMember(EIdent(sn), "use"), args, false) =>
+      sn == "__jsmb_using_stack" &&
+      args.length() == 1 &&
+      spec_is_anonymous_function_definition(args[0])
+    _ => false
+  }
+}
+
+///|
 /// Statement evaluation. Every arm produces a Completion Record; there is no
 /// delegation to a second statement evaluator.
 fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
@@ -1115,7 +1132,8 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
                 Ok(y) => y
                 Err(out) => return out
               }
-              let v = if spec_is_anonymous_function_definition(x) {
+              let v = if spec_is_anonymous_function_definition(x) ||
+                using_stack_init_anon(x) {
                 named_evaluation(rt, raw, ident_name)
               } else {
                 raw
@@ -1135,8 +1153,10 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
                 Ok(y) => y
                 Err(out) => return out
               }
-              // 8.4.5 NamedEvaluation for `let/const f = function(){}`.
-              if spec_is_anonymous_function_definition(x) {
+              // 8.4.5 NamedEvaluation for `let/const f = function(){}`,
+              // and for the desugared `using f = function(){}` wrapper.
+              if spec_is_anonymous_function_definition(x) ||
+                using_stack_init_anon(x) {
                 let nm = match pat {
                   PatIdent(n) => n
                   _ => ""

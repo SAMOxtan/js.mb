@@ -47,7 +47,12 @@ fn gen_create(
     hi = hi + 1
   }
   let arguments_obj = make_array(rt, fargs)
-  rt.envs[venv].vars["arguments"] = arguments_obj
+  // 10.2.1.1: bind `arguments` on the PARAMETER environment so default
+  // value expressions (evaluated by bind_params(rt, env, ...)) can see it.
+  // Here venv is a CHILD of env, and the body runs with _active_env=venv,
+  // so the binding stays reachable through the parent chain. Binding on
+  // venv instead made `x = arguments[2]` a ReferenceError.
+  rt.envs[env].vars["arguments"] = arguments_obj
   let saved_eval_env = rt.eval_env[0]
   let saved_strict = rt.strict[0]
   rt.eval_env[0] = env

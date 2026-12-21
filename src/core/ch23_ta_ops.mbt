@@ -406,6 +406,14 @@ fn call_ta_ext_method(
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "with" {
+    // 23.2.3.x (2025 revision): ToBigInt/ToNumber(value) happens BEFORE
+    // the index range check, and its abrupt completion must propagate.
+    // ta_checked_convert is the single abrupt-aware element-conversion
+    // channel (it covers both content types and ToPrimitive hooks).
+    let nv = match ta_checked_convert(rt, kind, arg(args, 1)) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     let idx = match ta_to_int(rt, arg(args, 0)) {
       Ok(v) => v
       Err(e) => return Err(e)
@@ -422,7 +430,7 @@ fn call_ta_ext_method(
       vals.push(ta_elem_at(rt, tid, j))
       j = j + 1
     }
-    vals[k] = arg(args, 1)
+    vals[k] = nv
     return Ok(ta_create_like(rt, kind, vals))
   }
   if m == "toSpliced" {

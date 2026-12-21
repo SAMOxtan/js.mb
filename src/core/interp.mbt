@@ -483,6 +483,84 @@ fn set_prop_accessor(
       }
     _ => ()
   }
+  // 10.1.9 [[Set]] / 20.2.4.1/2: a VFunc receiver's [[Prototype]] is
+  // %Function.prototype% (a VObj arena object). The generic chain walk
+  // below starts at obj_id_of(ov) == -1 for a VFunc and never reaches the
+  // shared %ThrowTypeError% setter for `caller` / `arguments`, so
+  // `strictFn.caller = 41` silently created an own property instead of
+  // throwing. Mirror get_prop_accessor's VFunc/VObj chain handling.
+  match ov {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.props.contains(key) == false {
+          let mut cur = spec_get_prototype_of(rt, ov)
+          let mut hops = 0
+          while hops < 16 {
+            match cur {
+              VFunc(pid) =>
+                if pid >= 0 && pid < rt.funcs.length() {
+                  let p = rt.funcs[pid]
+                  if p.setters.contains(key) {
+                    let s = p.setters[key]
+                    if s >= 0 {
+                      let _ = match call_value(rt, ov, VFunc(s), [v]) {
+                        Ok(__jsmb_v) => __jsmb_v
+                        Err(__jsmb_e) => return Err(__jsmb_e)
+                      }
+                    }
+                    return Ok(())
+                  }
+                  if p.getters.contains(key) {
+                    break
+                  }
+                } else {
+                  break
+                }
+              VObj(pid) =>
+                if pid >= 0 && pid < rt.objs.length() {
+                  let o = rt.objs[pid]
+                  if o.setters.contains(key) {
+                    let s = o.setters[key]
+                    if s >= 0 {
+                      let _ = match call_value(rt, ov, VFunc(s), [v]) {
+                        Ok(__jsmb_v) => __jsmb_v
+                        Err(__jsmb_e) => return Err(__jsmb_e)
+                      }
+                    }
+                    return Ok(())
+                  }
+                  if o.getters.contains(key) {
+                    if is_strict(rt) {
+                      return Err(
+                        FThrow(
+                          error_obj(
+                            rt,
+                            "TypeError",
+                            "Cannot set property " +
+                            key +
+                            " of #<Object> which has only a getter",
+                          ),
+                        ),
+                      )
+                    }
+                    return Ok(())
+                  }
+                  if o.props.contains(key) {
+                    break
+                  }
+                } else {
+                  break
+                }
+              _ => break
+            }
+            cur = spec_get_prototype_of(rt, cur)
+            hops = hops + 1
+          }
+        }
+      }
+    _ => ()
+  }
   let oid = obj_id_of(ov)
   // 10.5.9 / 10.1.9: when the Receiver is a Proxy whose whole chain has
   // no `set` trap, OrdinarySet's O is the innermost leaf while Receiver
@@ -2441,7 +2519,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           call_native(rt, this_v, "super.constructor", argv),
         )
       }
-      let mut tv = this_v
+      // 13.3.6.2: when the callee is NOT a Reference Record (an anonymous
+      // FunctionExpression / ArrowFunction / parenthesised / assignment
+      // expression used directly as `f()`), EvaluateCall passes undefined
+      // as thisArgument. Inheriting the current context's this_v made a
+      // strict `(function(){ return this; })()` at Script top level see
+      // globalThis instead of undefined (callbackfn-this.js [strict]).
+      // Every Reference-bearing arm below overwrites tv via get_this_value.
+      let mut tv = VUndefined
       let callee = match callee_expr {
         EMember(o, k) =>
           if o is EIdent("super") {
@@ -3344,6 +3429,19 @@ fn call_value(
         return Err(FThrow(error_obj(rt, "TypeError", "invalid function")))
       }
       let f = rt.funcs[fid]
+      // 10.2.1 / 15.7.14: a derived class constructor has NO [[Call]].
+      // `construct` sets `construct_target` before invoking call_value, so
+      // an undefined target here means this is a plain call (including
+      // .apply / .call / bound invocation) and must throw TypeError.
+      if f.props.contains("_super_ctor") && rt.construct_target[0] is VUndefined {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Class constructor cannot be invoked without 'new'",
+            ),
+          ),
+        )
+      }
       // 20.2.3 bound functions: a bound `this` overrides the call-site
       // receiver and `_bound_args` prepends partial arguments.
       // 10.2.1 OrdinaryCallBindThis: strict functions receive the raw

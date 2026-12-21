@@ -2101,6 +2101,25 @@ fn call_function_method(
     // 10.4.1.2 [[Construct]] needs [[BoundTargetFunction]]: boundThis is
     // deliberately ignored and newTarget may be replaced by the target.
     set_func_prop(rt, bid, "_bound_target", this_v)
+    // 10.4.1.1: BoundFunction [[Call]] forwards to the target's body, so
+    // the derived-class markers must travel with it. Without them a bound
+    // Subclass loses its `super` binding and `f(1,2)` reports
+    // "super is not defined" (ReferenceError) instead of TypeError.
+    match this_v {
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let tf = rt.funcs[fid]
+          match tf.props.get("_super_ctor") {
+            Some(x) => rt.funcs[bid].props["_super_ctor"] = x
+            None => ()
+          }
+          match tf.props.get("_implicit_super") {
+            Some(x) => rt.funcs[bid].props["_implicit_super"] = x
+            None => ()
+          }
+        }
+      _ => ()
+    }
     // 10.4.1: a BoundFunction exotic object has NO own "prototype"
     // property. make_func installs one for every non-arrow user function;
     // remove it here so defining an accessor on "prototype" is legal

@@ -387,11 +387,27 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     // The global environment record is the root of the caller's
     // environment chain; resolving bindings from it keeps harness-supplied
     // globals visible while no PrivateEnvironment or strictness leaks in.
-    let ge = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
-    // 18.2.1.1: indirect eval is global code; its parse goal is Script
-    // (no inherited [[NewTarget]] / function-record goal), so an eval
-    // string containing `new.target` is a Syntax Error.
-    exec_program_in(rt, src, ge, [], false)
+    // 18.2.1.1 step 11: an indirect eval is GLOBAL code — lexEnv, varEnv
+    // and thisEnv are the Realm's global Environment Record, privateEnv is
+    // null and strictness comes ONLY from its own Directive Prologue.
+    // `rt.eval_env[0]` describes the CURRENT caller: EFieldInit sets it to
+    // the field-initializer function env, so `(0,eval)('arguments;')`
+    // inside a class field resolved the wrong binding (indirect-eval-
+    // contains-arguments.js). Save/restore so the caller is untouched.
+    let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
+    let saved_this = rt.eval_this[0]
+    let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+    rt.eval_env[0] = 0
+    rt.eval_this[0] = VUndefined
+    rt.strict[0] = false
+    let ge = 0
+    // parse goal is Script (no inherited [[NewTarget]] / function-record
+    // goal), so `new.target` in the eval string is a Syntax Error.
+    let r = exec_program_in(rt, src, ge, [], false)
+    rt.eval_env[0] = saved_env
+    rt.eval_this[0] = saved_this
+    rt.strict[0] = saved_strict
+    r
   }
 }
 
