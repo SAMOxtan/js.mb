@@ -605,7 +605,11 @@ fn call_string_static(
           ),
         )
       }
-      out = out + to_string(seg, rt)
+      let seg_s = match to_string_checked(seg, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      out = out + seg_s
       if i + 1 < args.length() {
         if is_symbol_value(args[i + 1]) {
           return Err(
@@ -614,7 +618,11 @@ fn call_string_static(
             ),
           )
         }
-        out = out + to_string(args[i + 1], rt)
+        let sub_s = match to_string_checked(args[i + 1], rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out = out + sub_s
       }
       i = i + 1
     }

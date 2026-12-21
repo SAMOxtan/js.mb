@@ -837,7 +837,12 @@ fn array_like_join(
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       if is_nullish(v) == false {
-        out = out + to_string(v, rt)
+        // 23.1.3.15 step 8: ? ToString(element).
+        let ev = match to_string_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        out = out + ev
       }
     }
     k = k + 1

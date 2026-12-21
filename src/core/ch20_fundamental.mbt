@@ -1377,26 +1377,33 @@ fn call_object_method(
     return Ok(this_v)
   }
   if m == "hasOwnProperty" {
-    // 20.1.3.2 Object.prototype.hasOwnProperty ( V ).
+    // 20.1.3.2 steps 1-2: ? ToPropertyKey(V) BEFORE ? ToObject(this).
+    // A throwing toString / @@toPrimitive must surface as Test262Error
+    // with hint "string", not be masked by a null receiver's TypeError.
+    let key = match to_property_key_checked(arg(args, 0), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
     let t = match ch20_require_object(rt, this_v) {
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    return Ok(
-      VBool(spec_has_own_prop(rt, t, to_property_key(arg(args, 0), rt))),
-    )
+    return Ok(VBool(spec_has_own_prop(rt, t, key)))
   }
   if m == "isPrototypeOf" {
     // 20.1.3.3 Object.prototype.isPrototypeOf ( V ).
     return Ok(VBool(ch20_is_proto_of(rt, this_v, arg(args, 0))))
   }
   if m == "propertyIsEnumerable" {
-    // 20.1.3.4.
+    // 20.1.3.4: ? ToPropertyKey(V) precedes ? ToObject(this).
+    let key = match to_property_key_checked(arg(args, 0), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
     let t = match ch20_require_object(rt, this_v) {
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    let key = to_property_key(arg(args, 0), rt)
     return Ok(
       VBool(spec_has_own_prop(rt, t, key) && ch20_is_enumerable(rt, t, key)),
     )
@@ -1547,18 +1554,29 @@ fn call_object_method(
     return Ok(arg(args, 0))
   }
   if m == "fromEntries" {
-    // 20.1.2.7 Object.fromEntries ( iterable ): entries are [key, value]
-    // pairs read through properties "0" and "1".
-    let items = match ch20_collect_iterable(rt, arg(args, 0)) {
-      Ok(xs) => xs
+    // 20.1.2.7: GetIterator + IteratorStepValue + ? Get(entry, "0"/"1")
+    // + ? ToPropertyKey(k), with IteratorClose on every abrupt completion.
+    // A pre-drained list (ch20_collect_iterable) cannot satisfy
+    // evaluation-order.js, and get_value_prop skips throwing accessors.
+    let it = match iter_get(rt, arg(args, 0)) {
+      Ok(x) => x
       Err(e) => return Err(e)
     }
     let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
-    let mut i = 0
-    while i < items.length() {
-      match items[i] {
+    let mut hops = 0
+    while hops < 100000 {
+      let item = match iter_step_value(rt, it) {
+        Ok(None) => break
+        Ok(Some(x)) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      match item {
         VObj(_) | VFunc(_) | VNative(_) => ()
-        _ =>
+        _ => {
+          let _ = iter_close(rt, it)
           return Err(
             FThrow(
               error_obj(
@@ -1566,11 +1584,31 @@ fn call_object_method(
               ),
             ),
           )
+        }
       }
-      let k = get_value_prop(rt, items[i], "0")
-      let v = get_value_prop(rt, items[i], "1")
-      set_prop(rt, oid, to_property_key(k, rt), v)
-      i = i + 1
+      let k = match get_prop_accessor(rt, item, "0") {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      let v = match get_prop_accessor(rt, item, "1") {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      let key = match to_property_key_checked(k, rt) {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      set_prop(rt, oid, key, v)
+      hops = hops + 1
     }
     return Ok(VObj(oid))
   }
@@ -1580,7 +1618,12 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    return Ok(ch20_own_desc(rt, target, to_property_key(arg(args, 1), rt)))
+    // 20.1.2.8 step 2: ? ToPropertyKey(P) is abrupt-capable.
+    let key = match to_property_key_checked(arg(args, 1), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
+    return Ok(ch20_own_desc(rt, target, key))
   }
   if m == "getOwnPropertyDescriptors" {
     // 20.1.2.9.
@@ -1698,11 +1741,19 @@ fn call_object_method(
   if m == "groupBy" {
     // 20.1.2.13 Object.groupBy ( items, callback ): the result object has a
     // null prototype and maps each callback key to an array of members.
+    // GroupBy step 1: If IsCallable(callbackfn) is false, throw TypeError.
+    let cb = arg(args, 1)
+    if is_callable(cb) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Object.groupBy callback is not callable"),
+        ),
+      )
+    }
     let items = match ch20_collect_iterable(rt, arg(args, 0)) {
       Ok(xs) => xs
       Err(e) => return Err(e)
     }
-    let cb = arg(args, 1)
     let gid = new_obj(rt, "Object", -1)
     let mut i = 0
     while i < items.length() {
@@ -1711,7 +1762,12 @@ fn call_object_method(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      let key = to_property_key(key_v, rt)
+      // 20.1.2.13 GroupBy: AddValueToKeyedGroup needs
+      // ? ToPropertyKey(key); a throwing toString must propagate.
+      let key = match to_property_key_checked(key_v, rt) {
+        Ok(k) => k
+        Err(e) => return Err(e)
+      }
       let found = match get_prop(rt, gid, key) {
         VObj(b) => b
         _ => -1
@@ -1734,9 +1790,12 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    return Ok(
-      VBool(spec_has_own_prop(rt, target, to_property_key(arg(args, 1), rt))),
-    )
+    // 20.1.2.14: ? ToObject(O) first, then ? ToPropertyKey(P).
+    let key = match to_property_key_checked(arg(args, 1), rt) {
+      Ok(k) => k
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(spec_has_own_prop(rt, target, key)))
   }
   if m == "is" {
     // 20.1.2.15: 7.2.9 SameValue.
@@ -1797,10 +1856,25 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     if i > 0 {
       ps = ps + ","
     }
-    ps = ps + to_string(args[i], rt)
+    // 20.2.1.1: ? ToString(parameter). The plain to_string projection
+    // turned {toString(){return "a"}} into "[object Object]" and made
+    // the parser report `expected ']' but found 'Object'`.
+    let pv = match to_string_checked(args[i], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    ps = ps + pv
     i = i + 1
   }
-  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  // 20.2.1.1: ? ToString(bodyArg), same abrupt rule.
+  let body = if n > 0 {
+    match to_string_checked(args[n - 1], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   let src = "(function(" + ps + "\n) {\n" + body + "\n})"
   // 20.2.1.1: unlike direct eval (18.2.1.1), the Function constructor always
   // creates non-strict code evaluated in the global environment. Save and
@@ -1866,10 +1940,25 @@ fn ch20_async_function_ctor(
     if i > 0 {
       ps = ps + ","
     }
-    ps = ps + to_string(args[i], rt)
+    // 20.2.1.1: ? ToString(parameter). The plain to_string projection
+    // turned {toString(){return "a"}} into "[object Object]" and made
+    // the parser report `expected ']' but found 'Object'`.
+    let pv = match to_string_checked(args[i], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    ps = ps + pv
     i = i + 1
   }
-  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  // 20.2.1.1: ? ToString(bodyArg), same abrupt rule.
+  let body = if n > 0 {
+    match to_string_checked(args[n - 1], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   let src = "(async function(" + ps + "\n) {\n" + body + "\n})"
   let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
   let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
@@ -1915,10 +2004,25 @@ fn ch20_generator_function_ctor(
     if i > 0 {
       ps = ps + ","
     }
-    ps = ps + to_string(args[i], rt)
+    // 20.2.1.1: ? ToString(parameter). The plain to_string projection
+    // turned {toString(){return "a"}} into "[object Object]" and made
+    // the parser report `expected ']' but found 'Object'`.
+    let pv = match to_string_checked(args[i], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    ps = ps + pv
     i = i + 1
   }
-  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  // 20.2.1.1: ? ToString(bodyArg), same abrupt rule.
+  let body = if n > 0 {
+    match to_string_checked(args[n - 1], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   let src = "(function*(" + ps + "\n) {\n" + body + "\n})"
   let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
   let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
@@ -1972,10 +2076,25 @@ fn ch20_async_generator_function_ctor(
     if i > 0 {
       ps = ps + ","
     }
-    ps = ps + to_string(args[i], rt)
+    // 20.2.1.1: ? ToString(parameter). The plain to_string projection
+    // turned {toString(){return "a"}} into "[object Object]" and made
+    // the parser report `expected ']' but found 'Object'`.
+    let pv = match to_string_checked(args[i], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    ps = ps + pv
     i = i + 1
   }
-  let body = if n > 0 { to_string(args[n - 1], rt) } else { "" }
+  // 20.2.1.1: ? ToString(bodyArg), same abrupt rule.
+  let body = if n > 0 {
+    match to_string_checked(args[n - 1], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    ""
+  }
   let src = "(async function*(" + ps + "\n) {\n" + body + "\n})"
   let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
   let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
@@ -2340,7 +2459,16 @@ fn ch20_boolean_method(
 /// counter. Well-known and Symbol.for-registered symbols keep a plain
 /// identity so they remain singletons. symbol_description() strips the tag.
 fn ch20_symbol_value(rt : RT, v : Value) -> Result[Value, Flow] {
-  let desc = if v is VUndefined { "" } else { to_string(v, rt) }
+  // 20.4.1.1 step 2: if description is not undefined,
+  // set desc to ? ToString(description).
+  let desc = if v is VUndefined {
+    ""
+  } else {
+    match to_string_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
   rt.sym_counter[0] = rt.sym_counter[0] + 1
   let id = desc + char_of(0) + rt.sym_counter[0].to_string()
   Ok(VSymbol(id))

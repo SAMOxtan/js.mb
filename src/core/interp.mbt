@@ -368,6 +368,225 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
 }
 
 ///|
+fn get_prop_accessor_receiver(
+  rt : RT,
+  ov : Value,
+  key : String,
+  receiver : Value,
+) -> Result[Value, Flow] {
+  // 10.4.5.6 [[Get]]: canonical integer indices bypass the ordinary
+  // accessor resolution, so an inherited getter on the same key is never
+  // called ("OrdinaryGet was called!" sentinel family).
+  let (g_handled, g_val) = ta_exotic_get(rt, obj_id_of(ov), key)
+  if g_handled {
+    return Ok(g_val)
+  }
+  // 15.7 PrivateFieldGet: a private name resolves only on an object that
+  // carries the class's brand. Anything else is a TypeError, not a
+  // prototype-chain lookup returning undefined.
+  if is_private_prop_key(key) &&
+    object_private_brand(rt, ov) != key_private_brand(key) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot read private member from a foreign object",
+        ),
+      ),
+    )
+  }
+  // 15.7 / 10.1.8: accessor descriptors on a function object (static
+  // private getters/setters live on the class constructor).
+  match ov {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.getters.contains(key) || f.setters.contains(key) {
+          if f.getters.contains(key) {
+            let g = f.getters[key]
+            if g >= 0 {
+              return call_value(rt, receiver, VFunc(g), [])
+            }
+          }
+          return Ok(VUndefined)
+        }
+        // 23.2.2 / 10.1.8: concrete TypedArray constructors inherit from
+        // %TypedArray% (a function object), so an inherited accessor such
+        // as get @@species must resolve through the [[Prototype]] chain
+        // while the getter still runs with the ORIGINAL receiver.
+        let mut cur = spec_get_prototype_of(rt, ov)
+        let mut hops = 0
+        while hops < 16 {
+          match cur {
+            VFunc(pid) =>
+              if pid >= 0 && pid < rt.funcs.length() {
+                let p = rt.funcs[pid]
+                if p.getters.contains(key) || p.setters.contains(key) {
+                  if p.getters.contains(key) {
+                    let g = p.getters[key]
+                    if g >= 0 {
+                      return call_value(rt, receiver, VFunc(g), [])
+                    }
+                  }
+                  return Ok(VUndefined)
+                }
+              } else {
+                break
+              }
+            // 20.2.4.1/2: %Function.prototype% is a VObj arena object,
+            // not a VFunc. Its shared %ThrowTypeError% accessor for
+            // `caller` / `arguments` must still resolve for EVERY function
+            // (strict functions, class methods, bound functions). Keep the
+            // ORIGINAL receiver ov so the getter's `this` is correct.
+            VObj(pid) =>
+              if pid >= 0 && pid < rt.objs.length() {
+                let o = rt.objs[pid]
+                if o.getters.contains(key) || o.setters.contains(key) {
+                  if o.getters.contains(key) {
+                    let g = o.getters[key]
+                    if g >= 0 {
+                      return call_value(rt, receiver, VFunc(g), [])
+                    }
+                  }
+                  return Ok(VUndefined)
+                }
+                // 10.1.8.1: an own data property shadows inherited accessors.
+                if o.props.contains(key) {
+                  break
+                }
+              } else {
+                break
+              }
+            _ => break
+          }
+          cur = spec_get_prototype_of(rt, cur)
+          hops = hops + 1
+        }
+      }
+    _ => ()
+  }
+  let oid = obj_id_of(ov)
+  // 10.5.8.1 [[Get]] ( P, Receiver ): a Proxy redirects the read to
+  // the handler's "get" trap with (target, P, Receiver). Absent traps
+  // fall back to the target's ordinary [[Get]] with the ORIGINAL
+  // receiver, so getters on the target still see the Proxy.
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let target = proxy_target(rt, oid)
+    match proxy_trap(rt, oid, "get") {
+      Ok(Some(t)) =>
+        return call_value(rt, proxy_handler(rt, oid), t, [
+          target,
+          proxy_key_value(key),
+          receiver,
+        ])
+      // 10.5.8.1 step 6.a: target.[[Get]](P, Receiver). Recurse through
+      // get_prop_accessor so a Proxy target re-enters its own get-trap
+      // lookup; a plain arena read (get_value_prop) only sees the Proxy
+      // object's %Object.prototype% chain and loses Function.prototype
+      // members such as `call` / `apply` / `bind`.
+      Ok(None) => return get_prop_accessor_receiver(rt, target, key, receiver)
+      Err(e) => return Err(e)
+    }
+  }
+  // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with
+  // a real Result channel so an uninitialized cyclic binding raises
+  // ReferenceError instead of silently yielding undefined.
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
+    return module_ns_get(rt, rt.objs[oid].ns_module[0], key)
+  }
+  // 10.1.8 [[Get]]: an accessor descriptor may live on any prototype in the
+  // chain, and its getter must run with the ORIGINAL receiver. Looking only
+  // at the receiver's own `getters` silently reduced inherited accessors
+  // (DataView.prototype.buffer, %TypedArray%.prototype.byteLength, …) to
+  // undefined — the exact failure behind whole test262 descriptor clusters.
+  // 10.1.8.1: an own data property shadows an inherited accessor.
+  // 10.1.8.1: an OWN accessor descriptor shadows every inherited
+  // property. A setter-only own accessor makes Get return undefined; it
+  // must NOT fall through to a getter on the prototype chain (that would
+  // turn `Object.defineProperty(child, "value", {set(){}})` into a value
+  // descriptor when the prototype happens to define a `value` getter).
+  let own_is_accessor = oid >= 0 &&
+    oid < rt.objs.length() &&
+    (rt.objs[oid].getters.contains(key) || rt.objs[oid].setters.contains(key))
+  if own_is_accessor {
+    let o = rt.objs[oid]
+    if o.getters.contains(key) {
+      let g = o.getters[key]
+      if g >= 0 {
+        return call_value(rt, receiver, VFunc(g), [])
+      }
+    }
+    return Ok(VUndefined)
+  }
+  // 10.1.8.1: Array's `length` is a VIRTUAL own data property derived from
+  // the dense store + hidden length slot (array_length_of), so it never
+  // appears in `props`. Counting it as own data is what stops OrdinaryGet
+  // from walking into an inherited accessor when an Array's [[Prototype]]
+  // is set to a TypedArray (whose %TypedArray%.prototype owns a `length`
+  // getter that rightly rejects non-TypedArray receivers).
+  let own_has_length = oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Array" &&
+    key == "length"
+  let own_has_data = own_has_length ||
+    (
+      oid >= 0 &&
+      oid < rt.objs.length() &&
+      (rt.objs[oid].props.contains(key) || own_has_index_data(rt, ov, key))
+    )
+  if own_has_data == false {
+    // 7.3.1 / 10.1.8.1: a primitive receiver has no own object record;
+    // OrdinaryGet starts at its intrinsic prototype. Otherwise an
+    // inherited getter such as get Symbol.prototype.description is
+    // invisible and the read silently returns undefined.
+    let mut cur = if oid < 0 {
+      match ov {
+        VSymbol(_) => proto_of(rt, "Symbol")
+        VStr(_) => proto_of(rt, "String")
+        VNum(_) => proto_of(rt, "Number")
+        VBool(_) => proto_of(rt, "Boolean")
+        VBigInt(_) => proto_of(rt, "BigInt")
+        _ => -1
+      }
+    } else {
+      oid
+    }
+    let mut hops = 0
+    while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+      let o = rt.objs[cur]
+      // 10.1.8.1 + 10.5.8: an inherited accessor may live behind a
+      // Proxy in the chain; entering its [[Get]] resolves the getter on
+      // the leaf target (get-next / plainObjectProxy[0] families).
+      if o.kind == "Proxy" {
+        // 10.1.8.1 + 10.5.8: enter the Proxy's [[Get]] internal
+        // method so an INNER Proxy's `get` trap is observed; flattening
+        // to the leaf skipped it (get/trap-is-null-target-is-proxy.js
+        // "Object.create(proxy).foo").
+        return get_prop_accessor_receiver(rt, VObj(cur), key, receiver)
+      }
+      if o.getters.contains(key) {
+        let g = o.getters[key]
+        if g >= 0 {
+          return call_value(rt, receiver, VFunc(g), [])
+        }
+        return Ok(VUndefined)
+      }
+      // 10.1.8.1: [[GetOwnProperty]] also returns DATA descriptors.
+      // Stopping at the first own data property on the chain is what
+      // makes %ArrayIteratorPrototype%[@@toStringTag] =
+      // "Array Iterator" win over %Iterator.prototype%[@@toStringTag]
+      // = "Iterator" (symbol-tag-*-builtin.js, 12 cases).
+      match o.props.get(key) {
+        Some(v) => return Ok(v)
+        None => ()
+      }
+      cur = o.proto[0]
+      hops = hops + 1
+    }
+  }
+  Ok(get_value_prop(rt, ov, key))
+}
+
+///|
 fn set_prop_accessor(
   rt : RT,
   ov : Value,

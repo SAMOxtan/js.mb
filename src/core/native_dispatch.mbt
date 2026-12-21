@@ -1279,13 +1279,12 @@ fn reflect_construct(
       FThrow(error_obj(rt, "TypeError", "Reflect.construct: not a constructor")),
     )
   }
-  // 7.3.19 CreateListFromArrayLike.
-  let argv : Array[Value] = []
-  let len = to_integer(get_value_prop(rt, arg_list, "length"), rt)
-  let mut i = 0
-  while i < len {
-    argv.push(get_value_prop(rt, arg_list, i.to_string()))
-    i = i + 1
+  // 28.1.2 step 4: ? CreateListFromArrayLike(argumentsList). Reuse the
+  // checked channel (get_prop_accessor + ToLength) instead of a local
+  // data-slot projection that swallowed throwing length/index getters.
+  let argv = match ch20_array_like_list(rt, arg_list) {
+    Ok(xs) => xs
+    Err(e) => return Err(e)
   }
   // 23.2.5.1 / 7.1.22: argument processing (ToIndex) happens BEFORE
   // GetPrototypeFromConstructor(NewTarget, "%...%"). Reading

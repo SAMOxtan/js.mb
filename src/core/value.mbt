@@ -1486,6 +1486,34 @@ fn to_integer_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
 }
 
 ///|
+/// 7.1.22 ToIndex: ? ToIntegerOrInfinity, then reject < 0 and +Infinity
+/// with a RangeError. to_integer_checked cannot express infinity (Int32),
+/// so callers that need the ToIndex abrupt check use this Result channel.
+fn to_index_checked(v : Value, rt : RT) -> Result[Int32, Flow] {
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(d) {
+    return Ok(0)
+  }
+  if d == inf() || d == 0.0 - inf() {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ToIndex: index out of range")),
+    )
+  }
+  // 7.1.5 truncates toward zero BEFORE the 7.1.22 `integerIndex < 0`
+  // check: -0.9 becomes -0, which is NOT < 0 (bits-toindex.js).
+  let n = if d < 0.0 { ceil_d(d) } else { floor_d(d) }
+  if n < 0.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ToIndex: index out of range")),
+    )
+  }
+  Ok(n.to_int())
+}
+
+///|
 /// 7.1.18 ToString: a Symbol value (or an object whose ToPrimitive(string)
 /// yields one) is an abrupt TypeError. `String()` has its own explicit
 /// SymbolDescriptiveString path and does not use this channel.

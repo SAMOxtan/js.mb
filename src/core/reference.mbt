@@ -218,7 +218,20 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, false))
       }
-      get_prop_accessor(rt, v, private_brand_key(rt, r.name))
+      // 6.2.5.5 step 4: baseObj.[[Get]](P, GetThisValue(V)).
+      // For a Super Reference the [[Base]] is GetPrototypeOf(HomeObject)
+      // while GetThisValue(V) is the ACTUAL this, so a getter must run
+      // with that receiver (prop-*-ref-this.js "via MemberExpression").
+      if r.super_ref {
+        get_prop_accessor_receiver(
+          rt,
+          v,
+          private_brand_key(rt, r.name),
+          r.this_value,
+        )
+      } else {
+        get_prop_accessor(rt, v, private_brand_key(rt, r.name))
+      }
     }
   }
 }

@@ -888,7 +888,11 @@ fn ch21_number_method(
     }
     let mut radix = 10
     if args.length() > 0 && is_nullish(args[0]) == false {
-      radix = to_integer(args[0], rt)
+      // 21.1.3.6: ? ToIntegerOrInfinity(radix).
+      radix = match to_integer_checked(args[0], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if radix < 2 || radix > 36 {
       return Err(
@@ -906,7 +910,42 @@ fn ch21_number_method(
       Ok(d) => d
       Err(e) => return Err(e)
     }
-    let digits = to_integer(arg(args, 0), rt)
+    // 21.1.3.3 step 4: ? ToIntegerOrInfinity(fractionDigits) must stay
+    // in the Double domain so +Infinity is not folded to 0 (step 6 checks
+    // f < 0 or f > 100). NaN becomes 0; +/-Infinity is a RangeError.
+    let fd = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if fd == inf() || fd == 0.0 - inf() {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toFixed() digits argument must be between 0 and 100",
+          ),
+        ),
+      )
+    }
+    // 7.1.5 ToIntegerOrInfinity truncates toward zero; step 6's
+    // `f < 0 or f > 100` uses the TRUNCATED f, so -0.1 (-> -0) is legal
+    // (S15.7.4.5_A1.1_T01.js) while +Infinity is not (A1.3_T01.js).
+    let f = if is_nan(fd) {
+      0.0
+    } else if fd < 0.0 {
+      ceil_d(fd)
+    } else {
+      floor_d(fd)
+    }
+    if f < 0.0 || f > 100.0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "toFixed() digits argument must be between 0 and 100",
+          ),
+        ),
+      )
+    }
+    let digits = f.to_int()
     if digits < 0 || digits > 100 {
       return Err(
         FThrow(
@@ -926,7 +965,11 @@ fn ch21_number_method(
     if args.length() == 0 || is_nullish(args[0]) {
       return Ok(VStr(ch21_to_exponential_auto(d)))
     }
-    let digits = to_integer(args[0], rt)
+    // 21.1.3.2: ? ToIntegerOrInfinity(fractionDigits).
+    let digits = match to_integer_checked(args[0], rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     // 21.1.3.3 step 4: x not finite returns Number::toString(x, 10)
     // BEFORE the fractionDigits range check (step 5). Infinity with an
     // out-of-range digits argument is "Infinity", not a RangeError.
@@ -1394,7 +1437,11 @@ fn ch21_bigint_method(
     }
     let mut radix = 10
     if args.length() > 0 && is_nullish(args[0]) == false {
-      radix = to_integer(args[0], rt)
+      // 21.1.3.6: ? ToIntegerOrInfinity(radix).
+      radix = match to_integer_checked(args[0], rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if radix < 2 || radix > 36 {
       return Err(
@@ -1424,7 +1471,12 @@ fn ch21_bigint_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "asIntN" || m == "asUintN" {
-    let bits = to_integer(arg(args, 0), rt)
+    // 21.2.1.1 / 21.2.1.2: ? ToIndex(bits). A negative or +Infinity
+    // index is a RangeError, not the 0 that to_integer_checked folded it to.
+    let bits = match to_index_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let xv = arg(args, 1)
     let s = to_string(xv, rt)
     let v = ch21_int64_of_str(s)

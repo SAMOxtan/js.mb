@@ -47,6 +47,27 @@ fn rs_set_last_index(rt : RT, rx : Value, n : Int32) -> Result[Unit, Flow] {
 }
 
 ///|
+/// 22.2.7.2 step 7: ? Set(rx, "lastIndex", previousLastIndex, true).
+/// previousLastIndex is the ORIGINAL ? Get result (any Value), not an Int32,
+/// so this uses the same non-writable guard as rs_set_last_index but keeps v.
+fn rs_set_last_index_value(
+  rt : RT,
+  rx : Value,
+  v : Value,
+) -> Result[Unit, Flow] {
+  if spec_has_own_prop(rt, rx, "lastIndex") &&
+    ch20_flag_at(ch20_flags_of(rt, rx, "lastIndex"), 0) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot assign to read only lastIndex")),
+    )
+  }
+  match set_prop_accessor(rt, rx, "lastIndex", v) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// 22.2.6.2 RegExpExec ( R, S ): Get(R, "exec") is observable, and a
 /// callable override's result must be an Object or null. When exec is not
 /// callable the engine's built-in RegExpBuiltinExec is the single fallback.
@@ -208,26 +229,40 @@ fn rs_search(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let previous = match rs_last_index(rt, rx) {
+  // 22.2.7.2 step 4: keep the original ? Get(rx,"lastIndex") Value for
+  // the two SameValue comparisons below (lastindex-no-restore.js counts
+  // exactly 2 reads and 0/1 writes).
+  let previous = match get_prop_accessor(rt, rx, "lastIndex") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  match rs_set_last_index(rt, rx, 0) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // step 5: only when SameValue(previousLastIndex, +0) is false.
+  if spec_same_value(previous, VNum(0.0)) == false {
+    match rs_set_last_index(rt, rx, 0) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   let z = match rs_exec(rt, rx, s) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  match rs_set_last_index(rt, rx, previous) {
-    Ok(_) => ()
+  // step 7: ? Get(rx,"lastIndex") again, then Set back only on change.
+  let current = match get_prop_accessor(rt, rx, "lastIndex") {
+    Ok(x) => x
     Err(e) => return Err(e)
+  }
+  if spec_same_value(current, previous) == false {
+    match rs_set_last_index_value(rt, rx, previous) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   if z is VNull {
     return Ok(VNum(-1.0))
   }
-  Ok(get_value_prop(rt, z, "index"))
+  // step 9: ? Get(result, "index") — a throwing getter must propagate.
+  get_prop_accessor(rt, z, "index")
 }
 
 ///|
