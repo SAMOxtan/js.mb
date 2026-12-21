@@ -865,7 +865,7 @@ fn tm_duration_round_total(
   if is_total &&
     opts.rel_value is VUndefined &&
     total_unit != "" &&
-    tm_unit_rank(total_unit) <= 3 {
+    tm_unit_rank(total_unit) < 3 {
     return Err(
       FThrow(
         error_obj(

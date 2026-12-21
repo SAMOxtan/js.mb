@@ -1382,22 +1382,9 @@ fn tm_add_duration(
       f.push(a + b * sign.to_double())
       i = i + 1
     }
-    let mut sg = 0.0
-    i = 0
-    while i < f.length() {
-      if f[i] > 0.0 {
-        if sg < 0.0 {
-          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
-        }
-        sg = 1.0
-      } else if f[i] < 0.0 {
-        if sg > 0.0 {
-          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
-        }
-        sg = 0.0 - 1.0
-      }
-      i = i + 1
-    }
+    // 28.x AddDuration: IsValidDurationRecord is checked on the BALANCED
+    // result, not on the component-wise sum. Subtracting a day from a
+    // -60h duration legitimately has +1 day and -60 hours as inputs.
     let largest_time = {
       let mut k = 9
       let mut j = 4
@@ -1433,6 +1420,16 @@ fn tm_add_duration(
     } else {
       tm_dec_add(a_ns, b_ns)
     }
+    // 28.x BalanceTimeDuration with largestUnit="day" followed by
+    // Add24HourDaysToDuration: the time part is folded into 24-hour days
+    // BEFORE decomposing the remaining <24h into hours..nanoseconds.
+    // tm_dec_div_small truncates toward zero, so -60h gives -2 days and
+    // a -12h remainder (balance-negative-result.js).
+    if f[3] != 0.0 {
+      let (dq_s, dr) = tm_dec_div_small(rem_s, 86400000000000.0)
+      f[3] = f[3] + tm_dec_int_to_double(dq_s)
+      rem_s = tm_int_dec(dr)
+    }
     let mut k = 4
     while k < 10 {
       if k < largest_time {
@@ -1452,6 +1449,22 @@ fn tm_add_duration(
     match tm_duration_record_limits(rt, f) {
       Ok(_) => ()
       Err(e) => return Err(e)
+    }
+    let mut fsg = 0.0
+    let mut fi = 0
+    while fi < f.length() {
+      if f[fi] > 0.0 {
+        if fsg < 0.0 {
+          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+        }
+        fsg = 1.0
+      } else if f[fi] < 0.0 {
+        if fsg > 0.0 {
+          return Err(FThrow(error_obj(rt, "RangeError", "mixed-sign duration")))
+        }
+        fsg = 0.0 - 1.0
+      }
+      fi = fi + 1
     }
     return Ok(tm_make_duration(rt, f))
   }
