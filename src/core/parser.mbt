@@ -2916,6 +2916,31 @@ fn collect_param_names(names : Array[String], seen : Array[String]) -> Unit {
 /// an optional Initializer, or a BindingRestElement. The old implementation
 /// only accepted a bare identifier, so every `dflt-ary-ptrn-*` / `obj-ptrn-*`
 /// class-method template failed with `expected ')' but found '['`.
+
+///|
+/// 15.7.1 / 12.2.6 Early Errors: a getter's parameter list is empty; a
+/// setter takes exactly one simple BindingIdentifier (no rest, default or
+/// destructuring). Accessors share the generic parse_params path otherwise.
+fn check_accessor_params(
+  is_get : Bool,
+  params : Array[Param],
+) -> Result[Unit, String] {
+  if is_get {
+    if params.length() != 0 {
+      return Err("SyntaxError: getter must have no parameters")
+    }
+  } else if params.length() != 1 {
+    return Err("SyntaxError: setter must have exactly one parameter")
+  } else {
+    match params[0] {
+      PSimple(_) => ()
+      _ => return Err("SyntaxError: setter parameter must be simple")
+    }
+  }
+  Ok(())
+}
+
+///|
 fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
   // 15.7 / 12.1.1: formal parameters cross a function boundary, so a
   // ClassStaticBlock's await-name restriction does not apply to them
@@ -3323,6 +3348,10 @@ fn parse_class_tail_inner(
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       if acc {
+        let _ = match check_accessor_params(is_get, params) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
         elems.push(CEAccessor(key, is_get, params, block_stmts(b), st))
       } else {
         elems.push(CEMethod(key, params, block_stmts(b), st, mk))
@@ -3559,7 +3588,9 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
     // 15.5: `yield` with no AssignmentExpression. `:` terminates the
     // consequent of a ConditionalExpression, so `(yield) ? yield : yield`
     // must not try to parse the `:` as the yield operand.
-    if is_end_of_expr(p) || is_p(p, ":") {
+    // 15.5 [no LineTerminator here]: `yield\n1` is `yield` followed by
+    // a separate `1` statement via ASI, NOT `yield 1`.
+    if is_end_of_expr(p) || is_p(p, ":") || nl_before(p, 0) {
       return Ok(EYield(None))
     }
     let e = match parse_assign(p) {
@@ -3994,6 +4025,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
+      let _ = match check_accessor_params(is_get, params) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
       props.push(PropComputedAccessor(ke, is_get, params, block_stmts(b)))
     } else if (is_kw(p, "get") || is_kw(p, "set")) &&
       raw_has_no_escape(raw_at(p, 0)) &&
@@ -4013,6 +4048,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       let b = match parse_fn_block(p, false, false, true) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match check_accessor_params(is_get, params) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }

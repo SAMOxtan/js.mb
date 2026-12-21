@@ -49,8 +49,23 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
       )
     _ => ()
   }
+  // 28.x ParseTemporalRelativeToString: a UTC designator is only legal
+  // inside a TemporalZonedDateTimeString, which REQUIRES a [time-zone]
+  // annotation. `2019-11-01T00:00Z` alone must be a RangeError rather
+  // than being resolved as a UTC ZonedDateTime (relativeto-string-invalid).
+  match v {
+    VStr(s) if tm_iso_zone_annotation(s).length() == 0 && tm_tz_string_has_z(s) =>
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "RangeError", "date-time + Z without an IANA annotation",
+          ),
+        ),
+      )
+    _ => ()
+  }
   let is_zdt = match v {
-    VStr(s) => tm_iso_zone_annotation(s).length() > 0 || tm_tz_string_has_z(s)
+    VStr(s) => tm_iso_zone_annotation(s).length() > 0
     VObj(oid) if oid >= 0 && oid < rt.objs.length() =>
       rt.objs[oid].kind == tm_brand("ZonedDateTime")
     _ => false
