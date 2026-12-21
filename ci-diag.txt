@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50788737882 sha=c6852fa3fb9f1b8f8838aa20a9116c1cf9fe41689b5d43bcb92b0a5833a1e95d) ===
-run_id=50788737882 sha=c6852fa3fb9f1b8f8838aa20a9116c1cf9fe41689b5d43bcb92b0a5833a1e95d
+=== standard build diagnostics (run_id=50791454929 sha=b0f175cc526856a73002e4eeb3f3b6174e4644ca87592d270b0b04709677c569) ===
+run_id=50791454929 sha=b0f175cc526856a73002e4eeb3f3b6174e4644ca87592d270b0b04709677c569
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,9 +9,16 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/c649b4df-0b04-4b80-a8d7-2ec08cc55039.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/9f013b46-fca7-4310-a8a5-454fec516d23.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2040:13 ]
+      │
+ 2040 │     let mut target_len = 0
+      │             ─────┬────  
+      │                  ╰────── Warning (unused_value): Unused variable 'target_len'
+──────╯
+Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
  89 │   fallback_kind : String,
@@ -67,9 +74,16 @@ Warning: [0002]
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
-Finished. moon: ran 18 tasks, now up to date (8 warnings, 0 errors)
+Finished. moon: ran 18 tasks, now up to date (9 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2040:13 ]
+      │
+ 2040 │     let mut target_len = 0
+      │             ─────┬────  
+      │                  ╰────── Warning (unused_value): Unused variable 'target_len'
+──────╯
+Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
  89 │   fallback_kind : String,
@@ -125,7 +139,7 @@ Warning: [0002]
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
-Finished. moon: ran 4 tasks, now up to date (8 warnings, 0 errors)
+Finished. moon: ran 4 tasks, now up to date (9 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
