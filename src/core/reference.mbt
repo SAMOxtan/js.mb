@@ -225,6 +225,33 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
 
 ///|
 /// 6.2.5.6 PutValue ( V, W ).
+
+///|
+/// 15.7 PrivateSet: an accessor-kind private element with no setter lives
+/// in the prototype's `getters` map (private methods live in `props`).
+/// Writing to it must throw TypeError even in sloppy code.
+fn private_accessor_without_setter(rt : RT, v : Value, key : String) -> Bool {
+  let mut cur = spec_get_prototype_of(rt, v)
+  let mut hops = 0
+  while hops < 32 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          if rt.objs[id].getters.contains(key) {
+            return rt.objs[id].setters.contains(key) == false
+          }
+          cur = spec_get_prototype_of(rt, cur)
+        } else {
+          return false
+        }
+      _ => return false
+    }
+    hops = hops + 1
+  }
+  false
+}
+
+///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
@@ -250,7 +277,11 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       let key = private_brand_key(rt, r.name)
       // 6.2.5.6 PutValue step 5.b -> 7.3.?? PrivateSet step 4:
       // an entry whose [[Kind]] is ~method~ cannot be written to.
-      if is_private_prop_key(key) && private_method_kind(rt, v, key) {
+      if is_private_prop_key(key) &&
+        (
+          private_method_kind(rt, v, key) ||
+          private_accessor_without_setter(rt, v, key)
+        ) {
         return Err(
           FThrow(
             error_obj(rt, "TypeError", "Private method cannot be written to"),
@@ -422,6 +453,56 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
 /// Resolve an expression that is a valid *simple* assignment target
 /// (8.6.4 AssignmentTargetType: simple / assignment-pattern) into a
 /// Reference Record. Base expressions are evaluated exactly once.
+
+///|
+/// 13.15.2 compound assignment: the LHS reference is built with an
+/// abrupt-capable ToPropertyKey so a throwing toString / @@toPrimitive on
+/// a computed key aborts BEFORE the RHS (S11.13.2_A7.*_T3.js). Kept
+/// separate from make_ref_from_expr so ordinary `=` / update / delete
+/// paths keep their established projection semantics.
+fn make_ref_from_expr_compound(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  t : Expr,
+) -> Result[Ref, Flow] {
+  match t {
+    EIndex(o, i) =>
+      if o is EIdent("super") {
+        let chk = ref_super_property(rt, env, this_v, "", is_strict(rt))
+        match check_super_this(rt, chk) {
+          Ok(_) => ()
+          Err(f) => return Err(f)
+        }
+        let kv = match result_of_comp(eval_expr(rt, env, this_v, i)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let key = match to_property_key_checked(kv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        Ok(ref_super_property(rt, env, this_v, key, is_strict(rt)))
+      } else {
+        let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let kv = match result_of_comp(eval_expr(rt, env, this_v, i)) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        let key = match to_property_key_checked(kv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        Ok(ref_prop(ov, key, is_strict(rt)))
+      }
+    _ => make_ref_from_expr(rt, env, this_v, t)
+  }
+}
+
+///|
 fn make_ref_from_expr(
   rt : RT,
   env : Int32,

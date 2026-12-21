@@ -587,6 +587,25 @@ fn set_prop_accessor(
   } else {
     ov
   }
+  // 10.1.9.2 last step: CreateDataProperty(Receiver, P, V) returns false
+  // for a non-extensible receiver. Strict PutValue must surface TypeError
+  // (11.13.2-45-s.js .. 11.13.2-55-s.js [strict]); sloppy silently ignores.
+  if obj_id_of(write_v) >= 0 &&
+    spec_has_own_prop(rt, write_v, key) == false &&
+    spec_is_extensible(rt, write_v) == false {
+    if is_strict(rt) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            "Cannot add property " + key + ", object is not extensible",
+          ),
+        ),
+      )
+    }
+    return Ok(())
+  }
   set_value_prop(rt, write_v, key, v)
   Ok(())
 }
@@ -1319,7 +1338,13 @@ fn apply_binop(
     } else {
       floor_d(z)
     }
-    return Ok(VNum(x - q * y))
+    let rem = x - q * y
+    // 6.1.6.1.6: a zero remainder takes the SIGN of the dividend.
+    // `-1 % -1` is -0, not +0 (mod-whitespace.js).
+    if rem == 0.0 && x < 0.0 {
+      return Ok(VNum(1.0 / (0.0 - inf())))
+    }
+    return Ok(VNum(rem))
   }
   if op == "**" {
     // 6.1.6.1.3 / 13.4: `**` and Math.pow share the SAME abstract operation.
@@ -2158,7 +2183,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // re-reading base objects after the RHS (left-hand-side-property-
       // reference-topropertykey-once-*.js, S11.13.2_A7.*_T3.js).
       if spec_simple_target(target) {
-        let r = match make_ref_from_expr(rt, env, this_v, target) {
+        let r = match make_ref_from_expr_compound(rt, env, this_v, target) {
           Ok(x) => x
           Err(f) => return comp_of_flow(f)
         }
