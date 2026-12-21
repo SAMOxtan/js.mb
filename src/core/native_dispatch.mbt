@@ -1206,7 +1206,7 @@ fn native_is_constructor(name : String) -> Bool {
   let non_ctors : Array[String] = [
     "%ThrowTypeError%", "BigInt", "eval", "parseInt", "parseFloat", "isFinite", "isNaN",
     "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape",
-    "unescape", "AsyncFunction", "TypedArray",
+    "unescape", "TypedArray",
   ]
   let mut k = 0
   while k < non_ctors.length() {

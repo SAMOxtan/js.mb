@@ -1598,6 +1598,12 @@ fn ch21_date_parse(s : String) -> Double {
     if yy < 0 {
       return nan()
     }
+    // 21.4.1.13.1: "-000000" is a negative-zero extended year and is
+    // REJECTED (Date/parse/year-zero.js); "+000000" is the legitimate
+    // year 0. `0 - 0` would otherwise silently become a valid year 0.
+    if c0 == 45 && yy == 0 {
+      return nan()
+    }
     y = if c0 == 45 { 0 - yy } else { yy }
     off = 3
   } else if y < 0 || t[4].to_int() != 45 {

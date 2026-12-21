@@ -71,23 +71,12 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     _ => false
   }
   let cname = if is_zdt { "ZonedDateTime" } else { "PlainDateTime" }
-  // 28.x ToRelativeTemporalObject / ParseTemporalRelativeToString:
-  // InterpretISODateTimeOffset is called with offset option "prefer",
-  // NOT the "reject" default of ZonedDateTime.from. A Z (or an offset)
-  // that disagrees with the bracketed zone is therefore not an error here.
-  let rel_opts = if is_zdt {
-    match v {
-      VStr(_) => {
-        let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
-        set_prop(rt, oid, "offset", VStr("prefer"))
-        VObj(oid)
-      }
-      _ => VUndefined
-    }
-  } else {
-    VUndefined
-  }
-  let id = match tm_to_temporal(rt, cname, v, rel_opts) {
+  // 28.x ToRelativeTemporalObject: InterpretISODateTimeOffset uses the
+  // default offset option "reject", so a ±HH:MM body offset that disagrees
+  // with the bracketed zone throws RangeError (relativeto-string-wrong-
+  // offset.js). A UTC designator `Z` is exempt by tm_iso_body_offset_present,
+  // so "1970-01-01T00:00Z[+01:00]" still resolves as an exact time.
+  let id = match tm_to_temporal(rt, cname, v, VUndefined) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
