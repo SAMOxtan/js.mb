@@ -1122,6 +1122,46 @@ fn array_like_stack(
       }
       k = k + 1
     }
+    // 23.1.3.30: the Int32-bounded sparse scan cannot reach indices past
+    // 2^31-1. Enumerate OwnPropertyKeys for that region (Proxy ownKeys trap
+    // included via ch20_own_keys) and write them in ascending index order.
+    let big_keys : Array[String] = []
+    let big_vals : Array[Double] = []
+    let ks = ch20_own_keys(rt, ov)
+    let mut ki = 0
+    while ki < ks.length() {
+      let key = ks[ki]
+      let d = to_number(VStr(key), rt)
+      let canonical = d.to_int64().to_string()
+      if d >= 2147483648.0 &&
+        d < 9007199254740991.0 &&
+        d == floor_d(d) &&
+        canonical == key &&
+        d >= sf &&
+        d < ef &&
+        array_like_has(rt, ov, key) {
+        let mut pos = 0
+        while pos < big_vals.length() && big_vals[pos] < d {
+          pos = pos + 1
+        }
+        big_vals.insert(pos, d)
+        big_keys.insert(pos, key)
+      }
+      ki = ki + 1
+    }
+    let mut bi = 0
+    while bi < big_keys.length() {
+      let v = match array_like_get(rt, ov, big_keys[bi]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match
+        array_like_cdp(rt, a, (big_vals[bi] - sf).to_int64().to_string(), v) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      bi = bi + 1
+    }
     let _ = match array_like_set_throw(rt, a, "length", VNum(count_d)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
