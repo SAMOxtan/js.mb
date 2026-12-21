@@ -761,10 +761,25 @@ fn rs_match_all(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let g = match rs_global(rt, matcher) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.2.7.1 MatchAllIterator step 2.f/g: when R is a RegExp, the
+  // receiver's lastIndex is read (ToLength) and copied onto the freshly
+  // constructed matcher ONCE, at @@matchAll call time. Use the internal
+  // brand check (no observable Get(R, @@match)) so the RegExp constructor's
+  // own ? IsRegExp(pattern) stays the single @@match read.
+  if ch22_is_regexp(rt, rx) {
+    let li = match rs_last_index_d(rt, rx) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match rs_set_last_index_d(rt, matcher, li) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
+  // 22.2.7.1 step 9-10: `If flags contains "g"` — NOT Get(matcher,
+  // "global"). A species constructor may return any RegExp (or an object
+  // with a throwing "global" getter); that property is never read.
+  let g = str_contains(flags, "g")
   let unicode = str_contains(flags, "u") || str_contains(flags, "v")
   let out : Array[Value] = []
   let mut steps = 0

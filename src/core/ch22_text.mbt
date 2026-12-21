@@ -290,27 +290,50 @@ fn call_string_method(
   }
   if m == "substr" {
     let n = s.length()
-    let mut a = match sp_integer_checked(arg(args, 0), rt) {
+    let nd = n.to_double()
+    // B.2.2.1: both bounds go through ? ToIntegerOrInfinity, which must
+    // KEEP ±Infinity (sp_integer_checked folds |d|>1e308 to 0).
+    let da = match sp_int_or_inf_checked(arg(args, 0), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    // B.2.2.1 step 4: an explicit `undefined` length is +∞, exactly
-    // like an absent one; only coerce it when it is NOT undefined.
-    let len = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
-      match sp_integer_checked(arg(args, 1), rt) {
+    // step 4: an explicit `undefined` length is +∞, exactly like an
+    // absent one; only coerce it when it is NOT undefined.
+    let dl = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
+      match sp_int_or_inf_checked(arg(args, 1), rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
     } else {
-      n
+      inf()
     }
-    if a < 0 {
-      a = n + a
+    // 7.1.5 truncates toward zero BEFORE the sign branch: -0.5 -> -0,
+    // which is NOT < 0. floor/ceil on an infinity is avoided.
+    let dat = if da == inf() || da == 0.0 - inf() {
+      da
+    } else if da < 0.0 {
+      ceil_d(da)
+    } else {
+      floor_d(da)
     }
-    if a < 0 {
-      a = 0
+    let dlt = if dl == inf() || dl == 0.0 - inf() {
+      dl
+    } else if dl < 0.0 {
+      ceil_d(dl)
+    } else {
+      floor_d(dl)
     }
-    return Ok(VStr(slice_str(s, a, a + len)))
+    // step 5: -inf/<0 -> max(size+intStart,0); else min(intStart,size).
+    let start = if dat < 0.0 {
+      sp_clamp_bound(nd + dat, n)
+    } else {
+      sp_clamp_bound(dat, n)
+    }
+    // step 6/7: intLength=min(max(intLength,0),size), then
+    // intEnd=min(intStart+intLength,size).
+    let length = sp_clamp_bound(dlt, n)
+    let int_end = sp_clamp_bound(start.to_double() + length.to_double(), n)
+    return Ok(VStr(slice_str(s, start, int_end)))
   }
   if m == "toUpperCase" {
     return Ok(VStr(to_upper(s)))
