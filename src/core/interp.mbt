@@ -2265,6 +2265,20 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             let fid = func_id_of(f)
+            // 15.4.1: object-literal accessors are non-constructors and
+            // have NO own "prototype" (no MakeConstructor), so defining
+            // an accessor there must not hit the C=false invariant.
+            let gf = rt.funcs[fid]
+            let _ = gf.props.remove("prototype")
+            let _ = gf.props.remove(ch20_desc_key("prototype"))
+            let mut gki = 0
+            while gki < gf.keys.length() {
+              if gf.keys[gki] == "prototype" {
+                let _ = gf.keys.remove(gki)
+              } else {
+                gki = gki + 1
+              }
+            }
             // 15.4.1: getter/setter defined in an object literal also
             // carries [[HomeObject]] = the literal (super.x in a getter).
             rt.funcs[fid].props["_home_obj"] = VObj(id)
@@ -2293,6 +2307,20 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               "",
             )
             let fid = func_id_of(f)
+            // 15.4.1: object-literal accessors are non-constructors and
+            // have NO own "prototype" (no MakeConstructor), so defining
+            // an accessor there must not hit the C=false invariant.
+            let gf = rt.funcs[fid]
+            let _ = gf.props.remove("prototype")
+            let _ = gf.props.remove(ch20_desc_key("prototype"))
+            let mut gki = 0
+            while gki < gf.keys.length() {
+              if gf.keys[gki] == "prototype" {
+                let _ = gf.keys.remove(gki)
+              } else {
+                gki = gki + 1
+              }
+            }
             // 15.4.1: getter/setter defined in an object literal also
             // carries [[HomeObject]] = the literal (super.x in a getter).
             rt.funcs[fid].props["_home_obj"] = VObj(id)

@@ -1746,12 +1746,49 @@ fn ch21_read_uint(s : String, start : Int32, len : Int32) -> Int32 {
 /// (>= 10000) are emitted as-is without a "+" prefix.
 fn ch21_year_string(y : Int32) -> String {
   if y < 0 {
-    "-" + ch21_pad(0 - y, 4)
+    "-" + ch21_pad(0 - y, 6)
   } else if y >= 10000 {
-    y.to_string()
+    "+" + ch21_pad(y, 6)
   } else {
     ch21_pad(y, 4)
   }
+}
+
+///|
+/// Implementation-defined Date.parse fallback for the engine's own
+/// toString / toUTCString formats (fixed layout, UTC only).
+fn ch21_date_parse_legacy(t : String) -> Double {
+  let n = t.length()
+  if n < 24 {
+    return nan()
+  }
+  let comma = t[3].to_int() == 44
+  let mut mo = -1
+  let dpos = if comma { 5 } else { 8 }
+  let mpos = if comma { 8 } else { 4 }
+  let ypos = if comma { 12 } else { 11 }
+  let mc = slice_str(t, mpos, mpos + 3)
+  let mut k = 0
+  while k < 12 {
+    if ch21_month_name(k) == mc {
+      mo = k + 1
+    }
+    k = k + 1
+  }
+  let d = ch21_read_uint(t, dpos, 2)
+  let y = ch21_read_uint(t, ypos, 4)
+  let hpos = ypos + 5
+  let h = ch21_read_uint(t, hpos, 2)
+  let mi = ch21_read_uint(t, hpos + 3, 2)
+  let se = ch21_read_uint(t, hpos + 6, 2)
+  if mo < 0 || d < 0 || y < 0 || h < 0 || mi < 0 || se < 0 {
+    return nan()
+  }
+  let days = ch21_days_from_civil(y, mo, d)
+  days.to_double() * 86400000.0 +
+  h.to_double() * 3600000.0 +
+  mi.to_double() * 60000.0 +
+  se.to_double() * 1000.0
 }
 
 ///|
@@ -1761,6 +1798,12 @@ fn ch21_date_parse(s : String) -> Double {
   }
   let t = trim_str(s)
   let n = t.length()
+  // Implementation-defined fallback: our own toString/toUTCString
+  // outputs start with a weekday name; the ISO grammar never does.
+  let c0 = t[0].to_int()
+  if n >= 20 && ((c0 >= 65 && c0 <= 90) || (c0 >= 97 && c0 <= 122)) {
+    return ch21_date_parse_legacy(t)
+  }
   if n < 10 {
     return nan()
   }
@@ -1825,11 +1868,17 @@ fn ch21_date_parse(s : String) -> Double {
     }
   }
   let days = ch21_days_from_civil(y, mo, d)
-  days.to_double() * 86400000.0 +
-  h.to_double() * 3600000.0 +
-  mi.to_double() * 60000.0 +
-  se.to_double() * 1000.0 +
-  milli.to_double()
+  // 21.4.1.13.1 / 21.4.1.1 TimeClip: Date.parse returns NaN for any
+  // time value outside ±8.64e15 ms (parse below/above range fixtures).
+  let r = days.to_double() * 86400000.0 +
+    h.to_double() * 3600000.0 +
+    mi.to_double() * 60000.0 +
+    se.to_double() * 1000.0 +
+    milli.to_double()
+  if r > 8640000000000000.0 || r < 0.0 - 8640000000000000.0 {
+    return nan()
+  }
+  r
 }
 
 ///|

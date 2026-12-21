@@ -656,6 +656,46 @@ fn c25_parse_value(
 }
 
 ///|
+/// 25.5.1.1 InternalizeJSONProperty step 4.c.iii: this is
+/// val.[[DefineOwnProperty]](P, desc), NOT CreateDataPropertyOrThrow.
+/// A false result (e.g. an own non-configurable property) is silently
+/// ignored; only an abrupt completion from the Proxy trap propagates.
+fn c25_iv_cdp(
+  rt : RT,
+  out : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  let oid = obj_id_of(out)
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, did, "value", v)
+    set_prop(rt, did, "writable", VBool(true))
+    set_prop(rt, did, "enumerable", VBool(true))
+    set_prop(rt, did, "configurable", VBool(true))
+    let ps : Array[Value] = [out, proxy_key_value(key), VObj(did)]
+    match proxy_reflect_dispatch(rt, "defineProperty", out, key, ps) {
+      Ok(Some(_)) => return Ok(())
+      Ok(None) => {
+        let _ = array_like_cdp(rt, proxy_chain_leaf(rt, oid), key, v)
+        return Ok(())
+      }
+      Err(e) => return Err(e)
+    }
+  }
+  if spec_has_own_prop(rt, out, key) &&
+    ch20_flag_at(ch20_flags_of(rt, out, key), 2) == false {
+    return Ok(())
+  }
+  if spec_has_own_prop(rt, out, key) == false &&
+    spec_is_extensible(rt, out) == false {
+    return Ok(())
+  }
+  let _ = array_like_cdp(rt, out, key, v)
+  Ok(())
+}
+
+///|
 /// 7.3.5 CreateDataPropertyOrThrow with the Proxy defineProperty trap.
 /// InternalizeJSONProperty writes into a value the reviver may have
 /// swapped for a Proxy, so the trap's abrupt completion is observable.
@@ -730,20 +770,9 @@ fn c25_internalize(
               Ok(b) => b
               Err(e) => return Err(e)
             }
-            if ok == false {
-              return Err(
-                FThrow(
-                  error_obj(
-                    rt,
-                    "TypeError",
-                    "Cannot delete JSON property " + prop,
-                  ),
-                ),
-              )
-            }
           }
           _ =>
-            match c25_cdp_checked(rt, val, prop, ne) {
+            match c25_iv_cdp(rt, val, prop, ne) {
               Ok(_) => ()
               Err(e) => return Err(e)
             }
@@ -771,20 +800,9 @@ fn c25_internalize(
               Ok(b) => b
               Err(e) => return Err(e)
             }
-            if ok == false {
-              return Err(
-                FThrow(
-                  error_obj(
-                    rt,
-                    "TypeError",
-                    "Cannot delete JSON property " + prop,
-                  ),
-                ),
-              )
-            }
           }
           _ =>
-            match c25_cdp_checked(rt, val, prop, ne) {
+            match c25_iv_cdp(rt, val, prop, ne) {
               Ok(_) => ()
               Err(e) => return Err(e)
             }

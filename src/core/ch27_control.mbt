@@ -1416,12 +1416,114 @@ fn call_iterator_method(
 // Promise prototype methods.
 
 ///|
+/// 27.2.5.3 steps 5.b/6: an anonymous built-in thunk carrying the
+/// species constructor C and onFinally closure (length 1, name "").
+/// Bound to a state object via make_func's bound_this (same pattern as
+/// "Promise.step.fn").
+fn ch27_finally_fn(rt : RT, c : Value, on : Value, mode : String) -> Value {
+  let st = new_obj(rt, "PromiseFinally", -1)
+  set_prop(rt, st, "_C", c)
+  set_prop(rt, st, "_on_finally", on)
+  set_prop(rt, st, "_mode", VStr(mode))
+  let f = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(st),
+    "Promise.finally.fn",
+  )
+  let fid = func_id_of(f)
+  set_func_prop(rt, fid, "name", VStr(""))
+  set_func_prop(rt, fid, "length", VNum(1.0))
+  f
+}
+
+///|
+/// valueThunk / thrower of 27.2.5.3 step 5.b.iv / 6.b.iv: an anonymous
+/// built-in function of length 0 that returns the original value, or
+/// throws the original reason.
+fn ch27_finally_thunk(rt : RT, v : Value, mode : String) -> Value {
+  let st = new_obj(rt, "PromiseFinally", -1)
+  set_prop(rt, st, "_value", v)
+  set_prop(rt, st, "_mode", VStr(mode))
+  let f = make_func(
+    rt,
+    "",
+    [],
+    [],
+    0,
+    false,
+    false,
+    VObj(st),
+    "Promise.finally.thunk",
+  )
+  let fid = func_id_of(f)
+  set_func_prop(rt, fid, "name", VStr(""))
+  set_func_prop(rt, fid, "length", VNum(0.0))
+  f
+}
+
+///|
+/// 27.2.5.3 Promise.prototype.finally: SpeciesConstructor + thenFinally /
+/// catchFinally + Invoke(promise, "then", ...). No [[PromiseState]] brand
+/// check: any Object receiver is valid and its own "then" is observable.
+fn ch27_promise_finally(
+  rt : RT,
+  this_v : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  if ch27_is_object(this_v) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Promise.prototype.finally called on non-object",
+        ),
+      ),
+    )
+  }
+  let c = match ch27_species_constructor(rt, this_v) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let on_finally = arg(args, 0)
+  let mut then_f = on_finally
+  let mut catch_f = on_finally
+  if ch27_callable(on_finally) {
+    then_f = ch27_finally_fn(rt, c, on_finally, "then")
+    catch_f = ch27_finally_fn(rt, c, on_finally, "catch")
+  }
+  let then = match get_prop_accessor(rt, this_v, "then") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if ch27_callable(then) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Promise.prototype.finally: then is not callable",
+        ),
+      ),
+    )
+  }
+  call_value(rt, this_v, then, [then_f, catch_f])
+}
+
+///|
 fn call_promise_method(
   rt : RT,
   this_v : Value,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if m == "finally" {
+    // 27.2.5.3 has no [[PromiseState]] brand check and is observable
+    // through SpeciesConstructor / Invoke(promise, "then", ...).
+    return ch27_promise_finally(rt, this_v, args)
+  }
   if ch27_is_promise(rt, this_v) == false {
     return Err(
       FThrow(
@@ -1523,6 +1625,58 @@ fn call_ch27(
   }
   if name == "Promise" {
     return new_ch27(rt, name, args)
+  }
+  if name == "Promise.finally.fn" {
+    let st = obj_id_of(this_v)
+    if st < 0 || st >= rt.objs.length() {
+      return Ok(VUndefined)
+    }
+    let c = get_prop(rt, st, "_C")
+    let on = get_prop(rt, st, "_on_finally")
+    let mode = match get_prop(rt, st, "_mode") {
+      VStr(x) => x
+      _ => "then"
+    }
+    let v = arg(args, 0)
+    // step i: ? Call(onFinally, undefined)
+    let result = match call_value(rt, VUndefined, on, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // step ii: ? PromiseResolve(C, result)
+    let pr = match ch27_promise_resolve(rt, c, result) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // step iii: valueThunk / thrower (length 0)
+    let thunk_mode = if mode == "then" { "value" } else { "throw" }
+    let thunk = ch27_finally_thunk(rt, v, thunk_mode)
+    // step iv: ? Invoke(P, "then", « thunk »)
+    let t = match get_prop_accessor(rt, pr, "then") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if ch27_callable(t) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "finally: then is not callable")),
+      )
+    }
+    return call_value(rt, pr, t, [thunk])
+  }
+  if name == "Promise.finally.thunk" {
+    let st = obj_id_of(this_v)
+    if st < 0 || st >= rt.objs.length() {
+      return Ok(VUndefined)
+    }
+    let v = get_prop(rt, st, "_value")
+    let mode = match get_prop(rt, st, "_mode") {
+      VStr(x) => x
+      _ => "value"
+    }
+    if mode == "throw" {
+      return Err(FThrow(v))
+    }
+    return Ok(v)
   }
   if name == "Promise.step.fn" {
     let step = obj_id_of(this_v)
