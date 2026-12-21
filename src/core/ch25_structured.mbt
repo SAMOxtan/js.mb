@@ -829,7 +829,12 @@ fn c25_ser_object(
   let mut i = 0
   while i < keys.length() {
     let k = keys[i]
-    let pv = get_prop(rt, id, k)
+    // 25.5.1 SerializeJSONObject: ? Get(value, P), i.e. the [[Get]]
+    // internal method with getters and abrupt propagation.
+    let pv = match get_value_slot(rt, VObj(id), k) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let r = match c25_ser(rt, ctx, pv, VObj(id), k, indent) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -950,18 +955,41 @@ fn c25_json_stringify(
     has_fn = true
   } else if is_array(rt, replacer) {
     has_list = true
-    let els = array_elems(rt, replacer)
+    // 25.5.1 step 4.b: len = ? ToLength(? Get(replacer, "length")),
+    // then for each i: v = ? Get(replacer, ! ToString(i)); if v is a
+    // String/Number primitive OR a built-in with [[StringData]] /
+    // [[NumberData]], append ? ToString(v) unless already present.
+    let len_v = match get_value_slot(rt, replacer, "length") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let len = match to_len_int_checked(len_v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let mut i = 0
-    while i < els.length() {
-      match els[i] {
-        VStr(s) => if c25_contains_str(list, s) == false { list.push(s) }
-        VNum(_) => {
-          let s = to_string(els[i], rt)
-          if c25_contains_str(list, s) == false {
-            list.push(s)
-          }
+    while i < len {
+      let item = match get_value_slot(rt, replacer, i.to_string()) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let usable = match item {
+        VStr(_) | VNum(_) => true
+        VObj(oid) =>
+          oid >= 0 &&
+          oid < rt.objs.length() &&
+          (rt.objs[oid].kind == "String" || rt.objs[oid].kind == "Number") &&
+          rt.objs[oid].elems.length() > 0
+        _ => false
+      }
+      if usable {
+        let str = match to_string_checked(item, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
         }
-        _ => ()
+        if c25_contains_str(list, str) == false {
+          list.push(str)
+        }
       }
       i = i + 1
     }
