@@ -2152,6 +2152,49 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         return normal_c(raw)
       }
       if op == "&&=" || op == "||=" || op == "??=" {
+        // 13.15.2 / 13.15.3: evaluate the LHS to a Reference EXACTLY
+        // ONCE, GetValue it, then either short-circuit or evaluate the
+        // RHS and PutValue on the SAME ref. read_target + assign_target
+        // resolved the computed key twice and skipped NamedEvaluation.
+        if spec_simple_target(target) {
+          let r = match make_ref_from_expr_compound(rt, env, this_v, target) {
+            Ok(x) => x
+            Err(f) => return comp_of_flow(f)
+          }
+          let old = match get_value(rt, r) {
+            Ok(x) => x
+            Err(f) => return comp_of_flow(f)
+          }
+          let proceed = if op == "&&=" {
+            to_boolean(old, rt)
+          } else if op == "||=" {
+            to_boolean(old, rt) == false
+          } else {
+            is_nullish(old)
+          }
+          if proceed == false {
+            return normal_c(old)
+          }
+          let __c = eval_expr(rt, env, this_v, ve)
+          if is_abrupt(__c) {
+            return __c
+          }
+          let raw = comp_value(__c)
+          let v = match target {
+            EIdent(n) =>
+              if spec_is_anonymous_function_definition(ve) {
+                named_evaluation(rt, raw, n)
+              } else {
+                raw
+              }
+            _ => raw
+          }
+          let _ = match put_value(rt, r, v) {
+            Ok(x) => x
+            Err(f) => return comp_of_flow(f)
+          }
+          return normal_c(v)
+        }
         let old = match read_target(rt, env, this_v, target) {
           Ok(v) => v
           Err(f) => return comp_of_flow(f)
