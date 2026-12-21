@@ -34,7 +34,33 @@ fn helper_new(
   set_prop(rt, id, "_limit", VNum(limit.to_double()))
   set_prop(rt, id, "_counter", VNum(0.0))
   set_prop(rt, id, "_done", VBool(false))
+  // flatMap: the active mapper-result iterator (GetIteratorFlattenable),
+  // consumed lazily across next() calls.
+  set_prop(rt, id, "_flat_sub", VUndefined)
   VObj(id)
+}
+
+///|
+/// Step the pending flatMap mapper-result iterator once. Some(v) yields a
+/// value; None means it is exhausted (slot cleared) so the outer loop can
+/// step the underlying iterator again.
+fn flat_step(rt : RT, it : Value) -> Result[Value?, Flow] {
+  let hid = obj_id_of(it)
+  let sub = get_prop(rt, hid, "_flat_sub")
+  if iter_is_object(sub) == false {
+    return Ok(None)
+  }
+  match iter_step_value(rt, sub) {
+    Ok(Some(v)) => Ok(Some(v))
+    Ok(None) => {
+      set_prop(rt, hid, "_flat_sub", VUndefined)
+      Ok(None)
+    }
+    Err(e) => {
+      set_prop(rt, hid, "_flat_sub", VUndefined)
+      Err(e)
+    }
+  }
 }
 
 ///|
@@ -115,6 +141,18 @@ fn ch27_helper_next_body(rt : RT, it : Value) -> Result[Value, Flow] {
     }
     return Ok(helper_result(rt, VUndefined, true))
   }
+  // 27.1.2.x flatMap: resume the pending sub-iterator BEFORE stepping
+  // the underlying iterator (each next() yields exactly one value).
+  if kind == "flatMap" {
+    match flat_step(rt, it) {
+      Ok(Some(v)) => return Ok(helper_result(rt, v, false))
+      Ok(None) => ()
+      Err(e) => {
+        helper_set(rt, it, counter, true)
+        return Err(e)
+      }
+    }
+  }
   let mut idx = counter
   let mut stepping = true
   while stepping {
@@ -190,15 +228,16 @@ fn ch27_helper_next_body(rt : RT, it : Value) -> Result[Value, Flow] {
         Ok(v) => v
         Err(e) => {
           let _ = iter_close(rt, inner)
-          // IfAbruptCloseIterator's abrupt completion also completes the
-          // generator body (completed-after-abrupt-completion.js).
           helper_set(rt, it, idx, true)
           return Err(e)
         }
       }
       idx = idx + 1
       helper_set(rt, it, idx, false)
-      let sub = match ch20_collect_iterable(rt, r) {
+      // GetIteratorFlattenable(mapperResult, reject-strings): primitive
+      // strings and other non-objects throw; an object without
+      // @@iterator serves as its OWN iterator (st_direct caches "next").
+      let sub = match st_flatten(rt, r, true) {
         Ok(x) => x
         Err(e) => {
           let _ = iter_close(rt, inner)
@@ -206,10 +245,16 @@ fn ch27_helper_next_body(rt : RT, it : Value) -> Result[Value, Flow] {
           return Err(e)
         }
       }
-      if sub.length() > 0 {
-        return Ok(helper_result(rt, sub[0], false))
+      set_prop(rt, obj_id_of(it), "_flat_sub", sub)
+      match flat_step(rt, it) {
+        Ok(Some(v)) => return Ok(helper_result(rt, v, false))
+        Ok(None) => stepping = true
+        Err(e) => {
+          let _ = iter_close(rt, inner)
+          helper_set(rt, it, idx, true)
+          return Err(e)
+        }
       }
-      stepping = true
     } else {
       idx = idx + 1
       helper_set(rt, it, idx, false)
@@ -236,6 +281,23 @@ fn ch27_helper_return(
   // the underlying iterator again (return-is-not-forwarded-after-
   // exhaustion.js). Only an active helper runs IteratorClose.
   if done == false {
+    // Close the ACTIVE mapper-result iterator first: its return() is
+    // observable (return-is-forwarded-to-mapper-result.js expects
+    // returnCount == 1) and must not be forwarded twice. Keep this
+    // anchor smaller than the yb1334 close-completes-helper edit so both
+    // layers can be applied in either order.
+    let hid = obj_id_of(it)
+    let sub = get_prop(rt, hid, "_flat_sub")
+    if iter_is_object(sub) {
+      set_prop(rt, hid, "_flat_sub", VUndefined)
+      match iter_close(rt, sub) {
+        Ok(_) => ()
+        Err(e) => {
+          helper_set(rt, it, counter, true)
+          return Err(e)
+        }
+      }
+    }
     match iter_close(rt, inner) {
       Ok(_) => ()
       Err(e) => {
