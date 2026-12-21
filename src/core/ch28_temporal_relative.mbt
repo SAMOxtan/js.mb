@@ -80,6 +80,28 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 28.x ToRelativeTemporalObject: after PrepareTemporalFields, read
+  // Get(value, "timeZone") and ToTemporalTimeZoneSlotValue it. A bare
+  // date-time string, an empty string or a sub-minute offset is a
+  // RangeError; a non-String non-object primitive is a TypeError.
+  // tm_parse_time_zone_identifier is the engine's existing checked channel.
+  match v {
+    VObj(oid) if oid >= 0 &&
+      oid < rt.objs.length() &&
+      rt.objs[oid].kind == "Object" => {
+      let tz = match tm_get_value(rt, v, "timeZone") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (tz is VUndefined) == false {
+        let _ = match tm_parse_time_zone_identifier(rt, tz) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+    }
+    _ => ()
+  }
   Ok(
     Some({
       year: tm_num_field(rt, id, "year"),
