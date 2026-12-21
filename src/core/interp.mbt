@@ -4210,7 +4210,16 @@ fn construct_newtarget(
       if f.private_brand[0] > 0 {
         stamp_private_brand(rt, VObj(obj), f.private_brand[0])
       }
-      let r = match call_value(rt, VObj(obj), callee, args) {
+      // 10.2.2: mark this as [[Construct]] before the guarded call_value
+      // (yb1188). `construct` does the same; construct_newtarget is the
+      // SuperCall path used when the base is ITSELF a derived class, so
+      // leaving construct_target undefined made the guard reject a
+      // perfectly valid SuperCall (24 Iterator helper cases).
+      let saved_ct = rt.construct_target[0]
+      rt.construct_target[0] = callee
+      let cr = call_value(rt, VObj(obj), callee, args)
+      rt.construct_target[0] = saved_ct
+      let r = match cr {
         Ok(v) => v
         Err(e) => return Err(e)
       }

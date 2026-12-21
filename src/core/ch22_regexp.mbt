@@ -130,7 +130,10 @@ fn ch22r_make_re(
 /// `compile`: a RegExp pattern with undefined flags copies source+flags; a
 /// RegExp pattern with explicit flags reuses its source; anything else is
 /// ToString'd (undefined becomes the empty pattern).
-fn ch22r_arg_pattern_flags(rt : RT, args : Array[Value]) -> (String, String) {
+fn ch22r_arg_pattern_flags(
+  rt : RT,
+  args : Array[Value],
+) -> Result[(String, String), Flow] {
   let p = arg(args, 0)
   let f = arg(args, 1)
   let has_flags = args.length() > 1 && (f is VUndefined) == false
@@ -143,12 +146,21 @@ fn ch22r_arg_pattern_flags(rt : RT, args : Array[Value]) -> (String, String) {
       fl = ch22r_flags_of(rt, obj_id_of(p))
     }
   } else if (p is VUndefined) == false {
-    pat = to_string(p, rt)
+    // 22.2.1.1 / B.2.5.1: ? ToString(pattern) — a throwing toString
+    // or a Symbol must propagate (pattern-to-string-err.js).
+    pat = match to_string_checked(p, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if has_flags {
-    fl = to_string(f, rt)
+    // ? ToString(flags), same abrupt rule (flags-to-string-err.js).
+    fl = match to_string_checked(f, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
-  (pat, fl)
+  Ok((pat, fl))
 }
 
 ///|
@@ -463,13 +475,32 @@ fn call_regexp_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let pair = ch22r_arg_pattern_flags(rt, args)
-    let norm = match ch22r_validate(rt, pair.0, pair.1) {
+    // B.2.5.1 step 6.a: a RegExp pattern with an explicit flags
+    // argument is a TypeError (pattern-regexp-flags-defined.js).
+    let fv = arg(args, 1)
+    if args.length() > 1 &&
+      (fv is VUndefined) == false &&
+      ch22r_is_re_obj(rt, arg(args, 0)) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "compile: RegExp pattern with flags argument",
+          ),
+        ),
+      )
+    }
+    let (pat, fl) = match ch22r_arg_pattern_flags(rt, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let norm = match ch22r_validate(rt, pat, fl) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    ch22r_set_meta(rt, id, pair.0, norm)
-    return Ok(VUndefined)
+    ch22r_set_meta(rt, id, pat, norm)
+    // B.2.5.1 step 12: Return O. every compile/* case asserts
+    // `sameValue(result, subject, 'method return value')`.
+    return Ok(this_v)
   }
   // 22.2.3.4-22.2.3.17 accessor properties, exposed as eager data properties
   // (see the note at the top); kept callable for completeness.
@@ -516,8 +547,11 @@ fn ch22r_ctor(
   if ch22r_is_re_obj(rt, p) && has_flags == false && is_new == false {
     return Ok(p)
   }
-  let pair = ch22r_arg_pattern_flags(rt, args)
-  ch22r_make_re(rt, pair.0, pair.1)
+  let (pat, fl) = match ch22r_arg_pattern_flags(rt, args) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  ch22r_make_re(rt, pat, fl)
 }
 
 // ---------------------------------------------------------------------------
