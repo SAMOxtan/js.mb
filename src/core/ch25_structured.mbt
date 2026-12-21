@@ -517,6 +517,40 @@ fn c25_parse_number(
 }
 
 ///|
+/// Hidden per-holder table of original JSON source texts for primitive
+/// values (25.5.1.1 reviver `context.source`). Keys are NUL-prefixed hidden
+/// slots so they never show up in Object.keys / getOwnPropertyNames.
+fn c25_src_key() -> String {
+  ch20_hidden("c25_sources")
+}
+
+///|
+fn c25_set_source(rt : RT, holder : Int32, key : String, text : String) -> Unit {
+  let cur = ch20_hidden_get(rt, holder, c25_src_key())
+  let mut sid = -1
+  match cur {
+    VObj(x) => sid = x
+    _ => {
+      sid = new_obj(rt, "Object", -1)
+      ch20_hidden_set(rt, holder, c25_src_key(), VObj(sid))
+    }
+  }
+  set_prop(rt, sid, key, VStr(text))
+}
+
+///|
+fn c25_source_of(rt : RT, holder : Value, key : String) -> Value {
+  let id = obj_id_of(holder)
+  if id < 0 || id >= rt.objs.length() {
+    return VUndefined
+  }
+  match ch20_hidden_get(rt, id, c25_src_key()) {
+    VObj(sid) => get_prop(rt, sid, key)
+    _ => VUndefined
+  }
+}
+
+///|
 fn c25_parse_array(
   rt : RT,
   src : String,
@@ -530,12 +564,19 @@ fn c25_parse_array(
     pos[0] = pos[0] + 1
     return Ok(make_array(rt, elems))
   }
+  let src_texts : Array[String] = []
   let mut done = false
   while done == false {
+    c25_skip_ws(src, pos)
+    let start = pos[0]
     let v = match c25_parse_value(rt, src, pos) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 25.5.1.1: only primitive values get a `source` context property;
+    // nested Array/Object values get a context with no properties.
+    let st = if obj_id_of(v) < 0 { slice_str(src, start, pos[0]) } else { "" }
+    src_texts.push(st)
     elems.push(v)
     c25_skip_ws(src, pos)
     if pos[0] >= n {
@@ -551,7 +592,16 @@ fn c25_parse_array(
       return Err("Unexpected token in JSON")
     }
   }
-  Ok(make_array(rt, elems))
+  let arr = make_array(rt, elems)
+  let aid = obj_id_of(arr)
+  let mut si = 0
+  while si < src_texts.length() {
+    if src_texts[si].length() > 0 {
+      c25_set_source(rt, aid, si.to_string(), src_texts[si])
+    }
+    si = si + 1
+  }
+  Ok(arr)
 }
 
 ///|
@@ -583,11 +633,16 @@ fn c25_parse_object(
       return Err("Expected ':' in JSON")
     }
     pos[0] = pos[0] + 1
+    c25_skip_ws(src, pos)
+    let start = pos[0]
     let v = match c25_parse_value(rt, src, pos) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     set_prop(rt, obj, key, v)
+    if obj_id_of(v) < 0 {
+      c25_set_source(rt, obj, key, slice_str(src, start, pos[0]))
+    }
     c25_skip_ws(src, pos)
     if pos[0] >= n {
       return Err("Unexpected end of JSON input")
@@ -811,7 +866,16 @@ fn c25_internalize(
       }
     }
   }
-  call_value(rt, holder, reviver, [VStr(name), val])
+  // 25.5.1.1: Call(reviver, holder, « name, val, context »).
+  // context is a plain object; `source` exists only for a primitive value
+  // that came from the original JSON text (not Array/Object, not a value
+  // added or replaced by the reviver itself).
+  let ctx = new_obj(rt, "Object", proto_of(rt, "Object"))
+  let src = c25_source_of(rt, holder, name)
+  if (src is VUndefined) == false {
+    set_prop(rt, ctx, "source", src)
+  }
+  call_value(rt, holder, reviver, [VStr(name), val, VObj(ctx)])
 }
 
 ///|
@@ -2416,6 +2480,11 @@ fn call_json(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     if c25_is_callable(reviver) {
       let root = new_obj(rt, "Object", proto_of(rt, "Object"))
       set_prop(rt, root, "", unfiltered)
+      // The root primitive's source is the whole JSON text minus leading
+      // and trailing whitespace (c25_json_parse already validated it).
+      if obj_id_of(unfiltered) < 0 {
+        c25_set_source(rt, root, "", trim_str(src))
+      }
       return c25_internalize(rt, VObj(root), "", reviver)
     }
     return Ok(unfiltered)
