@@ -1480,8 +1480,15 @@ fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
   // generator kinds are disjoint brands; only one is ever installed.
   if method_is_generator(kind) {
     rt.funcs[fid].props["_is_generator"] = VBool(true)
+    // 15.5 / 27.4: MakeConstructor's prototype object for a
+    // GeneratorMethod must inherit %Generator.prototype%. make_func can
+    // only guess from `yield` in the body, so a method whose body has no
+    // yield got %Object.prototype% and gen_create produced a generator
+    // object with no next/return/throw (28 dstr cases).
+    ch27_fix_gen_proto(rt, f)
   } else if kind is MKAsyncGenerator {
     rt.funcs[fid].props["_is_async_generator"] = VBool(true)
+    ch27_fix_async_gen_proto(rt, f)
   }
 }
 

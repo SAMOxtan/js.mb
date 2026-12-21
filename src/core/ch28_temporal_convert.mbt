@@ -1479,7 +1479,7 @@ fn tm_add_duration(
       tm_dur_double_field(rt, did, "nanoseconds")
     ) /
     1000000000.0
-  if sec_d > 17280000086400.0 || sec_d < 0.0 - 17280000086400.0 {
+  if sec_d > 34560000000000.0 || sec_d < 0.0 - 34560000000000.0 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "resulting exact time out of range")),
     )
@@ -1519,8 +1519,19 @@ fn tm_add_duration(
   let mut day_carry = tm_dec_number(qdays)
   let mut rem_ns = rns
   if rem_ns < 0.0 {
-    day_carry = day_carry - 1.0
-    rem_ns = rem_ns + 86400000000000.0
+    // 28.x AddDurationToPlainDate / PlainYearMonth / PlainMonthDay:
+    // BalanceTimeDuration uses TRUNC toward zero and the sub-day
+    // remainder is discarded (PlainDate has no time fields). Nanoseconds
+    // ToDays' floor-like normalization belongs to the exact-time types,
+    // where the negative remainder becomes a positive time-of-day.
+    if cname == "PlainDate" ||
+      cname == "PlainYearMonth" ||
+      cname == "PlainMonthDay" {
+      rem_ns = 0.0
+    } else {
+      day_carry = day_carry - 1.0
+      rem_ns = rem_ns + 86400000000000.0
+    }
   }
   // 28.x AddDuration: whole-day carries from the time part MUST be
   // added back into the date part. Dropping them made a 240-hour
