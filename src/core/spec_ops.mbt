@@ -492,6 +492,15 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
         ) {
         return spec_proto_value(rt, "AsyncGeneratorFunction")
       }
+      // 27.5: an AsyncFunction's [[Prototype]] is
+      // %AsyncFunction.prototype%, whose constructor is %AsyncFunction%.
+      // Projecting it onto %Function.prototype% made
+      // Object.getPrototypeOf(async function(){}).constructor === Function,
+      // so AsyncFunction() produced an ordinary constructable function
+      // (AsyncFunction/instance-construct-throws.js).
+      if fid >= 0 && fid < rt.funcs.length() && rt.funcs[fid].is_async {
+        return spec_proto_value(rt, "AsyncFunction")
+      }
       spec_proto_value(rt, "Function")
     }
     VNative(_) => spec_proto_value(rt, "Function")

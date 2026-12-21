@@ -1216,6 +1216,13 @@ fn tm_to_temporal(
             Err(e) => return Err(e)
           }
           tm_set(rt, nid, "_ns", VStr(ns))
+          // 28.x: the ISO fields of a ZonedDateTime are derived from
+          // (epochNanoseconds, time zone), not from the string's wall
+          // clock. tm_point_ns / DifferenceTemporalZonedDateTime read
+          // these fields, so leaving them at the wall time made
+          // "...Z[+01:00]" appear one hour off (since/until/zoneddatetime-
+          // string.js).
+          tm_zdt_localize(rt, nid, ns, tzid)
         }
         Ok(nid)
       }

@@ -247,6 +247,10 @@ fn call_native(
   if name == "Intl.DateTimeFormat.prototype.format" {
     return Ok(VStr("1.1.1970"))
   }
+  // 27.5.2: %AsyncFunction% (CreateDynamicFunction "async").
+  if name == "AsyncFunction" {
+    return ch20_async_function_ctor(rt, args)
+  }
   // 27.4.2.1: %GeneratorFunction% (CreateDynamicFunction "generator").
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
@@ -751,6 +755,9 @@ fn call_native_new_t(
   }
   if name == "GeneratorFunction" {
     return ch20_generator_function_ctor(rt, args)
+  }
+  if name == "AsyncFunction" {
+    return ch20_async_function_ctor(rt, args)
   }
   if name == "AsyncGeneratorFunction" {
     return ch20_async_generator_function_ctor(rt, args)

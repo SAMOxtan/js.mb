@@ -1745,6 +1745,19 @@ fn init_ch27(rt : RT) -> Unit {
     "IteratorPrototype[Symbol.dispose]",
   )
   set_global(rt, "Iterator", iterator_ctor)
+
+  // 27.5: %AsyncFunction% is a real constructor whose `prototype` is
+  // %AsyncFunction.prototype%; make_native_func installs both directions.
+  // It is NOT a global object (spec has no `AsyncFunction` binding), so no
+  // set_global here — the constructor is reachable via
+  // Object.getPrototypeOf(async function(){}).constructor.
+  let afp = proto_of(rt, "AsyncFunction")
+  if afp >= 0 {
+    let _ = make_native_func(
+      rt, "AsyncFunction", "AsyncFunction", "AsyncFunction",
+    )
+    ch20_set_flags(rt, VObj(afp), "constructor", false, false, true)
+  }
 }
 
 ///|
