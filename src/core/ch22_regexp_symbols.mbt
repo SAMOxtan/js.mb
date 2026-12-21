@@ -193,6 +193,11 @@ fn rs_match(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
     }
     steps = steps + 1
   }
+  // 22.2.7.1 step 12: If n = 0, return null. An empty Array was
+  // previously handed back for zero global matches (g-zero-matches.js).
+  if out.length() == 0 {
+    return Ok(VNull)
+  }
   Ok(make_array(rt, out))
 }
 
