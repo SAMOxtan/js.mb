@@ -668,6 +668,54 @@ fn array_like_with(
 }
 
 ///|
+
+///|
+/// 23.1.3.29 steps 4-8 in the Double domain. The original
+/// array_like_splice_bounds returns Int32 projections; that folds a
+/// ToLength-sized deleteCount to 2147483647, both losing the value handed
+/// to ArraySpeciesCreate and turning the collection loop into a 2^31 pass.
+fn array_like_splice_bounds_d(
+  rt : RT,
+  args : Array[Value],
+  len : Double,
+) -> Result[(Double, Double), Flow] {
+  let n = match array_like_to_integer_checked(rt, arg(args, 0)) {
+    Ok(__jsmb_v) => __jsmb_v
+    Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  let actual_start = if n < 0.0 {
+    let s = len + n
+    if s < 0.0 {
+      0.0
+    } else {
+      s
+    }
+  } else if n > len {
+    len
+  } else {
+    n
+  }
+  let dc = if args.length() == 0 {
+    0.0
+  } else if args.length() == 1 {
+    len - actual_start
+  } else {
+    let d = match array_like_to_integer_checked(rt, arg(args, 1)) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if d < 0.0 {
+      0.0
+    } else if d > len - actual_start {
+      len - actual_start
+    } else {
+      d
+    }
+  }
+  Ok((actual_start, dc))
+}
+
+///|
 /// Shared start/delete-count arithmetic of 23.1.3.29 (splice) and
 /// 23.1.3.33 (toSpliced). Returns (actualStart, actualDeleteCount).
 fn array_like_splice_bounds(
@@ -805,43 +853,166 @@ fn array_like_splice(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let (start, dc) = match array_like_splice_bounds(rt, args, len) {
+  let (as_d, dc_d) = match array_like_splice_bounds_d(rt, args, len) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // The shift/move loops below stay in the proven Int32 projection; only
+  // the values handed to ArraySpeciesCreate / length / exposed indices
+  // need the exact Double domain.
+  let start = array_like_clamped_len(as_d)
+  let dc = array_like_clamped_len(dc_d)
   let items : Array[Value] = []
   let mut ai = 2
   while ai < args.length() {
     items.push(args[ai])
     ai = ai + 1
   }
-  // 23.1.3.29 step 8: len + itemCount - actualDeleteCount > 2^53-1
-  // is an unconditional TypeError, before ANY [[Get]] / [[Set]].
-  // `len` is still the untruncated ToLength here; the Int32 projection
-  // used by the loops below would otherwise lose the overflow.
-  if len - dc.to_double() + items.length().to_double() > 9007199254740991.0 {
+  // 23.1.3.29 step 8: unconditional TypeError before ANY [[Get]] / [[Set]].
+  if len - dc_d + items.length().to_double() > 9007199254740991.0 {
     return Err(array_like_type_error(rt, "Array length exceeds 2^53-1"))
   }
-  let out = match array_like_species_create(rt, ov, dc.to_double()) {
+  let out = match array_like_species_create(rt, ov, dc_d) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let mut k = 0
-  while k < dc {
-    let from = (start + k).to_string()
-    if start + k < span && array_like_has(rt, ov, from) {
+  // Collect the deleted elements in ascending k order. `[0, span)` is the
+  // engine's documented sparse ceiling; an abrupt trap can end the loop
+  // early (create-species-length-exceeding-integer-limit.js: k=2 throws).
+  let mut kd = 0.0
+  while kd < dc_d && as_d + kd < span.to_double() {
+    let from = (as_d + kd).to_int64().to_string()
+    if array_like_has(rt, ov, from) {
       let v = match array_like_get(rt, ov, from) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let _ = match array_like_cdp(rt, out, k.to_string(), v) {
+      let _ = match array_like_cdp(rt, out, kd.to_int64().to_string(), v) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
     }
-    k = k + 1
+    kd = kd + 1.0
   }
-  let _ = array_like_set_throw(rt, out, "length", VNum(dc.to_double()))
+  // Past the Int32 ceiling, enumerate OwnPropertyKeys (Proxy ownKeys trap
+  // included via ch20_own_keys) for the delete span, in ascending order.
+  if as_d + dc_d > 2147483648.0 {
+    let ks = ch20_own_keys(rt, ov)
+    let big_keys : Array[String] = []
+    let big_vals : Array[Double] = []
+    let mut ki = 0
+    while ki < ks.length() {
+      let key = ks[ki]
+      let d = to_number(VStr(key), rt)
+      if d >= 2147483648.0 &&
+        d < 9007199254740991.0 &&
+        d == floor_d(d) &&
+        d.to_int64().to_string() == key &&
+        d >= as_d &&
+        d < as_d + dc_d {
+        let mut pos = 0
+        while pos < big_vals.length() && big_vals[pos] < d {
+          pos = pos + 1
+        }
+        big_vals.insert(pos, d)
+        big_keys.insert(pos, key)
+      }
+      ki = ki + 1
+    }
+    let mut bi = 0
+    while bi < big_keys.length() {
+      let v = match array_like_get(rt, ov, big_keys[bi]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match
+        array_like_cdp(rt, out, (big_vals[bi] - as_d).to_int64().to_string(), v) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let _ = match array_like_delete_or_throw(rt, ov, big_keys[bi]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      bi = bi + 1
+    }
+  }
+  let _ = array_like_set_throw(rt, out, "length", VNum(dc_d))
+  // 23.1.3.29 steps 15-19 in the Double domain for indices past the
+  // Int32 ceiling. Collect every big own index below `len`, delete them
+  // all (so hole targets become holes), then write back the shifted ones.
+  let shift_d = items.length().to_double() - dc_d
+  if (as_d >= 2147483648.0 || len > 2147483648.0) && shift_d != 0.0 {
+    let ks = ch20_own_keys(rt, ov)
+    let mv_keys : Array[String] = []
+    let mv_vals : Array[Double] = []
+    let mut ki = 0
+    while ki < ks.length() {
+      let key = ks[ki]
+      let d = to_number(VStr(key), rt)
+      if d >= 2147483648.0 &&
+        d < len &&
+        d == floor_d(d) &&
+        d.to_int64().to_string() == key {
+        let mut pos = 0
+        while pos < mv_vals.length() && mv_vals[pos] < d {
+          pos = pos + 1
+        }
+        mv_vals.insert(pos, d)
+        mv_keys.insert(pos, key)
+      }
+      ki = ki + 1
+    }
+    // Snapshot the values before any deletion (a move may target a key
+    // that is itself in the list).
+    let mv_data : Array[Value] = []
+    let mut mi = 0
+    while mi < mv_keys.length() {
+      let v = match array_like_get(rt, ov, mv_keys[mi]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      mv_data.push(v)
+      mi = mi + 1
+    }
+    let mut di = 0
+    while di < mv_keys.length() {
+      let _ = match array_like_delete_or_throw(rt, ov, mv_keys[di]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      di = di + 1
+    }
+    // Keys below the splice start (or, when shrinking, below the end of
+    // the deleted span) stay at their original index; everything else is
+    // shifted by `shift_d`. Since all keys were removed above, writing
+    // back in any order yields exactly the spec's final index map.
+    if shift_d > 0.0 {
+      let mut wi = mv_keys.length() - 1
+      while wi >= 0 {
+        let d = mv_vals[wi]
+        let to = if d >= as_d { d + shift_d } else { d }
+        let _ = match
+          array_like_set_throw(rt, ov, to.to_int64().to_string(), mv_data[wi]) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        wi = wi - 1
+      }
+    } else {
+      let mut wi = 0
+      while wi < mv_keys.length() {
+        let d = mv_vals[wi]
+        let to = if d >= as_d + dc_d { d + shift_d } else { d }
+        let _ = match
+          array_like_set_throw(rt, ov, to.to_int64().to_string(), mv_data[wi]) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        wi = wi + 1
+      }
+    }
+  }
   let bound = array_like_clamped_len(len)
   let shift = items.length() - dc
   if shift < 0 {
@@ -900,7 +1071,12 @@ fn array_like_splice(
   let mut q = 0
   while q < items.length() {
     let _ = match
-      array_like_set_throw(rt, ov, (start + q).to_string(), items[q]) {
+      array_like_set_throw(
+        rt,
+        ov,
+        (as_d + q.to_double()).to_int64().to_string(),
+        items[q],
+      ) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -911,7 +1087,7 @@ fn array_like_splice(
       rt,
       ov,
       "length",
-      VNum(len - dc.to_double() + items.length().to_double()),
+      VNum(len - dc_d + items.length().to_double()),
     ) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
