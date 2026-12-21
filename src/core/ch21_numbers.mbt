@@ -773,17 +773,10 @@ fn ch21_pow10_signed(e : Int32) -> Double {
 
 ///|
 fn ch21_dec_exp10(a : Double) -> Int32 {
-  let mut e = 0
-  if a >= 1.0 {
-    while e < 308 && a >= ch21_pow10_signed(e + 1) {
-      e = e + 1
-    }
-  } else {
-    while e > -324 && a < ch21_pow10_signed(e) {
-      e = e - 1
-    }
-  }
-  e
+  // Exact floor(log10(x)) for a > 0: the exact decimal of the Double is
+  // D * 10^e10 with D an L-digit integer, so log10(x) = (L-1) + e10.
+  let (d, e10) = ch21_exact_dec(a)
+  d.length() - 1 + e10
 }
 
 ///|
@@ -809,10 +802,24 @@ fn ch21_to_precision(d : Double, p : Int32) -> String {
     }
     return s
   }
-  let a = abs_d(d)
-  let e = ch21_dec_exp10(a)
-  if e < -6 || e >= p {
-    return ch21_to_exponential(d, p - 1)
+  // 21.1.3.2: e is derived from the p-significant-digit rounding of x.
+  let s = ch21_to_exponential(d, p - 1)
+  let mut i = s.length() - 1
+  while i >= 0 && s[i].to_int() != 101 {
+    i = i - 1
+  }
+  let mut e = 0
+  let neg_e = i + 1 < s.length() && s[i + 1].to_int() == 45
+  let mut j = i + 2
+  while j < s.length() {
+    e = e * 10 + (s[j].to_int() - 48)
+    j = j + 1
+  }
+  if neg_e {
+    e = 0 - e
+  }
+  if e >= p || e < -6 {
+    return s
   }
   ch21_to_fixed(d, p - 1 - e)
 }

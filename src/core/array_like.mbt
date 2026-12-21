@@ -934,21 +934,34 @@ fn array_like_stack(
   full : Double,
 ) -> Result[Value, Flow] {
   if m == "push" {
+    // 23.1.3.20: len is a ToLength Double up to 2^53-1, NOT the Int32
+    // projection used for bounded scans (length-near-integer-limit.js).
+    let arg_count = args.length().to_double()
+    if full + arg_count > 9007199254740991.0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Array.prototype.push: length limit exceeded",
+          ),
+        ),
+      )
+    }
     let mut k = 0
     while k < args.length() {
+      let idx = full + k.to_double()
       let _ = match
-        array_like_set_throw(rt, ov, (len + k).to_string(), args[k]) {
+        array_like_set_throw(rt, ov, idx.to_int64().to_string(), args[k]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       k = k + 1
     }
-    let nl = len + args.length()
-    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl.to_double())) {
+    let nl = full + arg_count
+    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    return Ok(VNum(nl.to_double()))
+    return Ok(VNum(nl))
   }
   if m == "pop" {
     // 23.1.3.19: len is ? LengthOfArrayLike(O), a ToLength value up to
