@@ -1031,6 +1031,20 @@ fn call_array_like_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  // 23.1.3.30 step 1: IsCallable(comparefn) is observed BEFORE
+  // LengthOfArrayLike(O). A poisoned `length` getter must not run when
+  // the comparator is null / true / 42 / Symbol (comparefn-nonfunction-
+  // call-throws.js "[].sort.call(poisoned, null)").
+  if m == "sort" {
+    let cv = arg(args, 0)
+    if (cv is VUndefined) == false && is_callable(cv) == false {
+      return Err(
+        array_like_type_error(
+          rt, "Array.prototype.sort comparator is not callable",
+        ),
+      )
+    }
+  }
   let full = match array_like_len_full(rt, ov) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

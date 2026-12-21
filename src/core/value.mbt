@@ -1168,6 +1168,17 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
   if o.props.contains(key) {
     let _ = o.props.remove(key)
   }
+  // 10.1.10 OrdinaryDelete: the key leaves the creation-order list too.
+  // Leaving it behind makes a later re-add append a SECOND entry, so
+  // [[OwnPropertyKeys]] reports the same key at both the old and the new
+  // position (Object/values|keys|entries/return-order.js).
+  let mut dj = o.keys.length() - 1
+  while dj >= 0 {
+    if o.keys[dj] == key {
+      let _ = o.keys.remove(dj)
+    }
+    dj = dj - 1
+  }
   true
 }
 

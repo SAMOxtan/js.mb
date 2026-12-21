@@ -1431,6 +1431,19 @@ fn call_ta_method(
     return Ok(this_v)
   }
   if m == "sort" {
+    // 23.2.3.27: IsCallable(comparefn) is checked BEFORE collecting the
+    // elements. c23_sort would otherwise silently fall back to the
+    // default comparison for a non-callable comparator.
+    let sort_cmp = arg(args, 0)
+    if (sort_cmp is VUndefined) == false && c23_is_callable(sort_cmp) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "TypedArray sort comparator is not callable",
+          ),
+        ),
+      )
+    }
     // 23.2.3.27 / SortIndexedProperties: collect the items ONCE, before
     // any comparator call. Sorting a private snapshot keeps the domain
     // stable even when the comparator resizes the backing buffer and

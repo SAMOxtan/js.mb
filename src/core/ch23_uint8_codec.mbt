@@ -179,6 +179,7 @@ fn c23_b64_decode(
   let mut bits = 0
   let mut read = 0
   let mut i = 0
+  let mut padded = false
   let n = s.length()
   while i < n {
     let c = s[i].to_int()
@@ -188,6 +189,10 @@ fn c23_b64_decode(
       continue
     }
     if c == 61 {
+      padded = true
+      // 13.47 FromBase64: `read` counts every consumed character,
+      // INCLUDING the padding characters. "Zg==" must report 4, not 2.
+      read = read + (n - i)
       break
     }
     let d = c23_b64_val(c, url)
@@ -205,7 +210,9 @@ fn c23_b64_decode(
   }
   if bits > 0 {
     let partial = acc % (1 << bits)
-    if lch == "strict" {
+    // 13.47: a `=`-padded final chunk is complete, so strict /
+    // stop-before-partial never applies to its leftover padding bits.
+    if lch == "strict" && padded == false {
       return c23_u8_syntax_bad(rt, "Partial base64 chunk")
     }
     if lch == "loose" && lch != "stop-before-partial" {

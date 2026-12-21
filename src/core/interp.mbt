@@ -3684,6 +3684,18 @@ fn construct(
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
+      // 15.5 / 15.8 / 27.4 / 27.6: GeneratorFunction,
+      // AsyncGeneratorFunction and AsyncFunction have NO [[Construct]].
+      // The dynamic-function constructors build them via eval, so both
+      // the Func flags and the branded props are consulted.
+      if f.is_async ||
+        f.is_generator ||
+        f.props.contains("_is_generator") ||
+        f.props.contains("_is_async_generator") {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "function is not a constructor")),
+        )
+      }
       // 10.4.1.2 BoundFunction [[Construct]]: `new FB(...)` has
       // newTarget == FB, so SameValue(F, newTarget) replaces it with
       // the bound target. [[BoundThis]] is ignored; construct_newtarget
