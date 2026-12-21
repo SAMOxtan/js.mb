@@ -265,7 +265,7 @@ fn tm_to_string_value(rt : RT, id : Int32, cname : String) -> String {
     // string form is "1972-MM-DD" and calendarName:"always" appends the
     // calendar annotation after it. harness assertPlainMonthDay reads
     // exactly the first '-' separated component as referenceISOYear.
-    return tm_year_str(1972) +
+    return tm_year_str(tm_num_field(rt, id, "year")) +
       "-" +
       tm_pad(tm_num_field(rt, id, "month"), 2) +
       "-" +

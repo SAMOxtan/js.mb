@@ -914,7 +914,11 @@ fn tm_plain_from_bag(
     Err(e) => return Err(e)
   }
   let nid = obj_id_of(tm_new(rt, cname))
-  tm_set_date(rt, nid, y, mo, d)
+  // 28.x ToTemporalMonthDay: the year from a string or property bag is
+  // dropped; only the 4-arg constructor / from(PlainMonthDay) carries a
+  // custom reference ISO year. toString(always) reads this field.
+  let sy = if cname == "PlainMonthDay" { 1972 } else { y }
+  tm_set_date(rt, nid, sy, mo, d)
   tm_set(rt, nid, "calendarId", VStr("iso8601"))
   let time_keys : Array[String] = [
     "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
@@ -1168,7 +1172,8 @@ fn tm_to_temporal(
           Err(e) => return Err(e)
         }
         let nid = obj_id_of(tm_new(rt, cname))
-        tm_set_date(rt, nid, y, mo, d)
+        let sy = if cname == "PlainMonthDay" { 1972 } else { y }
+        tm_set_date(rt, nid, sy, mo, d)
         tm_set(rt, nid, "calendarId", VStr("iso8601"))
         tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
         if cname == "ZonedDateTime" {

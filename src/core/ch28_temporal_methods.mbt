@@ -444,6 +444,24 @@ fn tm_construct(
       }
       tm_set(rt, id, "calendarId", VStr(cal))
     }
+    // 28.x: the 4th argument (referenceISOYear) is observed AFTER the
+    // calendar is validated (calendar-invalid.js asserts its valueOf is
+    // never touched on the RangeError path), and its ISO range is checked
+    // against the resolved month/day (refisoyear-out-of-range.js).
+    if cname == "PlainMonthDay" {
+      let ry = tm_arg(args, 3)
+      if (ry is VUndefined) == false {
+        let yr = match tm_to_int(rt, ry) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        match tm_iso_range(rt, yr, m, d) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        tm_set(rt, id, "year", VNum(yr.to_double()))
+      }
+    }
     return Ok(VObj(id))
   }
   Ok(VUndefined)
