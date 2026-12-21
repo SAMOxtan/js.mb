@@ -636,8 +636,15 @@ fn ch21_to_exponential(d : Double, digits : Int32) -> String {
   if d == 0.0 - inf() {
     return "-Infinity"
   }
-  let neg = d < 0.0
   let a = abs_d(d)
+  // 21.1.3.3: for x = 0 the spec fixes e = 0, n = 0, s = "";
+  // ch21_dec_exp10(0) would otherwise descend to -324 and produce a
+  // 325-digit zero mantissa. Neither +0 nor -0 carries a sign here.
+  if a == 0.0 {
+    let mant = if digits <= 0 { "0" } else { "0." + ch21_zeros(digits) }
+    return mant + "e+0"
+  }
+  let neg = d < 0.0
   // 20.1.2.10: n is the integer nearest to (a / 10^e) * 10^digits,
   // with ties choosing the larger n. Floating-point m*scale+0.5 lost
   // low bits at 17 digits (toExponential/return-values.js).
