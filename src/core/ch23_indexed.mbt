@@ -472,7 +472,16 @@ fn ta_convert(rt : RT, kind : String, v : Value) -> Value {
     VNum(c23_to_int32(v, rt).to_double())
   } else if kind == "Uint32Array" {
     VNum(c23_to_uint32(v, rt))
-  } else if kind == "Float32Array" || kind == "Float64Array" {
+  } else if kind == "Float32Array" {
+    // 23.2.5.1.1: the ContentType is binary32, so the stored value must
+    // be IEEE-754 rounded to the nearest float32. Views without a real
+    // Data Block keep `elems` as the read authority, so an unrounded
+    // Double here leaks out of `new Float32Array([2147483647])[0]` and
+    // out of map/set results (2147483647 -> 2147483648). Reuse the same
+    // encode/decode pair that dv_write_f32 / dv_read_f32 use.
+    let b = f32_encode_bytes(to_number(v, rt))
+    VNum(f32_decode_bytes(b[0], b[1], b[2], b[3]))
+  } else if kind == "Float64Array" {
     VNum(to_number(v, rt))
   } else {
     // 23.2.6 ToBigInt64 / ToBigUint64: EVERY stored element of a BigInt
