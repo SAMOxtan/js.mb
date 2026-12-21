@@ -254,6 +254,18 @@ fn ch29_dispatch(
   // spec's "wrapped function exotic object" is not observable to these
   // fixtures beyond typeof/primitive identity checks.
   if name == "ShadowRealm.prototype.evaluate" {
+    // 3.1.1: sourceText must ALREADY be a String; ToString is not
+    // performed, so @@toPrimitive / String wrappers must be rejected
+    // (throws-when-argument-is-not-a-string.js).
+    match arg(args, 0) {
+      VStr(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "ShadowRealm.evaluate requires a String"),
+          ),
+        )
+    }
     let src = to_string(arg(args, 0), rt)
     let stmts = match parse_program(src) {
       Ok(x) => x
@@ -339,8 +351,12 @@ fn ch29_dispatch(
         ),
       )
     }
-    // step 3: ToString(specifier) is observable before exportName matters.
-    let _spec = to_string(arg(args, 0), rt)
+    // step 3: ? ToString(specifier) is observable before exportName
+    // matters, and its abrupt completion must propagate.
+    let _spec = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     // step 4: exportName must ALREADY be a String. No ToString here —
     // throws-if-exportname-not-string.js asserts the object's own
     // toString is never called (count === 0).
@@ -377,7 +393,11 @@ fn ch29_dispatch(
     return Ok(VBool(ch29_is_raw_json(rt, arg(args, 0))))
   }
   if name == "JSON.rawJSON" {
-    let t = to_string(arg(args, 0), rt)
+    // ? ToString(text).
+    let t = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(ch29_make_raw_json(rt, t))
   }
   if name == "Error.prototype.stack" {

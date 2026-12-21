@@ -617,6 +617,17 @@ pub fn ch22_is_regexp(rt : RT, v : Value) -> Bool {
 /// all other punctuators, whitespace, line terminators, surrogates and an
 /// initial decimal digit are encoded as \xHH or \uHHHH.
 fn ch22r_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  // 22.2.5.10 step 1: If S is not a String, throw a TypeError
+  // exception. No ToString / @@toPrimitive coercion is allowed
+  // (non-string-inputs.js rejects numbers, objects, arrays, null,
+  // undefined and String wrappers alike).
+  match arg(args, 0) {
+    VStr(_) => ()
+    _ =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "RegExp.escape requires a String")),
+      )
+  }
   let s = to_string(arg(args, 0), rt)
   let mut out = ""
   let mut i = 0

@@ -2361,8 +2361,11 @@ fn call_symbol_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "for" {
-    // 20.4.2.1 Symbol.for ( key ).
-    let key = to_string(arg(args, 0), rt)
+    // 20.4.2.1 Symbol.for ( key ) step 1: ? ToString(key).
+    let key = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let reg = ch20_symbol_registry(rt)
     let existing = get_prop(rt, reg, key)
     match existing {
@@ -2819,7 +2822,10 @@ fn init_ch20(rt : RT) -> Unit {
   set_prop(rt, sp, "constructor", symbol_ctor)
   def(rt, sp, "toString", "Symbol.prototype.toString")
   def(rt, sp, "valueOf", "Symbol.prototype.valueOf")
-  def(rt, sp, "description", "Symbol.prototype.description")
+  // 20.4.3.1: an accessor getter, NOT a method. def() installed it as
+  // a data property, so `symbol.description` returned the function
+  // object itself (description.js).
+  def_getter(rt, sp, "description", "Symbol.prototype.description")
   def(
     rt,
     sp,

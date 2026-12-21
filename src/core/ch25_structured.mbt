@@ -2251,7 +2251,11 @@ fn call_json(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
       None => Ok(VUndefined)
     }
   } else if m == "parse" {
-    let src = to_string(arg(args, 0), rt)
+    // 25.5.1 JSON.parse ( text ) step 1: ? ToString(text).
+    let src = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let unfiltered = match c25_json_parse(rt, src) {
       Ok(x) => x
       Err(e) => return Err(e)

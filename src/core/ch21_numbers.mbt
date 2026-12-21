@@ -2347,7 +2347,11 @@ fn ch21_date_static(
     return Ok(VNum(ch21_date_now_ms()))
   }
   if m == "parse" {
-    let s = to_string(arg(args, 0), rt)
+    // 21.4.3.2 Date.parse ( string ) step 1: ? ToString(string).
+    let s = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     return Ok(VNum(ch21_date_parse(s)))
   }
   if m == "UTC" {
