@@ -3820,6 +3820,19 @@ fn make_class_inner(
         // is an ordinary MethodDefinition installed on F, so it must not
         // be skipped here (grammar-static-ctor-*-valid.js, 16 cases).
         if st {
+          // 15.7.14: a static MethodDefinition whose propKey is
+          // "prototype" must throw TypeError. set_func_prop bypasses
+          // ValidateAndApply, unlike CEField's ch20_define_prop and the
+          // explicit CEAccessor check above (getter/setter-prototype.js).
+          if bk == "prototype" {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot define static method prototype",
+                ),
+              ),
+            )
+          }
           let f = make_func(
             rt,
             k,
