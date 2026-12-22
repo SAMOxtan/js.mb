@@ -157,22 +157,67 @@ fn to_primitive(v : Value, rt : RT) -> Value {
 /// TypeError. Ordinary accessor descriptors (10.1.8.1) return undefined
 /// instead, so the check is gated on the private-name key.
 fn private_accessor_no_getter(rt : RT, ov : Value, key : String) -> Bool {
-  match ov {
-    VFunc(fid) =>
-      fid >= 0 &&
-      fid < rt.funcs.length() &&
-      (
-        rt.funcs[fid].getters.contains(key) ||
-        rt.funcs[fid].setters.contains(key)
-      ) &&
-      rt.funcs[fid].getters.contains(key) == false
-    VObj(id) =>
-      id >= 0 &&
-      id < rt.objs.length() &&
-      (rt.objs[id].getters.contains(key) || rt.objs[id].setters.contains(key)) &&
-      rt.objs[id].getters.contains(key) == false
-    _ => false
+  // 15.7 PrivateGet: PrivateElements for accessors are installed on the
+  // class PROTOTYPE under the brand-encoded key (CEAccessor -> define_accessor),
+  // not on the instance. Walk [[Prototype]] like OrdinaryGet to find the
+  // record. Only private keys reach here (callers gate on
+  // is_private_prop_key), so a setter-only record is a TypeError instead
+  // of the ordinary 10.1.8.1 undefined return.
+  let mut cur = ov
+  let mut hops = 0
+  while hops < 32 {
+    let (has_acc, has_get, has_data) = match cur {
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          (
+            f.getters.contains(key) || f.setters.contains(key),
+            f.getters.contains(key),
+            f.props.contains(key),
+          )
+        } else {
+          (false, false, false)
+        }
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          (
+            o.getters.contains(key) || o.setters.contains(key),
+            o.getters.contains(key),
+            o.props.contains(key),
+          )
+        } else {
+          (false, false, false)
+        }
+      _ => (false, false, false)
+    }
+    if has_acc {
+      return has_get == false
+    }
+    if has_data {
+      return false
+    }
+    cur = spec_get_prototype_of(rt, cur)
+    hops = hops + 1
+    match cur {
+      VObj(id) if id >= 0 && id < rt.objs.length() => ()
+      VFunc(fid) if fid >= 0 && fid < rt.funcs.length() => ()
+      _ => return false
+    }
   }
+  false
+}
+
+///|
+/// 13.3.8 OptionalChain short-circuit marker. A CNormal completion whose
+/// target is this sentinel skips the remaining . / [] nodes of the chain.
+fn opt_chain_c() -> Comp {
+  abrupt_c(CNormal, VUndefined, "__yb_opt_chain__")
+}
+
+///|
+fn is_opt_chain_c(c : Comp) -> Bool {
+  c.kind is CNormal && c.target == "__yb_opt_chain__"
 }
 
 ///|
@@ -2872,6 +2917,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if is_abrupt(__c) {
         return __c
       }
+      if is_opt_chain_c(__c) {
+        return __c
+      }
       comp_of_result(get_value(rt, ref_prop(comp_value(__c), k, is_strict(rt))))
     }
     EIndex(o, i) => {
@@ -2908,6 +2956,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if is_abrupt(__c) {
         return __c
       }
+      if is_opt_chain_c(__c) {
+        return __c
+      }
       let __ic = eval_expr(rt, env, this_v, i)
       if is_abrupt(__ic) {
         return __ic
@@ -2929,7 +2980,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         return __c
       }
       if is_nullish(comp_value(__c)) {
-        normal_c(VUndefined)
+        opt_chain_c()
       } else {
         comp_of_result(
           get_value(rt, ref_prop(comp_value(__c), k, is_strict(rt))),
@@ -2942,7 +2993,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         return __c
       }
       if is_nullish(comp_value(__c)) {
-        return normal_c(VUndefined)
+        return opt_chain_c()
       }
       let __ic = eval_expr(rt, env, this_v, i)
       if is_abrupt(__ic) {
