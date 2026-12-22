@@ -473,6 +473,24 @@ fn tm_method_generic(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 28.x ISODateTimeWithinLimits: on the minimum ISO date the
+    // time-of-day must be > 00:00:00.000000000; a midnight result is
+    // below the representable lower bound (PlainDate.toPlainDateTime/
+    // limits.js expects RangeError).
+    let dy = tm_num_field(rt, id, "year")
+    let dm = tm_num_field(rt, id, "month")
+    let dd = tm_num_field(rt, id, "day")
+    let midnight = t[0] == 0 &&
+      t[1] == 0 &&
+      t[2] == 0 &&
+      t[3] == 0 &&
+      t[4] == 0 &&
+      t[5] == 0
+    if dy == -271821 && dm == 4 && dd == 19 && midnight {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "PlainDateTime out of range")),
+      )
+    }
     let nid = obj_id_of(tm_new_like(rt, id, "PlainDateTime"))
     tm_set_time(rt, nid, t)
     return Ok(VObj(nid))

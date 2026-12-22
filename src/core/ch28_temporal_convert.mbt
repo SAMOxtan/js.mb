@@ -811,6 +811,15 @@ fn tm_plain_from_bag(
         FThrow(error_obj(rt, "TypeError", "missing required field: monthCode")),
       )
     }
+    // 28.x ToTemporalZonedDateTimeRecord: [[TimeZone]] is a required
+    // field for a property bag. Silently defaulting to UTC made
+    // ZonedDateTime.prototype.equals/requires-properties.js pass a bag
+    // with year/month/day but no timeZone (expects TypeError).
+    if cname == "ZonedDateTime" && f.timeZone is VUndefined {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "missing required field: timeZone")),
+      )
+    }
   }
   // 28.x ToTemporalCalendarIdentifier.
   if (f.calendar is VUndefined) == false {
