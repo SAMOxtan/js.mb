@@ -583,7 +583,21 @@ fn call_ta_species_method(
     // 23.2.3.30 SetTypedArrayFromArrayLike: LengthOfArrayLike, then
     // ? Get(src, Pk) → ? Set(target, Pk, value, true) ONE element at a
     // time. Eager collection would lose "values are set until exception".
-    let lenv = match get_value_slot(rt, src_v, "length") {
+    // 22.2.3.23.1 step 15: `Let src be ? ToObject(array)`.
+    // 7.1.18 (NOT 20.1.1.1 Object(value)): nullish throws TypeError.
+    // ch20_to_object_value alone would box undefined/null into an empty
+    // object, so guard first (same pattern as SWith in stmt_comp.mbt).
+    if is_nullish(src_v) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot convert undefined or null to object",
+          ),
+        ),
+      )
+    }
+    let src = ch20_to_object_value(rt, src_v)
+    let lenv = match get_value_slot(rt, src, "length") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -599,7 +613,7 @@ fn call_ta_species_method(
     }
     let mut j = 0
     while j < src_len {
-      let item = match get_value_slot(rt, src_v, j.to_string()) {
+      let item = match get_value_slot(rt, src, j.to_string()) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
