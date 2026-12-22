@@ -536,6 +536,18 @@ fn call_native(
     if result is VFunc(_) || result is VNative(_) {
       return Ok(result)
     }
+    // 13.3.7.1 step 8/13: SuperCall evaluates to BindThisValue(F, result).
+    // A fresh Promise instance (kind "Promise", owns [[PromiseState]]) must
+    // be the expression value; returning undefined made `return super(...)`
+    // in Promise subclasses lose the branded object, and every downstream
+    // NewPromiseCapability / PerformPromiseThen rejected it.
+    let rid = obj_id_of(result)
+    if rid >= arena_before &&
+      rid >= 0 &&
+      rid < rt.objs.length() &&
+      rt.objs[rid].kind == "Promise" {
+      return Ok(result)
+    }
     return Ok(VUndefined)
   }
   // INTERPRETING.md host hook, used by harness/detachArrayBuffer.js.
