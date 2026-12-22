@@ -131,8 +131,12 @@ fn tm_time_string(rt : RT, id : Int32) -> String {
     return h + ":" + mi + ":" + s
   }
   let frac = tm_pad(ms, 3) + tm_pad(us, 3) + tm_pad(ns, 3)
+  // 28.x fractionalSecondDigits:"auto" removes EVERY trailing zero
+  // (e.g. 890000000 -> ".89", 100000000 -> ".1"). The all-zero case is
+  // returned above, so end can safely go down to 1. tm_instant_string
+  // uses the same 0-based run; `end > 3` was a copy drift.
   let mut end = 9
-  while end > 3 && frac[end - 1].to_int() == 48 {
+  while end > 0 && frac[end - 1].to_int() == 48 {
     end = end - 1
   }
   h + ":" + mi + ":" + s + "." + slice_str(frac, 0, end)
