@@ -731,6 +731,28 @@ fn ch22r_parse_escape(
     if p.unicode && p.vmode == false && g > p.ngroup {
       return Err("Invalid backreference")
     }
+    if g > p.ngroup {
+      // B.1.4: no NCapturingParens for this DecimalEscape, so it is not
+      // a backreference. [~U] takes LegacyOctalEscapeSequence (longest
+      // match: 3 digits for a 0-3 lead, 2 for a 4-7 lead); \8 / \9
+      // fall through to IdentityEscape, i.e. their own literal char.
+      if p.unicode == false && c <= 55 {
+        let mut v = c - 48
+        let mut used = 1
+        let max_used = if c <= 51 { 3 } else { 2 }
+        while used < max_used && ch22r_peek(p) >= 48 && ch22r_peek(p) <= 55 {
+          let nv = v * 8 + (ch22r_peek(p) - 48)
+          if nv > 255 {
+            break
+          }
+          v = nv
+          p.pos = p.pos + 1
+          used = used + 1
+        }
+        return Ok(Ch22rNChar(v))
+      }
+      return Ok(Ch22rNChar(c))
+    }
     return Ok(Ch22rNBack(g))
   }
   if c == 100 {
@@ -783,6 +805,18 @@ fn ch22r_parse_escape(
     // `\00` under u is an Annex B legacy octal escape, thus SyntaxError.
     if p.unicode && p.vmode == false && ch22r_is_digit(ch22r_peek(p)) {
       return Err("Invalid decimal escape")
+    }
+    // B.1.4 LegacyOctalEscapeSequence with a leading 0: `	1` is
+    // 011 (tab) + "1", not NUL + "111". Longest 3-digit match, [~U].
+    if p.unicode == false && ch22r_peek(p) >= 48 && ch22r_peek(p) <= 55 {
+      let mut v = 0
+      let mut used = 1
+      while used < 3 && ch22r_peek(p) >= 48 && ch22r_peek(p) <= 55 {
+        v = v * 8 + (ch22r_peek(p) - 48)
+        p.pos = p.pos + 1
+        used = used + 1
+      }
+      return Ok(Ch22rNChar(v))
     }
     return Ok(Ch22rNChar(0))
   }
@@ -868,6 +902,12 @@ fn ch22r_parse_escape(
     if (c2 >= 65 && c2 <= 90) || (c2 >= 97 && c2 <= 122) {
       p.pos = p.pos + 1
       return Ok(Ch22rNChar(ch22r_lower(c2) - 96))
+    }
+    // B.1.4 ClassEscape :: c ClassControlLetter (DecimalDigit | _).
+    // The matched code point is i % 32 (e.g. \c0 -> 0x10, \c_ -> 0x1f).
+    if in_class && p.unicode == false && (ch22r_is_digit(c2) || c2 == 95) {
+      p.pos = p.pos + 1
+      return Ok(Ch22rNChar(c2 % 32))
     }
     if p.unicode && p.vmode == false {
       return Err("Invalid control escape")
