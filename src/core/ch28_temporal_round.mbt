@@ -1534,6 +1534,8 @@ fn tm_parse_fd_number(s : String) -> Result[Double, Flow] {
 /// calendar annotation is emitted for calendarName "always" / "critical",
 /// and PlainYearMonth additionally carries its referenceISODay.
 fn tm_calendar_annotation(
+  rt : RT,
+  id : Int32,
   base : String,
   cname : String,
   cal_name : String,
@@ -1549,7 +1551,10 @@ fn tm_calendar_annotation(
     return base
   }
   if cname == "PlainYearMonth" {
-    return base + "-01" + ann
+    // 28.x TemporalPlainYearMonthToString: the referenceISODay of
+    // [[ISODate]] is appended whenever the calendar is shown. The "day"
+    // slot is written by the 4-arg constructor and copied by from().
+    return base + "-" + tm_pad(tm_num_field(rt, id, "day"), 2) + ann
   }
   if cname == "ZonedDateTime" {
     // 28.x TemporalZonedDateTimeString: the calendar annotation is a
@@ -1899,7 +1904,7 @@ fn tm_to_string_with_options(
       base
     }
     let shown = tm_zdt_show_options(base2, cname, offset_opt, tzname)
-    return Ok(tm_calendar_annotation(shown, cname, cal_name))
+    return Ok(tm_calendar_annotation(rt, id, shown, cname, cal_name))
   }
   let time = tm_time_from_ns(ns, digits)
   if cname == "PlainTime" {

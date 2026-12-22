@@ -504,6 +504,10 @@ fn tm_construct(
             FThrow(error_obj(rt, "RangeError", "referenceISODay out of range")),
           )
         }
+        // 28.x: [[ISODate]] of a PlainYearMonth carries referenceISODay.
+        // tm_set_date above wrote day=1; getISOFields().isoDay and every
+        // copy path (from / with / toPlainDate) read this slot.
+        tm_set(rt, id, "day", VNum(ref_d.to_double()))
       }
     }
     return Ok(VObj(id))

@@ -1355,7 +1355,16 @@ fn reflect_construct(
   let r = match target {
     VFunc(fid) => {
       let f = rt.funcs[fid]
-      if f.native.length() > 0 {
+      // 10.4.1.2 BoundFunction [[Construct]]: forward through
+      // [[BoundTargetFunction]] with the SameValue(F,newTarget) rewrite.
+      // construct_newtarget owns this path; call_value would instead apply
+      // [[BoundThis]] and never reach the target.
+      if f.props.contains("_is_bound") {
+        match construct_newtarget(rt, target, argv, new_target) {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+      } else if f.native.length() > 0 {
         match call_native_new_t(rt, f.native, argv, new_target) {
           Ok(v) => v
           Err(e) => return Err(e)
@@ -1367,10 +1376,19 @@ fn reflect_construct(
           _ => proto_of(rt, "Object")
         }
         let obj = new_obj(rt, "Object", pid)
-        match call_value(rt, VObj(obj), target, argv) {
+        // 10.2.1 OrdinaryCallBindThis consumes construct_target as the
+        // function's new.target; Reflect.construct must supply newTarget.
+        let saved_ct = rt.construct_target[0]
+        rt.construct_target[0] = new_target
+        let cv = match call_value(rt, VObj(obj), target, argv) {
           Ok(v) => v
-          Err(e) => return Err(e)
+          Err(e) => {
+            rt.construct_target[0] = saved_ct
+            return Err(e)
+          }
         }
+        rt.construct_target[0] = saved_ct
+        cv
       }
     }
     VNative(n) =>

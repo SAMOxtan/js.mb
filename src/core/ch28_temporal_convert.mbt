@@ -1198,6 +1198,22 @@ fn tm_to_temporal(
           }
           return Ok(nid)
         }
+        // 28.x ToTemporalYearMonth: CreateTemporalYearMonth with the
+        // instance's referenceISODay ("day" slot, written by yb1834).
+        // Returning the input object failed assert.notSameValue and lost
+        // the copied reference day (argument-plainyearmonth.js).
+        if cname == "PlainYearMonth" {
+          let nid = obj_id_of(tm_new(rt, cname))
+          let keys : Array[String] = [
+            "year", "month", "monthCode", "day", "calendarId",
+          ]
+          let mut ki = 0
+          while ki < keys.length() {
+            tm_set(rt, nid, keys[ki], tm_get(rt, id, keys[ki]))
+            ki = ki + 1
+          }
+          return Ok(nid)
+        }
         return Ok(id)
       }
     _ => ()
