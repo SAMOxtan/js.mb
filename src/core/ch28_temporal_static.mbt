@@ -77,7 +77,12 @@ fn tm_static(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      match tm_options_check(rt, "from", tm_arg(args, 1)) {
+      // 28.x ZonedDateTime.from: ToTemporalZonedDateTime on a STRING still
+      // reads disambiguation / offset (GetTemporalDisambiguationOption,
+      // GetTemporalOffsetOption) BEFORE algorithmic validation; the plain
+      // types read only overflow here (bad-disambiguation.js).
+      let opt_kind = if cname == "ZonedDateTime" { "fromZDT" } else { "from" }
+      match tm_options_check(rt, opt_kind, tm_arg(args, 1)) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
