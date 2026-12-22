@@ -367,19 +367,11 @@ fn call_native(
     let result = if is_iterator_ctor {
       VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
     } else {
-      // The derived constructor is the newTarget of this SuperCall.
-      let mut nt : Value = VUndefined
-      let mut ci = rt.eval_env[0]
-      let mut ch = 0
-      while ci >= 0 && ci < rt.envs.length() && ch < 64 {
-        let e = rt.envs[ci]
-        if e.vars.contains("_derived_ctor") {
-          nt = e.vars["_derived_ctor"]
-          break
-        }
-        ci = e.parent[0]
-        ch = ch + 1
-      }
+      // 13.3.7.1 step 3: let newTarget be GetNewTarget(). Resolve the
+      // nearest function environment's [[NewTarget]] — `_derived_ctor`
+      // stores the CURRENT constructor id and is wrong for a chain of
+      // derived classes (class MyArray extends MyUint8Array extends TA).
+      let nt = env_new_target(rt, rt.eval_env[0])
       if nt is VUndefined {
         match construct(rt, sc, args) {
           Ok(v) => v

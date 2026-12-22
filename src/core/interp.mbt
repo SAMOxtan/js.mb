@@ -4783,7 +4783,10 @@ fn construct_newtarget(
       // leaving construct_target undefined made the guard reject a
       // perfectly valid SuperCall (24 Iterator helper cases).
       let saved_ct = rt.construct_target[0]
-      rt.construct_target[0] = callee
+      // 10.2.2 [[Construct]](argumentsList, newTarget): the function
+      // environment's [[NewTarget]] is newTarget, not callee. They differ
+      // for a derived class constructed as SuperCall's target.
+      rt.construct_target[0] = new_target
       let cr = call_value(rt, VObj(obj), callee, args)
       rt.construct_target[0] = saved_ct
       let r = match cr {
