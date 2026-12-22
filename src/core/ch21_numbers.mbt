@@ -1142,6 +1142,14 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(floor_d(a)))
   }
   if m == "ceil" {
+    // 21.3.2.10: NaN propagates; -0 stays -0; (-1, 0) yields -0𝔽.
+    // ceil_d truncates toward zero via Int64, so all three collapsed to +0.
+    if is_nan(a) || a == 0.0 {
+      return Ok(VNum(a))
+    }
+    if a < 0.0 && a > 0.0 - 1.0 {
+      return Ok(VNum(0.0 * -1.0))
+    }
     return Ok(VNum(ceil_d(a)))
   }
   if m == "round" {
