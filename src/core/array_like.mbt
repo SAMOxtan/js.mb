@@ -703,6 +703,7 @@ fn array_like_mutate(
   args : Array[Value],
   len : Int32,
   span : Int32,
+  full : Double,
 ) -> Result[Value, Flow] {
   if m == "fill" {
     // 23.1.3.6: Set(O, ToString(k), value) for every k in [start, end).
@@ -810,9 +811,9 @@ fn array_like_mutate(
     if count_d <= 0.0 {
       return Ok(ov)
     }
-    let to = array_like_clamped_len(to_d)
-    let from = array_like_clamped_len(from_d)
-    let count = array_like_clamped_len(count_d)
+    let to = to_d.to_int64()
+    let from = from_d.to_int64()
+    let count = count_d.to_int64()
     let direction = if from < to && to < from + count { -1 } else { 1 }
     // Every index >= span is a guaranteed hole on both the source and the
     // destination (span = largest possibly-present index + 1). For those
@@ -820,27 +821,41 @@ fn array_like_mutate(
     // own property, which has no observable effect on an ordinary object.
     // Skipping them keeps large sparse receivers finite without changing
     // any HasProperty / Get / Set call that can actually be observed.
-    let relevant = if direction == -1 {
-      let r = span - to
+    let span_l = span.to_int64()
+    let ceiling_l = max_dense_elems().to_int64()
+    let zero_l : Int64 = 0L
+    // A source/target index beyond the sparse projection means the
+    // receiver's ToLength is near 2**53; clamping `from` to Int32 made
+    // every relevant iteration vanish (copyWithin/length-near-integer-
+    // limit.js). The ceiling only bounds a hostile count, not semantics.
+    let big = from > span_l || to > span_l
+    let relevant = if big {
+      if count > ceiling_l {
+        ceiling_l
+      } else {
+        count
+      }
+    } else if direction == -1 {
+      let r = span_l - to
       if count < r {
         count
-      } else if r < 0 {
-        0
+      } else if r < zero_l {
+        zero_l
       } else {
         r
       }
     } else {
-      let r = span - from
+      let r = span_l - from
       if count < r {
         count
-      } else if r < 0 {
-        0
+      } else if r < zero_l {
+        zero_l
       } else {
         r
       }
     }
-    let mut k = if direction == -1 { relevant - 1 } else { 0 }
-    while (direction == -1 && k >= 0) || (direction == 1 && k < relevant) {
+    let mut k = if direction == -1 { relevant - 1L } else { zero_l }
+    while (direction == -1 && k >= zero_l) || (direction == 1 && k < relevant) {
       let from_key = (from + k).to_string()
       let to_key = (to + k).to_string()
       let from_present = match array_like_has_checked(rt, ov, from_key) {
@@ -862,7 +877,7 @@ fn array_like_mutate(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      k = k + direction
+      k = k + direction.to_int64()
     }
     return Ok(ov)
   }
@@ -873,7 +888,10 @@ fn array_like_mutate(
   let mut lo = 0
   while lo < hi {
     let a = lo.to_string()
-    let b = (len - 1 - lo).to_string()
+    // 23.1.3.26: upper index is len-1-k with the TRUE ToLength (up to
+    // 2**53-1), not the Int32-clamped projection. Int64 keeps the
+    // decimal key exact without materialising the sparse middle.
+    let b = (full.to_int64() - 1L - lo.to_int64()).to_string()
     // 23.1.3.26 steps 7.d-7.i: HasProperty(lower) -> Get(lower) ->
     // HasProperty(upper) -> Get(upper). The lower getter is allowed to
     // delete upperP, so upperExists MUST be observed after that Get.
@@ -1187,23 +1205,53 @@ fn array_like_stack(
         ),
       )
     }
-    let mut k = span - 1
-    while k >= 0 {
-      let key = k.to_string()
-      if array_like_has(rt, ov, key) {
-        let v = match array_like_get(rt, ov, key) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
+    if full > max_dense_elems().to_double() {
+      // 23.1.3.34: k descends from the TRUE ToLength. Near 2**53-1 the
+      // Int32/span projection skipped every observable getter. Int64 keys
+      // stay exact; the step ceiling only bounds a hostile receiver.
+      let ac_l = args.length().to_int64()
+      let mut f = full.to_int64() - 1L
+      let mut steps = 0
+      while f >= 0L && steps < max_dense_elems() {
+        let fk = f.to_string()
+        let tk = (f + ac_l).to_string()
+        if array_like_has(rt, ov, fk) {
+          let v = match array_like_get(rt, ov, fk) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let _ = match array_like_set_throw(rt, ov, tk, v) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        } else {
+          let _ = match array_like_delete_or_throw(rt, ov, tk) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
         }
-        // Set(O, Pk, fromVal, true): an abrupt completion here must
-        // propagate (read-only-property.js).
-        let _ = match
-          array_like_set_throw(rt, ov, (k + args.length()).to_string(), v) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
-        }
+        f = f - 1L
+        steps = steps + 1
       }
-      k = k - 1
+    } else {
+      let mut k = span - 1
+      while k >= 0 {
+        let key = k.to_string()
+        if array_like_has(rt, ov, key) {
+          let v = match array_like_get(rt, ov, key) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          // Set(O, Pk, fromVal, true): an abrupt completion here must
+          // propagate (read-only-property.js).
+          let _ = match
+            array_like_set_throw(rt, ov, (k + args.length()).to_string(), v) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+        }
+        k = k - 1
+      }
     }
     let mut j = 0
     while j < args.length() {
@@ -1398,7 +1446,7 @@ fn call_array_like_method(
     return array_like_reduce(rt, ov, m, args, len)
   }
   if m == "fill" || m == "copyWithin" || m == "reverse" {
-    return array_like_mutate(rt, ov, m, args, len, span)
+    return array_like_mutate(rt, ov, m, args, len, span, full)
   }
   if m == "join" || m == "toString" {
     return array_like_join(rt, ov, m, args, len)
