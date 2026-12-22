@@ -340,6 +340,9 @@ priv struct Ch22rParser {
   src : String
   unicode : Bool
   vmode : Bool
+  // GroupName -> capturing-paren index, pre-scanned so a \k<name>
+  // forward reference resolves to the group declared later in the pattern.
+  names : Array[(String, Int32)]
 }
 
 ///|
@@ -871,6 +874,34 @@ fn ch22r_parse_escape(
     }
     return Ok(Ch22rNChar(99))
   }
+  if c == 107 && in_class == false && ch22r_peek(p) == 60 {
+    // 22.2.1.1 AtomEscape :: `\k` GroupName. The name-to-index table
+    // was pre-scanned, so forward references resolve as well. An unset
+    // group backreference matches the empty string (Ch22rNBack), which
+    // is exactly the spec behaviour of \k<a> before (?<a>...).
+    p.pos = p.pos + 1
+    let mut nm = ""
+    while ch22r_peek(p) >= 0 && ch22r_peek(p) != 62 {
+      nm = nm + char_of(ch22r_adv(p))
+    }
+    if ch22r_peek(p) != 62 || nm.length() == 0 {
+      return Err("Invalid named backreference")
+    }
+    p.pos = p.pos + 1
+    let mut g = -1
+    let mut nj = 0
+    while nj < p.names.length() {
+      if p.names[nj].0 == nm {
+        g = p.names[nj].1
+        break
+      }
+      nj = nj + 1
+    }
+    if g < 0 {
+      return Err("Invalid named backreference")
+    }
+    return Ok(Ch22rNBack(g))
+  }
   if c == 112 || c == 80 {
     // 22.2.1.1: without u/v, `\p` / `\P` are Annex B IdentityEscapes
     // (the following `{` is then ordinary pattern text). With u/v they
@@ -1001,12 +1032,69 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
 
 ///|
 /// 22.2.1 ParsePattern: parse a pattern; Err carries the SyntaxError reason.
+fn ch22r_scan_group_names(src : String) -> Array[(String, Int32)] {
+  let out : Array[(String, Int32)] = []
+  let n = src.length()
+  let mut i = 0
+  let mut g = 0
+  let mut in_class = false
+  while i < n {
+    let c = src.at(i).to_int()
+    if c == 92 {
+      i = i + 2
+      continue
+    }
+    if c == 91 {
+      in_class = true
+      i = i + 1
+      continue
+    }
+    if c == 93 {
+      in_class = false
+      i = i + 1
+      continue
+    }
+    if c == 40 && in_class == false {
+      if i + 3 < n &&
+        src.at(i + 1).to_int() == 63 &&
+        src.at(i + 2).to_int() == 60 &&
+        src.at(i + 3).to_int() != 61 &&
+        src.at(i + 3).to_int() != 33 {
+        let mut j = i + 3
+        while j < n && src.at(j).to_int() != 62 {
+          j = j + 1
+        }
+        if j < n {
+          g = g + 1
+          out.push((slice_str(src, i + 3, j), g))
+          i = j + 1
+          continue
+        }
+      } else if i + 1 < n && src.at(i + 1).to_int() == 63 {
+        // (?: / (?= / (?! / (?<= / (?<! : non-capturing
+      } else {
+        g = g + 1
+      }
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
 fn ch22r_parse(
   pattern : String,
   unicode : Bool,
   vmode : Bool,
 ) -> Result[(Ch22rNode, Int32), String] {
-  let p : Ch22rParser = { pos: 0, ngroup: 0, src: pattern, unicode, vmode, }
+  let p : Ch22rParser = {
+    pos: 0,
+    ngroup: 0,
+    src: pattern,
+    unicode,
+    vmode,
+    names: ch22r_scan_group_names(pattern),
+  }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -1782,7 +1870,18 @@ fn ch22r_exec_prog(
     if sticky {
       return false
     }
-    p = p + 1
+    // 22.2.6.1: with the u/v flag, AdvanceStringIndex skips a whole
+    // surrogate pair; stopping between its two units made a lone-surrogate
+    // pattern match inside an astral character (u-lastindex-advance.js).
+    if prog.unicode {
+      if p >= n {
+        return false
+      }
+      let (_, w) = ch22r_read_cp(p, true, ctx.units)
+      p = p + w
+    } else {
+      p = p + 1
+    }
   }
   false
 }
