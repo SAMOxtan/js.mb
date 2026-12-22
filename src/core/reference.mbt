@@ -201,7 +201,27 @@ fn check_super_this(rt : RT, r : Ref) -> Result[Unit, Flow] {
 }
 
 ///|
-/// 6.2.5.5 GetValue ( V ).
+/// 13.3.7.3 MakeSuperPropertyReference with the base captured BEFORE
+/// ToPropertyKey. `chk` is the Ref returned by ref_super_property during
+/// the step-2 GetThisBinding check; its [[Base]] already holds
+/// ? env.GetSuperBase(). A computed key's toString may change the home
+/// object's prototype, but this Reference must keep the earlier base.
+fn super_computed_ref(rt : RT, chk : Ref, kv : Value) -> Result[Ref, Flow] {
+  let key = match to_property_key_checked(kv, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok({
+    base: chk.base,
+    name: key,
+    strict: chk.strict,
+    this_value: chk.this_value,
+    super_ref: chk.super_ref,
+    this_uninit: chk.this_uninit,
+  })
+}
+
+///|
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
@@ -560,11 +580,7 @@ fn make_ref_from_expr_compound(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let key = match to_property_key_checked(kv, rt) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        Ok(ref_super_property(rt, env, this_v, key, is_strict(rt)))
+        super_computed_ref(rt, chk, kv)
       } else {
         let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
           Ok(__jsmb_v) => __jsmb_v
@@ -625,15 +641,7 @@ fn make_ref_from_expr(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        return Ok(
-          ref_super_property(
-            rt,
-            env,
-            this_v,
-            to_property_key(kv, rt),
-            is_strict(rt),
-          ),
-        )
+        return super_computed_ref(rt, chk, kv)
       }
       let ov = match result_of_comp(eval_expr(rt, env, this_v, o)) {
         Ok(__jsmb_v) => __jsmb_v

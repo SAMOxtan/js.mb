@@ -18,6 +18,14 @@ fn ta_receiver_define(
   desc : Value,
   creating : Bool,
 ) -> Result[Bool, Flow] {
+  // 10.4.2.1: Reflect.set(array,"length",v) reaches the receiver's
+  // [[DefineOwnProperty]] here; its Boolean soft-failure must not be
+  // converted into a TypeError by ch20_define_prop.
+  match ch20_array_define_entry(rt, receiver, key, desc) {
+    Ok(Some(v)) => return Ok(v is VBool(true))
+    Ok(None) => ()
+    Err(e) => return Err(e)
+  }
   // 7.3.5 CreateDataPropertyOrThrow on a non-extensible receiver returns
   // false here (OrdinarySet maps it to false), it does not throw.
   if creating && spec_is_extensible(rt, receiver) == false {

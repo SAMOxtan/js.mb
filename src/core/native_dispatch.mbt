@@ -902,7 +902,58 @@ fn call_native_new_t(
     }
     // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
     // intrinsicDefaultProto) for native-backed derived constructors.
-    return ch23_apply_newtarget_proto(rt, r, head, new_target)
+    let rr = match ch23_apply_newtarget_proto(rt, r, head, new_target) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 25.4.2.1: OrdinaryCreateFromConstructor runs the newTarget
+    // prototype getter, which may detach or resize the buffer. Re-read
+    // the buffer state AFTER that user code (steps 6-9).
+    if head == "DataView" {
+      let rid = obj_id_of(rr)
+      if rid >= 0 && rid < rt.objs.length() {
+        let bid = match get_prop(rt, rid, "_buf") {
+          VNum(x) => x.to_int()
+          _ => -1
+        }
+        if bid >= 0 {
+          if ab_is_detached(rt, bid) {
+            return Err(
+              FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")),
+            )
+          }
+          let off = match get_prop(rt, rid, "_offset") {
+            VNum(x) => x.to_int()
+            _ => 0
+          }
+          let blen = ab_size(rt, bid)
+          if off > blen {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "Invalid DataView offset")),
+            )
+          }
+          let vlen = if get_prop(rt, rid, "_auto") is VBool(true) {
+            let d = blen - off
+            if d > 0 {
+              d
+            } else {
+              0
+            }
+          } else {
+            match get_prop(rt, rid, "_len") {
+              VNum(x) => x.to_int()
+              _ => 0
+            }
+          }
+          if off + vlen > blen {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "Invalid DataView length")),
+            )
+          }
+        }
+      }
+    }
+    return Ok(rr)
   }
   if head == "WeakRef" || head == "FinalizationRegistry" {
     let r = match new_ch26(rt, name, args) {
@@ -1063,6 +1114,14 @@ fn call_reflect(
     Err(e) => return Err(e)
   }
   if m == "defineProperty" {
+    // 10.4.2.1: an Array's [[DefineOwnProperty]] returns a Boolean;
+    // Reflect.defineProperty must NOT turn an invariant violation into
+    // a TypeError (define-own-prop-length-no-value-order.js).
+    match ch20_array_define_entry(rt, target, key, arg(args, 2)) {
+      Ok(Some(v)) => return Ok(v)
+      Ok(None) => ()
+      Err(e) => return Err(e)
+    }
     // 28.1.4: ToPropertyDescriptor and [[DefineOwnProperty]] are both `?`.
     // Swallowing the Err as false loses abrupt attribute getters
     // (return-abrupt-from-attributes.js).

@@ -81,6 +81,19 @@ fn call_ch26(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 26.1.3 step 3: having the intrinsic kind is not enough — the
+    // prototype object shares it but owns no [[Target]] slot.
+    if id >= 0 &&
+      id < rt.objs.length() &&
+      rt.objs[id].props.contains("_target") == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "WeakRef.prototype.deref called on incompatible receiver",
+          ),
+        ),
+      )
+    }
     return Ok(get_prop(rt, id, "_target"))
   }
   if name == "FinalizationRegistry.prototype.register" {

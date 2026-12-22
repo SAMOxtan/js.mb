@@ -707,6 +707,46 @@ fn set_prop_accessor(
   // no accessor for this index, all of that resolves to an ordinary
   // DefineOwnProperty, which `set_prop` already implements.
   let fast_id = obj_id_of(ov)
+  // 10.4.2.2 ArraySetLength at the PutValue -> [[Set]] boundary.
+  // value.mbt::set_prop validates "length" with the non-checked
+  // spec_to_integer_or_infinity projection and silently RETURNS on an
+  // invalid length, so `[].length = 4294967296` threw nothing and a
+  // throwing valueOf was swallowed (15.4.5.1-3.d-*.js,
+  // S15.4.5.1_A1.1_T*.js, S15.4.5.1_A1.3_T2.js).
+  // Steps 3-4 are TWO observable ToPrimitive(number) conversions; step 5
+  // SameValueZero(ToUint32(v), ToNumber(v)) false -> RangeError.
+  if key == "length" &&
+    fast_id >= 0 &&
+    fast_id < rt.objs.length() &&
+    rt.objs[fast_id].kind == "Array" {
+    let n1 = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let u = binop_uint32(n1)
+    let n2 = match to_number_checked(v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if u != n2 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+    }
+    // OrdinarySetWithOwnDescriptor: an own non-writable "length"
+    // rejects the write; strict PutValue surfaces TypeError.
+    if ch20_flag_at(ch20_flags_of(rt, ov, "length"), 0) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot assign to read only property 'length'",
+          ),
+        ),
+      )
+    }
+    // VNum(u) has no hooks, so set_prop's own ToNumber pass is
+    // unobservable and the conversion count stays at two.
+    set_prop(rt, fast_id, "length", VNum(u))
+    return Ok(())
+  }
   // 10.4.5.5 [[Set]]: for an Integer-Indexed exotic object a canonical
   // numeric index goes straight to IntegerIndexedElementSet and returns
   // true, regardless of any accessor with the same key on the prototype
@@ -2512,7 +2552,27 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
                 // properties only; hidden internal slots are never copied.
                 let k = ks[j]
                 let hidden = k.length() > 0 && k[0].to_int() == 0
-                if hidden == false && ch20_is_enumerable(rt, VObj(sid), k) {
+                // 7.3.17 step 6.c: `? from.[[GetOwnProperty]](nextKey)`.
+                // A Proxy's [[GetOwnProperty]] runs the
+                // getOwnPropertyDescriptor trap (10.5.5), so the arena
+                // flags projection ch20_is_enumerable must not be used
+                // for it (object-spread-proxy-* families).
+                let enumerable = if hidden {
+                  false
+                } else if sid < rt.objs.length() && rt.objs[sid].kind == "Proxy" {
+                  let desc = match proxy_desc_of(rt, sid, k) {
+                    Ok(x) => x
+                    Err(f) => return comp_of_flow(f)
+                  }
+                  if desc is VUndefined {
+                    false
+                  } else {
+                    to_boolean(get_value_prop(rt, desc, "enumerable"), rt)
+                  }
+                } else {
+                  ch20_is_enumerable(rt, VObj(sid), k)
+                }
+                if enumerable {
                   // 7.3.17: [[Get]] on the SOURCE, so getters are observable
                   // (spread-obj-spread-order / mult-spread-getter families).
                   match get_prop_accessor(rt, VObj(sid), k) {
@@ -2978,18 +3038,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         if is_abrupt(__ic) {
           return __ic
         }
-        return comp_of_result(
-          get_value(
-            rt,
-            ref_super_property(
-              rt,
-              env,
-              this_v,
-              to_property_key(comp_value(__ic), rt),
-              is_strict(rt),
-            ),
-          ),
-        )
+        let r = match super_computed_ref(rt, chk, comp_value(__ic)) {
+          Ok(x) => x
+          Err(f) => return comp_of_flow(f)
+        }
+        return comp_of_result(get_value(rt, r))
       }
       let __c = eval_expr(rt, env, this_v, o)
       if is_abrupt(__c) {
@@ -3116,13 +3169,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__ic) {
               return __ic
             }
-            let r = ref_super_property(
-              rt,
-              env,
-              this_v,
-              to_property_key(comp_value(__ic), rt),
-              is_strict(rt),
-            )
+            let r = match super_computed_ref(rt, chk, comp_value(__ic)) {
+              Ok(x) => x
+              Err(f) => return comp_of_flow(f)
+            }
             tv = get_this_value(r)
             match get_value(rt, r) {
               Ok(v) => v
@@ -3253,7 +3303,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // an IdentifierReference resolving to the %eval% intrinsic. Every
       // other form ((0, eval)(...), member calls, aliases) is indirect.
       let saved_direct = rt.eval_direct[0]
-      rt.eval_direct[0] = callee_expr is EIdent("eval") &&
+      // 13.3.9: `eval?.()` goes through OptionalChain's ChainEvaluation,
+      // whose EvaluateCall calls PerformEval with direct=false. Only the
+      // ordinary CallExpression form is a direct eval.
+      rt.eval_direct[0] = optional == false &&
+        callee_expr is EIdent("eval") &&
         callee is VNative("eval")
       rt.eval_env[0] = env
       let call_result = comp_of_result(call_value(rt, tv, callee, argv))

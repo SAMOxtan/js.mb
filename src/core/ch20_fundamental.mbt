@@ -488,6 +488,124 @@ fn ch20_store(rt : RT, target : Value, key : String, v : Value) -> Unit {
 /// 20.1.2.4 Object.defineProperty. Data descriptors and attribute flags use
 /// the approximation described in the file header; accessor descriptors are
 /// registered as real accessor properties below.
+
+///|
+/// 10.4.2.2 ArraySetLength ( A, Desc ). Returns the Boolean result of
+/// [[DefineOwnProperty]]; DefinePropertyOrThrow maps false to TypeError
+/// only at the Object.defineProperty boundary.
+fn ch20_array_set_length(
+  rt : RT,
+  target : Value,
+  d : Desc,
+) -> Result[Bool, Flow] {
+  let oid = obj_id_of(target)
+  let cur = ch20_flags_of(rt, target, "length")
+  let cur_w = ch20_flag_at(cur, 0)
+  let cur_len = to_number(get_value_prop(rt, target, "length"), rt)
+  // step 1: no [[Value]] -> OrdinaryDefineOwnProperty on a
+  // non-configurable, non-enumerable data descriptor.
+  if d.has_value == false {
+    if is_accessor_descriptor(d) ||
+      (d.has_enumerable && d.enumerable) ||
+      (d.has_configurable && d.configurable) ||
+      (d.has_writable && d.writable && cur_w == false) {
+      return Ok(false)
+    }
+    let nw = if d.has_writable { d.writable } else { cur_w }
+    ch20_set_flags(rt, target, "length", nw, false, false)
+    return Ok(true)
+  }
+  // steps 3-5: TWO observable ToPrimitive(number) conversions, then
+  // SameValueZero(ToUint32(v), ToNumber(v)) -> RangeError.
+  let n1 = match to_number_checked(d.value, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let new_len = binop_uint32(n1)
+  let n2 = match to_number_checked(d.value, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if new_len != n2 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+  }
+  // steps 11/15: OrdinaryDefineOwnProperty's descriptor invariants.
+  if is_accessor_descriptor(d) ||
+    (d.has_writable && d.writable && cur_w == false) ||
+    (d.has_enumerable && d.enumerable) ||
+    (d.has_configurable && d.configurable) {
+    return Ok(false)
+  }
+  let new_w = if d.has_writable { d.writable } else { cur_w }
+  if new_len >= cur_len {
+    set_prop(rt, oid, "length", VNum(new_len))
+    ch20_set_flags(rt, target, "length", new_w, false, false)
+    return Ok(true)
+  }
+  // step 12: shrinking a non-writable length returns false.
+  if cur_w == false {
+    return Ok(false)
+  }
+  // step 17: delete elements from the end. A non-configurable element
+  // stops the loop, sets length to index+1 and returns false.
+  let mut k = cur_len - 1.0
+  while k >= new_len && k >= 0.0 {
+    let ks = k.to_int().to_string()
+    if spec_has_own_prop(rt, target, ks) &&
+      ch20_flag_at(ch20_flags_of(rt, target, ks), 2) == false {
+      set_prop(rt, oid, "length", VNum(k + 1.0))
+      ch20_set_flags(rt, target, "length", new_w, false, false)
+      return Ok(false)
+    }
+    k = k - 1.0
+  }
+  set_prop(rt, oid, "length", VNum(new_len))
+  ch20_set_flags(rt, target, "length", new_w, false, false)
+  Ok(true)
+}
+
+///|
+/// 10.4.2.1 [[DefineOwnProperty]] on an Array at a boundary that must see
+/// a Boolean instead of a TypeError. Ok(None) -> ordinary path.
+fn ch20_array_define_entry(
+  rt : RT,
+  target : Value,
+  key : String,
+  desc : Value,
+) -> Result[Value?, Flow] {
+  let oid = obj_id_of(target)
+  if oid < 0 || oid >= rt.objs.length() || rt.objs[oid].kind != "Array" {
+    return Ok(None)
+  }
+  if key == "length" {
+    let d = match to_property_descriptor(rt, desc) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let b = match ch20_array_set_length(rt, target, d) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(Some(VBool(b)))
+  }
+  if is_index_key(key) >= 0 {
+    // 10.4.2.1 step 2.e / 2.g. The descriptor is NOT read here so
+    // the ordinary path below still performs ToPropertyDescriptor once.
+    let cur_len = to_number(get_value_prop(rt, target, "length"), rt)
+    if is_index_key(key).to_double() >= cur_len &&
+      ch20_flag_at(ch20_flags_of(rt, target, "length"), 0) == false {
+      return Ok(Some(VBool(false)))
+    }
+    if spec_has_own_prop(rt, target, key) == false &&
+      spec_is_extensible(rt, target) == false {
+      return Ok(Some(VBool(false)))
+    }
+  }
+  Ok(None)
+}
+
+///|
+/// 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
 fn ch20_define_prop(
   rt : RT,
   target : Value,
@@ -543,75 +661,17 @@ fn ch20_define_prop(
     }
   }
   if is_array && key == "length" {
-    if is_accessor_descriptor(d) {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "Cannot define length as accessor")),
-      )
+    // 10.4.2.1 step 2: the result is the Boolean from ArraySetLength.
+    // DefinePropertyOrThrow turns false into a TypeError; the Reflect
+    // boundary uses ch20_array_define_entry to return false directly.
+    let ok = match ch20_array_set_length(rt, target, d) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
-    let cur = ch20_flags_of(rt, target, key)
-    let cur_w = ch20_flag_at(cur, 0)
-    let cur_len = to_number(get_value_prop(rt, target, key), rt)
-    let mut new_w = cur_w
-    if d.has_writable {
-      if d.writable == false {
-        new_w = false
-      } else if cur_w == false {
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "Cannot make length writable")),
-        )
-      }
+    if ok {
+      return Ok(())
     }
-    if d.has_enumerable && d.enumerable {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "Cannot make length enumerable")),
-      )
-    }
-    if d.has_configurable && d.configurable {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "Cannot make length configurable")),
-      )
-    }
-    if d.has_value {
-      let dv = match to_number_checked(d.value, rt) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      // 10.4.2.2 step 5: ToUint32(newLen) must equal newLen.
-      if is_nan(dv) || dv < 0.0 || dv != floor_d(dv) || dv >= 4294967296.0 {
-        return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
-      }
-      if cur_w == false && dv != cur_len {
-        return Err(
-          FThrow(
-            error_obj(rt, "TypeError", "Cannot change non-writable length"),
-          ),
-        )
-      }
-      // 10.4.2.2 step 11-14: shrinking must not delete non-configurable
-      // elements; on failure length is set to index+1 before throwing.
-      if dv < cur_len {
-        let mut k = cur_len - 1.0
-        while k >= dv && k >= 0.0 {
-          let ks = k.to_int().to_string()
-          if spec_has_own_prop(rt, target, ks) &&
-            ch20_flag_at(ch20_flags_of(rt, target, ks), 2) == false {
-            set_prop(rt, oid, "length", VNum(k + 1.0))
-            ch20_set_flags(rt, target, "length", new_w, false, false)
-            return Err(
-              FThrow(
-                error_obj(
-                  rt, "TypeError", "Cannot shrink past non-configurable element",
-                ),
-              ),
-            )
-          }
-          k = k - 1.0
-        }
-      }
-      set_prop(rt, oid, "length", VNum(dv))
-    }
-    ch20_set_flags(rt, target, key, new_w, false, false)
-    return Ok(())
+    return Err(FThrow(error_obj(rt, "TypeError", "Cannot define array length")))
   }
   // 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
   if spec_has_own_prop(rt, target, key) {
@@ -1697,7 +1757,23 @@ fn call_object_method(
     let mut i = 0
     while i < ks.length() {
       let k = ks[i]
-      if ch20_is_symbol_key(k) == false && ch20_is_enumerable(rt, target, k) {
+      // 7.3.21 step 4.a.i: `? O.[[GetOwnProperty]](key)`. Reading the
+      // arena flags directly cannot see a getter that deleted a later
+      // key, and skips a Proxy's getOwnPropertyDescriptor trap.
+      let enumerable = if ch20_is_symbol_key(k) {
+        false
+      } else {
+        let desc = match ch20_get_own_desc_trap(rt, target, k) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if desc is VUndefined {
+          false
+        } else {
+          to_boolean(get_value_prop(rt, desc, "enumerable"), rt)
+        }
+      }
+      if enumerable {
         if m == "keys" {
           out.push(VStr(k))
         } else if m == "values" {

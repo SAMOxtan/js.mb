@@ -407,6 +407,66 @@ fn spec_string_to_number(s : String) -> Double {
     Some(x) => return x
     None => ()
   }
+  // 7.1.4.1: when the exact-Double fast path above declines (ae > 15 or
+  // mantissa > 2**53), the MV is STILL the correctly-rounded binary64
+  // nearest to the exact decimal value. The legacy generic path below
+  // accumulates in the Double domain and scales with a `factor *= 10.0`
+  // loop, drifting 1-2 ULP (S9.3.1_A4_T2 / A5_T3 / A32). Reuse the
+  // lexer's exact decimal-string algorithm so Number("1.234e90")
+  // matches the literal 1.234e90 bit-for-bit.
+  let mut ds = ""
+  let mut frac = 0
+  let mut seen_dot = false
+  let mut j = i
+  while j < n {
+    let c = t[j].to_int()
+    if c >= 48 && c <= 57 {
+      ds = ds + char_of(c)
+      if seen_dot {
+        frac = frac + 1
+      }
+      j = j + 1
+    } else if c == 46 && seen_dot == false {
+      seen_dot = true
+      j = j + 1
+    } else {
+      break
+    }
+  }
+  if ds.length() > 0 {
+    let mut e = 0
+    let mut ok = true
+    if j < n && (t[j].to_int() == 101 || t[j].to_int() == 69) {
+      j = j + 1
+      let mut eneg = false
+      if j < n && (t[j].to_int() == 43 || t[j].to_int() == 45) {
+        eneg = t[j].to_int() == 45
+        j = j + 1
+      }
+      let mut ed = 0
+      let mut edigits = 0
+      while j < n {
+        let c = t[j].to_int()
+        if c < 48 || c > 57 {
+          break
+        }
+        if ed < 100000 {
+          ed = ed * 10 + (c - 48)
+        }
+        edigits = edigits + 1
+        j = j + 1
+      }
+      if edigits == 0 {
+        ok = false
+      }
+      e = if eneg { 0 - ed } else { ed }
+    }
+    if ok && j == n {
+      let exact = @lexer.dec_to_double(ds, e - frac)
+      // Multiplying by -1.0 preserves the sign of zero.
+      return if neg { exact * -1.0 } else { exact }
+    }
+  }
   let mut value = 0.0
   let mut digits = 0
   while i < n {

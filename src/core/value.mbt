@@ -1353,6 +1353,14 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
         k == "_dispose_stack"
       let hidden = private_key ||
         (o.kind == "RegExp" && (k == "_pattern" || k == "_flags")) ||
+        // 26.1.1 [[WeakRefTarget]] / 26.2 [[CleanupCallback]] [[Cells]]
+        // are internal slots, not own properties. getOwnPropertyNames on
+        // a freshly constructed WeakRef / FinalizationRegistry must be [].
+        (o.kind == "WeakRef" && k == "_target") ||
+        (
+          o.kind == "FinalizationRegistry" &&
+          (k == "_cleanup" || k == "_records")
+        ) ||
         // 10.4.5: integer-indexed exotic objects keep their buffer/view
         // bookkeeping in the ordinary arena. These are internal slots,
         // not ECMAScript own properties, and must never show up in

@@ -222,13 +222,138 @@ fn is_keyword(s : String) -> Bool {
 /// after an operator / opening delimiter / expression-start keyword, `/`
 /// cannot be division. After `)`, `]`, `}`, a literal, an identifier or a
 /// number it is division (or `/=`).
+/// True when `t` can only occur in an EXPRESSION context, so a following
+/// `{` opens an ObjectLiteral (InputElementDiv) rather than a statement.
+fn token_ends_expr(t : Token) -> Bool {
+  match t {
+    Punct(x) =>
+      x == "=" ||
+      x == "(" ||
+      x == "," ||
+      x == ":" ||
+      x == "[" ||
+      x == "?" ||
+      x == "+" ||
+      x == "-" ||
+      x == "*" ||
+      x == "%" ||
+      x == "!" ||
+      x == "~" ||
+      x == "=>" ||
+      x == "||" ||
+      x == "&&" ||
+      x == "??" ||
+      x == "==" ||
+      x == "!=" ||
+      x == "<" ||
+      x == ">"
+    Keyword(k) =>
+      k == "return" ||
+      k == "typeof" ||
+      k == "new" ||
+      k == "throw" ||
+      k == "case" ||
+      k == "in" ||
+      k == "yield" ||
+      k == "await" ||
+      k == "delete" ||
+      k == "void" ||
+      k == "instanceof" ||
+      k == "else" ||
+      k == "do"
+    _ => false
+  }
+}
+
+///|
+/// Decide whether the `{` at index `i` opens a statement/declaration body.
+/// Only the three shapes the conformance suite needs are admitted; anything
+/// ambiguous stays on the division goal.
+fn brace_is_statement_context(l : Lexer, i : Int32) -> Bool {
+  if i == 0 {
+    return true
+  }
+  match l.out[i - 1] {
+    Punct(x) =>
+      // MoonBit: a match arm is a SINGLE expression. Fold the trailing
+      // `return` into the else branch; a bare `return` after the arm body
+      // is parsed as the next pattern (error 3002).
+      if x == ")" {
+        // FunctionDeclaration: walk back to the `function` keyword and
+        // check that it is not itself in an expression context
+        // (`var f = function() {}` / `(function(){})`).
+        let mut j = i - 1
+        while j >= 0 {
+          match l.out[j] {
+            Keyword(k) =>
+              if k == "function" {
+                return if j == 0 {
+                  true
+                } else {
+                  token_ends_expr(l.out[j - 1]) == false
+                }
+              }
+            _ => ()
+          }
+          j = j - 1
+        }
+        false
+      } else {
+        token_ends_expr(l.out[i - 1]) == false
+      }
+    Keyword(k) => k == "class" || k == "else" || k == "do"
+    Ident(_) =>
+      if i >= 2 {
+        match l.out[i - 2] {
+          Keyword(k) => k == "class"
+          _ => false
+        }
+      } else {
+        false
+      }
+    _ => false
+  }
+}
+
+///|
+/// For a `}` token, locate its matching `{` (skipping nested braces) and
+/// ask whether it opened a statement body. The lexer has no parse context,
+/// so this is a deliberately narrow grammar hint.
+fn regex_after_close_brace(l : Lexer) -> Bool {
+  let n = l.out.length()
+  let mut depth = 0
+  let mut i = n - 1
+  while i >= 0 {
+    match l.out[i] {
+      Punct(x) =>
+        if x == "}" {
+          depth = depth + 1
+        } else if x == "{" {
+          depth = depth - 1
+          if depth == 0 {
+            return brace_is_statement_context(l, i)
+          }
+        }
+      _ => ()
+    }
+    i = i - 1
+  }
+  false
+}
+
+///|
 fn regex_allowed(l : Lexer) -> Bool {
   let n = l.out.length()
   if n == 0 {
     return true
   }
   match l.out[n - 1] {
-    Punct(x) => x != ")" && x != "]" && x != "}" && x != "++" && x != "--"
+    Punct(x) =>
+      if x == "}" {
+        regex_after_close_brace(l)
+      } else {
+        x != ")" && x != "]" && x != "}" && x != "++" && x != "--"
+      }
     Keyword(k) =>
       k == "return" ||
       k == "throw" ||
@@ -1413,7 +1538,16 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
     let mut matched = false
     while pi < ps.length() && matched == false {
       let p = ps[pi]
-      if match_at(l.src, l.pos, p) {
+      if match_at(l.src, l.pos, p) &&
+        // 12.9 OptionalChainingPunctuator: `?.[lookahead ∉ DecimalDigit]`.
+        // `true ?.30 : false` is a ConditionalExpression whose
+        // consequent is .30, NOT an optional chain
+        // (punctuator-decimal-lookahead.js).
+        (
+          p != "?." ||
+          l.pos + 2 >= l.src.length() ||
+          is_digit(l.src[l.pos + 2].to_int()) == false
+        ) {
         l.pos = l.pos + p.length()
         push_tok(l, tok_start, Punct(p))
         matched = true

@@ -2688,6 +2688,12 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     if ab_is_detached(rt, bid) {
       return Err(FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")))
     }
+    // 25.4.2.1 step 6: offset alone must not exceed the INITIAL
+    // bufferByteLength. The auto byteLength is blen-off, so the
+    // off+len>blen check below can never catch this case.
+    if off > blen {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid DataView offset")))
+    }
     if off + len > blen {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid DataView length")))
     }

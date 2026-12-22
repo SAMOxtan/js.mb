@@ -67,3 +67,14 @@ pub fn token_flags(t : Token) -> String {
     _ => ""
   }
 }
+
+///|
+/// Correctly-rounded decimal-string -> binary64, exposed for the
+/// 7.1.4.1 StringNumericLiteral path in core. `digits` is the full
+/// mantissa (integer + fraction digits), `exp10` is the decimal exponent
+/// already adjusted for the fraction length. Shares the exact MV algorithm
+/// used for NumericLiteral in source text so a literal and its string
+/// conversion always agree.
+pub fn dec_to_double(digits : String, exp10 : Int32) -> Double {
+  dec_str_to_double(digits, exp10)
+}
