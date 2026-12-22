@@ -750,7 +750,10 @@ fn array_like_mutate(
     // implementation) broke both the direction rule and the observable
     // Set-before-next-Get ordering, and wrote `undefined` own properties
     // where the spec deletes them.
-    let n = len.to_double()
+    // 23.1.3.4 step 3: len is LengthOfArrayLike(O), a Double up to
+    // 2**53-1. The Int32 `len` projection folded startIndex / end to
+    // 2147483647 and made count 0 (length-near-integer-limit.js).
+    let n = full
     let rel_to = match array_like_to_integer_checked(rt, arg(args, 0)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
