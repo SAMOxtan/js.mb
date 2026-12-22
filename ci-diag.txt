@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51152502257 sha=bc546fa22863324c6c867c259460e1f6a668af3727a417fa72b501cb23a5fef3) ===
-run_id=51152502257 sha=bc546fa22863324c6c867c259460e1f6a668af3727a417fa72b501cb23a5fef3
+=== standard build diagnostics (run_id=51156404552 sha=97bbb7bf97543f1bee8239ba6dad6a20830c1d7a85791f5c7b5b960a70944e6a) ===
+run_id=51156404552 sha=97bbb7bf97543f1bee8239ba6dad6a20830c1d7a85791f5c7b5b960a70944e6a
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/113a30fe-c623-42d1-bfb3-09f99ecf3634.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/ba3fb424-7809-4e68-86fb-b3c604c0e19b.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
@@ -152,9 +152,9 @@ Warning: [0001]
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:892:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:919:4 ]
      │
- 892 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 919 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
@@ -308,9 +308,9 @@ Warning: [0001]
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:892:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:919:4 ]
      │
- 892 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 919 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
      │    ─────┬────  
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
