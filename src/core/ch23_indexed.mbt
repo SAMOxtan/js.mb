@@ -1394,6 +1394,14 @@ fn call_ta_method(
   }
   if m == "reduce" {
     let cb = arg(args, 0)
+    // 22.1.3.19 step 3 precedes the len == 0 / initialValue check.
+    // Not going through call_value avoids the wrong abrupt shape for
+    // reduce() / reduce(undefined) / reduce(null) / reduce({}) / ...
+    if is_callable(cb) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Reduce: callback is not callable")),
+      )
+    }
     let mut acc = VUndefined
     let mut i = 0
     if args.length() > 1 {

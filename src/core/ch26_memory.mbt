@@ -205,7 +205,10 @@ fn ch26_unregister(
 fn new_ch26(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] {
   if name == "WeakRef" {
     let target = arg(args, 0)
-    if ch26_is_object(target) == false {
+    // 26.1.1 / CanBeHeldWeakly: ES2026 non-registered Symbols can be
+    // weakly held. ch26_can_be_held_weakly is the single channel already
+    // used by FinalizationRegistry.register (return-symbol-target.js).
+    if ch26_can_be_held_weakly(target) == false {
       return Err(
         FThrow(error_obj(rt, "TypeError", "WeakRef target must be an object")),
       )

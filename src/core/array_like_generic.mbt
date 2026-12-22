@@ -315,6 +315,12 @@ fn array_like_includes(
   span : Int32,
 ) -> Result[Value, Flow] {
   let target = arg(args, 0)
+  // 22.1.3.11 step 3 precedes ToIntegerOrInfinity(fromIndex): the
+  // valueOf hook of a poisoned fromIndex must NOT run for len == 0
+  // (length-zero-returns-false.js asserts calls === 0).
+  if len == 0.0 {
+    return Ok(VBool(false))
+  }
   let mut n = match array_like_to_integer_checked(rt, arg(args, 1)) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

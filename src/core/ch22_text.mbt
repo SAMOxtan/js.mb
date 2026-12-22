@@ -458,13 +458,17 @@ fn call_string_method(
     // 22.1.3.4: code point at a UTF-16 code-unit position. A leading
     // surrogate followed by a trailing surrogate forms one scalar value.
     // 22.1.3.4 step 3: ToIntegerOrInfinity(position) propagates TypeError.
-    let pos = match to_integer_checked(arg(args, 0), rt) {
+    // 22.1.3.4 step 4: ToIntegerOrInfinity must keep ±Infinity alive.
+    // to_integer_checked folds |d|>1e308 to 0 (ToIndex callers), which
+    // made codePointAt(Infinity) return the code point at index 0.
+    let d = match sp_int_or_inf_checked(arg(args, 0), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if pos < 0 || pos >= s.length() {
+    if d < 0.0 || d >= s.length().to_double() {
       return Ok(VUndefined)
     }
+    let pos = d.to_int()
     let c = s[pos].to_int()
     if c >= 55296 && c <= 56319 && pos + 1 < s.length() {
       let c2 = s[pos + 1].to_int()
