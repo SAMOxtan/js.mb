@@ -987,14 +987,50 @@ fn tm_plain_from_bag(
           )
       }
       let os_norm = tm_normalize_offset_id(os)
-      if os_norm.length() == 0 {
+      // 28.x ParseUTCOffset: ±HH:MM[:SS[.fraction]] (extended) and
+      // ±HHMM[SS[.fraction]] (compact) are valid offset STRINGS even
+      // though a TimeZoneIdentifier must be minute precision. Validate
+      // the tail exactly and use the ±HH:MM head for zone agreement.
+      let os_head = if os_norm.length() == 0 &&
+        os.length() > 6 &&
+        (os[0].to_int() == 43 || os[0].to_int() == 45) &&
+        tm_iso_digits(os, 1, 2) >= 0 &&
+        os[3].to_int() == 58 {
+        let head = tm_normalize_offset_id(slice_str(os, 0, 6))
+        let rest = slice_str(os, 6, os.length())
+        let mut tail_ok = false
+        if rest.length() == 0 {
+          tail_ok = true
+        } else if rest[0].to_int() == 58 {
+          // extended tail: :SS[.fraction] only (no compact mix)
+          if rest.length() >= 3 && tm_iso_digits(rest, 1, 2) >= 0 {
+            let t = slice_str(rest, 3, rest.length())
+            if t.length() == 0 {
+              tail_ok = true
+            } else if (t[0].to_int() == 46 || t[0].to_int() == 44) &&
+              t.length() >= 2 &&
+              t.length() <= 10 &&
+              tm_iso_digits(t, 1, t.length() - 1) >= 0 {
+              tail_ok = true
+            }
+          }
+        }
+        if head.length() > 0 && tail_ok {
+          head
+        } else {
+          ""
+        }
+      } else {
+        os_norm
+      }
+      if os_head.length() == 0 {
         return Err(FThrow(error_obj(rt, "RangeError", "invalid offset string")))
       }
       // For an offset time-zone identifier the supplied offset must
       // agree with the zone; for a named zone it is a disambiguation
       // hint and no rejection happens here.
       let tz_off = tm_normalize_offset_id(tzid)
-      if tz_off.length() > 0 && os_norm != tz_off {
+      if tz_off.length() > 0 && os_head != tz_off {
         return Err(
           FThrow(error_obj(rt, "RangeError", "offset does not match time zone")),
         )

@@ -67,7 +67,14 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
   let is_zdt = match v {
     VStr(s) => tm_iso_zone_annotation(s).length() > 0
     VObj(oid) if oid >= 0 && oid < rt.objs.length() =>
-      rt.objs[oid].kind == tm_brand("ZonedDateTime")
+      // 28.x ToRelativeTemporalObject: a property bag carrying a
+      // `timeZone` field is resolved as a ZonedDateTime, which runs the
+      // existing offset validation in tm_to_temporal.
+      rt.objs[oid].kind == tm_brand("ZonedDateTime") ||
+      (
+        rt.objs[oid].kind == "Object" &&
+        (get_value_prop(rt, v, "timeZone") is VUndefined) == false
+      )
     _ => false
   }
   let cname = if is_zdt { "ZonedDateTime" } else { "PlainDateTime" }
