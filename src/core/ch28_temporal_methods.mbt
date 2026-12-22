@@ -96,7 +96,12 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
       // with a [u-ca=...] annotation) carries its calendar in the
       // annotation, defaulting to iso8601. tm_calendar_value_ok is the
       // shared ISO-string / annotation check used by property bags.
-      if tm_lower(s) == "iso8601" || tm_calendar_value_ok(s) {
+      // 28.x ToTemporalCalendarSlotValue: a bare identifier must also pass
+      // the calendar-ID grammar (tm_calendar_id_ok), not just the loose
+      // Temporal-ISO-string check used by property bags. Rejects
+      // "11111111" / "1111-11-11" / "1997-12-04[u-ca=iso8601]" / "notacal".
+      if tm_lower(s) == "iso8601" ||
+        (tm_calendar_value_ok(s) && tm_calendar_id_ok(s)) {
         return Ok("iso8601")
       } else {
         return Err(
@@ -375,7 +380,10 @@ fn tm_construct(
           FThrow(error_obj(rt, "RangeError", "invalid time zone identifier")),
         )
       }
-      tm_set(rt, id, "timeZoneId", VStr(tzid))
+      // Time Zone Identifiers are case-insensitive: [[TimeZone]]'s
+      // identifier (and therefore the timeZoneId getter) is the
+      // canonical "UTC", not the raw "uTc" passed to the constructor.
+      tm_set(rt, id, "timeZoneId", VStr(tm_normalize_tzid(tzid)))
       let cal = match tm_calendar(rt, tm_arg(args, 2)) {
         Ok(s) => s
         Err(e) => return Err(e)
@@ -467,6 +475,25 @@ fn tm_construct(
           Err(e) => return Err(e)
         }
         tm_set(rt, id, "year", VNum(yr.to_double()))
+      }
+    }
+    // 28.x PlainYearMonth constructor: the 4th argument is
+    // referenceISODay. ToNumber it (default 1) and reject non-finite /
+    // out-of-1..31 values. The old shim never consumed this argument, so
+    // ±Infinity passed silently and the toPrimitiveObserver order tests
+    // never saw "get day.valueOf" / "call day.valueOf".
+    if cname == "PlainYearMonth" {
+      let rd = tm_arg(args, 3)
+      if (rd is VUndefined) == false {
+        let ref_d = match tm_to_int(rt, rd) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if ref_d < 1 || ref_d > 31 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "referenceISODay out of range")),
+          )
+        }
       }
     }
     return Ok(VObj(id))

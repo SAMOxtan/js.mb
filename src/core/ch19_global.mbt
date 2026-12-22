@@ -391,23 +391,13 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   // inherits all three from the caller (11.2.2).
   if rt.eval_direct.length() > 0 && rt.eval_direct[0] {
     let call_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
-    if rt.strict.length() > 0 && rt.strict[0] {
-      exec_program_in(
-        rt,
-        "\"use strict\";\n" + src,
-        call_env,
-        rt.private_env,
-        env_has_function_record(rt, call_env),
-      )
-    } else {
-      exec_program_in(
-        rt,
-        src,
-        call_env,
-        rt.private_env,
-        env_has_function_record(rt, call_env),
-      )
-    }
+    exec_program_in(
+      rt,
+      src,
+      call_env,
+      rt.private_env,
+      env_has_function_record(rt, call_env),
+    )
   } else {
     // The global environment record is the root of the caller's
     // environment chain; resolving bindings from it keeps harness-supplied

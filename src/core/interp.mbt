@@ -1884,6 +1884,45 @@ fn apply_binop(
     return Ok(VBool(hb))
   }
   if op == "instanceof" {
+    // 13.10.2 InstanceofOperator(V, target). The old shim called
+    // OrdinaryHasInstance directly, which skipped the whole @@hasInstance
+    // protocol (and therefore the bound-target / prototype-getter paths
+    // implemented by the native intrinsic).
+    if ch27_is_object(b) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Right-hand side of 'instanceof' is not an object",
+          ),
+        ),
+      )
+    }
+    let hi_key = to_property_key(VSymbol("Symbol.hasInstance"), rt)
+    let hi = match get_value_slot(rt, b, hi_key) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_nullish(hi) == false {
+      if is_callable(hi) == false {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "@@hasInstance is not callable")),
+        )
+      }
+      let r = match call_value(rt, b, hi, [a]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      return Ok(VBool(to_boolean(r, rt)))
+    }
+    if is_callable(b) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Right-hand side of 'instanceof' is not callable",
+          ),
+        ),
+      )
+    }
     let hit = match instance_of_checked(rt, a, b) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -4869,7 +4908,13 @@ fn exec_program_in(
   // contain SuperProperty. `allow_fun` is the separate [[NewTarget]]
   // goal and must NOT be reused for this.
   spec_set_eval_super(env_has_super_home(rt, env))
-  match parse_eval_program(src, allow_fun, frames) {
+  match
+    parse_eval_program(
+      src,
+      allow_fun,
+      frames,
+      rt.strict.length() > 0 && rt.strict[0],
+    ) {
     Ok(stmts) => {
       // 19.2.1.3: the check is performed by eval, not by the Script
       // parser, so an indirect eval (which never inherits the caller's

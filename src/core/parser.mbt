@@ -1084,7 +1084,7 @@ fn parse_program_with_strict(
   let empty : Array[Array[String]] = []
   // Ordinary Script code has no [[HomeObject]]: 16.1.1 rejects super.
   spec_set_eval_super(false)
-  parse_program_with_strict_ex(src, false, empty)
+  parse_program_with_strict_ex(src, false, empty, false)
 }
 
 ///|
@@ -1092,12 +1092,16 @@ fn parse_program_with_strict_ex(
   src : String,
   allow_new_target : Bool,
   private_frames : Array[Array[String]],
+  inherit_strict : Bool,
 ) -> Result[(Array[Stmt], Bool), String] {
   let s = match make_stream(src) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let strict = source_is_strict(s)
+  // 18.2.1.1: a direct eval inherits the caller's strictness WITHOUT a
+  // synthetic "use strict"; statement (whose completion value would
+  // otherwise leak out of eval). Indirect eval passes false.
+  let strict = inherit_strict || source_is_strict(s)
   let p : Parser = {
     pos: 0,
     strict,
@@ -1166,8 +1170,10 @@ pub fn parse_eval_program(
   src : String,
   allow : Bool,
   private_frames : Array[Array[String]],
+  inherit_strict : Bool,
 ) -> Result[Array[Stmt], String] {
-  match parse_program_with_strict_ex(src, allow, private_frames) {
+  match
+    parse_program_with_strict_ex(src, allow, private_frames, inherit_strict) {
     Ok((stmts, _)) => Ok(stmts)
     Err(e) => Err(e)
   }

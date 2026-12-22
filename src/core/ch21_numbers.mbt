@@ -391,11 +391,17 @@ fn ch21_pow(a : Double, b : Double) -> Double {
   // loop or exp/ln call. Letting ±Infinity reach pow_d()'s loop is what hung
   // batch 68 of CI run 48521640333. This function is the single semantic
   // entry point: both Math.pow and the `**` operator route here.
-  if is_nan(a) || is_nan(b) {
+  // 6.1.6.1.3: the exponent cases come FIRST. In particular an exponent
+  // of +0/-0 returns 1 even when the base is NaN
+  // (applying-the-exp-operator_A2 / A3.js).
+  if is_nan(b) {
     return nan()
   }
   if b == 0.0 {
     return 1.0
+  }
+  if is_nan(a) {
+    return nan()
   }
   let pinf = inf()
   let ninf = 0.0 - inf()

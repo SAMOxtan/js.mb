@@ -60,7 +60,15 @@ fn call_string_method(
         ),
       )
     }
-    return Ok(iter_string_code_points(rt, to_string(this_v, rt)))
+    // 22.1.3.32 step 2: `Let S be ? ToString(O)` — an abrupt completion
+    // from ToPrimitive(string) MUST propagate (this-val-to-str-err.js).
+    // Every other String.prototype method below uses this checked channel;
+    // the plain to_string projection here swallowed the thrown error.
+    let sv = match to_string_checked(this_v, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(iter_string_code_points(rt, sv))
   }
   // 22.1.3: every String.prototype method starts with
   // RequireObjectCoercible(this value) followed by ToString. Nullish
@@ -164,6 +172,11 @@ fn call_string_method(
       i = s.length() + i
     }
     if i < 0 || i >= s.length() {
+      // 22.1.3.1 step 6: at returns undefined out of range, while
+      // charAt returns the empty string.
+      if m == "at" {
+        return Ok(VUndefined)
+      }
       return Ok(VStr(""))
     }
     return Ok(VStr(slice_str(s, i, i + 1)))
@@ -357,14 +370,41 @@ fn call_string_method(
     return Ok(VStr(sp_trim(s, m)))
   }
   if m == "repeat" {
-    let n = match sp_integer_checked(arg(args, 0), rt) {
+    // 21.1.3.13: count goes through ? ToIntegerOrInfinity, which must
+    // KEEP ±Infinity. sp_integer_checked is the ToIndex-style projection
+    // that folds them to 0, so ''.repeat(Infinity) used to return "".
+    let d = match sp_int_or_inf_checked(arg(args, 0), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if n < 0 {
+    // 7.1.5 truncates toward zero BEFORE the sign branch: -0.5 -> -0 is
+    // NOT < 0. floor/ceil on an infinity is avoided.
+    let dt = if d == inf() || d == 0.0 - inf() {
+      d
+    } else if d < 0.0 {
+      ceil_d(d)
+    } else {
+      floor_d(d)
+    }
+    // step 4 / step 5: negative or +infinity is a RangeError.
+    if dt < 0.0 || dt == inf() {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid repeat count")))
     }
-    return Ok(VStr(repeat_str(s, n)))
+    // An empty S or a zero count yields "" without materializing T.
+    if s.length() == 0 || dt == 0.0 {
+      return Ok(VStr(""))
+    }
+    let total = dt * s.length().to_double()
+    if total > 9007199254740991.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid string length")))
+    }
+    // dt is finite and dt * len <= 2^53-1; len >= 1 so dt <= 2^53-1,
+    // but repeat_str takes Int32, so clamp to the engine's string cap.
+    let cap = 2147483647.0
+    if dt > cap {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid string length")))
+    }
+    return Ok(VStr(repeat_str(s, dt.to_int())))
   }
   if m == "padStart" || m == "padEnd" {
     let target = match sp_integer_checked(arg(args, 0), rt) {

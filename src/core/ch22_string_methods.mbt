@@ -114,17 +114,17 @@ fn sp_to_uint32_checked(v : Value, rt : RT) -> Result[Double, Flow] {
 ///|
 /// 22.1.3.x: position = ToIntegerOrInfinity, clamped to [0, len].
 fn sp_position(rt : RT, v : Value, len : Int32) -> Result[Int32, Flow] {
-  let p = match to_integer_checked(v, rt) {
+  // 22.1.3.x: position = min(max(ToIntegerOrInfinity(pos), 0), len).
+  // to_integer_checked folds |d|>1e308 (incl. ±Infinity) to 0 for ToIndex
+  // callers, so `str.includes('!', Infinity)` used to start at 0 and
+  // return true. sp_int_or_inf_checked keeps infinity alive and
+  // sp_clamp_bound does the clamp with IEEE comparisons (+inf -> len,
+  // -inf / NaN -> 0), exactly like the slice/substring family.
+  let d = match sp_int_or_inf_checked(v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  if p < 0 {
-    Ok(0)
-  } else if p > len {
-    Ok(len)
-  } else {
-    Ok(p)
-  }
+  Ok(sp_clamp_bound(d, len))
 }
 
 ///|
@@ -455,9 +455,17 @@ fn sp_match_all(
       }
     }
   }
-  let m = match sp_get_method(rt, regexp, "Symbol.matchAll") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.1.3.16 step 2: a non-Object regexp goes straight to
+  // RegExpCreate(regexp, "g") — NO @@matchAll [[Get]] on the primitive's
+  // prototype (cstm-matchall-on-bigint/string-primitive.js install a
+  // throwing getter there). sp_match already has this exact guard.
+  let m = if ch27_is_object(regexp) == false {
+    VUndefined
+  } else {
+    match sp_get_method(rt, regexp, "Symbol.matchAll") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if (m is VUndefined) == false {
     return call_value(rt, regexp, m, [VStr(sv)])

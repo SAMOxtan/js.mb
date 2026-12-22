@@ -339,6 +339,87 @@ fn proxy_object_dispatch(
       ),
     )
   }
+  // 10.5.6 steps 12-20: a true trap result is still bound by the target's
+  // descriptors and extensibility. These reads happen AFTER the trap call.
+  let desc = match to_property_descriptor(rt, arg(args, 2)) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let k = to_property_key(arg(args, 1), rt)
+  let real_target = proxy_target(rt, oid)
+  let target_desc = match ch20_get_own_desc_trap(rt, real_target, k) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let extensible = spec_is_extensible(rt, real_target)
+  let setting_config_false = desc.has_configurable && desc.configurable == false
+  if target_desc is VUndefined {
+    // 19.a / 19.b
+    if extensible == false || setting_config_false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy defineProperty trap reported a non-configurable property on a target without one",
+          ),
+        ),
+      )
+    }
+    return Ok(Some(target))
+  }
+  let tcfg = to_boolean(get_value_prop(rt, target_desc, "configurable"), rt)
+  let twritable = to_boolean(get_value_prop(rt, target_desc, "writable"), rt)
+  let is_data = (get_value_prop(rt, target_desc, "writable") is VUndefined) ==
+    false ||
+    (get_value_prop(rt, target_desc, "value") is VUndefined) == false
+  // 16.c.i: non-configurable writable data target cannot be made
+  // non-writable while setting [[Configurable]] to false.
+  if setting_config_false &&
+    tcfg == false &&
+    is_data &&
+    twritable &&
+    desc.has_writable &&
+    desc.writable == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "proxy defineProperty trap made a writable target property non-writable",
+        ),
+      ),
+    )
+  }
+  // 20.b
+  if setting_config_false && tcfg {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "proxy defineProperty trap made a configurable target property non-configurable",
+        ),
+      ),
+    )
+  }
+  // 20.a: IsCompatiblePropertyDescriptor(extensibleTarget, Desc, targetDesc)
+  let target_accessor = (get_value_prop(rt, target_desc, "get") is VUndefined) ==
+    false ||
+    (get_value_prop(rt, target_desc, "set") is VUndefined) == false
+  if descriptor_invariants_hold(
+      tcfg,
+      to_boolean(get_value_prop(rt, target_desc, "enumerable"), rt),
+      twritable,
+      target_accessor,
+      get_value_prop(rt, target_desc, "value"),
+      get_value_prop(rt, target_desc, "get"),
+      get_value_prop(rt, target_desc, "set"),
+      desc,
+    ) ==
+    false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "proxy defineProperty trap result is incompatible with the target",
+        ),
+      ),
+    )
+  }
   Ok(Some(target))
 }
 

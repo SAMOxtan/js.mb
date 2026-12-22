@@ -1134,38 +1134,19 @@ fn call_reflect(
     // canonical indices all return the spec's Boolean. Other targets keep
     // the existing projection unchanged.
     let receiver = if args.length() > 3 { arg(args, 3) } else { target }
-    if ta_is_instance(rt, obj_id_of(target)) {
-      let ok = match ta_internal_set(rt, target, key, arg(args, 2), receiver) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      return Ok(VBool(ok))
-    }
-    let (canon, cidx) = ta_canonical_index(key)
-    let same = strict_eq(target, receiver)
-    if canon && same == false {
-      if ta_is_instance(rt, obj_id_of(target)) &&
-        ta_valid_index(rt, obj_id_of(target), cidx) == false {
-        return Ok(VBool(true))
-      }
-      let _ = match set_prop_accessor(rt, receiver, key, arg(args, 2)) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      return Ok(VBool(true))
-    }
-    // 28.1.6: preserve the exotic soft-failure `false` result instead of
-    // the ordinary "always true" shim.
-    let (handled, ok) = match
-      ta_exotic_set(rt, obj_id_of(target), key, arg(args, 2)) {
+    // 28.1.6 step 5: Return ? target.[[Set]](key, V, receiver).
+    // ta_internal_set is exactly that internal method: for an
+    // Integer-Indexed exotic it applies 10.4.5.5, otherwise it resolves
+    // 10.1.9.2 OrdinarySetWithOwnDescriptor (prototype-chain recursion,
+    // accessor setter with Receiver as this, Receiver ownDesc checks and
+    // the Boolean soft-failure results). The previous shim wrote the
+    // value straight onto target and always returned true, which skipped
+    // every one of those observable steps.
+    let ok = match ta_internal_set(rt, target, key, arg(args, 2), receiver) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if handled {
-      return Ok(VBool(ok))
-    }
-    set_value_prop(rt, target, key, arg(args, 2))
-    return Ok(VBool(true))
+    return Ok(VBool(ok))
   }
   if m == "has" {
     return Ok(VBool(has_prop(rt, obj_id_of(target), key)))

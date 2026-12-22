@@ -1535,8 +1535,12 @@ fn call_arraybuffer(
       )
     }
     let size = ab_size(rt, id)
+    // 25.2.3.13 / 25.3.3.4: ToIntegerOrInfinity preserves ±Infinity.
+    // ta_to_int (to_integer_checked) folds +Infinity and >1e308 to 0,
+    // which broke slice(Infinity, ...) / slice(..., 0x100000000).
+    // array_like_to_int_checked is the exact c23_norm sentinel channel.
     let start = c23_norm(
-      match ta_to_int(rt, arg(args, 0)) {
+      match array_like_to_int_checked(rt, arg(args, 0)) {
         Ok(x) => x
         Err(e) => return Err(e)
       },
@@ -1544,7 +1548,7 @@ fn call_arraybuffer(
     )
     let mut end = if args.length() > 1 && (arg(args, 1) is VUndefined) == false {
       c23_norm(
-        match ta_to_int(rt, args[1]) {
+        match array_like_to_int_checked(rt, args[1]) {
           Ok(x) => x
           Err(e) => return Err(e)
         },

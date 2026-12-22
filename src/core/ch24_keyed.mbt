@@ -107,7 +107,11 @@ fn ch24_get_or_insert(
       ),
     )
   }
-  let key = arg(args, 0)
+  // 24.1.3.x step 4: CanonicalizeKeyedCollectionKey maps -0𝔽 to +0𝔽
+  // BEFORE the Has lookup and before the callback receives the key
+  // (canonical-key-passed-to-callback.js). Reuse the same channel as
+  // Set.add / ch24_obj_from_values.
+  let key = ch24_plus_zero(arg(args, 0))
   if weak && ch24_can_be_held_weakly(rt, key) == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Invalid key used in WeakMap")),
@@ -733,7 +737,7 @@ fn call_weakmap_method(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let id = obj_id_of(this_v)
-  if ch24_valid_obj(rt, id, "WeakMap") == false {
+  if ch24_valid_obj(rt, id, "WeakMap") == false || proto_of(rt, "WeakMap") == id {
     return Err(
       FThrow(
         error_obj(
@@ -744,7 +748,8 @@ fn call_weakmap_method(
   }
   if m == "set" {
     let key = arg(args, 0)
-    if ch24_is_object_key(key) == false {
+    // 24.3.3.x: CanBeHeldWeakly (objects and non-registered Symbols).
+    if ch24_can_be_held_weakly(rt, key) == false {
       return Err(
         FThrow(error_obj(rt, "TypeError", "Invalid value used as weak map key")),
       )
@@ -922,15 +927,106 @@ fn ch24_set_from_values(
 }
 
 ///|
+/// 24.1.1 / 24.2.1 / 24.3.1 / 24.4.1: GetIterator + the adder loop
+/// (AddEntriesFromIterable for Map / WeakMap, single-value form for Set).
+/// `pairwise` selects the entry-object form. 7.4.6 step 5: when the
+/// completion is a throw, the return hook's own result is ignored, so
+/// `let _ = iter_close(...)` followed by `return Err(e)` is normative.
+fn ch24_from_iterable(
+  rt : RT,
+  target : Value,
+  iterable : Value,
+  adder : Value,
+  pairwise : Bool,
+) -> Result[Unit, Flow] {
+  let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let iter_fn = match get_prop_accessor(rt, iterable, it_key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let it = match call_value(rt, iterable, iter_fn, []) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut limit : Int32 = 0
+  while limit < 1000000 {
+    let next = match iter_record_next(rt, it) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let step = match call_value(rt, it, next, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let done = match get_prop_accessor(rt, step, "done") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if to_boolean(done, rt) {
+      break
+    }
+    let v = match get_prop_accessor(rt, step, "value") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let cargs : Array[Value] = if pairwise {
+      // AddEntriesFromIterable step 9.f: non-object nextItem closes the
+      // iterator; then Get(nextItem,"0") and Get(nextItem,"1") in order.
+      if iter_is_object(v) == false {
+        let _ = iter_close(rt, it)
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Iterator value is not an entry object"),
+          ),
+        )
+      }
+      let k = match get_prop_accessor(rt, v, "0") {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      let val = match get_prop_accessor(rt, v, "1") {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      [k, val]
+    } else {
+      [v]
+    }
+    match call_value(rt, target, adder, cargs) {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
+    }
+    limit = limit + 1
+  }
+  Ok(())
+}
+
+///|
 fn ch24_new_map(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Map", proto_of(rt, "Map"))
   set_prop(rt, id, "size", VNum(0.0))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let src = match ch24_iterable_to_array(rt, args[0]) {
+    // 24.1.1 step 7: Get(map,"set") BEFORE GetIterator; IsCallable is
+    // checked even when the iterator turns out to be empty.
+    let adder = match get_prop_accessor(rt, VObj(id), "set") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let _ = match ch24_map_from_entries(rt, id, src) {
+    if c23_is_callable(adder) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Map adder is not callable")),
+      )
+    }
+    let _ = match ch24_from_iterable(rt, VObj(id), args[0], adder, true) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -944,11 +1040,17 @@ fn ch24_new_set(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Set", proto_of(rt, "Set"))
   set_prop(rt, id, "size", VNum(0.0))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let src = match ch24_iterable_to_array(rt, args[0]) {
+    // 24.2.1 step 7: Get(set,"add") BEFORE GetIterator.
+    let adder = match get_prop_accessor(rt, VObj(id), "add") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let _ = match ch24_set_from_values(rt, id, src) {
+    if c23_is_callable(adder) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Set adder is not callable")),
+      )
+    }
+    let _ = match ch24_from_iterable(rt, VObj(id), args[0], adder, false) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -961,11 +1063,17 @@ fn ch24_new_set(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 fn ch24_new_weakmap(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "WeakMap", proto_of(rt, "WeakMap"))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let src = match ch24_iterable_to_array(rt, args[0]) {
+    // 24.3.1.1: Get(map,"set") → IsCallable → AddEntriesFromIterable.
+    let adder = match get_prop_accessor(rt, VObj(id), "set") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let _ = match ch24_map_from_entries(rt, id, src) {
+    if c23_is_callable(adder) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "WeakMap adder is not callable")),
+      )
+    }
+    let _ = match ch24_from_iterable(rt, VObj(id), args[0], adder, true) {
       Ok(u) => u
       Err(e) => return Err(e)
     }

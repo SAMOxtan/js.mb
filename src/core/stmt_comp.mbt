@@ -131,7 +131,17 @@ fn eval_stmt_list_comp(
     // `break` after a valued statement carries the StatementList's value
     // onward (6.2.4.4 has no [[Type]] special case). This is what makes
     // `L: for (...) { i; break L; }` evaluate to the last loop value.
-    let filled = update_empty(s, comp_value(sl))
+    // 13.1.7: sl.[[Value]] may itself be EMPTY (the innermost
+    // StatementList : StatementListItem production returns s directly).
+    // EMPTY is NOT the JS value undefined, so comp_value(sl)'s projection
+    // must not be fed to update_empty here: that would turn an empty
+    // `break;` / empty case body into a non-empty undefined and make
+    // 14.12.2 CaseBlockEvaluation lose the accumulated V (switch/cptn-*).
+    let filled = if is_empty_value(sl) {
+      s
+    } else {
+      update_empty(s, comp_value(sl))
+    }
     if is_abrupt(filled) {
       return filled
     }
@@ -1187,11 +1197,16 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         Ok(x) => x
         Err(out) => return out
       }
+      // 14.3.3 step 5: Return Completion(UpdateEmpty(stmtCompletion,
+      // undefined)). An empty body must NOT inherit the StatementList's
+      // previous value via 13.1.7 step 4 — the no-else branch below
+      // already returns a non-empty undefined for exactly this reason.
       if to_boolean(cv, rt) {
-        eval_stmt_comp(rt, env, this_v, a)
+        update_empty(eval_stmt_comp(rt, env, this_v, a), VUndefined)
       } else {
         match b {
-          Some(x) => eval_stmt_comp(rt, env, this_v, x)
+          Some(x) =>
+            update_empty(eval_stmt_comp(rt, env, this_v, x), VUndefined)
           // 14.3.3: the no-else branch is NormalCompletion(undefined),
           // a NON-empty value that replaces the previous statement's value.
           None => normal_c(VUndefined)
@@ -1301,7 +1316,20 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
             )
           } else {
             let with_env = new_object_env(rt, env, oid)
-            eval_stmt_comp(rt, with_env, this_v, body)
+            // 13.11.7 step 10: a normal EMPTY body completion becomes
+            // NormalCompletion(undefined), a NON-empty undefined that
+            // replaces the StatementList's previous value. step 11
+            // returns every other completion unchanged.
+            let c = eval_stmt_comp(rt, with_env, this_v, body)
+            match c.kind {
+              CNormal =>
+                if is_empty_value(c) {
+                  normal_c(VUndefined)
+                } else {
+                  c
+                }
+              _ => c
+            }
           }
         }
       }

@@ -788,17 +788,31 @@ fn array_like_to_spliced(
   len : Double,
   span : Int32,
 ) -> Result[Value, Flow] {
-  let (start, dc) = match array_like_splice_bounds(rt, args, len) {
+  // 23.1.3.33: actualStart / actualDeleteCount must stay in the Double
+  // domain. array_like_splice_bounds projects them to Int32 (folding a
+  // ToLength-sized deleteCount to 2147483647), which made new_len huge and
+  // skipped the >2^31 index region entirely. array_like_splice already
+  // uses this exact _d channel for the same reason.
+  let (start_d, dc_d) = match array_like_splice_bounds_d(rt, args, len) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  let start = array_like_clamped_len(start_d)
+  let dc = array_like_clamped_len(dc_d)
   let items : Array[Value] = []
   let mut ai = 2
   while ai < args.length() {
     items.push(args[ai])
     ai = ai + 1
   }
-  let new_len = len - dc.to_double() + items.length().to_double()
+  let new_len = len - dc_d + items.length().to_double()
+  // 23.1.3.33 step 12: newLen > 2**53 - 1 is a TypeError BEFORE
+  // ArrayCreate (step 13). array_like_array_create raises RangeError for
+  // length > 2**32 - 1, so this check must come first
+  // (length-exceeding-array-length-limit.js asserts TypeError at 2**53).
+  if new_len > 9007199254740991.0 {
+    return Err(array_like_type_error(rt, "Array length exceeds 2^53-1"))
+  }
   let out = match array_like_array_create(rt, new_len) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -850,7 +864,49 @@ fn array_like_to_spliced(
     r = r + 1
     i = i + 1
   }
-  let _ = array_like_set_throw(rt, out, "length", VNum(r.to_double()))
+  // Past the Int32 ceiling, enumerate OwnPropertyKeys (Proxy ownKeys trap
+  // included via ch20_own_keys) for the trailing span, in ascending order.
+  // The Int32 loop above cannot reach these indices and a 2^53-step loop
+  // would never finish; only PRESENT big own keys need CreateDataProperty.
+  let tail_start = start_d + dc_d
+  if tail_start > 2147483648.0 || len > 2147483648.0 {
+    let ks = ch20_own_keys(rt, ov)
+    let big_keys : Array[String] = []
+    let big_vals : Array[Double] = []
+    let mut ki = 0
+    while ki < ks.length() {
+      let key = ks[ki]
+      let d = to_number(VStr(key), rt)
+      if d >= 2147483648.0 &&
+        d < 9007199254740991.0 &&
+        d == floor_d(d) &&
+        d.to_int64().to_string() == key &&
+        d >= tail_start &&
+        d < len {
+        let mut pos = 0
+        while pos < big_vals.length() && big_vals[pos] < d {
+          pos = pos + 1
+        }
+        big_vals.insert(pos, d)
+        big_keys.insert(pos, key)
+      }
+      ki = ki + 1
+    }
+    let mut bi = 0
+    while bi < big_keys.length() {
+      let v = match array_like_get(rt, ov, big_keys[bi]) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      let dest = r.to_double() + (big_vals[bi] - tail_start)
+      let _ = match array_like_cdp(rt, out, dest.to_int64().to_string(), v) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      bi = bi + 1
+    }
+  }
+  let _ = array_like_set_throw(rt, out, "length", VNum(new_len))
   Ok(out)
 }
 

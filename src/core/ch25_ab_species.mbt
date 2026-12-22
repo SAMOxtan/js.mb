@@ -123,6 +123,18 @@ fn ab_species_slice(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 25.2.3.13 step 19 / 25.3.3.4: SameValue(new, O) is a TypeError.
+  // A @@species constructor returning the receiver itself otherwise
+  // passed validation and copied the buffer in place.
+  if strict_eq(new_v, this_v) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "species constructor returned the same ArrayBuffer",
+        ),
+      ),
+    )
+  }
   let nid = match ab_validate_slice_result(rt, new_v, newlen) {
     Ok(x) => x
     Err(e) => return Err(e)

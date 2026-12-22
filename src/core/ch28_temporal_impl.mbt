@@ -277,6 +277,10 @@ fn tm_ns_string(rt : RT, v : Value) -> Result[String, Flow] {
         Ok(t)
       }
     }
+    // ToBigInt(false) = 0n and ToBigInt(true) = 1n are both legal
+    // epochNanoseconds arguments (argument-convert.js). Keep the same
+    // decimal-string internal representation as VBigInt.
+    VBool(b) => Ok(if b { "1" } else { "0" })
     _ =>
       Err(
         FThrow(

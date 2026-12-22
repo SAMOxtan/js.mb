@@ -1466,7 +1466,15 @@ fn call_object_method(
     return Ok(VBool(spec_has_own_prop(rt, t, key)))
   }
   if m == "isPrototypeOf" {
-    // 20.1.3.3 step 1: ? ToObject(this value).
+    // 20.1.3.3 step 1 comes BEFORE step 2: a non-Object V returns false
+    // without ever calling ToObject(this value). This is why
+    // isPrototypeOf.call(null, Symbol()) is false, not a TypeError
+    // (null-this-and-primitive-arg-returns-false.js).
+    match arg(args, 0) {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ => return Ok(VBool(false))
+    }
+    // 20.1.3.3 step 2: ? ToObject(this value).
     let o = match ch20_require_object(rt, this_v) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -1514,11 +1522,26 @@ fn call_object_method(
 
   // ---- 20.1.2 Object static methods (argument-based) ----
   if m == "assign" {
-    // 20.1.2.1 Object.assign ( target, ...sources ): every enumerable own
-    // property (string and symbol keys) is copied.
-    let target = match ch20_require_object(rt, arg(args, 0)) {
-      Ok(t) => t
-      Err(e) => return Err(e)
+    // 20.1.2.1 step 1: `Let to be ? ToObject(target)`. nullish must throw,
+    // every other primitive is boxed (ch20_wrap_primitive). The previous
+    // shim returned the primitive verbatim and ch20_store silently dropped
+    // the writes, so `Object.assign("test", {...})` returned a string.
+    let target0 = arg(args, 0)
+    match target0 {
+      VUndefined | VNull =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Cannot convert undefined or null to object",
+            ),
+          ),
+        )
+      _ => ()
+    }
+    let to = ch20_to_object_value(rt, target0)
+    // step 2: If only one argument was passed, return to.
+    if args.length() <= 1 {
+      return Ok(to)
     }
     let mut i = 1
     while i < args.length() {
@@ -1530,9 +1553,31 @@ fn call_object_method(
           if ch20_is_enumerable(rt, src, ks[j]) {
             // 20.1.2.1: `? Get(from, nextKey)` — an accessor getter that
             // throws must abort the assign, not write `undefined`.
-            match get_value_slot(rt, src, ks[j]) {
-              Ok(v) => ch20_store(rt, target, ks[j], v)
+            let v = match get_value_slot(rt, src, ks[j]) {
+              Ok(x) => x
               Err(e) => return Err(e)
+            }
+            // step 5.c.iii.3: `Perform ? Set(to, nextKey, propValue, true)`.
+            // ta_internal_set is to.[[Set]](P, V, O): it calls an own
+            // accessor's setter with `to` as this, returns false for a
+            // non-writable data property, and ch20_define_prop rejects a
+            // sealed target. Set(..., Throw=true) turns false into TypeError.
+            let ok = match ta_internal_set(rt, to, ks[j], v, to) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            if ok == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot assign to read only property '" +
+                    ks[j] +
+                    "' in Object.assign",
+                  ),
+                ),
+              )
             }
           }
           j = j + 1
@@ -1540,7 +1585,7 @@ fn call_object_method(
       }
       i = i + 1
     }
-    return Ok(target)
+    return Ok(to)
   }
   if m == "create" {
     // 20.1.2.2 Object.create ( proto [ , propertiesObject ] ).

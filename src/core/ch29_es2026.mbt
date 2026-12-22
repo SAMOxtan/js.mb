@@ -730,6 +730,14 @@ fn ch29_fsum_add(partials : Array[Double], x0 : Double) -> Array[Double] {
       y = t
     }
     let hi = x + y
+    // 21.2.x NOTE: an intermediate overflow must not poison the exact
+    // expansion. partials must stay finite, so keep y unmerged and carry
+    // x to the next partial; a later -1e308 will cancel it exactly.
+    if hi == inf() || hi == 0.0 - inf() || is_nan(hi) {
+      out.push(y)
+      i = i + 1
+      continue
+    }
     let lo = y - (hi - x)
     if lo != 0.0 {
       out.push(lo)
@@ -896,12 +904,54 @@ fn ch29_buffer_transfer(
   let mut start = 0
   let mut end = size
   if slicing {
+    // 25.2.4.x ResolveBounds: ? ToIntegerOrInfinity with the 7.1.4
+    // abrupt check. to_integer is a pure Int32 projection: it swallowed
+    // Symbol/BigInt/thrower TypeErrors and folded ±Infinity / 2^53 to 0
+    // (argument-coercion.js). array_like_to_int_checked keeps ±Infinity
+    // at the c23_norm sentinel extremes.
     let a0 = arg(args, 0)
     if is_nullish(a0) == false {
-      start = c23_norm(to_integer(a0, rt), size)
+      start = c23_norm(
+        match array_like_to_int_checked(rt, a0) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        },
+        size,
+      )
     }
     let a1 = arg(args, 1)
-    end = if is_nullish(a1) { size } else { c23_norm(to_integer(a1, rt), size) }
+    // ResolveBounds step 5 exempts ONLY undefined, not null.
+    let final_idx = if a1 is VUndefined {
+      size
+    } else {
+      c23_norm(
+        match array_like_to_int_checked(rt, a1) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        },
+        size,
+      )
+    }
+    // step 10-11: bounds resolution may have detached O.
+    if ab_is_detached(rt, bid) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot operate on a detached buffer"),
+        ),
+      )
+    }
+    // step 13-14: currentLen < final is a RangeError, AFTER the
+    // non-detachment check ("Must verify non-detachment before final
+    // bounds check").
+    if ab_size(rt, bid) < final_idx {
+      return Err(
+        FThrow(
+          error_obj(rt, "RangeError", "Receiver shrank below resolved end"),
+        ),
+      )
+    }
+    end = final_idx
+    // step 9: newLen = max(final - first, 0).
     if end < start {
       end = start
     }

@@ -86,6 +86,14 @@ fn builtin_length_of(dispatch : String) -> Double {
   if dispatch == "Object.defineProperties" {
     return 2.0
   }
+  // 24.1.3.x / 24.3.3.x getOrInsertComputed(key, callbackfn) has
+  // length 2. The sorted intrinsic declaration table has getOrInsert
+  // but not the Computed variant, so the tail-table fallback used to
+  // report 1 (upsert length.js / verifyPrimordialCallableProperty).
+  if dispatch == "Map.prototype.getOrInsertComputed" ||
+    dispatch == "WeakMap.prototype.getOrInsertComputed" {
+    return 2.0
+  }
   if dispatch == "Function.prototype.bind" {
     return 1.0
   }
