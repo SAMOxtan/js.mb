@@ -424,7 +424,20 @@ fn ch20_get_own_desc_trap(
 ///|
 fn ch20_store(rt : RT, target : Value, key : String, v : Value) -> Unit {
   match target {
-    VObj(id) => set_prop(rt, id, key, v)
+    VObj(id) =>
+      // 10.4.5.3: only canonical integer indices are exotic; "length"
+      // uses OrdinaryDefineOwnProperty. set_prop rejects TA "length"
+      // writes to model the ASSIGNMENT path (getter-only on the
+      // prototype), but defineProperty must be able to install an own
+      // data property that shadows it (concat fake-length cases).
+      if id >= 0 &&
+        id < rt.objs.length() &&
+        key == "length" &&
+        is_ta_kind(rt.objs[id].kind) {
+        rt.objs[id].props[key] = v
+      } else {
+        set_prop(rt, id, key, v)
+      }
     VFunc(fid) => set_func_prop(rt, fid, key, v)
     _ => ()
   }

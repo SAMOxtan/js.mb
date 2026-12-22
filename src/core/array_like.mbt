@@ -171,6 +171,23 @@ fn array_like_has(rt : RT, ov : Value, key : String) -> Bool {
 }
 
 ///|
+/// 7.3.11 HasProperty via the Proxy-checked channel. proxy_has handles the
+/// "has" trap (including its false-result invariant) and delegates to
+/// spec_has_prop for ordinary values; the TA view resync is kept here so
+/// length-tracking receivers observe a resized Data Block.
+fn array_like_has_checked(
+  rt : RT,
+  ov : Value,
+  key : String,
+) -> Result[Bool, Flow] {
+  let tid = obj_id_of(ov)
+  if tid >= 0 && tid < rt.objs.length() && is_ta_kind(rt.objs[tid].kind) {
+    ta_resync_view(rt, tid)
+  }
+  proxy_has(rt, ov, key)
+}
+
+///|
 fn array_like_get(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   get_prop_accessor(rt, ov, key)
 }
@@ -211,7 +228,15 @@ fn array_like_delete_or_throw(
   ov : Value,
   key : String,
 ) -> Result[Unit, Flow] {
-  if spec_delete_prop(rt, ov, key) == false {
+  // 10.5.10 [[Delete]] for a Proxy runs the deleteProperty trap; the
+  // Bool-returning spec_delete_prop bypasses it entirely (K7
+  // return-abrupt-from-delete-proxy-target.js). proxy_delegates to
+  // spec_delete_prop for ordinary values, so this is an equivalent lift.
+  let deleted = match proxy_delete(rt, ov, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if deleted == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "Cannot delete property '" + key + "'")),
     )
@@ -292,6 +317,18 @@ fn array_like_concat(
       let full = match array_like_len_full(rt, item) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      // 23.1.3.1 step 5.c.iii: If n + len > 2^53 - 1, throw a
+      // TypeError. Without this the final Set(A,"length",n) raises a
+      // RangeError from 10.4.2.2 (arg-length-exceeding-integer-limit.js).
+      if n.to_double() + full > 9007199254740991.0 {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Array.prototype.concat: result length exceeds 2^53 - 1",
+            ),
+          ),
+        )
       }
       let clamped = array_like_clamped_len(full)
       let span = array_like_scan_upper(rt, item, full)
@@ -806,7 +843,11 @@ fn array_like_mutate(
     while (direction == -1 && k >= 0) || (direction == 1 && k < relevant) {
       let from_key = (from + k).to_string()
       let to_key = (to + k).to_string()
-      if array_like_has(rt, ov, from_key) {
+      let from_present = match array_like_has_checked(rt, ov, from_key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if from_present {
         let v = match array_like_get(rt, ov, from_key) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
@@ -833,8 +874,14 @@ fn array_like_mutate(
   while lo < hi {
     let a = lo.to_string()
     let b = (len - 1 - lo).to_string()
-    let ha = array_like_has(rt, ov, a)
-    let hb = array_like_has(rt, ov, b)
+    let ha = match array_like_has_checked(rt, ov, a) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let hb = match array_like_has_checked(rt, ov, b) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     let va = if ha {
       match array_like_get(rt, ov, a) {
         Ok(__jsmb_v) => __jsmb_v

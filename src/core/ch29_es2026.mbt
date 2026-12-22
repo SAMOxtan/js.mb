@@ -697,13 +697,37 @@ fn ch29_dispatch(
 }
 
 ///|
-/// 21.2.x Math.sumPrecise: sum an iterable of Numbers with
-/// compensated (Neumaier) addition; the empty sum is -0 and a non-Number
-/// element raises TypeError before any later elements are observed.
+/// 21.2.x (Grow-Expansion / partials): add one finite Double to an
+/// exact nonoverlapping expansion. Python math.fsum uses the same loop;
+/// summing the partials from smallest to largest at the end rounds once.
+fn ch29_fsum_add(partials : Array[Double], x0 : Double) -> Array[Double] {
+  let mut x = x0
+  let out : Array[Double] = []
+  let mut i = 0
+  while i < partials.length() {
+    let mut y = partials[i]
+    if abs_d(x) < abs_d(y) {
+      let t = x
+      x = y
+      y = t
+    }
+    let hi = x + y
+    let lo = y - (hi - x)
+    if lo != 0.0 {
+      out.push(lo)
+    }
+    x = hi
+    i = i + 1
+  }
+  out.push(x)
+  out
+}
+
+///|
+/// 21.2.x Math.sumPrecise: ES2026 state machine (minus-zero / finite /
+/// plus-infinity / minus-infinity / not-a-number), IteratorStepValue with
+/// IteratorClose on abrupt, and exact finite summation rounded once.
 fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
-  let mut sum = 0.0 - 0.0
-  let mut compensation = 0.0
-  let mut count = 0
   let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
   let iter_fn = match get_prop_accessor(rt, items, it_key) {
     Ok(v) => v
@@ -713,6 +737,10 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  // 0 = minus-zero, 1 = finite, 2 = plus-infinity, 3 = minus-infinity,
+  // 4 = not-a-number.
+  let mut state = 0
+  let mut partials : Array[Double] = []
   let mut limit : Int32 = 0
   while limit < 1000000 {
     let next = match iter_record_next(rt, it) {
@@ -735,27 +763,50 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
       Err(e) => return Err(e)
     }
     match v {
-      VNum(d) => {
-        let t = sum + d
-        if abs_d(sum) >= abs_d(d) {
-          compensation = compensation + (sum - t + d)
-        } else {
-          compensation = compensation + (d - t + sum)
+      VNum(d) =>
+        if state != 4 {
+          if is_nan(d) {
+            state = 4
+          } else if d == inf() {
+            state = if state == 3 { 4 } else { 2 }
+          } else if d == 0.0 - inf() {
+            state = if state == 2 { 4 } else { 3 }
+          } else if spec_is_neg_zero(d) == false && (state == 0 || state == 1) {
+            state = 1
+            partials = ch29_fsum_add(partials, d)
+          }
         }
-        sum = t
-        count = count + 1
-      }
-      _ =>
+      _ => {
+        // 21.2.x step 7.b.iv: Return ? IteratorClose(iteratorRecord, error).
+        // 7.4.6 step 5: a throw completion wins over the return hook's own
+        // abrupt / non-object result; only the hook's CALL is observable.
+        let _ = iter_close(rt, it)
         return Err(
           FThrow(error_obj(rt, "TypeError", "Math.sumPrecise expects Numbers")),
         )
+      }
     }
     limit = limit + 1
   }
-  if count == 0 {
-    return Ok(VNum(0.0 - 0.0))
+  if state == 4 {
+    return Ok(VNum(0.0 / 0.0))
   }
-  Ok(VNum(sum + compensation))
+  if state == 2 {
+    return Ok(VNum(inf()))
+  }
+  if state == 3 {
+    return Ok(VNum(0.0 - inf()))
+  }
+  if state == 0 {
+    return Ok(VNum(0.0 * -1.0))
+  }
+  let mut s = 0.0
+  let mut j = 0
+  while j < partials.length() {
+    s = s + partials[j]
+    j = j + 1
+  }
+  Ok(VNum(s))
 }
 
 ///|
