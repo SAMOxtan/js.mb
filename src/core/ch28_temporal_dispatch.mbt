@@ -1056,6 +1056,17 @@ fn tm_with(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
+  // 28.x CreateTemporalDateTime / ISODateTimeWithinLimits on the merged
+  // with() record (throws-if-combined-date-time-outside-valid-iso-range.js).
+  if cname == "PlainDateTime" {
+    let lim_dt = "8640000086400000000000"
+    let ns0 = tm_point_ns(rt, nid, "PlainDateTime")
+    if tm_dec_cmp(ns0, lim_dt) >= 0 || tm_dec_cmp(ns0, "-" + lim_dt) <= 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+      )
+    }
+  }
   if cname == "ZonedDateTime" {
     match tm_zdt_recompute_epoch_ns(rt, nid) {
       Ok(_) => ()

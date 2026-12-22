@@ -1185,6 +1185,20 @@ fn tm_round_time_point(
   } else {
     rounded_axis
   }
+  // 28.x CreateTemporalDateTime / ISODateTimeWithinLimits on the ROUNDED
+  // time point: floor/ceil can cross the representable boundary even when
+  // the receiver is legal (prototype/round/limits.js). Exact decimal
+  // comparison, same lim_dt as the ISO-string / property-bag / arithmetic
+  // paths.
+  if cname == "PlainDateTime" {
+    let lim_dt = "8640000086400000000000"
+    if tm_dec_cmp(rounded, lim_dt) >= 0 ||
+      tm_dec_cmp(rounded, "-" + lim_dt) <= 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+      )
+    }
+  }
   if cname == "Instant" {
     match tm_check_instant_range(rt, rounded) {
       Ok(_) => ()

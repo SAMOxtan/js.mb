@@ -442,6 +442,16 @@ fn tm_construct(
         Err(e) => return Err(e)
       }
       tm_set_time(rt, id, t)
+      // 28.x ISODateTimeWithinLimits: the combined date+time of the
+      // constructed record must be strictly inside ±lim_dt.
+      // tm_iso_range above only checks the ISO date.
+      let lim_dt = "8640000086400000000000"
+      let ns0 = tm_point_ns(rt, id, "PlainDateTime")
+      if tm_dec_cmp(ns0, lim_dt) >= 0 || tm_dec_cmp(ns0, "-" + lim_dt) <= 0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+        )
+      }
     }
     let cal_idx = if cname == "PlainDateTime" {
       9

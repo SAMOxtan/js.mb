@@ -77,16 +77,10 @@ fn proxy_reflect_trap(
         ),
       )
     }
-    // 10.5.4 step 2: a false trap result is a TypeError.
-    if m == "preventExtensions" && b == false {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "proxy preventExtensions trap returned false",
-          ),
-        ),
-      )
-    }
+    // 10.5.4 step 2: a false booleanTrapResult RETURNS false; only step 4
+    // (true + still-extensible target) throws. A throw here made
+    // Reflect.preventExtensions(proxyWithFalseTrap) a TypeError instead of
+    // false (return-boolean-from-proxy-object.js).
     // 10.5.4 [[PreventExtensions]]: true requires a non-extensible target.
     if m == "preventExtensions" &&
       b &&

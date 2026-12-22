@@ -464,7 +464,7 @@ fn call_array_static(
     }
     let mut k = 0
     while k < len {
-      let _ = match array_like_cdp(rt, a, k.to_string(), args[k]) {
+      let _ = match c25_cdp_checked(rt, a, k.to_string(), args[k]) {
         Ok(u) => u
         Err(e) => return Err(e)
       }
