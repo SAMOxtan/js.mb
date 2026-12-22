@@ -28,8 +28,12 @@ fn ch26_is_object(v : Value) -> Bool {
 /// 26.2.3.1 CanBeHeldWeakly: Objects and (ES2026) Symbols can be weakly
 /// held. register also accepts regular / registered / well-known symbols
 /// as target and unregisterToken (return-undefined-register-symbol.js).
-fn ch26_can_be_held_weakly(v : Value) -> Bool {
-  ch26_is_object(v) || v is VSymbol(_)
+fn ch26_can_be_held_weakly(rt : RT, v : Value) -> Bool {
+  // 26.x CanBeHeldWeakly: Objects and Symbols NOT in the global symbol
+  // registry. ch24_can_be_held_weakly is the single complete channel;
+  // the old `ch26_is_object(v) || v is VSymbol(_)` wrongly admitted
+  // Symbol.for(...) (throws-when-target-cannot-be-held-weakly.js).
+  ch24_can_be_held_weakly(rt, v)
 }
 
 ///|
@@ -110,7 +114,7 @@ fn ch26_register(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let target = arg(args, 0)
-  if ch26_can_be_held_weakly(target) == false {
+  if ch26_can_be_held_weakly(rt, target) == false {
     return Err(
       FThrow(
         error_obj(
@@ -133,7 +137,7 @@ fn ch26_register(
     VUndefined => false
     _ => true
   }
-  if has_token && ch26_can_be_held_weakly(token) == false {
+  if has_token && ch26_can_be_held_weakly(rt, token) == false {
     return Err(
       FThrow(
         error_obj(
@@ -165,7 +169,9 @@ fn ch26_unregister(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let token = arg(args, 0)
-  if ch26_is_object(token) == false {
+  // 26.2.3.2 step 3: CanBeHeldWeakly, not IsObject. A regular Symbol is
+  // a valid unregister token (unregister-symbol-token.js).
+  if ch26_can_be_held_weakly(rt, token) == false {
     return Err(
       FThrow(
         error_obj(
@@ -208,7 +214,7 @@ fn new_ch26(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     // 26.1.1 / CanBeHeldWeakly: ES2026 non-registered Symbols can be
     // weakly held. ch26_can_be_held_weakly is the single channel already
     // used by FinalizationRegistry.register (return-symbol-target.js).
-    if ch26_can_be_held_weakly(target) == false {
+    if ch26_can_be_held_weakly(rt, target) == false {
       return Err(
         FThrow(error_obj(rt, "TypeError", "WeakRef target must be an object")),
       )

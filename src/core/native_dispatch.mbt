@@ -472,6 +472,12 @@ fn call_native(
               rt.objs[rid].kind == "Error" ||
               rt.objs[rid].kind == "ShadowRealm" ||
               rt.objs[rid].kind == "Array" ||
+              // 27.x: a Promise instance owns [[PromiseState]]; with this
+              // missing, super() in `class X extends Promise` bound the
+              // plain _super_this instead, so SpeciesConstructor /
+              // NewPromiseCapability / PerformPromiseThen rejected the
+              // subclass instance ("called on non-promise").
+              rt.objs[rid].kind == "Promise" ||
               // 28.x: symmetric with derived_bound_this — Temporal
               // instances own intrinsic internal slots (tm_brand).
               slice_str(rt.objs[rid].kind, 0, 9) == "Temporal."
