@@ -803,7 +803,7 @@ fn call_weakset_method(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let id = obj_id_of(this_v)
-  if ch24_valid_obj(rt, id, "WeakSet") == false {
+  if ch24_valid_obj(rt, id, "WeakSet") == false || proto_of(rt, "WeakSet") == id {
     return Err(
       FThrow(
         error_obj(
@@ -814,7 +814,8 @@ fn call_weakset_method(
   }
   if m == "add" {
     let key = arg(args, 0)
-    if ch24_is_object_key(key) == false {
+    // 24.4.3.x step 3: CanBeHeldWeakly (objects and non-registered Symbols).
+    if ch24_can_be_held_weakly(rt, key) == false {
       return Err(
         FThrow(error_obj(rt, "TypeError", "Invalid value used in weak set")),
       )
@@ -976,22 +977,59 @@ fn ch24_new_weakmap(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 fn ch24_new_weakset(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "WeakSet", proto_of(rt, "WeakSet"))
   if args.length() > 0 && is_nullish(args[0]) == false {
-    let src = match ch24_iterable_to_array(rt, args[0]) {
+    // 23.4.1.1 step 7: Get(set, "add") BEFORE GetIterator, and the
+    // IsCallable check must happen even for an empty iterator.
+    let adder = match get_prop_accessor(rt, VObj(id), "add") {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let els = array_elems(rt, src)
-    let mut i = 0
-    while i < els.length() {
-      if ch24_is_object_key(els[i]) == false {
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "Invalid value used in weak set")),
-        )
+    if c23_is_callable(adder) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "WeakSet adder is not callable")),
+      )
+    }
+    let it_key = to_property_key(VSymbol("Symbol.iterator"), rt)
+    let iter_fn = match get_prop_accessor(rt, args[0], it_key) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let it = match call_value(rt, args[0], iter_fn, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // step 9: IteratorStepValue, then Call(adder, set, « next »).
+    // An abrupt adder completion returns ? IteratorClose(iter, status).
+    let mut limit : Int32 = 0
+    while limit < 1000000 {
+      let next = match iter_record_next(rt, it) {
+        Ok(x) => x
+        Err(e) => return Err(e)
       }
-      if ch24_single_find(rt, id, els[i]) < 0 {
-        rt.objs[id].elems.push(els[i])
+      let step = match call_value(rt, it, next, []) {
+        Ok(x) => x
+        Err(e) => return Err(e)
       }
-      i = i + 1
+      let done = match get_prop_accessor(rt, step, "done") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if to_boolean(done, rt) {
+        break
+      }
+      let v = match get_prop_accessor(rt, step, "value") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match call_value(rt, VObj(id), adder, [v]) {
+        Ok(_) => ()
+        Err(e) => {
+          // 7.4.6 step 5: the original throw completion wins; the return
+          // hook's own abrupt / non-object result must not mask it.
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      limit = limit + 1
     }
   }
   Ok(VObj(id))
