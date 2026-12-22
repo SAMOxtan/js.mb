@@ -709,6 +709,30 @@ fn tm_with(
         ),
       )
     }
+    // 28.x Duration.prototype.with / IsValidDurationRecord: after
+    // CombineTemporalDurationRecord the ten fields must all have the same
+    // sign (or be zero); mixing positive and negative is a RangeError.
+    // tm_new_like copied the receiver's fields, so reading them back here
+    // adds no observable Get on the property bag.
+    let sk = tm_dur_keys_sorted()
+    let mut has_pos = false
+    let mut has_neg = false
+    let mut si = 0
+    while si < sk.length() {
+      let n = tm_dur_double_field(rt, nid, sk[si])
+      if n > 0.0 {
+        has_pos = true
+      }
+      if n < 0.0 {
+        has_neg = true
+      }
+      si = si + 1
+    }
+    if has_pos && has_neg {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "mixed-sign duration record")),
+      )
+    }
     return Ok(VObj(nid))
   }
   // 28.x PrepareTemporalFields / RejectObjectWithCalendarOrTimeZone:
