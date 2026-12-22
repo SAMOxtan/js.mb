@@ -265,7 +265,11 @@ fn tm_construct(
       0.0, 0.0, 0.0, 86400000000000.0, 3600000000000.0, 60000000000.0, 1000000000.0,
       1000000.0, 1000.0, 1.0,
     ]
-    let mut total_ns = 0.0
+    // 28.x IsValidDurationRecord: maxTimeDuration =
+    // 2**53 × 10**9 − 1 ns. Accumulate in the exact decimal-string domain
+    // (a Double product n*1e9 loses the 1 ns boundary), matching
+    // tm_duration_ns / tm_to_string_with_options' existing channel.
+    let mut total_dec = "0"
     while i < 10 {
       let v = tm_arg(args, i)
       let n = if v is VUndefined {
@@ -304,12 +308,15 @@ fn tm_construct(
           FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
         )
       }
-      total_ns = total_ns + n * dur_factors[i]
+      let vs = tm_int_dec(n)
+      if vs != "0" && dur_factors[i] > 0.0 {
+        total_dec = tm_dec_add(total_dec, tm_dec_mul_small(vs, dur_factors[i]))
+      }
       tm_set(rt, id, keys[i], VNum(n))
       i = i + 1
     }
-    let max_ns = 9007199254740991000000000.0
-    if total_ns > max_ns || total_ns < 0.0 - max_ns {
+    let lim = "9007199254740991999999999"
+    if tm_dec_cmp(total_dec, lim) > 0 || tm_dec_cmp(total_dec, "-" + lim) < 0 {
       return Err(
         FThrow(error_obj(rt, "RangeError", "Temporal: value out of range")),
       )

@@ -54,7 +54,7 @@ fn tm_rounding_increment(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  tm_check_increment_value(rt, d, smallest)
+  tm_check_increment_value(rt, d, smallest, false)
 }
 
 ///|
@@ -123,6 +123,7 @@ fn tm_check_increment_value(
   rt : RT,
   d0 : Double,
   smallest : String,
+  allow_solar : Bool,
 ) -> Result[Double, Flow] {
   // 28.x GetRoundingIncrementOption: ToIntegerWithTruncation happens
   // BEFORE the range check, so 2.5 -> 2 and 1e9+0.5 -> 1e9 are valid.
@@ -184,8 +185,18 @@ fn tm_check_increment_value(
     smallest == "nanosecond" ||
     smallest == "nanoseconds"
   if time_unit {
-    let bad = if d >= solar || d == maximum {
+    // 28.x: Instant.round admits increments that divide evenly into a
+    // solar day, including the solar-day-sized increment itself; the
+    // point-rounding types (PlainTime et al.) still reject an increment
+    // equal to the next coarser unit.
+    let bad = if d > solar ||
+      (allow_solar == false && (d == solar || d == maximum)) {
       true
+    } else if allow_solar {
+      // "allow increments that divide evenly into solar days" applies to
+      // EVERY time unit, not only increments above maximum: e.g. minute
+      // 40 (60 % 40 != 0 but 1440 % 40 == 0), second 25/50, ms/µs/ns 30.
+      maximum % d != 0.0 && solar % d != 0.0
     } else if d > maximum {
       solar % d != 0.0
     } else {
@@ -361,7 +372,7 @@ fn tm_read_diff_settings(
   }
   // Validate the already-read number in place; reading the property a
   // second time would duplicate the observable Get.
-  let inc = match tm_check_increment_value(rt, inc_v, smallest) {
+  let inc = match tm_check_increment_value(rt, inc_v, smallest, false) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -1120,7 +1131,8 @@ fn tm_round_time_point(
   }
   let unit_ns = tm_unit_ns(smallest)
   let mode = if mode_v == "" { "halfExpand" } else { mode_v }
-  let inc = match tm_check_increment_value(rt, inc_v, smallest) {
+  let inc = match
+    tm_check_increment_value(rt, inc_v, smallest, cname == "Instant") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -1687,7 +1699,23 @@ fn tm_to_string_with_options(
     // bound (toString/options-read-before-algorithmic-validation.js).
     // Exact decimal comparison: a Double would lose the 1 ns difference.
     let lim = "9007199254740991999999999"
-    if tm_dec_cmp(rounded, lim) > 0 || tm_dec_cmp(rounded, "-" + lim) < 0 {
+    // 28.x TotalDurationNanoseconds includes the days field. The six
+    // time keys above are the only ones re-formatted (days stays a
+    // calendar field in the output string), so compute a separate
+    // exact total for the range check only.
+    let days_v = tm_int_dec(tm_dur_double_field(rt, id, "days"))
+    let total_with_days = if days_v == "0" {
+      ns
+    } else {
+      tm_dec_add(ns, tm_dec_mul_small(days_v, 86400000000000.0))
+    }
+    let rounded_total = if days_v == "0" {
+      rounded
+    } else {
+      tm_round_ns_for_string(total_with_days, unit_ns, mode, true)
+    }
+    if tm_dec_cmp(rounded_total, lim) > 0 ||
+      tm_dec_cmp(rounded_total, "-" + lim) < 0 {
       return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
     }
     // 28.x: `rounded` is an EXACT decimal NANOSECOND total, already
