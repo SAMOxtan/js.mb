@@ -687,8 +687,26 @@ fn ch29_dispatch(
       i = i + 1
     }
     match call_value(rt, VUndefined, f, fargs) {
-      Ok(v) => Ok(make_promise(rt, v))
-      Err(FThrow(v)) => Ok(make_rejected_promise(rt, v))
+      // 27.2.4 step 4: Return ? PromiseResolve(ctor, !status).
+      // ch27_promise_resolve already carries the "IsPromise(x) and
+      // x.constructor === C → return x" avoids-wrap rule, and constructs
+      // the receiver's capability (observable executor / throw).
+      Ok(v) => ch27_promise_resolve(rt, this_v, v)
+      Err(FThrow(v)) => {
+        // step 3: an abrupt completion rejects a fresh capability of ctor,
+        // and that capability's promise is the result (subclass instance).
+        let cap = match ch27_new_promise_capability(rt, this_v) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let cid = obj_id_of(cap)
+        let _ = match
+          call_value(rt, VUndefined, get_prop(rt, cid, "_reject"), [v]) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        Ok(get_prop(rt, cid, "_promise"))
+      }
       Err(e) => Err(e)
     }
   } else {
