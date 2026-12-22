@@ -2647,7 +2647,16 @@ fn new_ch25(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
   if name == "DataView" {
     let bufv = arg(args, 0)
     let bid = obj_id_of(bufv)
-    if bid < 0 {
+    // 25.4.2.1 steps 2-3: Type(buffer) is Object AND it owns an
+    // [[ArrayBufferData]] internal slot. A plain object / Array /
+    // TypedArray / DataView has an obj id but no such slot, so the
+    // byteOffset valueOf hook must NOT be reached (the fixture throws
+    // Test262Error from it to prove the order).
+    if bid < 0 ||
+      (
+        rt.objs[bid].kind != "ArrayBuffer" &&
+        rt.objs[bid].kind != "SharedArrayBuffer"
+      ) {
       return Err(
         FThrow(
           error_obj(

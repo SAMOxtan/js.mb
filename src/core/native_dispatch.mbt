@@ -817,7 +817,7 @@ fn call_native_new_t(
     return Ok(intl_dtformat_new(rt))
   }
   if name == "DisposableStack" || name == "AsyncDisposableStack" {
-    return Ok(ds_new_stack_t(rt, name, new_target))
+    return ds_new_stack_t_checked(rt, name, new_target)
   }
   if head == "SuppressedError" {
     return ds_suppressed_error(rt, args)
@@ -905,7 +905,14 @@ fn call_native_new_t(
     return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "WeakRef" || head == "FinalizationRegistry" {
-    return new_ch26(rt, name, args)
+    let r = match new_ch26(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(NewTarget, "%...Prototype%").
+    // Every other native-backed constructor already goes through this
+    // channel; this branch was the only one dropping new_target.
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "Promise" ||
     head == "Iterator" ||

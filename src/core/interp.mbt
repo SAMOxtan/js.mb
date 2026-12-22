@@ -3083,9 +3083,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
+            // 13.3.9: the short-circuit marker is a NORMAL completion,
+            // so is_abrupt() does not catch it. Propagate before using
+            // comp_value() as a property base.
+            if is_opt_chain_c(__c) {
+              return __c
+            }
             let ov = comp_value(__c)
             if optional && is_nullish(ov) {
-              return normal_c(VUndefined)
+              return opt_chain_c()
             }
             let r = ref_prop(ov, k, is_strict(rt))
             tv = get_this_value(r)
@@ -3127,9 +3133,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__c) {
               return __c
             }
+            // 13.3.9: the short-circuit marker is a NORMAL completion,
+            // so is_abrupt() does not catch it. Propagate before using
+            // comp_value() as a property base.
+            if is_opt_chain_c(__c) {
+              return __c
+            }
             let ov = comp_value(__c)
             if optional && is_nullish(ov) {
-              return normal_c(VUndefined)
+              return opt_chain_c()
             }
             let __ic = eval_expr(rt, env, this_v, i)
             if is_abrupt(__ic) {
@@ -3151,9 +3163,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__c) {
             return __c
           }
+          if is_opt_chain_c(__c) {
+            return __c
+          }
           let ov = comp_value(__c)
           if is_nullish(ov) {
-            return normal_c(VUndefined)
+            return opt_chain_c()
           }
           let r = ref_prop(ov, k, is_strict(rt))
           tv = get_this_value(r)
@@ -3167,9 +3182,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__c) {
             return __c
           }
+          if is_opt_chain_c(__c) {
+            return __c
+          }
           let ov = comp_value(__c)
           if is_nullish(ov) {
-            return normal_c(VUndefined)
+            return opt_chain_c()
           }
           let __ic = eval_expr(rt, env, this_v, i)
           if is_abrupt(__ic) {
@@ -3205,11 +3223,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__c) {
             return __c
           }
+          if is_opt_chain_c(__c) {
+            return __c
+          }
           comp_value(__c)
         }
       }
       if optional && is_nullish(callee) {
-        return normal_c(VUndefined)
+        return opt_chain_c()
       }
       // 14.x Proper Tail Call. Argument evaluation is never itself a tail
       // position, so suppress the flag while walking arg_exprs; only the

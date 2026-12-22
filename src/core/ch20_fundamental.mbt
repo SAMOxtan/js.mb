@@ -1688,25 +1688,32 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
-    let ks = ch20_enum_keys(rt, target)
+    // 20.1.2.5 step 4: for EACH key, ? O.[[GetOwnProperty]](key) then
+    // Get(O, key). A pre-filtered ch20_enum_keys snapshot missed a getter
+    // that removes a later key or turns it non-enumerable
+    // (getter-removing-future-key.js / getter-making-future-key-*.js).
+    let ks = ch20_own_keys(rt, target)
     let out : Array[Value] = []
     let mut i = 0
     while i < ks.length() {
-      if m == "keys" {
-        out.push(VStr(ks[i]))
-      } else if m == "values" {
-        let v = match get_value_slot(rt, target, ks[i]) {
-          Ok(x) => x
-          Err(e) => return Err(e)
+      let k = ks[i]
+      if ch20_is_symbol_key(k) == false && ch20_is_enumerable(rt, target, k) {
+        if m == "keys" {
+          out.push(VStr(k))
+        } else if m == "values" {
+          let v = match get_value_slot(rt, target, k) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          out.push(v)
+        } else {
+          let v = match get_value_slot(rt, target, k) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          let pair : Array[Value] = [VStr(k), v]
+          out.push(make_array(rt, pair))
         }
-        out.push(v)
-      } else {
-        let v = match get_value_slot(rt, target, ks[i]) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        let pair : Array[Value] = [VStr(ks[i]), v]
-        out.push(make_array(rt, pair))
       }
       i = i + 1
     }
@@ -2820,18 +2827,26 @@ fn ch20_error_ctor(
       mi = mi - 1
     }
   }
-  match opt_v {
-    VObj(oid) =>
-      // 20.5.1.1 step 3: Get(options, "cause") is a real [[Get]] —
-      // an accessor getter must run AFTER ToString(message).
-      if has_prop(rt, oid, "cause") {
-        let cv = match get_prop_accessor(rt, VObj(oid), "cause") {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        set_prop(rt, id, "cause", cv)
+  // 20.5.8.1 InstallErrorCause ( O, options ):
+  //   1. If Type(options) is Object and ? HasProperty(options, "cause") ...
+  //      a. Let cause be ? Get(options, "cause").
+  //      b. Perform ! CreateNonEnumerableDataPropertyOrThrow(O, "cause", cause).
+  // has_prop is a Bool projection that swallowed a Proxy `has` trap's
+  // abrupt completion (cause_abrupt.js); set_prop alone left "cause"
+  // enumerable (cause_property.js's verifyProperty).
+  if ch27_is_object(opt_v) {
+    let present = match spec_has_prop_checked(rt, opt_v, "cause") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if present {
+      let cv = match get_prop_accessor(rt, opt_v, "cause") {
+        Ok(x) => x
+        Err(e) => return Err(e)
       }
-    _ => ()
+      set_prop(rt, id, "cause", cv)
+      ch20_set_flags(rt, ev, "cause", true, false, true)
+    }
   }
   if kind == "AggregateError" {
     let items = match ch20_collect_iterable(rt, arg(args, 0)) {

@@ -123,6 +123,34 @@ fn ds_new_stack_t(rt : RT, cname : String, new_target : Value) -> Value {
 }
 
 ///|
+/// 9.1.1.3.3 GetPrototypeFromConstructor at the Reflect.construct
+/// boundary. The plain ds_new_stack_t projection swallowed an accessor's
+/// abrupt completion (prototype-from-newtarget-abrupt.js).
+fn ds_new_stack_t_checked(
+  rt : RT,
+  cname : String,
+  new_target : Value,
+) -> Result[Value, Flow] {
+  let default_proto = proto_of(rt, cname + ".prototype")
+  let pid = if new_target is VUndefined {
+    default_proto
+  } else {
+    let pv = match get_prop_accessor(rt, new_target, "prototype") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match pv {
+      VObj(i) => i
+      _ => default_proto
+    }
+  }
+  let id = new_obj(rt, ds_brand(cname), pid)
+  set_prop(rt, id, ds_state_key(), VBool(false))
+  set_prop(rt, id, ds_stack_key(), make_array(rt, []))
+  Ok(VObj(id))
+}
+
+///|
 fn ds_new_stack(rt : RT, cname : String) -> Value {
   ds_new_stack_t(rt, cname, VUndefined)
 }
