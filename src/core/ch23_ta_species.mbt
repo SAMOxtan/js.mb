@@ -356,7 +356,7 @@ fn call_ta_species_method(
     // 23.2.3.x: Construct happens BEFORE the source is re-validated, so a
     // custom species ctor detaching the source with count=0 still succeeds.
     let a = match
-      ta_species_create(rt, this_v, kind, [VNum(count.to_double())], false) {
+      ta_species_create(rt, this_v, kind, [VNum(count.to_double())], true) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -367,10 +367,20 @@ fn call_ta_species_method(
           FThrow(error_obj(rt, "TypeError", "source is out of bounds")),
         )
       }
+      // 23.2.3.x step 14: re-witness the SOURCE after
+      // ToIntegerOrInfinity(start) / the species Construct may have
+      // resized its backing buffer (checked at step 14.b above).
+      // c. endIndex = min(endIndex, TypedArrayLength(taRecord))
+      // d. countBytes = max(endIndex - startIndex, 0)
+      // The result A was already created with the ORIGINAL count, so
+      // shrinking only skips copies and leaves its zero-filled elements.
+      let now_len = ta_view_len(rt, tid)
+      let capped_end = if end < now_len { end } else { now_len }
+      let copy_count = if capped_end > start { capped_end - start } else { 0 }
       // Sequential element writes: a species ctor may return a view that
       // aliases the source buffer, so no memcpy shortcut is permitted.
       let mut j = 0
-      while j < count {
+      while j < copy_count {
         let v = ta_elem_at(rt, tid, start + j)
         let _ = match ta_set_created_elem(rt, aid, j, v) {
           Ok(x) => x
