@@ -874,11 +874,10 @@ fn array_like_mutate(
   while lo < hi {
     let a = lo.to_string()
     let b = (len - 1 - lo).to_string()
+    // 23.1.3.26 steps 7.d-7.i: HasProperty(lower) -> Get(lower) ->
+    // HasProperty(upper) -> Get(upper). The lower getter is allowed to
+    // delete upperP, so upperExists MUST be observed after that Get.
     let ha = match array_like_has_checked(rt, ov, a) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let hb = match array_like_has_checked(rt, ov, b) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -889,6 +888,10 @@ fn array_like_mutate(
       }
     } else {
       VUndefined
+    }
+    let hb = match array_like_has_checked(rt, ov, b) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
     let vb = if hb {
       match array_like_get(rt, ov, b) {

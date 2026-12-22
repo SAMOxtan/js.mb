@@ -240,14 +240,55 @@ fn ch20_own_keys(rt : RT, v : Value) -> Array[String] {
   let out : Array[String] = []
   match v {
     VFunc(fid) => {
+      // 10.1.11.1 OrdinaryOwnPropertyKeys: array-index keys in ascending
+      // numeric order, then other string keys in creation order, then
+      // symbol keys in creation order. `rt.funcs[fid].keys` is creation
+      // order only; a static computed [1]/[2] on a class constructor used
+      // to appear between 'a' and 'c' (method-number-order.js).
+      let int_keys : Array[String] = []
+      let str_keys : Array[String] = []
+      let sym_keys : Array[String] = []
       let ks = rt.funcs[fid].keys
       let mut i = 0
       while i < ks.length() {
         let k = ks[i]
         if slice_str(k, 0, 1) != char_of(0) && rt.funcs[fid].props.contains(k) {
-          out.push(k)
+          if ch20_is_symbol_key(k) {
+            sym_keys.push(k)
+          } else if is_index_key(k) >= 0 {
+            int_keys.push(k)
+          } else {
+            str_keys.push(k)
+          }
         }
         i = i + 1
+      }
+      let mut a = 1
+      while a < int_keys.length() {
+        let key = int_keys[a]
+        let n = is_index_key(key)
+        let mut b = a - 1
+        while b >= 0 && is_index_key(int_keys[b]) > n {
+          int_keys[b + 1] = int_keys[b]
+          b = b - 1
+        }
+        int_keys[b + 1] = key
+        a = a + 1
+      }
+      let mut m = 0
+      while m < int_keys.length() {
+        out.push(int_keys[m])
+        m = m + 1
+      }
+      let mut s = 0
+      while s < str_keys.length() {
+        out.push(str_keys[s])
+        s = s + 1
+      }
+      let mut y = 0
+      while y < sym_keys.length() {
+        out.push(sym_keys[y])
+        y = y + 1
       }
     }
     _ => {
