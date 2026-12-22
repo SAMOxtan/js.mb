@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50941183401 sha=b2eb3b70f3d6596c51242b0743b0a13d750ba58c64d363e335fdf7f28c68a7c9) ===
-run_id=50941183401 sha=b2eb3b70f3d6596c51242b0743b0a13d750ba58c64d363e335fdf7f28c68a7c9
+=== standard build diagnostics (run_id=50943586557 sha=4fc9a2c53c048898011d34a29acbab404538a5dd2ebbfebaebd47bb6ee09a490) ===
+run_id=50943586557 sha=4fc9a2c53c048898011d34a29acbab404538a5dd2ebbfebaebd47bb6ee09a490
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/b5b531fd-d857-4289-af5c-a9abc135eaae.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/85c41c72-4fde-4194-9073-b2f67ed8a204.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2213:13 ]
@@ -103,9 +103,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1140:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1152:7 ]
       │
- 1140 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1152 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -224,9 +224,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1140:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1152:7 ]
       │
- 1140 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1152 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
