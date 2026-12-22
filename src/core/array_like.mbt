@@ -237,6 +237,23 @@ fn array_like_is_concat_spreadable(rt : RT, e : Value) -> Result[Bool, Flow] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   if sp is VUndefined {
+    // 7.2.2 IsArray: a Proxy whose [[ProxyHandler]] is null throws.
+    // array_like_is_array returns Bool and silently falls through, so the
+    // revoked proxy never reaches a trap (is-concat-spreadable-is-array-
+    // proxy-revoked.js). Symmetric with yb1340 in JSON.stringify.
+    let eid = obj_id_of(e)
+    if eid >= 0 &&
+      eid < rt.objs.length() &&
+      rt.objs[eid].kind == "Proxy" &&
+      ch27_is_object(proxy_handler(rt, eid)) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot perform 'get' on a proxy that has been revoked",
+          ),
+        ),
+      )
+    }
     return Ok(array_like_is_array(rt, e))
   }
   Ok(to_boolean(sp, rt))
