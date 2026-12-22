@@ -1320,18 +1320,17 @@ fn tm_to_string_settings(
       // stay admissible and no extra observable get is introduced.
       match v {
         VStr(s) =>
-          if tm_time_zone_name_ok(s) == false {
-            // 28.x ToTemporalTimeZoneIdentifier also accepts an ISO
-            // date-time string whose Z / offset / annotation resolves to
-            // a minute-precision identifier. tm_time_zone_name_ok only
-            // knows IANA names and bare offsets, so
-            // Instant.toString({timeZone:"2021-08-19T17:30Z"}) used to
-            // throw "invalid time zone identifier". Pure string parse,
-            // no additional observable Get.
-            match tm_parse_time_zone_identifier(rt, VStr(s)) {
-              Ok(id) => tz_id = id
-              Err(e) => return Err(e)
-            }
+          // 28.x ToTemporalTimeZoneIdentifier: EVERY string option goes
+          // through ParseTimeZoneIdentifier, including "UTC" and bare
+          // offsets. tm_time_zone_name_ok only validates the NAME grammar,
+          // so short-circuiting on it left tz_id empty: the resolved
+          // offset never replaced Instant's UTC designator, and
+          // unavailable named zones never raised RangeError.
+          // tm_parse_time_zone_identifier is the engine's existing
+          // checked channel (pure string parse, no extra observable Get).
+          match tm_parse_time_zone_identifier(rt, VStr(s)) {
+            Ok(id) => tz_id = id
+            Err(e) => return Err(e)
           }
         _ => ()
       }
