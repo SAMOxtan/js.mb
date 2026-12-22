@@ -848,6 +848,17 @@ fn tm_duration_round_total(
       }
     }
   }
+  // 28.x ToTemporalDurationTotalOptions: `unit` must be a valid
+  // TemporalUnit ("auto", "era", "eras", "nonsense", … are disallowed),
+  // and a missing unit ("") is a RangeError too. The round shorthand
+  // path below already uses this channel; total never did, so illegal
+  // units fell through tm_unit_rank/tm_unit_ns fallbacks silently.
+  // Value-only check: no extra observable Get.
+  if is_total && tm_unit_valid(total_unit, false) == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "invalid unit for Duration.total")),
+    )
+  }
   // Duration.round("hours") is the same shorthand as total("hours").
   let round_shorthand = if is_total == false && total_unit != "" {
     total_unit

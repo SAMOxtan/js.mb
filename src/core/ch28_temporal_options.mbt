@@ -233,10 +233,11 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
     // relativeTo are read through GetDifferenceSettings instead.
     ["roundingIncrement", "roundingMode", "smallestUnit"]
   } else if m == "withZDT" {
-    // 28.x ZonedDateTime.prototype.with: GetTemporalDisambiguationOption,
-    // GetTemporalOffsetOption, GetTemporalOverflowOption in that order,
-    // AFTER the field bag has been read.
-    ["disambiguation", "offset", "overflow"]
+    // 28.x ZonedDateTime.prototype.with: disambiguation then offset;
+    // GetTemporalOverflowOption is read LAST by tm_with's ZDT branch via
+    // tm_overflow_of (which also supplies the value), so reading it here
+    // would duplicate the observable get/call toString sequence.
+    ["disambiguation", "offset"]
   } else if m == "fromZDT" {
     // 28.x ZonedDateTime.from: disambiguation / offset are read BEFORE
     // algorithmic validation; overflow is read by tm_plain_from_bag's

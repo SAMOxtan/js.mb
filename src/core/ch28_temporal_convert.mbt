@@ -1436,6 +1436,29 @@ fn tm_add_duration(
     // calendar units, exact sum of the time units, then
     // BalanceTimeDuration to the largest non-zero time unit of either
     // operand. Mixed signs and out-of-range results are RangeError.
+    // 28.x AddDuration: without a relativeTo, calendar units cannot be
+    // balanced. Check the ORIGINAL fields of both operands (a 1y + (-1y)
+    // component sum is 0 but is still a RangeError).
+    let cal_keys : Array[String] = ["years", "months", "weeks"]
+    let mut ci = 0
+    while ci < cal_keys.length() {
+      let a = match tm_get(rt, id, cal_keys[ci]) {
+        VNum(d) => d
+        _ => 0.0
+      }
+      let b = match tm_get(rt, did, cal_keys[ci]) {
+        VNum(d) => d
+        _ => 0.0
+      }
+      if a != 0.0 || b != 0.0 {
+        return Err(
+          FThrow(
+            error_obj(rt, "RangeError", "calendar units require a relativeTo"),
+          ),
+        )
+      }
+      ci = ci + 1
+    }
     let keys = tm_dur_keys()
     let f : Array[Double] = []
     let mut i = 0

@@ -774,7 +774,7 @@ fn tm_with(
       Err(e) => return Err(e)
     }
   }
-  let overflow = if cname == "ZonedDateTime" ||
+  let mut overflow = if cname == "ZonedDateTime" ||
     cname == "Instant" ||
     cname == "Duration" ||
     bad_options {
@@ -793,6 +793,17 @@ fn tm_with(
     if bad_options == false {
       match tm_options_check(rt, "withZDT", options) {
         Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    // 28.x GetTemporalOverflowOption is the LAST of the three ZDT with
+    // options; read it here (once) instead of hard-coding "constrain".
+    // A PRIMITIVE options argument must keep its TypeError deferred
+    // until AFTER field validation (options-wrong-type.js expects the
+    // partial-datetime RangeError to win), so skip the read then.
+    if bad_options == false {
+      overflow = match tm_overflow_of(rt, options) {
+        Ok(x) => x
         Err(e) => return Err(e)
       }
     }

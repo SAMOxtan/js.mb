@@ -457,89 +457,14 @@ fn tm_method_generic(
     // annotations), or a property bag of time fields. The date part of
     // the receiver is preserved; a missing item defaults to midnight.
     let arg = tm_arg(args, 0)
-    let t : Array[Int32] = match arg {
-      VUndefined => [0, 0, 0, 0, 0, 0]
-      VObj(oid) if oid >= 0 &&
-        oid < rt.objs.length() &&
-        rt.objs[oid].kind == tm_brand("PlainTime") => {
-        let (ss, ff) = tm_plain_time_pair(rt, oid)
-        [
-          ss / 3600,
-          ss % 3600 / 60,
-          ss % 60,
-          ff / 1000000 % 1000,
-          ff / 1000 % 1000,
-          ff % 1000,
-        ]
-      }
-      VStr(s) => {
-        // ParseTemporalTimeString: a leading date / time designator is
-        // ignored here (the receiver supplies the date), but the ISO
-        // grammar, annotations, UTC offsets and leap seconds are all
-        // validated by the shared scanner.
-        let mut j = -1
-        let mut k = 0
-        while k < s.length() {
-          let c = s[k].to_int()
-          if c == 84 || c == 116 || c == 32 {
-            j = k
-            break
-          }
-          if c == 91 {
-            break
-          }
-          k = k + 1
-        }
-        let time_part = if j >= 0 { slice_str(s, j + 1, s.length()) } else { s }
-        // 13.43: same ambiguity / leading-space guard as the ToTemporalTime
-        // string exit (withPlainTime / toPlainDateTime / toZonedDateTime).
-        match tm_time_no_designator_check(rt, s, j, time_part) {
-          Ok(_) => ()
-          Err(e) => return Err(e)
-        }
-        let parts = match
-          tm_parse_iso_parts(rt, "1970-01-01T" + time_part, "PlainDateTime") {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        [parts.3, parts.4, parts.5, parts.6, parts.7, parts.8]
-      }
-      VObj(_) | VFunc(_) | VNative(_) => {
-        let f = match tm_read_fields(rt, "PlainTime", arg, false) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        let keys : Array[Value] = [
-          f.hour,
-          f.minute,
-          f.second,
-          f.millisecond,
-          f.microsecond,
-          f.nanosecond,
-        ]
-        let limits : Array[Int32] = [23, 59, 59, 999, 999, 999]
-        let out : Array[Int32] = []
-        let mut i = 0
-        while i < keys.length() {
-          let n = match tm_field_int(rt, keys[i]) {
-            Ok(x) => x
-            Err(e) => return Err(e)
-          }
-          if n < 0 {
-            out.push(0)
-          } else if n > limits[i] {
-            out.push(limits[i])
-          } else {
-            out.push(n)
-          }
-          i = i + 1
-        }
-        out
-      }
-      _ =>
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "invalid Temporal.PlainTime value")),
-        )
+    // 28.x ToTemporalTime(item): reuse the COMPLETE shared implementation
+    // above (withPlainTime / toZonedDateTime path). The inline copy here
+    // had drifted: it skipped the ASCII-only check (U+2212), the date
+    // prefix scan (-000000 extended year), the u-ca annotation
+    // normalisation and the property-bag "at least one field" check.
+    let t = match tm_temporal_time_fields(rt, arg) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
     let nid = obj_id_of(tm_new_like(rt, id, "PlainDateTime"))
     tm_set_time(rt, nid, t)
