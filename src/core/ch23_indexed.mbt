@@ -1447,7 +1447,13 @@ fn call_ta_method(
       if i > 0 {
         out = out + sep
       }
-      out = out + to_string(ta_elem_at(rt, tid, i), rt)
+      // 23.1.3.13: undefined / null elements use the EMPTY string;
+      // to_string(VUndefined) would emit the literal "undefined" for a
+      // detached or out-of-bounds view (detached-buffer-during-*.js).
+      let ev = ta_elem_at(rt, tid, i)
+      if (ev is VUndefined) == false && (ev is VNull) == false {
+        out = out + to_string(ev, rt)
+      }
       i = i + 1
     }
     return Ok(VStr(out))

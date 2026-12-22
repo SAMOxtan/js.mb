@@ -2753,15 +2753,41 @@ fn ch20_error_method(
 ) -> Result[Value, Flow] {
   if m == "toString" {
     // 20.5.3.4 Error.prototype.toString.
-    let nm = match get_value_slot(rt, this_v, "name") {
-      Ok(VStr(x)) => x
-      Ok(_) => "Error"
+    // 20.5.3.4 step 2: Type(O) is not Object -> TypeError.
+    if ch27_is_object(this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Error.prototype.toString called on incompatible receiver",
+          ),
+        ),
+      )
+    }
+    // steps 3-6: Get then ? ToString; only undefined gets the default.
+    // to_string_checked propagates Symbol TypeErrors and abrupt ToPrimitive.
+    let nmv = match get_value_slot(rt, this_v, "name") {
+      Ok(x) => x
       Err(e) => return Err(e)
     }
-    let msg = match get_value_slot(rt, this_v, "message") {
-      Ok(VStr(x)) => x
-      Ok(_) => ""
+    let nm = if nmv is VUndefined {
+      "Error"
+    } else {
+      match to_string_checked(nmv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    let msgv = match get_value_slot(rt, this_v, "message") {
+      Ok(x) => x
       Err(e) => return Err(e)
+    }
+    let msg = if msgv is VUndefined {
+      ""
+    } else {
+      match to_string_checked(msgv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if nm == "" {
       return Ok(VStr(msg))

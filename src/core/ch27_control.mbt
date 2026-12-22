@@ -184,7 +184,9 @@ fn ch27_species_constructor(rt : RT, o : Value) -> Result[Value, Flow] {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  if is_nullish(c) {
+  // SpeciesConstructor step 2: only `undefined` selects the default;
+  // `null` reaches step 3 IsConstructor(C) and must throw TypeError.
+  if c is VUndefined {
     return Ok(fallback)
   }
   if ch27_is_object(c) == false {
@@ -192,7 +194,11 @@ fn ch27_species_constructor(rt : RT, o : Value) -> Result[Value, Flow] {
       FThrow(error_obj(rt, "TypeError", "constructor is not an object")),
     )
   }
-  let species = match get_prop_accessor(rt, c, "Symbol.species") {
+  // @@species is a well-known symbol: its property key is
+  // to_property_key(VSymbol("Symbol.species")) = "Symbol(Symbol.species)",
+  // NOT the bare string "Symbol.species".
+  let species_key = to_property_key(VSymbol("Symbol.species"), rt)
+  let species = match get_prop_accessor(rt, c, species_key) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -1536,6 +1542,24 @@ fn call_promise_method(
     // 27.2.5.3 has no [[PromiseState]] brand check and is observable
     // through SpeciesConstructor / Invoke(promise, "then", ...).
     return ch27_promise_finally(rt, this_v, args)
+  }
+  if m == "catch" {
+    // 27.2.5.1 Promise.prototype.catch: no [[PromiseState]] brand check.
+    // Return ? Invoke(promise, "then", « undefined, onRejected »).
+    let then = match get_prop_accessor(rt, this_v, "then") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    if ch27_callable(then) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Promise.prototype.catch: then is not callable",
+          ),
+        ),
+      )
+    }
+    return call_value(rt, this_v, then, [VUndefined, arg(args, 0)])
   }
   if ch27_is_promise(rt, this_v) == false {
     return Err(
