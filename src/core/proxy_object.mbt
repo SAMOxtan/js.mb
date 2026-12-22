@@ -307,19 +307,11 @@ fn proxy_object_dispatch(
     return Ok(Some(VBool(b)))
   }
   if m == "preventExtensions" {
-    // 10.5.4 step 2: a false trap result is a TypeError. The inner
-    // Proxy in preventExtensions/trap-is-missing-target-is-proxy.js
-    // returns false; without this the call silently succeeded.
-    if b == false {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "proxy preventExtensions trap returned false",
-          ),
-        ),
-      )
-    }
-    // 10.5.4: true requires the target to be non-extensible afterwards.
+    // 28.1.15 / 10.5.4 step 11: return booleanTrapResult. This dispatcher
+    // is the Reflect.* boundary only; 20.1.2.4 Object.preventExtensions
+    // (which maps false to TypeError) runs via ch20_fundamental and is
+    // unaffected. Reflect.preventExtensions must return the Bool itself.
+    // 10.5.4 step 10.c: a true result requires a non-extensible target.
     if b && spec_is_extensible(rt, tgt) {
       return Err(
         FThrow(
@@ -329,7 +321,7 @@ fn proxy_object_dispatch(
         ),
       )
     }
-    return Ok(Some(target))
+    return Ok(Some(VBool(b)))
   }
   // 10.5.6 / 20.1.2.4: a false [[DefineOwnProperty]] result is a TypeError.
   if b == false {
@@ -434,7 +426,7 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
     // `"MAX_VALUE" in Number` false. spec_has_prop delegates straight back
     // to has_prop for VObj and adds the Function.prototype fallback for
     // function-like leaves, mirroring the Proxy branch below.
-    return Ok(spec_has_prop(rt, v, key))
+    return spec_has_prop_checked(rt, v, key)
   }
   let owner : Array[Int32] = []
   let t = match proxy_chain_trap(rt, id, "has", owner) {
@@ -442,7 +434,7 @@ fn proxy_has(rt : RT, v : Value, key : String) -> Result[Bool, Flow] {
       // 10.5.7 step 6: target.[[HasProperty]](P). Use the Value-level
       // projection so a VFunc / VStr / BigInt leaf is not reduced to
       // obj_id_of == -1 (has/trap-is-*-target-is-proxy.js "name"/"length").
-      return Ok(spec_has_prop(rt, proxy_chain_leaf(rt, id), key))
+      return spec_has_prop_checked(rt, proxy_chain_leaf(rt, id), key)
     Ok(Some(x)) => x
     Err(e) => return Err(e)
   }

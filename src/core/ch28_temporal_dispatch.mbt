@@ -1021,8 +1021,20 @@ fn tm_with(
   let d = tm_num_field(rt, nid, "day")
   let mut cmo = mo
   let mut cd = d
+  // 28.x PlainMonthDay.prototype.with: the ISO `year` field is used ONLY
+  // to decide leap years for overflow, never for a range check. Use the
+  // cached f.year for the month-length decision; tm_iso_range below still
+  // sees the receiver's reference ISO year.
+  let ov_year = if cname == "PlainMonthDay" {
+    match f.year {
+      VNum(v) => v.to_int()
+      _ => y
+    }
+  } else {
+    y
+  }
   if overflow == "reject" {
-    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(y, mo) {
+    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(ov_year, mo) {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
     }
   } else {
@@ -1031,7 +1043,7 @@ fn tm_with(
     } else if cmo > 12 {
       cmo = 12
     }
-    let maxd = tm_days_in_month(y, cmo)
+    let maxd = tm_days_in_month(ov_year, cmo)
     if cd < 1 {
       cd = 1
     } else if cd > maxd {

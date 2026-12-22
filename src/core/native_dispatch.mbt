@@ -1165,7 +1165,11 @@ fn call_reflect(
     return Ok(VBool(ok))
   }
   if m == "has" {
-    return Ok(VBool(has_prop(rt, obj_id_of(target), key)))
+    let b = match has_prop_checked(rt, obj_id_of(target), key) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(b))
   }
   if m == "deleteProperty" {
     return Ok(VBool(spec_delete_prop(rt, target, key)))

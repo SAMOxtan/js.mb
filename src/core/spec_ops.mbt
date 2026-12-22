@@ -537,6 +537,22 @@ fn spec_has_prop(rt : RT, v : Value, key : String) -> Bool {
 }
 
 ///|
+/// Value-shaped sibling of spec_has_prop with the Proxy-chain abrupt
+/// channel. Object receivers go through has_prop_checked; every other
+/// primitive/function leaf keeps the projection result unchanged.
+fn spec_has_prop_checked(
+  rt : RT,
+  v : Value,
+  key : String,
+) -> Result[Bool, Flow] {
+  let oid = obj_id_of(v)
+  if oid >= 0 {
+    return has_prop_checked(rt, oid, key)
+  }
+  Ok(spec_has_prop(rt, v, key))
+}
+
+///|
 fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
   // 15.7: private names live in a private environment, not in
   // [[OwnPropertyKeys]]; hasOwnProperty / getOwnPropertyDescriptor must

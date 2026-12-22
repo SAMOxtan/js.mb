@@ -442,6 +442,7 @@ fn call_array_method(
 ///|
 fn call_array_static(
   rt : RT,
+  this_v : Value,
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
@@ -449,7 +450,31 @@ fn call_array_static(
     return Ok(VBool(is_array(rt, arg(args, 0))))
   }
   if m == "of" {
-    return Ok(make_array(rt, args))
+    // 23.1.2.2 Array.of: the this value C is the constructor, and the
+    // three observable steps below all use `?` (return-abrupt-from-*).
+    let len = args.length()
+    let a = if is_constructor_value(rt, this_v) &&
+      (this_v is VNative("Array")) == false {
+      match construct(rt, this_v, [VNum(len.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      make_array(rt, [])
+    }
+    let mut k = 0
+    while k < len {
+      let _ = match array_like_cdp(rt, a, k.to_string(), args[k]) {
+        Ok(u) => u
+        Err(e) => return Err(e)
+      }
+      k = k + 1
+    }
+    let _ = match array_like_set_throw(rt, a, "length", VNum(len.to_double())) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    return Ok(a)
   }
   if m == "from" {
     let src = arg(args, 0)
@@ -1500,10 +1525,20 @@ fn call_ta_method(
       VNum(d) => if ab_is_detached(rt, d.to_int()) { return Ok(VNum(-1.0)) }
       _ => ()
     }
+    // 23.2.5.1.4: a fromIndex hook may SHRINK the resizable buffer.
+    // ta_view_oob distinguishes fixed-length (byteOffset + len*BPE >
+    // block size => OOB => -1) from length-tracking (re-derived length,
+    // normal scan). coerced-searchelement-fromindex-shrink.js asserts both.
+    if ta_view_oob(rt, tid) {
+      return Ok(VNum(-1.0))
+    }
     let mut found = -1
     let mut i = from
     while i < n {
-      if spec_same_value_zero(ta_elem_at(rt, tid, i), target) {
+      // 22.1.3.12 step 8.b.ii: Strict Equality Comparison, NOT
+      // SameValueZero (indexOf(NaN) must be -1). ch23_ta_ops.mbt uses
+      // strict_eq for the same family; includes below keeps SameValueZero.
+      if strict_eq(ta_elem_at(rt, tid, i), target) {
         found = i
         break
       }
@@ -1657,7 +1692,12 @@ fn call_ch23(
     )
   }
   if slice_str(name, 0, 6) == "Array." {
-    return call_array_static(rt, slice_str(name, 6, name.length()), args)
+    return call_array_static(
+      rt,
+      this_v,
+      slice_str(name, 6, name.length()),
+      args,
+    )
   }
   if slice_str(name, 0, 21) == "TypedArray.prototype." {
     return call_ta_method(rt, this_v, slice_str(name, 21, name.length()), args)

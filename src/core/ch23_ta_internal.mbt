@@ -58,9 +58,16 @@ fn ta_exotic_own_desc(rt : RT, tid : Int32, key : String) -> (Bool, Value) {
   if ta_valid_index(rt, tid, idx) == false {
     return (true, VUndefined)
   }
-  // 10.4.5.1: { value, writable: true, enumerable: true,
-  //             configurable: false }.
-  (true, ch20_make_desc(rt, ta_elem_at(rt, tid, idx), true, true, false))
+  // 10.4.5.1 (ES2026): { value, writable: mutable, enumerable: true,
+  //             configurable: mutable } where mutable is false iff the
+  // viewed ArrayBuffer is immutable. index-prop-desc.js wants all true;
+  // immutable-buffer.js wants writable=false / configurable=false.
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  let mutable = ab_is_immutable(rt, bid) == false
+  (true, ch20_make_desc(rt, ta_elem_at(rt, tid, idx), mutable, true, mutable))
 }
 
 ///|
@@ -123,6 +130,13 @@ fn ta_exotic_define(
   // a valid canonical index is accepted; the exotic object's own descriptor
   // stays non-configurable. Only the other invariants below reject.
   let _ = ()
+  // 9.4.5.3 step 3.b: a [[Configurable]]: false field on a valid
+  // canonical index returns false. ta_exotic_define's Err channel maps to
+  // `false` for Reflect.defineProperty and TypeError for
+  // Object.defineProperty, exactly like the two invariants below.
+  if d.has_configurable && d.configurable == false {
+    return Err(fail)
+  }
   if d.has_enumerable && d.enumerable == false {
     return Err(fail)
   }

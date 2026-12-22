@@ -1147,6 +1147,16 @@ fn tm_round_time_point(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 13.4x ToTemporalRoundingOptions: in the time-point round() group the
+  // "day" unit has no coarser unit, so 1 is the ONLY allowed increment.
+  // The shared helper skips its divisibility block for day (maximum=1e9,
+  // time_unit=false) because since/until legitimately allow any increment
+  // up to 1e9 there (MaximumTemporalDurationRoundingIncrement = unset).
+  if (smallest == "day" || smallest == "days") && inc != 1.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
+    )
+  }
   let ns = tm_point_ns(rt, id, cname)
   // 28.x TemporalZonedDateTimeRoundTo: rounding happens on the LOCAL
   // time axis (epochNs + offset(tz)), then the offset is subtracted
@@ -1826,6 +1836,22 @@ fn tm_to_string_with_options(
     digits = d
     if d != -2 {
       ns = tm_round_ns_for_string(ns, unit_ns, mode, false)
+      // 28.x ISODateTimeWithinLimits on the ROUNDED exact time: rounding
+      // can cross the representable boundary even when the receiver is
+      // legal (toString/rounding-edge-of-range.js). Mirror the ISO-string
+      // path in ch28_temporal_static.mbt and the property-bag path:
+      // -lim_dt < ns < lim_dt, lim_dt = nsMaxInstant + nsPerDay.
+      // Exact decimal: a Double loses the 1 ns granularity at 8.64e21.
+      if cname == "PlainDateTime" ||
+        cname == "Instant" ||
+        cname == "ZonedDateTime" {
+        let lim_dt = "8640000086400000000000"
+        if tm_dec_cmp(ns, lim_dt) >= 0 || tm_dec_cmp(ns, "-" + lim_dt) <= 0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+          )
+        }
+      }
     }
     let base = if cname == "PlainTime" {
       tm_time_from_ns(ns, digits)

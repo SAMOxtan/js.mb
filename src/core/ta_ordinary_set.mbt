@@ -139,6 +139,17 @@ fn ta_internal_set(
   if ta_is_instance(rt, oid) {
     let (canon, idx) = ta_canonical_index(key)
     if canon {
+      // 10.4.5.5 step 1.b.ii: IsImmutableBuffer(O.[[ViewedArrayBuffer]])
+      // means a canonical numeric string key returns false BEFORE the
+      // SameValue(O, Receiver) branch and before any ToNumber/ToBigInt.
+      // immutable-buffer-key-is-canonical-*.js observes exactly this order.
+      let bid = match get_prop(rt, oid, "_buf") {
+        VNum(d) => d.to_int()
+        _ => -1
+      }
+      if ab_is_immutable(rt, bid) {
+        return Ok(false)
+      }
       // step 2.b.i: SameValue(O, Receiver) -> TypedArraySetElement.
       if strict_eq(o, receiver) {
         let (handled, ok) = match ta_exotic_set(rt, oid, key, v) {

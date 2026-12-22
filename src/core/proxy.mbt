@@ -253,10 +253,31 @@ fn proxy_set_prototype_of(rt : RT, id : Int32, v : Value) -> Result[Bool, Flow] 
   if to_boolean(r, rt) == false {
     return Ok(false)
   }
-  if spec_is_extensible(rt, target) {
+  // 10.5.2 step 10 / 12: ? IsExtensible(target) and
+  // ? target.[[GetPrototypeOf]](). The Bool/Value projections swallow an
+  // inner Proxy trap's abrupt completion
+  // (return-abrupt-from-isextensible-target.js /
+  //  return-abrupt-from-target-getprototypeof.js). proxy_reflect_dispatch
+  // already runs the exact 10.5.3 / 10.5.1 trap + invariant checks with a
+  // Result channel (signature is rt, m, target, key:String, args);
+  // key is unused for these two methods, args[0] is overwritten on Ok(None).
+  // Ok(None) (non-Proxy or no trap) keeps the old path.
+  let extensible_target = match
+    proxy_reflect_dispatch(rt, "isExtensible", target, "", [target]) {
+    Ok(Some(VBool(bxxx))) => bxxx
+    Ok(Some(_)) => true
+    Ok(None) => spec_is_extensible(rt, target)
+    Err(e) => return Err(e)
+  }
+  if extensible_target {
     return Ok(true)
   }
-  let target_proto = spec_get_prototype_of(rt, target)
+  let target_proto = match
+    proxy_reflect_dispatch(rt, "getPrototypeOf", target, "", [target]) {
+    Ok(Some(vxxx)) => vxxx
+    Ok(None) => spec_get_prototype_of(rt, target)
+    Err(e) => return Err(e)
+  }
   if spec_same_value(v, target_proto) == false {
     return Err(
       FThrow(

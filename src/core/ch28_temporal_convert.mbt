@@ -984,6 +984,34 @@ fn tm_plain_from_bag(
     tm_set(rt, nid, time_keys[i], VNum(val.to_double()))
     i = i + 1
   }
+  // 28.x ISODateTimeWithinLimits: the date-only tm_iso_range check above
+  // admits the two boundary DAYS, but a PlainDateTime at the exact outer
+  // edge of those days is not representable (min date at midnight / max
+  // date's following midnight). Mirror the ISO-string path in
+  // ch28_temporal_static.mbt: ns must satisfy
+  // -lim_dt < ns < lim_dt with lim_dt = nsMaxInstant + nsPerDay.
+  if cname == "PlainDateTime" {
+    let rec : TMISO = {
+      year: tm_num_field(rt, nid, "year"),
+      month: tm_num_field(rt, nid, "month"),
+      day: tm_num_field(rt, nid, "day"),
+      hour: tm_num_field(rt, nid, "hour"),
+      minute: tm_num_field(rt, nid, "minute"),
+      second: tm_num_field(rt, nid, "second"),
+      millisecond: tm_num_field(rt, nid, "millisecond"),
+      microsecond: tm_num_field(rt, nid, "microsecond"),
+      nanosecond: tm_num_field(rt, nid, "nanosecond"),
+      offset_seconds: 0,
+      offset_nanos: 0,
+    }
+    let ns_dt = tm_iso_epoch_ns(rt, rec)
+    let lim_dt = "8640000086400000000000"
+    if tm_dec_cmp(ns_dt, lim_dt) >= 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) <= 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+      )
+    }
+  }
   if cname == "ZonedDateTime" {
     // 28.x ToTemporalZonedDateTime (property bag): the identifier is
     // validated, never silently defaulted for a present value.
@@ -1808,6 +1836,24 @@ fn tm_add_duration(
   match tm_iso_range(rt, cy, cm, cd) {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  // 28.x ISODateTimeWithinLimits on the ARITHMETIC result: the date-only
+  // check above admits the two boundary DAYS in full, but a PlainDateTime
+  // at their exact outer edge is not representable. Mirror the ISO-string
+  // path in ch28_temporal_static.mbt and the property-bag path above:
+  // -lim_dt < ns < lim_dt, lim_dt = nsMaxInstant + nsPerDay. Exact decimal
+  // arithmetic keeps the 1 ns granularity at 8.64e21 that a Double loses.
+  if cname == "PlainDateTime" {
+    let ns_dt = tm_dec_add(
+      tm_dec_mul_small(tm_norm_dec(days.to_string()), 86400000000000.0),
+      tm_int_dec(rem_ns),
+    )
+    let lim_dt = "8640000086400000000000"
+    if tm_dec_cmp(ns_dt, lim_dt) >= 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) <= 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "ISO date-time out of range")),
+      )
+    }
   }
   // Normalised: sec_total < 86400, frac < 1e9, both exact integers.
   let st = sec_total.to_int()

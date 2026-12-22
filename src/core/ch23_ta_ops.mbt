@@ -67,6 +67,25 @@ fn ta_require_cb(rt : RT, cb : Value) -> Result[Unit, Flow] {
 /// 23.2.3 RelativeIndex: ToIntegerOrInfinity with negative values counted
 /// back from `len`, clamped to [0, len]. Used by copyWithin/fill/slice-like
 /// algorithms that must not read out of the captured length.
+/// 23.2.3.5: the Double-domain sibling of ta_rel_index. ToIntegerOrInfinity
+/// must keep ±Infinity alive until the [0, n] clamp (ta_to_int / Int32
+/// projection folds it to 0, breaking copyWithin(..., Infinity)).
+fn ta_rel_index_d(rt : RT, v : Value, n : Int32) -> Result[Int32, Flow] {
+  let d = match sp_int_or_inf_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let x = if d < 0.0 { 0.0 - floor_d(0.0 - d) } else { floor_d(d) }
+  if is_nan(x) || x <= 0.0 {
+    Ok(0)
+  } else if x >= n.to_double() {
+    Ok(n)
+  } else {
+    Ok(x.to_int())
+  }
+}
+
+///|
 fn ta_rel_index(i : Int32, n : Int32) -> Int32 {
   if i < 0 {
     let k = n + i
@@ -319,28 +338,19 @@ fn call_ta_ext_method(
     // copyWithin call); the outer `n` is a construction-time Int32 snapshot.
     ta_resync_view(rt, tid)
     let cw_n = elems.length()
-    let to = ta_rel_index(
-      match ta_to_int(rt, arg(args, 0)) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      },
-      cw_n,
-    )
-    let from = ta_rel_index(
-      match ta_to_int(rt, arg(args, 1)) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      },
-      cw_n,
-    )
+    let to = match ta_rel_index_d(rt, arg(args, 0), cw_n) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let from = match ta_rel_index_d(rt, arg(args, 1), cw_n) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     let fin = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
-      ta_rel_index(
-        match ta_to_int(rt, args[2]) {
-          Ok(v) => v
-          Err(e) => return Err(e)
-        },
-        cw_n,
-      )
+      match ta_rel_index_d(rt, args[2], cw_n) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
     } else {
       cw_n
     }

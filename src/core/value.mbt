@@ -1108,6 +1108,52 @@ fn stamp_private_brand(rt : RT, v : Value, brand : Int32) -> Unit {
 }
 
 ///|
+/// 10.5.7 / 9.1.7.1: HasProperty with an abrupt channel. Same walk as
+/// has_prop, but a Proxy in the middle of the prototype chain propagates
+/// its `has` trap's abrupt completion instead of swallowing it into false
+/// (abrupt-from-ordinary-has-parent-hasproperty.js).
+fn has_prop_checked(rt : RT, id : Int32, key : String) -> Result[Bool, Flow] {
+  if is_private_prop_key(key) {
+    return Ok(false)
+  }
+  let (handled, ok) = ta_exotic_has(rt, id, key)
+  if handled {
+    return Ok(ok)
+  }
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].ns_module.length() > 0 {
+    return Ok(module_ns_has(rt, rt.objs[id].ns_module[0], key))
+  }
+  let mut cur = id
+  let mut hops = 0
+  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+    let o = rt.objs[cur]
+    if o.kind == "Proxy" {
+      return match proxy_has(rt, VObj(cur), key) {
+        Ok(b) => Ok(b)
+        Err(e) => Err(e)
+      }
+    }
+    if is_indexed_kind(o.kind) {
+      if key == "length" {
+        return Ok(true)
+      }
+      let idx = is_index_key(key)
+      if idx >= 0 &&
+        idx < o.elems.length() &&
+        obj_is_hole(rt, cur, key) == false {
+        return Ok(true)
+      }
+    }
+    if o.props.contains(key) {
+      return Ok(true)
+    }
+    cur = o.proto[0]
+    hops = hops + 1
+  }
+  Ok(false)
+}
+
+///|
 fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
   if is_private_prop_key(key) {
     return false

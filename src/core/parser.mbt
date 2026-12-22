@@ -4881,6 +4881,14 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     // 15.2: [no LineTerminator here] between ArrowParameters and `=>`.
     if kind(p, 1) == "punct" && text(p, 1) == "=>" && nl_before(p, 1) == false {
       let n = t
+      // 15.2: ArrowParameters : BindingIdentifier still runs 12.1.1
+      // early errors. The parenthesised path does this in parse_params;
+      // check_binding_id already owns strict eval/arguments, yield and
+      // the [Await]/[Yield] parameterised checks.
+      let _ = match check_binding_id(p, n) {
+        Ok(u) => u
+        Err(e) => return Err(e)
+      }
       next(p)
       next(p)
       let body = match parse_arrow_body(p, false) {
