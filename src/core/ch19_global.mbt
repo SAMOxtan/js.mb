@@ -384,7 +384,14 @@ fn ch19_is_finite(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 /// evaluated in the caller's variable environment (18.2.1.1), inheriting the
 /// caller's strictness even without its own Use Strict Directive (11.2.2).
 fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
-  let src = to_string(arg(args, 0), rt)
+  // 19.2.1 step 2 / 18.2.1.1 PerformEval step 1: if x is NOT a String,
+  // return x UNCHANGED. ToString here would turn objects into source text
+  // (non-string-object.js: ordinary / Number / Boolean / String wrappers).
+  let x = arg(args, 0)
+  let src = match x {
+    VStr(s) => s
+    _ => return Ok(x)
+  }
   // 18.2.1.1 PerformEval: an INDIRECT eval is evaluated as global code in
   // the REALM's global environment, with no inherited strictness, no
   // [[NewTarget]] function record and no PrivateEnvironment. A direct eval

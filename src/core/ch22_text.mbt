@@ -411,13 +411,16 @@ fn call_string_method(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let fill = if args.length() > 1 {
+    // 22.1.3.x: an omitted OR explicitly undefined fillString defaults
+    // to " ". arg() pads missing arguments with VUndefined, so a length
+    // check alone is not enough (fill-string-omitted.js).
+    let fill = if arg(args, 1) is VUndefined {
+      " "
+    } else {
       match sp_arg_string(rt, args, 1) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-    } else {
-      " "
     }
     if target <= s.length() {
       return Ok(VStr(s))

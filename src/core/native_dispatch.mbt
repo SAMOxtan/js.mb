@@ -1046,9 +1046,12 @@ fn call_reflect(
     Err(e) => return Err(e)
   }
   if m == "defineProperty" {
+    // 28.1.4: ToPropertyDescriptor and [[DefineOwnProperty]] are both `?`.
+    // Swallowing the Err as false loses abrupt attribute getters
+    // (return-abrupt-from-attributes.js).
     match ch20_define_prop(rt, target, key, arg(args, 2)) {
       Ok(_) => return Ok(VBool(true))
-      Err(_) => return Ok(VBool(false))
+      Err(e) => return Err(e)
     }
   }
   if m == "getOwnPropertyDescriptor" {
@@ -1088,6 +1091,19 @@ fn call_reflect(
     return Ok(VBool(spec_is_extensible(rt, target)))
   }
   if m == "preventExtensions" {
+    // 28.1.15: ? target.[[PreventExtensions]](). The Proxy trap chain
+    // (10.5.4: false-result TypeError + target extensibility invariant)
+    // lives in proxy_object_dispatch; spec_prevent_extensions only flips
+    // the arena slot (return-boolean-from-proxy-object.js).
+    let pid = obj_id_of(target)
+    if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+      let pargs : Array[Value] = [target]
+      match proxy_object_dispatch(rt, "preventExtensions", target, pargs) {
+        Ok(Some(_)) => return Ok(VBool(true))
+        Ok(None) => return Ok(VBool(spec_prevent_extensions(rt, pargs[0])))
+        Err(e) => return Err(e)
+      }
+    }
     return Ok(VBool(spec_prevent_extensions(rt, target)))
   }
   if m == "get" {
