@@ -399,7 +399,7 @@ fn call_ta_ext_method(
       vals.push(ta_elem_at(rt, tid, k))
       k = k + 1
     }
-    let _ = match c23_sort(rt, vals, cmpv) {
+    let _ = match c23_sort_numeric(rt, vals, cmpv) {
       Ok(v) => v
       Err(e) => return Err(e)
     }

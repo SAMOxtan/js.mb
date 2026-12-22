@@ -255,6 +255,107 @@ fn c23_sort_take_left(
 }
 
 ///|
+/// 23.2.3.27 %TypedArray%.prototype.sort default comparator: numeric
+/// ordering, NOT the string SortCompare of Array.prototype.sort.
+fn c23_num_le(a : Double, b : Double) -> Bool {
+  let an = a != a
+  let bn = b != b
+  if an && bn {
+    true
+  } else if an {
+    false
+  } else if bn {
+    true
+  } else {
+    a <= b
+  }
+}
+
+///|
+fn c23_sort_take_left_numeric(
+  rt : RT,
+  cmpv : Value,
+  callable : Bool,
+  a : Value,
+  b : Value,
+) -> Result[Bool, Flow] {
+  if callable {
+    let d = match c23_call_cmp(rt, cmpv, a, b) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    Ok(d <= 0.0)
+  } else {
+    match (a, b) {
+      (VBigInt(x), VBigInt(y)) => Ok(tm_dec_cmp(x, y) <= 0)
+      (VNum(x), VNum(y)) => Ok(c23_num_le(x, y))
+      _ => Ok(c23_str_compare(to_string(a, rt), to_string(b, rt)) <= 0)
+    }
+  }
+}
+
+///|
+fn c23_sort_numeric(
+  rt : RT,
+  elems : Array[Value],
+  cmpv : Value,
+) -> Result[Unit, Flow] {
+  let n = elems.length()
+  if n < 2 {
+    return Ok(())
+  }
+  let callable = c23_is_callable(cmpv)
+  let buf : Array[Value] = []
+  let mut i = 0
+  while i < n {
+    buf.push(elems[i])
+    i = i + 1
+  }
+  let mut w = 1
+  while w < n {
+    let mut lo = 0
+    while lo < n {
+      let mid = if lo + w < n { lo + w } else { n }
+      let hi = if mid + w < n { mid + w } else { n }
+      let mut a = lo
+      let mut b = mid
+      let mut k = lo
+      while k < hi {
+        if a < mid && b < hi {
+          let left = match
+            c23_sort_take_left_numeric(rt, cmpv, callable, elems[a], elems[b]) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          if left {
+            buf[k] = elems[a]
+            a = a + 1
+          } else {
+            buf[k] = elems[b]
+            b = b + 1
+          }
+        } else if a < mid {
+          buf[k] = elems[a]
+          a = a + 1
+        } else {
+          buf[k] = elems[b]
+          b = b + 1
+        }
+        k = k + 1
+      }
+      lo = hi
+    }
+    let mut t = 0
+    while t < n {
+      elems[t] = buf[t]
+      t = t + 1
+    }
+    w = w * 2
+  }
+  Ok(())
+}
+
+///|
 fn c23_sort(rt : RT, elems : Array[Value], cmpv : Value) -> Result[Unit, Flow] {
   let n = elems.length()
   if n < 2 {
@@ -1465,7 +1566,7 @@ fn call_ta_method(
       snap.push(ta_elem_at(rt, tid, k))
       k = k + 1
     }
-    let _ = match c23_sort(rt, snap, arg(args, 0)) {
+    let _ = match c23_sort_numeric(rt, snap, arg(args, 0)) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }

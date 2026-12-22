@@ -1630,9 +1630,26 @@ fn tm_zdt_show_options(
       i = i - 1
     }
   }
+  // 28.x TemporalZonedDateTimeToString: showTimeZoneName="critical"
+  // prefixes the bracketed annotation with `!` ("[!UTC]").
+  if tzname == "critical" {
+    let mut ci = out.length() - 1
+    while ci >= 0 {
+      if out[ci].to_int() == 91 {
+        out = slice_str(out, 0, ci + 1) +
+          "!" +
+          slice_str(out, ci + 1, out.length())
+        break
+      }
+      ci = ci - 1
+    }
+  }
   if offset_opt == "never" {
     // The offset immediately precedes the zone bracket: search for its
     // sign backwards, but never inside the bracketed zone annotation.
+    // showOffset="never" removes ONLY the offset — the time-zone
+    // annotation is controlled by showTimeZoneName and must survive
+    // (toString/offset-never.js expects "...T15:23:00[UTC]").
     let mut limit = out.length()
     let mut k = out.length() - 1
     while k >= 0 {
@@ -1646,7 +1663,7 @@ fn tm_zdt_show_options(
     while j >= 0 {
       let c = out[j].to_int()
       if c == 43 || c == 45 {
-        out = slice_str(out, 0, j)
+        out = slice_str(out, 0, j) + slice_str(out, limit, out.length())
         break
       }
       j = j - 1
