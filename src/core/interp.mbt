@@ -3608,6 +3608,7 @@ fn make_class_inner(
     "",
   )
   let cid = func_id_of(ctor)
+  rt.funcs[cid].props["_class_strict"] = VBool(true)
   // 15.7.14: the constructor method's [[HomeObject]] is the class
   // prototype; static elements use F itself (set on their own functions).
   rt.funcs[cid].props["_home_obj"] = VObj(proto)
@@ -3693,6 +3694,7 @@ fn make_class_inner(
             "",
           )
           mark_gen_method(rt, f, kind)
+          rt.funcs[func_id_of(f)].props["_class_strict"] = VBool(true)
           rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(proto)
           drop_method_prototype(rt, f)
           // 15.7.14 / 10.2.4: ClassElement methods get SetFunctionName
@@ -3718,6 +3720,7 @@ fn make_class_inner(
             "",
           )
           let fid = func_id_of(f)
+          rt.funcs[fid].props["_class_strict"] = VBool(true)
           rt.funcs[fid].props["_home_obj"] = VObj(proto)
           drop_method_prototype(rt, f)
           if is_get {
@@ -3790,6 +3793,7 @@ fn make_class_inner(
             "",
           )
           mark_gen_method(rt, f, kind)
+          rt.funcs[func_id_of(f)].props["_class_strict"] = VBool(true)
           rt.funcs[func_id_of(f)].props["_home_obj"] = VFunc(cid)
           drop_method_prototype(rt, f)
           set_func_prop(rt, func_id_of(f), "name", VStr(sfn_name_key(k)))
@@ -3869,6 +3873,7 @@ fn make_class_inner(
             "",
           )
           let fid = func_id_of(f)
+          rt.funcs[fid].props["_class_strict"] = VBool(true)
           rt.funcs[fid].props["_home_obj"] = VFunc(cid)
           drop_method_prototype(rt, f)
           if is_get {
@@ -4190,7 +4195,9 @@ fn call_value(
         rt.envs[env].vars["arguments"] = arguments_obj
       }
       let saved = rt.strict[0]
-      rt.strict[0] = f.strict || body_is_strict(f.body)
+      rt.strict[0] = f.strict ||
+        body_is_strict(f.body) ||
+        f.props.contains("_class_strict")
       // 18.2.1.1: restore the function's captured PrivateEnvironment for
       // the duration of the call so direct eval inside the body inherits it.
       let pe_base = rt.private_env.length()
