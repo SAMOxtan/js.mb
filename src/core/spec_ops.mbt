@@ -713,6 +713,33 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
 
 ///|
 fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
+  // 10.1.2.1 for function objects: rt.func_prototypes is the
+  // [[Prototype]] projection read by spec_get_prototype_of. obj_id_of()
+  // is -1 for VFunc, so the ordinary arena path below always returned
+  // false and Object.setPrototypeOf(fn, obj) threw unconditionally.
+  match v {
+    VFunc(fid) => {
+      if fid < 0 || fid >= rt.funcs.length() {
+        return false
+      }
+      match proto {
+        VObj(_) | VNull => ()
+        _ => return false
+      }
+      // step 3: SameValue(V, current) precedes every later check.
+      if strict_eq(spec_get_prototype_of(rt, v), proto) {
+        return true
+      }
+      // A derived class's [[Prototype]] is fixed by _super_ctor and takes
+      // priority over func_prototypes in spec_get_prototype_of.
+      if rt.funcs[fid].props.contains("_super_ctor") {
+        return false
+      }
+      rt.func_prototypes[fid] = proto
+      return true
+    }
+    _ => ()
+  }
   let id = obj_id_of(v)
   if id < 0 || id >= rt.objs.length() {
     return false
