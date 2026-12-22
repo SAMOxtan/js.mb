@@ -943,6 +943,21 @@ fn tm_duration_round_total(
   } else {
     (lr0, sr0, mode0)
   }
+  // 28.x RoundDuration: without a relativeTo, balancing calendar units
+  // has no starting point. Mirrors the TotalDuration check above (which
+  // only covered is_total): a year/month/week smallest or largest unit,
+  // or a duration carrying years/months/weeks, is a RangeError.
+  if is_total == false &&
+    opts.rel_value is VUndefined &&
+    (sr <= 2 || lr <= 2 || has_calendar_above_days) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "a starting point is required for balancing calendar units",
+        ),
+      ),
+    )
+  }
   // 28.x ToTemporalRoundingOptions / round: rounding a calendar unit to
   // an increment other than 1 is only allowed when the resolved largest
   // unit is NOT coarser than smallestUnit (no balancing across a rounded
