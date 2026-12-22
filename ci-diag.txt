@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51106486272 sha=80dcc28bc2be0dc526291d39ce9bf85690ea3e490aa8a7d11170f4bccd4a16ce) ===
-run_id=51106486272 sha=80dcc28bc2be0dc526291d39ce9bf85690ea3e490aa8a7d11170f4bccd4a16ce
+=== standard build diagnostics (run_id=51111497286 sha=e205e1136fa9511ab2b53365515b883a6805cd8ab9ae397fa14a68fb72c7bbe1) ===
+run_id=51111497286 sha=e205e1136fa9511ab2b53365515b883a6805cd8ab9ae397fa14a68fb72c7bbe1
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,12 +9,12 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/77c3b132-d0f4-4055-a2f2-3f95e6a952fa.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/f44e8b83-e0c2-4380-8784-2489418d9076.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:734:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
      │
- 734 │ fn array_like_splice_bounds(
+ 740 │ fn array_like_splice_bounds(
      │    ────────────┬───────────  
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
@@ -161,9 +161,9 @@ Warning: [0001]
 Finished. moon: ran 18 tasks, now up to date (21 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:734:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
      │
- 734 │ fn array_like_splice_bounds(
+ 740 │ fn array_like_splice_bounds(
      │    ────────────┬───────────  
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
