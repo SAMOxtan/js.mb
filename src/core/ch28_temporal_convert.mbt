@@ -278,6 +278,14 @@ fn tm_duration_parse(rt : RT, src : String) -> Result[Int32, Flow] {
     if digits == 0 || i >= s.length() {
       return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
     }
+    // 28.x ParseTemporalDurationString: a component whose decimal digits
+    // overflow the IEEE-754 accumulator to ±Infinity is out of range.
+    // Letting it reach tm_duration_record_limits made tm_int_dec produce
+    // a non-canonical string that tm_dec_mul_small silently read as 0
+    // (PlainTime add/subtract argument-string-duration-too-large.js).
+    if num == inf() || num == 0.0 - inf() || is_nan(num) {
+      return Err(FThrow(error_obj(rt, "RangeError", "duration out of range")))
+    }
     let mut frac = ""
     if s[i].to_int() == 46 || s[i].to_int() == 44 {
       i = i + 1
@@ -1499,7 +1507,10 @@ fn tm_add_duration(
     // -60h duration legitimately has +1 day and -60 hours as inputs.
     let largest_time = {
       let mut k = 9
-      let mut j = 4
+      // 28.x DefaultTemporalLargestUnit considers ALL fields, including
+      // days. Scanning only hours..nanoseconds made a duration carrying
+      // `days` balance at its finest time unit instead of "day".
+      let mut j = 3
       while j < 10 {
         let a = match tm_get(rt, id, keys[j]) {
           VNum(d) => d

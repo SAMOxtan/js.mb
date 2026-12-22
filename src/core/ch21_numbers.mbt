@@ -1761,6 +1761,21 @@ fn ch21_year_string(y : Int32) -> String {
 }
 
 ///|
+/// 21.4.4.x display format for the year in toString / toDateString /
+/// toUTCString: at least four digits, a leading '-' for negative years,
+/// and NO '+' for positive extended years. Distinct from the ISO
+/// ±YYYYYY extended-year form used by toISOString (ch21_year_string).
+fn ch21_year_display(y : Int32) -> String {
+  if y < 0 {
+    "-" + ch21_pad(0 - y, 4)
+  } else if y >= 10000 {
+    y.to_string()
+  } else {
+    ch21_pad(y, 4)
+  }
+}
+
+///|
 /// Implementation-defined Date.parse fallback for the engine's own
 /// toString / toUTCString formats (fixed layout, UTC only).
 fn ch21_date_parse_legacy(t : String) -> Double {
@@ -1976,7 +1991,7 @@ fn ch21_date_string(ms : Double) -> String {
   " " +
   ch21_pad(f[2], 2) +
   " " +
-  ch21_year_string(f[0])
+  ch21_year_display(f[0])
 }
 
 ///|
@@ -1988,7 +2003,7 @@ fn ch21_date_tostring(ms : Double) -> String {
   " " +
   ch21_pad(f[2], 2) +
   " " +
-  ch21_year_string(f[0]) +
+  ch21_year_display(f[0]) +
   " " +
   ch21_time_string(ms)
 }
@@ -2423,7 +2438,7 @@ fn ch21_date_method(
       return Ok(VStr("Invalid Date"))
     }
     let f = ch21_date_fields(ms)
-    let ys = ch21_year_string(f[0])
+    let ys = ch21_year_display(f[0])
     return Ok(
       VStr(
         ch21_weekday_name(f[3]) +

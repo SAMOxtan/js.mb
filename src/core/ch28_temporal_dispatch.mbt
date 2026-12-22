@@ -518,9 +518,15 @@ fn tm_dispatch(
     // GetOptionsObject AFTER ToTemporalDurationRecord (see the dispatch
     // entry comment). tm_options_check's add/subtract branch has keys=[],
     // so this only performs the primitive-options TypeError check.
-    match tm_options_check(rt, m, tm_arg(args, 1)) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    // 28.x: only the types listed in has_ov HAVE an options parameter.
+    // Duration / Instant / PlainTime add/subtract take just one argument;
+    // any second argument (including a primitive or a throwing getter)
+    // must be ignored entirely (options-ignored.js family).
+    if has_ov {
+      match tm_options_check(rt, m, tm_arg(args, 1)) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
     let ov = if has_ov {
       match tm_overflow_of(rt, tm_arg(args, 1)) {
@@ -649,13 +655,13 @@ fn tm_duration_unary(
   let nid = obj_id_of(tm_new(rt, cname))
   let mut i = 0
   while i < keys.length() {
-    let n = tm_num_field(rt, id, keys[i])
-    tm_set(
-      rt,
-      nid,
-      keys[i],
-      VNum((if neg { 0 - n } else if n < 0 { 0 - n } else { n }).to_double()),
-    )
+    // 28.x AddDuration fields are mathematical integers up to 2**53-1;
+    // tm_num_field's Int32 projection wrapped MAX_SAFE_INTEGER seconds to
+    // -2147483648 in negated()/abs(), hiding the out-of-range result of
+    // subtract() on a negated large duration.
+    let d = tm_dur_double_field(rt, id, keys[i])
+    let v = if neg { 0.0 - d } else if d < 0.0 { 0.0 - d } else { d }
+    tm_set(rt, nid, keys[i], VNum(if v == 0.0 { 0.0 } else { v }))
     i = i + 1
   }
   Ok(VObj(nid))

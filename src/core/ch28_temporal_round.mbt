@@ -971,7 +971,7 @@ fn tm_duration_round_total(
   // or a duration carrying years/months/weeks, is a RangeError.
   if is_total == false &&
     opts.rel_value is VUndefined &&
-    (sr <= 2 || lr <= 2 || has_calendar_above_days) {
+    (sr <= 2 || (explicit_largest && lr <= 2) || has_calendar_above_days) {
     return Err(
       FThrow(
         error_obj(
