@@ -516,6 +516,114 @@ fn proxy_desc_of(rt : RT, id : Int32, k : String) -> Result[Value, Flow] {
       ),
     )
   }
+  // 10.5.5 [[GetOwnProperty]] steps 8-22: essential invariants. The trap
+  // result alone is not authoritative; targetDesc and extensibility decide
+  // whether it may be reported.
+  let tgt = proxy_target(rt, oid)
+  let target_desc = match ch20_get_own_desc_trap(rt, tgt, k) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let has_target_desc = (target_desc is VUndefined) == false
+  let target_cfg = if has_target_desc {
+    to_boolean(get_value_prop(rt, target_desc, "configurable"), rt)
+  } else {
+    false
+  }
+  if r is VUndefined {
+    // step 9.a: an absent target property with an undefined trap result
+    // is simply absent, regardless of the target's extensibility.
+    if has_target_desc {
+      if target_cfg == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy getOwnPropertyDescriptor trap returned undefined for a non-configurable property",
+            ),
+          ),
+        )
+      }
+      if spec_is_extensible(rt, tgt) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy getOwnPropertyDescriptor trap returned undefined on a non-extensible target",
+            ),
+          ),
+        )
+      }
+    }
+    return Ok(r)
+  }
+  let result_desc = match to_property_descriptor(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if has_target_desc {
+    // IsCompatiblePropertyDescriptor(extensibleTarget, resultDesc, targetDesc)
+    let target_writable = to_boolean(
+      get_value_prop(rt, target_desc, "writable"),
+      rt,
+    )
+    let target_enumerable = to_boolean(
+      get_value_prop(rt, target_desc, "enumerable"),
+      rt,
+    )
+    let target_accessor = (get_value_prop(rt, target_desc, "get") is VUndefined) ==
+      false ||
+      (get_value_prop(rt, target_desc, "set") is VUndefined) == false
+    if descriptor_invariants_hold(
+        target_cfg,
+        target_enumerable,
+        target_writable,
+        target_accessor,
+        get_value_prop(rt, target_desc, "value"),
+        get_value_prop(rt, target_desc, "get"),
+        get_value_prop(rt, target_desc, "set"),
+        result_desc,
+      ) ==
+      false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy getOwnPropertyDescriptor trap result is incompatible with the target",
+          ),
+        ),
+      )
+    }
+  } else if spec_is_extensible(rt, tgt) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "proxy getOwnPropertyDescriptor trap reported a new property on a non-extensible target",
+        ),
+      ),
+    )
+  }
+  // step 17/22: a non-configurable result cannot appear from nowhere or
+  // upgrade a configurable target property, nor downgrade a writable one.
+  if result_desc.has_configurable && result_desc.configurable == false {
+    if has_target_desc == false || target_cfg {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy getOwnPropertyDescriptor trap reported a non-configurable property",
+          ),
+        ),
+      )
+    }
+    if result_desc.has_writable &&
+      result_desc.writable == false &&
+      to_boolean(get_value_prop(rt, target_desc, "writable"), rt) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy getOwnPropertyDescriptor trap made a writable target property non-writable",
+          ),
+        ),
+      )
+    }
+  }
   Ok(r)
 }
 
@@ -555,11 +663,28 @@ fn proxy_object_own_keys_dispatch(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let xs = array_elems(rt, r)
+  // 10.5.11 step 8: ? CreateListFromArrayLike(trapResultArray,
+  // « String, Symbol »). array_elems silently returned [] for a non-object
+  // trap result and to_property_key coerced numeric elements into strings,
+  // swallowing both TypeError paths (return-type-throws-*.js).
+  let xs = match ch20_array_like_list(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let ks : Array[String] = []
   let mut i = 0
   while i < xs.length() {
-    let k = to_property_key(xs[i], rt)
+    let k = match xs[i] {
+      VStr(_) | VSymbol(_) => to_property_key(xs[i], rt)
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy ownKeys trap returned a non-property-key element",
+            ),
+          ),
+        )
+    }
     let mut d = 0
     while d < ks.length() {
       if ks[d] == k {
@@ -579,6 +704,35 @@ fn proxy_object_own_keys_dispatch(
   // 10.5.11 step 12-17: a non-extensible target must have exactly the
   // same key set, and every non-configurable own key must be present.
   let tgt = proxy_target(rt, oid)
+  // 10.5.11 steps 15-17: ALL non-configurable own keys of the target must
+  // be present in the result, even when the target is still extensible.
+  // (The old code only ran this check for non-extensible targets.)
+  let req = ch20_own_keys(rt, tgt)
+  let mut ri = 0
+  while ri < req.length() {
+    let d = ch20_own_desc(rt, tgt, req[ri])
+    if (d is VUndefined) == false &&
+      to_boolean(get_value_prop(rt, d, "configurable"), rt) == false {
+      let mut present = false
+      let mut ki = 0
+      while ki < ks.length() {
+        if ks[ki] == req[ri] {
+          present = true
+        }
+        ki = ki + 1
+      }
+      if present == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy ownKeys trap is missing a non-configurable key",
+            ),
+          ),
+        )
+      }
+    }
+    ri = ri + 1
+  }
   if spec_is_extensible(rt, tgt) == false {
     let actual = ch20_own_keys(rt, tgt)
     if actual.length() != ks.length() {

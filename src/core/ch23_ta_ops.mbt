@@ -86,6 +86,36 @@ fn ta_rel_index_d(rt : RT, v : Value, n : Int32) -> Result[Int32, Flow] {
 }
 
 ///|
+/// 22.2.3.5 / 22.1.3.3 copyWithin RelativeIndex: unlike ta_rel_index_d
+/// (a plain [0, n] clamp), a negative value counts back from len.
+/// ToIntegerOrInfinity keeps ±Infinity alive until the clamp so that
+/// `copyWithin(-Infinity, 0)` lands at 0 and `copyWithin(Infinity, 0)`
+/// at len; trunc is toward zero, and NaN becomes 0.
+fn ta_copywithin_rel(rt : RT, v : Value, n : Int32) -> Result[Int32, Flow] {
+  let d = match sp_int_or_inf_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let x = if d < 0.0 { 0.0 - floor_d(0.0 - d) } else { floor_d(d) }
+  let len = n.to_double()
+  let r = if is_nan(x) {
+    0.0
+  } else if x < 0.0 {
+    let y = len + x
+    if y < 0.0 {
+      0.0
+    } else {
+      y
+    }
+  } else if x > len {
+    len
+  } else {
+    x
+  }
+  Ok(r.to_int())
+}
+
+///|
 fn ta_rel_index(i : Int32, n : Int32) -> Int32 {
   if i < 0 {
     let k = n + i
@@ -338,16 +368,16 @@ fn call_ta_ext_method(
     // copyWithin call); the outer `n` is a construction-time Int32 snapshot.
     ta_resync_view(rt, tid)
     let cw_n = elems.length()
-    let to = match ta_rel_index_d(rt, arg(args, 0), cw_n) {
+    let to = match ta_copywithin_rel(rt, arg(args, 0), cw_n) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let from = match ta_rel_index_d(rt, arg(args, 1), cw_n) {
+    let from = match ta_copywithin_rel(rt, arg(args, 1), cw_n) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
     let fin = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
-      match ta_rel_index_d(rt, args[2], cw_n) {
+      match ta_copywithin_rel(rt, args[2], cw_n) {
         Ok(v) => v
         Err(e) => return Err(e)
       }

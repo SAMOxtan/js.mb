@@ -1162,6 +1162,15 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_math_round(a)))
   }
   if m == "trunc" {
+    // 21.3.2.34: NaN propagates; +/-0 keep their sign; a value in
+    // (-1, 0) yields -0. ceil_d/floor_d truncate via Int64 and collapse
+    // all of these to +0.
+    if is_nan(a) || a == 0.0 {
+      return Ok(VNum(a))
+    }
+    if a < 0.0 && a > 0.0 - 1.0 {
+      return Ok(VNum(0.0 * -1.0))
+    }
     return Ok(VNum(if a < 0.0 { ceil_d(a) } else { floor_d(a) }))
   }
   if m == "sign" {
@@ -1200,6 +1209,12 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_pow(a, b)))
   }
   if m == "sqrt" {
+    // 21.3.2.32: NaN, +/-0 and +Infinity are returned unchanged;
+    // sqrt_d's Newton loop turns inf/inf into NaN and its `d == 0.0`
+    // branch drops the sign of -0.
+    if is_nan(a) || a == 0.0 || a == inf() {
+      return Ok(VNum(a))
+    }
     return Ok(VNum(sqrt_d(a)))
   }
   if m == "cbrt" {

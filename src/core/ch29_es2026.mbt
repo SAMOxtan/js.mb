@@ -1023,6 +1023,21 @@ fn ch29_buffer_transfer(
 /// here and the returned capability is already settled, which is exactly
 /// what the asyncTest(async () => await Array.fromAsync(...)) fixtures
 /// observe. An abrupt completion at ANY step becomes a rejected promise.
+/// IfAbruptCloseAsyncIterator: an abrupt completion closes the async
+/// iterator; a close error supersedes the original one (7.4.x).
+fn ch29_async_close_reject(
+  rt : RT,
+  it : Value,
+  e : Value,
+) -> Result[Value, Flow] {
+  match iter_close(rt, it) {
+    Ok(_) => Ok(make_rejected_promise(rt, e))
+    Err(FThrow(e2)) => Ok(make_rejected_promise(rt, e2))
+    Err(f) => Err(f)
+  }
+}
+
+///|
 fn ch29_array_from_async(
   rt : RT,
   c : Value,
@@ -1040,19 +1055,120 @@ fn ch29_array_from_async(
       ),
     )
   }
-  let it = match iter_get_async(rt, items) {
+  // 23.1.2.x steps 4-8: GetMethod on @@asyncIterator / @@iterator.
+  // Both undefined means the array-like path (step 10); falling back to
+  // CreateAsyncFromSyncIterator over Array.prototype.values would consult
+  // the poisoned intrinsic iterator prototype (non-iterable-input-*.js).
+  let akey = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+  let skey = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let am = match get_value_slot(rt, items, akey) {
     Ok(x) => x
     Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
     Err(f) => return Err(f)
   }
-  let is_async = match get_prop(rt, obj_id_of(it), "_agen_yield_async") {
-    VBool(b) => b
-    _ => false
+  if is_nullish(am) == false && ch27_callable(am) == false {
+    return Ok(
+      make_rejected_promise(
+        rt,
+        error_obj(rt, "TypeError", "@@asyncIterator is not callable"),
+      ),
+    )
   }
-  // Construct(C, « 0 ») when C is a constructor, otherwise an ordinary
-  // Array (23.1.2.x step 5 / 7.3.20 ArraySpeciesCreate shape).
+  let sm = if is_nullish(am) {
+    let x = match get_value_slot(rt, items, skey) {
+      Ok(x) => x
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+    if is_nullish(x) == false && ch27_callable(x) == false {
+      return Ok(
+        make_rejected_promise(
+          rt,
+          error_obj(rt, "TypeError", "@@iterator is not callable"),
+        ),
+      )
+    }
+    x
+  } else {
+    VUndefined
+  }
+  let has_iter = is_nullish(am) == false || is_nullish(sm) == false
+  if has_iter {
+    // steps 7-8: the iterator is obtained BEFORE Construct(C).
+    let it = match iter_get_async(rt, items) {
+      Ok(x) => x
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+    let is_async = match get_prop(rt, obj_id_of(it), "_agen_yield_async") {
+      VBool(b) => b
+      _ => false
+    }
+    // step 9.a: Construct(C) with NO arguments, not Construct(C, « 0 »).
+    let a = if is_constructor_value(rt, c) {
+      let no_args : Array[Value] = []
+      match construct(rt, c, no_args) {
+        Ok(x) => x
+        Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+        Err(f) => return Err(f)
+      }
+    } else {
+      make_array(rt, [])
+    }
+    let mut k : Int32 = 0
+    let mut limit : Int32 = 0
+    while limit < 1000000 {
+      let step = match async_iter_next_value(rt, it, is_async) {
+        Ok(x) => x
+        Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
+        Err(f) => return Err(f)
+      }
+      let v = match step {
+        None => break
+        Some(x) => x
+      }
+      let mapped = if has_mapper {
+        let m = match
+          call_value(rt, this_arg, mapfn, [v, VNum(k.to_double())]) {
+          Ok(x) => x
+          Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
+          Err(f) => return Err(f)
+        }
+        match async_await_value(rt, m) {
+          Ok(x) => x
+          Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
+          Err(f) => return Err(f)
+        }
+      } else {
+        v
+      }
+      // step 9.k: CreateDataPropertyOrThrow(A, Pk, mappedValue).
+      match array_like_cdp(rt, a, k.to_string(), mapped) {
+        Ok(_) => ()
+        Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
+        Err(f) => return Err(f)
+      }
+      k = k + 1
+      limit = limit + 1
+    }
+    // step 9.g.vii.1: Set(A, "length", 𝔽(k), true) when done.
+    match array_like_set_throw(rt, a, "length", VNum(k.to_double())) {
+      Ok(_) => ()
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
+    }
+    return Ok(make_promise(rt, a))
+  }
+  // step 10: asyncItems is neither AsyncIterable nor Iterable -> array-like.
+  let array_like = ch20_to_object_value(rt, items)
+  let len = match array_like_len_full(rt, array_like) {
+    Ok(x) => x
+    Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+    Err(f) => return Err(f)
+  }
+  // step 10.d/e: Construct(C, « 𝔽(len) ») / ArrayCreate(len).
   let a = if is_constructor_value(rt, c) {
-    match construct(rt, c, [VNum(0.0)]) {
+    match construct(rt, c, [VNum(len)]) {
       Ok(x) => x
       Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
       Err(f) => return Err(f)
@@ -1060,20 +1176,23 @@ fn ch29_array_from_async(
   } else {
     make_array(rt, [])
   }
-  let mut k : Int32 = 0
-  let mut limit : Int32 = 0
-  while limit < 1000000 {
-    let step = match async_iter_next_value(rt, it, is_async) {
+  let mut kd = 0.0
+  let mut steps = 0
+  while kd < len && steps < max_dense_elems() {
+    let key = kd.to_int64().to_string()
+    // step 10.g.ii-iii: Get then Await(kValue).
+    let kv = match array_like_get(rt, array_like, key) {
       Ok(x) => x
       Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
       Err(f) => return Err(f)
     }
-    let v = match step {
-      None => break
-      Some(x) => x
+    let kv = match async_await_value(rt, kv) {
+      Ok(x) => x
+      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+      Err(f) => return Err(f)
     }
     let mapped = if has_mapper {
-      let m = match call_value(rt, this_arg, mapfn, [v, VNum(k.to_double())]) {
+      let m = match call_value(rt, this_arg, mapfn, [kv, VNum(kd)]) {
         Ok(x) => x
         Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
         Err(f) => return Err(f)
@@ -1084,15 +1203,21 @@ fn ch29_array_from_async(
         Err(f) => return Err(f)
       }
     } else {
-      v
+      kv
     }
-    match array_like_cdp(rt, a, k.to_string(), mapped) {
+    match array_like_cdp(rt, a, key, mapped) {
       Ok(_) => ()
       Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
       Err(f) => return Err(f)
     }
-    k = k + 1
-    limit = limit + 1
+    kd = kd + 1.0
+    steps = steps + 1
+  }
+  // step 10.h: Set(A, "length", 𝔽(len), true).
+  match array_like_set_throw(rt, a, "length", VNum(len)) {
+    Ok(_) => ()
+    Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
+    Err(f) => return Err(f)
   }
   Ok(make_promise(rt, a))
 }
