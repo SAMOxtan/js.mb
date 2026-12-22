@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=50972967903 sha=0cc60cd10a660d21f728e9ab65585e18236ce64c9d02d41b2a5ccaaceb56fb60) ===
-run_id=50972967903 sha=0cc60cd10a660d21f728e9ab65585e18236ce64c9d02d41b2a5ccaaceb56fb60
+=== standard build diagnostics (run_id=50990406546 sha=b1db37928462de88ac3a35e5c10609bb2fef31f68d1e91d6834d3bebe4ac4235) ===
+run_id=50990406546 sha=b1db37928462de88ac3a35e5c10609bb2fef31f68d1e91d6834d3bebe4ac4235
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,12 +9,12 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/ecb99a63-bb9c-4b1a-ab7d-ac5e8c251f78.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/7ef6764f-71e7-43d4-85c8-cf610272f7db.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2213:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2227:13 ]
       │
- 2213 │     let mut target_len = 0
+ 2227 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -133,9 +133,9 @@ Warning: [0001]
 Finished. moon: ran 18 tasks, now up to date (17 warnings, 0 errors)
 === moon build ===
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2213:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2227:13 ]
       │
- 2213 │     let mut target_len = 0
+ 2227 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
