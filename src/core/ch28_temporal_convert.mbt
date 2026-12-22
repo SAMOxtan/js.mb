@@ -1406,6 +1406,26 @@ fn tm_add_duration(
         VStr(s) => s
         _ => "0"
       }
+      // 28.x AddDurationToOrSubtractDurationFromInstant has NO
+      // relativeTo, so any non-zero calendar / day unit is a RangeError
+      // (disallowed-duration-units.js). tm_duration_time_ns_dec only sums
+      // hours..nanoseconds and would silently ignore them.
+      let day_keys : Array[String] = ["years", "months", "weeks", "days"]
+      let mut di = 0
+      while di < day_keys.length() {
+        let dv = match tm_get(rt, did, day_keys[di]) {
+          VNum(x) => x
+          _ => 0.0
+        }
+        if dv != 0.0 {
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "calendar units require a relativeTo"),
+            ),
+          )
+        }
+        di = di + 1
+      }
       // 28.x: the duration's time fields are mathematical values up to
       // 2**53-1; tm_duration_time_pair's Int32 projection wrapped them
       // (Instant/prototype/add/argument-duration-max.js produced

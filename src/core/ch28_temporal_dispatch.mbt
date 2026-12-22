@@ -474,7 +474,16 @@ fn tm_dispatch(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    return Ok(VBool(tm_cmp_records(rt, id, oid, cname) == 0))
+    let mut same = tm_cmp_records(rt, id, oid, cname) == 0
+    // 28.x ZonedDateTime.prototype.equals also requires TimeZoneEquals
+    // (and CalendarEquals), unlike compare(). tm_cmp_records is shared
+    // with compare/since/until and deliberately compares only the epoch.
+    if same &&
+      cname == "ZonedDateTime" &&
+      tm_tz_equal(tm_zdt_tzid(rt, id), tm_zdt_tzid(rt, oid)) == false {
+      same = false
+    }
+    return Ok(VBool(same))
   }
   if m == "add" || m == "subtract" || m == "with" {
     // 28.x GetTemporalOverflowOption: only the plain Temporal types
@@ -964,6 +973,24 @@ fn tm_with(
           return Err(
             FThrow(error_obj(rt, "TypeError", "monthCode must be a string")),
           )
+      }
+    }
+    // 28.x PrepareTemporalFields(ZonedDateTime): `offset` is one of the
+    // relevant fields and must survive ToTemporalOffsetString. The cached
+    // f.offset was previously ignored entirely, so with({offset:"00:00"})
+    // fell through to "at least one Temporal field is required" (TypeError)
+    // instead of the required RangeError / TypeError distinction.
+    if (f.offset is VUndefined) == false {
+      present = true
+      let os = match f.offset {
+        VStr(t) => t
+        _ =>
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "offset must be a string")),
+          )
+      }
+      if tm_normalize_offset_id(os).length() == 0 {
+        return Err(FThrow(error_obj(rt, "RangeError", "invalid offset string")))
       }
     }
     if present == false {

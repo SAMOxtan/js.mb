@@ -248,6 +248,62 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
 }
 
 ///|
+/// 28.x TimeZoneEquals / ECMA-402 CanonicalizeTimeZoneName: IANA Link
+/// names and UTC-equivalent identifiers must compare equal to their
+/// primary identifier. This returns a lower-cased comparison key ONLY;
+/// the [[TimeZone]] / timeZoneId value itself is never rewritten.
+fn tm_tz_canonical(s : String) -> String {
+  let l = tm_lower(s)
+  match l {
+    "etc/gmt"
+    | "etc/utc"
+    | "etc/uct"
+    | "etc/gmt0"
+    | "etc/gmt+0"
+    | "etc/greenwich"
+    | "etc/zulu"
+    | "gmt"
+    | "gmt0"
+    | "greenwich"
+    | "uct"
+    | "universal"
+    | "utc"
+    | "zulu" => "utc"
+    "asia/calcutta" => "asia/kolkata"
+    "asia/ulan_bator" => "asia/ulaanbaatar"
+    "australia/canberra" => "australia/sydney"
+    "atlantic/jan_mayen" => "arctic/longyearbyen"
+    "pacific/truk" => "pacific/chuuk"
+    "america/atka" => "america/adak"
+    "america/knox_in" => "america/indiana/knox"
+    "asia/ashkhabad" => "asia/ashgabat"
+    "asia/dacca" => "asia/dhaka"
+    "asia/istanbul" => "europe/istanbul"
+    "asia/macao" => "asia/macau"
+    "asia/thimbu" => "asia/thimphu"
+    "asia/ujung_pandang" => "asia/makassar"
+    _ => l
+  }
+}
+
+///|
+/// 28.x TimeZoneEquals: offset identifiers compare by their normalized
+/// minute-precision offset; named identifiers by their canonical key.
+fn tm_tz_equal(a : String, b : String) -> Bool {
+  if a == b {
+    return true
+  }
+  let sa = a.length() > 0 && (a[0].to_int() == 43 || a[0].to_int() == 45)
+  let sb = b.length() > 0 && (b[0].to_int() == 43 || b[0].to_int() == 45)
+  if sa || sb {
+    let na = if sa { tm_normalize_offset_id(a) } else { "" }
+    let nb = if sb { tm_normalize_offset_id(b) } else { "" }
+    return na.length() > 0 && na == nb
+  }
+  tm_tz_canonical(a) == tm_tz_canonical(b)
+}
+
+///|
 /// Inverse of the epoch derivation: localNs = epochNs + offset(tz).
 /// All callers that FORMAT civil fields must use this exit.
 fn tm_zdt_local_ns(rt : RT, id : Int32) -> String {
