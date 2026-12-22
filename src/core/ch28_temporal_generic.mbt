@@ -349,7 +349,14 @@ fn tm_method_generic(
       Err(e) => return Err(e)
     }
     let local_ns = tm_point_ns(rt, id, cname)
-    let ns = tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    // 28.x Instant.prototype.toZonedDateTimeISO: epochNanoseconds is
+    // preserved; the fixed offset only localises the ISO fields. Subtracting
+    // it here shifted the instant by the offset (-05:00 gave +5 hours).
+    let ns = if cname == "Instant" {
+      local_ns
+    } else {
+      tm_dec_sub(local_ns, tm_int_dec(tm_fixed_offset_ns(tzid)))
+    }
     // 28.x toZonedDateTime / toZonedDateTimeISO: the resulting
     // epochNanoseconds must satisfy ±8.64e21. Subtracting a fixed UTC
     // offset from a boundary wall-clock date can push the instant out
@@ -579,7 +586,15 @@ fn tm_method_generic(
   // All remaining methods (add / subtract / round / with* / toXxx /
   // startOfDay / negated / abs) return a Temporal object of the same or a
   // projected brand, with the source record preserved.
-  Ok(tm_new_like(rt, id, tm_target_class(cname, m)))
+  let tc = tm_target_class(cname, m)
+  let nv = tm_new_like(rt, id, tc)
+  if tc == "PlainMonthDay" {
+    // 28.x: the internal reference ISO year of a PlainMonthDay is 1972
+    // (a leap year able to represent every month-day), NOT the source
+    // date's year (toPlainMonthDay/basic.js referenceISOYear).
+    tm_set(rt, obj_id_of(nv), "year", VNum(1972.0))
+  }
+  Ok(nv)
 }
 
 ///|

@@ -1394,7 +1394,16 @@ fn call_iterator_method(
   if m == "join" {
     // 27.1.2.13: separator defaults to ","; undefined/null stringify as "".
     let sep = arg(args, 0)
-    let sp = if sep is VUndefined { "," } else { to_string(sep, rt) }
+    // 27.1.2.13 step 2: ? ToString(separator) — a throwing / coercible
+    // separator must go through ToPrimitive, not the projection to_string.
+    let sp = if sep is VUndefined {
+      ","
+    } else {
+      match to_string_checked(sep, rt) {
+        Ok(t) => t
+        Err(e) => return Err(e)
+      }
+    }
     let mut out = ""
     let mut i = 0
     while i < src.length() {
@@ -1403,7 +1412,11 @@ fn call_iterator_method(
       }
       match src[i] {
         VUndefined | VNull => ()
-        x => out = out + to_string(x, rt)
+        x =>
+          match to_string_checked(x, rt) {
+            Ok(t) => out = out + t
+            Err(e) => return Err(e)
+          }
       }
       i = i + 1
     }

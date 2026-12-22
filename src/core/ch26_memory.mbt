@@ -25,6 +25,14 @@ fn ch26_is_object(v : Value) -> Bool {
 }
 
 ///|
+/// 26.2.3.1 CanBeHeldWeakly: Objects and (ES2026) Symbols can be weakly
+/// held. register also accepts regular / registered / well-known symbols
+/// as target and unregisterToken (return-undefined-register-symbol.js).
+fn ch26_can_be_held_weakly(v : Value) -> Bool {
+  ch26_is_object(v) || v is VSymbol(_)
+}
+
+///|
 fn ch26_this_id(
   rt : RT,
   v : Value,
@@ -102,7 +110,7 @@ fn ch26_register(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   let target = arg(args, 0)
-  if ch26_is_object(target) == false {
+  if ch26_can_be_held_weakly(target) == false {
     return Err(
       FThrow(
         error_obj(
@@ -113,11 +121,19 @@ fn ch26_register(
   }
   let held = arg(args, 1)
   let token = arg(args, 2)
+  // 26.2.3.1 step 4: target and heldValue must not be the same value.
+  if spec_is_strictly_equal(target, held) {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "target and heldValue must not be the same"),
+      ),
+    )
+  }
   let has_token = match token {
     VUndefined => false
     _ => true
   }
-  if has_token && ch26_is_object(token) == false {
+  if has_token && ch26_can_be_held_weakly(token) == false {
     return Err(
       FThrow(
         error_obj(
@@ -128,27 +144,9 @@ fn ch26_register(
   }
   let records = get_prop(rt, id, "_records")
   let rid = obj_id_of(records)
-  // 26.2.3.1 step 7: refuse a token that is already in use.
-  if has_token && rid >= 0 {
-    let elems = rt.objs[rid].elems
-    let mut i = 0
-    while i < elems.length() {
-      let rec_id = obj_id_of(elems[i])
-      if rec_id >= 0 {
-        let t = get_prop(rt, rec_id, "_token")
-        if spec_is_strictly_equal(t, token) {
-          return Err(
-            FThrow(
-              error_obj(
-                rt, "TypeError", "cannot register with the same unregister token",
-              ),
-            ),
-          )
-        }
-      }
-      i = i + 1
-    }
-  }
+  // 26.2.3.1 has NO "token already in use" check: the same unregister
+  // token may be registered repeatedly, and unregister removes ALL cells
+  // carrying it (return-undefined-register-symbol.js).
   let rec = new_obj(rt, "FinalizationRecord", -1)
   set_prop(rt, rec, "_target", target)
   set_prop(rt, rec, "_held", held)

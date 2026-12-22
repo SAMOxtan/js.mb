@@ -614,11 +614,23 @@ fn ch29_dispatch(
     return call_generator(rt, this_v, slice_str(name, 20, name.length()), args)
   }
   if name == "Date.prototype.toTemporalInstant" {
-    let ms = match to_number_checked(this_v, rt) {
+    // 20.4.4.x: RequireInternalSlot([[DateValue]]) comes from the Date
+    // brand helper (ordinary objects / primitives -> TypeError).
+    let ms = match ch21_date_this(rt, this_v) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    return Ok(VStr("Temporal.Instant:" + ms.to_string()))
+    if is_nan(ms) {
+      return Err(FThrow(error_obj(rt, "RangeError", "invalid Date value")))
+    }
+    // CreateTemporalInstant(ℤ(t) × 10**6). tm_int_dec gives the EXACT
+    // integral decimal of the Double (8.64e15 included); appending six
+    // zeros keeps the full 8.64e21 nanosecond value exact.
+    let s = tm_int_dec(ms)
+    let ns = if s == "0" { "0" } else { s + "000000" }
+    let nid = obj_id_of(tm_new(rt, "Instant"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    return Ok(VObj(nid))
   }
   if name == "ArrayBuffer.prototype.transfer" ||
     name == "ArrayBuffer.prototype.transferToFixedLength" ||

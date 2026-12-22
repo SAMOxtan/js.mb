@@ -882,6 +882,12 @@ fn tm_plain_from_bag(
   if d == 0 {
     d = 1
   }
+  // An explicit month: 0 is a RangeError under BOTH overflow modes
+  // (overflow-constrain / overflow-reject); only an absent field uses 0
+  // as the "not supplied" sentinel and defaults to 1.
+  if mo == 0 && (f.month is VUndefined) == false {
+    return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+  }
   if mo == 0 {
     mo = 1
   }
@@ -979,6 +985,26 @@ fn tm_plain_from_bag(
           Err(e) => return Err(e)
         }
       VUndefined => "UTC"
+      // 28.x ToTemporalTimeZone: an object with the
+      // [[TimeZoneIdentifier]] internal slot (a ZonedDateTime) yields its
+      // identifier. Plain objects / other brands still TypeError
+      // (relativeto-propertybag-timezone-wrong-type.js).
+      VObj(oid) =>
+        if oid >= 0 &&
+          oid < rt.objs.length() &&
+          rt.objs[oid].kind == tm_brand("ZonedDateTime") {
+          match tm_get(rt, oid, "timeZoneId") {
+            VStr(t) => t
+            _ =>
+              return Err(
+                FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
+              )
+          }
+        } else {
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
+          )
+        }
       _ =>
         return Err(
           FThrow(error_obj(rt, "TypeError", "time zone must be a string")),
@@ -1323,7 +1349,10 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
     // 28.x: time units are normalised before comparison, so 1 hour and
     // 60 minutes compare equal (compare/options-object.js). Calendar units
     // are compared field-wise; the caller guarantees a relativeTo exists.
-    let cal : Array[String] = ["years", "months", "weeks", "days"]
+    // 28.x: days is NOT compared field-wise. BalanceTimeDuration with
+    // largestUnit "day" folds hours..nanoseconds into days first, so 1d
+    // and 24h are equal (relativeto-hour.js).
+    let cal : Array[String] = ["years", "months", "weeks"]
     let mut ci = 0
     while ci < cal.length() {
       // 28.x: these are mathematical values up to 2**53-1; Double is
@@ -1342,8 +1371,22 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
     // 28.x: time units are normalised before comparison (1 hour == 60
     // minutes). Compare exact total nanoseconds in decimal so the
     // 2**53-scale max cases do not wrap.
-    let an = tm_duration_time_ns_dec(rt, a)
-    let bn = tm_duration_time_ns_dec(rt, b)
+    // Exact decimal day + time total: 86400000000000 ns per ISO day.
+    // tm_dec_mul_small stays exact for this small integral factor.
+    let an = tm_dec_add(
+      tm_dec_mul_small(
+        tm_int_dec(tm_dur_double_field(rt, a, "days")),
+        86400000000000.0,
+      ),
+      tm_duration_time_ns_dec(rt, a),
+    )
+    let bn = tm_dec_add(
+      tm_dec_mul_small(
+        tm_int_dec(tm_dur_double_field(rt, b, "days")),
+        86400000000000.0,
+      ),
+      tm_duration_time_ns_dec(rt, b),
+    )
     let r = tm_dec_cmp(an, bn)
     if r > 0 {
       return 1

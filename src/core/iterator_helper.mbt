@@ -494,7 +494,10 @@ fn ch27_generic_consume(
     if s is VUndefined {
       ","
     } else {
-      to_string(s, rt)
+      match to_string_checked(s, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
   } else {
     ""
@@ -591,7 +594,15 @@ fn ch27_generic_consume(
       }
       match v {
         VUndefined | VNull => ()
-        x => joined = joined + to_string(x, rt)
+        x =>
+          match to_string_checked(x, rt) {
+            Ok(t) => joined = joined + t
+            Err(e) => {
+              // 27.1.3.x: IfAbruptCloseIterator on element coercion.
+              let _ = iter_close(rt, it)
+              return Err(e)
+            }
+          }
       }
       count = count + 1
     }

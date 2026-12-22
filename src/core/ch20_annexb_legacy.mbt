@@ -177,6 +177,19 @@ fn anxb_lookup(
   }
   let mut hops = 0
   while hops < 64 {
+    // B.2.2.1.x: ? O.[[GetOwnProperty]](P). A Proxy trap that throws
+    // must propagate (lookup-own-get-err / lookup-proto-get-err).
+    match o {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+          let _ = match
+            call_object_method(rt, o, "getOwnPropertyDescriptor", [o, VStr(key)]) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+      _ => ()
+    }
     let is_accessor = anxb_own_accessor_field(rt, o, key, true) >= 0 ||
       anxb_own_accessor_field(rt, o, key, false) >= 0
     if spec_has_own_prop(rt, o, key) {
@@ -188,7 +201,19 @@ fn anxb_lookup(
       }
       return Ok(VUndefined)
     }
-    o = spec_get_prototype_of(rt, o)
+    // B.2.2.1.x: ? O.[[GetPrototypeOf]]() — Proxy trap channel.
+    o = match o {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+          match call_object_method(rt, o, "getPrototypeOf", [o]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+        } else {
+          spec_get_prototype_of(rt, o)
+        }
+      _ => spec_get_prototype_of(rt, o)
+    }
     if o is VNull {
       return Ok(VUndefined)
     }

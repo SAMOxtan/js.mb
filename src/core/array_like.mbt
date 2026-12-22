@@ -1109,6 +1109,17 @@ fn array_like_stack(
     return Ok(first)
   }
   if m == "unshift" {
+    // 23.1.3.34 step 4.a: len + argCount must not exceed 2^53-1.
+    let arg_count_d = args.length().to_double()
+    if arg_count_d > 0.0 && full + arg_count_d > 9007199254740991.0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Array.prototype.unshift: length limit exceeded",
+          ),
+        ),
+      )
+    }
     let mut k = span - 1
     while k >= 0 {
       let key = k.to_string()
@@ -1117,8 +1128,10 @@ fn array_like_stack(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        // Set(O, Pk, fromVal, true): an abrupt completion here must
+        // propagate (read-only-property.js).
         let _ = match
-          array_like_set(rt, ov, (k + args.length()).to_string(), v) {
+          array_like_set_throw(rt, ov, (k + args.length()).to_string(), v) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1127,18 +1140,18 @@ fn array_like_stack(
     }
     let mut j = 0
     while j < args.length() {
-      let _ = match array_like_set(rt, ov, j.to_string(), args[j]) {
+      let _ = match array_like_set_throw(rt, ov, j.to_string(), args[j]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       j = j + 1
     }
-    let nl = len + args.length()
-    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl.to_double())) {
+    let nl = full + arg_count_d
+    let _ = match array_like_set_throw(rt, ov, "length", VNum(nl)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    return Ok(VNum(nl.to_double()))
+    return Ok(VNum(nl))
   }
   // slice / concat: scan ONLY the indices that can be present, then give the
   // result its full logical length without materialising the holes. The old

@@ -1101,26 +1101,47 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
 }
 
 ///|
-/// 20.1.3.3 Object.prototype.isPrototypeOf: walk [[Prototype]] of `v`.
-fn ch20_is_proto_of(rt : RT, proto_v : Value, v : Value) -> Bool {
+/// 10.5.1: a Proxy's [[GetPrototypeOf]] runs the trap through the object
+/// method channel; every other value uses the ordinary internal method.
+fn ch20_proto_step(rt : RT, v : Value) -> Result[Value, Flow] {
+  match v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        call_object_method(rt, v, "getPrototypeOf", [v])
+      } else {
+        Ok(spec_get_prototype_of(rt, v))
+      }
+    _ => Ok(spec_get_prototype_of(rt, v))
+  }
+}
+
+///|
+/// 20.1.3.3 Object.prototype.isPrototypeOf: ? V.[[GetPrototypeOf]] chain.
+fn ch20_is_proto_of(rt : RT, proto_v : Value, v : Value) -> Result[Bool, Flow] {
   match v {
     VObj(_) | VFunc(_) | VNative(_) => ()
-    _ => return false
+    _ => return Ok(false)
   }
-  let mut cur = spec_get_prototype_of(rt, v)
+  let mut cur = match ch20_proto_step(rt, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   let mut hops = 0
   while hops < 64 {
     match cur {
-      VNull => return false
+      VNull => return Ok(false)
       _ => ()
     }
     if strict_eq(cur, proto_v) {
-      return true
+      return Ok(true)
     }
-    cur = spec_get_prototype_of(rt, cur)
+    cur = match ch20_proto_step(rt, cur) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
     hops = hops + 1
   }
-  false
+  Ok(false)
 }
 
 ///|
@@ -1432,8 +1453,16 @@ fn call_object_method(
     return Ok(VBool(spec_has_own_prop(rt, t, key)))
   }
   if m == "isPrototypeOf" {
-    // 20.1.3.3 Object.prototype.isPrototypeOf ( V ).
-    return Ok(VBool(ch20_is_proto_of(rt, this_v, arg(args, 0))))
+    // 20.1.3.3 step 1: ? ToObject(this value).
+    let o = match ch20_require_object(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let r = match ch20_is_proto_of(rt, o, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VBool(r))
   }
   if m == "propertyIsEnumerable" {
     // 20.1.3.4: ? ToPropertyKey(V) precedes ? ToObject(this).

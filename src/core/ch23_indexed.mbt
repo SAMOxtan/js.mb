@@ -1352,6 +1352,18 @@ fn call_ta_method(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 23.2.3.9: revalidate the TypedArray AFTER the observable
+    // coercions. A valueOf hook may detach the buffer or resize it out
+    // of bounds (coerced-*-detach.js, coerced-value-start-end-resize.js).
+    if ta_view_oob(rt, tid) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot operate on a detached or out-of-bounds TypedArray",
+          ),
+        ),
+      )
+    }
     let mut i = start
     while i < end {
       elems[i] = v

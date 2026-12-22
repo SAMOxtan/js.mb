@@ -1419,10 +1419,11 @@ fn call_arraybuffer(
   if m == "resizable" ||
     m == "growable" ||
     m == "maxByteLength" ||
+    m == "sabMaxByteLength" ||
     m == "resize" ||
     m == "grow" {
     let id = obj_id_of(this_v)
-    let want_shared = m == "growable" || m == "grow"
+    let want_shared = m == "growable" || m == "grow" || m == "sabMaxByteLength"
     let kind_ok = id >= 0 &&
       id < rt.objs.length() &&
       rt.objs[id].kind ==
@@ -1456,7 +1457,7 @@ fn call_arraybuffer(
     if m == "resizable" || m == "growable" {
       return Ok(VBool(max_len >= 0))
     }
-    if m == "maxByteLength" {
+    if m == "maxByteLength" || m == "sabMaxByteLength" {
       return Ok(
         VNum((if max_len >= 0 { max_len } else { ab_size(rt, id) }).to_double()),
       )
@@ -2534,6 +2535,15 @@ fn call_ch25(
       slice_str(name, 12, name.length()),
       args,
     )
+  }
+  // SharedArrayBuffer.prototype.* is a longer prefix than the static
+  // "SharedArrayBuffer." branch below; without this, grow/growable/
+  // maxByteLength were truncated to "prototype.grow" etc. and fell
+  // through to not_impl (TypeError instead of the real algorithm).
+  if slice_str(name, 0, 28) == "SharedArrayBuffer.prototype." {
+    let sm = slice_str(name, 28, name.length())
+    let m = if sm == "maxByteLength" { "sabMaxByteLength" } else { sm }
+    return call_arraybuffer(rt, this_v, m, args)
   }
   if slice_str(name, 0, 18) == "SharedArrayBuffer." {
     return call_arraybuffer(

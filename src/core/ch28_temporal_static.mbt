@@ -37,6 +37,31 @@ fn tm_static(
         tm_num_field(rt, bi, "years") != 0 ||
         tm_num_field(rt, bi, "months") != 0 ||
         tm_num_field(rt, bi, "weeks") != 0
+      // 28.x Duration.compare step 4: ? ToRelativeTemporalObject(options)
+      // is UNCONDITIONAL. An invalid relativeTo (bad ISO string, bare Z,
+      // offset/zone mismatch) must throw even when both durations are
+      // identical and no calendar unit needs balancing.
+      let _ = match tm_resolve_relative(rt, rel) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      // 28.x Duration.compare: "If one and two are identical, return 0"
+      // comes AFTER ToRelativeTemporalObject, so an invalid relativeTo
+      // still throws (relativeto-string-invalid.js) while two identical
+      // calendar-unit durations need no starting point.
+      let dkeys = tm_dur_keys()
+      let mut same = true
+      let mut ki = 0
+      while ki < dkeys.length() {
+        if tm_dur_double_field(rt, ai, dkeys[ki]) !=
+          tm_dur_double_field(rt, bi, dkeys[ki]) {
+          same = false
+        }
+        ki = ki + 1
+      }
+      if same {
+        return Ok(VNum(0.0))
+      }
       if has_cal && rel is VUndefined {
         return Err(
           FThrow(
@@ -45,14 +70,6 @@ fn tm_static(
             ),
           ),
         )
-      }
-      // 28.x Duration.compare step 4: ? ToRelativeTemporalObject(options)
-      // is UNCONDITIONAL. An invalid relativeTo (bad ISO string, bare Z,
-      // offset/zone mismatch) must throw even when both durations are
-      // identical and no calendar unit needs balancing.
-      let _ = match tm_resolve_relative(rt, rel) {
-        Ok(x) => x
-        Err(e) => return Err(e)
       }
     }
     return Ok(VNum(tm_cmp_records(rt, ai, bi, cname).to_double()))
@@ -460,7 +477,7 @@ fn tm_parse_iso_parts(
           // ParseTemporalYearMonthString admits only the ISO 8601
           // calendar: "[u-ca=gregory]" / "[u-ca=hebrew]" are rejected.
           if str_contains(rest, "u-ca=") &&
-            str_contains(rest, "u-ca=iso8601") == false {
+            str_contains(to_lower(rest), "u-ca=iso8601") == false {
             return Err(
               FThrow(error_obj(rt, "RangeError", "non-ISO calendar annotation")),
             )

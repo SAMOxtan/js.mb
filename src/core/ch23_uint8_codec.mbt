@@ -386,8 +386,14 @@ fn c23_u8_codec(
     return Ok(ta_make(rt, "Uint8Array", vals))
   }
   if m == "setFromHex" {
+    // 23.2.6.x: ValidateUint8Array(O, write) precedes ToString; an
+    // immutable Data Block is rejected even for an empty hex string.
     let id = match c23_u8_store(rt, this_v) {
       Ok(x) => x
+      Err(f) => return Err(f)
+    }
+    match ta_validate_typed_array(rt, id, true) {
+      Ok(_) => ()
       Err(f) => return Err(f)
     }
     let s = match c23_u8_str_arg(rt, arg(args, 0)) {
@@ -395,24 +401,28 @@ fn c23_u8_codec(
       Err(f) => return Err(f)
     }
     if s.length() % 2 != 0 {
+      // No data is written when the length is odd.
       return c23_u8_syntax(rt, "Odd-length hex string")
     }
-    let mut i = 0
-    while i < s.length() {
-      if c23_hex_val(s[i].to_int()) < 0 || c23_hex_val(s[i + 1].to_int()) < 0 {
+    let cap = c23_u8_cap(rt, id)
+    let count = s.length() / 2
+    let limit = if count < cap { count } else { cap }
+    let mut written = 0
+    while written < limit {
+      let hi = c23_hex_val(s[written * 2].to_int())
+      let lo = c23_hex_val(s[written * 2 + 1].to_int())
+      // Partial writes up to the error MUST be retained
+      // (writes-up-to-error.js: decoding from "aaa "/"aaag").
+      if hi < 0 || lo < 0 {
         return c23_u8_syntax(rt, "Invalid hex character")
       }
-      i = i + 2
+      rt.objs[id].elems[written] = VNum((hi * 16 + lo).to_double())
+      // IntegerIndexedElementSet: write through to the Data Block so
+      // another view on the same buffer observes it (subarray.js).
+      ta_sync_elem(rt, id, written)
+      written = written + 1
     }
-    let count = s.length() / 2
-    let cap = c23_u8_cap(rt, id)
-    let written = if count < cap { count } else { cap }
-    i = 0
-    while i < written {
-      rt.objs[id].elems[i] = VNum(c23_hex_byte(s, i * 2).to_double())
-      i = i + 1
-    }
-    return Ok(c23_u8_result_obj(rt, s.length(), written))
+    return Ok(c23_u8_result_obj(rt, written * 2, written))
   }
   if m == "toBase64" {
     // 23.2.6.x step 2: ValidateUint8Array(O) precedes ANY options Get.
