@@ -116,6 +116,18 @@ fn call_string_method(
   if m == "replace" || m == "replaceAll" {
     return sp_replace(rt, this_v, args, m == "replaceAll")
   }
+  // 22.1.3.x: match / split / search reach the @@ protocol BEFORE
+  // ToString(O), exactly as sp_replace already does. Hand the ORIGINAL
+  // receiver so a poisoned toString is not observable on the custom path.
+  if m == "split" {
+    return sp_split(rt, this_v, args)
+  }
+  if m == "match" {
+    return sp_match(rt, this_v, args)
+  }
+  if m == "search" {
+    return sp_search(rt, this_v, args)
+  }
   let s = match to_string_checked(this_v, rt) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -344,9 +356,6 @@ fn call_string_method(
   if m == "trim" || m == "trimStart" || m == "trimEnd" {
     return Ok(VStr(sp_trim(s, m)))
   }
-  if m == "split" {
-    return sp_split(rt, s, args)
-  }
   if m == "repeat" {
     let n = match sp_integer_checked(arg(args, 0), rt) {
       Ok(x) => x
@@ -514,12 +523,6 @@ fn call_string_method(
       )
     }
     return Ok(VStr(s))
-  }
-  if m == "search" {
-    return sp_search(rt, s, args)
-  }
-  if m == "match" {
-    return sp_match(rt, s, args)
   }
   not_impl(rt, "String.prototype." + m)
 }

@@ -827,7 +827,12 @@ fn ch29_buffer_transfer(
   } else {
     let a0 = arg(args, 0)
     if is_nullish(a0) == false {
-      end = to_integer(a0, rt)
+      // 25.1.5.x: ToIndex(newLength) — a non-number-coercible object
+      // must propagate TypeError (new-length-non-number.js).
+      end = match to_index_checked(a0, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       if end < 0 {
         return Err(
           FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
@@ -844,8 +849,25 @@ fn ch29_buffer_transfer(
     // beyond the copied prefix). Clamping `end` to the old size made
     // `transfer(5)` on a 4-byte buffer return a 4-byte buffer.
   }
+  // 25.1.5.x: immutable buffers cannot be transferred. Checked AFTER
+  // the newLength coercion (this-is-immutable-arraybuffer.js asserts the
+  // valueOf hook ran before the TypeError).
+  if detaching && ab_is_immutable(rt, bid) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot transfer an immutable buffer")),
+    )
+  }
   let nlen = end - start
   let nid = ab_new_kind(rt, nlen, "ArrayBuffer")
+  // 25.1.5.x ArrayBuffer.prototype.transfer: a resizable source yields
+  // a resizable destination with the SAME maxByteLength;
+  // transferToFixedLength / transferToImmutable always yield fixed ones.
+  if name == "ArrayBuffer.prototype.transfer" {
+    match get_prop(rt, bid, "_maxByteLength") {
+      VNum(mx) => set_prop(rt, nid, "_maxByteLength", VNum(mx))
+      _ => ()
+    }
+  }
   let mut i = 0
   while i < nlen {
     ab_set_byte(rt, nid, i, ab_get_byte(rt, bid, start + i))

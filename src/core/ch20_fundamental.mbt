@@ -1400,8 +1400,22 @@ fn call_object_method(
     )
   }
   if m == "valueOf" {
-    // 20.1.3.7.
-    return Ok(this_v)
+    // 20.1.3.7: ? ToObject(this value). Boxing a primitive is
+    // observable (typeof ... === "object"), and null/undefined must
+    // throw TypeError; returning this_v verbatim broke both
+    // (15.2.4.4-1/2.js, S15.2.4.4_A12..A15.js).
+    return match this_v {
+      VObj(_) | VFunc(_) | VNative(_) => Ok(this_v)
+      VUndefined | VNull =>
+        Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Object.prototype.valueOf called on null or undefined",
+            ),
+          ),
+        )
+      _ => Ok(ch20_wrap_primitive(rt, this_v))
+    }
   }
   if m == "hasOwnProperty" {
     // 20.1.3.2 steps 1-2: ? ToPropertyKey(V) BEFORE ? ToObject(this).

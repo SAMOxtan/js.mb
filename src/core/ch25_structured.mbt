@@ -1614,19 +1614,35 @@ fn f16_decode_bytes(b0 : Int32, b1 : Int32) -> Double {
 /// bytes. Reuses the binary64 bit layout from f64_encode_bytes so -0, NaN,
 /// infinities and subnormals all follow the same path as clause 6.1.6.1.
 fn f16_encode_bytes(d : Double) -> Array[Int32] {
-  let be = f64_encode_bytes(d)
+  // f64_encode_bytes emits LITTLE-endian bytes (out[i] = word >> i*8),
+  // while every bit extraction below assumes big-endian.
+  let le = f64_encode_bytes(d)
+  let be : Array[Int32] = [
+    le[7],
+    le[6],
+    le[5],
+    le[4],
+    le[3],
+    le[2],
+    le[1],
+    le[0],
+  ]
   let neg = be[0] >= 128
   let signbit = if neg { 32768 } else { 0 }
   let exp11 = be[0] % 128 * 16 + be[1] / 16
-  let m52 = (be[1] % 16).to_int64() * (1L << 44) +
-    be[2].to_int64() * (1L << 36) +
-    be[3].to_int64() * (1L << 28) +
-    be[4].to_int64() * (1L << 20) +
-    be[5].to_int64() * (1L << 12) +
-    be[6].to_int64() * (1L << 4) +
-    be[7].to_int64() / 16
+  // The 52-bit mantissa occupies bits 51..0: be[1]'s low nibble is
+  // bit 51 (weight 2^48), be[7] is bits 7..0 (weight 2^0).
+  let m52 = (be[1] % 16).to_int64() * (1L << 48) +
+    be[2].to_int64() * (1L << 40) +
+    be[3].to_int64() * (1L << 32) +
+    be[4].to_int64() * (1L << 24) +
+    be[5].to_int64() * (1L << 16) +
+    be[6].to_int64() * (1L << 8) +
+    be[7].to_int64()
   if exp11 == 2047 {
-    let mant = if m52 == 0L { 0 } else { 1024 }
+    // binary16 mantissa is 10 bits: a quiet NaN uses 0x200 (512),
+    // not 1024 which would carry into the sign bit (0x8000 = -0).
+    let mant = if m52 == 0L { 0 } else { 512 }
     let h = signbit + 31744 + mant
     return [h / 256, h % 256]
   }

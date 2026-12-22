@@ -74,6 +74,13 @@ fn sp_get_method(rt : RT, v : Value, name : String) -> Result[Value, Flow] {
 /// true the argument is a RegExp for String method purposes. When the symbol
 /// is absent, fall back to the engine's internal RegExp brand.
 fn sp_is_reg_exp(rt : RT, v : Value) -> Result[Bool, Flow] {
+  // 7.2.8 step 1: If Type(argument) is not Object, return false.
+  // Without this, RegExpCreate(1) inside String.prototype.match reached
+  // Number.prototype[Symbol.match] and fired a throwing getter
+  // (cstm-matcher-on-*-primitive.js).
+  if ch27_is_object(v) == false {
+    return Ok(false)
+  }
   let key = to_property_key(VSymbol("Symbol.match"), rt)
   let m = match get_prop_accessor(rt, v, key) {
     Ok(x) => x
@@ -302,19 +309,34 @@ fn sp_limit(limit : Value, rt : RT) -> Result[Double, Flow] {
 /// Observable order: GetMethod(separator, @@split) → ToUint32(limit) →
 /// ToString(separator) → SplitMatch. The @@split branch is the only entry for
 /// custom splitters; the built-in string/RegExp branches are checked helpers.
-fn sp_split(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+fn sp_split(
+  rt : RT,
+  this_v : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   let separator = arg(args, 0)
   let limit = arg(args, 1)
-  let splitter = match sp_get_method(rt, separator, "Symbol.split") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.1.3.x step 2: only an Object separator gets the @@split lookup.
+  let splitter = if ch27_is_object(separator) == false {
+    VUndefined
+  } else {
+    match sp_get_method(rt, separator, "Symbol.split") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   let custom = match splitter {
     VUndefined => false
     _ => true
   }
   if custom {
-    return call_value(rt, separator, splitter, [VStr(s), limit])
+    // step 3: Call(splitter, separator, « O, limit ») — ORIGINAL receiver.
+    return call_value(rt, separator, splitter, [this_v, limit])
+  }
+  // step 4: ? ToString(O), only after the whole @@split protocol.
+  let s = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   if ch22_is_regexp(rt, separator) {
     return sp_regexp_split(rt, separator, s, limit)
@@ -455,18 +477,32 @@ fn sp_match_all(
 /// 22.1.3.?? String.prototype.match ( regexp ): GetMethod(@@match) is the
 /// only protocol entry; an absent method falls back to the built-in @@match
 /// algorithm on a freshly constructed RegExp.
-fn sp_match(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+fn sp_match(
+  rt : RT,
+  this_v : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   let regexp = arg(args, 0)
-  let m = match sp_get_method(rt, regexp, "Symbol.match") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.1.3.x step 2: only an Object regexp gets the @@match lookup.
+  let m = if ch27_is_object(regexp) == false {
+    VUndefined
+  } else {
+    match sp_get_method(rt, regexp, "Symbol.match") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   let custom = match m {
     VUndefined => false
     _ => true
   }
   if custom {
-    return call_value(rt, regexp, m, [VStr(s)])
+    return call_value(rt, regexp, m, [this_v])
+  }
+  // step 4: ? ToString(O), only after the @@match protocol.
+  let s = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   let rx = match sp_regexp_create(rt, regexp) {
     Ok(x) => x
@@ -484,18 +520,32 @@ fn sp_match(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
 
 ///|
 /// 22.1.3.?? String.prototype.search ( regexp ).
-fn sp_search(rt : RT, s : String, args : Array[Value]) -> Result[Value, Flow] {
+fn sp_search(
+  rt : RT,
+  this_v : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
   let regexp = arg(args, 0)
-  let m = match sp_get_method(rt, regexp, "Symbol.search") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 22.1.3.x step 2: only an Object regexp gets the @@search lookup.
+  let m = if ch27_is_object(regexp) == false {
+    VUndefined
+  } else {
+    match sp_get_method(rt, regexp, "Symbol.search") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   let custom = match m {
     VUndefined => false
     _ => true
   }
   if custom {
-    return call_value(rt, regexp, m, [VStr(s)])
+    return call_value(rt, regexp, m, [this_v])
+  }
+  // step 4: ? ToString(O), only after the @@search protocol.
+  let s = match to_string_checked(this_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   let rx = match sp_regexp_create(rt, regexp) {
     Ok(x) => x
