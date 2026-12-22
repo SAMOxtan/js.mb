@@ -551,6 +551,106 @@ fn regex_dup_group_error(pat : String) -> Bool {
 }
 
 ///|
+/// 22.2.1.1 prod-RegExpIdentifierName with the UCD data layer.
+/// Returns false for any code point that is not ID_Start (first) /
+/// ID_Continue (rest), with $ _ ZWNJ ZWJ as the extra spec allowances.
+/// Both raw UTF-16 code points (incl. surrogate pairs) and the
+/// `\u{...}` / `\uXXXX` escape spellings are accepted.
+fn regex_group_name_ok(g : String) -> Bool {
+  let starts : Array[(Int32, Int32)] = []
+  ch22_unicode_decode_set(ch22_unicode_prop_lookup("ID_Start"), starts)
+  let conts : Array[(Int32, Int32)] = []
+  ch22_unicode_decode_set(ch22_unicode_prop_lookup("ID_Continue"), conts)
+  let n = g.length()
+  let mut i = 0
+  let mut pos = 0
+  while i < n {
+    let mut cp = g[i].to_int()
+    if cp == 92 {
+      if i + 1 >= n || g[i + 1].to_int() != 117 {
+        return false
+      }
+      i = i + 2
+      let mut v = 0
+      let mut digits = 0
+      if i < n && g[i].to_int() == 123 {
+        i = i + 1
+        while i < n && g[i].to_int() != 125 {
+          let c = g[i].to_int()
+          let d = if c >= 48 && c <= 57 {
+            c - 48
+          } else if c >= 65 && c <= 70 {
+            c - 55
+          } else if c >= 97 && c <= 102 {
+            c - 87
+          } else {
+            -1
+          }
+          if d < 0 {
+            return false
+          }
+          v = v * 16 + d
+          digits = digits + 1
+          i = i + 1
+        }
+        if digits == 0 || i >= n || v > 1114111 {
+          return false
+        }
+        cp = v
+        i = i + 1
+      } else {
+        let mut k = 0
+        while k < 4 {
+          if i >= n {
+            return false
+          }
+          let c = g[i].to_int()
+          let d = if c >= 48 && c <= 57 {
+            c - 48
+          } else if c >= 65 && c <= 70 {
+            c - 55
+          } else if c >= 97 && c <= 102 {
+            c - 87
+          } else {
+            -1
+          }
+          if d < 0 {
+            return false
+          }
+          v = v * 16 + d
+          i = i + 1
+          k = k + 1
+        }
+        cp = v
+      }
+    } else if cp >= 55296 &&
+      cp <= 56319 &&
+      i + 1 < n &&
+      g[i + 1].to_int() >= 56320 &&
+      g[i + 1].to_int() <= 57343 {
+      cp = 65536 + (cp - 55296) * 1024 + (g[i + 1].to_int() - 56320)
+      i = i + 1
+      i = i + 1
+    } else if cp >= 55296 && cp <= 57343 {
+      return false
+    } else {
+      i = i + 1
+    }
+    let special = cp == 36 || cp == 95
+    let ok = if pos == 0 {
+      special || ch22r_in_ranges(starts, cp)
+    } else {
+      special || cp == 8204 || cp == 8205 || ch22r_in_ranges(conts, cp)
+    }
+    if ok == false {
+      return false
+    }
+    pos = pos + 1
+  }
+  pos > 0
+}
+
+///|
 fn regex_static_error(pat : String, flags : String) -> String {
   let v_mode = str_contains(flags, "v")
   let u = str_contains(flags, "u") || v_mode
@@ -602,35 +702,8 @@ fn regex_static_error(pat : String, flags : String) -> String {
     if c0 >= 48 && c0 <= 57 {
       return "Invalid capture group name"
     }
-    let escaped = str_contains(g, "\\u{")
-    let mut cj = 0
-    while cj < g.length() {
-      let cc = g[cj].to_int()
-      // A group name may contain `\u{...}` escapes, but no raw backslash,
-      // combining marks, or out-of-range code points.
-      if cc > 127 || cc == 92 {
-        if cc == 92 && escaped == false {
-          return "Invalid capture group name"
-        }
-        if str_contains(g, "110000") {
-          return "Invalid capture group name"
-        }
-      }
-      // 22.2.1.1 / prod-GroupSpecifier: RegExpIdentifierName admits
-      // ID_Start / ID_Continue plus $ and _; an ASCII punctuator such as
-      // `:` in (?<a:>a) can never be part of it. Escaped names are
-      // validated by the \u{...} branch above, so skip them here.
-      if escaped == false && cc < 128 && cc != 92 {
-        let idc = (cc >= 48 && cc <= 57) ||
-          (cc >= 65 && cc <= 90) ||
-          (cc >= 97 && cc <= 122) ||
-          cc == 36 ||
-          cc == 95
-        if idc == false {
-          return "Invalid capture group name"
-        }
-      }
-      cj = cj + 1
+    if regex_group_name_ok(g) == false {
+      return "Invalid capture group name"
     }
     gi = gi + 1
   }
