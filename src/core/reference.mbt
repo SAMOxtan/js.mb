@@ -625,7 +625,18 @@ fn resolve_binding_checked(
     }
     if e.kind == "object" && e.obj_env[0] >= 0 {
       let oid = e.obj_env[0]
-      if has_prop(rt, oid, name) {
+      // jillclimb runtime/vm_name: Lookup::Has delegates to
+      // jillclimb_proxy_trap::has_key and `boolean(result)?` propagates
+      // the trap's abrupt completion. 9.1.1.2.1 HasBinding step 3 is
+      // `? HasProperty(bindingObject, N)`; has_prop is the lossy
+      // projection (Err -> false) meant only for callers that cannot
+      // carry a Flow. This checked twin must use the checked channel or
+      // a `with` Proxy `has` trap's throw is silently swallowed.
+      let hp = match has_prop_checked(rt, oid, name) {
+        Ok(b) => b
+        Err(f) => return Err(f)
+      }
+      if hp {
         let us_key = to_property_key(VSymbol("Symbol.unscopables"), rt)
         let blocked = match get_prop_accessor(rt, VObj(oid), us_key) {
           Ok(uv) =>
