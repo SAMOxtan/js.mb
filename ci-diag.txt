@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51200669355 sha=2a78a2d77554f59c0ce74d151c515efa4df31e53391a57d121453d4ae9541de6) ===
-run_id=51200669355 sha=2a78a2d77554f59c0ce74d151c515efa4df31e53391a57d121453d4ae9541de6
+=== standard build diagnostics (run_id=51210043641 sha=18133fcce1aadc8ec70a6bed956daee33f3c41bdf657c59a5cdb302f69c1cf00) ===
+run_id=51210043641 sha=18133fcce1aadc8ec70a6bed956daee33f3c41bdf657c59a5cdb302f69c1cf00
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/98893a85-4434-4a1e-867f-570660868293.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/aa7d4ff9-e9db-4dcd-89cf-91ebe7e1e8fc.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
@@ -19,9 +19,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2438:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2449:13 ]
       │
- 2438 │     let mut target_len = 0
+ 2449 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -39,6 +39,13 @@ Warning: [0001]
      │    ────────┬────────  
      │            ╰────────── Warning (unused_value): Unused function 'ch21_pow10_signed'
 ─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_indexed.mbt:57:4 ]
+    │
+ 57 │ fn ch23_from_items(
+    │    ───────┬───────  
+    │           ╰───────── Warning (unused_value): Unused function 'ch23_from_items'
+────╯
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
@@ -172,7 +179,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 18 tasks, now up to date (23 warnings, 0 errors)
+Finished. moon: ran 18 tasks, now up to date (24 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
@@ -182,9 +189,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2438:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2449:13 ]
       │
- 2438 │     let mut target_len = 0
+ 2449 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -202,6 +209,13 @@ Warning: [0001]
      │    ────────┬────────  
      │            ╰────────── Warning (unused_value): Unused function 'ch21_pow10_signed'
 ─────╯
+Warning: [0001]
+    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_indexed.mbt:57:4 ]
+    │
+ 57 │ fn ch23_from_items(
+    │    ───────┬───────  
+    │           ╰───────── Warning (unused_value): Unused function 'ch23_from_items'
+────╯
 Warning: [0002]
     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:89:3 ]
     │
@@ -335,7 +349,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 4 tasks, now up to date (23 warnings, 0 errors)
+Finished. moon: ran 4 tasks, now up to date (24 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
 === moon test (this run's log, no second execution) ===
