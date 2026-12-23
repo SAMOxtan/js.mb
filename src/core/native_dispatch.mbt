@@ -1047,8 +1047,23 @@ fn call_native_new_t(
     // channel; this branch was the only one dropping new_target.
     return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
-  if head == "Promise" ||
-    head == "Iterator" ||
+  if head == "Promise" {
+    let r = match new_ch27(rt, name, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+    // "%Promise.prototype%"): every other native-backed constructor in
+    // this function ends with this call; the Promise branch used to
+    // `return new_ch27(...)` directly and dropped new_target, so
+    // `class Sub extends Promise {}` produced instances whose
+    // [[Prototype]] was %Promise.prototype% (subclass-Promise.js,
+    // Promise/withResolvers/ctx-ctor.js). ch23_apply_newtarget_proto
+    // only rewrites proto[0]; the "Promise" kind and its resolving
+    // function slots are untouched.
+    return ch23_apply_newtarget_proto(rt, r, head, new_target)
+  }
+  if head == "Iterator" ||
     head == "GeneratorFunction" ||
     head == "AsyncFunction" ||
     head == "AsyncGeneratorFunction" {

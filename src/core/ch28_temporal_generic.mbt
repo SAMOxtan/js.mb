@@ -624,6 +624,17 @@ fn tm_method_generic(
     // date's year (toPlainMonthDay/basic.js referenceISOYear).
     tm_set(rt, obj_id_of(nv), "year", VNum(1972.0))
   }
+  if tc == "PlainYearMonth" {
+    // 28.x Temporal.PlainDate.prototype.toPlainYearMonth: the result
+    // is CreateTemporalYearMonth(isoYear, isoMonth, calendar, 1), so the
+    // referenceISODay is ALWAYS 1. tm_new_like copies the source
+    // record's "day" slot (24 / 19 / 13 in basic.js / limits.js), and
+    // tm_calendar_annotation appends it to toString({calendarName:
+    // "always"}), breaking assertPlainYearMonth's referenceISODay=1.
+    // Do NOT change tm_new_like: from() copying a PlainYearMonth
+    // instance must keep its non-1 referenceISODay.
+    tm_set(rt, obj_id_of(nv), "day", VNum(1.0))
+  }
   Ok(nv)
 }
 

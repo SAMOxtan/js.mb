@@ -1314,7 +1314,16 @@ fn tm_to_temporal(
         }
         let nid = obj_id_of(tm_new(rt, cname))
         let sy = if cname == "PlainMonthDay" { 1972 } else { y }
-        tm_set_date(rt, nid, sy, mo, d)
+        // 28.x ParseTemporalYearMonthString: the DateDay / Time /
+        // Annotation suffix is syntactically accepted, but [[Day]]
+        // (referenceISODay) is ALWAYS 1. Only the 4-arg constructor and
+        // from() copying an instance can set a non-1 referenceISODay
+        // (limits.js / refisoday-undefined.js). Writing the string's
+        // real day here made toString({calendarName:"always"}) emit
+        // "1976-11-18[...]" and broke the whole PlainYearMonth/from
+        // string cluster.
+        let sd = if cname == "PlainYearMonth" { 1 } else { d }
+        tm_set_date(rt, nid, sy, mo, sd)
         tm_set(rt, nid, "calendarId", VStr("iso8601"))
         tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
         if cname == "ZonedDateTime" {
