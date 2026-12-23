@@ -3675,6 +3675,13 @@ fn parse_binary(p : Parser, min_prec : Int32) -> Result[Expr, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  // jillclimb compiler/parse_expr::check_logical: "Direct operands of ??
+  // cannot be && or || expressions. Group nodes delimit independent
+  // ShortCircuitExpressions even on the right of ??." Our AST has no
+  // Group node (parse_paren returns the inner Expr), but every call of
+  // parse_binary IS one such group level, so a local flag is the exact
+  // equivalent of reader.last()'s Kind::Binary operand kind.
+  let mut saw_logical = ""
   while true {
     let t = text(p, 0)
     let k = kind(p, 0)
@@ -3685,11 +3692,34 @@ fn parse_binary(p : Parser, min_prec : Int32) -> Result[Expr, String] {
     if prec == 0 || prec < min_prec {
       break
     }
+    if (t == "??" || t == "||" || t == "&&") && saw_logical.length() > 0 {
+      if (t == "??" && (saw_logical == "&&" || saw_logical == "||")) ||
+        ((t == "&&" || t == "||") && saw_logical == "??") {
+        return Err(
+          "SyntaxError: coalesce expression cannot be mixed with && or ||",
+        )
+      }
+    }
     next(p)
+    let right_grouped = is_p(p, "(")
     let rhs_min = if t == "**" { prec } else { prec + 1 }
     let right = match parse_binary(p, rhs_min) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    if t == "??" && right_grouped == false {
+      match right {
+        EBinary(op, _, _) =>
+          if op == "&&" || op == "||" {
+            return Err(
+              "SyntaxError: coalesce expression cannot be mixed with && or ||",
+            )
+          }
+        _ => ()
+      }
+    }
+    if t == "??" || t == "||" || t == "&&" {
+      saw_logical = t
     }
     left = EBinary(t, left, right)
   }
@@ -3880,6 +3910,18 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
     }
     if eat_p(p, "?.") {
       in_opt_chain = true
+      // 13.3.9: `OptionalChain : ?.TemplateLiteral` is a Syntax Error.
+      // jillclimb compiler/parse_expr::member keeps Template/TemplateHead
+      // as their own token kind (Kind::OptionalMember / TaggedTemplate are
+      // distinct nodes); the lexer here is context free, so the template
+      // after `?.` still has kind "template". Without this check the
+      // fallback arm below swallows its raw text as an IdentifierName and
+      // the existing in_opt_chain template check becomes unreachable.
+      // The production exists solely to defeat ASI, so a LineTerminator
+      // between `?.` and the template is equally invalid (the -esi files).
+      if kind(p, 0) == "template" {
+        return Err("OptionalChain TemplateLiteral is a Syntax Error")
+      }
       if is_p(p, "[") {
         next(p)
         let idx = match parse_expr(p) {
