@@ -496,7 +496,24 @@ fn ch27_generic_consume(
     } else {
       match to_string_checked(s, rt) {
         Ok(x) => x
-        Err(e) => return Err(e)
+        Err(e) => {
+          // 27.1.2.13: ? ToString(separator) precedes GetIteratorDirect's
+          // Get(O,"next"), but the receiver is already captured, so an
+          // abrupt conversion still runs IteratorClose (return is called,
+          // next stays unobserved). jillclimb iterator_join::Join::text:
+          // "Close on abrupt conversion, including before GetIteratorDirect".
+          // jillclimb iterator_record::Closing::failed:
+          //   BuiltinStep::Error/Throw (original) => self.original
+          // i.e. spec 7.4.6 step 3/6: when the COMPLETION is already a
+          // throw, IteratorClose calls `return` but must NOT replace the
+          // original with a fresh TypeError from a non-object return value.
+          // `closes-on-separator-coercion-exception.js` has
+          // `return: function(){ calledReturn = true; }` (undefined result);
+          // returning the close error made the first assert.throws see
+          // TypeError instead of Test262Error (AR POST evidence).
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
       }
     }
   } else {

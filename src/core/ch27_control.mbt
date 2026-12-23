@@ -1189,6 +1189,14 @@ fn call_iterator_method(
     m == "join" {
     return ch27_generic_consume(rt, this_v, m, args)
   }
+  // 27.1.2.x: reduce is a consuming helper, so it must use the real
+  // IteratorStepValue channel like every/some/find/includes/join.
+  // jillclimb iterator_visit::begin puts IteratorMethod::Reduce in the
+  // same Visit arm; a live ArrayIterator keeps its sequence in
+  // `_src`/`_mode`, not in the empty `_values` snapshot slot.
+  if m == "reduce" {
+    return ch27_generic_consume(rt, this_v, m, args)
+  }
   let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
     return Ok(make_array(rt, src))
@@ -1378,7 +1386,14 @@ fn call_iterator_method(
     } else {
       match to_string_checked(sep, rt) {
         Ok(t) => t
-        Err(e) => return Err(e)
+        Err(e) => {
+          // jillclimb iterator_join::Join::text: close on abrupt separator
+          // conversion even when GetIteratorDirect has not run yet.
+          // Same IfAbruptCloseIterator rule: keep the original abrupt
+          // completion, ignore a fresh close error (jillclimb Closing::failed).
+          let _ = iter_close(rt, this_v)
+          return Err(e)
+        }
       }
     }
     let mut out = ""
