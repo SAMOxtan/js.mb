@@ -892,11 +892,11 @@ fn ch29_buffer_transfer(
       ),
     )
   }
-  if ab_is_detached(rt, bid) {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "Cannot operate on a detached buffer")),
-    )
-  }
+  // 25.1.5.x ArrayBufferCopyAndDetach step 5 (IsDetachedBuffer) is
+  // AFTER step 4's ? ToIndex(newLength). The old early check here made
+  // this-is-not-detachable.js miss the observable valueOf call
+  // ("Must read arguments before verifying detachability"). The check
+  // now lives next to the immutable check, after coercion.
   let size = ab_size(rt, bid)
   let slicing = name == "ArrayBuffer.prototype.sliceToImmutable" ||
     name == "SharedArrayBuffer.prototype.slice"
@@ -979,6 +979,14 @@ fn ch29_buffer_transfer(
     // but the NEW buffer really is newByteLength bytes long (zero-filled
     // beyond the copied prefix). Clamping `end` to the old size made
     // `transfer(5)` on a 4-byte buffer return a 4-byte buffer.
+  }
+  // 25.1.5.x ArrayBufferCopyAndDetach step 5: IsDetachedBuffer, after
+  // ToIndex(newLength) and its hooks (including a valueOf that detaches
+  // the receiver mid-coercion). slicing has its own step 10-11 recheck.
+  if detaching && ab_is_detached(rt, bid) {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot operate on a detached buffer")),
+    )
   }
   // 25.1.5.x: immutable buffers cannot be transferred. Checked AFTER
   // the newLength coercion (this-is-immutable-arraybuffer.js asserts the

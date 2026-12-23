@@ -3833,6 +3833,11 @@ fn make_class_inner(
   )
   let cid = func_id_of(ctor)
   rt.funcs[cid].props["_class_strict"] = VBool(true)
+  // 10.2.1 [[Call]] step 2: EVERY classConstructor (base as well as
+  // derived) has no [[Call]]. `_super_ctor` only marks derived ones,
+  // so `class C {}; C()` used to run the constructor body normally.
+  // Hidden like `_is_method`: never appears in rt.funcs.keys.
+  rt.funcs[cid].props["_is_class_ctor"] = VBool(true)
   // 15.7.14: the constructor method's [[HomeObject]] is the class
   // prototype; static elements use F itself (set on their own functions).
   rt.funcs[cid].props["_home_obj"] = VObj(proto)
@@ -4207,7 +4212,8 @@ fn call_value(
       // `construct` sets `construct_target` before invoking call_value, so
       // an undefined target here means this is a plain call (including
       // .apply / .call / bound invocation) and must throw TypeError.
-      if f.props.contains("_super_ctor") && rt.construct_target[0] is VUndefined {
+      if (f.props.contains("_super_ctor") || f.props.contains("_is_class_ctor")) &&
+        rt.construct_target[0] is VUndefined {
         return Err(
           FThrow(
             error_obj(

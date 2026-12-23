@@ -240,14 +240,18 @@ fn ta_set_created_elem(
       ),
     )
   }
-  if idx < 0 || idx >= ta_view_len(rt, aid) || ta_view_oob(rt, aid) {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "species result is out of bounds")),
-    )
-  }
+  // 10.4.5.9 IntegerIndexedElementSet: the ToNumber / ToBigInt
+  // conversion (and its abrupt completions) happens FIRST, then an
+  // out-of-bounds / invalid index simply returns unused. A species
+  // result over a RAB may grow/shrink during the map callback
+  // (speciesctor-resizable-buffer-grow/shrink.js); throwing here
+  // aborted the whole loop instead of silently skipping the write.
   let cv = match ta_checked_convert(rt, kind, v) {
     Ok(x) => x
     Err(e) => return Err(e)
+  }
+  if idx < 0 || idx >= ta_view_len(rt, aid) || ta_view_oob(rt, aid) {
+    return Ok(())
   }
   rt.objs[aid].elems[idx] = cv
   ta_sync_elem(rt, aid, idx)

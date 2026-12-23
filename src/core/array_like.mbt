@@ -714,32 +714,61 @@ fn array_like_mutate(
     // the same discipline at max_dense_elems() so a huge sparse receiver
     // cannot hang the CI loop while every realistic receiver stays exact.
     let v = arg(args, 0)
-    let __s1 = match array_like_to_int_checked(rt, arg(args, 1)) {
+    // 23.1.3.6 step 2: len is LengthOfArrayLike(O), a Double up to
+    // 2**53-1. The Int32 `len` projection folded startIndex to
+    // 2147483647 and wrote the wrong keys (length-near-integer-limit.js).
+    // copyWithin in this same function already uses `full` + Int64.
+    let n = full
+    let rel_start = match array_like_to_integer_checked(rt, arg(args, 1)) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let start = c23_norm(__s1, len)
+    let start = if rel_start < 0.0 {
+      let x = n + rel_start
+      if x < 0.0 {
+        0.0
+      } else {
+        x
+      }
+    } else if rel_start > n {
+      n
+    } else {
+      rel_start
+    }
     let end = if args.length() > 2 && (arg(args, 2) is VUndefined) == false {
-      let __e2 = match array_like_to_int_checked(rt, args[2]) {
+      let re = match array_like_to_integer_checked(rt, args[2]) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      c23_norm(__e2, len)
+      if re < 0.0 {
+        let x = n + re
+        if x < 0.0 {
+          0.0
+        } else {
+          x
+        }
+      } else if re > n {
+        n
+      } else {
+        re
+      }
     } else {
-      len
+      n
     }
-    if end - start > max_dense_elems() {
+    if end - start > max_dense_elems().to_double() {
       return Err(
         FThrow(error_obj(rt, "RangeError", "array length exceeds engine limit")),
       )
     }
-    let mut i = start
-    while i < end {
+    let start_l = start.to_int64()
+    let end_l = end.to_int64()
+    let mut i = start_l
+    while i < end_l {
       let _ = match array_like_set(rt, ov, i.to_string(), v) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      i = i + 1
+      i = i + 1L
     }
     return Ok(ov)
   }
@@ -1379,6 +1408,23 @@ fn call_array_like_method(
   m : String,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  if m == "toString" {
+    // 23.1.3.30: Get(array, "join") decides the implementation. A
+    // non-callable join MUST fall back to the INTRINSIC
+    // %Object.prototype.toString%, not a fresh prototype-chain lookup
+    // (non-callable-join-string-tag.js deletes Object.prototype.toString).
+    // Dispatching "toString" to array_like_join skipped these steps
+    // entirely, so call-with-boolean.js and the revoked-Proxy case failed.
+    // ToObject(this) already produced `ov` in the caller.
+    let func = match get_prop_accessor(rt, ov, "join") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if ch20_callable(func) {
+      return call_value(rt, ov, func, [])
+    }
+    return call_object_method(rt, ov, "toString", [])
+  }
   // 23.1.3.30 step 1: IsCallable(comparefn) is observed BEFORE
   // LengthOfArrayLike(O). A poisoned `length` getter must not run when
   // the comparator is null / true / 42 / Symbol (comparefn-nonfunction-

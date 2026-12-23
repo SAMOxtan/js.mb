@@ -857,9 +857,25 @@ fn tm_plain_from_bag(
     }
     mc_cached = mc
   }
-  let y = match tm_field_int(rt, f.year) {
-    Ok(n) => n
-    Err(e) => return Err(e)
+  let y = if cname == "PlainMonthDay" && (f.year is VUndefined) == false {
+    // 28.x ToTemporalMonthDay: the bag's ISO year is used ONLY to apply
+    // overflow (leap-year status of M02/29), never for a range check.
+    // tm_to_int's Int32 ceiling and tm_iso_range's ±271821/275760
+    // bounds both rejected 1e15-sized years
+    // (iso-year-used-only-for-overflow.js). Fold the exact Double year
+    // into 2000..2399: 2000 ≡ 0 (mod 400), so Gregorian leap-year
+    // status is preserved while every later check stays in range.
+    let yd = match tm_to_int_d(rt, f.year) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let r = yd - floor_d(yd / 400.0) * 400.0
+    (2000.0 + r).to_int()
+  } else {
+    match tm_field_int(rt, f.year) {
+      Ok(n) => n
+      Err(e) => return Err(e)
+    }
   }
   let mut mo = match tm_field_int(rt, f.month) {
     Ok(n) => n
@@ -888,7 +904,12 @@ fn tm_plain_from_bag(
     Ok(n) => n
     Err(e) => return Err(e)
   }
-  if d == 0 {
+  // 28.x CalendarDateFromFields: an EXPLICIT day: 0 is a RangeError
+  // under overflow "reject" and clamps to 1 under "constrain"
+  // (PlainDate/from/out-of-range.js). Only the ABSENT-field sentinel
+  // (tm_field_int(VUndefined) == 0) defaults to 1 here; the month
+  // handling immediately below already makes the same distinction.
+  if d == 0 && f.day is VUndefined {
     d = 1
   }
   // An explicit month: 0 is a RangeError under BOTH overflow modes
@@ -1214,7 +1235,24 @@ fn tm_to_temporal(
           }
           return Ok(nid)
         }
-        return Ok(id)
+        // 28.x ToTemporalDate / ToTemporalDateTime / ToTemporalTime /
+        // ToTemporalInstant: a same-brand instance is CLONED, never
+        // returned (argument-plaindate.js assert.notSameValue). The
+        // specialized branches above already do this for ZDT / PMD /
+        // PYM; this is the generic copy for every remaining receiver.
+        let nid = obj_id_of(tm_new(rt, cname))
+        let keys : Array[String] = [
+          "_ns", "year", "month", "monthCode", "day", "hour", "minute", "second",
+          "millisecond", "microsecond", "nanosecond", "calendarId", "timeZoneId",
+          "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
+          "microseconds", "nanoseconds",
+        ]
+        let mut ki = 0
+        while ki < keys.length() {
+          tm_set(rt, nid, keys[ki], tm_get(rt, id, keys[ki]))
+          ki = ki + 1
+        }
+        return Ok(nid)
       }
     _ => ()
   }
