@@ -527,7 +527,19 @@ fn ch29_dispatch(
         }
       }
     }
-    if spec_has_own_prop(rt, this_v, "stack") {
+    // SetterThatIgnoresPrototypeProperties step 3:
+    // `Let desc be ? this.[[GetOwnProperty]](p).` A Proxy receiver must
+    // run the getOwnPropertyDescriptor trap here; spec_has_own_prop is
+    // an ordinary own check and silently swallowed the trap's throw.
+    // jillclimb view_reflect maps Object/Reflect GetOwnPropertyDescriptor
+    // to the same Method::Describe operation. ch20_get_own_desc_trap is
+    // the existing `?` channel (used by Object.getOwnPropertyDescriptor
+    // after yb2236, assign, getOwnPropertyDescriptors, ...).
+    let own_stack_desc = match ch20_get_own_desc_trap(rt, this_v, "stack") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (own_stack_desc is VUndefined) == false {
       // Existing own data/accessor property goes through ordinary [[Set]]:
       // a writable data property keeps its flags, an own accessor calls
       // its setter, and a setter-less accessor throws TypeError.
