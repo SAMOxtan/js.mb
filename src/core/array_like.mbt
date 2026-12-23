@@ -1450,6 +1450,16 @@ fn call_array_like_method(
       )
     }
   }
+  // 23.1.3.x CreateArrayIterator: construction observes NOTHING. The
+  // length getter (step 9 of %ArrayIteratorPrototype%.next) and the
+  // element reads belong to next(), not to Array.prototype.keys.call().
+  // jillclimb call/lib.rs: "Only entry accepts arguments. A reply
+  // continues exactly the operation saved by the built-in". Passing
+  // len=0.0 to array_like_iterator skips its snapshot loop entirely;
+  // ch27_make_live_iterator rebuilds the sequence on every next().
+  if m == "keys" || m == "values" || m == "entries" {
+    return array_like_iterator(rt, ov, m, 0.0, 0)
+  }
   let full = match array_like_len_full(rt, ov) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

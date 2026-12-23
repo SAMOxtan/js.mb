@@ -251,9 +251,24 @@ fn ta_exotic_set(
         Err(e) => return Err(e)
       }
     } else {
-      match to_number_checked(v, rt) {
-        Ok(_) => ()
+      let num = match to_number_checked(v, rt) {
+        Ok(x) => x
         Err(e) => return Err(e)
+      }
+      // 10.4.5.16 step 3: IsValidIntegerIndex is checked AFTER the RHS
+      // conversion. The valueOf hook above may have resized the RAB, so a
+      // formerly out-of-bounds index can now be valid
+      // (resized-out-of-bounds-to-in-bounds-index.js). Write the ALREADY
+      // converted number here; falling through to the ordinary path would
+      // call ToNumber a second time and observe valueOf twice.
+      if ta_valid_index(rt, tid, idx) {
+        if idx >= rt.objs[tid].elems.length() {
+          ta_resync_view(rt, tid)
+        }
+        if idx < rt.objs[tid].elems.length() {
+          rt.objs[tid].elems[idx] = ta_convert(rt, ikind, VNum(num))
+          ta_sync_elem(rt, tid, idx)
+        }
       }
     }
     return Ok((true, true))

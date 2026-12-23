@@ -312,6 +312,10 @@ fn ch21_cosh(x : Double) -> Double {
 
 ///|
 fn ch21_tanh(x : Double) -> Double {
+  // 20.2.2: -0 must stay -0 (the specialVals suite checks 1/f(-0)).
+  if x == 0.0 {
+    return x
+  }
   if is_nan(x) {
     return nan()
   }
@@ -327,6 +331,9 @@ fn ch21_tanh(x : Double) -> Double {
 
 ///|
 fn ch21_asinh(x : Double) -> Double {
+  if x == 0.0 {
+    return x
+  }
   if is_nan(x) {
     return nan()
   }
@@ -355,6 +362,9 @@ fn ch21_acosh(x : Double) -> Double {
 
 ///|
 fn ch21_atanh(x : Double) -> Double {
+  if x == 0.0 {
+    return x
+  }
   if is_nan(x) {
     return nan()
   }
@@ -1301,9 +1311,34 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_ln(a) / ch21_lc_ln2()))
   }
   if m == "log10" {
+    // ch21_ln's atanh series loses 1-2 ulp at exact powers of ten
+    // (ln(10) = 2.3025850929940455 vs 2.302585092994046), so
+    // ln(a)/ln10 gives 0.9999999999999998 for 10. Normalize ONLY
+    // exact powers; every other input keeps the approximation.
+    let mut pw = 1.0
+    let mut kk = 0
+    while kk < 23 && pw < a {
+      pw = pw * 10.0
+      kk = kk + 1
+    }
+    if pw == a {
+      return Ok(VNum(kk.to_double()))
+    }
+    pw = 1.0
+    kk = 0
+    while kk > -23 && pw > a {
+      pw = pw / 10.0
+      kk = kk - 1
+    }
+    if pw == a {
+      return Ok(VNum(kk.to_double()))
+    }
     return Ok(VNum(ch21_ln(a) / ch21_lc_ln10()))
   }
   if m == "log1p" {
+    if spec_is_neg_zero(a) {
+      return Ok(VNum(a))
+    }
     return Ok(VNum(ch21_ln(1.0 + a)))
   }
   if m == "expm1" {

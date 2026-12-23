@@ -579,12 +579,68 @@ fn get_prop_accessor_receiver(
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
     let target = proxy_target(rt, oid)
     match proxy_trap(rt, oid, "get") {
-      Ok(Some(t)) =>
-        return call_value(rt, proxy_handler(rt, oid), t, [
-          target,
-          proxy_key_value(key),
-          receiver,
-        ])
+      Ok(Some(t)) => {
+        let trap_result = match
+          call_value(rt, proxy_handler(rt, oid), t, [
+            target,
+            proxy_key_value(key),
+            receiver,
+          ]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        // 10.5.8 [[Get]] step 13: targetDesc =
+        // ? target.[[GetOwnProperty]](P). Only an explicitly
+        // non-configurable own descriptor can raise an invariant; using
+        // the hidden flag record avoids allocating a descriptor object
+        // on every Proxy get-trap read.
+        let tid = obj_id_of(target)
+        if spec_has_own_prop(rt, target, key) &&
+          ch20_flag_at(ch20_flags_of(rt, target, key), 2) == false {
+          let is_acc = ch20_is_accessor_mark(rt, target, key) ||
+            (
+              tid >= 0 &&
+              tid < rt.objs.length() &&
+              (
+                rt.objs[tid].getters.contains(key) ||
+                rt.objs[tid].setters.contains(key)
+              )
+            )
+          if is_acc {
+            // 13.b: non-configurable accessor with undefined [[Get]]
+            // forces the trap result to be undefined.
+            let g = if tid >= 0 &&
+              tid < rt.objs.length() &&
+              rt.objs[tid].getters.contains(key) {
+              VFunc(rt.objs[tid].getters[key])
+            } else {
+              VUndefined
+            }
+            if g is VUndefined && (trap_result is VUndefined) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "proxy get trap must report undefined for a non-configurable accessor with undefined getter",
+                  ),
+                ),
+              )
+            }
+          } else if ch20_flag_at(ch20_flags_of(rt, target, key), 0) == false {
+            // 13.a: non-configurable, non-writable data property.
+            let v = get_value_prop(rt, target, key)
+            if spec_same_value(trap_result, v) == false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "TypeError", "proxy get trap must report the same value for a non-writable non-configurable data property",
+                  ),
+                ),
+              )
+            }
+          }
+        }
+        return Ok(trap_result)
+      }
       // 10.5.8.1 step 6.a: target.[[Get]](P, Receiver). Recurse through
       // get_prop_accessor so a Proxy target re-enters its own get-trap
       // lookup; a plain arena read (get_value_prop) only sees the Proxy
@@ -5043,7 +5099,8 @@ fn construct_newtarget(
         ntid >= 0 &&
         ntid < rt.objs.length() &&
         rt.objs[ntid].kind == "Proxy" &&
-        get_prop(rt, ntid, "_proxy_handler") is VNull {
+        rt.objs[ntid].props.contains("_proxy_handler") &&
+        rt.objs[ntid].props["_proxy_handler"] is VNull {
         return Err(
           FThrow(
             error_obj(rt, "TypeError", "GetFunctionRealm on a revoked Proxy"),

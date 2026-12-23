@@ -41,7 +41,7 @@ fn proxy_is_callable(rt : RT, v : Value) -> Bool {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
         if rt.objs[id].props.contains("_proxy_callable") {
-          get_prop(rt, id, "_proxy_callable") is VBool(true)
+          ch20_hidden_get(rt, id, "_proxy_callable") is VBool(true)
         } else {
           proxy_is_callable(rt, proxy_target(rt, id))
         }

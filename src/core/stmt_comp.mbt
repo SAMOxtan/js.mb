@@ -74,6 +74,15 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
             ch27_fix_gen_proto(rt, f)
           }
         }
+        // 27.7 / 10.2.4: hoisting is the THIRD creation site where
+        // is_gen is known (yb2088 covered EFunc and the executed SFunc).
+        // An AsyncFunction is not a constructor, so MakeConstructor never
+        // ran; make_func cannot see is_gen and installed "prototype".
+        if is_async && is_gen == false {
+          let hfid = func_id_of(f)
+          let _ = rt.funcs[hfid].props.remove("prototype")
+          let _ = rt.funcs[hfid].props.remove(ch20_desc_key("prototype"))
+        }
         rt.envs[env].vars[n] = f
         // B.3.4: only an ordinary FunctionDeclaration is published to
         // the Annex B var-scoped shadow binding.

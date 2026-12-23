@@ -84,6 +84,24 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
     has_configurable: false,
     configurable: false,
   }
+  // 6.2.6.5 / jillclimb descriptor_read::Field::name: the SIX field
+  // lookups happen in this exact order. A getter on an earlier field can
+  // change a later field or its prototype chain, so reordering is
+  // observable ("Only fields already observed are retained").
+  if spec_has_prop(rt, obj, "enumerable") {
+    let v = match descriptor_get(rt, obj, "enumerable") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    d = { ..d, has_enumerable: true, enumerable: to_boolean(v, rt), }
+  }
+  if spec_has_prop(rt, obj, "configurable") {
+    let v = match descriptor_get(rt, obj, "configurable") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    d = { ..d, has_configurable: true, configurable: to_boolean(v, rt), }
+  }
   if spec_has_prop(rt, obj, "value") {
     let v = match descriptor_get(rt, obj, "value") {
       Ok(x) => x
@@ -98,13 +116,13 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
     }
     d = { ..d, has_writable: true, writable: to_boolean(v, rt), }
   }
+  // "Even when get conflicts with a data field, set must still be
+  // observed" (AccessorField::Mixed): read BOTH fields first, and only
+  // then apply the step 12/13 IsCallable checks.
   if spec_has_prop(rt, obj, "get") {
     let g = match descriptor_get(rt, obj, "get") {
       Ok(x) => x
       Err(e) => return Err(e)
-    }
-    if is_callable(g) == false && (g is VUndefined) == false {
-      return Err(desc_type_error(rt, "Getter must be a function"))
     }
     d = { ..d, has_get: true, get: g, }
   }
@@ -113,24 +131,13 @@ fn to_property_descriptor(rt : RT, obj : Value) -> Result[Desc, Flow] {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    if is_callable(s) == false && (s is VUndefined) == false {
-      return Err(desc_type_error(rt, "Setter must be a function"))
-    }
     d = { ..d, has_set: true, set: s, }
   }
-  if spec_has_prop(rt, obj, "enumerable") {
-    let v = match descriptor_get(rt, obj, "enumerable") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    d = { ..d, has_enumerable: true, enumerable: to_boolean(v, rt), }
+  if d.has_get && is_callable(d.get) == false && (d.get is VUndefined) == false {
+    return Err(desc_type_error(rt, "Getter must be a function"))
   }
-  if spec_has_prop(rt, obj, "configurable") {
-    let v = match descriptor_get(rt, obj, "configurable") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    d = { ..d, has_configurable: true, configurable: to_boolean(v, rt), }
+  if d.has_set && is_callable(d.set) == false && (d.set is VUndefined) == false {
+    return Err(desc_type_error(rt, "Setter must be a function"))
   }
   // 6.2.6.5 step 9: a Descriptor may not be both data and accessor.
   if is_data_descriptor(d) && is_accessor_descriptor(d) {

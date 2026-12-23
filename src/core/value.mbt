@@ -904,6 +904,22 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
     }
     let idx = is_index_key(key)
     if idx >= 0 {
+      // jillclimb runtime/arguments/lib.rs: only indices inside
+      // [[ParameterMap]] share a cell with a formal parameter. An index
+      // beyond the original argument count is an ORDINARY own data
+      // property; it must NOT grow the dense elems store or `length`
+      // (10.4.4 arguments exotic [[DefineOwnProperty]]).
+      // 15.4.4.x-2-17.js: arguments[2] = 9; length must stay 2.
+      if o.props.contains(char_of(0) + "arguments") && idx >= o.elems.length() {
+        if o.extensible[0] == false {
+          return
+        }
+        if o.props.contains(key) == false {
+          o.keys.push(key)
+        }
+        o.props[key] = v
+        return
+      }
       // 10.1.4: a non-extensible object cannot gain new index properties.
       if o.extensible[0] == false && idx >= o.elems.length() {
         return
@@ -942,6 +958,14 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
         let k = o.elems.length()
         o.elems.push(VUndefined)
         obj_mark_hole(rt, id, k.to_string())
+      }
+      // define_accessor leaves `props[key] = VUndefined` as an own-
+      // property marker; get_prop's `explicit` check would keep
+      // shadowing the dense slot after an accessor->data conversion
+      // (15.2.3.6-4-243.js). Below max_dense_elems the dense store is
+      // authoritative, so drop only that stale marker; `keys` stays.
+      if o.props.contains(key) {
+        let _ = o.props.remove(key)
       }
       o.elems[idx] = v
       obj_unmark_hole(rt, id, key)
@@ -1378,7 +1402,7 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
       if hidden == false {
         if ch20_is_symbol_key(k) {
           sym_keys.push(k)
-        } else if is_index_key(k) >= 0 {
+        } else if ch20_array_index_d(rt, k) >= 0.0 {
           int_keys.push(k)
         } else {
           str_keys.push(k)
@@ -1393,9 +1417,9 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
   let mut a = 1
   while a < int_keys.length() {
     let key = int_keys[a]
-    let n = is_index_key(key)
+    let n = ch20_array_index_d(rt, key)
     let mut b = a - 1
-    while b >= 0 && is_index_key(int_keys[b]) > n {
+    while b >= 0 && ch20_array_index_d(rt, int_keys[b]) > n {
       int_keys[b + 1] = int_keys[b]
       b = b - 1
     }
@@ -1707,7 +1731,7 @@ fn js_typeof(v : Value, _rt : RT) -> String {
         _rt.objs[id].kind == "Proxy" &&
         (
           ch20_callable(proxy_chain_leaf(_rt, id)) ||
-          get_prop(_rt, id, "_proxy_callable") is VBool(true)
+          ch20_hidden_get(_rt, id, "_proxy_callable") is VBool(true)
         ) {
         "function"
       } else {

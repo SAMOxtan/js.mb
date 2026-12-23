@@ -255,7 +255,7 @@ fn ch20_own_keys(rt : RT, v : Value) -> Array[String] {
         if slice_str(k, 0, 1) != char_of(0) && rt.funcs[fid].props.contains(k) {
           if ch20_is_symbol_key(k) {
             sym_keys.push(k)
-          } else if is_index_key(k) >= 0 {
+          } else if ch20_array_index_d(rt, k) >= 0.0 {
             int_keys.push(k)
           } else {
             str_keys.push(k)
@@ -266,9 +266,9 @@ fn ch20_own_keys(rt : RT, v : Value) -> Array[String] {
       let mut a = 1
       while a < int_keys.length() {
         let key = int_keys[a]
-        let n = is_index_key(key)
+        let n = ch20_array_index_d(rt, key)
         let mut b = a - 1
-        while b >= 0 && is_index_key(int_keys[b]) > n {
+        while b >= 0 && ch20_array_index_d(rt, int_keys[b]) > n {
           int_keys[b + 1] = int_keys[b]
           b = b - 1
         }
@@ -565,6 +565,14 @@ fn ch20_array_set_length(
   }
   let new_w = if d.has_writable { d.writable } else { cur_w }
   if new_len >= cur_len {
+    // 10.4.2.2 step 15 -> OrdinaryDefineOwnProperty -> 10.1.6.3
+    // step 2.e: a non-writable data property can only be
+    // redefined with a SameValue value. Growing length past 0 on a
+    // non-writable "length" must therefore return false, which
+    // DefinePropertyOrThrow turns into TypeError (15.2.3.6-4-162.js).
+    if cur_w == false && new_len != cur_len {
+      return Ok(false)
+    }
     set_prop(rt, oid, "length", VNum(new_len))
     ch20_set_flags(rt, target, "length", new_w, false, false)
     return Ok(true)
