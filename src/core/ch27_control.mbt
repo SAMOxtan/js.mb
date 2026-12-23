@@ -1173,68 +1173,20 @@ fn call_iterator_method(
     }
     return Ok(VObj(res))
   }
-  // 27.1.2.12: includes is LAZY. It must NOT go through
-  // ch27_iter_snapshot (which drains the whole cursor), otherwise the
-  // underlying iterator is exhausted before the match and
-  // iterator-has-no-return.js sees done:true instead of the leftover 5.
-  if m == "includes" {
-    let target = arg(args, 0)
-    let mut skipped = 0.0
-    if args.length() > 1 {
-      let d = match arg(args, 1) {
-        // "If skippedElements is undefined, let skipped be 0":
-        // skipped-elements-default.js passes an explicit undefined.
-        VUndefined => 0.0
-        VNum(x) => x
-        _ => {
-          let _ = iter_close(rt, this_v)
-          return Err(
-            FThrow(
-              error_obj(rt, "TypeError", "skippedElements is not a Number"),
-            ),
-          )
-        }
-      }
-      if is_nan(d) || (d != inf() && d != 0.0 - inf() && d != floor_d(d)) {
-        let _ = iter_close(rt, this_v)
-        return Err(
-          FThrow(
-            error_obj(
-              rt, "TypeError", "skippedElements must be an integral Number",
-            ),
-          ),
-        )
-      }
-      if d < 0.0 || (d != inf() && d > 9007199254740991.0) {
-        let _ = iter_close(rt, this_v)
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "skippedElements out of range")),
-        )
-      }
-      skipped = d
-    }
-    let oid = obj_id_of(this_v)
-    let elems = array_elems(rt, get_prop(rt, oid, "_values"))
-    let mut i = to_integer(get_prop(rt, oid, "_index"), rt)
-    while i < elems.length() {
-      set_prop(rt, oid, "_index", VNum((i + 1).to_double()))
-      if i.to_double() >= skipped && spec_same_value_zero(elems[i], target) {
-        match iter_close(rt, this_v) {
-          Ok(_) => ()
-          Err(e) => return Err(e)
-        }
-        return Ok(VBool(true))
-      }
-      i = i + 1
-    }
-    return Ok(VBool(false))
-  }
+  // 27.1.2.12 includes / 27.1.2.13 join: a live ArrayIterator keeps its
+  // sequence in `_src`/`_mode`, not in the empty `_values` slot. Both must
+  // use the real IteratorStepValue channel (jillclimb iterator_visit::begin
+  // / iterator_join::begin), exactly like every/some/find below.
   // 27.1.2.x consuming helpers are LAZY even on a snapshot Iterator:
   // ch27_iter_snapshot drains the whole cursor, so an early exit would
   // leave next() done:true instead of the remaining value
   // (iterator-has-no-return.js in every/find/some). Same reasoning as the
   // `includes` branch above, but routed through the shared consume channel.
-  if m == "every" || m == "some" || m == "find" {
+  if m == "every" ||
+    m == "some" ||
+    m == "find" ||
+    m == "includes" ||
+    m == "join" {
     return ch27_generic_consume(rt, this_v, m, args)
   }
   let src = ch27_iter_snapshot(rt, this_v)

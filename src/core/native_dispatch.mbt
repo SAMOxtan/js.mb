@@ -277,6 +277,71 @@ fn call_native(
     return Ok(VUndefined)
   }
   if name == "Iterator.prototype.constructor.set" {
+    // 27.1.3.2 SetterThatIgnoresPrototypeProperties(home=%Iterator.prototype%,
+    // p="constructor", v). jillclimb prototype_setter::Setter::
+    // IteratorConstructor; the MoonBit shape is yb2204's @@toStringTag
+    // setter with only the key changed.
+    if obj_id_of(this_v) == proto_of(rt, "Iterator") {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Iterator.prototype constructor setter rejects the home object",
+          ),
+        ),
+      )
+    }
+    match this_v {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Iterator.prototype constructor setter requires an Object",
+            ),
+          ),
+        )
+    }
+    let key = "constructor"
+    let v = arg(args, 0)
+    if spec_has_own_prop(rt, this_v, key) {
+      let saved = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+      if rt.strict.length() > 0 {
+        rt.strict[0] = true
+      }
+      let sr = set_prop_accessor(rt, this_v, key, v)
+      if rt.strict.length() > 0 {
+        rt.strict[0] = saved
+      }
+      match sr {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      match this_v {
+        VObj(_) =>
+          if spec_is_extensible(rt, this_v) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot create property on non-extensible object",
+                ),
+              ),
+            )
+          }
+        _ => ()
+      }
+      match this_v {
+        VFunc(fid) => {
+          set_func_prop(rt, fid, key, v)
+          ch20_set_flags(rt, this_v, key, true, true, true)
+        }
+        _ =>
+          match array_like_cdp(rt, this_v, key, v) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+      }
+    }
     return Ok(VUndefined)
   }
   // 23.1.3.29 Array.prototype.toLocaleString: invoke toLocaleString on
