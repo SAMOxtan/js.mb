@@ -380,6 +380,11 @@ jobs:
             --chunks
 
       - name: Verify accurate coverage gate
+        # aggregate returns 1 for an INCOMPLETE run (missing shards /
+        # resumed chunks). The gate explicitly ACCEPTS an honest INCOMPLETE
+        # report as a lower bound; skipping it whenever aggregate is nonzero
+        # meant a broken denominator could still be published unchecked.
+        if: always()
         # jillclimb puts acceptance in the build config (known_failures.bzl,
         # results.bzl, catalog.bzl, exceptions.bzl) instead of a prose doc.
         # Their report/lib.rs enforces `count == shards`, `seen.len() == count`
