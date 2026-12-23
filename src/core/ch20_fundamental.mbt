@@ -650,6 +650,22 @@ fn ch20_ta_define_entry(
   }
   let (canon, _) = ta_canonical_index(key)
   if canon == false {
+    // 10.4.5.3 step 4 -> OrdinaryDefineOwnProperty. 10.1.6.3 step 2
+    // returns false for a NON-EXTENSIBLE object with no own property;
+    // Reflect.defineProperty must surface that Boolean (28.1.5), not
+    // the TypeError used by Object.defineProperty's
+    // DefinePropertyOrThrow. ToPropertyDescriptor still runs ONCE
+    // here so attribute getters stay observable before
+    // [[DefineOwnProperty]]; the None path lets the ordinary
+    // algorithm do its own single conversion.
+    if spec_has_own_prop(rt, target, key) == false &&
+      spec_is_extensible(rt, target) == false {
+      let _ = match to_property_descriptor(rt, desc) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      return Ok(Some(VBool(false)))
+    }
     return Ok(None)
   }
   let d = match to_property_descriptor(rt, desc) {

@@ -1132,9 +1132,22 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           _ => ""
         }
         if k is KVar && ident_name != "" && ident_name != "_hole" {
-          let _ = match bind_pattern(rt, target, env, pat, VUndefined) {
-            Ok(__jsmb_v) => __jsmb_v
-            Err(f) => return comp_of_flow(f)
+          // B.3.5 / 8.2.6: a `var` declaration statement only CREATES a
+          // missing binding in the variable environment; it must NOT
+          // re-initialize an existing one. bind_pattern ->
+          // env_initialize_binding assigns VUndefined unconditionally,
+          // which wiped the outer `foo` ("prior to throw") when a catch
+          // block contained `var foo = ...` (B.3.5 catch-redeclared-*).
+          // The initializer's PutValue below still resolves from the
+          // current scope chain, so it correctly targets the catch
+          // parameter; only the hoisting half needs the guard.
+          let had_binding = rt.envs[target].vars.contains(ident_name) ||
+            rt.envs[target].uninit.contains(ident_name)
+          if had_binding == false {
+            let _ = match bind_pattern(rt, target, env, pat, VUndefined) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(f) => return comp_of_flow(f)
+            }
           }
           match init {
             Some(x) => {

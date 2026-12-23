@@ -80,6 +80,23 @@ fn ta_from_items(
 }
 
 ///|
+/// 23.2.2: %TypedArray% is a constructor function object (ES6 22.2.1.1
+/// `%TypedArray%()` checks NewTarget then AllocateTypedArray), even though
+/// constructing it directly throws "not directly constructable". Only
+/// this receiver is exempted from the step-2 IsConstructor shortcut in
+/// call_ta_from_of; `is_constructor_value` itself stays unchanged so
+/// Reflect.construct and the not-a-constructor cluster are untouched.
+fn ta_is_intrinsic_ctor(rt : RT, v : Value) -> Bool {
+  match v {
+    VFunc(fid) =>
+      fid >= 0 &&
+      fid < rt.funcs.length() &&
+      rt.funcs[fid].native == "TypedArray"
+    _ => false
+  }
+}
+
+///|
 /// 23.2.4.3 / 23.2.4.4 dispatch. `ctor` is the receiver of the static
 /// method; `fallback_kind` is the intrinsic name when the receiver is the
 /// %TypedArray% intrinsic itself (which has no [[Construct]]).
@@ -95,7 +112,8 @@ fn call_ta_from_of(
   // throw TypeError BEFORE any argument coercion. The old fallback to
   // the global constructor of `fallback_kind` silently succeeded
   // (invoked-as-func.js).
-  if is_constructor_value(rt, ctor) == false {
+  if is_constructor_value(rt, ctor) == false &&
+    ta_is_intrinsic_ctor(rt, ctor) == false {
     return Err(
       FThrow(
         error_obj(
