@@ -1364,7 +1364,50 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) => {
+      SForIn(vk, pat, rhs, body, _) | SForAwaitOf(vk, pat, rhs, body) => {
+        // 14.6.4 Static Semantics: Early Errors for ForDeclaration.
+        // jillclimb compiler/syntax keeps Kind::ForIn / ForOf / Binding as
+        // distinct nodes and classifies BindingIdentifiers in
+        // parse_literal::binding; the same static semantics belong here,
+        // not in the evaluator. SVar's branch already does this for
+        // standalone lexical declarations — this call site was missing.
+        let for_lex = match vk {
+          KLet | KConst => true
+          _ => false
+        }
+        if for_lex {
+          let hn : Array[String] = []
+          spec_pat_names(pat, hn)
+          let mut hi = 0
+          while hi < hn.length() {
+            if hn[hi] == "let" {
+              return Err(
+                "SyntaxError: BoundNames of ForDeclaration contains let",
+              )
+            }
+            let mut hj = 0
+            while hj < hi {
+              if hn[hj] == hn[hi] {
+                return Err(
+                  "SyntaxError: BoundNames of ForDeclaration contains duplicate entries",
+                )
+              }
+              hj = hj + 1
+            }
+            hi = hi + 1
+          }
+          let bv : Array[String] = []
+          spec_var_declared_names_stmt(body, bv)
+          let mut bi = 0
+          while bi < hn.length() {
+            if array_has(bv, hn[bi]) {
+              return Err(
+                "SyntaxError: ForDeclaration BoundName also occurs in VarDeclaredNames of Statement",
+              )
+            }
+            bi = bi + 1
+          }
+        }
         let _ = match
           spec_check_expr(rhs, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v

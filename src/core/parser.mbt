@@ -3706,6 +3706,13 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
+    // jillclimb compiler/parse_expr/expression.rs::tail:
+    //   `token.raw == "**" && matches!(last().kind, Unary | Await)` → Syntax.
+    // 13.4: a UnaryExpression is not a valid ExponentiationExpression base;
+    // `(-3) ** 2` is fine because the group ends before `**` is seen here.
+    if is_p(p, "**") {
+      return Err("SyntaxError: unary expression as exponentiation base")
+    }
     return Ok(EUnary(t, e))
   }
   if k == "punct" && (t == "++" || t == "--") {
@@ -3731,6 +3738,11 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
         _ => ()
       }
     }
+    // Same 13.4 restriction for `typeof` / `void` / `delete`:
+    // the jillclimb `last()` node is Kind::Unary here as well.
+    if is_p(p, "**") {
+      return Err("SyntaxError: unary expression as exponentiation base")
+    }
     return Ok(EUnary(t, e))
   }
   if k == "keyword" && t == "await" && p.await_param {
@@ -3738,6 +3750,10 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
     let e = match parse_unary(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    // jillclimb's check names Kind::Await explicitly alongside Kind::Unary.
+    if is_p(p, "**") {
+      return Err("SyntaxError: unary expression as exponentiation base")
     }
     return Ok(EAwait(e))
   }
