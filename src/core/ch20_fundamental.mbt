@@ -1356,6 +1356,17 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 7.4.2 IteratorStep: `If Type(result) is not Object, throw a
+    // TypeError exception`. get_prop_accessor would otherwise box a
+    // primitive result and silently walk its prototype chain
+    // (errors-iterabletolist-failures.js case9/case10).
+    if ch27_is_object(res) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "IteratorStep result is not an object"),
+        ),
+      )
+    }
     // 7.4.2 / 7.4.3: `done` and `value` may be throwing accessors; a
     // plain Value-returning read swallowed the abrupt completion and
     // could turn a poisoned iterator into an infinite loop.

@@ -1538,6 +1538,15 @@ fn instance_of_checked(rt : RT, a : Value, b : Value) -> Result[Bool, Flow] {
   if pid < 0 {
     return Ok(false)
   }
+  instance_of_pid(rt, a, pid)
+}
+
+///|
+/// 7.3.19 steps 7-8: walk [[GetPrototypeOf]] from a pre-resolved
+/// `C.prototype`. The intrinsic @@hasInstance already performed the single
+/// `? Get(C,"prototype")`, so it calls this directly instead of doing a
+/// second observable Get through instance_of_checked.
+fn instance_of_pid(rt : RT, a : Value, pid : Int32) -> Result[Bool, Flow] {
   let mut cur_v : Value = a
   let mut hops = 0
   while hops < 64 {
@@ -2233,6 +2242,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__c) {
             return __c
           }
+          // 13.3.11.1 / 6.2.5.6: a tag expression that is NOT a
+          // Reference has NO [[Base]], so GetThisValue is undefined.
+          // Leaving tv = this_v made `fn()`...`` call the tag with the
+          // global object in strict code
+          // (call-expression-context-strict.js).
+          tv = VUndefined
           comp_value(__c)
         }
       }
@@ -2296,7 +2311,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if n == "undefined" {
         return normal_c(VUndefined)
       }
-      comp_of_result(get_value(rt, resolve_binding(rt, env, n)))
+      // 9.4.2 ResolveBinding is a `?` step; @@unscopables getters on a
+      // with environment must be able to throw through an identifier read.
+      match resolve_binding_checked(rt, env, n) {
+        Ok(r) => comp_of_result(get_value(rt, r))
+        Err(f) => comp_of_flow(f)
+      }
     }
     EThis => {
       // 9.1.1.3.4: reading `this` before SuperCall in a derived class
@@ -2821,9 +2841,31 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       internal_c("unsupported unary operator " + op)
     }
     EUpdate(op, x, prefix) => {
-      let old = match read_target(rt, env, this_v, x) {
-        Ok(v) => v
-        Err(f) => return comp_of_flow(f)
+      // 13.4.1 step 1: `Let lhs be ? Evaluation of UnaryExpression`.
+      // GetValue(lhs) and PutValue(lhs, newValue) must use THE SAME
+      // Reference; read_target + assign_target each called
+      // make_ref_from_expr, so a getter that deletes its own binding
+      // made the second resolve_binding fall out of the with
+      // environment (S11.3.1_A5_T*, S11.4.4_A5_T*, S11.4.5_A5_T*).
+      let upd_ref : Ref? = if spec_simple_target(x) {
+        match make_ref_from_expr(rt, env, this_v, x) {
+          Ok(r) => Some(r)
+          Err(f) => return comp_of_flow(f)
+        }
+      } else {
+        None
+      }
+      let old = match upd_ref {
+        Some(r) =>
+          match get_value(rt, r) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
+        None =>
+          match read_target(rt, env, this_v, x) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
       }
       // 13.4.1 / 13.4.2 step 2: Let oldValue be
       // ? ToNumeric(? GetValue(lhs)). The plain `to_number` projection
@@ -2854,9 +2896,17 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         VNum(d) => VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
         _ => VNum(nan())
       }
-      let _ = match assign_target(rt, env, this_v, x, nv) {
-        Ok(v) => v
-        Err(f) => return comp_of_flow(f)
+      let _ = match upd_ref {
+        Some(r) =>
+          match put_value(rt, r, nv) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
+        None =>
+          match assign_target(rt, env, this_v, x, nv) {
+            Ok(v) => v
+            Err(f) => return comp_of_flow(f)
+          }
       }
       normal_c(if prefix { nv } else { old_num })
     }
@@ -4702,7 +4752,11 @@ fn construct(
         f.is_async ||
         f.is_generator ||
         f.props.contains("_is_generator") ||
-        f.props.contains("_is_async_generator") {
+        f.props.contains("_is_async_generator") ||
+        // 14.3.8 / 10.2.1: MethodDefinition does not run MakeConstructor.
+        // is_constructor_value already excludes it, but ENew calls
+        // construct() directly (name-invoke-ctor.js).
+        f.props.contains("_is_method") {
         return Err(
           FThrow(error_obj(rt, "TypeError", "function is not a constructor")),
         )
@@ -4761,24 +4815,28 @@ fn construct(
           // though OrdinaryCallEvaluateBody returned undefined. Otherwise
           // the provisional plain Object leaks out as the instance.
           if f.props.contains("_super_ctor") {
-            if derived_this_uninit(rt, fid) {
-              return Err(
-                FThrow(
-                  error_obj(
-                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
-                  ),
-                ),
-              )
-            }
-            // 10.2.2 [[Construct]] step 10.c: a derived constructor
-            // that explicitly returns a non-undefined primitive
-            // (return 0 / "" / Symbol / ...) throws TypeError; only
-            // undefined falls through to the bound this value.
+            // 10.2.2 [[Construct]] step 13 is evaluated IMMEDIATELY after
+            // OrdinaryCallEvaluateBody, BEFORE GetThisBinding(): step 13.c
+            // (result [[Value]] is not undefined) throws TypeError even when
+            // BindThisValue never ran. The old order ran the coarse
+            // derived_this_uninit guard first, so `return null` in a
+            // derived constructor reported ReferenceError
+            // (derived-return-val*.js). Only the undefined result falls
+            // through to GetThisBinding / the bound this value.
             if (r is VUndefined) == false {
               return Err(
                 FThrow(
                   error_obj(
                     rt, "TypeError", "Derived constructor returned a non-object value",
+                  ),
+                ),
+              )
+            }
+            if derived_this_uninit(rt, fid) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
                   ),
                 ),
               )
@@ -4876,6 +4934,13 @@ fn construct_newtarget(
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
+      // 14.3.8: Reflect.construct / SuperCall reach construct_newtarget
+      // without going through is_constructor_value either.
+      if f.props.contains("_is_method") {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "function is not a constructor")),
+        )
+      }
       // 10.4.1.2 BoundFunction [[Construct]]: forward to the bound
       // target with [[BoundArguments]] prepended; [[BoundThis]] is NOT
       // used. Calling `callee` through call_value below would apply
@@ -4956,24 +5021,28 @@ fn construct_newtarget(
           // though OrdinaryCallEvaluateBody returned undefined. Otherwise
           // the provisional plain Object leaks out as the instance.
           if f.props.contains("_super_ctor") {
-            if derived_this_uninit(rt, fid) {
-              return Err(
-                FThrow(
-                  error_obj(
-                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
-                  ),
-                ),
-              )
-            }
-            // 10.2.2 [[Construct]] step 10.c: a derived constructor
-            // that explicitly returns a non-undefined primitive
-            // (return 0 / "" / Symbol / ...) throws TypeError; only
-            // undefined falls through to the bound this value.
+            // 10.2.2 [[Construct]] step 13 is evaluated IMMEDIATELY after
+            // OrdinaryCallEvaluateBody, BEFORE GetThisBinding(): step 13.c
+            // (result [[Value]] is not undefined) throws TypeError even when
+            // BindThisValue never ran. The old order ran the coarse
+            // derived_this_uninit guard first, so `return null` in a
+            // derived constructor reported ReferenceError
+            // (derived-return-val*.js). Only the undefined result falls
+            // through to GetThisBinding / the bound this value.
             if (r is VUndefined) == false {
               return Err(
                 FThrow(
                   error_obj(
                     rt, "TypeError", "Derived constructor returned a non-object value",
+                  ),
+                ),
+              )
+            }
+            if derived_this_uninit(rt, fid) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
                   ),
                 ),
               )

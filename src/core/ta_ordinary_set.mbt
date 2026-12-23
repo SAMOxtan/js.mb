@@ -70,7 +70,13 @@ fn ta_ordinary_set(
   v : Value,
   receiver : Value,
 ) -> Result[Bool, Flow] {
-  let mut own = ch20_own_desc(rt, o, key)
+  // 10.1.9 step 1: `? O.[[GetOwnProperty]](P)` — a Proxy O must run
+  // its getOwnPropertyDescriptor trap (ch20_get_own_desc_trap is the
+  // checked wrapper around ch20_own_desc / proxy_desc_of).
+  let mut own = match ch20_get_own_desc_trap(rt, o, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if own is VUndefined {
     let parent = spec_get_prototype_of(rt, o)
     if ch27_is_object(parent) {
@@ -96,7 +102,14 @@ fn ta_ordinary_set(
   if ch27_is_object(receiver) == false {
     return Ok(false)
   }
-  let existing = ch20_own_desc(rt, receiver, key)
+  // 10.1.9.2 step 3.c: `? Receiver.[[GetOwnProperty]](P)`. When the
+  // Receiver is itself a Proxy, this is the getOwnPropertyDescriptor
+  // trap; a plain arena read made the trap unobservable
+  // (trap-is-missing-receiver-multiple-calls*.js).
+  let existing = match ch20_get_own_desc_trap(rt, receiver, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   if existing is VUndefined {
     return ta_receiver_define(
       rt,

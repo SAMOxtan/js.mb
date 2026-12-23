@@ -1321,14 +1321,15 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
             // replaces the StatementList's previous value. step 11
             // returns every other completion unchanged.
             let c = eval_stmt_comp(rt, with_env, this_v, body)
-            match c.kind {
-              CNormal =>
-                if is_empty_value(c) {
-                  normal_c(VUndefined)
-                } else {
-                  c
-                }
-              _ => c
+            // 13.11.7 step 9: `Return Completion(UpdateEmpty(C, undefined))`
+            // has NO [[Type]] special case. yb1760 covered only CNormal;
+            // an abrupt EMPTY CBreak/CContinue was left for the enclosing
+            // StatementList to fill with its previous value (6), so
+            // with/cptn-abrupt-empty.js got 6 instead of undefined.
+            if is_empty_value(c) {
+              update_empty(c, VUndefined)
+            } else {
+              c
             }
           }
         }

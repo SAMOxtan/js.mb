@@ -238,6 +238,27 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
       if is_nullish(v) {
         return Err(nullish_type_error(rt, r, false))
       }
+      // 9.1.1.2.6 GetBindingValue step 2: ? HasProperty(bindingObject,N)
+      // is a SECOND observable check after HasBinding. A getter installed
+      // on @@unscopables may delete the binding in between
+      // (get-mutable-binding-binding-deleted-in-get-unscopables-strict-mode.js),
+      // and Proxy `has` traps are part of the expected trap sequence.
+      if r.super_ref == false && ref_is_env_binding_object(rt, r) {
+        let still = match spec_has_prop_checked(rt, v, r.name) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if still == false {
+          if r.strict {
+            return Err(
+              FThrow(
+                error_obj(rt, "ReferenceError", r.name + " is not defined"),
+              ),
+            )
+          }
+          return Ok(VUndefined)
+        }
+      }
       // 6.2.5.5 step 4: baseObj.[[Get]](P, GetThisValue(V)).
       // For a Super Reference the [[Base]] is GetPrototypeOf(HomeObject)
       // while GetThisValue(V) is the ACTUAL this, so a getter must run
@@ -346,12 +367,21 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
       // strict PutValue throws ReferenceError instead of recreating the
       // property via [[Set]] (compound-assignment-operator-calls-
       // putvalue-lref--v--*.js).
-      if r.strict &&
-        ref_is_env_binding_object(rt, r) &&
-        has_prop(rt, obj_id_of(v), r.name) == false {
-        return Err(
-          FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")),
-        )
+      // 9.1.1.2.5 SetMutableBinding step 2: ? HasProperty(bindingObject,N)
+      // is observable in BOTH strict and non-strict code (the trap sequence
+      // asserts "has:p" before "set:p"). Only step 3's ReferenceError is
+      // strict-only. The old guard ran the check solely for r.strict and
+      // used the Bool projection, swallowing Proxy `has` abrupt.
+      if r.super_ref == false && ref_is_env_binding_object(rt, r) {
+        let still = match spec_has_prop_checked(rt, v, r.name) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if still == false && r.strict {
+          return Err(
+            FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")),
+          )
+        }
       }
       // 6.2.5.6 step 6.a.ii: HasPrimitiveBase(V) -> ToObject(base).
       // The ordinary [[Set]] walk starts at obj_id_of(receiver); a
@@ -572,6 +602,65 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
 }
 
 ///|
+/// 9.4.2 ResolveBinding / 9.1.1.2.1 HasBinding: the object-environment
+/// @@unscopables reads are `? Get(...)` steps. This checked twin keeps the
+/// SAME environment-chain walk as resolve_binding but propagates their
+/// abrupt completions (unscopables-get-err.js /
+/// unscopables-prop-get-err.js). Callers that cannot carry a Flow keep
+/// using the projection version.
+fn resolve_binding_checked(
+  rt : RT,
+  env : Int32,
+  name : String,
+) -> Result[Ref, Flow] {
+  let strict = is_strict(rt)
+  let mut cur = env
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    if e.vars.contains(name) ||
+      e.uninit.contains(name) ||
+      e.import_mod.contains(name) {
+      return Ok(ref_env(cur, name, strict))
+    }
+    if e.kind == "object" && e.obj_env[0] >= 0 {
+      let oid = e.obj_env[0]
+      if has_prop(rt, oid, name) {
+        let us_key = to_property_key(VSymbol("Symbol.unscopables"), rt)
+        let blocked = match get_prop_accessor(rt, VObj(oid), us_key) {
+          Ok(uv) =>
+            if ch27_is_object(uv) {
+              match get_prop_accessor(rt, uv, name) {
+                Ok(bv) => to_boolean(bv, rt)
+                Err(f) => return Err(f)
+              }
+            } else {
+              false
+            }
+          Err(f) => return Err(f)
+        }
+        if blocked == false {
+          return Ok(ref_prop(VObj(oid), name, strict))
+        }
+      }
+    }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  if global_has_binding(rt, name) {
+    return Ok({
+      base: RBProp(VObj(rt.global[0])),
+      name,
+      strict,
+      super_ref: false,
+      this_uninit: false,
+      this_value: VUndefined,
+    })
+  }
+  Ok(ref_unresolvable(name, strict))
+}
+
+///|
 /// Resolve an expression that is a valid *simple* assignment target
 /// (8.6.4 AssignmentTargetType: simple / assignment-pattern) into a
 /// Reference Record. Base expressions are evaluated exactly once.
@@ -636,7 +725,7 @@ fn make_ref_from_expr(
   t : Expr,
 ) -> Result[Ref, Flow] {
   match t {
-    EIdent(n) => Ok(resolve_binding(rt, env, n))
+    EIdent(n) => resolve_binding_checked(rt, env, n)
     EMember(o, k) =>
       if o is EIdent("super") {
         Ok(ref_super_property(rt, env, this_v, k, is_strict(rt)))

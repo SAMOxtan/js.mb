@@ -19,6 +19,21 @@ priv struct TokenStream {
 }
 
 ///|
+/// 13.3.11.2: [[Site]] is Parse Node identity. Each parse (notably each
+/// eval) must produce ids that never collide with an earlier parse's,
+/// because the realm [[TemplateMap]] (rt.protos["tmpl:<site>"]) persists
+/// across eval calls. `cache-eval-inner-function.js` asserts a loop in
+/// ONE eval shares a site while two evals get different sites.
+let tmpl_site_seq : Array[Int32] = [0]
+
+///|
+fn next_tmpl_site_base() -> Int32 {
+  let s = tmpl_site_seq[0]
+  tmpl_site_seq[0] = s + 1000000
+  s
+}
+
+///|
 priv struct Parser {
   mut pos : Int32
   mut strict : Bool
@@ -1191,7 +1206,7 @@ fn parse_program_with_strict_ex(
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
-    tmpl_site: 0,
+    tmpl_site: next_tmpl_site_base(),
   }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
@@ -1277,7 +1292,7 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
-    tmpl_site: 0,
+    tmpl_site: next_tmpl_site_base(),
   }
   parse_expr(p)
 }
@@ -4748,9 +4763,25 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
   // parens, so decide here, at the source level. `new import('').prop`
   // is rejected the same way; `new (function(){}, import(''))` stays legal.
   let new_callee_paren = is_p(p, "(")
-  let callee = match parse_member_only(p) {
+  let mut callee = match parse_member_only(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 12.3.7 / 13.3.11: TaggedTemplate is a MemberExpression production,
+  // so it binds TIGHTER than `new`: `new tag`...`` is
+  // `new (tag`...`)`, not `(new tag)`...``. parse_member_only does not
+  // consume template tokens, so without this the tag function itself
+  // was constructed (constructor-invocation.js).
+  if kind(p, 0) == "template" {
+    let raw = text(p, 0)
+    next(p)
+    let (cooked, raws, parts) = match parse_template_parts(raw) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    let site = p.tmpl_site
+    p.tmpl_site = p.tmpl_site + 1
+    callee = ETaggedTemplate(callee, cooked, raws, parts, site)
   }
   let mut args : Array[Expr] = []
   if is_p(p, "(") {
@@ -5633,7 +5664,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
-    tmpl_site: 0,
+    tmpl_site: next_tmpl_site_base(),
   }
   let syn : ModuleSyntax = {
     body: [],

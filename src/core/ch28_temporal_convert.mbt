@@ -789,6 +789,22 @@ fn tm_plain_from_bag(
       ),
     )
   }
+  // 28.x ToTemporalCalendarIdentifier.
+  if (f.calendar is VUndefined) == false {
+    match f.calendar {
+      VStr(t) =>
+        if tm_calendar_value_ok(t) == false {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + t)),
+          )
+        }
+      VObj(oid) if tm_calendar_obj_ok(rt, VObj(oid)) => ()
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "calendar must be a string")),
+        )
+    }
+  }
   if is_temporal == false {
     let need_year = cname != "PlainTime" && cname != "PlainMonthDay"
     let need_day = cname == "PlainDate" ||
@@ -819,22 +835,6 @@ fn tm_plain_from_bag(
       return Err(
         FThrow(error_obj(rt, "TypeError", "missing required field: timeZone")),
       )
-    }
-  }
-  // 28.x ToTemporalCalendarIdentifier.
-  if (f.calendar is VUndefined) == false {
-    match f.calendar {
-      VStr(t) =>
-        if tm_calendar_value_ok(t) == false {
-          return Err(
-            FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + t)),
-          )
-        }
-      VObj(oid) if tm_calendar_obj_ok(rt, VObj(oid)) => ()
-      _ =>
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "calendar must be a string")),
-        )
     }
   }
   // Syntax validation happens BEFORE year's type validation; cache the

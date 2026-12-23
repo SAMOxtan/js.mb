@@ -1697,6 +1697,15 @@ fn js_typeof(v : Value, _rt : RT) -> String {
       // 20.2.2: %Function.prototype% is a built-in FUNCTION object.
       if id == proto_of(_rt, "Function") {
         "function"
+        // 10.5.12 / 13.5.4: a Proxy whose [[ProxyTarget]] is callable
+        // HAS a [[Call]] internal method, so typeof is "function", not
+        // "object". proxy_chain_leaf strips every Proxy layer; the leaf
+        // being VFunc/VNative is exactly IsCallable(target).
+      } else if id >= 0 &&
+        id < _rt.objs.length() &&
+        _rt.objs[id].kind == "Proxy" &&
+        ch20_callable(proxy_chain_leaf(_rt, id)) {
+        "function"
       } else {
         "object"
       }

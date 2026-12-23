@@ -64,7 +64,16 @@ fn call_native(
     // 7.3.19 step 1: IsCallable(C) false -> return false, no [[Get]] at
     // all (this-val-not-callable.js calls the intrinsic with undefined
     // and a plain object as `this`).
-    if is_callable(this_v) == false {
+    // 20.2.2: %Function.prototype% is itself a built-in function
+    // object, but is represented as VObj(fp); descriptor.mbt::is_callable
+    // (no RT parameter) cannot recognise it. Without this branch an
+    // `instanceof Function.prototype` returned false without ever
+    // running the user-installed "prototype" getter.
+    let fp_callable = match this_v {
+      VObj(id) => id == proto_of(rt, "Function")
+      _ => false
+    }
+    if is_callable(this_v) == false && fp_callable == false {
       return Ok(VBool(false))
     }
     // 7.3.19 OrdinaryHasInstance steps 4-6: P = Get(C, "prototype") is a
@@ -110,7 +119,11 @@ fn call_native(
         ),
       )
     }
-    let hit = match instance_of_checked(rt, arg(args, 0), this_v) {
+    // 7.3.19 step 4-5 does `? Get(C,"prototype")` EXACTLY ONCE (the
+    // `pv` read above). Re-entering instance_of_checked would perform a
+    // second observable Get (prototype-getter-with-object*.js asserts
+    // "getter called once" / a specific DummyError identity).
+    let hit = match instance_of_pid(rt, arg(args, 0), obj_id_of(pv)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -883,7 +896,13 @@ fn call_native_new_t(
     return ds_new_stack_t_checked(rt, name, new_target)
   }
   if head == "SuppressedError" {
-    return ds_suppressed_error(rt, args)
+    // 9.1.1.3.3: GetPrototypeFromConstructor(newTarget,
+    // "%SuppressedError.prototype%") needs `? Get(newTarget,"prototype")`.
+    let r = match ds_suppressed_error(rt, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, "SuppressedError", new_target)
   }
   if head == "Object" ||
     head == "Function" ||
@@ -1514,7 +1533,10 @@ fn reflect_construct(
       }
     }
     VNative(n) =>
-      match call_native_new(rt, n, argv) {
+      // 28.1.2 step 6: Construct(target, args, newTarget). The plain
+      // call_native_new wrapper hard-codes VUndefined as newTarget, so a
+      // custom newTarget.prototype was never observed for native ctors.
+      match call_native_new_t(rt, n, argv, new_target) {
         Ok(v) => v
         Err(e) => return Err(e)
       }
