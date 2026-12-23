@@ -114,20 +114,166 @@ def cmd_emit_chunk(archive, batch, chunk, nchunks, out):
     buckets = fg.balanced_batches(executables, files, total_batches)
     parts = split_chunks(buckets[batch], files, nchunks)
     info = fg.emit_batch(files, cases, batch, out, chosen=parts[chunk])
-    meta = {"batch": batch, "nchunks": nchunks,
-            "total_cases": len(buckets[batch]),
+    # jillclimb-style durable checkpoint: each chunk is its OWN disjoint
+    # slice with its OWN denominator. collect --total-cases must receive
+    # THIS chunk's case count, not the whole batch's -- otherwise the
+    # "moon test executed only N tests; expected >= batch+smoke" integrity
+    # check flags every chunk as broken and aggregate --chunks throws away
+    # all the completed checkpoints (the old N=4 path was a no-op).
+    meta = {"batch": batch, "chunk": chunk, "nchunks": nchunks,
+            "total_cases": len(parts[chunk]),
+            "batch_cases": len(buckets[batch]),
             "chunk_sizes": [len(x) for x in parts]}
     with open("/tmp/chunk_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f)
-    # Accumulate the emitted chunk's case ids so cmd_collect can derive
-    # per-area denominators for the WHOLE batch when nchunks > 1 (the
-    # generated file only ever contains the last chunk).
-    with open("/tmp/chunk_case_ids.txt", "w" if chunk == 0 else "a",
-              encoding="utf-8") as f:
+    # Overwrite (not append): cmd_collect derives this chunk's per-area
+    # denominators from these ids, so the file must describe exactly the
+    # generated src for THIS checkpoint.
+    with open("/tmp/chunk_case_ids.txt", "w", encoding="utf-8") as f:
         for c in parts[chunk]:
             f.write(c["id"] + "\n")
     print("emit batch %d chunk %d/%d: %d cases, digest %s" %
           (batch, chunk, nchunks, info["cases"], info["digest"]))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Ported verbatim from jillclimb tests/conformance/test262_times.bzl
+# (SLOW_MS sparse hints, "Keep only observations of at least 500 ms", Linux
+# x86-64 opt, jillclimb 40eff11 / Test262 b0f0d09). jillclimb keys these by
+# zero-based variant ordinal and warns "Ordinals may move when the corpus
+# changes. Stale hints only affect scheduling." We key by PATH instead, so a
+# corpus shift cannot mis-weight a different case: an unmatched hint is
+# simply ignored. Like the original, this is ONLY a scheduler input.
+SLOW_MS_PATH = {
+    "annexB/built-ins/RegExp/RegExp-leading-escape-BMP.js": 6284,
+    "annexB/built-ins/RegExp/RegExp-trailing-escape-BMP.js": 6066,
+    "built-ins/Atomics/notify/notify-two.js": 1121,
+    "built-ins/Atomics/waitAsync/bigint/no-spurious-wakeup-on-exchange.js": 1109,
+    "built-ins/Atomics/waitAsync/nan-for-timeout-agent.js": 1108,
+    "built-ins/Atomics/waitAsync/no-spurious-wakeup-on-exchange.js": 1124,
+    "built-ins/RegExp/CharacterClassEscapes/character-class-digit-class-escape-negative-cases.js": 25977,
+    "built-ins/RegExp/CharacterClassEscapes/character-class-whitespace-class-escape-negative-cases.js": 17565,
+    "built-ins/RegExp/property-escapes/generated/Alphabetic.js": 14640,
+    "built-ins/RegExp/property-escapes/generated/Changes_When_Casemapped.js": 15824,
+    "built-ins/RegExp/property-escapes/generated/Diacritic.js": 16522,
+    "built-ins/RegExp/property-escapes/generated/General_Category_-_Cased_Letter.js": 14943,
+    "built-ins/RegExp/property-escapes/generated/General_Category_-_Final_Punctuation.js": 15339,
+    "built-ins/RegExp/property-escapes/generated/General_Category_-_Math_Symbol.js": 16319,
+    "built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Number.js": 17707,
+    "built-ins/RegExp/property-escapes/generated/General_Category_-_Spacing_Mark.js": 21159,
+    "built-ins/RegExp/property-escapes/generated/Hex_Digit.js": 16290,
+    "built-ins/RegExp/property-escapes/generated/Lowercase.js": 16763,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Adlam.js": 14174,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Bassa_Vah.js": 14871,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Buginese.js": 13988,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Chorasmian.js": 15932,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Devanagari.js": 16416,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Garay.js": 15362,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Gurmukhi.js": 15413,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Hiragana.js": 15961,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Katakana.js": 13485,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Kirat_Rai.js": 15091,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Lycian.js": 14444,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Masaram_Gondi.js": 14564,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Mongolian.js": 13718,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Newa.js": 13884,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Old_Italic.js": 14067,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Oriya.js": 20301,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Psalter_Pahlavi.js": 19049,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Sidetic.js": 14355,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Syloti_Nagri.js": 21252,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Takri.js": 18794,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Tifinagh.js": 16327,
+    "built-ins/RegExp/property-escapes/generated/Script_-_Vai.js": 15715,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Ahom.js": 15115,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Batak.js": 20076,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Buhid.js": 14042,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Common.js": 14336,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Dives_Akuru.js": 13725,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Georgian.js": 12811,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Gurung_Khema.js": 15031,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Imperial_Aramaic.js": 17454,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Kawi.js": 17678,
+    "built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Lao.js": 18026,
+}
+
+def slow_cost(path, static_cost):
+    """jillclimb SLOW_MS hint -> our LPT cost units (1 unit ~ 1 static unit).
+
+    The original keeps >=500 ms observations and prefers slow cases during
+    scheduling without ever requiring a particular order for correctness.
+    Our chunk_cost=900 is in the same arbitrary units as full_gap.case_cost,
+    whose heaviest static estimate is 600 for ~1.1M-code-unit property
+    escapes; jillclimb measured those at 13-26 s. Map 20 ms of observed
+    wall clock to one cost unit so 25977 ms -> 1298 units (a batch holding
+    it needs more chunks). The hint can only RAISE a cost, never lower or
+    drop a case; an unmatched hint is ignored (stale hints only affect
+    scheduling, exactly as in the original).
+    """
+    # jillclimb's inventory paths omit the leading "test/" that our
+    # full_index carries ("built-ins/RegExp/..."), so try both spellings.
+    ms = SLOW_MS_PATH.get(path, 0)
+    if ms <= 0 and path.startswith("test/"):
+        ms = SLOW_MS_PATH.get(path[5:], 0)
+    if ms <= 0:
+        return static_cost
+    return max(static_cost, ms // 20)
+
+# plan-chunks: jillclimb-style durable checkpoints for EVERY batch.
+#
+# The old workflow split only batches 224/225 into 4 chunks; every other
+# batch ran all ~359 cases under ONE `timeout 420 moon test`. On a slower
+# runner that command is killed, the batch loses its `Total tests` line, and
+# aggregate discards the whole batch (31-45 batches / 10k-14k cases per run
+# silently left out of the denominator). LPT balances static cost across
+# batches, so this is not a "few heavy batches" problem -- all 249 buckets
+# sit at the same ~2595 cost; the ceiling is simply too tight for one command.
+#
+# Plan N disjoint chunks per batch so every chunk's static cost is under
+# CHUNK_COST (~1/3 of a batch => ~1/3 of the 420 s ceiling). Each chunk is
+# a durable checkpoint published to its own path; a crashed slice no longer
+# poisons its finished siblings, and re-running one chunk never replays the
+# completed calls. This is the pause/resume discipline of jillclimb applied
+# to our MoonBit conformance runner.
+# ---------------------------------------------------------------------------
+
+def cmd_plan_chunks(archive, out, chunk_cost=900, max_chunks=8):
+    files = fg.load_archive(archive)
+    idx = json.load(gzip.open(fg.INDEX, "rt", encoding="utf-8"))
+    manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
+    if (idx.get("sha") != fg.SHA or
+            idx.get("digest") != manifest.get("index_digest")):
+        raise SystemExit("index SHA/digest does not match the committed manifest")
+    cases = idx["cases"]
+    executables = [c for c in cases if c["tier"] == "engine_exec"]
+    n = (len(executables) + fg.BATCH_SIZE - 1) // fg.BATCH_SIZE
+    buckets = fg.balanced_batches(executables, files, n)
+    plan = {}
+    for b in range(n):
+        cost = sum(slow_cost(c["path"], fg.case_cost(c, files))
+                   for c in buckets[b])
+        k = max(1, min(max_chunks, (cost + chunk_cost - 1) // chunk_cost))
+        plan[str(b)] = k
+    doc = {"chunk_cost": chunk_cost, "max_chunks": max_chunks,
+           "batches": n, "cases": len(executables), "plan": plan,
+           "total_chunks": sum(plan.values()),
+           "max_batch_cost": max(
+               sum(slow_cost(c["path"], fg.case_cost(c, files)) for c in b)
+               for b in buckets),
+           "slow_hints": len(SLOW_MS_PATH),
+           "slow_hint_hits": sum(
+               1 for b in buckets for c in b
+               if c["path"] in SLOW_MS_PATH or
+               (c["path"].startswith("test/") and
+                c["path"][5:] in SLOW_MS_PATH))}
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(doc, f, separators=(",", ":"))
+    hist = collections.Counter(plan.values())
+    print("plan-chunks: %d batches -> %d chunks %s (chunk_cost=%d, max=%d, "
+          "jillclimb SLOW_MS hints %d / hits %d)" %
+          (n, doc["total_chunks"], dict(sorted(hist.items())),
+           chunk_cost, max_chunks, doc["slow_hints"], doc["slow_hint_hits"]))
     return 0
 
 
@@ -294,9 +440,57 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
 # aggregate: one report job, all batches
 # ---------------------------------------------------------------------------
 
-def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
-    paths = sorted(glob.glob(os.path.join(indir, "batch-*.json")))
+def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches,
+                  use_chunks=False):
+    paths = sorted(p for p in glob.glob(os.path.join(indir, "batch-*.json"))
+                   if "-chunk-" not in os.path.basename(p))
     docs = [json.load(open(p, encoding="utf-8")) for p in paths]
+    # jillclimb-style checkpoint/resume: a per-chunk result is a durable
+    # checkpoint for that disjoint slice. If a chunk crashed, only that
+    # checkpoint is missing -- the rest of the batch is still evidence,
+    # instead of discarding all 359 cases of the batch. Re-running one
+    # chunk never replays the completed ones.
+    if use_chunks:
+        cpaths = sorted(glob.glob(os.path.join(indir, "batch-*-chunk-*.json")))
+        if cpaths:
+            by_batch = {}
+            for p in cpaths:
+                c = json.load(open(p, encoding="utf-8"))
+                by_batch.setdefault(c["batch"], []).append(c)
+            rebuilt = []
+            for d in docs:
+                raw = by_batch.get(d["batch"], [])
+                # A crashed chunk's collect() fabricates passed=case_count;
+                # drop it from evidence and let the charter denominator
+                # count it as a failure instead.
+                cs = [c for c in raw if not c.get("integrity_problems")]
+                if not cs:
+                    rebuilt.append(d)
+                    continue
+                cs.sort(key=lambda c: c.get("chunk", 0))
+                m = dict(d)
+                for key in ("cases", "passed", "failures"):
+                    m[key] = sum(c.get(key, 0) for c in cs)
+                for key in ("by_group", "by_actual", "by_expected",
+                            "by_area_cases", "by_area_failed"):
+                    acc = collections.Counter()
+                    for c in cs:
+                        acc.update(c.get(key, {}))
+                    m[key] = dict(acc)
+                m["failed_cases"] = [x for c in cs for x in c.get("failed_cases", [])]
+                nchunk = max(c.get("nchunks", len(raw)) for c in raw)
+                got = sorted(c.get("chunk") for c in cs)
+                # Keep the completed checkpoints as evidence. Marking the
+                # whole batch as integrity-broken would discard its good
+                # chunks too -- the "replay completed calls" waste that
+                # checkpointing avoids. The missing slice stays in the
+                # charter denominator and is counted as a failure via
+                # `unmeasured_as_failed`.
+                m["missing_chunks"] = nchunk - len(got)
+                m["integrity_problems"] = []
+                m["checkpoints"] = len(cs)
+                rebuilt.append(m)
+            docs = rebuilt
     docs.sort(key=lambda d: d["batch"])
     batches = [d["batch"] for d in docs]
     missing = sorted(set(range(expected_batches)) - set(batches))
@@ -341,6 +535,27 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
     throughput = total_cases / wall if wall > 0 else 0.0
     speedup = throughput / BASELINE_CASES_PER_SEC if throughput else 0.0
     pct = 100.0 * total_pass / total_cases if total_cases else 0.0
+    try:
+        manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    charter_den = manifest.get("charter_denominator")
+    charter_excl = manifest.get("charter_exclusions", {})
+    # ---- Accurate coverage (charter rule 5): a case the engine or runner
+    # cannot satisfy is FAILED, not removed from the denominator. The old
+    # headline was measured-only pass rate, which silently dropped the
+    # integrity-truncated batches; that is a measurement bug, not coverage.
+    try:
+        fidx = json.load(gzip.open(fg.INDEX, "rt", encoding="utf-8"))
+        full_index_total = len(fidx["cases"])
+    except (OSError, ValueError, KeyError, AttributeError):
+        full_index_total = 0
+    unmeasured_as_failed = (max(0, charter_den - total_cases)
+                            if charter_den else excluded_cases)
+    effective_failures = total_fail + unmeasured_as_failed
+    coverage = (100.0 * total_pass / charter_den) if charter_den else 0.0
+    full_suite_coverage = (100.0 * total_pass / full_index_total
+                           if full_index_total else 0.0)
 
     # Charter rule 4: per-area numerators and denominators, summed from each
     # batch's own generated test names. `annexB` MUST appear here (rule 3/5) —
@@ -355,13 +570,10 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         t = area_cases.get(area, 0)
         f = area_failed.get(area, 0)
         charter_areas[area] = {"total": t, "passed": t - f, "failed": f}
-    try:
-        manifest = json.load(open(fg.MANIFEST, encoding="utf-8"))
-    except (OSError, ValueError):
-        manifest = {}
-    charter_den = manifest.get("charter_denominator")
-    charter_excl = manifest.get("charter_exclusions", {})
-
+    missing_chunks_total = sum(d.get("missing_chunks", 0) for d in docs)
+    if missing_chunks_total:
+        problems.append("%d chunk checkpoint(s) missing (resume only those)" %
+                        missing_chunks_total)
     doc = {
         "sha": fg.SHA,
         "batches": len(docs),
@@ -369,7 +581,16 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "total_cases": total_cases,
         "passed": total_pass,
         "failures": total_fail,
-        "pass_rate": round(pct, 2),
+        "pass_rate": round(coverage, 2),
+        "measured_pass_rate": round(pct, 2),
+        "coverage": round(coverage, 2),
+        "coverage_denominator": charter_den,
+        "full_index_total": full_index_total,
+        "full_suite_coverage": round(full_suite_coverage, 2),
+        "effective_failures": effective_failures,
+        "unmeasured_as_failed": unmeasured_as_failed,
+        "runner_failures": excluded_cases,
+        "missing_chunk_checkpoints": missing_chunks_total,
         "wall_seconds": wall,
         "cases_per_second": round(throughput, 1),
         "baseline_cases_per_second": round(BASELINE_CASES_PER_SEC, 1),
@@ -394,8 +615,22 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches):
         "- Official commit: `%s` (whole tree, path-level index, nothing dropped)" % fg.SHA,
         "- Batches executed: **%d / %d** in one workflow run" %
         (len(docs), expected_batches),
-        "- Measured: **%d** cases; passed **%d**, failed **%d** (%.2f%%)" %
+        "- Measured: **%d** cases; passed **%d**, failed **%d** (%.2f%% measured-only)" %
         (total_cases, total_pass, total_fail, pct),
+        "",
+        "## Accurate coverage (unmeasured = FAILED)", "",
+        "- Coverage: **%.2f%%** = %d passed / %d charter denominator" %
+        (coverage, total_pass, charter_den or 0),
+        "- Full-suite coverage: **%.2f%%** = %d passed / %d expanded executions "
+        "(includes the two charter exclusions)" %
+        (full_suite_coverage, total_pass, full_index_total),
+        "- Effective failures: **%d** = %d engine/harness failures + %d unmeasured "
+        "(integrity-truncated batches counted as failed)" %
+        (effective_failures, total_fail, unmeasured_as_failed),
+        "- Incomplete-batch cases: **%d** in **%d** batches; total unmeasured "
+        "(including missing batches): **%d**" %
+        (excluded_cases, excluded, unmeasured_as_failed),
+        "- Measured-only pass rate (%.2f%%) is a diagnostic, NOT coverage." % pct,
         "- Charter denominator: **%s**; measured **%d** (%s)" %
         (charter_den if charter_den is not None else "n/a", total_cases,
          "COMPLETE" if charter_den is not None and total_cases == charter_den
@@ -497,12 +732,20 @@ def main():
     p.add_argument("--remote-path", required=True)
     p.add_argument("--branch", default="ci-status")
 
+    pc = sub.add_parser("plan-chunks")
+    pc.add_argument("--archive", required=True)
+    pc.add_argument("--out", default="/tmp/chunk_plan.json")
+    pc.add_argument("--chunk-cost", type=int, default=900)
+    pc.add_argument("--max-chunks", type=int, default=8)
+
     a = sub.add_parser("aggregate")
     a.add_argument("--dir", required=True)
     a.add_argument("--report", required=True)
     a.add_argument("--failures-out", required=True)
     a.add_argument("--run-seconds", default="0")
     a.add_argument("--expected-batches", type=int, required=True)
+    a.add_argument("--chunks", action="store_true",
+                   help="merge per-chunk checkpoint results before aggregating")
 
     args = ap.parse_args()
     if args.cmd == "emit":
@@ -518,9 +761,13 @@ def main():
                              os.environ.get("GH_TOKEN", ""),
                              os.environ.get("GITHUB_REPOSITORY", ""),
                              os.environ.get("GITHUB_RUN_ID", "local"))
+    if args.cmd == "plan-chunks":
+        return cmd_plan_chunks(args.archive, args.out,
+                               args.chunk_cost, args.max_chunks)
     if args.cmd == "aggregate":
         return cmd_aggregate(args.dir, args.report, args.failures_out,
-                             args.run_seconds, args.expected_batches)
+                             args.run_seconds, args.expected_batches,
+                             args.chunks)
     return 1
 
 

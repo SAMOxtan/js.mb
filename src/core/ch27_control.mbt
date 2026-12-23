@@ -939,10 +939,17 @@ pub fn ch27_make_live_iterator(
 /// Rebuild the result sequence from the CURRENT state of the source
 /// object. Array length comes from `array_length_of` (push is visible),
 /// Map/Set from the pair/single element store, TypedArray from elems.
-fn ch27_live_values(rt : RT, src : Int32, mode : String) -> Array[Value] {
+/// 23.1.5.2.1 step 9: the array-like branch performs
+/// `? LengthOfArrayLike(array)` (a real [[Get]]), so the helper can now
+/// carry an abrupt completion from a `length` getter out to next().
+fn ch27_live_values(
+  rt : RT,
+  src : Int32,
+  mode : String,
+) -> Result[Array[Value], Flow] {
   let out : Array[Value] = []
   if src < 0 || src >= rt.objs.length() {
-    return out
+    return Ok(out)
   }
   let o = rt.objs[src]
   if mode == "array:keys" ||
@@ -960,7 +967,12 @@ fn ch27_live_values(rt : RT, src : Int32, mode : String) -> Array[Value] {
     // observable (resizable-buffer-grow-mid-iteration.js). The element
     // cache alone is the construction-time length.
     let n = if is_array_mode && ta_src == false {
-      array_length_of(rt, src).to_int()
+      // A length getter can re-enter next(); reading the arena slot
+      // would skip it entirely (next-reads-index-before-length.js).
+      match array_like_len_full(rt, VObj(src)) {
+        Ok(x) => x.to_int()
+        Err(e) => return Err(e)
+      }
     } else {
       ta_resync_view(rt, src)
       ta_view_len(rt, src)
@@ -1012,7 +1024,7 @@ fn ch27_live_values(rt : RT, src : Int32, mode : String) -> Array[Value] {
       i = i + 1
     }
   }
-  out
+  Ok(out)
 }
 
 ///|
@@ -1140,7 +1152,10 @@ fn call_iterator_method(
     // call's advanced index (next-reads-index-before-length.js).
     let idx = to_integer(get_prop(rt, id, "_index"), rt)
     if live_src >= 0 && closed == false {
-      vals = ch27_live_values(rt, live_src, live_mode)
+      vals = match ch27_live_values(rt, live_src, live_mode) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     let res = new_obj(rt, "Object", proto_of(rt, "Object"))
     if closed || idx < 0 || idx >= vals.length() {

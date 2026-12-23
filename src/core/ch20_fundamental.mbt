@@ -889,6 +889,20 @@ fn ch20_define_prop(
       let _ = o.getters.remove(key)
       let _ = o.setters.remove(key)
     }
+    // jillclimb descriptor_value::apply: one heap.define for every
+    // object kind, so a Change::Data conversion must also clear the
+    // accessor halves on a FUNCTION object (obj_id_of(VFunc) == -1).
+    // ch20_own_desc's VFunc branch consults rt.funcs[fid].getters;
+    // leaving them made a non-writable, non-configurable property
+    // still report as an accessor (consistent-writable-regexp-dollar1.js).
+    match target {
+      VFunc(fid) if fid >= 0 && fid < rt.funcs.length() => {
+        let f = rt.funcs[fid]
+        let _ = f.getters.remove(key)
+        let _ = f.setters.remove(key)
+      }
+      _ => ()
+    }
     ch20_store(rt, target, key, v)
     ch20_attr_set(rt, target, ch20_hidden("acc:" + key), VBool(false))
     ch20_set_flags(rt, target, key, w_flag, e_flag, c_flag)
@@ -1818,13 +1832,16 @@ fn call_object_method(
             Ok(x) => x
             Err(e) => return Err(e)
           }
+          // jillclimb copy_properties::Cursor::next reads desc.enumerable
+          // straight from the internal descriptor; descriptor_value::stage
+          // uses Exposure::Internal (prototype: None) so internal
+          // descriptors "must not pick up inherited fields during its
+          // ToPropertyDescriptor step". A guest-style [[Get]] here would
+          // observe Object.prototype.enumerable or a getter.
           let enumerable = if desc is VUndefined {
             false
           } else {
-            match get_value_slot(rt, desc, "enumerable") {
-              Ok(x) => to_boolean(x, rt)
-              Err(e) => return Err(e)
-            }
+            to_boolean(get_value_prop(rt, desc, "enumerable"), rt)
           }
           if enumerable {
             // 20.1.2.1: `? Get(from, nextKey)` — an accessor getter that

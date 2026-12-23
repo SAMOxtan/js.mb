@@ -358,15 +358,31 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
   }
   let gid = if any_named { new_obj(rt, "Object", -1) } else { -1 }
   if gid >= 0 {
+    // 22.2.3.3 step 27: every GroupName owns a property (undefined
+    // when nothing matched), but only the LAST matched capture of a
+    // duplicate name supplies the value. Writing every capture in
+    // order let a later unmatched undefined overwrite "a" in
+    // /(?<x>a)|(?<x>b)/, so GetSubstitution's $<x> came out empty.
     let mut q = 0
     while q < names.length() {
       if names[q].length() > 0 {
+        set_prop(rt, gid, names[q], VUndefined)
+      }
+      q = q + 1
+    }
+    q = 0
+    while q < names.length() {
+      if names[q].length() > 0 && (elems[q + 1] is VUndefined) == false {
         set_prop(rt, gid, names[q], elems[q + 1])
       }
       q = q + 1
     }
-    set_prop(rt, aid, "groups", VObj(gid))
   }
+  // 22.2.3.3 step 26: CreateDataProperty(A, "groups", groups) runs
+  // UNCONDITIONALLY. With no GroupName the value is undefined, and the
+  // own property shadows a polluted Array.prototype.groups so
+  // GetSubstitution sees no namedCaptures.
+  set_prop(rt, aid, "groups", if gid >= 0 { VObj(gid) } else { VUndefined })
   // MakeIndicesArray ( S, indices, groupNames, hasIndices ): `indices` is
   // an array of [start, end] pairs (undefined for unmatched groups), with
   // its own `groups` object keyed by the capture names.
@@ -388,17 +404,29 @@ fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
     }
     let idx = make_array(rt, pairs)
     let iid = obj_id_of(idx)
-    if any_named {
-      let ig = new_obj(rt, "Object", -1)
+    // MakeIndicesArray step 10-12: the null-prototype groups object is
+    // created only when a GroupName exists, but the own "groups"
+    // property of the indices array is ALWAYS created.
+    let ig = if any_named { new_obj(rt, "Object", -1) } else { -1 }
+    if ig >= 0 {
+      // MakeIndicesArray's groupNames follow the same last-matched-wins
+      // rule as RegExpBuiltinExec step 27.
       let mut q2 = 0
       while q2 < names.length() {
         if names[q2].length() > 0 {
+          set_prop(rt, ig, names[q2], VUndefined)
+        }
+        q2 = q2 + 1
+      }
+      q2 = 0
+      while q2 < names.length() {
+        if names[q2].length() > 0 && (pairs[q2 + 1] is VUndefined) == false {
           set_prop(rt, ig, names[q2], pairs[q2 + 1])
         }
         q2 = q2 + 1
       }
-      set_prop(rt, iid, "groups", VObj(ig))
     }
+    set_prop(rt, iid, "groups", if ig >= 0 { VObj(ig) } else { VUndefined })
     set_prop(rt, aid, "indices", idx)
   }
   Ok(arr)
@@ -661,8 +689,15 @@ fn ch22r_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       c == 8239 ||
       c == 65279 ||
       (c >= 55296 && c <= 57343) ||
-      str_contains(",-=<>#&!%:;@~'\"", ch) ||
-      (i == 0 && c >= 48 && c <= 57) ||
+      // 22.2.5.10 EncodeForRegExpEscape step 3: otherPunctuators is
+      // ",-=<>#&!%:;@~'`" plus 0x0022, so U+0060 must become \x60.
+      str_contains(",-=<>#&!%:;@~'`\"", ch) ||
+      // step 4.a: DecimalDigit OR AsciiLetter at the FIRST code point
+      // (escape a leading letter so output after \c / \1 stays literal).
+      (
+        i == 0 &&
+        ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122))
+      ) ||
       c == 32 ||
       c == 160 {
       if c <= 255 {

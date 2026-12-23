@@ -3037,6 +3037,36 @@ fn check_accessor_params(
 }
 
 ///|
+/// 11.2.2: a function body's Use Strict Directive makes its FORMAL
+/// PARAMETERS strict code too. parse_fn_block lifts p.strict only after
+/// parse_params has already returned, so early errors in the parameter
+/// list (UniqueFormalParameters, `eval` / `arguments` bindings) must
+/// look ahead at the body's directive prologue themselves.
+fn params_body_use_strict(p : Parser) -> Bool {
+  let s = p.s
+  let mut depth = 0
+  let mut i = p.pos
+  while i < s.len {
+    if s.kinds[i] == "punct" {
+      let t = s.texts[i]
+      if t == "(" || t == "[" || t == "{" {
+        depth = depth + 1
+      } else if t == ")" || t == "]" || t == "}" {
+        depth = depth - 1
+        if t == ")" && depth == 0 {
+          if i + 1 < s.len && s.kinds[i + 1] == "punct" && s.texts[i + 1] == "{" {
+            return directive_prologue_strict(s, i + 2)
+          }
+          return false
+        }
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
   // 15.7 / 12.1.1: formal parameters cross a function boundary, so a
   // ClassStaticBlock's await-name restriction does not apply to them
@@ -3045,7 +3075,15 @@ fn parse_params(p : Parser, unique : Bool) -> Result[Array[Param], String] {
   if p.in_arrow_params == false {
     p.forbid_await_name = false
   }
+  // Methods / arrows / setters pass unique=true and already check
+  // duplicates unconditionally; only ordinary formal parameter lists
+  // need the body's strictness lifted before parsing their names.
+  let saved_strict = p.strict
+  if unique == false && params_body_use_strict(p) {
+    p.strict = true
+  }
   let r = parse_params_inner(p, unique)
+  p.strict = saved_strict
   p.forbid_await_name = saved_forbid
   r
 }
