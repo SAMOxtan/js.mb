@@ -463,6 +463,33 @@ fn ch20_get_own_desc_trap(
 }
 
 ///|
+/// 20.1.2.1 step 5.b.ii: `from.[[OwnPropertyKeys]]()` must go through the
+/// Proxy ownKeys trap. proxy_reflect_trap's mode=2 already implements
+/// CreateListFromArrayLike + the duplicate-entry check, and propagates an
+/// abrupt trap result as an Err. Ok(None) means no trap anywhere on the
+/// chain: fall back to the ordinary keys of the innermost leaf.
+fn ch20_assign_own_keys(rt : RT, src : Value) -> Result[Array[String], Flow] {
+  let id = obj_id_of(src)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+    match proxy_reflect_trap(rt, id, "ownKeys", src, "", [src]) {
+      Ok(Some(v)) => {
+        let out : Array[String] = []
+        let xs = array_elems(rt, v)
+        let mut i = 0
+        while i < xs.length() {
+          out.push(to_property_key(xs[i], rt))
+          i = i + 1
+        }
+        return Ok(out)
+      }
+      Ok(None) => return Ok(ch20_own_keys(rt, proxy_chain_leaf(rt, id)))
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(ch20_own_keys(rt, src))
+}
+
+///|
 fn ch20_store(rt : RT, target : Value, key : String, v : Value) -> Unit {
   match target {
     VObj(id) =>
@@ -1660,10 +1687,29 @@ fn call_object_method(
     while i < args.length() {
       if is_nullish(args[i]) == false {
         let src = args[i]
-        let ks = ch20_own_keys(rt, src)
+        let ks = match ch20_assign_own_keys(rt, src) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
         let mut j = 0
         while j < ks.length() {
-          if ch20_is_enumerable(rt, src, ks[j]) {
+          // 20.1.2.1 step 5.c.i-iii: `? from.[[GetOwnProperty]](nextKey)`,
+          // then `desc.[[Enumerable]]`. ch20_get_own_desc_trap routes a
+          // Proxy through proxy_desc_of (invariants included) and returns
+          // VUndefined for an absent descriptor; an abrupt trap propagates.
+          let desc = match ch20_get_own_desc_trap(rt, src, ks[j]) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          let enumerable = if desc is VUndefined {
+            false
+          } else {
+            match get_value_slot(rt, desc, "enumerable") {
+              Ok(x) => to_boolean(x, rt)
+              Err(e) => return Err(e)
+            }
+          }
+          if enumerable {
             // 20.1.2.1: `? Get(from, nextKey)` — an accessor getter that
             // throws must abort the assign, not write `undefined`.
             let v = match get_value_slot(rt, src, ks[j]) {

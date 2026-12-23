@@ -993,6 +993,31 @@ fn set_prop_accessor(
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
+      // 10.1.9.2 step 2.b.i -> 10.5.9 [[Set]]: a Proxy on the
+      // prototype chain owns a set trap that must run with the ORIGINAL
+      // receiver (ov), not with the parent. proxy_reflect_trap is the
+      // checked boundary (handler as `this`, Err propagation, ToBoolean).
+      if o.kind == "Proxy" {
+        let pargs : Array[Value] = [VObj(cur), VUndefined, v, ov]
+        match proxy_reflect_trap(rt, cur, "set", VObj(cur), key, pargs) {
+          Ok(Some(r3)) => {
+            if to_boolean(r3, rt) == false && is_strict(rt) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot assign to read only property '" + key + "'",
+                  ),
+                ),
+              )
+            }
+            return Ok(())
+          }
+          Ok(None) => ()
+          Err(e) => return Err(e)
+        }
+      }
       if o.setters.contains(key) {
         let s = o.setters[key]
         if s >= 0 {
