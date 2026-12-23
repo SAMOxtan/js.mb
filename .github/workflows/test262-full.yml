@@ -309,24 +309,42 @@ jobs:
         run: |
           mkdir -p /tmp/results
           python3 - <<'PY'
-          import base64, json, os, urllib.request
+          import base64, json, os, shutil, tarfile, urllib.request
           repo = os.environ["GITHUB_REPOSITORY"]
           run_id = os.environ["GITHUB_RUN_ID"]
           token = os.environ["GH_TOKEN"]
           hdr = {"Authorization": "Bearer " + token,
                  "Accept": "application/vnd.github+json"}
-          url = ("https://api.github.com/repos/%s/contents/gap/run-%s?ref=ci-status"
-                 % (repo, run_id))
-          with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
-              entries = json.load(r)
-          for e in entries:
-              if not e["name"].startswith("batch-"):
-                  continue
-              with urllib.request.urlopen(
-                      urllib.request.Request(e["download_url"], headers=hdr)) as r:
-                  data = r.read()
-              open(os.path.join("/tmp/results", e["name"]), "wb").write(data)
-          print("downloaded %d batch results" % len(entries))
+          # The contents API silently truncates a directory at 1000 entries.
+          # Run 51340811058 had 823 chunk checkpoints + 232 batch results,
+          # so report saw only the first 1000 and aggregate invented 17
+          # missing shards (9, 84..99) although every such job succeeded and
+          # published. That fabricated 6911 unmeasured failures. Fetch the
+          # WHOLE ci-status branch in one request and extract this run's
+          # durable checkpoints; exact shard accounting, no API pagination.
+          tgz = "/tmp/ci-status.tar.gz"
+          turl = "https://codeload.github.com/%s/tar.gz/ci-status" % repo
+          with urllib.request.urlopen(urllib.request.Request(turl, headers=hdr),
+                                      timeout=300) as r, open(tgz, "wb") as f:
+              shutil.copyfileobj(r, f)
+          prefix = "gap/run-%s/" % run_id
+          n = 0
+          with tarfile.open(tgz, "r:gz") as tf:
+              for m in tf.getmembers():
+                  if not m.isfile():
+                      continue
+                  tail = m.name.split("/", 1)[-1] if "/" in m.name else m.name
+                  if not tail.startswith(prefix):
+                      continue
+                  name = tail[len(prefix):]
+                  if not name.startswith("batch-") or not name.endswith(".json"):
+                      continue
+                  fp = tf.extractfile(m)
+                  if fp is None:
+                      continue
+                  open(os.path.join("/tmp/results", name), "wb").write(fp.read())
+                  n += 1
+          print("downloaded %d batch results via full ci-status tarball" % n)
           PY
 
       - name: Compute wall clock and aggregate into ONE report
