@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51310053102 sha=5350be8117c7eb322d57cc217cfe249fdef6b4602362f19243d581c94858653d) ===
-run_id=51310053102 sha=5350be8117c7eb322d57cc217cfe249fdef6b4602362f19243d581c94858653d
+=== standard build diagnostics (run_id=51321225255 sha=a1d0601fea4a26e0e220ea6c3caef4cf76931c020fabcae43d82f190c866d9ac) ===
+run_id=51321225255 sha=a1d0601fea4a26e0e220ea6c3caef4cf76931c020fabcae43d82f190c866d9ac
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/f456d785-bf92-4514-9a45-cd30e3d4f284.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/f0f6fce6-3f21-4ddd-962e-52b69a58dbd5.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -19,23 +19,23 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2605:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2613:13 ]
       │
- 2605 │     let mut target_len = 0
+ 2613 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:488:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:498:4 ]
      │
- 488 │ fn ch21_trim_zeros(s : String) -> String {
+ 498 │ fn ch21_trim_zeros(s : String) -> String {
      │    ───────┬───────  
      │           ╰───────── Warning (unused_value): Unused function 'ch21_trim_zeros'
 ─────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:783:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:793:4 ]
      │
- 783 │ fn ch21_pow10_signed(e : Int32) -> Double {
+ 793 │ fn ch21_pow10_signed(e : Int32) -> Double {
      │    ────────┬────────  
      │            ╰────────── Warning (unused_value): Unused function 'ch21_pow10_signed'
 ─────╯
@@ -159,9 +159,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1489:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1545:4 ]
       │
- 1489 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1545 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
@@ -173,9 +173,9 @@ Warning: [0001]
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1739:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1763:4 ]
       │
- 1739 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1763 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
@@ -189,23 +189,23 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2605:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2613:13 ]
       │
- 2605 │     let mut target_len = 0
+ 2613 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:488:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:498:4 ]
      │
- 488 │ fn ch21_trim_zeros(s : String) -> String {
+ 498 │ fn ch21_trim_zeros(s : String) -> String {
      │    ───────┬───────  
      │           ╰───────── Warning (unused_value): Unused function 'ch21_trim_zeros'
 ─────╯
 Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:783:4 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:793:4 ]
      │
- 783 │ fn ch21_pow10_signed(e : Int32) -> Double {
+ 793 │ fn ch21_pow10_signed(e : Int32) -> Double {
      │    ────────┬────────  
      │            ╰────────── Warning (unused_value): Unused function 'ch21_pow10_signed'
 ─────╯
@@ -329,9 +329,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1489:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1545:4 ]
       │
- 1489 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1545 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
@@ -343,9 +343,9 @@ Warning: [0001]
      │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1739:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1763:4 ]
       │
- 1739 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1763 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
