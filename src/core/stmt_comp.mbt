@@ -1435,6 +1435,12 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           ch27_fix_gen_proto(rt, f)
         }
       }
+      // 27.7 / 10.2.4: same cleanup for AsyncFunction declarations.
+      if is_async && is_gen == false {
+        let pfid = func_id_of(f)
+        let _ = rt.funcs[pfid].props.remove("prototype")
+        let _ = rt.funcs[pfid].props.remove(ch20_desc_key("prototype"))
+      }
       rt.envs[env].vars[n] = f
       annexb_eval_publish(rt, env, n, f)
       empty_c(CNormal, "")

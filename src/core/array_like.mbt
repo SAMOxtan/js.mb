@@ -1437,12 +1437,15 @@ fn call_array_like_method(
   // LengthOfArrayLike(O). A poisoned `length` getter must not run when
   // the comparator is null / true / 42 / Symbol (comparefn-nonfunction-
   // call-throws.js "[].sort.call(poisoned, null)").
-  if m == "sort" {
+  // 23.1.3.33 toSorted step 1 has the SAME IsCallable(comparefn)
+  // check BEFORE LengthOfArrayLike as sort; the length getter of
+  // comparefn-not-a-function.js must never run.
+  if m == "sort" || m == "toSorted" {
     let cv = arg(args, 0)
     if (cv is VUndefined) == false && is_callable(cv) == false {
       return Err(
         array_like_type_error(
-          rt, "Array.prototype.sort comparator is not callable",
+          rt, "Array.prototype.sort/toSorted comparator is not callable",
         ),
       )
     }

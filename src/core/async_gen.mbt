@@ -221,6 +221,12 @@ fn init_async_gen(rt : RT) -> Unit {
   let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
   set_prop(rt, ap, key, VNative("AsyncGenerator.prototype.@@asyncIterator"))
   ch20_set_flags(rt, VObj(ap), key, true, false, true)
+  // 27.6.1: %AsyncGenerator.prototype% owns @@toStringTag =
+  // "AsyncGenerator" with { W:false, E:false, C:true }. Same shape as
+  // %Promise.prototype%'s "Promise" tag in init_ch27.
+  let ag_tag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, ap, ag_tag, VStr("AsyncGenerator"))
+  ch20_set_flags(rt, VObj(ap), ag_tag, false, false, true)
   let gfp = proto_of(rt, "AsyncGeneratorFunction")
   if gfp >= 0 {
     set_prop(rt, ap, "constructor", VObj(gfp))

@@ -334,7 +334,27 @@ fn array_like_includes(
   if n >= len {
     return Ok(VBool(false))
   }
-  let mut k = if n > 2147483647.0 { 2147483647 } else { n.to_int() }
+  // 23.1.3.13: fromIndex may be up to 2**53-2, far beyond the Int32
+  // `span` ceiling. The old clamp folded it to 2147483647 so the
+  // loop never reached the "9007199254740990" own key
+  // (includes/length-boundaries.js). Keep the small-index fast path
+  // byte-identical and add a precise Int64 branch for large n.
+  if n > 2147483647.0 {
+    let mut q = n.to_int64()
+    let end = len.to_int64()
+    while q < end {
+      let v = match array_like_get(rt, ov, q.to_string()) {
+        Ok(__jsmb_v) => __jsmb_v
+        Err(__jsmb_e) => return Err(__jsmb_e)
+      }
+      if spec_same_value_zero(v, target) {
+        return Ok(VBool(true))
+      }
+      q = q + 1L
+    }
+    return Ok(VBool(false))
+  }
+  let mut k = n.to_int()
   // 23.1.3.13 step 7: Get(O, ToString(k)) for EVERY k — no
   // HasProperty. A hole therefore reads as undefined and matches
   // `[,,,].includes(undefined) === true`. `span` is the bounded scan

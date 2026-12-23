@@ -15,6 +15,25 @@ fn c25_floor(d : Double) -> Double {
 }
 
 ///|
+/// 7.1.5 ToIntegerOrInfinity: NaN and -0 both become +0; a finite
+/// double with |d| >= 2**63 is already an integer; otherwise truncate
+/// toward zero. Atomics.store returns THIS value, not the ContentType
+/// wrap performed by SetValueInBuffer.
+fn c25_to_integer_or_infinity(d : Double) -> Double {
+  if is_nan(d) || d == 0.0 {
+    return 0.0
+  }
+  if d >= 9223372036854775808.0 || d <= 0.0 - 9223372036854775808.0 {
+    return d
+  }
+  if d < 0.0 {
+    0.0 - c25_floor(0.0 - d)
+  } else {
+    c25_floor(d)
+  }
+}
+
+///|
 fn c25_ceil(d : Double) -> Double {
   let i = d.to_int64()
   let f = i.to_double()
@@ -1467,6 +1486,22 @@ fn call_arraybuffer(
         FThrow(error_obj(rt, "TypeError", "ArrayBuffer is not resizable")),
       )
     }
+    // 25.2.4.1 step 4 comes BEFORE step 5 IsDetachedBuffer: the
+    // argument's valueOf hook must run even for an already-detached
+    // buffer (coerced-new-length-detach.js asserts called === true).
+    // ToIndex -> ToIntegerOrInfinity maps NaN/-0 to +0, so NaN is
+    // NOT a RangeError here. Reuse `nv`: a second ToPrimitive would
+    // double user valueOf calls.
+    let nv = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if nv == inf() || nv == 0.0 - inf() || nv < 0.0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
+      )
+    }
+    let new_len = if is_nan(nv) { 0 } else { nv.to_int() }
     if ab_is_detached(rt, id) {
       return Err(
         FThrow(
@@ -1474,18 +1509,6 @@ fn call_arraybuffer(
         ),
       )
     }
-    // 25.2.3.?? ArrayBuffer.prototype.resize step 4: ToIndex(newLength).
-    let nv = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if is_nan(nv) || nv == inf() || nv == 0.0 - inf() || nv < 0.0 {
-      return Err(
-        FThrow(error_obj(rt, "RangeError", "Invalid ArrayBuffer length")),
-      )
-    }
-    // Reuse `nv`: a second ToPrimitive would double user valueOf calls.
-    let new_len = nv.to_int()
     if new_len > max_len {
       return Err(
         FThrow(error_obj(rt, "RangeError", "newLength exceeds maxByteLength")),
@@ -2152,7 +2175,16 @@ fn atomics_is_big(kind : String) -> Bool {
 /// ToBigInt64 / ToBigUint64: wrap a BigInt-ish argument into the Int64
 /// domain (modulo 2^64) and back to canonical decimal text.
 fn atomics_big_coerce(rt : RT, v : Value) -> Result[Value, Flow] {
-  let t = match v {
+  // 7.1.14 ToBigInt: ? ToPrimitive(argument, number) BEFORE the
+  // primitive-type dispatch. An object with valueOf(){return 33n} is
+  // a legal Atomics.store value (store/bigint/good-views.js); the old
+  // `_ => TypeError` rejected it. to_primitive_input is the same
+  // checked channel used by ToBigInt64 elsewhere in the engine.
+  let p = match to_primitive_input(rt, v, "number") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let t = match p {
     VBigInt(x) => x
     VBool(b) => if b { "1" } else { "0" }
     VNum(d) =>
@@ -2385,14 +2417,15 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    // 25.5.11 step: return v, where v is the ToIntegerOrInfinity /
-    // ToBigInt-converted value (so -0 becomes +0). The conversion
-    // happens inside atomics_write_elem, whose Ok(cv) is exactly v.
-    let cv = match atomics_write_elem(rt, tid, idx, VNum(v)) {
+    // 25.5.11: SetValueInBuffer wraps to the ContentType, but the
+    // returned v is 𝔽(ToIntegerOrInfinity(value)) UNWRAPPED. cv is
+    // the wrapped element (e.g. Int8Array(123456789) -> 21), so
+    // returning it failed good-views.js on every int8/uint8 view.
+    let _ = match atomics_write_elem(rt, tid, idx, VNum(v)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    return Ok(cv)
+    return Ok(VNum(c25_to_integer_or_infinity(v)))
   }
   if m == "add" {
     let v = match to_number_checked(arg(args, 2), rt) {

@@ -817,10 +817,71 @@ fn case_map_lookup(cp : Int32, upper : Bool) -> Array[Int32] {
 }
 
 ///|
+fn ch22_cp_at(s : String, i : Int32) -> (Int32, Int32) {
+  let c = s[i].to_int()
+  if c >= 55296 && c <= 56319 && i + 1 < s.length() {
+    let lo = s[i + 1].to_int()
+    if lo >= 56320 && lo <= 57343 {
+      return ((c - 55296) * 1024 + (lo - 56320) + 65536, i + 2)
+    }
+  }
+  (c, i + 1)
+}
+
+///|
+/// `ch22_unicode_prop_lookup` + `ch22_unicode_decode_set` are the same
+/// UCD binary-property tables used by RegExp \p{...}. Reuse them for
+/// the Cased / Case_Ignorable predicates of Final_Sigma.
+fn ch22_case_prop(cp : Int32, name : String) -> Bool {
+  let id = ch22_unicode_prop_lookup(name)
+  if id < 0 {
+    return false
+  }
+  let rs : Array[(Int32, Int32)] = []
+  ch22_unicode_decode_set(id, rs)
+  let mut k = 0
+  while k < rs.length() {
+    if cp >= rs[k].0 && cp <= rs[k].1 {
+      return true
+    }
+    k = k + 1
+  }
+  false
+}
+
+///|
+fn ch22_final_sigma(s : String, sigma_at : Int32, sigma_end : Int32) -> Bool {
+  // Before: the nearest non-Case_Ignorable character must be Cased.
+  let mut j = 0
+  let mut before = false
+  while j < sigma_at {
+    let pp = ch22_cp_at(s, j)
+    if ch22_case_prop(pp.0, "caseignorable") == false {
+      before = ch22_case_prop(pp.0, "cased")
+    }
+    j = pp.1
+  }
+  if before == false {
+    return false
+  }
+  // After: no Cased character may follow (skipping Case_Ignorable).
+  let mut k = sigma_end
+  while k < s.length() {
+    let pp = ch22_cp_at(s, k)
+    if ch22_case_prop(pp.0, "caseignorable") == false {
+      return ch22_case_prop(pp.0, "cased") == false
+    }
+    k = pp.1
+  }
+  true
+}
+
+///|
 fn case_convert(s : String, upper : Bool) -> String {
   let mut out = ""
   let mut i = 0
   while i < s.length() {
+    let start = i
     let c = s[i].to_int()
     let mut cp = c
     if c >= 55296 && c <= 56319 && i + 1 < s.length() {
@@ -829,6 +890,17 @@ fn case_convert(s : String, upper : Bool) -> String {
         cp = (c - 55296) * 1024 + (lo - 56320) + 65536
         i = i + 1
       }
+    }
+    // 22.1.3.22 / SpecialCasing.txt Final_Sigma: 03A3 lowercases to
+    // 03C2 only when preceded by Cased (Case_Ignorable in between) and
+    // NOT followed by Cased. case_lower_map has no 03A3 entry at all,
+    // so the flat lookup left the capital sigma unchanged.
+    if upper == false && cp == 931 {
+      let is_final = ch22_final_sigma(s, start, i + 1)
+      let sigma = if is_final { 962 } else { 963 }
+      out = out + char_of(sigma)
+      i = i + 1
+      continue
     }
     let m = case_map_lookup(cp, upper)
     if m.length() > 0 {
@@ -1365,6 +1437,15 @@ fn is_array(rt : RT, v : Value) -> Bool {
         if id >= 0 && id < rt.objs.length() {
           let o = rt.objs[id]
           if o.kind == "Array" {
+            // 10.4.4 / 7.2.2: an arguments exotic object reuses the
+            // dense-elems "Array" arena kind but is NOT an Array
+            // exotic object. interp.mbt tags it with a hidden
+            // "\0arguments" marker for ch20_to_string_tag; IsArray
+            // must honour the same marker
+            // (Array/isArray/15.4.3.2-1-13.js).
+            if o.props.contains(char_of(0) + "arguments") {
+              return false
+            }
             return true
           }
           if o.kind == "Proxy" && ch27_is_object(o.props["_proxy_handler"]) {

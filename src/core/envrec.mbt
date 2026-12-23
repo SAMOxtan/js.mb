@@ -481,6 +481,12 @@ fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
     // `set_global`'s behaviour for built-in bindings.
     if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
       set_prop(rt, rt.global[0], n, VUndefined)
+      // 9.1.1.4.16 CreateGlobalVarBinding(N, D=false): the new global
+      // object property is writable, enumerable, NON-configurable.
+      // set_prop's default "111" made decl-var.js's
+      // verifyProperty(..., configurable: false) fail. A pre-existing
+      // property keeps its own attributes (step 5 is conditional).
+      ch20_set_flags(rt, VObj(rt.global[0]), n, true, true, false)
     }
     i = i + 1
   }

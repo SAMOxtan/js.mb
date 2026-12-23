@@ -1249,6 +1249,22 @@ fn ch20_builtin_tag(kind : String) -> String {
 ///|
 /// 20.1.3.6 Object.prototype.toString tag: type-based built-in tag with the
 /// @@toStringTag value property taking precedence for objects.
+/// 20.1.3.6 step 12 consults the [[ParameterMap]] internal slot, NOT
+/// IsArray. The engine models arguments as an "Array" arena object with
+/// a hidden NUL-prefixed marker; yb2054 correctly made IsArray reject it,
+/// so this separate predicate keeps the "Arguments" builtinTag.
+fn ch20_is_arguments_exotic(rt : RT, v : Value) -> Bool {
+  match v {
+    VObj(id) =>
+      id >= 0 &&
+      id < rt.objs.length() &&
+      rt.objs[id].kind == "Array" &&
+      get_prop(rt, id, char_of(0) + "arguments") is VBool(true)
+    _ => false
+  }
+}
+
+///|
 fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
   match this_v {
     VUndefined => Ok("Undefined")
@@ -1276,7 +1292,17 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
           }
         _ => ov
       }
-      let builtin_tag = if is_array(rt, leaf) {
+      // 20.1.3.6: a Proxy exotic object owns NONE of the internal slots
+      // the builtinTag steps inspect. IsArray still recurses through
+      // [[ProxyTarget]], and a callable proxy is still "Function", but
+      // every other VObj-kind tag belongs to the TARGET, not the proxy.
+      let proxy_receiver = match ov {
+        VObj(id) =>
+          id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy"
+        _ => false
+      }
+      let builtin_tag = if is_array(rt, leaf) ||
+        ch20_is_arguments_exotic(rt, leaf) {
         // 20.1.3.6 step 12: builtinTag is "Arguments" for an arguments
         // exotic object. The engine models it as an Array with a hidden
         // internal-slot marker (own_keys hides NUL-prefixed keys).
@@ -1301,6 +1327,8 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
               // for it (same carve-out as the stack getter). step 8 of
               // Object.prototype.toString must see builtinTag "Object".
               if id == proto_of(rt, "Error") {
+                "Object"
+              } else if proxy_receiver {
                 "Object"
               } else {
                 ch20_builtin_tag(rt.objs[id].kind)

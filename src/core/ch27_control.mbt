@@ -1134,10 +1134,14 @@ fn call_iterator_method(
         ),
       )
     }
+    // 23.1.5.2.1 step 6 reads [[ArrayLikeNextIndex]] BEFORE step 9
+    // LengthOfArrayLike. A length getter can call next() reentrantly;
+    // reading `_index` afterwards made the outer call use the nested
+    // call's advanced index (next-reads-index-before-length.js).
+    let idx = to_integer(get_prop(rt, id, "_index"), rt)
     if live_src >= 0 && closed == false {
       vals = ch27_live_values(rt, live_src, live_mode)
     }
-    let idx = to_integer(get_prop(rt, id, "_index"), rt)
     let res = new_obj(rt, "Object", proto_of(rt, "Object"))
     if closed || idx < 0 || idx >= vals.length() {
       set_prop(rt, res, "done", VBool(true))
@@ -1952,8 +1956,16 @@ fn init_ch27(rt : RT) -> Unit {
   // Object.getPrototypeOf(async function(){}).constructor.
   let afp = proto_of(rt, "AsyncFunction")
   if afp >= 0 {
-    let _ = make_native_func(
+    let af_ctor = make_native_func(
       rt, "AsyncFunction", "AsyncFunction", "AsyncFunction",
+    )
+    // 27.5.2: %AsyncFunction%'s [[Prototype]] is the %Function%
+    // constructor itself, not %Function.prototype%. func_prototypes is
+    // the projection already honoured first by spec_get_prototype_of.
+    rt.func_prototypes[func_id_of(af_ctor)] = get_prop(
+      rt,
+      rt.global[0],
+      "Function",
     )
     ch20_set_flags(rt, VObj(afp), "constructor", false, false, true)
   }

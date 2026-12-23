@@ -212,6 +212,21 @@ fn call_native(
   // 23.1.3.29 Array.prototype.toLocaleString: invoke toLocaleString on
   // each element and join with the default separator.
   if name == "Array.prototype.toLocaleString" {
+    // 23.1.3.29 step 1: ? RequireObjectCoercible(this value). This
+    // direct dispatch bypasses call_array_method's is_nullish guard,
+    // so toLocaleString() returned "" instead of a TypeError
+    // (methods-called-as-functions.js). jillclimb access/lib.rs
+    // with_target: "A nullish receiver has no target and requires a
+    // guest TypeError"; a silent success earns no credit.
+    if is_nullish(this_v) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Array.prototype.toLocaleString called on null or undefined",
+          ),
+        ),
+      )
+    }
     let full = match array_like_len_full(rt, this_v) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -978,6 +993,30 @@ fn call_native_new_t(
     return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
   if head == "ArrayBuffer" || head == "SharedArrayBuffer" || head == "DataView" {
+    // 25.2.1.1 / 25.3.1.1 AllocateArrayBuffer step 1 is
+    // OrdinaryCreateFromConstructor, which does ? Get(newTarget,
+    // "prototype"); only step 4 calls CreateByteDataBlock. new_ch25
+    // below performs the 7 PiB ToIndex/RangeError FIRST, so the
+    // DummyError from the prototype getter never surfaced
+    // (data-allocation-after-object-creation.js). Pre-run the very
+    // same checked Get only for the case that can actually be abrupt:
+    // a VFunc newTarget with an OWN accessor "prototype" getter.
+    // An abrupt getter terminates here, so ch23_apply_newtarget_proto
+    // below is not reached and calls === 1 is preserved.
+    if head != "DataView" {
+      match new_target {
+        VFunc(fid) =>
+          if fid >= 0 &&
+            fid < rt.funcs.length() &&
+            rt.funcs[fid].getters.contains("prototype") {
+            let _ = match get_prop_accessor(rt, new_target, "prototype") {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+          }
+        _ => ()
+      }
+    }
     let r = match new_ch25(rt, name, args) {
       Ok(x) => x
       Err(e) => return Err(e)

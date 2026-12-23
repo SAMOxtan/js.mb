@@ -39,6 +39,17 @@ fn gen_create(
   } else {
     env
   }
+  // 9.1.1.3.5 GetSuperBase: a GeneratorMethod carries the same
+  // [[HomeObject]] as an ordinary MethodDefinition (interp.mbt installs
+  // `_home_obj` on both). call_value copies it into the function env as
+  // `_super_home`; EvaluateGeneratorBody creates its own suspended env
+  // here, so it must do the same or `super.x` inside the generator body
+  // resolves home=VUndefined and throws TypeError
+  // (generator-super-prop-body.js / -param.js).
+  if f.props.contains("_home_obj") {
+    rt.envs[env].vars["_super_home"] = f.props["_home_obj"]
+    rt.envs[venv].vars["_super_home"] = f.props["_home_obj"]
+  }
   let vnames : Array[String] = []
   spec_var_declared_names_stmts(f.body, vnames)
   let mut hi = 0

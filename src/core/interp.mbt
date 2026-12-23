@@ -2693,6 +2693,17 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         rt.envs[fenv].consts[n] = false
       }
       set_func_prop(rt, func_id_of(v), "name", VStr(n))
+      // 27.7 / 10.2.4: a plain AsyncFunction is not a constructor, so
+      // MakeConstructor never ran. make_func installs a prototype for
+      // every non-arrow user function and cannot see is_gen; at this
+      // site is_gen IS known, so remove it exactly here instead of
+      // guessing from yield in the body (AsyncGeneratorFunction()
+      // with an empty body must KEEP its prototype).
+      if is_async && is_gen == false {
+        let pfid = func_id_of(v)
+        let _ = rt.funcs[pfid].props.remove("prototype")
+        let _ = rt.funcs[pfid].props.remove(ch20_desc_key("prototype"))
+      }
       // 15.5 / 27.4: a GeneratorFunction has NO [[Construct]] method.
       // The flag is kept in the function object's hidden props so
       // is_constructor_value (28.1.2 Reflect.construct) can see it.
