@@ -2292,16 +2292,12 @@ fn atomics_big_op(
   } else if m == "exchange" {
     y
   } else if m == "compareExchange" {
-    let e = match expected {
-      VBigInt(t) => ch21_int64_of_str(t)
-      _ => 0L
-    }
-    if c == e {
-      let r = match atomics_big_coerce(rt, arg(args, 4)) {
-        Ok(x) => x
-        Err(er) => return Err(er)
-      }
-      match r {
+    // arg(2) is expectedValue (already coerced into `v` / `y`) and
+    // arg(3) is replacementValue (coerced into `expected`). The old
+    // code compared against arg(3) and then read a nonexistent arg(4),
+    // so `compareExchange(view, 8, 0n, 10n)` wrote back the old 0n.
+    if c == y {
+      match expected {
         VBigInt(t) => ch21_int64_of_str(t)
         _ => 0L
       }
@@ -2328,6 +2324,13 @@ fn call_atomics(
   if m == "isLockFree" {
     let n = to_integer(arg(args, 0), rt)
     return Ok(VBool(n == 4 || n == 8))
+  }
+  // 25.5 Atomics.pause takes NO arguments and performs NO validation;
+  // it is purely a host hint and returns undefined. The generic
+  // atomics_check_view below would reject the missing TypedArray with
+  // a TypeError (pause/returns-undefined.js).
+  if m == "pause" {
+    return Ok(VUndefined)
   }
   let tid = match atomics_check_view(rt, m, arg(args, 0)) {
     Ok(x) => x
@@ -2382,11 +2385,14 @@ fn call_atomics(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let _ = match atomics_write_elem(rt, tid, idx, VNum(v)) {
+    // 25.5.11 step: return v, where v is the ToIntegerOrInfinity /
+    // ToBigInt-converted value (so -0 becomes +0). The conversion
+    // happens inside atomics_write_elem, whose Ok(cv) is exactly v.
+    let cv = match atomics_write_elem(rt, tid, idx, VNum(v)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    return Ok(VNum(v))
+    return Ok(cv)
   }
   if m == "add" {
     let v = match to_number_checked(arg(args, 2), rt) {

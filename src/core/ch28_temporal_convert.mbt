@@ -909,7 +909,10 @@ fn tm_plain_from_bag(
   // (PlainDate/from/out-of-range.js). Only the ABSENT-field sentinel
   // (tm_field_int(VUndefined) == 0) defaults to 1 here; the month
   // handling immediately below already makes the same distinction.
-  if d == 0 && f.day is VUndefined {
+  if d == 0 && (f.day is VUndefined) == false {
+    return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+  }
+  if d == 0 {
     d = 1
   }
   // An explicit month: 0 is a RangeError under BOTH overflow modes

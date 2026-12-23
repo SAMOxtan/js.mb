@@ -635,6 +635,7 @@ fn array_like_reduce(
   m : String,
   args : Array[Value],
   len : Int32,
+  full : Double,
 ) -> Result[Value, Flow] {
   let cb = match array_like_callback(args, rt) {
     Ok(__jsmb_v) => __jsmb_v
@@ -665,8 +666,14 @@ fn array_like_reduce(
       k = k + 1
     }
   } else {
-    let mut r = len - 1
-    while r >= 0 {
+    // 23.1.3.20: k descends from the TRUE LengthOfArrayLike. `len`
+    // here is the bounded scan span, so Int32 r = len - 1 never reached
+    // the 9e15 keys (reduceRight/length-near-integer-limit.js).
+    // Int64 keys stay exact; the step ceiling only bounds a hostile
+    // receiver (the fixture needs just 4 HasProperty calls).
+    let mut r = full.to_int64() - 1L
+    let mut steps = 0
+    while r >= 0L && steps < max_dense_elems() {
       let key = r.to_string()
       if array_like_has(rt, ov, key) {
         let v = match array_like_get(rt, ov, key) {
@@ -684,7 +691,8 @@ fn array_like_reduce(
           }
         }
       }
-      r = r - 1
+      r = r - 1L
+      steps = steps + 1
     }
   }
   if has_acc == false {
@@ -1492,7 +1500,7 @@ fn call_array_like_method(
     return array_like_index_of(rt, ov, m, args, len, full)
   }
   if m == "reduce" || m == "reduceRight" {
-    return array_like_reduce(rt, ov, m, args, len)
+    return array_like_reduce(rt, ov, m, args, len, full)
   }
   if m == "fill" || m == "copyWithin" || m == "reverse" {
     return array_like_mutate(rt, ov, m, args, len, span, full)

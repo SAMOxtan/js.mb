@@ -135,6 +135,12 @@ fn param_length(params : Array[Param]) -> Int32 {
   while n < params.length() {
     match params[n] {
       PSimple(_) => n = n + 1
+      // 10.2.4 / ExpectedArgumentCount: HasInitializer of a
+      // BindingElement : BindingPattern is FALSE, so a destructuring
+      // parameter still contributes 1. Only PDefault / PRest /
+      // PPatternDefault / PRestPattern stop the count
+      // (destructuring-*-parameters-function-arguments-length.js).
+      PPattern(_) => n = n + 1
       _ => return n
     }
   }

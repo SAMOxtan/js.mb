@@ -1854,6 +1854,18 @@ fn ch21_date_parse(s : String) -> Double {
   if n >= 20 && ((c0 >= 65 && c0 <= 90) || (c0 >= 97 && c0 <= 122)) {
     return ch21_date_parse_legacy(t)
   }
+  // 21.4.1.13.1: a bare YYYY is the shortest accepted Date Time
+  // String Format; MM/DD default to 01, time to 00:00:00.000 and the
+  // zone offset to Z (15.9.1.15-1.js expects "1970-01-01T00:00:00.000Z").
+  // The YYYY-MM-DD scanner below requires t[4] == '-', so this must
+  // be a separate fast path before the n < 10 rejection.
+  if n == 4 {
+    let yy = ch21_read_uint(t, 0, 4)
+    if yy < 0 {
+      return nan()
+    }
+    return ch21_days_from_civil(yy, 1, 1).to_double() * 86400000.0
+  }
   if n < 10 {
     return nan()
   }

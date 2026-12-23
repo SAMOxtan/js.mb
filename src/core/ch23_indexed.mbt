@@ -608,7 +608,21 @@ fn call_array_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "isArray" {
-    return Ok(VBool(is_array(rt, arg(args, 0))))
+    // 7.2.2 IsArray step 3.a: a revoked Proxy ([[ProxyHandler]] is
+    // null) is a TypeError, not `false`. is_array() is a Bool projection
+    // used by many non-throwing call sites, so the abrupt is raised at
+    // this single `? IsArray(argument)` boundary instead.
+    let av = arg(args, 0)
+    let oid = obj_id_of(av)
+    if oid >= 0 &&
+      oid < rt.objs.length() &&
+      rt.objs[oid].kind == "Proxy" &&
+      ch27_is_object(rt.objs[oid].props["_proxy_handler"]) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "IsArray on a revoked Proxy")),
+      )
+    }
+    return Ok(VBool(is_array(rt, av)))
   }
   if m == "of" {
     // 23.1.2.2 Array.of: the this value C is the constructor, and the

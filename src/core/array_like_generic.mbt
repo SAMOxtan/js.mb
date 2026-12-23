@@ -373,8 +373,12 @@ fn array_like_find_last(
   // Get (no HasProperty), so holes are seen as undefined and the
   // predicate is called for them. `len` is the full LengthOfArrayLike,
   // not the sparse `span`.
-  let mut k = array_like_clamped_len(len) - 1
-  while k >= 0 {
+  // 23.1.3.14 step 2: len is LengthOfArrayLike (Double up to 2**53-1).
+  // array_like_clamped_len folded it to 2147483647, so the first
+  // predicate index was 2147483646 instead of 9007199254740990
+  // (findLast{,Index}/maximum-index.js). Int64 keeps the exact keys.
+  let mut k = len.to_int64() - 1L
+  while k >= 0L {
     let key = k.to_string()
     let v = match array_like_get(rt, ov, key) {
       Ok(__jsmb_v) => __jsmb_v
@@ -390,7 +394,7 @@ fn array_like_find_last(
       }
       return Ok(VNum(k.to_double()))
     }
-    k = k - 1
+    k = k - 1L
   }
   if m == "findLast" {
     Ok(VUndefined)

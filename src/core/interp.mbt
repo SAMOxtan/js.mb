@@ -4432,6 +4432,14 @@ fn call_value(
         // Object.prototype.toString's builtinTag can report "Arguments"
         // without changing the arena kind (Array fast paths stay intact).
         set_prop(rt, obj_id_of(ao), char_of(0) + "arguments", VBool(true))
+        // 10.4.4: [[Prototype]] of an arguments exotic object is
+        // %Object.prototype%, NOT %Array.prototype%. Keeping the Array
+        // prototype made `Get(arguments, "join")` return the callable
+        // Array.prototype.join, so Array.prototype.toString called it
+        // and produced "" instead of "[object Arguments]"
+        // (non-callable-join-string-tag.js). The arena kind stays
+        // "Array" for dense elems / own length / builtinTag detection.
+        rt.objs[obj_id_of(ao)].proto[0] = proto_of(rt, "Object")
         ao
       }
       if f.is_arrow == false {
