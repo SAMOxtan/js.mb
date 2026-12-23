@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51214658463 sha=368c2f5c35fa8b3528a86d2885e9478c8486ca8e3f671efbea77eb87aa2c1424) ===
-run_id=51214658463 sha=368c2f5c35fa8b3528a86d2885e9478c8486ca8e3f671efbea77eb87aa2c1424
+=== standard build diagnostics (run_id=51218479957 sha=6fec5388c46110a2876678ff4d357fe8c11c6d6b729ba39f37b21e62666a11f2) ===
+run_id=51218479957 sha=6fec5388c46110a2876678ff4d357fe8c11c6d6b729ba39f37b21e62666a11f2
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moon
 moonc v1.0.0-rc2+ca74ebe6d (2026-12-04) ~/.moon/bin/moonc
 moonrun 0.1.20261207 (454d7df 2026-12-07) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/41c9f53e-d747-41ae-9a26-c5e66a111662.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/8d251f01-ba66-42f0-b59c-b1920e5b3138.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:740:4 ]
@@ -19,9 +19,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2450:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2496:13 ]
       │
- 2450 │     let mut target_len = 0
+ 2496 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -159,9 +159,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1464:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1489:4 ]
       │
- 1464 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1489 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
@@ -189,9 +189,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2450:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2496:13 ]
       │
- 2450 │     let mut target_len = 0
+ 2496 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -329,9 +329,9 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1464:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1489:4 ]
       │
- 1464 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1489 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
