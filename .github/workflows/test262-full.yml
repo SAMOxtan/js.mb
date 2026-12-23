@@ -136,9 +136,42 @@ jobs:
           # are ported into parallel_gap.py as path-keyed hints; a batch
           # holding a 13-26 s generated property-escape fixture now gets up
           # to 8 disjoint checkpoints instead of a fixed 3.
-          python3 tools/t262/parallel_gap.py plan-chunks \
+          diag() {
+            {
+              echo "batch=$MATRIX_BATCH py=$(python3 -V 2>&1)"
+              echo "cwd=$(pwd) here=$(ls tools/t262/parallel_gap.py tools/t262/full_index.json.gz tools/t262/full_manifest.json 2>&1)"
+              echo "--- tarball ---"; ls -l /tmp/t262-full.tar.gz 2>&1
+              head -c 16 /tmp/t262-full.tar.gz | od -An -tx1
+              echo "--- plan output ---"; cat /tmp/plan.log 2>/dev/null
+            } > /tmp/diag.txt
+            python3 - <<'PY'
+          import base64, json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ.get("GH_TOKEN", "")
+          run = os.environ["GITHUB_RUN_ID"]
+          b = os.environ["MATRIX_BATCH"]
+          url = ("https://api.github.com/repos/%s/contents/gap/run-%s/diag-batch-%s.txt"
+                 % (repo, run, b))
+          payload = {"message": "ci: runner diag [ci skip]",
+                     "content": base64.b64encode(open("/tmp/diag.txt","rb").read()).decode("ascii"),
+                     "branch": "ci-status"}
+          req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+              headers={"Authorization": "Bearer " + token,
+                       "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"}, method="PUT")
+          try:
+              with urllib.request.urlopen(req) as r: r.read()
+              print("diag published for batch", b)
+          except Exception as e:
+              print("diag publish failed", e)
+          PY
+          }
+          if ! python3 tools/t262/parallel_gap.py plan-chunks \
             --archive /tmp/t262-full.tar.gz --out /tmp/chunk_plan.json \
-            --chunk-cost 900 --max-chunks 8
+            --chunk-cost 900 --max-chunks 8 2>&1 | tee /tmp/plan.log; then
+            diag
+            exit 1
+          fi
           N=$(python3 -c 'import json,os; print(json.load(open("/tmp/chunk_plan.json"))["plan"][os.environ["MATRIX_BATCH"]])')
           echo "batch ${{ matrix.batch }} -> $N checkpoint chunks"
           : > /tmp/attempt.log
@@ -167,27 +200,27 @@ jobs:
               --log /tmp/chunk-$k.log --batch "$MATRIX_BATCH" \
               --elapsed 0 --out /tmp/chunk-$k.json --total-cases "$tc" || true
             python3 - <<'PY'
-            import json, os
-            k = int(os.environ["CHUNK_K"]); n = int(os.environ["NCHUNKS"])
-            p = "/tmp/chunk-%d.json" % k
-            d = json.load(open(p, encoding="utf-8"))
-            d["chunk"] = k
-            d["nchunks"] = n
-            json.dump(d, open(p, "w", encoding="utf-8"))
-            PY
+          import json, os
+          k = int(os.environ["CHUNK_K"]); n = int(os.environ["NCHUNKS"])
+          p = "/tmp/chunk-%d.json" % k
+          d = json.load(open(p, encoding="utf-8"))
+          d["chunk"] = k
+          d["nchunks"] = n
+          json.dump(d, open(p, "w", encoding="utf-8"))
+          PY
             python3 - <<'PY'
-            import os, sys
-            sys.path.insert(0, "tools/t262")
-            import parallel_gap
-            k = os.environ["CHUNK_K"]; b = os.environ["MATRIX_BATCH"]
-            sys.exit(parallel_gap.publish_batch(
-                "/tmp/chunk-%s.json" % k, "ci-status",
-                "gap/run-%s/batch-%s-chunk-%s.json" % (
-                    os.environ["GITHUB_RUN_ID"], b, k),
-                os.environ.get("GH_TOKEN", ""),
-                os.environ.get("GITHUB_REPOSITORY", ""),
-                os.environ.get("GITHUB_RUN_ID", "local")))
-            PY
+          import os, sys
+          sys.path.insert(0, "tools/t262")
+          import parallel_gap
+          k = os.environ["CHUNK_K"]; b = os.environ["MATRIX_BATCH"]
+          sys.exit(parallel_gap.publish_batch(
+              "/tmp/chunk-%s.json" % k, "ci-status",
+              "gap/run-%s/batch-%s-chunk-%s.json" % (
+                  os.environ["GITHUB_RUN_ID"], b, k),
+              os.environ.get("GH_TOKEN", ""),
+              os.environ.get("GITHUB_REPOSITORY", ""),
+              os.environ.get("GITHUB_RUN_ID", "local")))
+          PY
           done
           # One `Total tests:` line per chunk, each with executed tests.
           segs=$(grep -Ec 'Total tests: [1-9][0-9]*' /tmp/attempt.log || true)
