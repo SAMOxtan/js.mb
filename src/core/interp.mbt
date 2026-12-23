@@ -4548,6 +4548,11 @@ fn call_value(
           Err(e) => Err(e)
         }
       } else {
+        // 20.2.2: %Function.prototype% accepts any arguments and
+        // returns undefined; it has no [[Construct]].
+        if id == proto_of(rt, "Function") {
+          return Ok(VUndefined)
+        }
         not_callable(rt, callee)
       }
     _ => not_callable(rt, callee)
@@ -4762,6 +4767,12 @@ fn construct(
     VNative(n) => call_native_new(rt, n, args)
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        // 10.5.9.1 ProxyCreate: [[Construct]] exists only when the
+        // [[ProxyTarget]] is itself a constructor. is_constructor_value
+        // already walks the Proxy target chain with the right result.
+        if is_constructor_value(rt, callee) == false {
+          return not_a_constructor(rt, callee)
+        }
         proxy_construct(rt, id, args, callee)
       } else {
         not_a_constructor(rt, callee)
@@ -4871,8 +4882,17 @@ fn construct_newtarget(
         return call_native_new_t(rt, f.native, args, new_target)
       }
       let nid = func_id_of(new_target)
+      // 9.1.1.3.3 GetPrototypeFromConstructor: Get(constructor,
+      // "prototype") is an ordinary [[Get]] on NEWTARGET, not on the
+      // callee. A Proxy newTarget's get trap (including revocation)
+      // must be observable here (base-ctor-revoked-proxy.js).
       let pv = if nid >= 0 && nid < rt.funcs.length() {
         get_func_prop(rt, nid, "prototype")
+      } else if new_target is VObj(_) {
+        match get_prop_accessor(rt, new_target, "prototype") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
       } else {
         get_func_prop(rt, fid, "prototype")
       }
@@ -4942,6 +4962,9 @@ fn construct_newtarget(
     VNative(n) => call_native_new(rt, n, args)
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        if is_constructor_value(rt, callee) == false {
+          return not_a_constructor(rt, callee)
+        }
         proxy_construct(rt, id, args, new_target)
       } else {
         not_a_constructor(rt, callee)

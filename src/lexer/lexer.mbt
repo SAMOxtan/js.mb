@@ -1351,6 +1351,37 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       continue
     }
 
+    // B.1.4 SingleLineHTMLOpenComment: no position restriction.
+    if c == 60 && peek(l, 1) == 33 && peek(l, 2) == 45 && peek(l, 3) == 45 {
+      while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
+        advance(l)
+      }
+      continue
+    }
+    // B.1.4 SingleLineHTMLCloseComment requires a preceding
+    // LineTerminatorSequence (plus optional WhiteSpace). Walk back over
+    // non-LineTerminator whitespace only; `a-->b` stays `a-- > b`.
+    if c == 45 && peek(l, 1) == 45 && peek(l, 2) == 62 {
+      let mut hj = l.pos - 1
+      let mut html_nl = false
+      while hj >= 0 {
+        let hc = peek(l, hj - l.pos)
+        if is_line_terminator(hc) {
+          html_nl = true
+          break
+        }
+        if is_whitespace(hc) == false {
+          break
+        }
+        hj = hj - 1
+      }
+      if html_nl {
+        while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
+          advance(l)
+        }
+        continue
+      }
+    }
     // comments
     if c == 47 && peek(l, 1) == 47 {
       while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {

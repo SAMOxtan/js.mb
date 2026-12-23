@@ -1693,7 +1693,13 @@ fn js_typeof(v : Value, _rt : RT) -> String {
     VStr(_) => "string"
     VSymbol(_) => "symbol"
     VFunc(_) | VNative(_) => "function"
-    VObj(_) => "object"
+    VObj(id) =>
+      // 20.2.2: %Function.prototype% is a built-in FUNCTION object.
+      if id == proto_of(_rt, "Function") {
+        "function"
+      } else {
+        "object"
+      }
   }
 }
 

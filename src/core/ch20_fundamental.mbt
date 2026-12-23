@@ -1137,6 +1137,7 @@ fn ch20_builtin_tag(kind : String) -> String {
   if kind == "Array" || kind == "Arguments" {
     kind
   } else if kind == "Error" ||
+    kind == "Function" ||
     kind == "Boolean" ||
     kind == "Number" ||
     kind == "String" ||
