@@ -632,6 +632,38 @@ fn ch20_array_define_entry(
 }
 
 ///|
+/// 28.1.5 Reflect.defineProperty on an Integer-Indexed exotic object:
+/// [[DefineOwnProperty]] returns a Boolean, so invariant failures must
+/// come back as `false` instead of the TypeError that
+/// Object.defineProperty (DefinePropertyOrThrow) throws. Desc is read
+/// exactly once here and the ordinary ch20_define_prop is skipped for
+/// canonical indices, so attribute getters are not observed twice.
+fn ch20_ta_define_entry(
+  rt : RT,
+  target : Value,
+  key : String,
+  desc : Value,
+) -> Result[Value?, Flow] {
+  let oid = obj_id_of(target)
+  if oid < 0 || oid >= rt.objs.length() || ta_is_instance(rt, oid) == false {
+    return Ok(None)
+  }
+  let (canon, _) = ta_canonical_index(key)
+  if canon == false {
+    return Ok(None)
+  }
+  let d = match to_property_descriptor(rt, desc) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match ta_exotic_define(rt, oid, key, d) {
+    Ok(Some(b)) => Ok(Some(VBool(b)))
+    Ok(None) => Ok(None)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
 fn ch20_define_prop(
   rt : RT,
@@ -659,8 +691,23 @@ fn ch20_define_prop(
   // 10.4.5.3 [[DefineOwnProperty]] is decided by IsValidIntegerIndex and
   // the descriptor invariants, NOT by ordinary ValidateAndApply.
   match ta_exotic_define(rt, obj_id_of(target), key, d) {
-    Ok(true) => return Ok(())
-    Ok(false) => ()
+    Ok(Some(b)) => {
+      if b {
+        return Ok(())
+      }
+      // 10.4.5.3 invariant failure. Object.defineProperty is
+      // DefinePropertyOrThrow, so `false` becomes a TypeError here;
+      // the Reflect boundary uses ch20_ta_define_entry to return the
+      // Boolean directly (28.1.5).
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot define a TypedArray index property",
+          ),
+        ),
+      )
+    }
+    Ok(None) => ()
     Err(e) => return Err(e)
   }
   // 10.4.2.1 Array [[DefineOwnProperty]] (P = "length"):

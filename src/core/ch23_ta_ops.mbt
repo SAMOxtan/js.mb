@@ -517,29 +517,37 @@ fn call_ta_ext_method(
       if i > 0 {
         out = out + ","
       }
-      let f = match
-        get_prop_accessor(rt, ta_elem_at(rt, tid, i), "toLocaleString") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      if is_callable(f) {
-        let s = match call_value(rt, ta_elem_at(rt, tid, i), f, []) {
+      // 23.2.3.x: the loop still uses the CAPTURED length, but a user
+      // toLocaleString hook may shrink the resizable buffer mid-loop.
+      // ta_elem_at then returns undefined for out-of-range slots; the
+      // spec's "if nextElement is not undefined and not null" skips
+      // them, leaving only the separator (user-provided-…-shrink.js).
+      let elem = ta_elem_at(rt, tid, i)
+      if (elem is VUndefined) == false {
+        let f = match get_prop_accessor(rt, elem, "toLocaleString") {
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        // 7.1.18: ToString on the toLocaleString result is abrupt-capable;
-        // a valueOf/toString hook that throws must propagate.
-        let str = match to_string_checked(s, rt) {
-          Ok(x) => x
-          Err(e) => return Err(e)
+        if is_callable(f) {
+          let s = match call_value(rt, elem, f, []) {
+            Ok(v) => v
+            Err(e) => return Err(e)
+          }
+          // 7.1.18: ToString on the toLocaleString result is
+          // abrupt-capable; a valueOf/toString hook that throws must
+          // propagate.
+          let str = match to_string_checked(s, rt) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          out = out + str
+        } else {
+          let str = match to_string_checked(elem, rt) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          out = out + str
         }
-        out = out + str
-      } else {
-        let str = match to_string_checked(ta_elem_at(rt, tid, i), rt) {
-          Ok(x) => x
-          Err(e) => return Err(e)
-        }
-        out = out + str
       }
       i = i + 1
     }

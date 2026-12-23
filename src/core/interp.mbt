@@ -4467,6 +4467,16 @@ fn call_value(
         )
         ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
         ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
+      } else if f.is_arrow == false {
+        // 10.4.4.2 step 12: a non-strict (mapped) arguments object owns
+        // a `callee` DATA property whose value is the executing function,
+        // writable:true / enumerable:false / configurable:true. Only the
+        // strict path above installs the %ThrowTypeError% accessors;
+        // without this, `arguments.callee === f` was undefined
+        // (arguments-object/S10.6_A4.js).
+        let aid = obj_id_of(arguments_obj)
+        set_prop(rt, aid, "callee", VFunc(fid))
+        ch20_set_flags(rt, arguments_obj, "callee", true, false, true)
       }
       // 9.4 Execution Contexts: bound the JS call stack BEFORE entering a
       // FunctionBody. An unbounded recursion used to overflow the WASM host

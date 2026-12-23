@@ -1219,6 +1219,13 @@ fn call_reflect(
       Ok(None) => ()
       Err(e) => return Err(e)
     }
+    // 28.1.5: an Integer-Indexed exotic object's [[DefineOwnProperty]]
+    // returns a Boolean; the Err channel is reserved for `?` hooks.
+    match ch20_ta_define_entry(rt, target, key, arg(args, 2)) {
+      Ok(Some(v)) => return Ok(v)
+      Ok(None) => ()
+      Err(e) => return Err(e)
+    }
     // 28.1.4: ToPropertyDescriptor and [[DefineOwnProperty]] are both `?`.
     // Swallowing the Err as false loses abrupt attribute getters
     // (return-abrupt-from-attributes.js).

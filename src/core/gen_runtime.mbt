@@ -76,6 +76,12 @@ fn gen_create(
     )
     ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
     ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
+  } else {
+    // 10.4.4.2 step 12 (generator start path, symmetric with interp.mbt):
+    // non-strict generator arguments.callee is the generator function.
+    let aid = obj_id_of(arguments_obj)
+    set_prop(rt, aid, "callee", VFunc(fid))
+    ch20_set_flags(rt, arguments_obj, "callee", true, false, true)
   }
   rt.envs[env].vars["_in_param_binding"] = VBool(true)
   let r0 = bind_params(rt, env, f.params, fargs)

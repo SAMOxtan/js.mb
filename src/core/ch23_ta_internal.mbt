@@ -101,54 +101,55 @@ fn ta_exotic_get(rt : RT, tid : Int32, key : String) -> (Bool, Value) {
 }
 
 ///|
-/// 10.4.5.3 [[DefineOwnProperty]]. Failure is reported as an abrupt
-/// TypeError from this layer: `Object.defineProperty` propagates it while
-/// `Reflect.defineProperty` converts it to false (28.1.5).
+/// 10.4.5.3 [[DefineOwnProperty]]. Three-way result:
+///   Ok(None)      - not a TA / not a canonical index; ordinary path applies
+///   Ok(Some(false)) - invariant failure (28.1.5: Reflect -> false,
+///                    Object.defineProperty -> TypeError)
+///   Ok(Some(true))  - the exotic definition succeeded
+///   Err(flow)       - a `?` hook (ToNumber / ToBigInt) abrupted; MUST
+///                    propagate, never be turned into `false`.
 fn ta_exotic_define(
   rt : RT,
   tid : Int32,
   key : String,
   d : Desc,
-) -> Result[Bool, Flow] {
+) -> Result[Bool?, Flow] {
   if ta_is_instance(rt, tid) == false {
-    return Ok(false)
+    return Ok(None)
   }
   let (canon, idx) = ta_canonical_index(key)
   if canon == false {
-    return Ok(false)
+    return Ok(None)
   }
-  let fail = FThrow(
-    error_obj(rt, "TypeError", "Cannot define a TypedArray index property"),
-  )
   if ta_valid_index(rt, tid, idx) == false {
-    return Err(fail)
+    return Ok(Some(false))
   }
   if is_accessor_descriptor(d) {
-    return Err(fail)
+    return Ok(Some(false))
   }
   // 10.4.5.3 / test262 internals: a [[Configurable]]: true descriptor on
   // a valid canonical index is accepted; the exotic object's own descriptor
   // stays non-configurable. Only the other invariants below reject.
   let _ = ()
   // 9.4.5.3 step 3.b: a [[Configurable]]: false field on a valid
-  // canonical index returns false. ta_exotic_define's Err channel maps to
+  // canonical index returns false. The Some(false) channel maps to
   // `false` for Reflect.defineProperty and TypeError for
   // Object.defineProperty, exactly like the two invariants below.
   if d.has_configurable && d.configurable == false {
-    return Err(fail)
+    return Ok(Some(false))
   }
   if d.has_enumerable && d.enumerable == false {
-    return Err(fail)
+    return Ok(Some(false))
   }
   if d.has_writable && d.writable == false {
-    return Err(fail)
+    return Ok(Some(false))
   }
   let bid = match get_prop(rt, tid, "_buf") {
     VNum(x) => x.to_int()
     _ => -1
   }
   if bid >= 0 && ab_is_immutable(rt, bid) {
-    return Err(fail)
+    return Ok(Some(false))
   }
   if d.has_value {
     let kind = rt.objs[tid].kind
@@ -174,13 +175,13 @@ fn ta_exotic_define(
       if ta_valid_index(rt, tid, idx) == false {
         // A ToNumber hook may detach the buffer; the descriptor is still
         // accepted but the write is dropped (align-detached semantics).
-        return Ok(true)
+        return Ok(Some(true))
       }
       rt.objs[tid].elems[idx] = ta_convert(rt, kind, VNum(num))
       ta_sync_elem(rt, tid, idx)
     }
   }
-  Ok(true)
+  Ok(Some(true))
 }
 
 ///|

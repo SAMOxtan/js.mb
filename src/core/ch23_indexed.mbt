@@ -288,7 +288,25 @@ fn c23_sort_take_left_numeric(
   } else {
     match (a, b) {
       (VBigInt(x), VBigInt(y)) => Ok(tm_dec_cmp(x, y) <= 0)
-      (VNum(x), VNum(y)) => Ok(c23_num_le(x, y))
+      (VNum(x), VNum(y)) =>
+        // 23.2.3.27 SortCompare: after the x<y / x>y steps, -0 and +0
+        // have dedicated steps (-0 before +0). c23_num_le's `a <= b`
+        // is true in BOTH directions because IEEE-754 equates them, so a
+        // stable merge kept the input order [0, -0] instead of the
+        // required [-0, 0] (sorted-values.js "0s").
+        if x == 0.0 && y == 0.0 {
+          let xn = spec_is_neg_zero(x)
+          let yn = spec_is_neg_zero(y)
+          if xn && yn == false {
+            Ok(true)
+          } else if xn == false && yn {
+            Ok(false)
+          } else {
+            Ok(true)
+          }
+        } else {
+          Ok(c23_num_le(x, y))
+        }
       _ => Ok(c23_str_compare(to_string(a, rt), to_string(b, rt)) <= 0)
     }
   }
