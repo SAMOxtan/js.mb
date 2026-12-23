@@ -151,7 +151,33 @@ fn anxb_define(
       true,
     )
   }
-  match ch20_define_prop(rt, o, key, desc) {
+  // B.2.2.1 step 5 / B.2.2.2 step 5: ? DefinePropertyOrThrow(O, key,
+  // desc) invokes O.[[DefineOwnProperty]], which for a Proxy is 10.5.6
+  // and MUST run the defineProperty trap. ch20_define_prop only knows
+  // ordinary / TA / Array objects, so define-abrupt.js saw no trap.
+  let pid = obj_id_of(o)
+  if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+    match
+      proxy_reflect_trap(rt, pid, "defineProperty", o, key, [
+        o,
+        proxy_key_value(key),
+        desc,
+      ]) {
+      Ok(Some(v)) =>
+        if to_boolean(v, rt) == false {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "Proxy defineProperty trap returned false",
+              ),
+            ),
+          )
+        }
+      Ok(None) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  match ch20_define_prop(rt, o, key, desc, false) {
     Ok(_) => Ok(VUndefined)
     Err(e) => Err(e)
   }

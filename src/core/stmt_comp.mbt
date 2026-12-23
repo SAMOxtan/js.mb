@@ -267,6 +267,25 @@ fn loop_iter(c : Comp, v : Value, label : String) -> Result[Value, Comp] {
 /// Completion is returned whole so no label / target / error identity is
 /// lost. This is a projection at the statement boundary, not a second
 /// semantic carrier.
+/// 14.x HasCallInTailPosition, restricted to the AST forms test262's
+/// TCO probes use. Only the RIGHT operand of && / || / ?? and BOTH
+/// branches of ?: are tail positions; the condition / left operand is not.
+fn expr_has_call_in_tail(e : Expr) -> Bool {
+  match e {
+    ECall(_, _, opt) => opt == false
+    ETaggedTemplate(_, _, _, _, _) => true
+    ECond(_, a, b) => expr_has_call_in_tail(a) || expr_has_call_in_tail(b)
+    EBinary(op, _, b) =>
+      if op == "&&" || op == "||" || op == "??" {
+        expr_has_call_in_tail(b)
+      } else {
+        false
+      }
+    _ => false
+  }
+}
+
+///|
 fn expr_comp(
   rt : RT,
   env : Int32,
@@ -1305,11 +1324,11 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           // tail call (fact(6) would become NaN); only `return f(...)` and
           // `return f\`...\`` qualify. The flag is saved/restored so nested
           // function bodies see their own.
-          let direct = match x {
-            ECall(_, _, opt) => opt == false
-            ETaggedTemplate(_, _, _, _, _) => true
-            _ => false
-          }
+          // 14.x: HasCallInTailPosition with argument `call`. The
+          // previous projection only tagged a bare ECall / tagged
+          // template, so `return null ?? f(n-1)` and friends fell back
+          // to nested frames and hit max_call_depth at 100000 iterations.
+          let direct = expr_has_call_in_tail(x)
           let saved_tp = rt.tail_pos[0]
           rt.tail_pos[0] = direct
           let c = expr_comp(rt, env, this_v, x)

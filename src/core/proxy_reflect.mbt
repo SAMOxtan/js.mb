@@ -96,6 +96,38 @@ fn proxy_reflect_trap(
     return Ok(Some(VBool(b)))
   }
   if mode == 1 {
+    // 10.5.8 [[Get]] step 13: targetDesc = ? target.[[GetOwnProperty]](P).
+    // A non-configurable accessor with an undefined [[Get]] forbids a
+    // non-undefined trap result (accessor-get-is-undefined-throws.js).
+    // ch20_get_own_desc_trap is the already-existing `?` channel that
+    // recurses through an inner Proxy's own descriptor trap.
+    if m == "get" && (r is VUndefined) == false {
+      let td = match ch20_get_own_desc_trap(rt, proxy_target(rt, oid), key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ch27_is_object(td) {
+        let is_acc = spec_has_own_prop(rt, td, "get") ||
+          spec_has_own_prop(rt, td, "set")
+        let conf = get_prop(rt, obj_id_of(td), "configurable")
+        let g = get_prop(rt, obj_id_of(td), "get")
+        // Bind the Bool explicitly: `is VBool(false)` as a constant
+        // pattern has no precedent in this tree (unlike `is VBool(true)`).
+        let conf_false = match conf {
+          VBool(c) => c == false
+          _ => false
+        }
+        if is_acc && conf_false && g is VUndefined {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy get trap must report undefined for a non-configurable accessor with undefined getter",
+              ),
+            ),
+          )
+        }
+      }
+    }
     return Ok(Some(r))
   }
   // 10.5.11 [[OwnPropertyKeys]]: CreateListFromArrayLike + duplicate check.

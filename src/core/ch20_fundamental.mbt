@@ -681,12 +681,29 @@ fn ch20_ta_define_entry(
 
 ///|
 /// 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
+/// 28.1.4 step 6 returns the Boolean from target.[[DefineOwnProperty]];
+/// Object.defineProperty instead uses DefinePropertyOrThrow, which turns
+/// a false result into a TypeError. Only the Reflect boundary opts in.
+fn ch20_define_reject(
+  rt : RT,
+  reflect_mode : Bool,
+  msg : String,
+) -> Result[Bool, Flow] {
+  if reflect_mode {
+    Ok(false)
+  } else {
+    Err(FThrow(error_obj(rt, "TypeError", msg)))
+  }
+}
+
+///|
 fn ch20_define_prop(
   rt : RT,
   target : Value,
   key : String,
   desc : Value,
-) -> Result[Unit, Flow] {
+  reflect_mode : Bool,
+) -> Result[Bool, Flow] {
   match target {
     VObj(_) | VFunc(_) | VNative(_) => ()
     _ =>
@@ -709,18 +726,14 @@ fn ch20_define_prop(
   match ta_exotic_define(rt, obj_id_of(target), key, d) {
     Ok(Some(b)) => {
       if b {
-        return Ok(())
+        return Ok(true)
       }
       // 10.4.5.3 invariant failure. Object.defineProperty is
       // DefinePropertyOrThrow, so `false` becomes a TypeError here;
       // the Reflect boundary uses ch20_ta_define_entry to return the
       // Boolean directly (28.1.5).
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Cannot define a TypedArray index property",
-          ),
-        ),
+      return ch20_define_reject(
+        rt, reflect_mode, "Cannot define a TypedArray index property",
       )
     }
     Ok(None) => ()
@@ -741,12 +754,8 @@ fn ch20_define_prop(
     let cur_len = to_number(get_value_prop(rt, target, "length"), rt)
     if is_index_key(key).to_double() >= cur_len &&
       ch20_flag_at(ch20_flags_of(rt, target, "length"), 0) == false {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Cannot define array index past non-writable length",
-          ),
-        ),
+      return ch20_define_reject(
+        rt, reflect_mode, "Cannot define array index past non-writable length",
       )
     }
   }
@@ -759,9 +768,9 @@ fn ch20_define_prop(
       Err(e) => return Err(e)
     }
     if ok {
-      return Ok(())
+      return Ok(true)
     }
-    return Err(FThrow(error_obj(rt, "TypeError", "Cannot define array length")))
+    return ch20_define_reject(rt, reflect_mode, "Cannot define array length")
   }
   // 10.1.6.3 ValidateAndApplyPropertyDescriptor (invariant subset).
   if spec_has_own_prop(rt, target, key) {
@@ -814,8 +823,10 @@ fn ch20_define_prop(
         d,
       ) ==
       false {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "Cannot redefine property: " + key)),
+      return ch20_define_reject(
+        rt,
+        reflect_mode,
+        "Cannot redefine property: " + key,
       )
     }
   }
@@ -844,12 +855,8 @@ fn ch20_define_prop(
   if exists == false &&
     obj_id_of(target) >= 0 &&
     spec_is_extensible(rt, target) == false {
-    return Err(
-      FThrow(
-        error_obj(
-          rt, "TypeError", "Cannot define property on a non-extensible object",
-        ),
-      ),
+    return ch20_define_reject(
+      rt, reflect_mode, "Cannot define property on a non-extensible object",
     )
   }
   let cur = if exists { ch20_flags_of(rt, target, key) } else { "000" }
@@ -974,7 +981,7 @@ fn ch20_define_prop(
     // descriptor shape silently.
     return Err(FError("invalid property descriptor shape"))
   }
-  Ok(())
+  Ok(true)
 }
 
 ///|
@@ -1028,7 +1035,7 @@ fn ch20_define_properties(
   }
   let mut j = 0
   while j < pending.length() {
-    let _ = match ch20_define_prop(rt, target, pending[j], descs[j]) {
+    let _ = match ch20_define_prop(rt, target, pending[j], descs[j], false) {
       Ok(u) => u
       Err(e) => return Err(e)
     }
@@ -1868,7 +1875,7 @@ fn call_object_method(
       Ok(k) => k
       Err(e) => return Err(e)
     }
-    let _ = match ch20_define_prop(rt, target, key, arg(args, 2)) {
+    let _ = match ch20_define_prop(rt, target, key, arg(args, 2), false) {
       Ok(u) => u
       Err(e) => return Err(e)
     }

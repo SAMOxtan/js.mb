@@ -146,6 +146,12 @@ fn ch21_reduce_2pi(x : Double) -> Double {
 
 ///|
 fn ch21_sin(x : Double) -> Double {
+  // 21.3.2.28: sin(-0) is -0. The Taylor series below starts with
+  // term = r = 0.0, so -0 collapsed to +0 (Math/sin/zero.js and
+  // Math.tan(-0) = ch21_sin(-0)/ch21_cos(-0)).
+  if x == 0.0 {
+    return x
+  }
   if is_nan(x) || x == inf() || x == 0.0 - inf() {
     return nan()
   }
@@ -180,6 +186,11 @@ fn ch21_cos(x : Double) -> Double {
 
 ///|
 fn ch21_atan(x : Double) -> Double {
+  // 21.3.2.6 atan(-0) is -0; 21.3.2.7 atan2(y<0, +Infinity)
+  // reduces to atan(-0) and must also return -0.
+  if x == 0.0 {
+    return x
+  }
   if is_nan(x) {
     return nan()
   }
@@ -1142,9 +1153,18 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     Err(e) => return Err(e)
   }
   if m == "abs" {
+    // 21.3.2.1: abs(-0) is +0; abs_d's Int64 path drops the sign.
+    if a == 0.0 {
+      return Ok(VNum(0.0))
+    }
     return Ok(VNum(abs_d(a)))
   }
   if m == "floor" {
+    // 21.3.2.11: NaN propagates and -0 stays -0; floor_d truncates
+    // via Int64 and collapses both to +0 / 0 (S15.8.2.9_A1/A3).
+    if is_nan(a) || a == 0.0 {
+      return Ok(VNum(a))
+    }
     return Ok(VNum(floor_d(a)))
   }
   if m == "ceil" {
@@ -1181,23 +1201,42 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
   }
   if m == "max" || m == "min" {
     let want_max = m == "max"
-    let mut r = if want_max { 0.0 - inf() } else { inf() }
+    // 21.3.2.20/21 step 2: ? ToNumber on EVERY arg BEFORE step 3
+    // inspects them. Returning early on NaN skipped valueOf hooks of
+    // later arguments (Math.min_each-element-coerced.js).
+    let coerced : Array[Double] = []
     let mut i = 0
     while i < args.length() {
       let d = match to_number_checked(args[i], rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      coerced.push(d)
+      i = i + 1
+    }
+    let mut r = if want_max { 0.0 - inf() } else { inf() }
+    let mut j = 0
+    while j < coerced.length() {
+      let d = coerced[j]
       if is_nan(d) {
         return Ok(VNum(nan()))
       }
-      if want_max && d > r {
+      // Abstract Relational Comparison except +0 is larger than -0.
+      let zeros = d == 0.0 && r == 0.0
+      let take_max = want_max &&
+        (
+          d > r ||
+          (zeros && spec_is_neg_zero(r) && spec_is_neg_zero(d) == false)
+        )
+      let take_min = want_max == false &&
+        (
+          d < r ||
+          (zeros && spec_is_neg_zero(r) == false && spec_is_neg_zero(d))
+        )
+      if take_max || take_min {
         r = d
       }
-      if want_max == false && d < r {
-        r = d
-      }
-      i = i + 1
+      j = j + 1
     }
     return Ok(VNum(r))
   }
@@ -1221,19 +1260,35 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_cbrt(a)))
   }
   if m == "hypot" {
-    let mut sum = 0.0
+    // 21.3.2.18: step 2 coerces EVERY arg with ? ToNumber before
+    // step 3 inspects the coerced list. An early return on NaN or
+    // +/-Infinity skipped the throwing valueOf hook in
+    // Math.hypot_ToNumberErr.js (and must leave counter === 0).
+    let coerced : Array[Double] = []
     let mut i = 0
     while i < args.length() {
       let d = match to_number_checked(args[i], rt) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      coerced.push(d)
+      i = i + 1
+    }
+    let mut sum = 0.0
+    let mut j = 0
+    while j < coerced.length() {
+      let d = coerced[j]
+      if d == inf() || d == 0.0 - inf() {
+        return Ok(VNum(inf()))
+      }
       if is_nan(d) {
         return Ok(VNum(nan()))
       }
       sum = sum + d * d
-      i = i + 1
+      j = j + 1
     }
+    // sqrt_d's Newton loop turns inf/inf into NaN; the +/-Infinity
+    // case above already returned +Infinity (Math.hypot_NegInfinity.js).
     return Ok(VNum(sqrt_d(sum)))
   }
   if m == "exp" {

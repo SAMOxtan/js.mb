@@ -2912,7 +2912,12 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     }
     EBinary(op, a, b) => {
       if op == "&&" || op == "||" || op == "??" {
+        // 14.x: only the RIGHT operand is a tail position. Suppress the
+        // flag while evaluating the left one, then restore it for b.
+        let saved_tp = rt.tail_pos[0]
+        rt.tail_pos[0] = false
         let __c = eval_expr(rt, env, this_v, a)
+        rt.tail_pos[0] = saved_tp
         if is_abrupt(__c) {
           return __c
         }
@@ -3106,7 +3111,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       normal_c(v)
     }
     ECond(c, a, b) => {
+      // 14.x: the condition is NOT a tail position, but both branches
+      // inherit the caller's tail_pos (HasCallInTailPosition of each
+      // AssignmentExpression). Suppress while evaluating c so a call
+      // inside the condition cannot be mistaken for a tail call.
+      let saved_tp = rt.tail_pos[0]
+      rt.tail_pos[0] = false
       let __c = eval_expr(rt, env, this_v, c)
+      rt.tail_pos[0] = saved_tp
       if is_abrupt(__c) {
         return __c
       }
@@ -4062,7 +4074,7 @@ fn make_class_inner(
           // overwrite the non-writable/non-configurable "prototype",
           // and ordinary static fields would miss their enumerable flag.
           let d = ch20_make_desc(rt, v, true, true, true)
-          let _ = match ch20_define_prop(rt, VFunc(cid), bk, d) {
+          let _ = match ch20_define_prop(rt, VFunc(cid), bk, d, false) {
             Ok(__jsmb_u) => __jsmb_u
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
@@ -5009,6 +5021,23 @@ fn construct_newtarget(
         }
       } else {
         get_func_prop(rt, fid, "prototype")
+      }
+      // 7.3.22 GetFunctionRealm step 4.a: when the
+      // GetPrototypeFromConstructor read above yields a non-object and
+      // newTarget is a Proxy whose [[ProxyHandler]] was nulled by revoke,
+      // GetFunctionRealm must throw a TypeError instead of falling back
+      // to %Object.prototype% (base-ctor-revoked-proxy.js).
+      let ntid = obj_id_of(new_target)
+      if (pv is VObj(_)) == false &&
+        ntid >= 0 &&
+        ntid < rt.objs.length() &&
+        rt.objs[ntid].kind == "Proxy" &&
+        get_prop(rt, ntid, "_proxy_handler") is VNull {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "GetFunctionRealm on a revoked Proxy"),
+          ),
+        )
       }
       let pid = match pv {
         VObj(i) => i

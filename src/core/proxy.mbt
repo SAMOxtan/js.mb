@@ -20,7 +20,36 @@ fn proxy_create(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let id = new_obj(rt, "Proxy", proto_of(rt, "Object"))
   set_prop(rt, id, "_proxy_target", target)
   set_prop(rt, id, "_proxy_handler", handler)
+  // 10.5.15 ProxyCreate: IsCallable(target) is evaluated HERE and
+  // installs [[Call]] on P. 10.5.16 revocation only nulls the two
+  // slots, it does NOT remove that internal method, so a revoked
+  // function proxy (and a new Proxy built on it) is still callable.
+  // jillclimb/runtime/constructor_prototype/lib.rs keeps the target
+  // identity in Selection even after a getter revokes it; this hidden
+  // slot is the MoonBit equivalent of that retained verdict.
+  set_prop(rt, id, "_proxy_callable", VBool(proxy_is_callable(rt, target)))
   Ok(VObj(id))
+}
+
+///|
+/// IsCallable for a Proxy target AT CREATION TIME. A revoked Proxy has
+/// [[ProxyTarget]] == null, so the recorded verdict is consulted before
+/// recursing; that is exactly the information 10.5.16 must not erase.
+fn proxy_is_callable(rt : RT, v : Value) -> Bool {
+  match v {
+    VFunc(_) | VNative(_) => true
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        if rt.objs[id].props.contains("_proxy_callable") {
+          get_prop(rt, id, "_proxy_callable") is VBool(true)
+        } else {
+          proxy_is_callable(rt, proxy_target(rt, id))
+        }
+      } else {
+        false
+      }
+    _ => false
+  }
 }
 
 ///|

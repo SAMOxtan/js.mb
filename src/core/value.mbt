@@ -1349,6 +1349,7 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
         k == "_private_brand" ||
         k == "_proxy_target" ||
         k == "_proxy_handler" ||
+        k == "_proxy_callable" ||
         k == "_dispose_state" ||
         k == "_dispose_stack"
       let hidden = private_key ||
@@ -1704,7 +1705,10 @@ fn js_typeof(v : Value, _rt : RT) -> String {
       } else if id >= 0 &&
         id < _rt.objs.length() &&
         _rt.objs[id].kind == "Proxy" &&
-        ch20_callable(proxy_chain_leaf(_rt, id)) {
+        (
+          ch20_callable(proxy_chain_leaf(_rt, id)) ||
+          get_prop(_rt, id, "_proxy_callable") is VBool(true)
+        ) {
         "function"
       } else {
         "object"

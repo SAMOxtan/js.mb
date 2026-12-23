@@ -47,7 +47,7 @@ fn ta_receiver_define(
       Ok(Some(_)) => return Ok(true)
       Ok(None) => {
         let leaf = proxy_chain_leaf(rt, oid)
-        match ch20_define_prop(rt, leaf, key, desc) {
+        match ch20_define_prop(rt, leaf, key, desc, false) {
           Ok(_) => return Ok(true)
           Err(e) => return Err(e)
         }
@@ -55,7 +55,7 @@ fn ta_receiver_define(
       Err(e) => return Err(e)
     }
   }
-  match ch20_define_prop(rt, receiver, key, desc) {
+  match ch20_define_prop(rt, receiver, key, desc, false) {
     Ok(_) => Ok(true)
     Err(e) => Err(e)
   }

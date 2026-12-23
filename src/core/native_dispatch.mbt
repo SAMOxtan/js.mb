@@ -1229,8 +1229,8 @@ fn call_reflect(
     // 28.1.4: ToPropertyDescriptor and [[DefineOwnProperty]] are both `?`.
     // Swallowing the Err as false loses abrupt attribute getters
     // (return-abrupt-from-attributes.js).
-    match ch20_define_prop(rt, target, key, arg(args, 2)) {
-      Ok(_) => return Ok(VBool(true))
+    match ch20_define_prop(rt, target, key, arg(args, 2), true) {
+      Ok(b) => return Ok(VBool(b))
       Err(e) => return Err(e)
     }
   }
