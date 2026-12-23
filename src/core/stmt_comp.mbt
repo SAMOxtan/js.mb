@@ -687,12 +687,34 @@ fn eval_for_in_comp(
       }
     }
     let loop_env = new_env(rt, env)
+    // 8.2.3 / 9.1.1.1.3: a `const` ForDeclaration creates an immutable
+    // binding. bind_pattern only writes e.vars; without e.consts the
+    // x++ in const-invalid-assignment-statement-body-for-in.js never
+    // hits env_set_mutable_binding's TypeError branch. SVar uses the
+    // same spec_mark_const channel after its bind_pattern.
+    if _k is KConst && pat_expr is None {
+      spec_mark_const(rt, loop_env, pat)
+    }
     let mut v = VUndefined
     let mut j = 0
     while j < keys.length() {
       let bound = match pat_expr {
         Some(t) => assign_pattern(rt, loop_env, this_v, t, keys[j])
-        None => bind_pattern(rt, loop_env, loop_env, pat, keys[j])
+        None =>
+          match pat {
+            PatIdent(n) =>
+              if _k is KVar {
+                // 14.7.5.5 (lhsKind = varBinding): ResolveBinding on
+                // the current scope chain, then PutValue. B.3.5 makes
+                // `for (var err in ...)` inside catch(err) write the
+                // catch parameter, not a fresh per-loop environment
+                // (catch-redeclared-for-in-var.js).
+                put_value(rt, resolve_binding(rt, env, n), keys[j])
+              } else {
+                bind_pattern(rt, loop_env, loop_env, pat, keys[j])
+              }
+            _ => bind_pattern(rt, loop_env, loop_env, pat, keys[j])
+          }
       }
       let _ = match bound {
         Ok(_) => ()
@@ -715,6 +737,11 @@ fn eval_for_in_comp(
     Err(f) => return comp_of_flow(f)
   }
   let loop_env = new_env(rt, env)
+  // 8.2.3 / 9.1.1.1.3: immutable binding for `for (const x of ...)`;
+  // see the for-in branch above (const-invalid-assignment-...-for-of.js).
+  if _k is KConst && pat_expr is None {
+    spec_mark_const(rt, loop_env, pat)
+  }
   let mut v = VUndefined
   let mut result = normal_c(VUndefined)
   let mut running = true
@@ -725,7 +752,18 @@ fn eval_for_in_comp(
       Ok(Some(kv)) => {
         let bound = match pat_expr {
           Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
-          None => bind_pattern(rt, loop_env, loop_env, pat, kv)
+          None =>
+            match pat {
+              PatIdent(n) =>
+                if _k is KVar {
+                  // 14.7.5.5 (lhsKind = varBinding), B.3.5 catch
+                  // forwarding: see the for-in branch above.
+                  put_value(rt, resolve_binding(rt, env, n), kv)
+                } else {
+                  bind_pattern(rt, loop_env, loop_env, pat, kv)
+                }
+              _ => bind_pattern(rt, loop_env, loop_env, pat, kv)
+            }
         }
         match bound {
           Ok(_) => {

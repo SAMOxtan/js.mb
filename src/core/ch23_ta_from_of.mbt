@@ -62,21 +62,45 @@ fn ta_from_items(
       Err(e) => return Err(e)
     }
   }
+  // 23.2.4.3 step 6: IterableToArrayLike returns the RAW list. The
+  // mapper (step 12.c) belongs AFTER Construct(C, «len») (step 9) and
+  // interleaved with Set (step 12.e); applying it here made a mapper
+  // that detaches / resizes the result's buffer break
+  // ta_validate_created before the result even existed
+  // (from-*mapper-detaches-result / makes-result-out-of-bounds).
+  let _ = this_arg
   let mut i = 0
   while i < items.length() {
-    if use_map {
-      let r = match
-        call_value(rt, this_arg, mapfn, [items[i], VNum(i.to_double())]) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      out.push(r)
-    } else {
-      out.push(items[i])
-    }
+    out.push(items[i])
     i = i + 1
   }
   Ok(out)
+}
+
+///|
+/// 23.2.4.3 step 12.e: Set(targetObj, Pk, mappedValue, true) on an
+/// integer-indexed exotic object. 10.4.5.9 IntegerIndexedElementSet
+/// performs the ToNumber / ToBigInt conversion FIRST, then returns
+/// unused (silently, no throw) when the view is out of bounds or the
+/// index is no longer valid. ta_checked_convert already owns the
+/// content-type checks and the conversion hooks.
+fn ta_set_from_elem(
+  rt : RT,
+  aid : Int32,
+  idx : Int32,
+  v : Value,
+) -> Result[Unit, Flow] {
+  let kind = rt.objs[aid].kind
+  let cv = match ta_checked_convert(rt, kind, v) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if idx < 0 || idx >= ta_view_len(rt, aid) || ta_view_oob(rt, aid) {
+    return Ok(())
+  }
+  rt.objs[aid].elems[idx] = cv
+  ta_sync_elem(rt, aid, idx)
+  Ok(())
 }
 
 ///|
@@ -141,9 +165,24 @@ fn call_ta_from_of(
     Err(e) => return Err(e)
   }
   let aid = obj_id_of(a)
+  // 23.2.4.3 step 12: Call(mapfn, thisArg, «kValue, 𝔽(k)») happens
+  // AFTER Construct(C, «len») and immediately BEFORE
+  // Set(targetObj, Pk, mappedValue, true). `of` has no mapper, so its
+  // path is byte-for-byte equivalent to the old loop.
+  let mapper = if m == "from" { arg(args, 1) } else { VUndefined }
+  let mapper_this = if m == "from" { arg(args, 2) } else { VUndefined }
   let mut j = 0
   while j < vals.length() {
-    let _ = match ta_set_created_elem(rt, aid, j, vals[j]) {
+    let v = if mapper is VUndefined {
+      vals[j]
+    } else {
+      match
+        call_value(rt, mapper_this, mapper, [vals[j], VNum(j.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    let _ = match ta_set_from_elem(rt, aid, j, v) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
