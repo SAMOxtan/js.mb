@@ -108,9 +108,15 @@ def check(path):
     if d.get("skipped", 0):
         bad.append("skipped assertions earn no credit (must be unmeasured_as_failed)")
     # "The worker's partial replies earn no credit." A chunk checkpoint that
-    # exists but has no verdict is a missing observation, not a pass.
-    if d.get("missing_chunk_checkpoints", 0) > d["excluded_batches"] * 8:
-        bad.append("partial chunk replies exceed the checkpoint cap")
+    # crashed is a missing observation, not a pass. With `aggregate --chunks`
+    # the completed slices are KEPT as evidence and each missing slice is
+    # charged through `charter_den - charter_measured` (verified above), so
+    # `excluded_batches` is 0 by construction. The old `excluded_batches * 8`
+    # cap therefore rejected every honest run that had even one crashed
+    # slice (13 in run 51340811058). Require the charge to COVER the missing
+    # slices instead of bounding their count by an unrelated field.
+    if d.get("missing_chunk_checkpoints", 0) > d["unmeasured_as_failed"]:
+        bad.append("missing chunk checkpoints not charged as failures")
     # jillclimb: "A timeout, crash or missing observation earns no credit,
     # even when the test expects a throw." Reconcile every declared channel
     # that accounts for absent observations.

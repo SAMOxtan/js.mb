@@ -187,18 +187,24 @@ jobs:
             timeout 180 moon fmt || true
             # Each disjoint chunk owns its own log: a crashed chunk cannot
             # contaminate the evidence of the chunks that already finished.
-            timeout 420 moon test --release -j "$(nproc)" \
-              -p host -f 'full-gap: *' > /tmp/chunk-$k.log 2>&1 || true
-            cat /tmp/chunk-$k.log >> /tmp/attempt.log
-            # Durable checkpoint (jillclimb-style pause/resume): publish
-            # THIS slice's result to a unique path. collect --total-cases
-            # MUST be this chunk's case count (chunk_meta.total_cases),
-            # otherwise the "executed only N tests" integrity check marks
-            # every chunk broken and aggregate --chunks discards them all.
             tc=$(python3 -c 'import json;print(json.load(open("/tmp/chunk_meta.json"))["total_cases"])' 2>/dev/null || echo 0)
-            python3 tools/t262/parallel_gap.py collect \
-              --log /tmp/chunk-$k.log --batch "$MATRIX_BATCH" \
-              --elapsed 0 --out /tmp/chunk-$k.json --total-cases "$tc" || true
+            # jillclimb checkpoint/resume: "Re-running one chunk never
+            # replays the completed ones." A slice whose moon test never
+            # finished (13 of 586 in run 51340811058, all
+            # "no Total tests line") is retried AT MOST once, under the SAME
+            # 420 s integrity ceiling; the finished siblings are untouched.
+            for attempt in 1 2; do
+              timeout 420 moon test --release -j "$(nproc)" \
+                -p host -f 'full-gap: *' > /tmp/chunk-$k.log 2>&1 || true
+              python3 tools/t262/parallel_gap.py collect \
+                --log /tmp/chunk-$k.log --batch "$MATRIX_BATCH" \
+                --elapsed 0 --out /tmp/chunk-$k.json --total-cases "$tc" || true
+              if python3 -c "import json,sys; sys.exit(1 if json.load(open('/tmp/chunk-$k.json')).get('integrity_problems') else 0)"; then
+                cat /tmp/chunk-$k.log >> /tmp/attempt.log
+                break
+              fi
+              echo "chunk $k attempt $attempt: no verdict; resume only this slice"
+            done
             python3 - <<'PY'
           import json, os
           k = int(os.environ["CHUNK_K"]); n = int(os.environ["NCHUNKS"])
