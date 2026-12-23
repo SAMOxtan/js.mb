@@ -1633,8 +1633,18 @@ fn call_promise_static(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    ch27_cap_direct(rt, cap, "rejected", arg(args, 0))
-    return Ok(get_prop(rt, obj_id_of(cap), "_promise"))
+    let cid = obj_id_of(cap)
+    // 27.2.4.7 step 4: Perform ? Call(capability.[[Reject]], undefined, «r»).
+    // ch27_cap_direct swallows the abrupt into the other capability function
+    // (correct for 27.2.4.1 combine executors, wrong here): the executor's
+    // reject function throws Test262Error and assert.throws must see it
+    // (capability-invocation-error.js).
+    match
+      call_value(rt, VUndefined, get_prop(rt, cid, "_reject"), [arg(args, 0)]) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    return Ok(get_prop(rt, cid, "_promise"))
   }
   if m == "all" || m == "allSettled" || m == "race" || m == "any" {
     return ch27_promise_combine(rt, this_v, arg(args, 0), m)
