@@ -277,11 +277,20 @@ fn tm_construct(
     let mut total_dec = "0"
     while i < 10 {
       let v = tm_arg(args, i)
+      // 28.3.2.1 / 7.5.10 IsValidDurationRecord: each field must be an
+      // integral Number; tm_to_int_d truncates 1.1 to 1, so
+      // fractional-throws-rangeerror.js never saw its RangeError.
+      // tm_dur_field_num is the existing ToNumber+require-integral
+      // channel (also rejects NaN / +-Infinity).
       let n = if v is VUndefined {
         0.0
       } else {
-        match tm_to_int_d(rt, v) {
-          Ok(x) => x
+        match tm_dur_field_num(rt, v) {
+          // Duration fields are mathematical values: -0 normalizes to +0.
+          // tm_dur_field_num preserves the Double -0 (ToNumber(-0) is -0),
+          // which made Temporal.Duration/basic.js assertDuration(-0) fail
+          // "Expected SameValue(-0, 0) to be true" (AO 2 new reds).
+          Ok(x) => if x == 0.0 { 0.0 } else { x }
           Err(e) => return Err(e)
         }
       }

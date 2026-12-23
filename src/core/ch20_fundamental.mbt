@@ -2275,7 +2275,24 @@ fn call_object_method(
     // 20.1.2.20: non-objects are returned unchanged.
     let v = arg(args, 0)
     match v {
-      VObj(_) | VFunc(_) => {
+      VObj(id) =>
+        // step 2: ? O.[[PreventExtensions]](). For a Proxy that is
+        // 10.5.4, whose false trap result raises TypeError (step 3).
+        // spec_prevent_extensions only flips the arena slot and never
+        // sees the trap: throws-when-false.js.
+        if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+          let pargs : Array[Value] = [v]
+          match proxy_object_dispatch(rt, "preventExtensions", v, pargs) {
+            Ok(Some(_)) => ()
+            Ok(None) => {
+              let _ = spec_prevent_extensions(rt, v)
+            }
+            Err(e) => return Err(e)
+          }
+        } else {
+          let _ = spec_prevent_extensions(rt, v)
+        }
+      VFunc(_) => {
         let _ = spec_prevent_extensions(rt, v)
       }
       _ => ()

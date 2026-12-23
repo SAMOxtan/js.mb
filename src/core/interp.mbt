@@ -357,12 +357,13 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
           proxy_key_value(key),
           ov,
         ])
-      // 10.5.8.1 step 6.a: target.[[Get]](P, Receiver). Recurse through
-      // get_prop_accessor so a Proxy target re-enters its own get-trap
-      // lookup; a plain arena read (get_value_prop) only sees the Proxy
-      // object's %Object.prototype% chain and loses Function.prototype
-      // members such as `call` / `apply` / `bind`.
-      Ok(None) => return get_prop_accessor(rt, target, key)
+      // 10.5.8.1 step 7.a: target.[[Get]](P, Receiver) — the ORIGINAL
+      // Receiver (ov = this Proxy), not the target. get_prop_accessor
+      // would substitute target as the receiver, so a getter on the
+      // target sees `this === target` instead of the Proxy
+      // (trap-is-undefined-receiver.js). The receiver-aware variant
+      // keeps it through both the prototype walk and Proxy recursion.
+      Ok(None) => return get_prop_accessor_receiver(rt, target, key, ov)
       Err(e) => return Err(e)
     }
   }
@@ -4519,6 +4520,13 @@ fn call_value(
         // (non-callable-join-string-tag.js). The arena kind stays
         // "Array" for dense elems / own length / builtinTag detection.
         rt.objs[obj_id_of(ao)].proto[0] = proto_of(rt, "Object")
+        // 9.4.4.6/7 (S7/S22): arguments exotic owns @@iterator, the SAME
+        // function object as Array.prototype.values. %Object.prototype%
+        // has no such member (mapped/unmapped/Symbol.iterator.js use
+        // verifyProperty, which reads the OWN descriptor).
+        let a_it = to_property_key(VSymbol("Symbol.iterator"), rt)
+        set_prop(rt, obj_id_of(ao), a_it, VNative("Array.prototype.values"))
+        ch20_set_flags(rt, ao, a_it, true, false, true)
         ao
       }
       if f.is_arrow == false {

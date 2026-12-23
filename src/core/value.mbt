@@ -893,6 +893,20 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
         let _ = o.elems.pop()
         obj_unmark_hole(rt, id, o.elems.length().to_string())
       }
+      // 23.1.4.1 step ...: shortening deletes EVERY own array-index
+      // property with index >= new length, including the sparse ones
+      // stored in props/keys beyond the dense ceiling
+      // (S15.4.5.2_A3_T4.js: x[4294967294] = ...; x.length = 2).
+      // ch20_array_index_d returns -1 for non-index / hidden keys.
+      let mut sk = o.keys.length() - 1
+      while sk >= 0 {
+        let skey = o.keys[sk]
+        if ch20_array_index_d(rt, skey) >= target.to_double() {
+          let _ = o.props.remove(skey)
+          let _ = o.keys.remove(sk)
+        }
+        sk = sk - 1
+      }
       while o.elems.length() < target {
         let k = o.elems.length()
         o.elems.push(VUndefined)

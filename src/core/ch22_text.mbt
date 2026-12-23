@@ -717,6 +717,12 @@ fn call_ch22_text(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if name == "String" {
+    // 22.1.1.1 step 1: If value is not present, let s be "".
+    // arg(args,0) returns VUndefined for an empty argument list, so
+    // to_string_checked would yield "undefined" (S15.5.1.1_A2_T1.js).
+    if args.length() == 0 {
+      return Ok(VStr(""))
+    }
     // 22.1.1.1: ToString(value) = 7.1.17 ToPrimitive(input, string).
     // Align with new_ch22_text's `new String(value)` path, which already
     // uses to_string_checked. Going through to_string(VObj) directly

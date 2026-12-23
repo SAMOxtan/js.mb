@@ -205,8 +205,78 @@ fn call_native(
   if name == "Iterator.prototype[Symbol.toStringTag]" {
     return Ok(VStr("Iterator"))
   }
-  if name == "Iterator.prototype.constructor.set" ||
-    name == "Iterator.prototype[Symbol.toStringTag].set" {
+  if name == "Iterator.prototype[Symbol.toStringTag].set" {
+    // 27.1.3.3 SetterThatIgnoresPrototypeProperties(home=%Iterator.prototype%,
+    // p=@@toStringTag, v). jillclimb prototype_setter::Setter::IteratorTag;
+    // the MoonBit shape mirrors ch29_es2026.mbt's Error.prototype.stack.set.
+    if obj_id_of(this_v) == proto_of(rt, "Iterator") {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Iterator.prototype @@toStringTag setter rejects the home object",
+          ),
+        ),
+      )
+    }
+    match this_v {
+      VObj(_) | VFunc(_) | VNative(_) => ()
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Iterator.prototype @@toStringTag setter requires an Object",
+            ),
+          ),
+        )
+    }
+    let key = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+    let v = arg(args, 0)
+    if spec_has_own_prop(rt, this_v, key) {
+      // Existing own property: Set(this, p, v, true), independent of the
+      // caller's strictness (set_prop_accessor consults is_strict(rt)).
+      let saved = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+      if rt.strict.length() > 0 {
+        rt.strict[0] = true
+      }
+      let sr = set_prop_accessor(rt, this_v, key, v)
+      if rt.strict.length() > 0 {
+        rt.strict[0] = saved
+      }
+      match sr {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      // No own descriptor: CreateDataPropertyOrThrow ignores the inherited
+      // accessor (this very setter), so no recursion into the home object.
+      match this_v {
+        VObj(_) =>
+          if spec_is_extensible(rt, this_v) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot create property on non-extensible object",
+                ),
+              ),
+            )
+          }
+        _ => ()
+      }
+      match this_v {
+        VFunc(fid) => {
+          set_func_prop(rt, fid, key, v)
+          ch20_set_flags(rt, this_v, key, true, true, true)
+        }
+        _ =>
+          match array_like_cdp(rt, this_v, key, v) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+      }
+    }
+    return Ok(VUndefined)
+  }
+  if name == "Iterator.prototype.constructor.set" {
     return Ok(VUndefined)
   }
   // 23.1.3.29 Array.prototype.toLocaleString: invoke toLocaleString on
@@ -918,6 +988,25 @@ fn call_native_new_t(
       Err(e) => return Err(e)
     }
     return ch23_apply_newtarget_proto(rt, r, "SuppressedError", new_target)
+  }
+  // 20.1.1.1 step 1: when NewTarget is neither undefined nor the active
+  // function, Object(value) ignores `value` entirely and returns
+  // OrdinaryCreateFromConstructor(NewTarget, "%Object.prototype%").
+  // new_ch20 below calls ch20_to_object_value, which hands back the
+  // argument itself (subclass-object-arg.js: new O({a:1}).a stayed 1).
+  // VUndefined is this engine's "no explicit newTarget" token, i.e. the
+  // active-function case in `new Object(value)`.
+  if name == "Object" {
+    let active = match new_target {
+      VUndefined => true
+      VNative(n) => n == "Object"
+      _ => false
+    }
+    if active == false {
+      let fresh = VObj(new_obj(rt, "Object", proto_of(rt, "Object")))
+      return ch23_apply_newtarget_proto(rt, fresh, "Object", new_target)
+    }
+    return Ok(ch20_to_object_value(rt, arg(args, 0)))
   }
   if head == "Object" ||
     head == "Function" ||

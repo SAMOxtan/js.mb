@@ -2000,6 +2000,11 @@ fn init_ch23(rt : RT) -> Unit {
   def_getter(rt, tp, "byteLength", "TypedArray.prototype.byteLength")
   def_getter(rt, tp, "byteOffset", "TypedArray.prototype.byteOffset")
   def_getter(rt, tp, "length", "TypedArray.prototype.length")
+  // 22.2.3.28: %TypedArray%.prototype.toString is THE SAME built-in
+  // function object as Array.prototype.toString, not a separate intrinsic
+  // (toString.js: assert.sameValue fails on two distinct VNative tokens).
+  set_prop(rt, tp, "toString", VNative("Array.prototype.toString"))
+  ch20_set_flags(rt, VObj(tp), "toString", true, false, true)
 
   // 23.2.2: %TypedArray% is an intrinsic function object whose .prototype
   // is tp and which is the [[Prototype]] of every concrete constructor.

@@ -26,6 +26,7 @@ priv enum Ch22rNode {
   Ch22rNClass(Array[(Int32, Int32)], Bool) // inclusive code point ranges + negated
   Ch22rNBound(Int32) // zero-width: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`
   Ch22rNBack(Int32) // backreference to capture group number
+  Ch22rNBackName(Array[Int32]) // \k<Name>: ALL capture indices of a duplicate name
   Ch22rNConcat(Array[Ch22rNode])
   Ch22rNAlt(Array[Ch22rNode])
   Ch22rNGroup(Int32, Ch22rNode) // capture index, -1 = non-capturing `(?:…)`
@@ -459,10 +460,14 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
   }
   let save = p.pos
   p.pos = p.pos + 1
-  let mut n1 = 0
+  // 11.8.3.1: the MV of DecimalDigits is a mathematical value (2**53-1
+  // in quantifier-integer-limit.js), NOT an Int32. Accumulating in Int32
+  // wraps a 16-digit prefix into a small/negative bound, turning b{2**53-1}
+  // into b{0} (empty-string match) or a bogus out-of-order SyntaxError.
+  let mut n1 = 0.0
   let mut d1 = 0
   while ch22r_is_digit(ch22r_peek(p)) {
-    n1 = n1 * 10 + ch22r_adv(p) - 48
+    n1 = n1 * 10.0 + (ch22r_adv(p) - 48).to_double()
     d1 = d1 + 1
   }
   if d1 == 0 {
@@ -472,14 +477,14 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
     p.pos = save
     return Ok(None)
   }
-  let mut n2 = 0
+  let mut n2 = 0.0
   let mut d2 = 0
   let mut open_end = true
   if ch22r_peek(p) == 44 {
     p.pos = p.pos + 1
     open_end = false
     while ch22r_is_digit(ch22r_peek(p)) {
-      n2 = n2 * 10 + ch22r_adv(p) - 48
+      n2 = n2 * 10.0 + (ch22r_adv(p) - 48).to_double()
       d2 = d2 + 1
     }
   }
@@ -491,11 +496,15 @@ fn ch22r_read_quant(p : Ch22rParser) -> Result[(Int32, Int32)?, String] {
     return Ok(None)
   }
   p.pos = p.pos + 1
-  let max = if open_end { n1 } else if d2 == 0 { -1 } else { n2 }
-  if max >= 0 && max < n1 {
+  // Check ordering in the exact Double domain BEFORE clamping, so a
+  // genuine `{big,small}` still throws even when both exceed Int32.
+  if open_end == false && d2 > 0 && n2 < n1 {
     return Err("Numbers out of order in {} quantifier")
   }
-  Ok(Some((n1, max)))
+  let i1 = if n1 > 2147483647.0 { 2147483647 } else { n1.to_int() }
+  let i2 = if n2 > 2147483647.0 { 2147483647 } else { n2.to_int() }
+  let max = if open_end { i1 } else if d2 == 0 { -1 } else { i2 }
+  Ok(Some((i1, max)))
 }
 
 ///|
@@ -530,6 +539,22 @@ fn ch22r_parse_piece(p : Ch22rParser) -> Result[Ch22rNode, String] {
       let qc = ch22r_peek(p)
       if qc == 42 || qc == 43 || qc == 63 {
         return Err("Nothing to repeat")
+      }
+      // 22.2.1.1 / S15.10.1_A1_T13..T16: a SECOND quantifier in {...}
+      // form (x{1}{1,}) is also "Nothing to repeat", not an Annex B
+      // literal "{". Only a COMPLETE QuantifierPrefix counts: an
+      // incomplete "{1", a bare "{" or "{}" stays a PatternCharacter,
+      // so the [~U] literal-bracket behaviour is untouched.
+      if qc == 123 {
+        let qsave = p.pos
+        let q2 = match ch22r_read_quant(p) {
+          Ok(x) => x
+          Err(_) => None
+        }
+        if q2 is Some(_) {
+          return Err("Nothing to repeat")
+        }
+        p.pos = qsave
       }
       Ok(Ch22rNRepeat(atom, pair.0, pair.1, greedy))
     }
@@ -928,19 +953,24 @@ fn ch22r_parse_escape(
       return Err("Invalid named backreference")
     }
     p.pos = p.pos + 1
-    let mut g = -1
+    // 22.2.2.1: a name may be defined by several disjoint capturing
+    // groups (duplicate named groups). Collect EVERY index in source
+    // order; resolving only the first makes an unset group win.
+    let gs : Array[Int32] = []
     let mut nj = 0
     while nj < p.names.length() {
       if p.names[nj].0 == nm {
-        g = p.names[nj].1
-        break
+        gs.push(p.names[nj].1)
       }
       nj = nj + 1
     }
-    if g < 0 {
+    if gs.length() == 0 {
       return Err("Invalid named backreference")
     }
-    return Ok(Ch22rNBack(g))
+    if gs.length() == 1 {
+      return Ok(Ch22rNBack(gs[0]))
+    }
+    return Ok(Ch22rNBackName(gs))
   }
   if c == 112 || c == 80 {
     // 22.2.1.1: without u/v, `\p` / `\P` are Annex B IdentityEscapes
@@ -1401,6 +1431,50 @@ fn ch22r_match_node(
       }
       let st = caps[s0]
       let en = caps[s0 + 1]
+      let n2 = en - st
+      if pos + n2 > len {
+        return false
+      }
+      let mut i = 0
+      let mut ok = true
+      while i < n2 {
+        if ch22r_char_eq(
+            s.at(st + i).to_int(),
+            s.at(pos + i).to_int(),
+            ctx.fold,
+          ) ==
+          false {
+          ok = false
+        }
+        i = i + 1
+      }
+      if ok {
+        k(pos + n2, caps)
+      } else {
+        false
+      }
+    }
+    Ch22rNBackName(gs) => {
+      // "For each integer k of indexes, if cap[k] is not undefined,
+      //  set s to cap[k]" — the LAST participating group wins.
+      let mut sel = -1
+      let mut gi = 0
+      while gi < gs.length() {
+        let g = gs[gi]
+        let s0 = 2 * (g - 1)
+        if g >= 1 &&
+          s0 + 1 < caps.length() &&
+          caps[s0] >= 0 &&
+          caps[s0 + 1] >= 0 {
+          sel = g
+        }
+        gi = gi + 1
+      }
+      if sel < 0 {
+        return k(pos, caps)
+      }
+      let st = caps[2 * (sel - 1)]
+      let en = caps[2 * (sel - 1) + 1]
       let n2 = en - st
       if pos + n2 > len {
         return false
