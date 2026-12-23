@@ -556,7 +556,7 @@ fn spec_expr_children(e : Expr) -> Array[Expr] {
   match e {
     ELit(_) | EIdent(_) | EThis | EHole => []
     ETemplate(_, parts) => parts
-    ETaggedTemplate(tag, _, _, parts) => {
+    ETaggedTemplate(tag, _, _, parts, _) => {
       let out : Array[Expr] = [tag]
       let mut i = 0
       while i < parts.length() {

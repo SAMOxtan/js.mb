@@ -149,7 +149,41 @@ fn call_native(
     return Ok(this_v)
   }
   if name == "AsyncIteratorPrototype[Symbol.asyncDispose]" {
-    return Ok(VUndefined)
+    // 27.1.3.2: NewPromiseCapability(%Promise%) then GetMethod(O,"return").
+    // Every abrupt is IfAbruptRejectPromise, i.e. a rejection rather than
+    // a thrown exception (throw-return-getter.js / throw-return.js).
+    let cap = ch27_new_pending_promise(rt)
+    let pid = obj_id_of(cap)
+    let m = match get_prop_accessor(rt, this_v, "return") {
+      Ok(x) => x
+      Err(f) => {
+        ch27_reject(rt, pid, me_flow_value(rt, f))
+        return Ok(cap)
+      }
+    }
+    if m is VUndefined || m is VNull {
+      ch27_resolve(rt, pid, VUndefined)
+      return Ok(cap)
+    }
+    if is_callable(m) == false {
+      ch27_reject(
+        rt,
+        pid,
+        error_obj(rt, "TypeError", "O.return is not callable"),
+      )
+      return Ok(cap)
+    }
+    let result = match call_value(rt, this_v, m, []) {
+      Ok(x) => x
+      Err(f) => {
+        ch27_reject(rt, pid, me_flow_value(rt, f))
+        return Ok(cap)
+      }
+    }
+    // ch27_resolve expands a thenable result via NewPromiseResolveThenableJob,
+    // so `return Promise.reject(...)` propagates its rejection to cap.
+    ch27_resolve(rt, pid, result)
+    return Ok(cap)
   }
   // 27.1.3: %Iterator.prototype% accessor getters/setters.
   if name == "Iterator.prototype.constructor" {
@@ -735,6 +769,35 @@ fn ch23_apply_newtarget_proto(
   kind : String,
   new_target : Value,
 ) -> Result[Value, Flow] {
+  // 9.1.1.3.3 for non-function newTargets (VNative constructors such as
+  // Object, or a Proxy(function(){})). The VFunc path below only consults
+  // the function's own descriptor; these tokens need one ordinary
+  // [[Get]] of "prototype" with abrupt propagation instead.
+  // A `match` arm cannot carry a trailing `return` in MoonBit (the
+  // parser reads it as the next pattern), so use a guarded block here.
+  if (new_target is VFunc(_)) == false {
+    match v {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let p = match get_prop_accessor(rt, new_target, "prototype") {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          // VNative tokens carry only length/name as own keys in this
+          // engine, so map the intrinsic name to its registered prototype.
+          let pp = match (p, new_target) {
+            (VObj(x), _) => x
+            (_, VNative(n)) => proto_of(rt, n)
+            _ => -1
+          }
+          if pp >= 0 && pp != proto_of(rt, kind) {
+            rt.objs[id].proto[0] = pp
+          }
+        }
+      _ => ()
+    }
+    return Ok(v)
+  }
   match (v, new_target) {
     (VObj(id), VFunc(fid)) =>
       if id >= 0 && id < rt.objs.length() && fid >= 0 && fid < rt.funcs.length() {
@@ -1361,7 +1424,8 @@ fn is_constructor_value(rt : RT, v : Value) -> Bool {
       f.is_arrow == false &&
       f.is_generator == false &&
       f.is_async == false &&
-      f.props.contains("_is_generator") == false
+      f.props.contains("_is_generator") == false &&
+      f.props.contains("_is_method") == false
     }
     VNative(n) => native_is_constructor(n)
     // 10.5: a Proxy exotic object has [[Construct]] exactly when its

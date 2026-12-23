@@ -122,7 +122,8 @@ pub(all) enum Expr {
   /// 13.3.11 TaggedTemplate: tag expression, cooked quasis, raw quasis and
   /// substitution expressions. The evaluator builds a TemplateStringsArray
   /// (with its own `raw`) and calls the tag with it as the first argument.
-  ETaggedTemplate(Expr, Array[String], Array[String], Array[Expr])
+  /// 13.3.11.2 [[Site]]: parse-node identity for the realm TemplateMap.
+  ETaggedTemplate(Expr, Array[String], Array[String], Array[Expr], Int32)
   EIdent(String)
   EThis
   EArray(Array[Expr])

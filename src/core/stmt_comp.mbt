@@ -495,7 +495,7 @@ fn for_expr_can_capture(e : Expr) -> Bool {
     ECall(f, args, _) => for_expr_can_capture(f) || for_exprs_can_capture(args)
     EArray(xs) | ESeq(xs) => for_exprs_can_capture(xs)
     ETemplate(_, xs) => for_exprs_can_capture(xs)
-    ETaggedTemplate(f, _, _, xs) =>
+    ETaggedTemplate(f, _, _, xs, _) =>
       for_expr_can_capture(f) || for_exprs_can_capture(xs)
     _ => true
   }
@@ -1256,7 +1256,7 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           // function bodies see their own.
           let direct = match x {
             ECall(_, _, opt) => opt == false
-            ETaggedTemplate(_, _, _, _) => true
+            ETaggedTemplate(_, _, _, _, _) => true
             _ => false
           }
           let saved_tp = rt.tail_pos[0]

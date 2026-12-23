@@ -440,6 +440,149 @@ fn call_array_method(
 }
 
 ///|
+/// 23.1.2.1 Array.from ( items [ , mapfn [ , thisArg ] ] ).
+/// Full spec path: GetMethod(items, @@iterator), IsConstructor(C),
+/// Construct(C) / Construct(C, «len»), CreateDataPropertyOrThrow,
+/// Set(A, "length", k, true), and IfAbruptCloseIterator.
+fn ch23_array_from(
+  rt : RT,
+  c : Value,
+  src : Value,
+  mapfn : Value,
+  t : Value,
+) -> Result[Value, Flow] {
+  let has_map = (mapfn is VUndefined) == false
+  if has_map && c23_is_callable(mapfn) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Array.from mapfn is not callable")),
+    )
+  }
+  // 7.3.9 GetMethod: GetV on null/undefined is a TypeError.
+  if is_undef_or_null(src) {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Array.from items is null or undefined"),
+      ),
+    )
+  }
+  let boxed = ch20_to_object_value(rt, src)
+  let key = to_property_key(VSymbol("Symbol.iterator"), rt)
+  let meth = match get_prop_accessor(rt, boxed, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let c_is_ctor = is_constructor_value(rt, c) &&
+    (c is VNative("Array")) == false
+  if is_undef_or_null(meth) == false {
+    if c23_is_callable(meth) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "@@iterator is not callable")),
+      )
+    }
+    // step 6.a: Construct(C) with NO arguments (iter-cstm-ctor.js).
+    let a = if c_is_ctor {
+      match construct(rt, c, []) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      make_array(rt, [])
+    }
+    let it = match call_value(rt, boxed, meth, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if iter_is_object(it) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "@@iterator did not return an object"),
+        ),
+      )
+    }
+    let mut k = 0
+    let mut loop_guard = 0
+    while loop_guard < 1000000 {
+      loop_guard = loop_guard + 1
+      let step = match iter_step_value(rt, it) {
+        Ok(x) => x
+        Err(e) => {
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      let v = match step {
+        None => break
+        Some(x) => x
+      }
+      let mapped = if has_map {
+        match call_value(rt, t, mapfn, [v, VNum(k.to_double())]) {
+          Ok(x) => x
+          Err(e) => {
+            let _ = iter_close(rt, it)
+            return Err(e)
+          }
+        }
+      } else {
+        v
+      }
+      match c25_cdp_checked(rt, a, k.to_string(), mapped) {
+        Ok(_) => ()
+        Err(e) => {
+          // 6.g.x IfAbruptCloseIterator(iterator, defineStatus)
+          let _ = iter_close(rt, it)
+          return Err(e)
+        }
+      }
+      k = k + 1
+    }
+    let _ = match array_like_set_throw(rt, a, "length", VNum(k.to_double())) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    return Ok(a)
+  }
+  // array-like path (steps 7-19).
+  let len = match array_like_len_full(rt, boxed) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // step 12: Construct(C, «len») -- Array.from_forwards-length-*.js
+  let a = if c_is_ctor {
+    match construct(rt, c, [VNum(len)]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    make_array(rt, [])
+  }
+  let mut i = 0L
+  while i.to_double() < len {
+    let v = match array_like_get(rt, boxed, i.to_string()) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mapped = if has_map {
+      match call_value(rt, t, mapfn, [v, VNum(i.to_double())]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      v
+    }
+    let _ = match c25_cdp_checked(rt, a, i.to_string(), mapped) {
+      Ok(u) => u
+      Err(e) => return Err(e)
+    }
+    i = i + 1L
+  }
+  let _ = match array_like_set_throw(rt, a, "length", VNum(len)) {
+    Ok(u) => u
+    Err(e) => return Err(e)
+  }
+  Ok(a)
+}
+
+///|
 fn call_array_static(
   rt : RT,
   this_v : Value,
@@ -477,19 +620,10 @@ fn call_array_static(
     return Ok(a)
   }
   if m == "from" {
-    let src = arg(args, 0)
-    let mapfn = arg(args, 1)
-    let t = arg(args, 2)
-    if (mapfn is VUndefined) == false && c23_is_callable(mapfn) == false {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "Array.from mapfn is not callable")),
-      )
-    }
-    let out = match ch23_from_items(rt, src, mapfn, t) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    return Ok(make_array(rt, out))
+    // 23.1.2.1: the receiver C is the constructor. The old branch
+    // collected items then made a plain Array, dropping Construct(C),
+    // CreateDataPropertyOrThrow and Set(A,"length",k,true).
+    return ch23_array_from(rt, this_v, arg(args, 0), arg(args, 1), arg(args, 2))
   }
   not_impl(rt, "Array." + m)
 }

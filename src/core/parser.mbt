@@ -64,6 +64,8 @@ priv struct Parser {
   /// ContainsAwait (the arrow's [Await] parameter is inherited), so a
   /// ClassStaticBlock's `await` restriction still applies to them.
   mut in_arrow_params : Bool
+  /// 13.3.11.2: sequential [[Site]] ids for TaggedTemplate parse nodes.
+  mut tmpl_site : Int32
 }
 
 ///|
@@ -1189,6 +1191,7 @@ fn parse_program_with_strict_ex(
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    tmpl_site: 0,
   }
   let stmts : Array[Stmt] = []
   while kind(p, 0) != "eof" {
@@ -1274,6 +1277,7 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    tmpl_site: 0,
   }
   parse_expr(p)
 }
@@ -3824,7 +3828,10 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      e = ETaggedTemplate(e, cooked, raws, parts)
+      // 13.3.11.2: one [[Site]] per TaggedTemplate parse node.
+      let site = p.tmpl_site
+      p.tmpl_site = p.tmpl_site + 1
+      e = ETaggedTemplate(e, cooked, raws, parts, site)
       continue
     }
     // 13.4.2 UpdateExpression: LeftHandSideExpression [no LineTerminator
@@ -5626,6 +5633,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    tmpl_site: 0,
   }
   let syn : ModuleSyntax = {
     body: [],

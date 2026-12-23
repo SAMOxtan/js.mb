@@ -1502,7 +1502,14 @@ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
 ///|
 /// 7.3.19 OrdinaryHasInstance with abrupt [[GetPrototypeOf]] propagation.
 fn instance_of_checked(rt : RT, a : Value, b : Value) -> Result[Bool, Flow] {
-  let pid = obj_id_of(get_value_prop(rt, b, "prototype"))
+  // 7.3.19 step 4-5: `Let P be Get(C,"prototype")` is a `?` step. The
+  // plain get_value_prop projection swallowed a throwing accessor into
+  // VUndefined and returned false (prototype-getter-with-object-*.js).
+  let pv = match get_prop_accessor(rt, b, "prototype") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let pid = obj_id_of(pv)
   if pid < 0 {
     return Ok(false)
   }
@@ -1974,16 +1981,12 @@ fn apply_binop(
   // throwing valueOf into NaN (order-of-evaluation.js).
   let nx = to_number_prim(pa, rt)
   let ny = to_number_prim(pb, rt)
-  let ia = if is_nan(nx) || nx > 1.0e308 || nx < -1.0e308 {
-    0
-  } else {
-    nx.to_int()
-  }
-  let ib = if is_nan(ny) || ny > 1.0e308 || ny < -1.0e308 {
-    0
-  } else {
-    ny.to_int()
-  }
+  // 13.15 / 6.1.6.1.x: ToInt32 of the ALREADY converted operands.
+  // nx.to_int() was a Double->Int32 truncation that saturated outside
+  // the Int32 range instead of wrapping modulo 2**32
+  // (S9.5_A2.* ToInt32 boundary fixtures).
+  let ia = binop_int32(nx)
+  let ib = binop_int32(ny)
   if op == "&" {
     return Ok(VNum((ia & ib).to_double()))
   }
@@ -2114,6 +2117,10 @@ fn drop_method_prototype(rt : RT, f : Value) -> Unit {
     gf.props.contains("_is_async_generator") {
     return
   }
+  // 10.2.1 / 14.3.8: a MethodDefinition does NOT run MakeConstructor,
+  // so [[Construct]] is absent. Hidden props (not `keys`) keep this out
+  // of OrdinaryOwnPropertyKeys, exactly like _is_generator.
+  gf.props["_is_method"] = VBool(true)
   let _ = gf.props.remove("prototype")
   let _ = gf.props.remove(ch20_desc_key("prototype"))
   let mut gki = 0
@@ -2180,10 +2187,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
         _ => normal_c(lit_value(l))
       }
-    ETaggedTemplate(tag_expr, cooked, raws, parts) => {
-      // 13.3.11.2 GetTemplateObject: a fresh TemplateStringsArray whose
-      // `raw` own property is the raw quasi array. Both are ordinary arrays
-      // here; freezing is not observable to the harness self-tests.
+    ETaggedTemplate(tag_expr, cooked, raws, parts, site) => {
+      // 13.3.11.2 GetTemplateObject: the realm TemplateMap is keyed by
+      // the TemplateLiteral Parse Node (the parser-assigned site id).
       let mut tv = this_v
       let callee = match tag_expr {
         EIdent(_) | EMember(_, _) | EIndex(_, _) => {
@@ -2205,22 +2211,35 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           comp_value(__c)
         }
       }
-      let cooked_vals : Array[Value] = []
-      let mut qi = 0
-      while qi < cooked.length() {
-        cooked_vals.push(VStr(cooked[qi]))
-        qi = qi + 1
+      let cache_key = "tmpl:" + site.to_string()
+      let strings = if rt.protos.contains(cache_key) {
+        VObj(rt.protos[cache_key])
+      } else {
+        let cooked_vals : Array[Value] = []
+        let mut qi = 0
+        while qi < cooked.length() {
+          cooked_vals.push(VStr(cooked[qi]))
+          qi = qi + 1
+        }
+        let tpl = make_array(rt, cooked_vals)
+        let raw_vals : Array[Value] = []
+        let mut ri = 0
+        while ri < raws.length() {
+          raw_vals.push(VStr(raws[ri]))
+          ri = ri + 1
+        }
+        let raw_arr = make_array(rt, raw_vals)
+        // step 7: SetIntegrityLevel(rawObj, frozen) — elements stay
+        // enumerable, all W/C flags false, object non-extensible.
+        ch20_set_integrity(rt, raw_arr, true)
+        // step 8: non-writable, non-enumerable, non-configurable "raw".
+        set_prop(rt, obj_id_of(tpl), "raw", raw_arr)
+        ch20_set_flags(rt, tpl, "raw", false, false, false)
+        // step 9: SetIntegrityLevel(template, frozen).
+        ch20_set_integrity(rt, tpl, true)
+        rt.protos[cache_key] = obj_id_of(tpl)
+        tpl
       }
-      let strings = make_array(rt, cooked_vals)
-      let raw_vals : Array[Value] = []
-      let mut ri = 0
-      while ri < raws.length() {
-        raw_vals.push(VStr(raws[ri]))
-        ri = ri + 1
-      }
-      let raw_arr = make_array(rt, raw_vals)
-      set_prop(rt, obj_id_of(strings), "raw", raw_arr)
-      ch20_set_flags(rt, strings, "raw", false, false, false)
       let argv : Array[Value] = [strings]
       // Evaluating substitutions is NOT a tail position; suppress the flag
       // so a nested call cannot be mistaken for this function's tail call.
@@ -2400,11 +2419,18 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__kc) {
               return __kc
             }
+            // 13.2.5.5 step 1 precedes step 6: `? ToPropertyKey` must run
+            // BEFORE evaluating the value expression, and its abrupt
+            // completion must propagate (computed-property-name-
+            // topropertykey-before-value-evaluation.js).
+            let ck = match to_property_key_checked(comp_value(__kc), rt) {
+              Ok(x) => x
+              Err(e) => return comp_of_flow(e)
+            }
             let __c = eval_expr(rt, env, this_v, ve)
             if is_abrupt(__c) {
               return __c
             }
-            let ck = to_property_key(comp_value(__kc), rt)
             let pv = if spec_is_anonymous_function_definition(ve) {
               named_evaluation(rt, comp_value(__c), sfn_name_key(ck))
             } else {
@@ -2417,7 +2443,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__kc) {
               return __kc
             }
-            let k = to_property_key(comp_value(__kc), rt)
+            let k = match to_property_key_checked(comp_value(__kc), rt) {
+              Ok(x) => x
+              Err(e) => return comp_of_flow(e)
+            }
             let f = make_func(
               rt,
               sfn_name_key(k),
@@ -2501,7 +2530,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__kc) {
               return __kc
             }
-            let k = to_property_key(comp_value(__kc), rt)
+            let k = match to_property_key_checked(comp_value(__kc), rt) {
+              Ok(x) => x
+              Err(e) => return comp_of_flow(e)
+            }
             let prefix = if is_get { "get " } else { "set " }
             let f = make_func(
               rt,
@@ -2672,44 +2704,26 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             }
             return comp_of_result(rc)
           }
-          // 13.5.1.2 / 9.1.1.2.1: `delete Identifier` inside a `with`
-          // resolves to a Property Reference whose [[Base]] is the
-          // Object Environment Record's binding object, so the property
-          // must actually be deleted. Ordinary environment references
-          // (and the global object record) keep the non-strict no-op.
+          // 13.5.1.2: resolve the Reference through the normal binding
+          // channel (with @@unscopables, object/global records all handled
+          // by resolve_binding), then delegate to delete_ref. RBEnv gives
+          // false; RBUnresolvable gives true.
           _ =>
             match x {
               EIdent(name) => {
-                let mut cur = env
-                let mut hops = 0
-                let mut binding_obj : Value = VUndefined
-                while binding_obj is VUndefined &&
-                      cur >= 0 &&
-                      cur < rt.envs.length() &&
-                      hops < 64 {
-                  let e = rt.envs[cur]
-                  if e.kind == "object" &&
-                    e.obj_env.length() > 0 &&
-                    e.obj_env[0] >= 0 {
-                    let oid = e.obj_env[0]
-                    if has_prop(rt, oid, name) {
-                      binding_obj = VObj(oid)
-                    }
-                  }
-                  if e.parent.length() == 0 {
-                    hops = 64
-                  } else {
-                    cur = e.parent[0]
-                    hops = hops + 1
-                  }
-                }
-                if binding_obj is VUndefined {
-                  return normal_c(VBool(true))
-                }
-                let rr = ref_prop(binding_obj, name, is_strict(rt))
-                return comp_of_result(delete_ref(rt, rr))
+                let r = resolve_binding(rt, env, name)
+                return comp_of_result(delete_ref(rt, r))
               }
-              _ => return normal_c(VBool(true))
+              // step 1: the operand is STILL evaluated. A non-Reference
+              // result returns true, but `delete foo()` must call foo and
+              // propagate its abrupt completion.
+              _ => {
+                let __c = eval_expr(rt, env, this_v, x)
+                if is_abrupt(__c) {
+                  return __c
+                }
+                return normal_c(VBool(true))
+              }
             }
         }
       }
@@ -2772,7 +2786,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if op == "-" {
               return normal_c(VNum(-d))
             }
-            return normal_c(VNum((-to_integer(prim, rt) - 1).to_double()))
+            // 6.1.6.1.2 Number::bitwiseNOT = -ToInt32(x) - 1.
+            // to_integer is an Int32 projection, not ToInt32.
+            // Double domain avoids the -(-2**31) Int32 overflow.
+            return normal_c(VNum(0.0 - binop_int32(d).to_double() - 1.0))
           }
         }
       }
@@ -2783,22 +2800,40 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         Ok(v) => v
         Err(f) => return comp_of_flow(f)
       }
-      // 13.4.?? Postfix/Update: ToNumeric(old) then +1n for a BigInt,
-      // +1 (Number) otherwise. Coercing BigInt through ToNumber here made
-      // `i++` on a BigInt loop variable silently leave the BigInt domain.
-      let nv = match old {
+      // 13.4.1 / 13.4.2 step 2: Let oldValue be
+      // ? ToNumeric(? GetValue(lhs)). The plain `to_number` projection
+      // re-ran ToPrimitive with no abrupt channel, and the postfix branch
+      // returned the UNCONVERTED `old` (var x=false; var y=x++ gives
+      // false instead of 0 -- S11.3.1_A4_T*.js).
+      let prim = match to_primitive_input(rt, old, "number") {
+        Ok(v) => v
+        Err(f) => return comp_of_flow(f)
+      }
+      if prim is VSymbol(_) {
+        return comp_of_result(
+          Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot convert a Symbol to a number"),
+            ),
+          ),
+        )
+      }
+      let old_num = match prim {
+        VBigInt(s) => VBigInt(s)
+        _ => VNum(to_number_prim(prim, rt))
+      }
+      // 13.4.1 step 3: +1n for a BigInt, +1 (Number) otherwise.
+      let nv = match old_num {
         VBigInt(s) =>
           VBigInt(tm_dec_add(s, if op == "++" { "1" } else { "-1" }))
-        _ => {
-          let d = to_number(old, rt)
-          VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
-        }
+        VNum(d) => VNum(if op == "++" { d + 1.0 } else { d - 1.0 })
+        _ => VNum(nan())
       }
       let _ = match assign_target(rt, env, this_v, x, nv) {
         Ok(v) => v
         Err(f) => return comp_of_flow(f)
       }
-      normal_c(if prefix { nv } else { old })
+      normal_c(if prefix { nv } else { old_num })
     }
     EBinary(op, a, b) => {
       if op == "&&" || op == "||" || op == "??" {

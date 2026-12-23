@@ -596,7 +596,19 @@ fn tm_method_generic(
         FThrow(error_obj(rt, "TypeError", "withCalendar requires a calendar")),
       )
     }
-    let _ = match tm_calendar(rt, tm_arg(args, 0)) {
+    // 28.x ToTemporalCalendarSlotValue -> ParseTemporalCalendarString:
+    // a string that parses as a TemporalISOString carries its calendar in
+    // the [u-ca=...] annotation, defaulting to "iso8601". Only strings
+    // that do NOT parse as ISO are calendar identifiers. tm_calendar's
+    // VStr branch applies the identifier grammar to EVERY string (it was
+    // deliberately tightened for constructor calendar fields), so feed
+    // it the normalized slot instead of the raw ISO text.
+    let cv = tm_arg(args, 0)
+    let cal_arg = match cv {
+      VStr(s) if tm_calendar_value_ok(s) => VStr("iso8601")
+      _ => cv
+    }
+    let _ = match tm_calendar(rt, cal_arg) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

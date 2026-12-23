@@ -334,15 +334,24 @@ fn ds_suppressed_error(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       i = i - 1
     }
   }
+  let msg = arg(args, 2)
+  if (msg is VUndefined) == false {
+    // 3.1 step 5.a: `? ToString(message)`. The plain to_string projection
+    // swallowed Symbol.toPrimitive / toString / valueOf abrupt completions
+    // and turned a Symbol result into a string instead of a TypeError.
+    let ms = match to_string_checked(msg, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    set_prop(rt, id, "message", VStr(ms))
+    ch20_set_flags(rt, VObj(id), "message", true, false, true)
+  }
+  // steps 4-5: message, then error, then suppressed. Object.getOwnPropertyNames
+  // order is asserted by order-of-args-evaluation.js.
   set_prop(rt, id, "error", arg(args, 0))
   ch20_set_flags(rt, VObj(id), "error", true, false, true)
   set_prop(rt, id, "suppressed", arg(args, 1))
   ch20_set_flags(rt, VObj(id), "suppressed", true, false, true)
-  let msg = arg(args, 2)
-  if (msg is VUndefined) == false {
-    set_prop(rt, id, "message", VStr(to_string(msg, rt)))
-    ch20_set_flags(rt, VObj(id), "message", true, false, true)
-  }
   Ok(e)
 }
 

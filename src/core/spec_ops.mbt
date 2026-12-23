@@ -1083,6 +1083,15 @@ fn binop_uint32(d : Double) -> Double {
 }
 
 ///|
+/// 7.1.6 ToInt32 of an ALREADY ToNumber'd double (bitwise binops / unary ~
+/// own the ToNumeric pass). to_int32(Value) would run ToPrimitive again.
+fn binop_int32(d : Double) -> Int32 {
+  let u = binop_uint32(d)
+  let s = if u >= 2147483648.0 { u - 4294967296.0 } else { u }
+  s.to_int()
+}
+
+///|
 /// 7.1.6 ToInt32.
 fn to_int32(v : Value, rt : RT) -> Int32 {
   let u = to_uint32(v, rt)

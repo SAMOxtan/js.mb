@@ -353,6 +353,22 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
           FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")),
         )
       }
+      // 6.2.5.6 step 6.a.ii: HasPrimitiveBase(V) -> ToObject(base).
+      // The ordinary [[Set]] walk starts at obj_id_of(receiver); a
+      // primitive receiver has -1, so an inherited Proxy `set` trap on
+      // Number.prototype / String.prototype / Boolean.prototype /
+      // Symbol.prototype would never be reached.
+      if r.super_ref == false &&
+        (
+          v is VNum(_) ||
+          v is VStr(_) ||
+          v is VBool(_) ||
+          v is VSymbol(_) ||
+          v is VBigInt(_)
+        ) {
+        let boxed = ch20_to_object_value(rt, v)
+        return set_prop_accessor(rt, boxed, private_brand_key(rt, r.name), w)
+      }
       let key = private_brand_key(rt, r.name)
       // 6.2.5.6 PutValue step 5.b -> 7.3.?? PrivateSet step 4:
       // an entry whose [[Kind]] is ~method~ cannot be written to.
@@ -463,7 +479,11 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       }
       Ok(VBool(ok))
     }
-    _ => Ok(VBool(true))
+    // 13.5.1.2 step 4.c: Environment Record DeleteBinding. A var /
+    // function / lexical binding is non-deletable, so the non-strict
+    // result is false (strict `delete Identifier` is an Early Error).
+    RBEnv(_) => Ok(VBool(false))
+    RBUnresolvable => Ok(VBool(true))
   }
 }
 

@@ -1198,7 +1198,15 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
           VFunc(_) | VNative(_) => "Function"
           VObj(id) =>
             if id >= 0 && id < rt.objs.length() {
-              ch20_builtin_tag(rt.objs[id].kind)
+              // 20.5.2: %Error.prototype% has NO [[ErrorData]] internal
+              // slot even though bootstrap reuses the "Error" object kind
+              // for it (same carve-out as the stack getter). step 8 of
+              // Object.prototype.toString must see builtinTag "Object".
+              if id == proto_of(rt, "Error") {
+                "Object"
+              } else {
+                ch20_builtin_tag(rt.objs[id].kind)
+              }
             } else {
               "Object"
             }
@@ -1291,7 +1299,10 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
     }
     _ => ()
   }
-  let meth = match get_value_slot(rt, v, ch20_iterator_key(rt)) {
+  // 7.4.x GetIterator / GetMethod(obj, @@iterator): `? Get` is abrupt-
+  // capable. get_value_slot swallowed a throwing @@iterator getter into
+  // "value is not iterable" (errors-iterabletolist-failures.js).
+  let meth = match get_prop_accessor(rt, v, ch20_iterator_key(rt)) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

@@ -100,7 +100,7 @@ fn spec_collect_labels_expr(
   match e {
     ELit(_) | EIdent(_) | EThis | EHole => Ok(())
     ETemplate(_, parts) => spec_collect_labels_exprs(parts, labels, iters)
-    ETaggedTemplate(tag, _, _, parts) => {
+    ETaggedTemplate(tag, _, _, parts, _) => {
       let _ = match spec_collect_labels_expr(tag, labels, iters) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)

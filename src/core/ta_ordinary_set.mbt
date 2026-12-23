@@ -144,6 +144,22 @@ fn ta_internal_set(
   receiver : Value,
 ) -> Result[Bool, Flow] {
   let oid = obj_id_of(o)
+  // 10.5.9 [[Set]] ( P, V, Receiver ): a Proxy anywhere in the
+  // prototype chain owns the "set" trap dispatch. ta_ordinary_set
+  // recurses through ta_internal_set, so this is the single place to
+  // route it (previously only the Reflect.set top-level boundary did).
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let ps : Array[Value] = [o, VUndefined, v, receiver]
+    match proxy_reflect_dispatch(rt, "set", o, key, ps) {
+      Ok(Some(VBool(b))) => return Ok(b)
+      Ok(Some(_)) => return Ok(true)
+      Ok(None) =>
+        // step 7: trap absent -> target.[[Set]](P, V, Receiver).
+        // The dispatcher replaced ps[0] with proxy_chain_leaf.
+        return ta_internal_set(rt, ps[0], key, v, receiver)
+      Err(e) => return Err(e)
+    }
+  }
   if ta_is_instance(rt, oid) {
     let (canon, idx) = ta_canonical_index(key)
     if canon {

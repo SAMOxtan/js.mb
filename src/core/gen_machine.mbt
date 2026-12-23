@@ -96,7 +96,7 @@ fn gen_expr_has_yield(e : Expr) -> Bool {
     EFieldInit(x, _) => gen_expr_has_yield(x)
     EYield(_) | EYieldStar(_) => true
     ETemplate(_, xs) | ESeq(xs) | EArray(xs) => gen_exprs_has_yield(xs)
-    ETaggedTemplate(t, _, _, xs) =>
+    ETaggedTemplate(t, _, _, xs, _) =>
       gen_expr_has_yield(t) || gen_exprs_has_yield(xs)
     EFunc(_, _, _, _, _) | EArrow(_, _, _) | EClass(_, _, _) => false
     EObject(ps) => gen_props_has_yield(ps)
