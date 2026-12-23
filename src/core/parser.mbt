@@ -1559,7 +1559,13 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     return Ok(SEmpty)
   }
   if k == "keyword" {
-    if t == "var" || t == "let" || t == "const" {
+    // 5.1.5: `let` is a terminal symbol; a Unicode-escaped spelling is
+    // an IdentifierName, not the LexicalDeclaration head. jillclimb
+    // parse_literal::binding classifies terminal-vs-IdentifierName the
+    // same way. parse_primary already accepts "let" as EIdent.
+    if t == "var" ||
+      t == "const" ||
+      (t == "let" && raw_has_no_escape(raw_at(p, 0))) {
       return parse_var(p)
     }
     if t == "if" {
@@ -1897,7 +1903,38 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
       break
     }
   }
-  skip_semi(p)
+  // 13.3.1.1 / 13.3.1.2 Early Errors: the BoundNames of a
+  // LexicalDeclaration's BindingList must not contain "let". A line
+  // terminator does not trigger ASI here: `let\nlet = x` matches
+  // LexicalDeclaration first, then static semantics reject it.
+  let is_lexical = match vk {
+    KVar => false
+    _ => true
+  }
+  if is_lexical {
+    let mut bi = 0
+    while bi < decls.length() {
+      let nm = spec_bound_names(decls[bi].0)
+      let mut bj = 0
+      while bj < nm.length() {
+        if nm[bj] == "let" {
+          return Err(
+            "SyntaxError: 'let' is disallowed as a lexical binding name",
+          )
+        }
+        bj = bj + 1
+      }
+      bi = bi + 1
+    }
+    // 13.3.1.1: LexicalDeclaration ends with ';' (possibly by ASI).
+    // `skip_semi` is silent, so `let\nawait 0;` became `let await;`
+    // plus a stray `0;`. Only tighten the lexical forms.
+    if stmt_end_ok(p) == false {
+      return Err("SyntaxError: unexpected token in lexical declaration")
+    }
+  } else {
+    skip_semi(p)
+  }
   Ok(SVar(vk, decls))
 }
 
@@ -2487,6 +2524,24 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     let pat = match parse_pattern(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    // 13.3.1.1 Early Errors apply to ForDeclaration too:
+    // `for (let let in {})` must be a parse-phase SyntaxError.
+    let is_lexical = match vk {
+      KVar => false
+      _ => true
+    }
+    if is_lexical {
+      let nm = spec_bound_names(pat)
+      let mut bj = 0
+      while bj < nm.length() {
+        if nm[bj] == "let" {
+          return Err(
+            "SyntaxError: 'let' is disallowed as a lexical binding name",
+          )
+        }
+        bj = bj + 1
+      }
     }
     if is_kw(p, "of") || is_kw(p, "in") {
       // 12.9: `of` is a terminal whose code points must appear literally;

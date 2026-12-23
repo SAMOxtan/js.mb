@@ -596,6 +596,33 @@ def full_harness_async(files):
     return full_harness(files) + ASYNC_DONE_SHIM
 
 
+HASHBANG_TERMINATORS = "\n\r\u2028\u2029"
+
+
+def split_hashbang(src):
+    """12.5 HashbangComment is recognized ONLY at the absolute start of the
+    Source Text. The runner prepends its harness, which would bury `#!` in
+    the middle of the string and turn it into a parse error. Hoist the
+    comment (including its LineTerminator) to the very front of the
+    assembled source, then run the harness as usual.
+
+    jillclimb's tests/conformance/test262.bzl uses one action per case and
+    passes the original source to the engine, so the comment stays at
+    offset 0 there; this is the equivalent for a string-concatenating
+    runner. Only `#!` at offset 0 changes anything, so every other case is
+    emitted byte-for-byte as before.
+    """
+    if not src.startswith("#!"):
+        return "", src
+    i = 2
+    n = len(src)
+    while i < n and src[i] not in HASHBANG_TERMINATORS:
+        i += 1
+    if i < n:
+        i += 1
+    return src[:i], src[i:]
+
+
 def mb_wrapped(s, width=1200, indent="  "):
     """`mb_expr` on fixed-size slices, joined with a line break before each
     `+`. A single 20 KB JS source would otherwise become one MoonBit line and
@@ -744,6 +771,11 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
     ]
     for c in chosen:
         src = by_path[c["path"]]
+        # 12.5: keep a HashbangComment at the absolute start of the
+        # assembled Source Text (see split_hashbang). Harmless for all
+        # other cases (returns "", src).
+        hashbang, body_src = split_hashbang(src)
+        hb = snapshot.mb_expr(hashbang) + " + " if hashbang else ""
         fm = parse_frontmatter(src)
         inc = ""
         for name in fm.get("includes", []):
@@ -762,7 +794,7 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             host_prefix = "$262.agent.setCanBlock(false);\n"
         elif c["id"] in can_block_true_ids:
             host_prefix = "$262.agent.setCanBlock(true);\n"
-        body = mb_wrapped(host_prefix + inc + src)
+        body = mb_wrapped(host_prefix + inc + body_src)
         is_async = c["id"] in async_ids
         # Module ParseGoal always wins over the async observer: top-level
         # `await`, `import defer` and module link/evaluate semantics are only
@@ -787,16 +819,16 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
                     '("' + sp.replace('"', '') + '", ' + fn + '())'
                     for sp, fn in fx)
                 call = ("eval_t262_module_registry([(\"t262:module\", " +
-                        h + " + " + body + "), " + pairs + "])")
+                        hb + h + " + " + body + "), " + pairs + "])")
             else:
-                call = ("eval_t262_module(" + h + " + " + body + ")")
+                call = ("eval_t262_module(" + hb + h + " + " + body + ")")
         elif is_async:
             # Script-goal flags: [async] — drain the Promise job queue and
             # observe the `$DONE` contract instead of the plain synchronous
             # completion. Parse-phase failures still surface as
             # SyntaxError:parse, so async negative templates are unaffected.
-            main = (snapshot.mb_expr(prefix) + " + full_t262_harness_async() + "
-                    + body)
+            main = (hb + snapshot.mb_expr(prefix) +
+                    " + full_t262_harness_async() + " + body)
             fx = fx_of_case.get(c["id"])
             if fx:
                 pairs = ', '.join(
@@ -807,7 +839,7 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             else:
                 call = "eval_t262_async(" + main + ")"
         else:
-            call = ("eval_t262(" + snapshot.mb_expr(prefix)
+            call = ("eval_t262(" + hb + snapshot.mb_expr(prefix)
                     + " + full_t262_harness() + " + body + ")")
         name = c["id"].replace('"', "")
         # Put the expectation on its own line. `moon fmt` may reflow a long

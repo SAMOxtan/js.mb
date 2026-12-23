@@ -51,14 +51,18 @@ def build_case(fc, by_id, files, harness, harness_async):
     h = harness_async if is_async else harness
     # Print the real assertion message through console.log; the engine's
     # evaluate() collects console output into EvalOutcome.output.
-    body = inc + src
+    # 12.5: a HashbangComment must stay at offset 0 of the assembled
+    # Source Text. fg.split_hashbang is shared with full_gap.emit_batch so
+    # the local diagnostic and the CI shard see identical source.
+    hashbang, body_src = fg.split_hashbang(src)
+    body = inc + body_src
     wrapped = (
         'try {\n' + body +
         '\n} catch (e) {\n'
         '  console.log("MSG:" + String(e && e.name) + ":" + '
         'String(e && e.message));\n}\n'
     )
-    full = prefix + h + wrapped
+    full = hashbang + prefix + h + wrapped
     return full, is_async
 
 
