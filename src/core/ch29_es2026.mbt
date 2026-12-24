@@ -289,7 +289,7 @@ fn ch29_dispatch(
     // GetWrappedValue reads `length` and `name` of a callable before
     // creating the wrapped function; a throwing getter must surface as a
     // TypeError (WrappedFunction/length-throws-typeerror, name-...).
-    if is_callable(v) {
+    if is_callable(v) || proxy_is_callable(rt, v) {
       let keys : Array[String] = ["length", "name"]
       let mut len_v = VUndefined
       let mut ki = 0
@@ -335,6 +335,14 @@ fn ch29_dispatch(
         }
         _ => ()
       }
+    } else if ch27_is_object(v) {
+      // 3.1.x GetWrappedValue: only primitives and callable values can
+      // cross the realm boundary. A plain object (globalThis, {}, a
+      // revoked callable proxy's fallback, …) has no wrapped counterpart
+      // and must throw a TypeError from the caller's realm.
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed")),
+      )
     }
     return Ok(v)
   }
