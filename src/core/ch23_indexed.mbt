@@ -1058,6 +1058,11 @@ fn new_typed_array(
         ta_from_object_arg(rt, kind, a0)
       }
     }
+    // 23.2.5.1.3/.4/.5: a FUNCTION is an object argument too. Falling
+    // through to an empty view skipped GetMethod(@@iterator) entirely, so
+    // `var obj = function(){}; obj[Symbol.iterator] = {}; new TA(obj)`
+    // did not throw (ctors/object-arg/iterator-not-callable-throws.js).
+    VFunc(_) | VNative(_) => ta_from_object_arg(rt, kind, a0)
     _ => Ok(ta_make(rt, kind, []))
   }
 }
