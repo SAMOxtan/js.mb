@@ -4551,7 +4551,16 @@ fn call_value(
       while fi < f_annex.length() {
         // Annex B is web-legacy semantics: a strict FunctionBody never
         // creates the var-scoped shadow bindings (onlystrict family).
-        if f_sloppy && annexb_eval_blocked(rt, venv, f_annex[fi]) == false {
+        // B.3.3.1 step 1.a.ii (skip-param): when F is a formal parameter
+        // name, NO var-scoped shadow binding may be created at all. The
+        // publication path already consults _b33_param_blockers, but the
+        // FunctionBody hoisting loop used to create an `undefined` binding
+        // in the separate varEnv anyway, shadowing the parameter's default
+        // value (block-decl-func-skip-dft-param family, 8 cases).
+        let is_param = str_contains(f_ppacked, "\u{1}" + f_annex[fi] + "\u{1}")
+        if f_sloppy &&
+          is_param == false &&
+          annexb_eval_blocked(rt, venv, f_annex[fi]) == false {
           vnames.push(f_annex[fi])
         }
         fi = fi + 1
