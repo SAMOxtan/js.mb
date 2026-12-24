@@ -94,6 +94,11 @@ pub(all) enum GK {
   /// CEK stack, so `iter.return()` / `iter.throw()` can run IteratorClose
   /// on the live iterator before the completion escapes.
   KForOfIter(Value, Expr, Stmt, Int32, Int32, Value, String)
+  /// 14.7.5.4 / 27.4: declaration-form for-of (`for (var x of ...)`)
+  /// reified into the CEK. The binding uses BindPattern semantics on a
+  /// per-iteration environment, not PutValue on an existing reference.
+  KForOfDeclRhs(VarKind, Pat, Stmt, Int32, Value, String)
+  KForOfDeclIter(Value, VarKind, Pat, Stmt, Int32, Int32, Value, String)
   /// YieldExpressions inside the assignment-form LHS of a for-of head.
   KForOfYields(
     Value,
@@ -211,7 +216,23 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
       }
       false
     }
-    SBlock(ss) | STry(ss, _, _) => gen_stmts_has_yield(ss)
+    SBlock(ss) => gen_stmts_has_yield(ss)
+    STry(ss, cc, fin) => {
+      // 27.4: a YieldExpression in the CATCH or FINALLY block is just as
+      // much a suspension point as one in the try body. Checking only the
+      // try body sent the whole STry to the ordinary evaluator, which
+      // swallowed the yield and ran the enclosing for-of to completion on
+      // the first next() (for-of/yield-from-catch.js, yield-from-finally.js).
+      let catch_has = match cc {
+        Some((_, cs)) => gen_stmts_has_yield(cs)
+        None => false
+      }
+      let fin_has = match fin {
+        Some(fs) => gen_stmts_has_yield(fs)
+        None => false
+      }
+      gen_stmts_has_yield(ss) || catch_has || fin_has
+    }
     SIf(c, t, f) => {
       if gen_expr_has_yield(c) || gen_stmt_has_yield(t) {
         return true
@@ -722,6 +743,17 @@ fn gen_step_stmt(
       stack.push(KLabel(n))
       CExec(b, env, tv)
     }
+    SForIn(k, pat, rhs, body, true) =>
+      // 27.4: a declaration-form for-of whose RHS or body contains a
+      // YieldExpression must be reified too. Falling through to
+      // eval_stmt_comp ran the whole loop in one next() (for-of/yield.js,
+      // yield-star.js, yield-from-try/catch/finally.js).
+      if gen_expr_has_yield(rhs) || gen_stmt_has_yield(body) {
+        stack.push(KForOfDeclRhs(k, pat, body, env, tv, ""))
+        CEval(rhs, env, tv)
+      } else {
+        gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
+      }
     SForInAssign(lhs, rhs, body, is_of) =>
       if is_of {
         // 14.7.5.4 ForIn/OfBodyEvaluation reified: GetIterator once, then
@@ -1169,6 +1201,39 @@ fn gen_apply_frame(
             }
           Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
         }
+      }
+    }
+    KForOfDeclRhs(k, pat, body, env, tv, label) => {
+      let it = match iter_get(rt, v) {
+        Ok(x) => x
+        Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+      let loop_env = new_env(rt, env)
+      stack.push(KForOfDeclIter(it, k, pat, body, loop_env, env, tv, label))
+      CValue(VUndefined)
+    }
+    KForOfDeclIter(it, k, pat, body, loop_env, env, tv, label) => {
+      let _ = v
+      match iter_step_value(rt, it) {
+        Ok(None) => CValue(VUndefined)
+        Ok(Some(kv)) => {
+          // Boundary frame stays below the body so a suspension inside
+          // the body can still run IteratorClose on abrupt unwinding.
+          stack.push(KForOfDeclIter(it, k, pat, body, loop_env, env, tv, label))
+          let bound = match (k, pat) {
+            (KVar, PatIdent(n)) =>
+              match put_value(rt, resolve_binding(rt, env, n), kv) {
+                Ok(_) => Ok(())
+                Err(e) => Err(e)
+              }
+            _ => bind_pattern(rt, loop_env, loop_env, pat, kv)
+          }
+          match bound {
+            Ok(_) => CExec(body, loop_env, tv)
+            Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+          }
+        }
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
     }
     KForOfRhs(lhs, body, env, tv, label) => {
@@ -1659,6 +1724,7 @@ fn gen_unwind(
         | KForBody(_, _, _, _, _)
         | KLabel(_)
         | KForOfIter(_, _, _, _, _, _, _)
+        | KForOfDeclIter(_, _, _, _, _, _, _, _)
         | KDstrIter(_, _)
         | KYieldStar(_, _) => if barrier < 0 { barrier = idx }
         _ => ()
@@ -1763,6 +1829,27 @@ fn gen_unwind(
               Err(_) => ()
             }
           }
+        KForOfDeclIter(it, _, _, _, _, _, _, _) => {
+          let closing = kind == "return" || kind == "throw" || kind == "break"
+          if closing {
+            match iter_close(rt, it) {
+              Ok(_) =>
+                if kind == "break" {
+                  out = Some(CValue(VUndefined))
+                  searching = false
+                }
+              Err(FThrow(te)) =>
+                if kind == "throw" {
+                  out = Some(CThrow(val))
+                  searching = false
+                } else {
+                  out = Some(CThrow(te))
+                  searching = false
+                }
+              Err(_) => ()
+            }
+          }
+        }
         KForOfIter(it, _, _, _, _, _, _) => {
           // 7.4.6 IteratorClose: a break/return/throw (or a labelled
           // break targeting this loop) closes the live iterator. If the

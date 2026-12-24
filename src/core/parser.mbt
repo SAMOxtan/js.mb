@@ -2440,6 +2440,14 @@ fn for_await_assign_node(lhs : Expr, rhs : Expr, body : Stmt) -> Stmt {
 /// silently shadow a `const c` and skip TDZ checks.
 fn pat_to_expr(pat : Pat) -> Expr {
   match pat {
+    // 8.6.3 / 13.15.1: an ArrayBindingPattern elision (`for ([,] of ...)`)
+    // has NO assignment target. parse_pattern encodes it as the sentinel
+    // PatIdent("_hole"); projecting that into EIdent("_hole") made the
+    // assignment write to an identifier that does not exist — silent in
+    // sloppy mode, but a strict-mode ReferenceError
+    // (for-of/dstr/array-elision-* [strict]). EHole is already the
+    // expression-level elision and is skipped by assign_pattern_dispatch.
+    PatIdent("_hole") => EHole
     PatIdent(n) => EIdent(n)
     PatDefault(p, d) => EAssign("=", pat_to_expr(p), d)
     PatArray(items, rest) => {
