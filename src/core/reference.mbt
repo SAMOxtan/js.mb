@@ -449,6 +449,30 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
 /// the constructor). Start the walk at the receiver's [[Prototype]] so a
 /// private field that happens to hold a function is never misclassified.
 fn private_method_kind(rt : RT, v : Value, key : String) -> Bool {
+  // 15.7: STATIC private elements are installed on the constructor
+  // itself, and `this` inside a static method is that same constructor.
+  // The prototype walk below would start at %Function.prototype% and
+  // never see them. A static private method is a function-valued own
+  // property with E=false (set_func_prop + W/E/C=true/false/true), while
+  // a static private FIELD is W/E/C=true, so the enumerable flag keeps
+  // writable fields assignable (private-static-method-not-writable.js).
+  match v {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        let f = rt.funcs[fid]
+        if f.props.contains(key) {
+          match f.props[key] {
+            VFunc(_) | VNative(_) =>
+              if ch20_flag_at(ch20_flags_of(rt, v, key), 1) == false {
+                return true
+              }
+            _ => return false
+          }
+          return false
+        }
+      }
+    _ => ()
+  }
   let mut cur = spec_get_prototype_of(rt, v)
   let mut hops = 0
   while hops < 32 {
