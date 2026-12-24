@@ -105,7 +105,13 @@ def load_archive(path):
             name = member.name.split("/", 1)[-1]  # strip the archive root dir
             if not (name.startswith("test/") or name.startswith("harness/")):
                 continue
-            if not name.endswith(".js"):
+            # Non-JS fixtures are real module sources (JSON modules, text
+            # modules). build_index / stats_of / verify_index count ONLY .js
+            # files, so admitting them here does NOT change any committed
+            # manifest field or index digest; it only lets fixture_graph
+            # register them in the module registry. Binary fixtures
+            # (.bin/.png) stay out: mb_wrapped would embed control bytes.
+            if not name.endswith((".js", ".json", ".txt")):
                 continue
             f = tf.extractfile(member)
             if f is None:
@@ -739,8 +745,12 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
                 # `Test262Error`, `$262` etc. must be present here too.
                 # Without this, namespace/internals self-import cases all
                 # die with `ReferenceError: assert is not defined`.
+                # JSON/text module sources are NOT JavaScript: a harness
+                # prefix would corrupt ParseJSONModule's input. Only JS
+                # fixtures need the injected globals.
+                pre = "" if spec.endswith((".json", ".txt")) else "full_t262_harness() + "
                 fx_lines = ["///|", "fn " + name + "() -> String {",
-                            "  full_t262_harness() + " + mb_wrapped(fsrc),
+                            "  " + pre + mb_wrapped(fsrc),
                             "}", ""]
                 fx_funcs.extend(fx_lines)
             fx_of_case[c["id"]].append((spec, fx_pool[k]))
