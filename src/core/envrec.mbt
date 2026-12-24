@@ -228,6 +228,15 @@ fn var_target_env(rt : RT, env : Int32) -> Int32 {
   let mut cur = env
   let mut hops = 0
   while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    // 19.2.1.3 / 18.2.1.1: a STRICT direct eval owns its varEnv == its
+    // own new lexEnv, so a `var` inside the eval (even in a nested block)
+    // must never walk past that record into the caller's function env.
+    // The marker is installed only on that strict-eval lexEnv and points
+    // at ITSELF, so ordinary FunctionBody / parameterEnv chains are
+    // untouched (var-env-var-strict-caller / -source families).
+    if rt.envs[cur].vars.contains("_own_var_env") {
+      return cur
+    }
     let k = rt.envs[cur].kind
     if k == "function" || k == "global" || k == "module" {
       return cur

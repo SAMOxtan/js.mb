@@ -5433,6 +5433,14 @@ fn exec_program_in(
       // whose outer is the caller's environment. A strict eval also owns
       // its varEnv; a sloppy eval's varEnv is the caller's variable env.
       let lex_env = new_env(rt, env)
+      // 19.2.1.3: a strict eval's lexEnv IS its varEnv. Mark it so every
+      // var declaration reached through this or a nested block stops here
+      // instead of walking into the caller's Function Environment Record
+      // (which both creates a stray undefined binding there and leaves
+      // the eval's own binding unassigned).
+      if is_sloppy == false {
+        rt.envs[lex_env].vars["_own_var_env"] = VBool(true)
+      }
       let ve = if is_sloppy { var_target_env(rt, lex_env) } else { lex_env }
       // Annex B is web-legacy semantics only. A strict eval must not see
       // ANY Annex B publication marker, including one left on the var env
