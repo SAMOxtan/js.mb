@@ -421,7 +421,8 @@ fn eval_decl_instantiation(
     let mut cur = env
     let mut hops = 0
     while cur != ve && cur >= 0 && cur < rt.envs.length() && hops < 64 {
-      if rt.envs[cur].kind != "object" {
+      if rt.envs[cur].kind != "object" &&
+        rt.envs[cur].vars.contains(char_of(0) + "catch_env") == false {
         let mut vi = 0
         while vi < names.length() {
           let n = names[vi]
@@ -488,7 +489,11 @@ fn eval_decl_instantiation(
     let n = names[i]
     if rt.envs[ve].vars.contains(n) == false &&
       annexb_eval_blocked(rt, env, n) == false {
+      // 19.2.1.3 step 16.b.i / step 15.d.ii: CreateMutableBinding(N, true)
+      // + InitializeBinding(N, undefined). D=true makes this binding
+      // deletable by a sloppy `delete N` inside the same eval.
       rt.envs[ve].vars[n] = VUndefined
+      rt.envs[ve].deletable[n] = true
     }
     i = i + 1
   }
@@ -636,6 +641,39 @@ fn eval_decl_instantiation(
 /// TopLevelVarDeclaredNames into the Global Environment Record as
 /// `undefined` before ScriptEvaluation. Function declarations are already
 /// instantiated by hoist_func_decls; here we only pre-create their names.
+/// 9.1.1.4.11 HasVarDeclaration(N): the global Environment Record's
+/// [[VarNames]] is modelled by the own properties installed by
+/// CreateGlobalVarBinding / CreateGlobalFunctionBinding on the global
+/// object (writable, enumerable, non-configurable data properties).
+fn spec_global_has_var_declaration(rt : RT, n : String) -> Bool {
+  let gv = VObj(rt.global[0])
+  if spec_has_own_prop(rt, gv, n) == false {
+    return false
+  }
+  let fl = ch20_flags_of(rt, gv, n)
+  ch20_flag_at(fl, 0) && ch20_flag_at(fl, 1) && ch20_flag_at(fl, 2) == false
+}
+
+///|
+/// 9.1.1.4.12 HasLexicalDeclaration(N): the global DeclarativeRecord is
+/// the child env recorded on env 0 by eval_block_comp (a fresh env holding
+/// the top-level let / const / class bindings of every executed Script).
+fn spec_global_has_lexical_declaration(rt : RT, n : String) -> Bool {
+  let gk = char_of(0) + "global_lex_env"
+  match rt.envs[0].vars.get(gk) {
+    Some(VNum(d)) => {
+      let e = d.to_int()
+      if e >= 0 && e < rt.envs.length() {
+        rt.envs[e].vars.contains(n) || rt.envs[e].uninit.contains(n)
+      } else {
+        false
+      }
+    }
+    _ => false
+  }
+}
+
+///|
 fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
   let names : Array[String] = []
   spec_top_level_var_declared_names(stmts, names)

@@ -270,6 +270,10 @@ fn eval_try_comp(
       match catch_clause {
         Some((pat, cbody)) => {
           let cenv = new_env(rt, env)
+          // Annex B.3.5 / sec-variablestatements-in-catch-blocks: the
+          // environment record for a Catch clause is exempt from
+          // EvalDeclarationInstantiation's step 5.d.ii.2.a.i SyntaxError.
+          rt.envs[cenv].vars[char_of(0) + "catch_env"] = VBool(true)
           match bind_pattern(rt, cenv, cenv, pat, comp_value(b)) {
             Ok(_) => c = eval_block_comp(rt, cenv, this_v, cbody)
             Err(f) => return comp_of_flow(f)
@@ -1189,13 +1193,33 @@ fn eval_switch_comp(
     Ok(x) => x
     Err(out) => return out
   }
+  // 14.12.1 / 14.12.2: the whole CaseBlock gets ONE blockEnv. Its
+  // lexical declarations are instantiated BEFORE any CaseClause selector
+  // is evaluated, and every clause's StatementList shares that env. The
+  // old code evaluated selectors in the outer env and gave each clause a
+  // fresh child env (eval_block_comp), so a `let` in the first clause was
+  // invisible to the second (scope-lex-close-*.js) and a selector could
+  // not see the block's TDZ binding (scope-lex-open-case.js).
+  let switch_env = new_env(rt, env)
+  let all_bodies : Array[Stmt] = []
+  let mut ai = 0
+  while ai < cases.length() {
+    let (_, abody) = cases[ai]
+    let mut aj = 0
+    while aj < abody.length() {
+      all_bodies.push(abody[aj])
+      aj = aj + 1
+    }
+    ai = ai + 1
+  }
+  create_lexical_bindings(rt, switch_env, all_bodies)
   let mut start = -1
   let mut i = 0
   while i < cases.length() {
     let (ce, _) = cases[i]
     match ce {
       Some(x) => {
-        let cv = match expr_comp(rt, env, this_v, x) {
+        let cv = match expr_comp(rt, switch_env, this_v, x) {
           Ok(y) => y
           Err(out) => return out
         }
@@ -1225,12 +1249,11 @@ fn eval_switch_comp(
   if start < 0 {
     return normal_c(VUndefined)
   }
-  let switch_env = new_env(rt, env)
   let mut v = VUndefined
   let mut j = start
   while j < cases.length() {
     let (_, body) = cases[j]
-    let s = eval_block_comp(rt, switch_env, this_v, body)
+    let s = eval_stmt_list_comp(rt, switch_env, switch_env, this_v, body)
     // 14.12.2 CaseBlockEvaluation step 3: an abrupt completion is
     // returned as ? UpdateEmpty(R, V) instead of falling through to the
     // next CaseClause. loop_iter treats an unlabelled CContinue as "next
@@ -1304,7 +1327,11 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           // current scope chain, so it correctly targets the catch
           // parameter; only the hoisting half needs the guard.
           let had_binding = rt.envs[target].vars.contains(ident_name) ||
-            rt.envs[target].uninit.contains(ident_name)
+            rt.envs[target].uninit.contains(ident_name) ||
+            // 19.2.1.3: a deleted eval var binding keeps a tombstone so
+            // a later `var x;` in the same eval does not resurrect it
+            // (var-env-var-init-local-new-delete.js).
+            rt.envs[target].deletable.contains(ident_name)
           if had_binding == false {
             let _ = match bind_pattern(rt, target, env, pat, VUndefined) {
               Ok(__jsmb_v) => __jsmb_v

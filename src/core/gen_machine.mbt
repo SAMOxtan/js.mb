@@ -48,6 +48,10 @@ pub(all) enum GK {
   /// (`{ get [yield]() {} }`) is a suspension point. The evaluated key is
   /// parked in a hidden binding and substituted back into the property.
   KObjComputedKey(Array[Prop], Int32, Int32, Int32, Value)
+  /// 15.7: a computed ClassElementName containing a YieldExpression is a
+  /// suspension point. The key is parked in an index-scoped hidden binding
+  /// and substituted back before the class definition is evaluated.
+  KClassKey(Array[ClassElem], Int32, String?, Expr?, Int32, Value)
   /// 13.16 CommaOperator: value of the LAST expression; every operand is
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
@@ -127,6 +131,11 @@ priv enum GC {
   CEval(Expr, Int32, Value)
   CValue(Value)
   CYield(Value)
+  /// 14.4.14 step 5.a.vii / 27.6.3 GeneratorYield: `yield*` forwards the
+  /// inner IteratorResult OBJECT itself, so `Get(innerResult, "value")` is
+  /// NOT performed while the delegated iteration is incomplete
+  /// (star-rhs-iter-*-res-done-no-value.js).
+  CYieldResult(Value)
   CYieldStar(Value, Value)
   CReturn(Value)
   CThrow(Value)
@@ -145,7 +154,8 @@ fn gen_expr_has_yield(e : Expr) -> Bool {
     ETemplate(_, xs) | ESeq(xs) | EArray(xs) => gen_exprs_has_yield(xs)
     ETaggedTemplate(t, _, _, xs, _) =>
       gen_expr_has_yield(t) || gen_exprs_has_yield(xs)
-    EFunc(_, _, _, _, _) | EArrow(_, _, _) | EClass(_, _, _) => false
+    EFunc(_, _, _, _, _) | EArrow(_, _, _) => false
+    EClass(_, _, elems) => gen_class_elems_have_yield(elems)
     EObject(ps) => gen_props_has_yield(ps)
     EUnary(_, x)
     | EUpdate(_, x, _)
@@ -165,6 +175,32 @@ fn gen_expr_has_yield(e : Expr) -> Bool {
     ECall(c, xs, _) | ENew(c, xs) =>
       gen_expr_has_yield(c) || gen_exprs_has_yield(xs)
   }
+}
+
+///|
+///|
+/// 15.7 ClassElementName computed keys are evaluated at class-definition
+/// time (unlike method bodies / field initializers, which are nested
+/// function contexts). Only those keys make an EClass a suspension site.
+fn gen_class_elems_have_yield(elems : Array[ClassElem]) -> Bool {
+  let mut i = 0
+  while i < elems.length() {
+    let k = match elems[i] {
+      CEMethod(key, _, _, _, _) => Some(key)
+      CEField(key, _, _) => Some(key)
+      CEAccessor(key, _, _, _, _) => Some(key)
+      _ => None
+    }
+    match k {
+      Some(CKComputed(x)) =>
+        if gen_expr_has_yield(x) {
+          return true
+        }
+      _ => ()
+    }
+    i = i + 1
+  }
+  false
 }
 
 ///|
@@ -409,6 +445,7 @@ fn gen_bind_catch(
   tv : Value,
 ) -> GC {
   let cenv = new_env_kind(rt, env, "declarative")
+  rt.envs[cenv].vars[char_of(0) + "catch_env"] = VBool(true)
   match bind_pattern(rt, cenv, cenv, pat, v) {
     Ok(_) => CNext(ss, 0, cenv, tv)
     Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
@@ -640,6 +677,8 @@ fn gen_step_expr(
       let id = new_obj(rt, "Object", proto_of(rt, "Object"))
       gen_obj_prop_step(rt, ps, 0, id, env, tv, stack)
     }
+    EClass(name, parent, elems) =>
+      gen_class_key_step(rt, name, parent, elems, 0, env, tv, stack)
     EAssign(op, target, ve) =>
       if op == "=" &&
         gen_expr_has_yield(target) &&
@@ -773,6 +812,58 @@ fn gen_step_stmt(
 }
 
 ///|
+/// 15.7: replace a computed ClassElementName expression with the hidden
+/// binding holding its already-evaluated value (keeping ToPropertyKey
+/// semantics of CKComputed rather than flattening it to CKName).
+fn gen_class_key_subst(e : ClassElem, nm : String) -> ClassElem {
+  match e {
+    CEMethod(CKComputed(_), a, b, c, d) =>
+      CEMethod(CKComputed(EIdent(nm)), a, b, c, d)
+    CEField(CKComputed(_), a, b) => CEField(CKComputed(EIdent(nm)), a, b)
+    CEAccessor(CKComputed(_), a, b, c, d) =>
+      CEAccessor(CKComputed(EIdent(nm)), a, b, c, d)
+    x => x
+  }
+}
+
+///|
+/// 15.7 / 27.4: computed ClassElementNames are evaluated in source order
+/// at class-definition time, so a YieldExpression in one of them is a real
+/// suspension point (accessor-name-*-computed-yield-expr.js). Park each
+/// evaluated key in an index-scoped hidden binding, then hand the whole
+/// class definition to the ordinary evaluator once no yield remains.
+fn gen_class_key_step(
+  rt : RT,
+  name : String?,
+  parent : Expr?,
+  elems : Array[ClassElem],
+  idx : Int32,
+  env : Int32,
+  tv : Value,
+  stack : Array[GK],
+) -> GC {
+  let mut i = idx
+  while i < elems.length() {
+    let key = match elems[i] {
+      CEMethod(k, _, _, _, _) => Some(k)
+      CEField(k, _, _) => Some(k)
+      CEAccessor(k, _, _, _, _) => Some(k)
+      _ => None
+    }
+    match key {
+      Some(CKComputed(k)) =>
+        if gen_expr_has_yield(k) {
+          stack.push(KClassKey(elems, i, name, parent, env, tv))
+          return CEval(k, env, tv)
+        }
+      _ => ()
+    }
+    i = i + 1
+  }
+  gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, EClass(name, parent, elems)))
+}
+
+///|
 /// 13.2.4.1 / 27.4: accumulate object-literal properties in a generator.
 /// Properties WITHOUT a nested yield are delegated to the ordinary
 /// evaluator (one EObject containing just that property), so every
@@ -791,9 +882,32 @@ fn gen_copy_obj_props(
       let k = ks[j]
       let hidden = k.length() > 0 && k[0].to_int() == 0
       if hidden == false && ch20_is_enumerable(rt, VObj(src), k) {
-        match get_prop_accessor(rt, VObj(src), k) {
-          Ok(v) => set_prop(rt, dst, k, v)
-          Err(f) => return Err(f)
+        // 12.2.6 PropertyDefinitionEvaluation installs accessors as
+        // descriptor pairs. Reading them back through [[Get]] would invoke
+        // the getter and store only its result, so a computed `get [yield]`
+        // / `set [yield]` pair lost both accessors
+        // (accessor-name-computed-yield-expr.js).
+        let so = rt.objs[src]
+        let g = match so.getters.get(k) {
+          Some(x) => x
+          _ => -1
+        }
+        let s = match so.setters.get(k) {
+          Some(x) => x
+          _ => -1
+        }
+        if g >= 0 || s >= 0 {
+          define_accessor(rt, dst, k, g, s)
+          let fl = ch20_flags_of(rt, VObj(src), k)
+          ch20_set_flags(
+            rt, VObj(dst), k,
+            ch20_flag_at(fl, 0), ch20_flag_at(fl, 1), ch20_flag_at(fl, 2),
+          )
+        } else {
+          match get_prop_accessor(rt, VObj(src), k) {
+            Ok(v) => set_prop(rt, dst, k, v)
+            Err(f) => return Err(f)
+          }
         }
       }
       j = j + 1
@@ -1084,6 +1198,12 @@ fn gen_apply_frame(
       ps[idx] = np
       gen_obj_prop_step(rt, ps, idx, id, env, tv, stack)
     }
+    KClassKey(elems, idx, name, parent, env, tv) => {
+      let nm = "_bgen_cck" + idx.to_string()
+      rt.envs[env].vars[nm] = v
+      elems[idx] = gen_class_key_subst(elems[idx], nm)
+      gen_class_key_step(rt, name, parent, elems, idx, env, tv, stack)
+    }
     KObjProp(ps, idx, id, env, tv) => {
       match ps[idx] {
         PropSpread(_) =>
@@ -1205,10 +1325,10 @@ fn gen_apply_frame(
       } else {
         match gen_next_call(rt, iter, v) {
           Ok(res) =>
-            // 7.4.3 IteratorStepValue: Get(iterResult,"done") then, if
-            // not done, Get(iterResult,"value"). Both are ordinary [[Get]]s
-            // whose accessor getters may throw; get_value_prop silently
-            // swallowed those completions (the *-iter-step-err.js family).
+            // 7.4.4 IteratorComplete only reads "done". 14.4.14 sends the
+            // whole innerResult to GeneratorYield when it is NOT done, so a
+            // `value` accessor on an incomplete IteratorResult is never
+            // invoked. Only the done:true branch calls IteratorValue.
             match get_prop_accessor(rt, res, "done") {
               Ok(dv) =>
                 if to_boolean(dv, rt) {
@@ -1217,13 +1337,8 @@ fn gen_apply_frame(
                     Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
                   }
                 } else {
-                  match get_prop_accessor(rt, res, "value") {
-                    Ok(x) => {
-                      stack.push(KYieldStar(iter, VUndefined))
-                      CYield(x)
-                    }
-                    Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
-                  }
+                  stack.push(KYieldStar(iter, VUndefined))
+                  CYieldResult(res)
                 }
               Err(e) => gen_ctrl_of_comp(rt, comp_of_flow(e))
             }
@@ -1648,18 +1763,30 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
       Err(FThrow(e)) => return (CThrow(e), true)
       Err(_) => VUndefined
     }
-    let value = match get_prop_accessor(rt, r, "value") {
-      Ok(x) => x
-      Err(FThrow(e)) => return (CThrow(e), true)
-      Err(_) => VUndefined
-    }
     if to_boolean(done, rt) {
       // 27.6.3.9 step 6.b.v: innerResult done:true COMPLETES the yield*
       // expression with its value; the generator keeps running. Treating
       // it as a throw skipped "after yield*" and the final return.
+      let value = match get_prop_accessor(rt, r, "value") {
+        Ok(x) => x
+        Err(FThrow(e)) => return (CThrow(e), true)
+        Err(_) => VUndefined
+      }
       (CValue(value), true)
     } else {
-      (CYield(value), false)
+      // 14.4.14: an incomplete IteratorResult is forwarded to
+      // GeneratorYield as an OBJECT; IteratorValue is only called for the
+      // done:true completion (star-rhs-iter-thrw-res-done-no-value.js).
+      if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+        let value = match get_prop_accessor(rt, r, "value") {
+          Ok(x) => x
+          Err(FThrow(e)) => return (CThrow(e), true)
+          Err(_) => VUndefined
+        }
+        (CYield(value), false)
+      } else {
+        (CYieldResult(r), false)
+      }
     }
   }
 }
@@ -1716,15 +1843,27 @@ fn gen_delegated_return(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
     Err(FThrow(e)) => return (CThrow(e), true)
     Err(_) => VUndefined
   }
-  let value = match get_prop_accessor(rt, r, "value") {
-    Ok(x) => x
-    Err(FThrow(e)) => return (CThrow(e), true)
-    Err(_) => VUndefined
-  }
   if to_boolean(done, rt) {
+    let value = match get_prop_accessor(rt, r, "value") {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => VUndefined
+    }
     (CReturn(value), true)
   } else {
-    (CYield(value), false)
+    // 14.4.14: only IteratorComplete reads "done" here; the incomplete
+    // IteratorResult is forwarded to GeneratorYield as an OBJECT, so its
+    // `value` getter must not run (star-rhs-iter-rtrn-res-done-no-value.js).
+    if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+      let value = match get_prop_accessor(rt, r, "value") {
+        Ok(x) => x
+        Err(FThrow(e)) => return (CThrow(e), true)
+        Err(_) => VUndefined
+      }
+      (CYield(value), false)
+    } else {
+      (CYieldResult(r), false)
+    }
   }
 }
 
@@ -1976,6 +2115,12 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
           rt.gen_frames[gid] = stack
           set_prop(rt, gid, "_state", VStr("suspendedYield"))
           out = Ok(gen_iter_result(rt, v, false))
+          running = false
+        }
+        CYieldResult(r) => {
+          rt.gen_frames[gid] = stack
+          set_prop(rt, gid, "_state", VStr("suspendedYield"))
+          out = Ok(r)
           running = false
         }
         CYieldStar(iv, rval) => {

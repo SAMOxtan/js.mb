@@ -706,7 +706,10 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
       if p < 0 {
         VNull
       } else {
-        VObj(p)
+        // A "FunctionShadow" arena entry stands for a FUNCTION object used
+        // as [[Prototype]]; identity / chain operations must see VFunc.
+        let sf = shadow_func_of(rt, p)
+        if sf >= 0 { VFunc(sf) } else { VObj(p) }
       }
     }
     VFunc(fid) => {

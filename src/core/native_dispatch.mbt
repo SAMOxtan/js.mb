@@ -78,6 +78,42 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   spec_top_level_var_declared_names(stmts, vnames)
   let fnames_gdi : Array[String] = []
   spec_eval_func_decl_names(stmts, fnames_gdi)
+  let lex : Array[String] = []
+  let fnames : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, fnames, false)
+  // 16.1.5 GlobalDeclarationInstantiation step 5.a/b and 6.a: a new
+  // Script may not declare a lexical name that an earlier Script already
+  // installed as a var/function binding or lexical binding, and may not
+  // declare a var name over an existing lexical binding. These checks run
+  // BEFORE step 7/11 and before ANY binding of this Script is created,
+  // which is why `x` must still be unresolvable afterwards
+  // (script-decl-lex-var.js, script-decl-var-collision.js).
+  let mut gdi_conflict = false
+  let mut ci = 0
+  while ci < lex.length() {
+    if spec_global_has_var_declaration(rt, lex[ci]) ||
+      spec_global_has_lexical_declaration(rt, lex[ci]) {
+      gdi_conflict = true
+    }
+    ci = ci + 1
+  }
+  ci = 0
+  while ci < vnames.length() {
+    if spec_global_has_lexical_declaration(rt, vnames[ci]) {
+      gdi_conflict = true
+    }
+    ci = ci + 1
+  }
+  if gdi_conflict {
+    rt.strict[0] = saved_strict
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "SyntaxError", "global declaration conflicts with an existing binding",
+        ),
+      ),
+    )
+  }
   let g_ext = spec_is_extensible(rt, gv)
   let mut decl_err = false
   let mut gi = 0
@@ -110,9 +146,6 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       FThrow(error_obj(rt, "TypeError", "Cannot declare global binding")),
     )
   }
-  let lex : Array[String] = []
-  let fnames : Array[String] = []
-  spec_lexically_declared_names(stmts, lex, fnames, false)
   let mut li = 0
   while li < lex.length() {
     let n = lex[li]
@@ -140,6 +173,21 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   // `$262.evalScript('var x; let test262NonConfigurable;')` instead of the
   // required ReferenceError (script-decl-lex-restricted-global.js).
   global_decl_instantiation(rt, stmts)
+  // 9.1.1.4.17 CreateGlobalFunctionBinding(N, V, D=false): when the
+  // global object already owns a CONFIGURABLE property named N, the
+  // DefinePropertyOrThrow applies the full descriptor {writable: true,
+  // enumerable: true, configurable: false}. global_decl_instantiation
+  // only touches names that are NOT yet own properties, so the attribute
+  // record stayed stale (script-decl-func.js).
+  let mut gfi = 0
+  while gfi < fnames_gdi.length() {
+    let n = fnames_gdi[gfi]
+    if spec_has_own_prop(rt, gv, n) &&
+      ch20_flag_at(ch20_flags_of(rt, gv, n), 2) {
+      ch20_set_flags(rt, gv, n, true, true, false)
+    }
+    gfi = gfi + 1
+  }
   let annex : Array[String] = []
   spec_annexb_block_func_names(stmts, annex)
   let had = rt.envs[0].vars.contains("_b33_annexb")

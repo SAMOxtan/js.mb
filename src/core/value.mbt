@@ -103,6 +103,10 @@ pub(all) struct Env {
   /// must throw ReferenceError for these, even when an outer `var` of the
   /// same name exists.
   uninit : Map[String, Bool]
+  /// 9.1.1.1.6 DeleteBinding: 19.2.1.3 EvalDeclarationInstantiation creates
+  /// NEW var/function bindings with CreateMutableBinding(vn, true), i.e.
+  /// deletable. Every other binding in this engine is non-deletable.
+  deletable : Map[String, Bool]
   /// 9.1.1.5 Module Environment Record: indirect (import) bindings. A name
   /// in these two maps is NOT in `vars`; GetBindingValue forwards to the
   /// target module's Environment Record on EVERY read (live binding), and
@@ -642,6 +646,7 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
   let vars : Map[String, Value] = Map::from_array([])
   let consts : Map[String, Bool] = Map::from_array([])
   let uninit : Map[String, Bool] = Map::from_array([])
+  let deletable : Map[String, Bool] = Map::from_array([])
   let import_mod : Map[String, Int32] = Map::from_array([])
   let import_name : Map[String, String] = Map::from_array([])
   let e : Env = {
@@ -650,6 +655,7 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
     kind,
     consts,
     uninit,
+    deletable,
     import_mod,
     import_name,
     obj_env: [-1],
@@ -812,6 +818,45 @@ fn array_length_of(rt : RT, id : Int32) -> Double {
 }
 
 ///|
+/// 10.1.8 / 9.1.1.3.3: an ordinary object's [[Prototype]] is stored as an
+/// Obj id. A FUNCTION may legally be used as `C.prototype` (S13.2.2_A1),
+/// so represent that function by a stable "FunctionShadow" object in the
+/// prototype arena; property reads on it forward to the function object.
+fn shadow_key() -> String {
+  char_of(0) + "shadow_func"
+}
+
+///|
+fn shadow_func_of(rt : RT, id : Int32) -> Int32 {
+  if id >= 0 && id < rt.objs.length() &&
+    rt.objs[id].kind == "FunctionShadow" {
+    match rt.objs[id].props.get(shadow_key()) {
+      Some(VNum(d)) => d.to_int()
+      _ => -1
+    }
+  } else {
+    -1
+  }
+}
+
+///|
+fn func_shadow_id(rt : RT, fid : Int32) -> Int32 {
+  if fid < 0 || fid >= rt.funcs.length() {
+    return -1
+  }
+  let hk = char_of(0) + "shadow_obj"
+  match rt.funcs[fid].props.get(hk) {
+    Some(VNum(d)) => d.to_int()
+    _ => {
+      let id = new_obj(rt, "FunctionShadow", -1)
+      rt.objs[id].props[shadow_key()] = VNum(fid.to_double())
+      rt.funcs[fid].props[hk] = VNum(id.to_double())
+      id
+    }
+  }
+}
+
+///|
 fn get_prop(rt : RT, id : Int32, key : String) -> Value {
   // 10.4.6.5 [[Get]]: a module namespace ignores Receiver and resolves the
   // binding live on every read. The Result-carrying path is
@@ -824,6 +869,14 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
+    // A function object used as [[Prototype]]: continue the [[Get]] on the
+    // function object (own props, then %Function.prototype% chain).
+    if o.kind == "FunctionShadow" {
+      let sf = shadow_func_of(rt, cur)
+      if sf >= 0 {
+        return get_func_prop(rt, sf, key)
+      }
+    }
     // 10.5.8: same Proxy-in-prototype-chain landing as has_prop.
     if o.kind == "Proxy" {
       return get_value_prop(rt, proxy_chain_leaf(rt, cur), key)

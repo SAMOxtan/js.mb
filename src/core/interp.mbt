@@ -433,6 +433,14 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
+      // FunctionShadow: [[Get]] continues on the function object with the
+      // ORIGINAL receiver, so inherited getters still see the instance.
+      if o.kind == "FunctionShadow" {
+        let sf = shadow_func_of(rt, cur)
+        if sf >= 0 {
+          return get_prop_accessor_receiver(rt, VFunc(sf), key, ov)
+        }
+      }
       // 10.1.8.1 + 10.5.8: an inherited accessor may live behind a
       // Proxy in the chain; entering its [[Get]] resolves the getter on
       // the leaf target (get-next / plainObjectProxy[0] families).
@@ -717,6 +725,12 @@ fn get_prop_accessor_receiver(
     let mut hops = 0
     while cur >= 0 && cur < rt.objs.length() && hops < 64 {
       let o = rt.objs[cur]
+      if o.kind == "FunctionShadow" {
+        let sf = shadow_func_of(rt, cur)
+        if sf >= 0 {
+          return get_prop_accessor_receiver(rt, VFunc(sf), key, receiver)
+        }
+      }
       // 10.1.8.1 + 10.5.8: an inherited accessor may live behind a
       // Proxy in the chain; entering its [[Get]] resolves the getter on
       // the leaf target (get-next / plainObjectProxy[0] families).
@@ -4696,8 +4710,19 @@ fn call_value(
         push_private_frame(rt, f.private_names[pi], pb)
         pi = pi + 1
       }
+      // 10.4.4.1 CreateUnmappedArgumentsObject also installs the
+      // %ThrowTypeError% poison-pill accessors, for ANY function whose
+      // parameter list is non-simple (not just strict code). The mapped
+      // arguments object is the only one carrying a [[ParameterMap]] on
+      // the function environment, so its absence identifies the unmapped
+      // variant (unique-per-realm-non-simple.js).
+      let unmapped = f.is_arrow == false &&
+        obj_id_of(arguments_obj) >= 0 &&
+        rt.envs[env].vars.contains(char_of(0) + "arguments_obj") == false
       // 10.4.4.2: strict arguments objects own poison-pill accessors.
-      if f.is_arrow == false && rt.strict[0] && rt.throw_type_error[0] >= 0 {
+      if f.is_arrow == false &&
+        (rt.strict[0] || unmapped) &&
+        rt.throw_type_error[0] >= 0 {
         let aid = obj_id_of(arguments_obj)
         define_accessor(
           rt,
@@ -4715,7 +4740,7 @@ fn call_value(
         )
         ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
         ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
-      } else if f.is_arrow == false {
+      } else if f.is_arrow == false && unmapped == false {
         // 10.4.4.2 step 12: a non-strict (mapped) arguments object owns
         // a `callee` DATA property whose value is the executing function,
         // writable:true / enumerable:false / configurable:true. Only the
@@ -5050,6 +5075,11 @@ fn construct(
       let pv = get_func_prop(rt, fid, "prototype")
       let pid = match pv {
         VObj(i) => i
+        // 9.1.1.3.3: GetPrototypeFromConstructor accepts ANY object,
+        // including a function object used as `C.prototype`
+        // (S13.2.2_A1_T1/T2.js). The shadow arena entry keeps the
+        // function's identity while fitting the Int32 [[Prototype]] slot.
+        VFunc(fid) => func_shadow_id(rt, fid)
         _ => proto_of(rt, "Object")
       }
       let obj = new_obj(rt, "Object", pid)
@@ -5264,6 +5294,11 @@ fn construct_newtarget(
       }
       let pid = match pv {
         VObj(i) => i
+        // 9.1.1.3.3: GetPrototypeFromConstructor accepts ANY object,
+        // including a function object used as `C.prototype`
+        // (S13.2.2_A1_T1/T2.js). The shadow arena entry keeps the
+        // function's identity while fitting the Int32 [[Prototype]] slot.
+        VFunc(fid) => func_shadow_id(rt, fid)
         _ => proto_of(rt, "Object")
       }
       let obj = new_obj(rt, "Object", pid)

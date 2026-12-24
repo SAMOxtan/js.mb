@@ -533,10 +533,24 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       }
       Ok(VBool(ok))
     }
-    // 13.5.1.2 step 4.c: Environment Record DeleteBinding. A var /
-    // function / lexical binding is non-deletable, so the non-strict
-    // result is false (strict `delete Identifier` is an Early Error).
-    RBEnv(_) => Ok(VBool(false))
+    // 13.5.1.2 step 4.c: Environment Record DeleteBinding. Ordinary
+    // var / function / lexical bindings are non-deletable (D=false), so
+    // non-strict `delete` returns false. 19.2.1.3 step 16.b.i creates a
+    // NEW eval var binding with CreateMutableBinding(vn, true): those are
+    // deletable and must actually disappear, after which `x` is
+    // unresolvable (var-env-*-init-local-new-delete.js).
+    RBEnv(e) => {
+      if e >= 0 && e < rt.envs.length() &&
+        rt.envs[e].deletable.contains(r.name) {
+        let _ = rt.envs[e].vars.remove(r.name)
+        // Keep the deletable slot as a tombstone: the binding is gone for
+        // ResolveBinding, but a later `var x;` in the same eval must not
+        // re-create it (VariableDeclarationEvaluation does not create
+        // bindings; that is EvalDeclarationInstantiation's job).
+        return Ok(VBool(true))
+      }
+      Ok(VBool(false))
+    }
     RBUnresolvable => Ok(VBool(true))
   }
 }
