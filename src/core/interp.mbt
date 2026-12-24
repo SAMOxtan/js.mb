@@ -4192,14 +4192,26 @@ fn make_class_inner(
       CEField(_, init, st) =>
         if st {
           let v = match init {
-            Some(x) =>
-              match
+            Some(x) => {
+              let raw = match
                 result_of_comp(
                   eval_expr(rt, env, ctor, EFieldInit(x, priv_names)),
                 ) {
                 Ok(__jsmb_v) => __jsmb_v
                 Err(__jsmb_e) => return Err(__jsmb_e)
               }
+              // 15.7.14 / 8.4.5 NamedEvaluation: a ClassFieldDefinition
+              // whose initializer is an anonymous function definition is
+              // named after the field key. The instance-field path gets
+              // this from EAssign; the static path installs with
+              // DefinePropertyOrThrow directly and used to skip it
+              // (static-field-anonymous-function-name.js: #field / field).
+              if spec_is_anonymous_function_definition(x) {
+                named_evaluation(rt, raw, sfn_name_key(k))
+              } else {
+                raw
+              }
+            }
             None => VUndefined
           }
           // 15.7.14: a static field is installed with

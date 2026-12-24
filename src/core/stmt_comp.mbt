@@ -882,16 +882,13 @@ fn eval_for_in_comp(
             }
         }
       }
-      Err(f) =>
-        match iter_close(rt, it) {
-          Err(e) =>
-            result = if f is FThrow(_) {
-              comp_of_flow(f)
-            } else {
-              comp_of_flow(e)
-            }
-          Ok(_) => result = comp_of_flow(f)
-        }
+      // 7.4.3 / 14.7.5.4: an abrupt IteratorStepValue (a throwing
+      // `next()` or a throwing `done`/`value` getter) propagates directly;
+      // IteratorClose is NOT run — the abrupt `?` exits ForIn/OfBody-
+      // Evaluation before its close step. Closing here called `return()`
+      // and broke iterator-next-error.js / iterator-next-result-value-
+      // attr-error.js ("Iterator is not closed").
+      Err(f) => result = comp_of_flow(f)
     }
   }
   result

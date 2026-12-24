@@ -123,7 +123,16 @@ fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
           // Exotic defaults: 10.4.2 ArraySetLength leaves "length" writable,
           // non-enumerable and non-configurable.
           if is_indexed_kind(rt.objs[id].kind) && key == "length" {
-            "100"
+            // 10.4.4 CreateUnmappedArgumentsObject / CreateMappedArguments-
+            // Object define "length" with [[Configurable]]: true. The
+            // arguments exotic keeps the Array arena kind for dense elems,
+            // so its descriptor must NOT inherit ArraySetLength's non-
+            // configurable default (arguments-object/10.6-6-2.js, 10.6-7-1.js).
+            if rt.objs[id].props.contains(char_of(0) + "arguments") {
+              "101"
+            } else {
+              "100"
+            }
           } else {
             "111"
           }

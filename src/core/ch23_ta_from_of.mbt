@@ -22,7 +22,12 @@ fn ta_typed_array_create(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  ta_validate_created(rt, a, "", [], true)
+  // 23.2.4.2 TypedArrayCreate step 3: when argumentsList is a List of
+  // exactly one Number, a constructor that returns a SHORTER view is a
+  // TypeError. Passing an empty args list here skipped the check entirely,
+  // so a custom `from`/`of` ctor returning `new TA(1)` silently accepted a
+  // 2-element source (custom-ctor-returns-smaller-instance-throws.js).
+  ta_validate_created(rt, a, "", [VNum(len.to_double())], true)
 }
 
 ///|

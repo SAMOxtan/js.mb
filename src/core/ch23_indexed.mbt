@@ -971,6 +971,13 @@ fn ta_from_buffer(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 23.2.5.1.2 step 9: IsDetachedBuffer is checked AGAIN after
+    // ToIndex(length). A length coercion hook that detaches the buffer
+    // must surface a TypeError, not a view over a stale byte length
+    // (length-to-number-detachbuffer.js).
+    if ab_is_detached(rt, bid) {
+      return Err(FThrow(error_obj(rt, "TypeError", "detached buffer")))
+    }
     if length > (blen - byteoff) / bpe {
       return Err(
         FThrow(error_obj(rt, "RangeError", "typed array length out of bounds")),
