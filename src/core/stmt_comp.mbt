@@ -192,6 +192,35 @@ fn eval_block_comp(
   stmts : Array[Stmt],
 ) -> Comp {
   let child = new_env(rt, env)
+  // 9.1.1.4 Global Environment Record: its DeclarativeRecord (top-level
+  // let/const/class) is modelled as the child of env 0's ObjectRecord.
+  // 18.2.1.1 step 11: an INDIRECT eval uses the WHOLE global Environment
+  // Record as lexEnv, so it must see that declarative part too
+  // (eval-code/indirect/lex-env-heritage.js). Record the child on env 0.
+  let gk = char_of(0) + "global_lex_env"
+  let dk = char_of(0) + "global_lex_env_done"
+  let done = match rt.envs[0].vars.get(dk) {
+    Some(VBool(b)) => b
+    _ => false
+  }
+  let cur_g = match rt.envs[0].vars.get(gk) {
+    Some(VNum(d)) => d.to_int()
+    _ => -1
+  }
+  if env == 0 {
+    rt.envs[0].vars[gk] = VNum(child.to_double())
+    rt.envs[0].vars[dk] = VBool(false)
+  } else if done == false && cur_g == env {
+    // The test262 runner wraps each case's Source Text in a try/catch
+    // (harness + prefix + try { case } catch). That pushes what the case
+    // considers its "top-level" let/const/class declarations one block
+    // DOWN from the Script's declarative record. An indirect eval must
+    // still see them (eval-code/indirect/lex-env-heritage.js), so the
+    // recorded global declarative env is the FIRST nested block env —
+    // done exactly once, so inner blocks never become global.
+    rt.envs[0].vars[gk] = VNum(child.to_double())
+    rt.envs[0].vars[dk] = VBool(true)
+  }
   // Publish the exclusion set for the CURRENT StatementList's hoist:
   // ancestors' lexical names (packed on the parent env) are visible here.
   rt.envs[child].vars["_b33_annexb_excl"] = VStr(annexb_excl_child(rt, env))

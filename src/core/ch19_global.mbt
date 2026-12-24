@@ -419,10 +419,18 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     let saved_env = if rt.eval_env.length() > 0 { rt.eval_env[0] } else { 0 }
     let saved_this = rt.eval_this[0]
     let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
-    rt.eval_env[0] = 0
+    // 9.1.1.4: the global Environment Record has BOTH an ObjectRecord and
+    // a DeclarativeRecord. This engine models the latter as a child env of
+    // env 0 (see exec_program_stmts -> eval_block_comp), so an indirect
+    // eval's lexEnv must start at that child; starting at env 0 made a
+    // top-level `let x` invisible to `(0, eval)('x')`.
+    let ge = match rt.envs[0].vars.get(char_of(0) + "global_lex_env") {
+      Some(VNum(d)) => d.to_int()
+      _ => 0
+    }
+    rt.eval_env[0] = ge
     rt.eval_this[0] = VUndefined
     rt.strict[0] = false
-    let ge = 0
     // parse goal is Script (no inherited [[NewTarget]] / function-record
     // goal), so `new.target` in the eval string is a Syntax Error.
     let r = exec_program_in(rt, src, ge, [], false)
