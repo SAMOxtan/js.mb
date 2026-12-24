@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51669706361 sha=f60e87209d3f4947ef93348defaf8e89dc45068221d53794af17a53ae7276b03) ===
-run_id=51669706361 sha=f60e87209d3f4947ef93348defaf8e89dc45068221d53794af17a53ae7276b03
+=== standard build diagnostics (run_id=51671430210 sha=c926a22b28e3ae87c9e422a1c06cd19340362f51645dd43312119a2213146a50) ===
+run_id=51671430210 sha=c926a22b28e3ae87c9e422a1c06cd19340362f51645dd43312119a2213146a50
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/173c5119-5077-4327-9794-58283754dab0.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/c51feb90-e2c0-4c0b-98a0-3ea3e4197b7e.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -19,9 +19,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2681:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2697:13 ]
       │
- 2681 │     let mut target_len = 0
+ 2697 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -194,9 +194,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1805:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1867:4 ]
       │
- 1805 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1867 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
@@ -210,9 +210,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2681:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2697:13 ]
       │
- 2681 │     let mut target_len = 0
+ 2697 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -385,9 +385,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1805:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1867:4 ]
       │
- 1805 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1867 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
