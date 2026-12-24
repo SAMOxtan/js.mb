@@ -67,8 +67,49 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   // 16.1.5 GlobalDeclarationInstantiation: var/function names first, then
   // the restricted-global check on lexNames (step 5.c/d). Duplicate-name
   // checks of 5.a/b are parse-time early errors from the same parse pass.
-  global_decl_instantiation(rt, stmts)
+  // Steps 7/11 (CanDeclareGlobalVar / CanDeclareGlobalFunction) must run
+  // BEFORE any binding is created: a non-extensible global object, or a
+  // non-configurable own property that is neither an accessor nor a
+  // writable+enumerable data property, makes the Script throw TypeError
+  // with no bindings installed (script-decl-var-err.js,
+  // script-decl-func-err-non-configurable / -non-extensible.js).
   let gv = VObj(rt.global[0])
+  let vnames : Array[String] = []
+  spec_top_level_var_declared_names(stmts, vnames)
+  let fnames_gdi : Array[String] = []
+  spec_eval_func_decl_names(stmts, fnames_gdi)
+  let g_ext = spec_is_extensible(rt, gv)
+  let mut decl_err = false
+  let mut gi = 0
+  while gi < vnames.length() {
+    if spec_has_own_prop(rt, gv, vnames[gi]) == false && g_ext == false {
+      decl_err = true
+    }
+    gi = gi + 1
+  }
+  let mut fi = 0
+  while fi < fnames_gdi.length() {
+    let n = fnames_gdi[fi]
+    let fl = ch20_flags_of(rt, gv, n)
+    if spec_has_own_prop(rt, gv, n) == false {
+      if g_ext == false {
+        decl_err = true
+      }
+    } else if ch20_flag_at(fl, 2) == false &&
+      (
+        ch20_is_accessor_mark(rt, gv, n) ||
+        (ch20_flag_at(fl, 0) && ch20_flag_at(fl, 1)) == false
+      ) {
+      decl_err = true
+    }
+    fi = fi + 1
+  }
+  if decl_err {
+    rt.strict[0] = saved_strict
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "Cannot declare global binding")),
+    )
+  }
   let lex : Array[String] = []
   let fnames : Array[String] = []
   spec_lexically_declared_names(stmts, lex, fnames, false)
@@ -93,6 +134,12 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     }
     li = li + 1
   }
+  // 16.1.5 step 8 (HasRestrictedGlobalProperty) precedes the instantiation
+  // steps: when the lexical check throws, NO var/function binding may have
+  // been created. Creating them earlier made `x` resolve to undefined after
+  // `$262.evalScript('var x; let test262NonConfigurable;')` instead of the
+  // required ReferenceError (script-decl-lex-restricted-global.js).
+  global_decl_instantiation(rt, stmts)
   let annex : Array[String] = []
   spec_annexb_block_func_names(stmts, annex)
   let had = rt.envs[0].vars.contains("_b33_annexb")
