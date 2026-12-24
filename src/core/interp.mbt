@@ -5440,9 +5440,31 @@ fn exec_program_in(
       // and restore so the caller's channel state is untouched.
       let saved_eval = rt.envs[ve].vars.get("_b33_eval")
       let saved_annexb = rt.envs[ve].vars.get("_b33_annexb")
+      // annexb_eval_active resolves its var env by walking UP from the
+      // nested block. For a strict direct eval that walk lands on the
+      // GLOBAL record (env 0), not on `ve` (the eval's own lexEnv), so a
+      // marker left there by the enclosing sloppy Script would still make
+      // a strict `{ function f(){} }` publish `f` globally. Hide that
+      // record's markers too (block-decl-eval-source-is-strict-nostrict.js,
+      // block-decl-strict.js family).
+      let g0 = if ve == 0 { -1 } else { 0 }
+      let saved_g_eval = if g0 >= 0 {
+        rt.envs[0].vars.get("_b33_eval")
+      } else {
+        None
+      }
+      let saved_g_annexb = if g0 >= 0 {
+        rt.envs[0].vars.get("_b33_annexb")
+      } else {
+        None
+      }
       if is_sloppy == false {
         let _ = rt.envs[ve].vars.remove("_b33_eval")
         let _ = rt.envs[ve].vars.remove("_b33_annexb")
+        if g0 >= 0 {
+          let _ = rt.envs[0].vars.remove("_b33_eval")
+          let _ = rt.envs[0].vars.remove("_b33_annexb")
+        }
       }
       match eval_decl_instantiation(rt, stmts, lex_env, is_sloppy) {
         Ok(_) => ()
@@ -5468,6 +5490,16 @@ fn exec_program_in(
         match saved_annexb {
           Some(v) => rt.envs[ve].vars["_b33_annexb"] = v
           _ => ()
+        }
+        if g0 >= 0 {
+          match saved_g_eval {
+            Some(v) => rt.envs[0].vars["_b33_eval"] = v
+            _ => ()
+          }
+          match saved_g_annexb {
+            Some(v) => rt.envs[0].vars["_b33_annexb"] = v
+            _ => ()
+          }
         }
       }
       // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
