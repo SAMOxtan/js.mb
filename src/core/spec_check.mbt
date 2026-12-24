@@ -964,6 +964,14 @@ fn spec_check_expr_inner(
       if spec_target_reserved(left, spec_is_strict()) {
         return Err("SyntaxError: Invalid assignment target (reserved word)")
       }
+      // 12.7.2 / 13.15.1: under an enclosing [Yield]/[Await] parameter,
+      // `yield`/`await` is a reserved word in a TARGET position even in
+      // non-strict code (`function*(){ ({ yield } = {}); }`), while an
+      // Initializer may still contain a genuine YieldExpression.
+      if spec_in_yield_context() &&
+        spec_await_target_ok(left, spec_is_strict()) == false {
+        return Err("SyntaxError: Invalid assignment target (yield/await)")
+      }
       // 8.6.3 / 12.7.2: Initializer is parsed with [Yield, Await] from the
       // enclosing context; in strict code `yield` / `static` / `let` etc.
       // are ReservedWords and cannot appear as IdentifierReferences.

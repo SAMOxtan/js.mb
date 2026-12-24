@@ -156,9 +156,18 @@ fn assign_pattern_dispatch(
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      // 13.15.1 DestructuringAssignmentEvaluation: for EACH element the
+      // lRef is evaluated BEFORE that element's IteratorStepValue. A
+      // throwing computed key in element 2 must therefore see exactly one
+      // next() call (element 1's step), then IteratorClose without any
+      // further step. Collecting all lRefs up front (or all steps up front)
+      // loses this interleaving.
       let refs : Array[Ref?] = []
+      let vals : Array[Value] = []
+      let rest_vals : Array[Value] = []
+      let mut done = false
       let mut ri = 0
-      while ri < items.length() {
+      while ri < count {
         let tgt = match items[ri] {
           EAssign("=", t, _) => t
           x => x
@@ -175,18 +184,61 @@ fn assign_pattern_dispatch(
         } else {
           refs.push(None)
         }
+        if done {
+          vals.push(VUndefined)
+        } else {
+          match iter_step_value(rt, it) {
+            Ok(None) => {
+              done = true
+              vals.push(VUndefined)
+            }
+            Ok(Some(x)) => vals.push(x)
+            // 7.4.3: an abrupt IteratorStepValue does NOT IteratorClose.
+            Err(e) => return Err(e)
+          }
+        }
         ri = ri + 1
       }
-      let c = match iter_collect_from(rt, it, count, has_rest) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+      if has_rest {
+        // AssignmentRestElement: its lRef is evaluated BEFORE the
+        // remaining IteratorStepValues are collected into the rest array.
+        let tgt = match items[count] {
+          ESpread(x) => x
+          x => x
+        }
+        if spec_simple_target(tgt) {
+          let r = match make_ref_from_expr(rt, env, this_v, tgt) {
+            Ok(x) => x
+            Err(e) => {
+              let _ = iter_close(rt, it)
+              return Err(e)
+            }
+          }
+          refs.push(Some(r))
+        } else {
+          refs.push(None)
+        }
+        let mut stepping = done == false
+        while stepping {
+          match iter_step_value(rt, it) {
+            Ok(None) => stepping = false
+            Ok(Some(x)) => rest_vals.push(x)
+            Err(e) => return Err(e)
+          }
+        }
+      }
+      let c : IterCollect = {
+        items: vals,
+        rest: rest_vals,
+        iterator: it,
+        needs_close: done == false && has_rest == false,
       }
       let mut i = 0
       while i < items.length() {
         let r = match items[i] {
           EHole => Ok(())
           ESpread(x) =>
-            assign_pattern(rt, env, this_v, x, make_array(rt, c.rest))
+            dstr_put(rt, env, this_v, x, refs[i], make_array(rt, c.rest))
           x =>
             if i < c.items.length() {
               dstr_put(rt, env, this_v, x, refs[i], c.items[i])
@@ -267,7 +319,23 @@ fn assign_pattern_dispatch(
       match rest_target {
         Some(x) => {
           let rest = new_obj(rt, "Object", proto_of(rt, "Object"))
-          let ks = own_keys(rt, obj_id_of(v))
+          // 7.3.17 CopyDataProperties / 13.15.1: a String RHS is coerced
+          // to a String exotic object, whose enumerable own index
+          // properties are the individual UTF-16 code units. The runtime
+          // keeps string primitives as VStr, so materialize the wrapper.
+          let src_v = match v {
+            VStr(s) => {
+              let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+              let mut ci = 0
+              while ci < s.length() {
+                set_prop(rt, id, ci.to_string(), VStr(char_of(s[ci].to_int())))
+                ci = ci + 1
+              }
+              VObj(id)
+            }
+            _ => v
+          }
+          let ks = own_keys(rt, obj_id_of(src_v))
           let mut j = 0
           while j < ks.length() {
             let k = ks[j]
@@ -279,14 +347,14 @@ fn assign_pattern_dispatch(
               // are copied. The attribute record decides for ordinary
               // objects (and array-exotic "length"); a Proxy additionally
               // consults the getOwnPropertyDescriptor trap below.
-              if ch20_is_enumerable(rt, v, k) == false {
+              if ch20_is_enumerable(rt, src_v, k) == false {
                 j = j + 1
                 continue
               }
               // GetOwnProperty before Get. For a Proxy this invokes
               // getOwnPropertyDescriptor; excluded keys must never reach
               // the trap.
-              let copy = match proxy_should_copy_key(rt, obj_id_of(v), k) {
+              let copy = match proxy_should_copy_key(rt, obj_id_of(src_v), k) {
                 Ok(b) => b
                 Err(e) => return Err(e)
               }
@@ -294,7 +362,7 @@ fn assign_pattern_dispatch(
                 j = j + 1
                 continue
               }
-              let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
+              let pv = match get_value(rt, ref_prop(src_v, k, is_strict(rt))) {
                 Ok(__jsmb_v) => __jsmb_v
                 Err(__jsmb_e) => return Err(__jsmb_e)
               }

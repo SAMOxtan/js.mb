@@ -2856,6 +2856,29 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         // jillclimb parse_expr::tail validates AssignmentTargetType after
         // cover-grammar reinterpretation at exactly this boundary.
         if is_assign_pattern_head(target) {
+          // 13.15.1 / 8.6.4: rest + trailing comma is NOT a valid
+          // AssignmentElementList. `[...x,]` makes parse_pattern fail
+          // (rest is followed by `,`), so the cover grammar reaches this
+          // path with the comma erased from the AST; consult the tokens
+          // right before `of` instead.
+          if text(p, -2) == "," && (text(p, -1) == "]" || text(p, -1) == "}") {
+            match target {
+              EArray(items) =>
+                if items.length() > 0 && items[items.length() - 1] is ESpread(_) {
+                  return Err(
+                    "SyntaxError: elision may not follow AssignmentRestElement",
+                  )
+                }
+              EObject(props) =>
+                if props.length() > 0 &&
+                  props[props.length() - 1] is PropSpread(_) {
+                  return Err(
+                    "SyntaxError: comma may not follow object rest element",
+                  )
+                }
+              _ => ()
+            }
+          }
           if spec_assignment_pattern(target) == false {
             return Err("SyntaxError: Invalid assignment pattern in for-of head")
           }
@@ -3782,6 +3805,28 @@ fn parse_assign(p : Parser) -> Result[Expr, String] {
   }
   let t = text(p, 0)
   if kind(p, 0) == "punct" && is_assign_op(t) {
+    // 13.15.1 / 8.6.4: an AssignmentRestElement may not be followed by a
+    // comma (elision or trailing comma) in an AssignmentPattern. The AST
+    // drops trailing commas, so inspect the two tokens before `=`.
+    // `[...x,]` / `{...rest,}` are legal as ARRAY/OBJECT LITERALS, hence
+    // this check belongs at the assignment-target boundary only.
+    if t == "=" &&
+      text(p, -2) == "," &&
+      (text(p, -1) == "]" || text(p, -1) == "}") {
+      match left {
+        EArray(items) =>
+          if items.length() > 0 && items[items.length() - 1] is ESpread(_) {
+            return Err(
+              "SyntaxError: elision may not follow AssignmentRestElement",
+            )
+          }
+        EObject(props) =>
+          if props.length() > 0 && props[props.length() - 1] is PropSpread(_) {
+            return Err("SyntaxError: comma may not follow object rest element")
+          }
+        _ => ()
+      }
+    }
     next(p)
     let right = match parse_assign(p) {
       Ok(__jsmb_v) => __jsmb_v
