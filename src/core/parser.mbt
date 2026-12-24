@@ -2423,6 +2423,51 @@ fn for_await_assign_node(lhs : Expr, rhs : Expr, body : Stmt) -> Stmt {
 }
 
 ///|
+
+///|
+/// 13.7.5.13 step 4: a non-declaration for-in/of head whose LHS has the
+/// shape of a BindingPattern must be re-parsed as an AssignmentPattern and
+/// evaluated with PutValue (assignment form), NOT with a fresh binding in
+/// a per-iteration environment. Keeping a Pat here made `for ([c] of [[1]])`
+/// silently shadow a `const c` and skip TDZ checks.
+fn pat_to_expr(pat : Pat) -> Expr {
+  match pat {
+    PatIdent(n) => EIdent(n)
+    PatDefault(p, d) => EAssign("=", pat_to_expr(p), d)
+    PatArray(items, rest) => {
+      let xs : Array[Expr] = []
+      let mut i = 0
+      while i < items.length() {
+        xs.push(pat_to_expr(items[i]))
+        i = i + 1
+      }
+      match rest {
+        Some(r) => xs.push(ESpread(pat_to_expr(r)))
+        None => ()
+      }
+      EArray(xs)
+    }
+    PatObject(props, rest) => {
+      let ps : Array[Prop] = []
+      let mut i = 0
+      while i < props.length() {
+        let (key, val) = props[i]
+        match key {
+          PKName(n) => ps.push(PropKV(n, pat_to_expr(val)))
+          PKComputed(e) => ps.push(PropComputed(e, pat_to_expr(val)))
+        }
+        i = i + 1
+      }
+      match rest {
+        Some(r) => ps.push(PropSpread(pat_to_expr(r)))
+        None => ()
+      }
+      EObject(ps)
+    }
+  }
+}
+
+///|
 fn for_in_node(
   is_await : Bool,
   vk : VarKind,
@@ -2744,7 +2789,10 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
-          return for_in_node(is_await, KVar, pat, rhs, body, is_of)
+          if is_await {
+            return Ok(SForAwaitAssign(pat_to_expr(pat), rhs, body))
+          }
+          return Ok(SForInAssign(pat_to_expr(pat), rhs, body, is_of))
         }
       Err(_) => ()
     }
