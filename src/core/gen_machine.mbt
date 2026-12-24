@@ -82,6 +82,31 @@ pub(all) enum GK {
     Int32,
     Value,
   )
+  /// 27.4 / 13.15.1: a generator suspended inside a destructuring
+  /// assignment keeps the pattern's iterator here so an abrupt generator
+  /// completion can IteratorClose it. `active` is cleared once the
+  /// assignment resumes (the iterator is then consumed synchronously).
+  KDstrIter(Value, Bool)
+  /// 27.4 / 14.7.5.4: wait for the for-of head's RHS value.
+  KForOfRhs(Expr, Stmt, Int32, Value, String)
+  /// Loop boundary AND IteratorClose barrier. A generator suspended inside
+  /// the loop body (or inside a yield in the LHS) keeps this frame on the
+  /// CEK stack, so `iter.return()` / `iter.throw()` can run IteratorClose
+  /// on the live iterator before the completion escapes.
+  KForOfIter(Value, Expr, Stmt, Int32, Int32, Value, String)
+  /// YieldExpressions inside the assignment-form LHS of a for-of head.
+  KForOfYields(
+    Value,
+    Expr,
+    Value,
+    Array[Expr],
+    Array[String],
+    Int32,
+    Int32,
+    Value,
+    Stmt,
+    String,
+  )
   KLabel(String)
 }
 
@@ -216,11 +241,15 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
       }
       t || u || gen_stmt_has_yield(body)
     }
-    SForIn(_, _, rhs, body, _)
-    | SForAwaitOf(_, _, rhs, body)
-    | SForAwaitAssign(_, rhs, body)
-    | SForInAssign(_, rhs, body, _) =>
+    SForIn(_, _, rhs, body, _) | SForAwaitOf(_, _, rhs, body) =>
       gen_expr_has_yield(rhs) || gen_stmt_has_yield(body)
+    SForAwaitAssign(t, rhs, body) | SForInAssign(t, rhs, body, _) =>
+      // 13.7.5.13: the LHS may itself be an AssignmentPattern containing
+      // a YieldExpression (`for ([ {} = yield ] of [it])`), which is a
+      // suspension point before the loop body is entered.
+      gen_expr_has_yield(t) ||
+      gen_expr_has_yield(rhs) ||
+      gen_stmt_has_yield(body)
     SSwitch(d, cs) => {
       if gen_expr_has_yield(d) {
         return true
@@ -602,6 +631,18 @@ fn gen_step_expr(
           return gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
         }
         let names = gen_yield_names(pending.length())
+        // Only ArrayAssignmentPattern owns an iterator record (13.15.1).
+        // ObjectAssignmentPattern reads properties synchronously and has
+        // nothing for IteratorClose to close.
+        match target {
+          EArray(_) =>
+            match
+              gen_dstr_iter_open(rt, rv, gen_dstr_need_step(target), stack) {
+              Ok(_) => ()
+              Err(c) => return c
+            }
+          _ => ()
+        }
         stack.push(KAssignPatternYield(target, rv, pending, names, 0, env, tv))
         CEval(pending[0], env, tv)
       } else if op == "=" &&
@@ -681,6 +722,16 @@ fn gen_step_stmt(
       stack.push(KLabel(n))
       CExec(b, env, tv)
     }
+    SForInAssign(lhs, rhs, body, is_of) =>
+      if is_of {
+        // 14.7.5.4 ForIn/OfBodyEvaluation reified: GetIterator once, then
+        // one IteratorStepValue per turn, with the iterator record on the
+        // stack for IteratorClose during abrupt unwinding.
+        stack.push(KForOfRhs(lhs, body, env, tv, ""))
+        CEval(rhs, env, tv)
+      } else {
+        gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
+      }
     _ => gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
   }
 }
@@ -778,6 +829,98 @@ fn gen_for_test(
 }
 
 ///|
+/// Assign one for-of value to a yield-free LHS and enter the loop body.
+fn gen_forof_body(
+  rt : RT,
+  lhs : Expr,
+  kv : Value,
+  body : Stmt,
+  loop_env : Int32,
+  tv : Value,
+) -> GC {
+  match assign_pattern(rt, loop_env, tv, lhs, kv) {
+    Ok(_) => CExec(body, loop_env, tv)
+    Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+  }
+}
+
+///|
+fn gen_dstr_need_step(t : Expr) -> Bool {
+  // 13.15.1: an element's lRef (and a rest target) is evaluated BEFORE
+  // IteratorStepValue, while its Initializer is evaluated AFTER. Only a
+  // yield in an Initializer means next() must have been called already at
+  // the suspension point.
+  match t {
+    EArray(items) => {
+      let mut i = 0
+      while i < items.length() {
+        match items[i] {
+          EAssign("=", _, d) => if gen_expr_has_yield(d) { return true }
+          EArray(_) => if gen_dstr_need_step(items[i]) { return true }
+          ESpread(_) => {
+            // A leading element list (without its own yield) has already
+            // consumed one IteratorStepValue before the rest target's
+            // computed-key yield suspends.
+            let mut j = 0
+            let mut clean = true
+            while j < i {
+              if gen_expr_has_yield(items[j]) {
+                clean = false
+              }
+              j = j + 1
+            }
+            if i > 0 && clean {
+              return true
+            }
+          }
+          _ => ()
+        }
+        i = i + 1
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
+/// Prepare a destructuring pattern's iterator before its first yield
+/// suspension, and leave an IteratorClose barrier on the CEK stack.
+fn gen_dstr_iter_open(
+  rt : RT,
+  rv : Value,
+  step : Bool,
+  stack : Array[GK],
+) -> Result[Unit, GC] {
+  let it = match iter_get(rt, rv) {
+    Ok(x) => x
+    Err(f) => return Err(gen_ctrl_of_comp(rt, comp_of_flow(f)))
+  }
+  if step {
+    match iter_step_value(rt, it) {
+      Ok(_) => ()
+      Err(f) => return Err(gen_ctrl_of_comp(rt, comp_of_flow(f)))
+    }
+  }
+  stack.push(KDstrIter(it, true))
+  Ok(())
+}
+
+///|
+/// The assignment resumed: the barrier must no longer close an iterator
+/// that the synchronous assign_pattern is about to consume again.
+fn gen_dstr_iter_close_barrier(stack : Array[GK]) -> Unit {
+  let mut i = stack.length() - 1
+  while i >= 0 {
+    match stack[i] {
+      KDstrIter(it, _) => stack[i] = KDstrIter(it, false)
+      _ => ()
+    }
+    i = i - 1
+  }
+}
+
+///|
 /// Apply a Value to the top continuation frame (already popped).
 fn gen_apply_frame(
   rt : RT,
@@ -787,6 +930,9 @@ fn gen_apply_frame(
   stack : Array[GK],
 ) -> GC {
   match k {
+    // A close barrier reached by ordinary completion is inert: the
+    // assignment already resumed and consumed its iterator.
+    KDstrIter(_, _) => CValue(v)
     KSeq(ss, pc, env, tv) => CNext(ss, pc, env, tv)
     KBinA(op, b, env, tv) => {
       if op == "&&" && to_boolean(v, rt) == false {
@@ -1025,6 +1171,74 @@ fn gen_apply_frame(
         }
       }
     }
+    KForOfRhs(lhs, body, env, tv, label) => {
+      let it = match iter_get(rt, v) {
+        Ok(x) => x
+        Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+      let loop_env = new_env(rt, env)
+      stack.push(KForOfIter(it, lhs, body, loop_env, env, tv, label))
+      CValue(VUndefined)
+    }
+    KForOfIter(it, lhs, body, loop_env, env, tv, label) => {
+      let _ = v
+      match iter_step_value(rt, it) {
+        Ok(None) => CValue(VUndefined)
+        Ok(Some(kv)) => {
+          // Keep the boundary frame below the body: a suspension inside
+          // the body must still see the iterator for IteratorClose.
+          stack.push(KForOfIter(it, lhs, body, loop_env, env, tv, label))
+          if gen_expr_has_yield(lhs) {
+            let pending : Array[Expr] = []
+            gen_yield_pending(lhs, pending)
+            if pending.length() == 0 {
+              gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+            } else {
+              let names = gen_yield_names(pending.length())
+              match lhs {
+                EArray(_) =>
+                  match
+                    gen_dstr_iter_open(rt, kv, gen_dstr_need_step(lhs), stack) {
+                    Ok(_) => ()
+                    Err(c) => return c
+                  }
+                _ => ()
+              }
+              stack.push(
+                KForOfYields(
+                  it, lhs, kv, pending, names, 0, loop_env, tv, body, label,
+                ),
+              )
+              CEval(pending[0], env, tv)
+            }
+          } else {
+            gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+          }
+        }
+        // 7.4.3 / 8.6.2.2: an abrupt IteratorStepValue does NOT run
+        // IteratorClose (the iterator is already considered exhausted).
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+    }
+    KForOfYields(it, lhs, kv, pend, names, idx, loop_env, tv, body, label) => {
+      let _ = it
+      rt.envs[loop_env].vars[names[idx]] = v
+      let ni = idx + 1
+      if ni < pend.length() {
+        stack.push(
+          KForOfYields(it, lhs, kv, pend, names, ni, loop_env, tv, body, label),
+        )
+        CEval(pend[ni], loop_env, tv)
+      } else {
+        gen_dstr_iter_close_barrier(stack)
+        let cur : Array[Int32] = [0]
+        let t2 = gen_subst_yields(lhs, names, cur)
+        match assign_pattern(rt, loop_env, tv, t2, kv) {
+          Ok(_) => CExec(body, loop_env, tv)
+          Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+      }
+    }
     KLabel(_) => CValue(v)
     KAssignPatternYield(t, rv, pend, names, idx, env, tv) => {
       rt.envs[env].vars[names[idx]] = v
@@ -1033,6 +1247,7 @@ fn gen_apply_frame(
         stack.push(KAssignPatternYield(t, rv, pend, names, ni, env, tv))
         CEval(pend[ni], env, tv)
       } else {
+        gen_dstr_iter_close_barrier(stack)
         let cur : Array[Int32] = [0]
         let t2 = gen_subst_yields(t, names, cur)
         match assign_pattern(rt, env, tv, t2, rv) {
@@ -1443,6 +1658,8 @@ fn gen_unwind(
         | KWhileCond(_, _, _, _)
         | KForBody(_, _, _, _, _)
         | KLabel(_)
+        | KForOfIter(_, _, _, _, _, _, _)
+        | KDstrIter(_, _)
         | KYieldStar(_, _) => if barrier < 0 { barrier = idx }
         _ => ()
       }
@@ -1527,6 +1744,56 @@ fn gen_unwind(
             out = Some(next_ctrl)
             searching = false
           }
+        KDstrIter(it, active) =>
+          if active {
+            match iter_close(rt, it) {
+              Ok(_) =>
+                if kind == "break" {
+                  out = Some(CValue(VUndefined))
+                  searching = false
+                }
+              Err(FThrow(te)) =>
+                if kind == "throw" {
+                  out = Some(CThrow(val))
+                  searching = false
+                } else {
+                  out = Some(CThrow(te))
+                  searching = false
+                }
+              Err(_) => ()
+            }
+          }
+        KForOfIter(it, _, _, _, _, _, _) => {
+          // 7.4.6 IteratorClose: a break/return/throw (or a labelled
+          // break targeting this loop) closes the live iterator. If the
+          // close itself throws, a throw completion wins; otherwise the
+          // close error replaces the original completion.
+          let closing = kind == "return" || kind == "throw" || kind == "break"
+          if closing {
+            match iter_close(rt, it) {
+              Ok(_) =>
+                if kind == "break" {
+                  out = Some(CValue(VUndefined))
+                  searching = false
+                }
+              Err(FThrow(te)) =>
+                if kind == "throw" {
+                  // IteratorClose step 7: return Completion(completion).
+                  out = Some(CThrow(val))
+                  searching = false
+                } else {
+                  out = Some(CThrow(te))
+                  searching = false
+                }
+              Err(_) => ()
+            }
+          } else {
+            // `continue`: the loop keeps iterating with the SAME iterator.
+            stack.push(frame)
+            out = Some(CValue(VUndefined))
+            searching = false
+          }
+        }
         KWhileCond(_, _, _, _) | KForBody(_, _, _, _, _) | KLabel(_) => {
           let lbl = match frame {
             KLabel(n) => n
