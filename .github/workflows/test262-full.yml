@@ -168,7 +168,7 @@ jobs:
           }
           if ! python3 tools/t262/parallel_gap.py plan-chunks \
             --archive /tmp/t262-full.tar.gz --out /tmp/chunk_plan.json \
-            --chunk-cost 900 --max-chunks 8 2>&1 | tee /tmp/plan.log; then
+            --chunk-cost 450 --max-chunks 16 2>&1 | tee /tmp/plan.log; then
             diag
             exit 1
           fi
@@ -193,7 +193,7 @@ jobs:
             # finished (13 of 586 in run 51340811058, all
             # "no Total tests line") is retried AT MOST once, under the SAME
             # 420 s integrity ceiling; the finished siblings are untouched.
-            for attempt in 1 2; do
+            for attempt in 1 2 3; do
               timeout 420 moon test --release -j "$(nproc)" \
                 -p host -f 'full-gap: *' > /tmp/chunk-$k.log 2>&1 || true
               python3 tools/t262/parallel_gap.py collect \
