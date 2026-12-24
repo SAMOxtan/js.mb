@@ -188,6 +188,7 @@ fn tm_rel_date_diff(
   lo : (Int32, Int32, Int32),
   hi : (Int32, Int32, Int32),
   largest : Int32,
+  smallest : Int32,
 ) -> Array[Double] {
   let (y, m, d) = tm_calendar_ymd(lo, hi)
   let out : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -207,6 +208,18 @@ fn tm_rel_date_diff(
     let days = tm_days_from_civil(hi.0, hi.1, hi.2) -
       tm_days_from_civil(lo.0, lo.1, lo.2)
     out[3] = days.to_double()
+  }
+  // 28.x DifferenceISODate / RoundDuration: when the smallest unit is
+  // `week`, the calendar remainder stays in WEEKS rather than being
+  // emitted as days. The nudge above already aligned the target to a
+  // whole number of weeks, so d is a multiple of 7; emitting `days`
+  // instead made `round({smallestUnit:"weeks"})` return weeks=0 and
+  // pushed the surplus into months (roundingmode-* "rounds to weeks").
+  if smallest == 2 && largest <= 1 {
+    let w = out[3] / 7.0
+    let whole = w.to_int().to_double()
+    out[2] = out[2] + whole
+    out[3] = out[3] - whole * 7.0
   }
   out
 }
@@ -252,6 +265,7 @@ fn tm_rel_nudge(
   id : Int32,
   rel : TMRel,
   smallest : Int32,
+  largest : Int32,
   mode : String,
   inc : Double,
 ) -> Result[String, Flow] {
@@ -265,27 +279,70 @@ fn tm_rel_nudge(
     // mode decides which boundary wins. A month of 31 days followed by
     // a month of 30 days must not be rounded with the anchor month's
     // length (end-of-month-round-up.js).
-    let anchor_ns = tm_rel_local_ns(rel, anchor)
-    let end_ns = tm_dec_add(anchor_ns, tm_dec_abs(ns))
+    let origin_ns = tm_rel_local_ns(rel, anchor)
+    let backward = sign < 0.0
+    let dir = if backward { -1 } else { 1 }
+    let end_ns = if backward {
+      tm_dec_sub(origin_ns, tm_dec_abs(ns))
+    } else {
+      tm_dec_add(origin_ns, tm_dec_abs(ns))
+    }
+    // 28.x: the boundaries are computed with CalendarDateAdd starting
+    // from the calendar date produced by the DifferenceISODate
+    // decomposition (whole years + whole months), NOT from the bare
+    // relativeTo anchor. For week/day the two differ whenever the
+    // whole-month span is not a multiple of the unit length, which made
+    // `round({smallestUnit:"weeks"})` land several days late and emit
+    // the surplus in months/days instead of weeks. A NEGATIVE duration
+    // walks the same boundaries BACKWARD from that month endpoint;
+    // using the absolute value on the forward axis gave the wrong
+    // negative-case results even after the rounding mode was negated.
+    let (whole_days, _) = tm_dec_div_small(tm_dec_abs(ns), 86400000000000.0)
+    let day_count = tm_dec_number(whole_days).to_int() * dir
+    let approx_end = tm_civil_from_days(
+      tm_days_from_civil(anchor.0, anchor.1, anchor.2) + day_count,
+    )
+    let (cy, cm, _) = if backward {
+      tm_calendar_ymd(approx_end, anchor)
+    } else {
+      tm_calendar_ymd(anchor, approx_end)
+    }
+    // The nudge grid starts at the calendar date obtained after the
+    // DifferenceISODate decomposition down to `largest`. Only when
+    // largestUnit is year/month are whole years and months extracted,
+    // so only then does the grid shift by (cy, cm); with largestUnit
+    // week/day the grid must stay on the plain relativeTo anchor or a
+    // large roundingIncrement (1e7 days, 99 weeks) is measured from
+    // the wrong origin.
+    let base = if smallest >= 2 && largest <= 1 {
+      tm_add_iso_date(anchor.0, anchor.1, anchor.2, cy * dir, cm * dir, 0, 0)
+    } else {
+      anchor
+    }
     let inc_i = inc.to_int()
     let mut n = 0
-    while tm_dec_cmp(
-            tm_rel_local_ns(
-              rel,
-              tm_rel_add_units(anchor, smallest, (n + 1) * inc_i),
-            ),
-            end_ns,
-          ) <=
-          0 {
-      n = n + 1
+    let mut stepping = true
+    while stepping {
+      let pos = tm_rel_local_ns(
+        rel,
+        tm_rel_add_units(base, smallest, dir * (n + 1) * inc_i),
+      )
+      let cmp = tm_dec_cmp(pos, end_ns)
+      stepping = if backward { cmp >= 0 } else { cmp <= 0 }
+      if stepping {
+        n = n + 1
+      }
     }
-    let lo = tm_rel_local_ns(rel, tm_rel_add_units(anchor, smallest, n * inc_i))
+    let lo = tm_rel_local_ns(
+      rel,
+      tm_rel_add_units(base, smallest, dir * n * inc_i),
+    )
     let hi = tm_rel_local_ns(
       rel,
-      tm_rel_add_units(anchor, smallest, (n + 1) * inc_i),
+      tm_rel_add_units(base, smallest, dir * (n + 1) * inc_i),
     )
-    let r = tm_dec_number(tm_dec_sub(end_ns, lo))
-    let div = tm_dec_number(tm_dec_sub(hi, lo))
+    let r = tm_dec_number(tm_dec_abs(tm_dec_sub(end_ns, lo)))
+    let div = tm_dec_number(tm_dec_abs(tm_dec_sub(hi, lo)))
     // 28.x NudgeToCalendarUnit works on the absolute progress and
     // negates the rounding mode for a negative duration: floor/ceil
     // (and halfFloor/halfCeil) swap, the symmetric modes stay.
@@ -301,7 +358,7 @@ fn tm_rel_nudge(
       mode
     }
     let q2 = tm_apply_rounding("0", r, div, eff_mode, 1.0)
-    return Ok(tm_dec_sub(if q2 == "0" { lo } else { hi }, anchor_ns))
+    return Ok(tm_dec_sub(if q2 == "0" { lo } else { hi }, origin_ns))
   }
   let unit_ns = 86400000000000.0
   let div = unit_ns * inc
@@ -421,7 +478,7 @@ fn tm_rel_round_or_total(
   // Calendar smallestUnit: nudge to the nearest calendar-unit boundary
   // on the local axis before balancing back to largestUnit.
   let eff_ns = if cal_smallest {
-    match tm_rel_nudge(rt, id, rel, sr, mode, inc) {
+    match tm_rel_nudge(rt, id, rel, sr, lr, mode, inc) {
       Ok(x) => tm_dec_abs(x)
       Err(e) => return Err(e)
     }
@@ -429,7 +486,12 @@ fn tm_rel_round_or_total(
     abs_ns
   }
   let (whole_days, rem_d) = tm_dec_div_small(eff_ns, 86400000000000.0)
-  let day_count = tm_dec_number(whole_days).to_int()
+  // 28.x: a negative duration walks the calendar axis BACKWARD from the
+  // relativeTo anchor. eff_ns is an absolute distance, so the sign must
+  // be applied here; otherwise DifferenceISODate is fed a forward date
+  // and emits a spurious -1 day for `smallestUnit: "years"`.
+  let day_count = tm_dec_number(whole_days).to_int() *
+    (if neg { -1 } else { 1 })
   let rem_ns = tm_int_dec(rem_d)
   let anchor = (rel.year, rel.month, rel.day)
   let anchor_day = tm_days_from_civil(rel.year, rel.month, rel.day)
@@ -453,7 +515,20 @@ fn tm_rel_round_or_total(
     let v = tm_dec_number(q) + r / u
     return Ok(Some(VNum(if neg { 0.0 - v } else { v })))
   }
-  let f = tm_rel_date_diff(anchor, end_date, lr)
+  let f = tm_rel_date_diff(
+    if neg {
+      end_date
+    } else {
+      anchor
+    },
+    if neg {
+      anchor
+    } else {
+      end_date
+    },
+    lr,
+    sr,
+  )
   let folded = if cal_smallest {
     f
   } else {
