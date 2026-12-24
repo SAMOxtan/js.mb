@@ -601,6 +601,23 @@ fn spec_eval_has_super_property(e : Expr) -> Bool {
     EOptMember(EIdent(n), _) if n == "super" => true
     EOptIndex(EIdent(n), _) if n == "super" => true
     EFunc(_, _, _, _, _) => false
+    // 14.2.3 Contains: ArrowFunction DOES descend into its ConciseBody
+    // for super/new.target/this, unlike ordinary function bodies. A
+    // block-bodied arrow in global code therefore makes
+    // `StatementList Contains SuperProperty` true
+    // (global-code/super-prop-arrow.js).
+    EArrow(_, ABBlock(b), _) => {
+      let es : Array[Expr] = []
+      spec_stmts_exprs(b, es)
+      let mut k = 0
+      while k < es.length() {
+        if spec_eval_has_super_property(es[k]) {
+          return true
+        }
+        k = k + 1
+      }
+      false
+    }
     _ => {
       let cs = spec_ee_children(e)
       let mut i = 0
@@ -620,6 +637,20 @@ fn spec_eval_super_call(e : Expr) -> Bool {
   match e {
     ECall(EIdent(n), _, _) if n == "super" => true
     EFunc(_, _, _, _, _) => false
+    // 14.2.3 Contains: see spec_eval_has_super_property — a block-bodied
+    // arrow's ConciseBody is descended into (global-code/super-call-arrow.js).
+    EArrow(_, ABBlock(b), _) => {
+      let es : Array[Expr] = []
+      spec_stmts_exprs(b, es)
+      let mut k = 0
+      while k < es.length() {
+        if spec_eval_super_call(es[k]) {
+          return true
+        }
+        k = k + 1
+      }
+      false
+    }
     _ => {
       let cs = spec_ee_children(e)
       let mut i = 0

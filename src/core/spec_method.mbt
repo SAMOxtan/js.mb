@@ -376,6 +376,20 @@ pub fn spec_check_strict_directive(
   if spec_body_has_use_strict(body) && spec_params_simple(params) == false {
     return Err("SyntaxError: illegal 'use strict' with non-simple parameters")
   }
+  // 15.x Early Errors: when FunctionBodyContainsStrict is true,
+  // BoundNames(FormalParameters) must not contain "eval" or "arguments"
+  // (setter-param-eval-strict-inside.js / -arguments-strict-inside.js).
+  if spec_body_has_use_strict(body) {
+    let pn : Array[String] = []
+    spec_param_names(params, pn)
+    let mut qi = 0
+    while qi < pn.length() {
+      if pn[qi] == "eval" || pn[qi] == "arguments" {
+        return Err("SyntaxError: strict formal parameter name")
+      }
+      qi = qi + 1
+    }
+  }
   Ok(())
 }
 
@@ -524,6 +538,17 @@ fn spec_check_one_form(f : MethodForm, is_class : Bool) -> Result[Unit, String] 
   }
   if spec_body_has_use_strict(f.body) && spec_params_simple(f.params) == false {
     return Err("SyntaxError: illegal 'use strict' with non-simple parameters")
+  }
+  // 15.6: FunctionBodyContainsStrict forbids eval/arguments in
+  // BoundNames(UniqueFormalParameters) for methods and accessors too.
+  if spec_body_has_use_strict(f.body) {
+    let mut qi = 0
+    while qi < pnames.length() {
+      if pnames[qi] == "eval" || pnames[qi] == "arguments" {
+        return Err("SyntaxError: strict formal parameter name")
+      }
+      qi = qi + 1
+    }
   }
   if is_class {
     // 15.7 SpecialMethod: constructor may not be a generator / async /

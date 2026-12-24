@@ -2704,7 +2704,15 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       }
       let is_of = is_kw(p, "of")
       next(p)
-      let rhs = match parse_expr(p) {
+      // 14.6.4/5: `of AssignmentExpression`, `in Expression`. An
+      // unparenthesized comma expression in an of-head is a SyntaxError
+      // (for-of/head-var-no-expr.js: `for (var x of [], [])`).
+      let rhs_res = if is_of || is_await {
+        parse_assign(p)
+      } else {
+        parse_expr(p)
+      }
+      let rhs = match rhs_res {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -2803,7 +2811,9 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         Ok(lhs) =>
           if is_kw(p, "of") && for_await_of_ok(p, true, lhs) {
             next(p)
-            let rhs_ = match parse_expr(p) {
+            // 14.7.5.7: `of AssignmentExpression`, NOT Expression — an
+            // unparenthesized comma expression is a parse-time SyntaxError.
+            let rhs_ = match parse_assign(p) {
               Ok(v) => v
               Err(e) => return Err(e)
             }
@@ -2836,7 +2846,14 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         if pat_has_yield(pat) == false && (is_kw(p, "of") || is_kw(p, "in")) {
           let is_of = is_kw(p, "of")
           next(p)
-          let rhs = match parse_expr(p) {
+          // for-in takes Expression; for-of/for-await-of take
+          // AssignmentExpression (no unparenthesized comma operator).
+          let rhs_res = if is_of || is_await {
+            parse_assign(p)
+          } else {
+            parse_expr(p)
+          }
+          let rhs = match rhs_res {
             Ok(__jsmb_v) => __jsmb_v
             Err(__jsmb_e) => return Err(__jsmb_e)
           }
@@ -2864,7 +2881,13 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     let lhs_name = text(p, 0)
     next(p)
     next(p)
-    let rhs = match parse_expr(p) {
+    // 14.6.5: for-of takes AssignmentExpression; for-in takes Expression.
+    let rhs_res = if is_of || is_await {
+      parse_assign(p)
+    } else {
+      parse_expr(p)
+    }
+    let rhs = match rhs_res {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -2957,7 +2980,9 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
           _ => ()
         }
         next(p)
-        let rhs = match parse_expr(p) {
+        // 14.6.5: for-of takes AssignmentExpression; for-in takes Expression.
+        let rhs_res = if is_of { parse_assign(p) } else { parse_expr(p) }
+        let rhs = match rhs_res {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -2976,7 +3001,15 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   p.pos = save_lhs
   let mut init : Stmt? = None
   if is_p(p, ";") == false {
-    let e = match parse_expr(p) {
+    // 14.6.3: `for ( Expression[~In] ; ... )`. Without the [~In]
+    // parameter an unparenthesized `in` slipped into a conditional's
+    // branch or the whole init (conditional/in-branch-2.js,
+    // conditional/in-condition.js).
+    let saved_init_no_in = p.no_in
+    p.no_in = true
+    let e_res = parse_expr(p)
+    p.no_in = saved_init_no_in
+    let e = match e_res {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }

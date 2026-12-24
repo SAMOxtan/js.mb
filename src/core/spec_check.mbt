@@ -983,10 +983,19 @@ fn spec_check_expr_inner(
         )
       }
     }
-    EUpdate(_, t, _) =>
+    EUpdate(_, t, _) => {
       if spec_simple_target(t) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
+      // 13.4.1 UpdateExpression Early Errors: it is a Syntax Error if
+      // AssignmentTargetType of UnaryExpression is strict. In strict code
+      // an IdentifierReference spelled `eval` / `arguments` has
+      // AssignmentTargetType `strict` (prefix-decrement/eval.js,
+      // prefix-increment/arguments.js, 11.4.5-2-2gs.js).
+      if spec_is_strict() && spec_target_reserved(t, true) {
+        return Err("SyntaxError: Invalid assignment target (reserved word)")
+      }
+    }
     _ => ()
   }
   // ClassHeritage is evaluated OUTSIDE the class private environment; the
@@ -1171,6 +1180,19 @@ fn spec_check_stmt(
 /// 14.6.1: `spec_check_stmt` is also used for a `for` initializer, where a
 /// LexicalDeclaration IS legal. Only the SINGLE-STATEMENT BODY positions
 /// call this wrapper, which is where a Declaration is not a Statement.
+fn spec_is_labelled_function(s : Stmt) -> Bool {
+  match s {
+    SLabel(_, item) =>
+      match item {
+        SFunc(_, _, _, _, _) => true
+        SLabel(_, _) => spec_is_labelled_function(item)
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 fn spec_check_stmt_body(
   s : Stmt,
   break_depth : Int32,
@@ -1180,6 +1202,17 @@ fn spec_check_stmt_body(
 ) -> Result[Unit, String] {
   if spec_statement_body_decl_ok(s) == false {
     return Err("SyntaxError: Lexical declaration is not a Statement")
+  }
+  // B.3.2 / 14.x IterationStatement + WithStatement + IfStatement Early
+  // Errors: a LabelledStatement whose LabelledItem is a FunctionDeclaration
+  // is only allowed as a StatementListItem, never in the single-Statement
+  // body position (for-of/labelled-fn-stmt-*.js, with/labelled-fn-stmt.js).
+  // The SLabel branch below calls spec_check_stmt directly, so a legal
+  // labelled function declaration in a StatementList is unaffected.
+  if spec_is_labelled_function(s) {
+    return Err(
+      "SyntaxError: labelled function declaration in Statement position",
+    )
   }
   spec_check_stmt(s, break_depth, continue_depth, labels, iters)
 }
@@ -1529,6 +1562,12 @@ fn spec_check_stmts(
         if spec_statement_body_decl_ok(body) == false {
           return Err("SyntaxError: Lexical declaration is not a Statement")
         }
+        // 14.11 / B.3.2: IsLabelledFunction(Statement) is a SyntaxError.
+        if spec_is_labelled_function(body) {
+          return Err(
+            "SyntaxError: labelled function declaration in Statement position",
+          )
+        }
         let _ = match
           spec_check_expr(obj, break_depth, continue_depth, labels, iters) {
           Ok(__jsmb_v) => __jsmb_v
@@ -1575,6 +1614,22 @@ fn spec_check_stmts(
           Some((cpat, cbody)) => {
             let pn : Array[String] = []
             spec_pat_names(cpat, pn)
+            // 14.15.1: It is a Syntax Error if BoundNames of
+            // CatchParameter contains any duplicate entries
+            // (try/early-catch-duplicates.js: `catch ([x, x])`).
+            let mut ci2 = 0
+            while ci2 < pn.length() {
+              let mut cj2 = 0
+              while cj2 < ci2 {
+                if pn[cj2] == pn[ci2] {
+                  return Err(
+                    "SyntaxError: duplicate binding in catch parameter",
+                  )
+                }
+                cj2 = cj2 + 1
+              }
+              ci2 = ci2 + 1
+            }
             let _ = match spec_check_bound_vs_lexical(pn, cbody) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
@@ -1728,7 +1783,10 @@ fn spec_check_stmts(
       SLabel(label, body) => {
         spec_check_label_stack.push(label)
         spec_check_label_iter.push(spec_is_iteration(body))
-        let r = spec_check_stmt_body(
+        // A LabelledItem may be a FunctionDeclaration (15.x); the
+        // IsLabelledFunction rejection belongs to the enclosing SINGLE-
+        // statement body, not to the label chain itself.
+        let r = spec_check_stmt(
           body, break_depth, continue_depth, labels, iters,
         )
         let _ = spec_check_label_stack.pop()
