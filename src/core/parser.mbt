@@ -5402,7 +5402,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
 ///|
 /// `from "<specifier>"`. `from` is an IdentifierName, not a reserved word.
 fn mod_specifier(p : Parser) -> Result[String, String] {
-  if text(p, 0) != "from" {
+  if text(p, 0) != "from" || raw_has_no_escape(raw_at(p, 0)) == false {
     return Err(
       "expected 'from' in module declaration, found '" + text(p, 0) + "'",
     )
@@ -5574,7 +5574,7 @@ fn mod_named_imports(
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let bind_name = if text(p, 0) == "as" {
+    let bind_name = if text(p, 0) == "as" && raw_has_no_escape(raw_at(p, 0)) {
       next(p)
       match mod_binding_ident(p) {
         Ok(__jsmb_v) => __jsmb_v
@@ -5602,7 +5602,7 @@ fn mod_import_clause(
 ) -> Result[Unit, String] {
   if is_p(p, "*") {
     next(p)
-    if text(p, 0) != "as" {
+    if text(p, 0) != "as" || raw_has_no_escape(raw_at(p, 0)) == false {
       return Err("expected 'as' after '*' in a namespace import")
     }
     next(p)
@@ -5624,7 +5624,7 @@ fn mod_import_clause(
   if eat_p(p, ",") {
     if is_p(p, "*") {
       next(p)
-      if text(p, 0) != "as" {
+      if text(p, 0) != "as" || raw_has_no_escape(raw_at(p, 0)) == false {
         return Err("expected 'as' after '*' in a namespace import")
       }
       next(p)
@@ -5698,7 +5698,8 @@ fn mod_export_clause(
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let (ename, lname) = if text(p, 0) == "as" {
+    let (ename, lname) = if text(p, 0) == "as" &&
+      raw_has_no_escape(raw_at(p, 0)) {
       next(p)
       let (second, _) = match mod_export_name(p) {
         Ok(__jsmb_v) => __jsmb_v
@@ -5799,7 +5800,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   }
   if is_p(p, "*") {
     next(p)
-    if text(p, 0) == "as" {
+    if text(p, 0) == "as" && raw_has_no_escape(raw_at(p, 0)) {
       next(p)
       let (ns, _) = match mod_export_name(p) {
         Ok(__jsmb_v) => __jsmb_v
@@ -5832,7 +5833,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
-    let indirect = text(p, 0) == "from"
+    let indirect = text(p, 0) == "from" && raw_has_no_escape(raw_at(p, 0))
     let spec = if indirect {
       match mod_specifier(p) {
         Ok(__jsmb_v) => __jsmb_v

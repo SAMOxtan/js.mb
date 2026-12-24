@@ -5400,6 +5400,37 @@ fn exec_program_stmts(rt : RT, stmts : Array[Stmt]) -> Comp {
   // 16.1.5: instantiate top-level var/function names in the Global
   // Environment Record before evaluating any statement.
   global_decl_instantiation(rt, stmts)
+  // 16.1.5 GlobalDeclarationInstantiation step 5.c/d: for each name of
+  // lexNames, `? envRec.HasRestrictedGlobalProperty(name)`; if true,
+  // throw a SyntaxError (`let undefined;` on the global object, whose
+  // `undefined` is a non-configurable, non-writable, non-enumerable data
+  // property). 9.1.1.4.14: configurable → false; a data descriptor that
+  // is both writable and enumerable → false; anything else → true.
+  // Only step 5.c/d is added here: the duplicate-name checks of 5.a/b
+  // are parse-time early errors handled by the facade. jillclimb's
+  // conformance SKILL requires a `negative: phase: runtime` SyntaxError
+  // to be a real abrupt completion, not a silently accepted Script.
+  let lex : Array[String] = []
+  let fnames : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, fnames, false)
+  let mut li = 0
+  while li < lex.length() {
+    let n = lex[li]
+    let fl = ch20_flags_of(rt, gv, n)
+    if spec_has_own_prop(rt, gv, n) &&
+      ch20_flag_at(fl, 2) == false &&
+      (
+        ch20_is_accessor_mark(rt, gv, n) ||
+        (ch20_flag_at(fl, 0) && ch20_flag_at(fl, 1)) == false
+      ) {
+      return throw_c(
+        error_obj(
+          rt, "SyntaxError", "lexical declaration conflicts with a restricted global property",
+        ),
+      )
+    }
+    li = li + 1
+  }
   // B.3.3.2: enable the Annex B publication channel for this Script
   // only when it actually contains such declarations and code is sloppy.
   let annex : Array[String] = []

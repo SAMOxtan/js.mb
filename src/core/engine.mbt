@@ -398,6 +398,22 @@ pub fn evaluate_module_graph(
   if checkpoint {
     run_pending_jobs(rt)
   }
+  // 16.2.1.6 Evaluate() step 9.d / 11: a rejected [[TopLevelCapability]]
+  // IS the graph's abrupt completion. jillclimb vm_async chains the async
+  // module's capability to the evaluation reaction in a separate job
+  // ("ExecuteAsyncModule settles the top-level capability in a separate
+  // reaction"), and module_jobs::deliver defers the host's resolution until
+  // that reaction. Without this check a fixture that throws during the
+  // async drain is invisible to eval_t262_module_registry (checkpoint=false
+  // still settles the capability synchronously via ch27_reject).
+  let cap = rt.modules[mid].top_level_capability
+  if cap is VObj(_) {
+    let pid = obj_id_of(cap)
+    if ch27_promise_state(rt, pid) == "rejected" {
+      let reason = ch27_promise_value_of(rt, pid, "rejected")
+      return module_error_outcome(rt, FThrow(reason), "runtime")
+    }
+  }
   let state = module_state_string(rt)
   let o = outcome_normal(rt, VUndefined)
   { ..o, value: "undefined", module_state: state, }
