@@ -732,8 +732,16 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             if k not in fx_pool:
                 name = "full_t262_fx_" + str(len(fx_pool))
                 fx_pool[k] = name
+                # A module fixture executes in its OWN ModuleRecord (and
+                # therefore its own realm-like lexical environment), not in
+                # the entry's Script global. test262 runners inject the
+                # harness into every agent/realm, so `assert`,
+                # `Test262Error`, `$262` etc. must be present here too.
+                # Without this, namespace/internals self-import cases all
+                # die with `ReferenceError: assert is not defined`.
                 fx_lines = ["///|", "fn " + name + "() -> String {",
-                            "  " + mb_wrapped(fsrc), "}", ""]
+                            "  full_t262_harness() + " + mb_wrapped(fsrc),
+                            "}", ""]
                 fx_funcs.extend(fx_lines)
             fx_of_case[c["id"]].append((spec, fx_pool[k]))
 
