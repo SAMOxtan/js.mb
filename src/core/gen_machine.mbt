@@ -44,6 +44,10 @@ pub(all) enum GK {
   /// 13.2.4.1: object-literal property accumulation inside a generator,
   /// reified so a YieldExpression in a spread / value can suspend.
   KObjProp(Array[Prop], Int32, Int32, Int32, Value)
+  /// 13.2.4.1 / 27.4: a computed property key containing a YieldExpression
+  /// (`{ get [yield]() {} }`) is a suspension point. The evaluated key is
+  /// parked in a hidden binding and substituted back into the property.
+  KObjComputedKey(Array[Prop], Int32, Int32, Int32, Value)
   /// 13.16 CommaOperator: value of the LAST expression; every operand is
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
@@ -821,6 +825,13 @@ fn gen_obj_prop_step(
           stack.push(KObjProp(ps, i, id, env, tv))
           return CEval(ve, env, tv)
         }
+      PropComputed(k, _)
+      | PropComputedAccessor(k, _, _, _)
+      | PropComputedMethod(k, _, _, _) =>
+        if gen_expr_has_yield(k) {
+          stack.push(KObjComputedKey(ps, i, id, env, tv))
+          return CEval(k, env, tv)
+        }
       _ => ()
     }
     // No yield in this property: reuse the ordinary evaluator wholesale.
@@ -1055,6 +1066,23 @@ fn gen_apply_frame(
       } else {
         CValue(make_array(rt, acc))
       }
+    }
+    KObjComputedKey(ps, idx, id, env, tv) => {
+      // PropertyDefinitionEvaluation applies ToPropertyKey to the computed
+      // key. Keeping it as an expression (rather than a synthesized String)
+      // preserves Symbol keys and every coercion of the ordinary evaluator.
+      let nm = "_bgen_ck"
+      rt.envs[env].vars[nm] = v
+      let np = match ps[idx] {
+        PropComputed(_, x) => PropComputed(EIdent(nm), x)
+        PropComputedAccessor(_, g, st, fl) =>
+          PropComputedAccessor(EIdent(nm), g, st, fl)
+        PropComputedMethod(_, a, b, c) =>
+          PropComputedMethod(EIdent(nm), a, b, c)
+        x => x
+      }
+      ps[idx] = np
+      gen_obj_prop_step(rt, ps, idx, id, env, tv, stack)
     }
     KObjProp(ps, idx, id, env, tv) => {
       match ps[idx] {
