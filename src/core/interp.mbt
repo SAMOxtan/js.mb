@@ -2001,6 +2001,69 @@ fn apply_binop(
     // and hang on an infinite one.
     return Ok(VNum(ch21_pow(x, y)))
   }
+  if op == "#in" {
+    // 13.10.1 / 7.4.14 PrivateElementFind. The RHS must be an Object; unlike
+    // `#x` member access, a receiver that does not carry the declaring brand
+    // yields false rather than a TypeError. Private methods are installed on
+    // the prototype, so the lookup walks the whole prototype chain.
+    if ch27_is_object(b) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot use 'in' operator: right-hand side is not an object",
+          ),
+        ),
+      )
+    }
+    let nm = match a {
+      VStr(s) => s
+      _ => ""
+    }
+    let mut key = private_brand_key(rt, nm)
+    if is_private_prop_key(key) == false {
+      // A generator/async resume can lose the lexical private environment
+      // frame. In this arena a private element is keyed "#<brand>:#name"
+      // and an object only owns elements stamped with its own brand, so
+      // recover the brand from the RHS. A foreign receiver has no such key
+      // and yields false, matching PrivateElementFind.
+      let br = object_private_brand(rt, b)
+      if br >= 0 {
+        key = "#" + br.to_string() + ":" + nm
+      }
+    }
+    if is_private_prop_key(key) == false ||
+      object_private_brand(rt, b) != key_private_brand(key) {
+      return Ok(VBool(false))
+    }
+    // PrivateElementFind is NOT [[HasProperty]]: has_prop deliberately hides
+    // private keys, so an ordinary `in` lookup always reports false. Private
+    // fields live on the instance, methods/accessors on the class prototype
+    // (or on the constructor for static ones); walk the arena slots directly.
+    let mut found = false
+    match b {
+      VObj(id) => {
+        let mut cur = id
+        let mut hops = 0
+        while cur >= 0 && cur < rt.objs.length() && hops < 64 && found == false {
+          let o = rt.objs[cur]
+          found = o.props.contains(key) ||
+            o.getters.contains(key) ||
+            o.setters.contains(key)
+          cur = if o.proto.length() > 0 { o.proto[0] } else { -1 }
+          hops = hops + 1
+        }
+      }
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          found = f.props.contains(key) ||
+            f.getters.contains(key) ||
+            f.setters.contains(key)
+        }
+      _ => ()
+    }
+    return Ok(VBool(found))
+  }
   if op == "in" {
     // 13.10.1 step 5: if rval is not an Object, throw a TypeError. This
     // MUST precede ToPropertyKey(lval) (step 6), otherwise a lhs toString

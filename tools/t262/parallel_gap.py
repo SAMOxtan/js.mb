@@ -282,7 +282,7 @@ def cmd_plan_chunks(archive, out, chunk_cost=900, max_chunks=8):
 # ---------------------------------------------------------------------------
 
 def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
-                total_cases=None):
+                total_cases=None, chunk_ids=None):
     text = open(log_path, encoding="utf-8", errors="replace").read()
     failures, totals, smoke = fg.parse_failures(log_path)
     crash = [m for m in CRASH_MARKERS if m in text]
@@ -336,7 +336,7 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
     # With nchunks > 1 the generated file holds only the last chunk, so
     # prefer the accumulated ids written by cmd_emit_chunk when they cover
     # exactly this batch's case count.
-    area_ids_path = "/tmp/chunk_case_ids.txt"
+    area_ids_path = chunk_ids or "/tmp/chunk_case_ids.txt"
     area_ids = []
     if os.path.exists(area_ids_path):
         with open(area_ids_path, encoding="utf-8") as f:
@@ -348,6 +348,17 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
             area_of(t) for t in re.findall(r'test "(full-gap: [^"]+)"', src)
             if t != "full-gap: harness smoke")
     area_failed = collections.Counter(area_of(f["id"]) for f in failures)
+    # A chunk owns exactly its disjoint slice. A failure id outside that
+    # slice means the test-name filter matched another file; publishing it
+    # would credit the same failure to several checkpoints and make the
+    # reconstructed shard accounting disagree with the checkpoint's own
+    # pass/fail numbers. Reject the observation instead of recording it.
+    if chunk_ids is not None and len(area_ids) == case_count:
+        own = set(area_ids)
+        foreign = [f["id"] for f in failures if f["id"] not in own]
+        if foreign:
+            problems.append("%d failures outside this chunk's slice (first: %s)"
+                            % (len(foreign), foreign[0]))
 
     doc = {
         "sha": fg.SHA,
@@ -726,6 +737,7 @@ def main():
     c.add_argument("--elapsed", default="0")
     c.add_argument("--generated", default=GENERATED)
     c.add_argument("--total-cases", type=int, default=None)
+    c.add_argument("--chunk-ids", default=None)
 
     p = sub.add_parser("publish")
     p.add_argument("--file", required=True)
@@ -755,7 +767,7 @@ def main():
                               args.nchunks, args.out)
     if args.cmd == "collect":
         return cmd_collect(args.log, args.batch, args.out, args.elapsed,
-                           args.generated, args.total_cases)
+                           args.generated, args.total_cases, args.chunk_ids)
     if args.cmd == "publish":
         return publish_batch(args.file, args.branch, args.remote_path,
                              os.environ.get("GH_TOKEN", ""),

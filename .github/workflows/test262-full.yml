@@ -163,6 +163,17 @@ jobs:
               print("diag publish failed", e)
           PY
           }
+          # `-f` is a glob over TEST NAMES, not over files. Historical
+          # regression wbtest files in this package also use the `full-gap: `
+          # prefix (692 tests), so without isolation every chunk re-runs all
+          # of them: the 420 s ceiling is blown and their failures get
+          # published as this chunk's own. Quarantine them for this job so
+          # one action runs exactly one disjoint slice.
+          mkdir -p /tmp/quiet-wbtest
+          for f in src/host/*_wbtest.mbt; do
+            [ "$f" = "src/host/full_t262_gap_wbtest.mbt" ] && continue
+            if grep -q 'full-gap:' "$f"; then mv "$f" /tmp/quiet-wbtest/; fi
+          done
           if ! python3 tools/t262/parallel_gap.py plan-chunks \
             --archive /tmp/t262-full.tar.gz --out /tmp/chunk_plan.json \
             --chunk-cost 450 --max-chunks 16 2>&1 | tee /tmp/plan.log; then
@@ -195,7 +206,8 @@ jobs:
                 -p host -f 'full-gap: *' > /tmp/chunk-$k.log 2>&1 || true
               python3 tools/t262/parallel_gap.py collect \
                 --log /tmp/chunk-$k.log --batch "$MATRIX_BATCH" \
-                --elapsed 0 --out /tmp/chunk-$k.json --total-cases "$tc" || true
+                --elapsed 0 --out /tmp/chunk-$k.json --total-cases "$tc" \
+                --chunk-ids /tmp/chunk_case_ids.txt || true
               if python3 -c "import json,sys; sys.exit(1 if json.load(open('/tmp/chunk-$k.json')).get('integrity_problems') else 0)"; then
                 cat /tmp/chunk-$k.log >> /tmp/attempt.log
                 break
