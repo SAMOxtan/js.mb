@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51671438269 sha=c926a22b28e3ae87c9e422a1c06cd19340362f51645dd43312119a2213146a50) ===
-run_id=51671438269 sha=c926a22b28e3ae87c9e422a1c06cd19340362f51645dd43312119a2213146a50
+=== standard build diagnostics (run_id=51675213710 sha=1b4ea614c16c7e34b26f00e9fb94ffeb6cac82e73dfec69b170176189044cdf8) ===
+run_id=51675213710 sha=1b4ea614c16c7e34b26f00e9fb94ffeb6cac82e73dfec69b170176189044cdf8
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/ba72d887-b2ae-493f-a4d8-1b2a40dd842b.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/3be3f681-c216-4a97-8e8a-64e440bf5b3d.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -166,23 +166,23 @@ Warning: [0001]
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3126:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3159:4 ]
       │
- 3126 │ fn has_case(c : Expr?, b : Array[Stmt]) -> Bool {
+ 3159 │ fn has_case(c : Expr?, b : Array[Stmt]) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1124:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1133:3 ]
       │
- 1124 │   labels : Array[String],
+ 1133 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1125:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1134:3 ]
       │
- 1125 │   iters : Array[String],
+ 1134 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
@@ -357,23 +357,23 @@ Warning: [0001]
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3126:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3159:4 ]
       │
- 3126 │ fn has_case(c : Expr?, b : Array[Stmt]) -> Bool {
+ 3159 │ fn has_case(c : Expr?, b : Array[Stmt]) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1124:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1133:3 ]
       │
- 1124 │   labels : Array[String],
+ 1133 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1125:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1134:3 ]
       │
- 1125 │   iters : Array[String],
+ 1134 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
