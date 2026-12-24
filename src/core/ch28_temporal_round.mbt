@@ -892,11 +892,16 @@ fn tm_duration_round_total(
   let has_calendar_above_days = tm_num_field(rt, id, "years") != 0 ||
     tm_num_field(rt, id, "months") != 0 ||
     tm_num_field(rt, id, "weeks") != 0
+  // 28.x TotalDurationNanoseconds: without a relativeTo, a Duration
+  // carrying years/months/weeks cannot be resolved on the epoch axis
+  // for ANY unit, not just calendar ones
+  // (rounds-durations-with-calendar-units.js expects RangeError for
+  // d.total("nanoseconds") too). A year/month/week UNIT likewise needs a
+  // starting point; "day" with only time fields stays fixed 24 hours.
   if is_total &&
     opts.rel_value is VUndefined &&
     total_unit != "" &&
-    tm_unit_rank(total_unit) <= 3 &&
-    (tm_unit_rank(total_unit) < 3 || has_calendar_above_days) {
+    (has_calendar_above_days || tm_unit_rank(total_unit) < 3) {
     return Err(
       FThrow(
         error_obj(
@@ -1008,6 +1013,24 @@ fn tm_duration_round_total(
   }
   match rel {
     Some(r) => {
+      // 28.x TotalDurationNanoseconds with a relativeTo: the intermediate
+      // target (relativeTo's epoch nanoseconds + the exact total time
+      // duration) must satisfy IsValidEpochNanoseconds / ISODateWithinLimits.
+      // TotalDuration computes this target even when the requested unit is
+      // a calendar one, so a huge TIME component must throw before any
+      // calendar walking (relativeto-*-large-time-component-out-of-range.js,
+      // throws-if-date-time-invalid-with-*-relative.js). RoundDuration's
+      // civil-axis nudge is a different operation and is not checked here.
+      if is_total {
+        let dns = tm_duration_ns(rt, id, "0")
+        let target = tm_dec_add(r.epoch_ns, dns)
+        let elim = "8640000000000000000000"
+        if tm_dec_cmp(target, elim) > 0 || tm_dec_cmp(target, "-" + elim) < 0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+          )
+        }
+      }
       let v = match
         tm_rel_round_or_total(
           rt, id, r, lr, sr, mode, inc, is_total, total_unit,
@@ -1078,11 +1101,10 @@ fn tm_duration_round_total(
   }
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let f = tm_decompose(q_smallest, lr, sr, sign)
-  // 28.x BalanceTimeDuration: when the resolved largest unit is a time
-  // unit finer than days, the balanced field holding the whole value must
-  // be a float64-representable integer (< 2**53). `largestUnit:
-  // "nanoseconds"` with MAX_SAFE_INTEGER seconds exceeds it even though
-  // the TOTAL is still inside the overall duration limit.
+  // 28.x BalanceTimeDuration: a balanced field must be a float64-
+  // representable integer when largestUnit is finer than days. A
+  // `largestUnit: "nanoseconds"` result past 2**53 must be rejected
+  // (out-of-range-when-converting-from-normalized-duration.js).
   let mut fi = 0
   while fi < f.length() {
     if f[fi] > 9007199254740991.0 || f[fi] < -9007199254740991.0 {

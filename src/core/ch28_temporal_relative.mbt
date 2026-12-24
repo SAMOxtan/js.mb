@@ -26,6 +26,13 @@ priv struct TMRel {
   millisecond : Int32
   microsecond : Int32
   nanosecond : Int32
+  // Exact [[EpochNanoseconds]] of the resolved relative object (zoned),
+  // or its local-axis nanosecond position (plain). Used by
+  // IsValidEpochNanoseconds checks in RoundDuration / NudgeToCalendarUnit.
+  epoch_ns : String
+  // True when the relative object is a ZonedDateTime (epoch axis);
+  // PlainDate / PlainDateTime use the civil ISO-date axis instead.
+  zoned : Bool
 }
 
 ///|
@@ -109,19 +116,33 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     }
     _ => ()
   }
-  Ok(
-    Some({
-      year: tm_num_field(rt, id, "year"),
-      month: tm_num_field(rt, id, "month"),
-      day: tm_num_field(rt, id, "day"),
-      hour: tm_num_field(rt, id, "hour"),
-      minute: tm_num_field(rt, id, "minute"),
-      second: tm_num_field(rt, id, "second"),
-      millisecond: tm_num_field(rt, id, "millisecond"),
-      microsecond: tm_num_field(rt, id, "microsecond"),
-      nanosecond: tm_num_field(rt, id, "nanosecond"),
-    }),
-  )
+  let rel : TMRel = {
+    year: tm_num_field(rt, id, "year"),
+    month: tm_num_field(rt, id, "month"),
+    day: tm_num_field(rt, id, "day"),
+    hour: tm_num_field(rt, id, "hour"),
+    minute: tm_num_field(rt, id, "minute"),
+    second: tm_num_field(rt, id, "second"),
+    millisecond: tm_num_field(rt, id, "millisecond"),
+    microsecond: tm_num_field(rt, id, "microsecond"),
+    nanosecond: tm_num_field(rt, id, "nanosecond"),
+    epoch_ns: "",
+    zoned: is_zdt,
+  }
+  // 28.x ToRelativeTemporalObject: the zoned axis carries an exact
+  // [[EpochNanoseconds]], which differs from the civil local axis by the
+  // zone's fixed offset (up to +/-24h). Reading it here avoids a
+  // one-day error at the +/-8.64e21 boundary for "+23:59" / "-23:59"
+  // zones (relativeto-zoneddatetime-at-limits.js).
+  let epoch_ns = if is_zdt {
+    match tm_get(rt, id, "_ns") {
+      VStr(x) => x
+      _ => "0"
+    }
+  } else {
+    tm_rel_local_ns(rel, (rel.year, rel.month, rel.day))
+  }
+  Ok(Some({ ..rel, epoch_ns, }))
 }
 
 ///|
@@ -196,10 +217,15 @@ fn tm_rel_date_diff(
 /// against the anchor's civil date; time fields use fixed rates.
 fn tm_rel_duration_ns(rt : RT, id : Int32, rel : TMRel) -> String {
   let f = tm_dur_keys()
-  let years = tm_num_field(rt, id, f[0])
-  let months = tm_num_field(rt, id, f[1])
-  let weeks = tm_num_field(rt, id, f[2])
-  let days = tm_num_field(rt, id, f[3])
+  // 28.x: Duration fields are mathematical integers up to 2**53-1.
+  // tm_num_field / tm_duration_time_pair project through Int32 and wrap
+  // MAX_SAFE_INTEGER seconds to 2147483647, which made the relative-axis
+  // total small enough to dodge the epoch-range check and silently return
+  // a bogus Duration (total-duration-nanoseconds-too-large-*.js).
+  let years = tm_dur_double_field(rt, id, f[0]).to_int()
+  let months = tm_dur_double_field(rt, id, f[1]).to_int()
+  let weeks = tm_dur_double_field(rt, id, f[2]).to_int()
+  let days = tm_dur_double_field(rt, id, f[3]).to_int()
   let end_date = tm_add_iso_date(
     rel.year,
     rel.month,
@@ -209,11 +235,8 @@ fn tm_rel_duration_ns(rt : RT, id : Int32, rel : TMRel) -> String {
     weeks,
     days,
   )
-  let (ss, ff) = tm_duration_time_pair(rt, id)
-  let time_ns = tm_dec_add(
-    tm_int_dec(ss.to_double() * 1000000000.0),
-    tm_norm_dec(ff.to_string()),
-  )
+  // Exact decimal total of the six time fields (no Int32 projection).
+  let time_ns = tm_duration_time_ns_dec(rt, id)
   tm_dec_sub(
     tm_dec_add(tm_rel_local_ns(rel, end_date), time_ns),
     tm_rel_local_ns(rel, (rel.year, rel.month, rel.day)),
@@ -367,6 +390,34 @@ fn tm_rel_round_or_total(
   let ns = tm_rel_duration_ns(rt, id, rel)
   let neg = tm_dec_cmp(ns, "0") < 0
   let abs_ns = if neg { tm_dec_neg(ns) } else { ns }
+  // 28.x NudgeToCalendarUnit / RoundDuration with a relativeTo: the target
+  // instant (relativeTo's epoch nanoseconds + the exact total duration)
+  // must satisfy IsValidEpochNanoseconds (+/-8.64e21). Without this the
+  // calendar-axis walk below silently overflows Int32 day counts and
+  // returns a bogus Duration instead of a RangeError
+  // (total-duration-nanoseconds-too-large-with-zoned-datetime.js,
+  // next-day-out-of-range.js and the *-large-time-component-* family).
+  // Exact decimal comparison: a Double loses 1 ns at 8.64e21.
+  let target_ns = tm_dec_add(rel.epoch_ns, ns)
+  let epoch_lim = "8640000000000000000000"
+  // On the epoch axis the TARGET (relativeTo + total) must satisfy
+  // IsValidEpochNanoseconds. On the civil axis the relative date's local
+  // position may already BE the +/-8.64e21 boundary, so only the exact
+  // INCREMENT is checked: a huge day/time component is out of range
+  // (relativeto-duration-out-of-range-added-to-relative-date.js), while
+  // a 1 ns increment nudged by a 1e9-day roundingIncrement is legal
+  // (out-of-range-nudged-epochns.js).
+  let over = if rel.zoned {
+    tm_dec_cmp(target_ns, epoch_lim) > 0 ||
+    tm_dec_cmp(target_ns, "-" + epoch_lim) < 0
+  } else {
+    tm_dec_cmp(abs_ns, epoch_lim) > 0
+  }
+  if over {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+    )
+  }
   // Calendar smallestUnit: nudge to the nearest calendar-unit boundary
   // on the local axis before balancing back to largestUnit.
   let eff_ns = if cal_smallest {
