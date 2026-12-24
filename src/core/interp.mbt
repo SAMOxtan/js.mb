@@ -3740,11 +3740,20 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         rt.envs[fe].vars["_super_home"] = home
       }
       let saved_eval_env = rt.eval_env[0]
+      let saved_eval_this = rt.eval_this[0]
       rt.eval_env[0] = fe
+      // 15.7.14 ClassFieldDefinitionEvaluation: the initializer runs with
+      // `this` = the instance (or the constructor for static fields). A
+      // DIRECT eval inside it must see the same ThisBinding; leaving
+      // eval_this undefined made exec_program_in substitute the global
+      // object, so `static h = eval('this.g')` read undefined
+      // (static-field-init-with-this.js).
+      rt.eval_this[0] = this_v
       push_private_frame(rt, names, rt.private_brand[0])
       let c = eval_expr(rt, fe, this_v, x)
       pop_private_frame(rt)
       rt.eval_env[0] = saved_eval_env
+      rt.eval_this[0] = saved_eval_this
       c
     }
     EImportMeta => {
