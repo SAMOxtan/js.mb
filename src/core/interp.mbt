@@ -4633,6 +4633,51 @@ fn call_value(
       }
       if f.is_arrow == false {
         rt.envs[env].vars["arguments"] = arguments_obj
+        // 10.4.4.2 CreateMappedArgumentsObject: only a sloppy function
+        // with a SIMPLE parameter list gets a [[ParameterMap]]. Each
+        // index below the actual argument count shares a cell with its
+        // formal parameter; duplicate names keep only their first index.
+        let sloppy = f.strict == false &&
+          body_is_strict(f.body) == false &&
+          f.props.contains("_class_strict") == false
+        let mut simple = true
+        let mut pj = 0
+        while pj < f.params.length() {
+          match f.params[pj] {
+            PSimple(_) => ()
+            _ => simple = false
+          }
+          pj = pj + 1
+        }
+        if sloppy && simple {
+          let aid = obj_id_of(arguments_obj)
+          let seen : Array[String] = []
+          let mut mi = 0
+          while mi < f.params.length() && mi < fargs.length() && mi < 8 {
+            match f.params[mi] {
+              PSimple(n) => {
+                let mut dup = false
+                let mut sj = 0
+                while sj < seen.length() {
+                  if seen[sj] == n {
+                    dup = true
+                  }
+                  sj = sj + 1
+                }
+                if dup == false {
+                  seen.push(n)
+                  rt.objs[aid].props[args_pmap_key(mi.to_string())] = VStr(n)
+                }
+              }
+              _ => ()
+            }
+            mi = mi + 1
+          }
+          rt.objs[aid].props[char_of(0) + "pmap_env"] = VNum(env.to_double())
+          rt.envs[env].vars[char_of(0) + "arguments_obj"] = VNum(
+            aid.to_double(),
+          )
+        }
       }
       let saved = rt.strict[0]
       rt.strict[0] = f.strict ||

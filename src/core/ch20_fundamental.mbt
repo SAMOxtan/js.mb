@@ -847,6 +847,22 @@ fn ch20_define_prop(
       )
     }
   }
+  // 10.4.4.2 [[DefineOwnProperty]] on a mapped arguments object: an
+  // accessor descriptor or an explicit `writable: false` deletes the
+  // [[ParameterMap]] entry BEFORE the value is written, so that write no
+  // longer reaches the formal parameter. A generic descriptor such as
+  // {configurable:false} keeps the mapping.
+  let d_oid = obj_id_of(target)
+  if d_oid >= 0 &&
+    d_oid < rt.objs.length() &&
+    rt.objs[d_oid].props.contains(char_of(0) + "arguments") {
+    let drop_map = d.has_get ||
+      d.has_set ||
+      (d.has_writable && d.writable == false)
+    if drop_map {
+      let _ = rt.objs[d_oid].props.remove(args_pmap_key(key))
+    }
+  }
   let has_value = d.has_value
   let has_w = d.has_writable
   let has_get = d.has_get

@@ -184,6 +184,9 @@ fn env_set_mutable_binding(
   }
   if e.vars.contains(name) {
     e.vars[name] = v
+    // 10.4.4.2 [[ParameterMap]]: a mapped formal parameter writes through
+    // to arguments[i] (mapped-arguments-* / nonconfigurable-* families).
+    args_sync_from_param(rt, env, name, v)
     // 9.1.1.4.6 SetMutableBinding on the Global Environment Record:
     // the declarative record mirrors the global OBJECT's property
     // (CreateGlobalVarBinding installed it). Without this sync a

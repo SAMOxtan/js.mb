@@ -864,6 +864,60 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
 }
 
 ///|
+/// 10.4.4.2 CreateMappedArgumentsObject: [[ParameterMap]] entries live as
+/// hidden (NUL-prefixed) arena properties so OwnPropertyKeys never sees
+/// them. `pmap_<index>` holds the formal parameter's name, `pmap_env` the
+/// function Environment Record that owns the binding.
+fn args_pmap_key(key : String) -> String {
+  char_of(0) + "pmap_" + key
+}
+
+///|
+fn args_sync_to_param(rt : RT, id : Int32, key : String, v : Value) -> Unit {
+  let o = rt.objs[id]
+  match o.props.get(args_pmap_key(key)) {
+    Some(VStr(n)) =>
+      match o.props.get(char_of(0) + "pmap_env") {
+        Some(VNum(d)) => {
+          let e = d.to_int()
+          if e >= 0 && e < rt.envs.length() {
+            rt.envs[e].vars[n] = v
+          }
+        }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// 9.1.1.1.5 SetMutableBinding on a declarative record: a formal parameter
+/// that shares a cell with `arguments[i]` writes through the [[ParameterMap]].
+fn args_sync_from_param(rt : RT, env : Int32, name : String, v : Value) -> Unit {
+  match rt.envs[env].vars.get(char_of(0) + "arguments_obj") {
+    Some(VNum(d)) => {
+      let aid = d.to_int()
+      if aid >= 0 && aid < rt.objs.length() {
+        let mut i = 0
+        while i < 8 {
+          let k = i.to_string()
+          match rt.objs[aid].props.get(args_pmap_key(k)) {
+            Some(VStr(n)) =>
+              if n == name && ch20_flag_at(ch20_flags_of(rt, VObj(aid), k), 0) {
+                set_prop(rt, aid, k, v)
+                return
+              }
+            _ => ()
+          }
+          i = i + 1
+        }
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
 fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
   if id < 0 || id >= rt.objs.length() {
     return
@@ -994,6 +1048,9 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
       }
       o.elems[idx] = v
       obj_unmark_hole(rt, id, key)
+      // 10.4.4.2 [[DefineOwnProperty]]: a mapped index write also sets
+      // the formal parameter's binding through [[ParameterMap]].
+      args_sync_to_param(rt, id, key, v)
       // 10.4.5 [[DefineOwnProperty]]: a TypedArray index write goes
       // straight to the Data Block, so other views observe it.
       if is_ta_kind(o.kind) {
@@ -1333,6 +1390,11 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
         }
         j = j - 1
       }
+    }
+    // 10.4.4.2 [[Delete]]: deleting a mapped index breaks the link with
+    // the formal parameter (mapped-arguments-nonconfigurable-delete-*).
+    if o.props.contains(char_of(0) + "arguments") {
+      let _ = o.props.remove(args_pmap_key(key))
     }
     return true
   }
