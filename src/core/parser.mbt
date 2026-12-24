@@ -2357,6 +2357,49 @@ fn pat_expr_has_yield(e : Expr) -> Bool {
 }
 
 ///|
+/// 15.5.1 / 15.8.1 / 20.2.1.1.1 CreateDynamicFunction: a
+/// UniqueFormalParameters parse tree must not CONTAIN a YieldExpression
+/// (or AwaitExpression). `yield` / `await` in a default-value expression
+/// are parsed as those operators because the parameter list carries
+/// [+Yield]/[+Await], but the spec forbids pausing default parameter
+/// evaluation. GeneratorFunction('x = yield', '') therefore throws
+/// SyntaxError while GeneratorFunction('x = yield') (body) is legal.
+fn expr_contains_yield_expr(e : Expr) -> Bool {
+  match e {
+    EYield(_) | EYieldStar(_) => true
+    _ => {
+      let cs = spec_expr_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if expr_contains_yield_expr(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
+fn expr_contains_await_expr(e : Expr) -> Bool {
+  match e {
+    EAwait(_) => true
+    _ => {
+      let cs = spec_expr_children(e)
+      let mut i = 0
+      while i < cs.length() {
+        if expr_contains_await_expr(cs[i]) {
+          return true
+        }
+        i = i + 1
+      }
+      false
+    }
+  }
+}
+
+///|
 fn pat_has_yield(pat : Pat) -> Bool {
   match pat {
     PatIdent(n) => n == "yield"
@@ -3356,6 +3399,12 @@ fn parse_params_inner(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        if p.yield_param && expr_contains_yield_expr(d) {
+          return Err("Yield expression not allowed in formal parameters")
+        }
+        if p.await_param && expr_contains_await_expr(d) {
+          return Err("Await expression not allowed in formal parameters")
+        }
         out.push(PPatternDefault(pat, d))
       } else {
         simple = false
@@ -3374,6 +3423,12 @@ fn parse_params_inner(
         let d = match parse_assign(p) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        if p.yield_param && expr_contains_yield_expr(d) {
+          return Err("Yield expression not allowed in formal parameters")
+        }
+        if p.await_param && expr_contains_await_expr(d) {
+          return Err("Await expression not allowed in formal parameters")
         }
         out.push(PDefault(n, d))
       } else {
