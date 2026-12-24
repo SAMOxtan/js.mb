@@ -1086,7 +1086,14 @@ fn spec_check_expr(
       match super_e {
         Some(h) => {
           spec_private_stack.push([])
-          let rh = spec_check_expr_inner(
+          // Use the wrapper (not _inner) so a class expression INSIDE
+          // this heritage gets its own frame and its OWN heritage is
+          // checked recursively. _inner's EClass special case drops the
+          // first child (heritage), so `class extends class extends
+          // class { x = this.#foo; } {} {...}` never validated the
+          // undeclared #foo (grammar-private-environment-on-class-
+          // heritage-recursive.js, parse-phase SyntaxError).
+          let rh = spec_check_expr(
             h, break_depth, continue_depth, labels, iters,
           )
           let _ = spec_private_stack.pop()

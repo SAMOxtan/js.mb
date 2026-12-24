@@ -2104,6 +2104,14 @@ fn parse_prop_key(p : Parser) -> Result[String, String] {
 /// ComputedPropertyName. A computed key MUST be followed by `:` because
 /// SingleNameBinding is defined only for IdentifierReference.
 fn parse_pat_key(p : Parser) -> Result[PatKey, String] {
+  // 15.7 / 8.6.3: a PrivateIdentifier is only a valid PropertyName in
+  // ClassElementName. `const { #x: x } = this` and the cover-grammar
+  // `({ #x: x } = this)` must be parse-time SyntaxErrors, not a
+  // binding for a property literally named "#x"
+  // (grammar-private-field-on-object-destructuring.js).
+  if is_p(p, "#") {
+    return Err("private name is not a valid binding pattern key")
+  }
   if is_p(p, "[") {
     next(p)
     let e = match parse_expr(p) {
