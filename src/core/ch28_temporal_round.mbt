@@ -1063,8 +1063,37 @@ fn tm_duration_round_total(
     return Ok(tm_make_duration(rt, f))
   }
   let q_smallest = tm_dec_mul_small(q2, inc)
+  // 28.x RoundDuration / BalanceTimeDuration: the balanced result's
+  // TotalDurationNanoseconds must stay within +/-(2**53 s - 1 ns).
+  // q_smallest is the rounded count of smallestUnits; multiplying by
+  // unit_ns gives the exact nanosecond total of the returned Duration.
+  // An exact decimal comparison is required: a Double loses the 1 ns
+  // difference at 9007199254740992 s.
+  let total_ns = tm_dec_mul_small(q_smallest, unit_ns)
+  let lim = "9007199254740991999999999"
+  if tm_dec_cmp(total_ns, lim) > 0 || tm_dec_cmp(total_ns, "-" + lim) < 0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "rounded duration out of range")),
+    )
+  }
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let f = tm_decompose(q_smallest, lr, sr, sign)
+  // 28.x BalanceTimeDuration: when the resolved largest unit is a time
+  // unit finer than days, the balanced field holding the whole value must
+  // be a float64-representable integer (< 2**53). `largestUnit:
+  // "nanoseconds"` with MAX_SAFE_INTEGER seconds exceeds it even though
+  // the TOTAL is still inside the overall duration limit.
+  let mut fi = 0
+  while fi < f.length() {
+    if f[fi] > 9007199254740991.0 || f[fi] < -9007199254740991.0 {
+      return Err(
+        FThrow(
+          error_obj(rt, "RangeError", "balanced duration field out of range"),
+        ),
+      )
+    }
+    fi = fi + 1
+  }
   let out : Array[Double] = []
   let mut i = 0
   while i < f.length() {
