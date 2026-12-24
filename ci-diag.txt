@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51564774302 sha=cb02a4d55d7b7f8e4ea932cd5af0da87659ac962a8c33cddcae8ef36780b2dda) ===
-run_id=51564774302 sha=cb02a4d55d7b7f8e4ea932cd5af0da87659ac962a8c33cddcae8ef36780b2dda
+=== standard build diagnostics (run_id=51573335371 sha=e4a55e6bcb27f835a3d8bb16ea1eb01984bd1062f65ee30fbf96bb1ca5e71c3f) ===
+run_id=51573335371 sha=e4a55e6bcb27f835a3d8bb16ea1eb01984bd1062f65ee30fbf96bb1ca5e71c3f
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/5a716e22-a864-4989-9434-d7131d9070e1.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/860073cd-36d3-4af3-977e-f99a4de31941.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -172,6 +172,20 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1109:3 ]
+      │
+ 1109 │   labels : Array[String],
+      │   ───┬──  
+      │      ╰──── Warning (unused_value): Unused variable 'labels'
+──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1110:3 ]
+      │
+ 1110 │   iters : Array[String],
+      │   ──┬──  
+      │     ╰──── Warning (unused_value): Unused variable 'iters'
+──────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1004:4 ]
       │
@@ -180,13 +194,13 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1792:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1798:4 ]
       │
- 1792 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1798 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 36 tasks, now up to date (25 warnings, 0 errors)
+Finished. moon: ran 36 tasks, now up to date (27 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -349,6 +363,20 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1109:3 ]
+      │
+ 1109 │   labels : Array[String],
+      │   ───┬──  
+      │      ╰──── Warning (unused_value): Unused variable 'labels'
+──────╯
+Warning: [0002]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1110:3 ]
+      │
+ 1110 │   iters : Array[String],
+      │   ──┬──  
+      │     ╰──── Warning (unused_value): Unused variable 'iters'
+──────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1004:4 ]
       │
@@ -357,13 +385,13 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1792:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:1798:4 ]
       │
- 1792 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 1798 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 16 tasks, now up to date (25 warnings, 0 errors)
+Finished. moon: ran 16 tasks, now up to date (27 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli              wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
   SAMOxtan/jsmb/probe_dstr_msg   wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_dstr_msg/probe_dstr_msg.wasm
