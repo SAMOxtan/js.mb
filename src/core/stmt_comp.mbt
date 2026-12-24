@@ -258,8 +258,18 @@ fn loop_iter(
   // 14.13: consecutive labels share their statement. A `continue` naming
   // any label in THIS loop's label set belongs here; a jump to an outer
   // label must propagate outward to that loop instead of being swallowed.
+  // `rt.loop_labels[0]` holds the label set of the ENCLOSING labelled
+  // statement, not of this loop. An unlabelled loop nested inside
+  // `outer: while (...)` must NOT claim `continue outer` as its own: doing
+  // so swallowed the jump, closed the iterator and let execution fall
+  // through to the statement after the inner for-of
+  // (for-of/continue-label*.js). Only a loop that was actually called
+  // with a label (SLabel's `label` argument) may consume the label set.
   let own = c.target.length() > 0 &&
-    (c.target == label || array_has(rt.loop_labels[0], c.target))
+    (
+      c.target == label ||
+      (label != "" && array_has(rt.loop_labels[0], c.target))
+    )
   let next = if is_empty_value(c) { v } else { comp_value(c) }
   match c.kind {
     CNormal => Ok(next)
