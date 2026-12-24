@@ -69,6 +69,19 @@ pub(all) enum GK {
   KYieldStarOperand(Int32, Value)
   KYieldStar(Value, Value)
   KAssignPut(Ref, Expr, Int32, Value)
+  /// 27.4 / 13.15.1: a destructuring assignment whose pattern contains
+  /// YieldExpressions. `pending` holds the yield sub-expressions in
+  /// evaluation order; `names` holds the hidden bindings that receive the
+  /// resume values; `idx` is the next one to evaluate.
+  KAssignPatternYield(
+    Expr,
+    Value,
+    Array[Expr],
+    Array[String],
+    Int32,
+    Int32,
+    Value,
+  )
   KLabel(String)
 }
 
@@ -349,6 +362,169 @@ fn gen_bind_catch(
 }
 
 ///|
+/// Collect YieldExpressions inside an AssignmentPattern in evaluation order.
+/// The pattern's own AST is rebuilt by gen_subst_yields with the SAME walk.
+fn gen_yield_pending(e : Expr, out : Array[Expr]) -> Unit {
+  match e {
+    EYield(_) => out.push(e)
+    EYieldStar(x) => gen_yield_pending(x, out)
+    EArray(xs) => {
+      let mut i = 0
+      while i < xs.length() {
+        gen_yield_pending(xs[i], out)
+        i = i + 1
+      }
+    }
+    ESpread(x) => gen_yield_pending(x, out)
+    EObject(ps) => {
+      let mut i = 0
+      while i < ps.length() {
+        match ps[i] {
+          PropKV(_, v) | PropSpread(v) => gen_yield_pending(v, out)
+          PropComputed(k, v) => {
+            gen_yield_pending(k, out)
+            gen_yield_pending(v, out)
+          }
+          _ => ()
+        }
+        i = i + 1
+      }
+    }
+    EAssign(_, a, b) => {
+      gen_yield_pending(a, out)
+      gen_yield_pending(b, out)
+    }
+    EUnary(_, x) | EMember(x, _) | EOptMember(x, _) => gen_yield_pending(x, out)
+    EUpdate(_, x, _) => gen_yield_pending(x, out)
+    EBinary(_, a, b) | EIndex(a, b) | EOptIndex(a, b) => {
+      gen_yield_pending(a, out)
+      gen_yield_pending(b, out)
+    }
+    ECond(c, a, b) => {
+      gen_yield_pending(c, out)
+      gen_yield_pending(a, out)
+      gen_yield_pending(b, out)
+    }
+    ECall(ce, xs, _) | ENew(ce, xs) => {
+      gen_yield_pending(ce, out)
+      let mut i = 0
+      while i < xs.length() {
+        gen_yield_pending(xs[i], out)
+        i = i + 1
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
+fn gen_yield_names(n : Int32) -> Array[String] {
+  let out : Array[String] = []
+  let mut i = 0
+  while i < n {
+    out.push("_bgen_y" + i.to_string())
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// Replace each YieldExpression with an identifier bound to its resume value.
+/// `cur` is a one-element mutable cursor, shared across the recursive walk.
+fn gen_subst_yields(
+  e : Expr,
+  names : Array[String],
+  cur : Array[Int32],
+) -> Expr {
+  match e {
+    EYield(_) => {
+      let i = cur[0]
+      cur[0] = i + 1
+      EIdent(names[i])
+    }
+    EYieldStar(x) => EYieldStar(gen_subst_yields(x, names, cur))
+    EArray(xs) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_yields(xs[i], names, cur))
+        i = i + 1
+      }
+      EArray(ys)
+    }
+    ESpread(x) => ESpread(gen_subst_yields(x, names, cur))
+    EObject(ps) => {
+      let qs : Array[Prop] = []
+      let mut i = 0
+      while i < ps.length() {
+        match ps[i] {
+          PropKV(k, v) => qs.push(PropKV(k, gen_subst_yields(v, names, cur)))
+          PropSpread(v) => qs.push(PropSpread(gen_subst_yields(v, names, cur)))
+          PropComputed(k, v) =>
+            qs.push(
+              PropComputed(
+                gen_subst_yields(k, names, cur),
+                gen_subst_yields(v, names, cur),
+              ),
+            )
+          x => qs.push(x)
+        }
+        i = i + 1
+      }
+      EObject(qs)
+    }
+    EAssign(op, a, b) =>
+      EAssign(
+        op,
+        gen_subst_yields(a, names, cur),
+        gen_subst_yields(b, names, cur),
+      )
+    EUnary(op, x) => EUnary(op, gen_subst_yields(x, names, cur))
+    EUpdate(op, x, pre) => EUpdate(op, gen_subst_yields(x, names, cur), pre)
+    EMember(x, k) => EMember(gen_subst_yields(x, names, cur), k)
+    EOptMember(x, k) => EOptMember(gen_subst_yields(x, names, cur), k)
+    EBinary(op, a, b) =>
+      EBinary(
+        op,
+        gen_subst_yields(a, names, cur),
+        gen_subst_yields(b, names, cur),
+      )
+    EIndex(a, b) =>
+      EIndex(gen_subst_yields(a, names, cur), gen_subst_yields(b, names, cur))
+    EOptIndex(a, b) =>
+      EOptIndex(
+        gen_subst_yields(a, names, cur),
+        gen_subst_yields(b, names, cur),
+      )
+    ECond(c, a, b) =>
+      ECond(
+        gen_subst_yields(c, names, cur),
+        gen_subst_yields(a, names, cur),
+        gen_subst_yields(b, names, cur),
+      )
+    ECall(ce, xs, opt) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_yields(xs[i], names, cur))
+        i = i + 1
+      }
+      ECall(gen_subst_yields(ce, names, cur), ys, opt)
+    }
+    ENew(ce, xs) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_yields(xs[i], names, cur))
+        i = i + 1
+      }
+      ENew(gen_subst_yields(ce, names, cur), ys)
+    }
+    _ => e
+  }
+}
+
+///|
 /// One CEK step. `stack` is the live continuation; the function returns the
 /// next control. Suspension/termination is handled by the driver.
 fn gen_step_expr(
@@ -412,6 +588,23 @@ fn gen_step_expr(
     }
     EAssign(op, target, ve) =>
       if op == "=" &&
+        gen_expr_has_yield(target) &&
+        gen_expr_has_yield(ve) == false {
+        // 27.4 / 13.15.1: the RHS is evaluated first, then each YieldExpression
+        // in the pattern suspends before its value is put through PutValue.
+        let rv = match result_of_comp(eval_expr(rt, env, tv, ve)) {
+          Ok(x) => x
+          Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+        let pending : Array[Expr] = []
+        gen_yield_pending(target, pending)
+        if pending.length() == 0 {
+          return gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+        }
+        let names = gen_yield_names(pending.length())
+        stack.push(KAssignPatternYield(target, rv, pending, names, 0, env, tv))
+        CEval(pending[0], env, tv)
+      } else if op == "=" &&
         spec_simple_target(target) &&
         gen_expr_has_yield(target) == false {
         match make_ref_from_expr(rt, env, tv, target) {
@@ -833,6 +1026,21 @@ fn gen_apply_frame(
       }
     }
     KLabel(_) => CValue(v)
+    KAssignPatternYield(t, rv, pend, names, idx, env, tv) => {
+      rt.envs[env].vars[names[idx]] = v
+      let ni = idx + 1
+      if ni < pend.length() {
+        stack.push(KAssignPatternYield(t, rv, pend, names, ni, env, tv))
+        CEval(pend[ni], env, tv)
+      } else {
+        let cur : Array[Int32] = [0]
+        let t2 = gen_subst_yields(t, names, cur)
+        match assign_pattern(rt, env, tv, t2, rv) {
+          Ok(_) => CValue(rv)
+          Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+      }
+    }
     KAssignPut(r, x, env, tv) => {
       let _ = (env, tv)
       let out = if spec_is_anonymous_function_definition(x) {
