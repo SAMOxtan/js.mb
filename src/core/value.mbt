@@ -1278,6 +1278,13 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
   if is_indexed_kind(o.kind) &&
     key == "length" &&
     o.props.contains(ch20_desc_key(key)) == false {
+    // 10.4.4 CreateUnmappedArgumentsObject: "length" is defined with
+    // [[Configurable]]: true, so delete arguments.length succeeds even
+    // though the arguments exotic keeps the Array arena kind.
+    if o.props.contains(char_of(0) + "arguments") {
+      o.props[char_of(0) + "args_len_deleted"] = VBool(true)
+      return true
+    }
     // 10.4.2.1: an Array/TypedArray INSTANCE's virtual "length" is
     // non-configurable. %TypedArray%.prototype's `length` is instead a
     // configurable accessor installed by def_getter (it owns a hidden

@@ -628,6 +628,12 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
       let o = rt.objs[id]
       if o.kind == "Array" {
         if key == "length" {
+          // 10.4.4: the arguments exotic's "length" is configurable and
+          // therefore deletable. A deleted length is no longer an own
+          // property, so propertyHelper.js isConfigurable sees `deleted`.
+          if o.props.contains(char_of(0) + "args_len_deleted") {
+            return false
+          }
           return true
         }
         let idx = is_index_key(key)
