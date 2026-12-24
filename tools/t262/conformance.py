@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""jillclimb-style conformance measurement for js.mb.
+"""Case-level conformance measurement for js.mb.
 
-Three commands mirror jillclimb's tests/conformance/BUILD.bazel pipeline:
+Three-stage pipeline:
 
     case_plan   -> case_plan.tsv   (one action per case, consecutive ordinals)
     case_results-> results.tsv    (one observation per case, exact shards)
     grade       -> conformance.json (per-profile scores, FAIL/XPASS/missing)
 
-Rules are taken verbatim from jillclimb's .agents/skills/conformance/SKILL.md
-and AGENTS.md:
+Grading rules:
 
   * "Each case counts once per profile. A timeout, crash or missing
     observation earns no credit, even when the test expects a throw."
@@ -21,10 +20,9 @@ and AGENTS.md:
   * "Expect the pinned number of rows, consecutive ordinals from zero and
     byte-for-byte agreement between runs."
 
-The upstream pin here is the project's own test262 SHA (see full_gap.py), not
-jillclimb's @test262_data pin; the *measurement discipline* is what is
-aligned. Profiles are therefore:
-    required = charter engine_exec cases (89,403)
+The suite is pinned to the project's own test262 SHA (see full_gap.py).
+Profiles are:
+    required = engine_exec cases (89,403)
     staging  = test/staging/            (2,769)
     intl402  = test/intl402/            (6,842)
     full     = every expanded execution (99,014)
@@ -44,9 +42,9 @@ sys.path.insert(0, HERE)
 import full_gap as fg
 import parallel_gap as pg
 
-PLAN = "/data/workspace/jillclimb_align/case_plan.tsv"
-RESULTS = "/data/workspace/jillclimb_align/results.tsv"
-GRADE = "/data/workspace/jillclimb_align/conformance.json"
+PLAN = "case_plan.tsv"
+RESULTS = "results.tsv"
+GRADE = "conformance.json"
 HEADER_PLAN = "ordinal\tprofile\tid\texpected\tcapability\n"
 HEADER_RES = "ordinal\tverdict\tobservation\tshard\n"
 
@@ -160,13 +158,13 @@ def cmd_observe(archive, run_id, out):
                 obs = fc.get("actual") or "(no FAILED line)"
                 expected = fc.get("expected") or ""
                 # expected != OK and engine returned OK: the engine passed a
-                # case the suite expected to throw. jillclimb calls this
-                # XPASS; it is still a raw pass but fails the grade.
+                # case the suite expected to throw: XPASS. It is still a
+                # raw pass but fails the grade.
                 if expected != "OK" and obs == "OK":
-                    # jillclimb: "An unexpected pass still counts as a raw
-                    # pass" AND "Both modes fail on FAIL and XPASS". For the
-                    # shard's own moon-test accounting it is still a FAILED
-                    # assertion; only the grade's raw_pass column credits it.
+                    # An unexpected pass still counts as a raw pass, but
+                    # both modes fail on FAIL and XPASS. For the shard's own
+                    # moon-test accounting it is still a FAILED assertion;
+                    # only the grade's raw_pass column credits it.
                     v = "XPASS"
                     nfail += 1
                 else:
@@ -268,8 +266,8 @@ def cmd_grade(plan, results, out, commit, started):
             "PASS": c["PASS"], "FAIL": c["FAIL"],
             "XPASS": c["XPASS"], "MISSING": c["MISSING"],
         }
-    # Overlapping composite profiles, still reported separately (jillclimb:
-    # "Profiles overlap. Report each profile's passes ... separately").
+    # Overlapping composite profiles are still reported separately; each
+    # profile's passes are graded over its own required cases.
     for name, keys in (("required+staging", ("required", "staging")),
                        ("full", ("required", "staging", "intl402"))):
         acc = collections.Counter()
@@ -288,7 +286,7 @@ def cmd_grade(plan, results, out, commit, started):
         json.dump(doc, f, ensure_ascii=False, indent=1)
         f.write("\n")
 
-    print("conformance grade (jillclimb rules)")
+    print("conformance grade")
     print("  engine %s / suite %s / plan %d rows" %
           (commit, fg.SHA, len(pl)))
     print("  plan_digest=%s results_digest=%s" %

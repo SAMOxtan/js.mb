@@ -111,7 +111,7 @@ def load_archive(path):
             # admitting them here does NOT change any committed manifest
             # field or index digest; it only lets fixture_graph register
             # them in the module registry.
-            # lumen modules.rs::typed_module_source decodes non-UTF-8 bytes
+            # Typed module sources decode non-UTF-8 bytes
             # latin-1 style (char == byte), so a UTF-8 re-encode gives back
             # the original bytes. Keep .json on UTF-8 (its four JSON
             # whitespace forms are ASCII) for ParseJSONModule.
@@ -622,10 +622,9 @@ def split_hashbang(src):
     comment (including its LineTerminator) to the very front of the
     assembled source, then run the harness as usual.
 
-    jillclimb's tests/conformance/test262.bzl uses one action per case and
-    passes the original source to the engine, so the comment stays at
-    offset 0 there; this is the equivalent for a string-concatenating
-    runner. Only `#!` at offset 0 changes anything, so every other case is
+    A one-action-per-case runner passes the original source to the engine,
+    so the comment stays at offset 0; this is the equivalent for a
+    string-concatenating runner. Only `#!` at offset 0 changes anything, so every other case is
     emitted byte-for-byte as before.
     """
     if not src.startswith("#!"):
@@ -685,7 +684,7 @@ def fixture_graph(files, path, src, _seen=None):
     return out
 
 def js_string_literal(text):
-    """Verbatim projection of lumen crates/lumen/src/modules.rs:1615.
+    """Build a JS StringLiteral for generated module sources.
 
     Produces a JS StringLiteral that can live inside a generated module
     source without letting fixture bytes terminate the string early.
@@ -712,7 +711,7 @@ def js_string_literal(text):
 
 
 def typed_fixture_source(spec, fsrc, entry_src):
-    """lumen modules.rs::typed_module_source (1639-1658), runner-side.
+    """Synthesize a wrapper module for a typed fixture dependency.
 
     A `with { type: ... }` dependency synthesizes a wrapper module, keyed
     separately from any ordinary module of the same file. Only text / bytes
@@ -727,8 +726,8 @@ def typed_fixture_source(spec, fsrc, entry_src):
     kind = m.group(1)
     if kind == "text":
         return "export default " + js_string_literal(fsrc) + ";", True
-    # lumen: "The text was decoded latin-1 style (char == byte) when
-    # non-UTF-8; a UTF-8 source re-encodes to its original bytes either way."
+    # Text is decoded latin-1 style (char == byte) when non-UTF-8; a UTF-8
+    # source re-encodes to its original bytes either way.
     if all(ord(c) < 0x100 for c in fsrc):
         bs = [str(ord(c)) for c in fsrc]
     else:
@@ -797,8 +796,8 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             continue
         fx_of_case[c["id"]] = []
         for spec, raw_fsrc in pairs:
-            # lumen modules.rs: a `with { type: ... }` dependency
-            # synthesizes a wrapper module. Pool by the REWRITTEN source so
+            # A `with { type: ... }` dependency synthesizes a wrapper
+            # module. Pool by the REWRITTEN source so
             # `./x_FIXTURE` under text and bytes get distinct registries.
             fsrc, typed = typed_fixture_source(spec, raw_fsrc, csrc)
             k = (spec, fsrc)

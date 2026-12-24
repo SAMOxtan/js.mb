@@ -10,12 +10,11 @@ no third-party GitHub Actions. It targets **ECMA-262 17th edition (ECMAScript
 Measured against the official [tc39/test262](https://github.com/tc39/test262)
 suite pinned at `e6c3a0141f64e746b0df54f69dba7cd17791337f`: 54,276 test files
 expanded into **99,014 executions** (default/strict double runs, plus module,
-async and raw goals). Scoring uses the jillclimb-style
-`case_plan → case_results → test262_grade` pipeline in
-`tools/t262/jillclimb_conformance.py`: one action per case, exact shard
-accounting, consecutive ordinals and byte-for-byte reproducible plans. A
-timeout, crash or missing observation earns no credit, even when the test
-expects a throw.
+async and raw goals). Coverage is graded by the case-level conformance
+pipeline in `tools/t262/conformance.py` (plan → observe → grade): one action
+per case, exact shard accounting, consecutive ordinals and byte-for-byte
+reproducible plans. A timeout, crash or missing observation earns no credit,
+even when the test expects a throw.
 
 **Latest complete measurement** — run `51493834046`, rebuilt from its chunk
 checkpoints:
@@ -29,7 +28,7 @@ checkpoints:
 
 The headline is the **required** profile: 89,403 = 99,014 − 6,842 ECMA-402
 (`intl402`) − 2,769 staging. ECMA-402 and staging are excluded from the
-charter denominator and have never been executed; they are reported separately
+coverage denominator and have never been executed; they are reported separately
 rather than counted as passes. The equivalent aggregate-report figure is
 **94.13% (84,158/89,403)**: the 7-case difference is XPASS (a test expects a
 throw but the engine returns normally), which still counts as a raw pass under
@@ -44,10 +43,10 @@ Reproduce after a full-suite run (checkpoints are published to the `ci-status`
 branch):
 
 ```sh
-python3 tools/t262/jillclimb_conformance.py plan --out case_plan.tsv
-python3 tools/t262/jillclimb_conformance.py observe \
+python3 tools/t262/conformance.py plan --out case_plan.tsv
+python3 tools/t262/conformance.py observe \
   --archive ci-status.tar.gz --run <run-id> --out results.tsv
-python3 tools/t262/jillclimb_conformance.py grade \
+python3 tools/t262/conformance.py grade \
   --plan case_plan.tsv --results results.tsv --out conformance.json
 ```
 

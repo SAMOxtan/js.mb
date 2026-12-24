@@ -115,7 +115,7 @@ jobs:
           MATRIX_BATCH: ${{ matrix.batch }}
         run: |
           export PATH="$HOME/.moon/bin:$PATH"
-          # jillclimb-style durable checkpoints for EVERY batch (not just
+          # Durable checkpoints for EVERY batch (not just
           # the two historically-heavy ones). LPT balances static cost, so
           # all 249 buckets sit at the SAME ~2595 cost: a single
           # `timeout 420 moon test` over a whole batch is marginal on a slow
@@ -125,17 +125,14 @@ jobs:
           # static cost stays under 1/3 of the 420 s ceiling. Each slice
           # publishes its own checkpoint; a crashed slice never poisons its
           # finished siblings and re-running it does not replay them.
-          # Ported from openai/jillclimb tests/conformance/test262.bzl:
-          # "Schedule one action per Test262 execution" (a coarse-grained
-          # equivalent of their per-case `declare_file(reply)`), and from
-          # test262_times.bzl SLOW_MS / case_cost LPT: offer slow cases to
-          # the scheduler first, but "never require a scheduling order for
-          # correctness" -- aggregate --chunks sorts by batch/chunk, so the
-          # score does not depend on which slice finished first. The 99
-          # sparse SLOW_MS observations (test262_times.bzl, >=500 ms only)
-          # are ported into parallel_gap.py as path-keyed hints; a batch
-          # holding a 13-26 s generated property-escape fixture now gets up
-          # to 8 disjoint checkpoints instead of a fixed 3.
+          # Scheduling: one action per Test262 execution, with slow cases
+          # offered to the scheduler first (LPT cost balancing). Correctness
+          # never depends on scheduling order -- aggregate --chunks sorts by
+          # batch/chunk, so the score does not depend on which slice finished
+          # first. 99 sparse slow-case observations (>=500 ms only) are kept
+          # in parallel_gap.py as path-keyed hints; a batch holding a 13-26 s
+          # generated property-escape fixture now gets up to 8 disjoint
+          # checkpoints instead of a fixed 3.
           diag() {
             {
               echo "batch=$MATRIX_BATCH py=$(python3 -V 2>&1)"
@@ -188,8 +185,8 @@ jobs:
             # Each disjoint chunk owns its own log: a crashed chunk cannot
             # contaminate the evidence of the chunks that already finished.
             tc=$(python3 -c 'import json;print(json.load(open("/tmp/chunk_meta.json"))["total_cases"])' 2>/dev/null || echo 0)
-            # jillclimb checkpoint/resume: "Re-running one chunk never
-            # replays the completed ones." A slice whose moon test never
+            # Checkpoint/resume: a retry never replays completed chunks.
+            # A slice whose moon test never
             # finished (13 of 586 in run 51340811058, all
             # "no Total tests line") is retried AT MOST once, under the SAME
             # 420 s integrity ceiling; the finished siblings are untouched.
@@ -385,11 +382,10 @@ jobs:
         # report as a lower bound; skipping it whenever aggregate is nonzero
         # meant a broken denominator could still be published unchecked.
         if: always()
-        # jillclimb puts acceptance in the build config (known_failures.bzl,
-        # results.bzl, catalog.bzl, exceptions.bzl) instead of a prose doc.
-        # Their report/lib.rs enforces `count == shards`, `seen.len() == count`
-        # and "a timeout, crash or missing observation earns no credit";
-        # our gate is the MoonBit/Python equivalent of those invariants.
+        # Acceptance is enforced here in the build rather than in prose:
+        # `count == shards`, exact shard accounting, and "a timeout, crash or
+        # missing observation earns no credit". The gate checks those
+        # invariants against the produced report.
         run: |
           python3 src/tools/t262/verify_report_accuracy.py \
             src/tools/t262/full_parallel_failures.json

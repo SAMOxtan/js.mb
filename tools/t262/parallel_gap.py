@@ -114,7 +114,7 @@ def cmd_emit_chunk(archive, batch, chunk, nchunks, out):
     buckets = fg.balanced_batches(executables, files, total_batches)
     parts = split_chunks(buckets[batch], files, nchunks)
     info = fg.emit_batch(files, cases, batch, out, chosen=parts[chunk])
-    # jillclimb-style durable checkpoint: each chunk is its OWN disjoint
+    # Durable checkpoint: each chunk is its OWN disjoint
     # slice with its OWN denominator. collect --total-cases must receive
     # THIS chunk's case count, not the whole batch's -- otherwise the
     # "moon test executed only N tests; expected >= batch+smoke" integrity
@@ -138,9 +138,9 @@ def cmd_emit_chunk(archive, batch, chunk, nchunks, out):
 
 
 # ---------------------------------------------------------------------------
-# Ported verbatim from jillclimb tests/conformance/test262_times.bzl
+# Slow-case timing hints (path-keyed, >=500 ms only)
 # (SLOW_MS sparse hints, "Keep only observations of at least 500 ms", Linux
-# x86-64 opt, jillclimb 40eff11 / Test262 b0f0d09). jillclimb keys these by
+# x86-64 opt). These are keyed by
 # zero-based variant ordinal and warns "Ordinals may move when the corpus
 # changes. Stale hints only affect scheduling." We key by PATH instead, so a
 # corpus shift cannot mis-weight a different case: an unmatched hint is
@@ -199,19 +199,19 @@ SLOW_MS_PATH = {
 }
 
 def slow_cost(path, static_cost):
-    """jillclimb SLOW_MS hint -> our LPT cost units (1 unit ~ 1 static unit).
+    """Slow-case timing hint -> LPT cost units (1 unit ~ 1 static unit).
 
     The original keeps >=500 ms observations and prefers slow cases during
     scheduling without ever requiring a particular order for correctness.
     Our chunk_cost=900 is in the same arbitrary units as full_gap.case_cost,
     whose heaviest static estimate is 600 for ~1.1M-code-unit property
-    escapes; jillclimb measured those at 13-26 s. Map 20 ms of observed
+    escapes; those were measured at 13-26 s. Map 20 ms of observed
     wall clock to one cost unit so 25977 ms -> 1298 units (a batch holding
     it needs more chunks). The hint can only RAISE a cost, never lower or
     drop a case; an unmatched hint is ignored (stale hints only affect
     scheduling, exactly as in the original).
     """
-    # jillclimb's inventory paths omit the leading "test/" that our
+    # Timing-hint paths omit the leading "test/" that our
     # full_index carries ("built-ins/RegExp/..."), so try both spellings.
     ms = SLOW_MS_PATH.get(path, 0)
     if ms <= 0 and path.startswith("test/"):
@@ -220,7 +220,7 @@ def slow_cost(path, static_cost):
         return static_cost
     return max(static_cost, ms // 20)
 
-# plan-chunks: jillclimb-style durable checkpoints for EVERY batch.
+# plan-chunks: durable checkpoints for EVERY batch.
 #
 # The old workflow split only batches 224/225 into 4 chunks; every other
 # batch ran all ~359 cases under ONE `timeout 420 moon test`. On a slower
@@ -234,7 +234,7 @@ def slow_cost(path, static_cost):
 # CHUNK_COST (~1/3 of a batch => ~1/3 of the 420 s ceiling). Each chunk is
 # a durable checkpoint published to its own path; a crashed slice no longer
 # poisons its finished siblings, and re-running one chunk never replays the
-# completed calls. This is the pause/resume discipline of jillclimb applied
+# completed calls. This pause/resume discipline, applied
 # to our MoonBit conformance runner.
 # ---------------------------------------------------------------------------
 
@@ -271,7 +271,7 @@ def cmd_plan_chunks(archive, out, chunk_cost=900, max_chunks=8):
         json.dump(doc, f, separators=(",", ":"))
     hist = collections.Counter(plan.values())
     print("plan-chunks: %d batches -> %d chunks %s (chunk_cost=%d, max=%d, "
-          "jillclimb SLOW_MS hints %d / hits %d)" %
+          "slow-case hints %d / hits %d)" %
           (n, doc["total_chunks"], dict(sorted(hist.items())),
            chunk_cost, max_chunks, doc["slow_hints"], doc["slow_hint_hits"]))
     return 0
@@ -445,7 +445,7 @@ def cmd_aggregate(indir, report, failures_out, run_seconds, expected_batches,
     paths = sorted(p for p in glob.glob(os.path.join(indir, "batch-*.json"))
                    if "-chunk-" not in os.path.basename(p))
     docs = [json.load(open(p, encoding="utf-8")) for p in paths]
-    # jillclimb-style checkpoint/resume: a per-chunk result is a durable
+    # Checkpoint/resume: a per-chunk result is a durable
     # checkpoint for that disjoint slice. If a chunk crashed, only that
     # checkpoint is missing -- the rest of the batch is still evidence,
     # instead of discarding all 359 cases of the batch. Re-running one
