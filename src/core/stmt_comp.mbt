@@ -84,6 +84,24 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           let _ = rt.funcs[hfid].props.remove(ch20_desc_key("prototype"))
         }
         rt.envs[env].vars[n] = f
+        // 9.1.1.4.17 CreateGlobalFunctionBinding / 19.2.1.3 step 7.b:
+        // when the global object already owns a CONFIGURABLE property with
+        // that name, DefinePropertyOrThrow applies the full descriptor
+        // {value: V, writable: true, enumerable: true, configurable: true}.
+        // The plain env.vars write above leaves the old attribute record
+        // (enumerable:false / writable:false) and the stale value on the
+        // global object (var-env-func-init-global-update-configurable.js).
+        // Only the eval channel has this _b33_eval marker, so ordinary
+        // Script hoisting and non-configurable properties are untouched.
+        if rt.envs[env].kind == "global" &&
+          rt.envs[env].vars.contains("_b33_eval") {
+          let go = VObj(rt.global[0])
+          if spec_has_own_prop(rt, go, n) &&
+            ch20_flag_at(ch20_flags_of(rt, go, n), 2) {
+            set_prop(rt, rt.global[0], n, f)
+            ch20_set_flags(rt, go, n, true, true, true)
+          }
+        }
         // B.3.4: only an ordinary FunctionDeclaration is published to
         // the Annex B var-scoped shadow binding.
         // B.3.3.4 step 1.a.ii: an inner Block's FunctionDeclaration is
