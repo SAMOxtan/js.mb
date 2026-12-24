@@ -111,10 +111,12 @@ moon run src/cli
 
 ## 范围
 
-这是**核心语言 + 内置对象的参考实现**，不是生产级引擎。已知缺口按章记录在
-[COMPAT.md](COMPAT.md)。Test262 中剩余最大的几块是 `import defer`／source phase imports、
-Temporal、`Atomics.wait`（多 agent 调度）、ECMA-402 与 staging 提案；未测的分片 checkpoint
-属于 CI 侧缺口，不是引擎缺陷。
+这是**核心语言 + 内置对象的参考实现**，不是生产级引擎。Test262 中剩余的失败集中在整块
+子系统，而非零散用例：`for-of` 与解构语句语义、`import defer`／source phase imports、
+赋值解构、class elements、ShadowRealm、`Atomics.wait`／`waitAsync`（多 agent 调度）、
+RegExp `unicodeSets`，以及 Temporal 的 ZonedDateTime／Duration。当前缺口以实测失败清单
+为准；ECMA-402 与 staging 是覆盖率分母之外的独立口径，不是引擎缺陷；分片 checkpoint
+未测属于 CI 侧缺口。
 
 ## 许可证
 

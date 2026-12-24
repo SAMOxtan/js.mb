@@ -131,11 +131,14 @@ Python stdlib and the workflow's own `GITHUB_TOKEN`.
 ## Scope
 
 This is a **core-language + built-ins reference implementation**, not a
-production engine. Known gaps are tracked clause-by-clause in
-[COMPAT.md](COMPAT.md). The largest remaining Test262 blocks are
-`import defer` / source-phase imports, Temporal, `Atomics.wait` (multi-agent
-scheduling), ECMA-402 and staging proposals; unmeasured checkpoint shards are
-a CI-side gap rather than engine defects.
+production engine. The remaining Test262 failures are concentrated in whole
+subsystems rather than isolated cases: `for-of` and destructuring statement
+semantics, `import defer` / source-phase imports, assignment destructuring,
+class elements, ShadowRealm, `Atomics.wait` / `waitAsync` (multi-agent
+scheduling), RegExp `unicodeSets`, and Temporal ZonedDateTime / Duration.
+Current gaps are tracked against the measured failure inventory; ECMA-402 and
+staging are excluded profiles, not engine defects, and unmeasured checkpoint
+shards are a CI-side gap.
 
 ## License
 
