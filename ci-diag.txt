@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51647918270 sha=56378d991faebf1778651901355ec9e6e56c5dae2fa171fd4c27d2d958b20e66) ===
-run_id=51647918270 sha=56378d991faebf1778651901355ec9e6e56c5dae2fa171fd4c27d2d958b20e66
+=== standard build diagnostics (run_id=51648778997 sha=61bfa1d6b84fb7992b4971a0fb57e5ecaf2ce7acd19b519289239089f493751f) ===
+run_id=51648778997 sha=61bfa1d6b84fb7992b4971a0fb57e5ecaf2ce7acd19b519289239089f493751f
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/4ceec070-4b90-4453-a476-637e9935e234.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/c8e056ae-11c4-46dc-a201-0a1fa892a5e5.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Error: Failed to calculate build plan
 
