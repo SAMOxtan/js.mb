@@ -81,6 +81,11 @@ pub(all) struct Func {
   /// arrow functions (lexical inheritance). Ordinary functions obtain
   /// theirs from the [[Construct]] that entered the call.
   new_target : Value
+  /// 10.1.3 / 10.1.4: ordinary function objects are extensible too.
+  /// VFunc has no Obj arena id, so spec_is_extensible / spec_prevent_
+  /// extensions used to short-circuit on obj_id_of(v) == -1 and
+  /// Object.preventExtensions(function(){}) was a no-op.
+  extensible : Array[Bool]
 }
 
 ///|

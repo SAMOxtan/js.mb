@@ -33,6 +33,7 @@ fn make_func(
     private_env_brands: copy_private_brands(rt),
     private_brand: [rt.private_brand[0]],
     new_target: env_new_target(rt, env),
+    extensible: [true],
   }
   let id = new_func(rt, f)
   // 10.2.4 / 15.9: `length` is the number of formal parameters before the
@@ -1308,6 +1309,8 @@ fn init_runtime(rt : RT) -> Unit {
   let tid = func_id_of(tte)
   set_func_prop(rt, tid, "length", VNum(0.0))
   set_func_prop(rt, tid, "name", VStr(""))
+  // 10.4.4.2: %ThrowTypeError% has [[Extensible]] = false.
+  rt.funcs[tid].extensible[0] = false
   rt.throw_type_error[0] = tid
 
   // 9.3 Realms / 9.4 Execution Contexts: the outer environment of a Script

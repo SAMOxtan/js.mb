@@ -848,6 +848,18 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
 
 ///|
 fn spec_is_extensible(rt : RT, v : Value) -> Bool {
+  // 10.1.3: a Function object has its own [[Extensible]] slot even though
+  // obj_id_of(VFunc) == -1. Falling through to false made every ordinary
+  // function look frozen to Proxy invariant checks and integrity helpers.
+  match v {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        return rt.funcs[fid].extensible[0]
+      } else {
+        return false
+      }
+    _ => ()
+  }
   let id = obj_id_of(v)
   if id < 0 || id >= rt.objs.length() {
     return false
@@ -877,6 +889,19 @@ fn spec_is_extensible(rt : RT, v : Value) -> Bool {
 
 ///|
 fn spec_prevent_extensions(rt : RT, v : Value) -> Bool {
+  // 10.1.4 / 20.1.2.20 step 2: ? O.[[PreventExtensions]]() must reach
+  // Function objects as well; obj_id_of(VFunc) == -1 used to make this
+  // a silent no-op. The slot is per-Func (like bound_this / new_target).
+  match v {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        rt.funcs[fid].extensible[0] = false
+        return true
+      } else {
+        return false
+      }
+    _ => ()
+  }
   let id = obj_id_of(v)
   if id < 0 || id >= rt.objs.length() {
     return false

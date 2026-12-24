@@ -2252,11 +2252,12 @@ fn call_object_method(
     match arg(args, 0) {
       VObj(_) => return Ok(VBool(spec_is_extensible(rt, arg(args, 0))))
       VFunc(fid) =>
+        // 20.1.2.16 step 2: the real [[Extensible]] slot. The old
+        // ThrowTypeError fid special case reported every other function
+        // as extensible even after Object.preventExtensions.
         return Ok(
           VBool(
-            fid < 0 ||
-            fid >= rt.funcs.length() ||
-            (fid == rt.throw_type_error[0]) == false,
+            fid < 0 || fid >= rt.funcs.length() || rt.funcs[fid].extensible[0],
           ),
         )
       VNative(_) => return Ok(VBool(true))

@@ -1164,7 +1164,11 @@ fn set_prop_accessor(
   // 10.1.9.2 last step: CreateDataProperty(Receiver, P, V) returns false
   // for a non-extensible receiver. Strict PutValue must surface TypeError
   // (11.13.2-45-s.js .. 11.13.2-55-s.js [strict]); sloppy silently ignores.
-  if obj_id_of(write_v) >= 0 &&
+  let receiver_has_slot = match write_v {
+    VFunc(_) => true
+    _ => obj_id_of(write_v) >= 0
+  }
+  if receiver_has_slot &&
     spec_has_own_prop(rt, write_v, key) == false &&
     spec_is_extensible(rt, write_v) == false {
     if is_strict(rt) {
