@@ -255,6 +255,19 @@ fn anxb_proto_get(rt : RT, this_v : Value) -> Result[Value, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // B.2.2.1.1 step 2: `Return ? O.[[GetPrototypeOf]]()`. A Proxy
+  // receiver must go through the 10.5.1 trap (and its essential
+  // invariants), exactly as anxb_lookup's prototype-chain loop and
+  // jillclimb view_reflect::Method::GetPrototypeOf already do.
+  // Reading the arena proto slot here silently skipped the trap, so
+  // get-abrupt.js saw no Test262Error at all.
+  match o {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+        return call_object_method(rt, o, "getPrototypeOf", [o])
+      }
+    _ => ()
+  }
   Ok(spec_get_prototype_of(rt, o))
 }
 

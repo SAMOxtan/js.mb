@@ -92,6 +92,15 @@ fn call_string_method(
   // would otherwise recurse forever. Here the StringData slot is read
   // directly, which is also the spec's [[StringData]] behaviour.
   if m == "toString" || m == "valueOf" {
+    // 22.1.3: %String.prototype% IS a String exotic object with
+    // [[StringData]] = "". jillclimb bootstrap installs it as
+    // ObjectKind::String(self.empty). Our prototype is created by
+    // new_obj(rt, "String", op) with an EMPTY elems store, so the
+    // generic [[StringData]] read below would reject it.
+    match this_v {
+      VObj(id) => if id == proto_of(rt, "String") { return Ok(VStr("")) }
+      _ => ()
+    }
     match this_v {
       VStr(t) => return Ok(VStr(t))
       VObj(id) =>
@@ -212,12 +221,31 @@ fn call_string_method(
       Err(e) => return Err(e)
     }
     let posv = arg(args, 1)
-    let mut start = match sp_position(rt, posv, s.length()) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if m == "lastIndexOf" && posv is VUndefined {
-      start = s.length()
+    // 22.1.3.9 step 5: ToNumber(position) NaN -> +∞ for lastIndexOf,
+    // the OPPOSITE of indexOf (NaN -> +0). jillclimb
+    // string_builtin::Search uses `i64::MAX` for
+    // `Search::LastIndexOf && number.is_nan()`, after ONE ToNumber.
+    // sp_int_or_inf_checked folds NaN to 0.0 (see
+    // ch22_string_methods.mbt), so `is_nan(d)` could never fire there
+    // and `lastIndexOf(null)` lost the old undefined -> s.length()
+    // special case (BS new-reds: S15.5.4.8_A1_T5.js got -1 instead of
+    // 11). to_number_checked is the same ONE ToNumber call but keeps
+    // NaN alive; sp_clamp_bound then truncates for the non-NaN case.
+    let start = if m == "lastIndexOf" {
+      let d = match to_number_checked(posv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if is_nan(d) {
+        s.length()
+      } else {
+        sp_clamp_bound(d, s.length())
+      }
+    } else {
+      match sp_position(rt, posv, s.length()) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     if m == "includes" {
       return Ok(VBool(str_index_of(s, needle, start) >= 0))

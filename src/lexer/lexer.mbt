@@ -1478,9 +1478,15 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       // `var a\\u2118` and `a\\u2118` resolve to the same binding.
       let mut name = ""
       let mut valid = true
+      // 12.7.2 / 5.1.5 / jillclimb parse_context::EscapedKeyword:
+      // record whether the spelling contained a UnicodeEscapeSequence;
+      // the `raw != name` test is what distinguishes a reserved word
+      // terminal from an escaped IdentifierName.
+      let mut escaped = false
       while true {
         let d = peek(l, 0)
         if d == 92 && peek(l, 1) == 117 {
+          escaped = true
           advance(l)
           advance(l)
           match read_unicode_escape(l) {
@@ -1512,6 +1518,12 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
       }
       if valid == false || name.length() == 0 {
         return Err("invalid identifier name")
+      }
+      // 5.1.5 Note 1 / 12.7.2: a ReservedWord cannot contain a
+      // UnicodeEscapeSequence. `f\u{61}lse` / `n\u{75}ll` are
+      // parse-time SyntaxErrors, not BooleanLiteral / NullLiteral.
+      if escaped && (name == "true" || name == "false" || name == "null") {
+        return Err("invalid escaped keyword literal")
       }
       if name == "true" {
         push_tok(l, tok_start, BoolLit(true))

@@ -1273,14 +1273,17 @@ pub fn parse_eval_program(
 ///|
 /// Parse one standalone expression (used by template substitutions, JSON.parse,
 /// and the public eval facade).
-pub fn parse_expression_source(src : String) -> Result[Expr, String] {
+fn parse_expression_source_in(
+  src : String,
+  strict : Bool,
+) -> Result[Expr, String] {
   let s = match make_stream(src) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let p : Parser = {
     pos: 0,
-    strict: false,
+    strict,
     s,
     goal: "script",
     fn_depth: 0,
@@ -1295,6 +1298,14 @@ pub fn parse_expression_source(src : String) -> Result[Expr, String] {
     tmpl_site: next_tmpl_site_base(),
   }
   parse_expr(p)
+}
+
+///|
+/// Keep the public entry point for callers outside this package; a
+/// template substitution uses `parse_expression_source_in` so it can
+/// inherit the enclosing [Strict] grammar parameter (12.9.6).
+pub fn parse_expression_source(src : String) -> Result[Expr, String] {
+  parse_expression_source_in(src, false)
 }
 
 ///|
@@ -1647,7 +1658,31 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
       return Ok(SDebugger)
     }
   }
-  if k == "ident" && kind(p, 1) == "punct" && text(p, 1) == ":" {
+  // 13.1.1 / 14.13 LabelIdentifier: `await` / `yield` are legal labels
+  // outside their reserved contexts. Our lexer is context-free and marks
+  // both as keyword unconditionally, while jillclimb's lexer emits them
+  // as TokenKind::Identifier (parse_stmt/lib.rs label branch only checks
+  // `Identifier` + ":"). Keep the lexer intact and widen the parser goal
+  // here, using jillclimb parse_context/lib.rs's exact early errors:
+  //   "await" if self.module  => not allowed
+  //   "yield" if node.strict  => not allowed
+  // (plus the [Yield] grammar parameter for generator bodies).
+  let label_kw_ok = k == "keyword" &&
+    (t == "await" || t == "yield") &&
+    (if t == "await" {
+      // [Await] grammar parameter (async function / method / arrow body)
+      // makes `await` an AwaitExpression, not a LabelIdentifier; Module
+      // goal and ClassStaticBlock [~Await] are the same early error.
+      // Check BOTH: omitting await_param accepted `await:` inside async
+      // functions (BS new-reds: await-as-label-identifier*.js ran
+      // $DONOTEVALUATE and printed MSG:undefined:undefined).
+      p.goal != "module" &&
+      p.await_param == false &&
+      p.forbid_await_name == false
+    } else {
+      p.strict == false && p.yield_param == false
+    })
+  if (k == "ident" || label_kw_ok) && kind(p, 1) == "punct" && text(p, 1) == ":" {
     let label = text(p, 0)
     next(p)
     next(p)
@@ -2515,7 +2550,21 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
     let loop_stmt = SFor(None, u_test, u_update, u_body)
     return Ok(SBlock(desugar_using([using_stmt, loop_stmt])))
   }
-  let is_decl = is_kw(p, "var") || is_kw(p, "let") || is_kw(p, "const")
+  // 13.7 / jillclimb compiler/parse_stmt/lib.rs::declaration_kind:
+  //   "let" => matches!(next.raw, "[" | "{") || binding_name(next)
+  // with binding_name = Identifier kind && !reserved(raw).
+  // `for (let; ;)` / `for (let = 3; ;)` take `let` as an
+  // IdentifierReference; only `let [` / `let {` / a BindingName
+  // following it starts a LexicalDeclaration. The grammar spells this
+  // as `[lookahead notin { let [ }] Expression`.
+  let let_binding = kind(p, 1) == "ident" &&
+    is_reserved_word(text(p, 1)) == false
+  let let_decl = is_kw(p, "let") &&
+    (
+      (kind(p, 1) == "punct" && (text(p, 1) == "[" || text(p, 1) == "{")) ||
+      let_binding
+    )
+  let is_decl = is_kw(p, "var") || let_decl || is_kw(p, "const")
   let vk = var_kind_of(text(p, 0))
   if is_decl {
     next(p)
@@ -3279,15 +3328,25 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   // UniqueFormalParameters, not only to the FunctionBody.
   let saved_await = p.await_param
   let saved_yield = p.yield_param
-  p.await_param = is_async
-  p.yield_param = is_gen
+  // 15.7.1 / jillclimb compiler/parse_context/lib.rs::in_context:
+  //   "Declaration names inherit the surrounding grammar parameters."
+  // BindingIdentifier[?Yield, ?Await] is checked with the OUTER
+  // parameters; only FormalParameters[~Yield, +Await] see the
+  // function's own is_async/is_gen. A ClassStaticBlock's
+  // forbid_await_name also stops at the function boundary — the
+  // identical reasoning parse_params already applies to its names.
+  let saved_forbid = p.forbid_await_name
+  p.forbid_await_name = false
   let name = binding_name_at(p)
   if name.length() > 0 {
     next(p)
   }
+  p.await_param = is_async
+  p.yield_param = is_gen
   let params = parse_params(p, false)
   p.await_param = saved_await
   p.yield_param = saved_yield
+  p.forbid_await_name = saved_forbid
   let params = match params {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -3487,6 +3546,19 @@ fn parse_class_tail_inner(
       }
       elems.push(CEStaticBlock(stmts))
       continue
+    }
+    // 15.7 FieldDefinition: `accessor [no LineTerminator here]
+    // ClassElementName ...`. `accessor` is a contextual ident, not a
+    // keyword, so consume it ONLY when a ClassElementName follows on
+    // the same line; `accessor;` / `accessor = 1` / `accessor(){}`
+    // remain an ordinary field / method named "accessor". Placed after
+    // the `static` handling so `static accessor x;` works too.
+    if kind(p, 0) == "ident" &&
+      text(p, 0) == "accessor" &&
+      raw_has_no_escape(raw_at(p, 0)) &&
+      nl_before(p, 1) == false &&
+      class_element_name_start(p, 1) {
+      next(p)
     }
     // 5.1.5: escaped `async` is not the modifier terminal symbol.
     if escaped_async_prefix(p) {
@@ -3730,6 +3802,30 @@ fn parse_binary(p : Parser, min_prec : Int32) -> Result[Expr, String] {
 fn parse_unary(p : Parser) -> Result[Expr, String] {
   let k = kind(p, 0)
   let t = text(p, 0)
+  // 13.10.1 [+In]PrivateIdentifier in ShiftExpression. jillclimb
+  // compiler/lexer emits `#name` as ONE PrivateIdentifier token and
+  // parse_expr::private_in consumes it, expects "in", then calls the
+  // SHIFT binding power. Our lexer keeps "#" as its own punct, so
+  // recognise the exact three-token shape here; the RHS is parsed at
+  // bin_prec 9 (ShiftExpression), and the outer parse_binary loop may
+  // still compose lower-precedence operators as the grammar allows.
+  // p.no_in mirrors jillclimb's allow_in; adjacency mirrors 15.7.
+  if is_p(p, "#") &&
+    kind(p, 1) == "ident" &&
+    start_at(p, 1) == start_at(p, 0) + 1 &&
+    kind(p, 2) == "keyword" &&
+    text(p, 2) == "in" &&
+    p.no_in == false {
+    let nm = "#" + text(p, 1)
+    next(p)
+    next(p)
+    next(p)
+    let rhs = match parse_binary(p, 9) {
+      Ok(__jsmb_v) => __jsmb_v
+      Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    return Ok(EBinary("#in", ELit(LStr(nm)), rhs))
+  }
   if k == "punct" && (t == "!" || t == "~" || t == "+" || t == "-") {
     next(p)
     let e = match parse_unary(p) {
@@ -3990,7 +4086,8 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
       }
       let raw = text(p, 0)
       next(p)
-      let (cooked, raws, parts) = match parse_template_parts(raw) {
+      let (cooked, raws, parts) = match
+        parse_template_parts(raw, true, p.strict) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -4414,17 +4511,25 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   }
   let saved_await = p.await_param
   let saved_yield = p.yield_param
-  p.await_param = is_async
-  p.yield_param = is_gen
+  // 15.7.1 / jillclimb parse_context::in_context:
+  // "Declaration names inherit the surrounding grammar parameters."
+  // Keep the outer [Yield]/[Await] for the BindingIdentifier and drop
+  // the enclosing ClassStaticBlock's forbid_await_name; the function's
+  // own parameters are set only AFTER the name is consumed.
+  let saved_forbid = p.forbid_await_name
+  p.forbid_await_name = false
   let mut name : String? = None
   let bn = binding_name_at(p)
   if bn.length() > 0 {
     name = Some(bn)
     next(p)
   }
+  p.await_param = is_async
+  p.yield_param = is_gen
   let params = parse_params(p, false)
   p.await_param = saved_await
   p.yield_param = saved_yield
+  p.forbid_await_name = saved_forbid
   let params = match params {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
@@ -4807,6 +4912,8 @@ fn template_escape_value(seg : String) -> String {
 ///|
 fn parse_template_parts(
   raw : String,
+  tagged : Bool,
+  strict : Bool,
 ) -> Result[(Array[String], Array[String], Array[Expr]), String] {
   let cooked : Array[String] = []
   let raws : Array[String] = []
@@ -4814,21 +4921,27 @@ fn parse_template_parts(
   let mut i = 0
   let mut buf = ""
   let mut rbuf = ""
+  // 12.9.6 / jillclimb compiler/lexer/lib.rs::Cooked::Undefined +
+  // lower_member/lib.rs: `literal.cooked()` None -> Constant::Undefined.
+  // A not-tagged quasi with a NotEscapeSequence is a SyntaxError;
+  // a tagged one has TV = undefined but TRV keeps the raw spelling.
+  let mut quasi_bad = false
   let n = raw.length()
   while i < n {
     let c = raw[i].to_int()
     if c == 36 && i + 1 < n && raw[i + 1].to_int() == 123 {
-      cooked.push(buf)
+      cooked.push(if quasi_bad { "__tpl_undefined__" } else { buf })
       raws.push(rbuf)
       buf = ""
       rbuf = ""
+      quasi_bad = false
       let start = i + 2
       let end = template_sub_end(raw, start)
       if end >= raw.length() {
         return Err("unterminated template substitution")
       }
       let sub = slice_str(raw, start, end)
-      let e = match parse_expression_source(sub) {
+      let e = match parse_expression_source_in(sub, strict) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -4861,7 +4974,28 @@ fn parse_template_parts(
       }
       let len = template_escape_len(raw, i)
       if len < 0 {
-        return Err("Invalid escape sequence in template literal")
+        if tagged == false {
+          return Err("Invalid escape sequence in template literal")
+        }
+        // jillclimb compiler/literal/lib.rs:186 keeps scanning with
+        // `Escapes::Invalid`; raw() still returns the whole spelling.
+        // Consume the backslash and the following run of ascii
+        // alphanumerics so `\01` / `\xg` / `\u00g` survive in TRV.
+        let mut bad_len = 2
+        while i + bad_len < n {
+          let d = raw[i + bad_len].to_int()
+          if (d >= 48 && d <= 57) ||
+            (d >= 65 && d <= 90) ||
+            (d >= 97 && d <= 122) {
+            bad_len = bad_len + 1
+          } else {
+            break
+          }
+        }
+        rbuf = rbuf + slice_str(raw, i, i + bad_len)
+        quasi_bad = true
+        i = i + bad_len
+        continue
       }
       let seg = slice_str(raw, i, i + len)
       rbuf = rbuf + seg
@@ -4873,14 +5007,14 @@ fn parse_template_parts(
     buf = buf + char_of(c)
     i = i + 1
   }
-  cooked.push(buf)
+  cooked.push(if quasi_bad { "__tpl_undefined__" } else { buf })
   raws.push(rbuf)
   Ok((cooked, raws, exprs))
 }
 
 ///|
-fn parse_template_expr(raw : String) -> Result[Expr, String] {
-  let (cooked, _raws, exprs) = match parse_template_parts(raw) {
+fn parse_template_expr(raw : String, strict : Bool) -> Result[Expr, String] {
+  let (cooked, _raws, exprs) = match parse_template_parts(raw, false, strict) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -4926,7 +5060,8 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
   if kind(p, 0) == "template" {
     let raw = text(p, 0)
     next(p)
-    let (cooked, raws, parts) = match parse_template_parts(raw) {
+    let (cooked, raws, parts) = match
+      parse_template_parts(raw, true, p.strict) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -5012,7 +5147,10 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
         Err(_) => ()
       }
       p.pos = save_async
-    } else if kind(p, 1) == "ident" &&
+    } else if (
+        kind(p, 1) == "ident" ||
+        (kind(p, 1) == "keyword" && is_reserved_word(text(p, 1)) == false)
+      ) &&
       kind(p, 2) == "punct" &&
       text(p, 2) == "=>" &&
       nl_before(p, 2) == false {
@@ -5109,7 +5247,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   if k == "template" {
     let raw = t
     next(p)
-    return parse_template_expr(raw)
+    return parse_template_expr(raw, p.strict)
   }
   if k == "regex" {
     // The lexer already scanned the whole literal (12.9.5). Use its
@@ -5283,11 +5421,54 @@ fn mod_specifier(p : Parser) -> Result[String, String] {
 /// the semicolon when present and implements the same [no LineTerminator
 /// here] / ASI rules as an ExpressionStatement.
 fn mod_end(p : Parser) -> Result[Unit, String] {
+  // 16.2.1.1 ImportDeclaration / 16.2.1.2 ExportDeclaration both admit
+  // an optional WithClause immediately before the ASI point. AttributeKey
+  // is an IdentifierName (so reserved words are legal); the value MUST be
+  // a StringLiteral. Attributes are parsed for grammar acceptance only:
+  // module_resolve does an exact-string in-memory specifier lookup, so they
+  // cannot select a different record. `with` cannot start a statement in
+  // strict Module code, so consuming it here never swallows the next stmt.
+  if text(p, 0) == "with" && kind(p, 0) == "keyword" {
+    let w = match mod_with_clause(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let _ = w
+  }
   if stmt_end_ok(p) {
     Ok(())
   } else {
     Err("ASI: unexpected token '" + text(p, 0) + "' after module declaration")
   }
+}
+
+///|
+/// WithClause: AttributesKeyword { } / { WithEntries ,opt }.
+fn mod_with_clause(p : Parser) -> Result[Unit, String] {
+  next(p)
+  if is_p(p, "{") == false {
+    return Err("expected '{' after 'with'")
+  }
+  next(p)
+  while is_p(p, "}") == false && kind(p, 0) != "eof" {
+    let k = kind(p, 0)
+    if k != "ident" && k != "keyword" && k != "str" {
+      return Err("expected an AttributeKey in WithClause")
+    }
+    next(p)
+    if is_p(p, ":") == false {
+      return Err("expected ':' after AttributeKey")
+    }
+    next(p)
+    if kind(p, 0) != "str" {
+      return Err("AttributeValue must be a StringLiteral")
+    }
+    next(p)
+    if eat_p(p, ",") == false {
+      break
+    }
+  }
+  expect_p(p, "}")
 }
 
 ///|

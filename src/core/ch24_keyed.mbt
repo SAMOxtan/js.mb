@@ -400,22 +400,44 @@ fn ch24_keys_consume(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 24.2.3.9 / jillclimb set_operation Open::Copy: the result SetData
+  // is a copy of the LIVE receiver AFTER GetIteratorFromMethod, while
+  // accept() queries `source` (the live receiver), not `output`.
+  // `mine` is a reference to rt.objs[id].elems, so a mutating first
+  // next() call still affects only the query side, never this copy.
+  if m == "symmetricDifference" {
+    let mut ci = 0
+    while ci < mine.length() {
+      out.push(mine[ci])
+      ci = ci + 1
+    }
+  }
   let mut gcount : Int32 = 0
   while gcount < 100000 {
     let next = match iter_record_next(rt, it) {
       Ok(x) => x
-      Err(e) => return Err(e)
+      Err(e) => {
+        // IfAbruptCloseIterator: jillclimb Keys::step / Closing::failed.
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
     }
     let step = match call_value(rt, it, next, no_args) {
       Ok(x) => x
-      Err(e) => return Err(e)
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
     }
     if is_nullish(step) {
       break
     }
     let done = match get_prop_accessor(rt, step, "done") {
       Ok(x) => x
-      Err(e) => return Err(e)
+      Err(e) => {
+        let _ = iter_close(rt, it)
+        return Err(e)
+      }
     }
     if to_boolean(done, rt) {
       break
@@ -434,7 +456,7 @@ fn ch24_keys_consume(
         out.push(value)
       }
     } else if m == "symmetricDifference" {
-      if ch24_array_has(out, value) {
+      if ch24_array_has(mine, value) {
         ch24_array_remove(out, value)
       } else {
         out.push(value)
@@ -443,10 +465,22 @@ fn ch24_keys_consume(
       ch24_array_remove(out, value)
     } else if m == "isDisjointFrom" {
       if ch24_array_has(mine, value) {
+        // 24.2.3.11 / jillclimb set_operation::Prepared::Disjoint:
+        // short-circuit goes through record.close(...), whose
+        // completion is the result. `Progress::Done` (exhaustion)
+        // deliberately does NOT close (returnCalls stays 0).
+        let _ = match iter_close(rt, it) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
         return Ok(false)
       }
     } else if m == "isSupersetOf" {
       if ch24_array_has(mine, value) == false {
+        let _ = match iter_close(rt, it) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
         return Ok(false)
       }
     }
@@ -485,13 +519,19 @@ fn ch24_set_combine(
   let mine = rt.objs[id].elems
   let mine_size = mine.length().to_double()
   let out : Array[Value] = []
-  // 24.2.3.6 union / 24.2.3.9 symmetricDifference always consume keys;
-  // the result Set starts as a copy of this's SetData.
+  // 24.2.3.6 union / 24.2.3.9 symmetricDifference always consume keys.
+  // jillclimb set_operation::Visit::Open: "GetIteratorFromMethod
+  // includes reading next. Both calls can mutate the receiver before
+  // the copy." Only union can seed `out` here; symmetricDifference
+  // copies AFTER the iterator opens (inside ch24_keys_consume) and
+  // queries the LIVE receiver SetData, not the result copy.
   if m == "union" || m == "symmetricDifference" {
-    let mut i = 0
-    while i < mine.length() {
-      out.push(mine[i])
-      i = i + 1
+    if m == "union" {
+      let mut i = 0
+      while i < mine.length() {
+        out.push(mine[i])
+        i = i + 1
+      }
     }
     let _ = match ch24_keys_consume(rt, other, keys, m, mine, out) {
       Ok(x) => x
@@ -659,17 +699,63 @@ fn call_set_method(
       )
     }
     let this_arg = arg(args, 1)
-    let e = rt.objs[id].elems
-    // 24.2.3.6: same live-length rule as Map.prototype.forEach.
-    let mut i = 0
-    while i < e.length() {
-      let v = e[i]
-      let call_args : Array[Value] = [v, v, this_v]
-      let _ = match call_value(rt, this_arg, cb, call_args) {
-        Ok(x) => x
-        Err(err) => return Err(err)
+    // 24.2.3.6 step 7: `entries` is a List whose deleted slots become
+    // "empty"; add appends a NEW slot, so deleting a visited value and
+    // re-adding it makes forEach revisit it. jillclimb
+    // collection::tables.next walks a linked list with Slot::Cleared
+    // and Cursor::After; our elems is a compressed array, so model the
+    // empty bitmap explicitly as a second column.
+    let entries : Array[Value] = []
+    let empty : Array[Bool] = []
+    let live0 = rt.objs[id].elems
+    let mut q0 = 0
+    while q0 < live0.length() {
+      entries.push(live0[q0])
+      empty.push(false)
+      q0 = q0 + 1
+    }
+    let mut j = 0
+    while j < entries.length() {
+      // Re-align: live elems == non-empty entries, in order, plus any
+      // values appended by the callback. Set values are unique and a
+      // delete compacts the array, so the first mismatch is the slot
+      // that was removed.
+      let live = rt.objs[id].elems
+      let mut li = 0
+      let mut ei = 0
+      while li < live.length() && ei < entries.length() {
+        if empty[ei] {
+          ei = ei + 1
+          continue
+        }
+        if spec_same_value_zero(live[li], entries[ei]) == false {
+          empty[ei] = true
+          ei = ei + 1
+          continue
+        }
+        li = li + 1
+        ei = ei + 1
       }
-      i = i + 1
+      while ei < entries.length() {
+        if empty[ei] == false {
+          empty[ei] = true
+        }
+        ei = ei + 1
+      }
+      while li < live.length() {
+        entries.push(live[li])
+        empty.push(false)
+        li = li + 1
+      }
+      if j < entries.length() && empty[j] == false {
+        let v = entries[j]
+        let call_args : Array[Value] = [v, v, this_v]
+        let _ = match call_value(rt, this_arg, cb, call_args) {
+          Ok(x) => x
+          Err(err) => return Err(err)
+        }
+      }
+      j = j + 1
     }
     return Ok(VUndefined)
   }
@@ -1303,15 +1389,19 @@ fn init_ch24(rt : RT) -> Unit {
 
   let stp = proto_of(rt, "Set")
   let stm : Array[String] = [
-    "add", "has", "delete", "clear", "forEach", "values", "keys", "entries", "union",
-    "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf",
-    "isDisjointFrom",
+    "add", "has", "delete", "clear", "forEach", "values", "entries", "union", "intersection",
+    "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom",
   ]
   let mut sti = 0
   while sti < stm.length() {
     def(rt, stp, stm[sti], "Set.prototype." + stm[sti])
     sti = sti + 1
   }
+  // 24.2.3.7: the initial value of "keys" IS %Set.prototype.values%,
+  // the same function object (name "values", length 0). Installing a
+  // separate VNative token made Set.prototype.keys !== values.
+  // jillclimb bootstrap installs one Builtin value under several keys.
+  def(rt, stp, "keys", "Set.prototype.values")
   set_prop(rt, stp, iter_key, VNative("Set.prototype.values"))
   ch20_set_flags(rt, VObj(stp), iter_key, true, false, true)
   set_global(rt, "Set", make_native_func(rt, "Set", "Set", "Set"))

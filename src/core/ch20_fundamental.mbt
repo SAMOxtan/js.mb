@@ -1438,10 +1438,16 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
         return Ok(out)
       }
     VStr(s) => {
+      // 7.4.1 GetIterator -> %StringIteratorPrototype%.next iterates by
+      // CODE POINT, not code unit. jillclimb utf16::CodePoint::at:
+      // "Decodes at a code unit index. Starting on a trailing surrogate
+      // returns it alone." ch22_cp_at returns (point, next index) with
+      // exactly that rule, so an astral character stays one item.
       let mut i = 0
       while i < s.length() {
-        out.push(VStr(slice_str(s, i, i + 1)))
-        i = i + 1
+        let (_, next) = ch22_cp_at(s, i)
+        out.push(VStr(slice_str(s, i, next)))
+        i = next
       }
       return Ok(out)
     }
@@ -1987,14 +1993,32 @@ fn call_object_method(
     }
     return Ok(make_array(rt, out))
   }
-  if m == "freeze" {
-    // 20.1.2.6 Object.freeze ( O ).
-    ch20_set_integrity(rt, arg(args, 0), true)
-    return Ok(arg(args, 0))
-  }
-  if m == "seal" {
-    // 20.1.2.21 Object.seal ( O ).
-    ch20_set_integrity(rt, arg(args, 0), false)
+  if m == "freeze" || m == "seal" {
+    // 7.3.15 SetIntegrityLevel step 4: `? O.[[PreventExtensions]]()`.
+    // jillclimb object_integrity routes Prevent | Set(_) through the
+    // SAME Reflect::PreventExtensions internal-method dispatch, and
+    // heap::prevent_typed_extensions resolves the view's own store
+    // ("Even an explicit element count can go out of bounds on a
+    // resizable buffer"). A TypedArray backed by a resizable
+    // ArrayBuffer always rejects, regardless of its current length;
+    // ch20_set_integrity only flips the ordinary arena slot.
+    let tid = obj_id_of(arg(args, 0))
+    if tid >= 0 && tid < rt.objs.length() && is_ta_kind(rt.objs[tid].kind) {
+      match get_prop(rt, tid, "_buf") {
+        VNum(d) =>
+          if get_prop(rt, d.to_int(), "_maxByteLength") is VNum(_) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot freeze a TypedArray backed by a resizable ArrayBuffer",
+                ),
+              ),
+            )
+          }
+        _ => ()
+      }
+    }
+    ch20_set_integrity(rt, arg(args, 0), m == "freeze")
     return Ok(arg(args, 0))
   }
   if m == "fromEntries" {

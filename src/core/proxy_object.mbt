@@ -165,6 +165,23 @@ fn proxy_object_dispatch(
   if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "Proxy" {
     return Ok(None)
   }
+  // 10.5.5 / jillclimb runtime/view_reflect/lib.rs: Object and Reflect
+  // GetOwnPropertyDescriptor both map to Method::Describe (only Origin
+  // differs), so the Proxy [[GetOwnProperty]] trap AND every essential
+  // invariant in step 8-22 apply. Returning the raw trap result here
+  // skipped proxy_desc_of entirely; delegate before the shared
+  // call_value below so the trap runs exactly once.
+  if m == "getOwnPropertyDescriptor" {
+    let kd = match to_property_key_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let d = match proxy_desc_of(rt, id, kd) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(Some(d))
+  }
   // 20.1.2.6 / 20.1.2.21 -> 7.3.15 SetIntegrityLevel: a Proxy receiver
   // must go through four distinct internal methods, not one trap. Keep the
   // ordinary algorithm for every non-Proxy receiver.

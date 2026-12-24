@@ -1024,6 +1024,16 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
     }
   }
   o.props[key] = v
+  // 9.1.1.4: the global Environment Record's [[ObjectRecord]] IS the
+  // global object. jillclimb vm_name::Lookup::Has resolves names with
+  // has_key(host, ..., object, key) directly, so there is no binding
+  // table apart from the object. set_global writes both `envs[0].vars`
+  // (our projection cache) and this arena property; an ordinary
+  // `globalThis.X = ...` only reached the arena, leaving identifier
+  // resolution stale (tamper-with-global-object.js sanity check).
+  if id == rt.global[0] && rt.envs[0].vars.contains(key) {
+    rt.envs[0].vars[key] = v
+  }
 }
 
 ///|

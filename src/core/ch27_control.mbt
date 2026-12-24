@@ -366,8 +366,12 @@ fn ch27_make_step_fn(
   // requires them to be own properties (W=false E=false C=true via
   // ch20_flags_of's is_native_own_key branch).
   let fid = func_id_of(step_fn)
-  set_func_prop(rt, fid, "name", VStr(""))
+  // 9.3.3 CreateBuiltinFunction: SetFunctionLength BEFORE
+  // SetFunctionName ("Set order: "length", "name"").
+  // The resolving-function pair and the capability executor above
+  // already use this order; the per-element handler factory did not.
   set_func_prop(rt, fid, "length", VNum(1.0))
+  set_func_prop(rt, fid, "name", VStr(""))
   step_fn
 }
 

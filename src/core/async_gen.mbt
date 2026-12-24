@@ -170,7 +170,16 @@ fn call_async_generator(
 ) -> Result[Value, Flow] {
   let gid = match agen_validate(rt, this_v) {
     Ok(x) => x
-    Err(e) => return Err(e)
+    Err(_) => {
+      // 27.6.1.3 AsyncGeneratorEnqueue step 3: a bad generator is
+      // reported by REJECTING the fresh promise capability, not by a
+      // synchronous TypeError. jillclimb promise_aggregate::settle
+      // keeps the identical capability/abrupt split; agen_enqueue
+      // already uses this exact channel for its first-step abrupt.
+      let p = ch27_new_pending_promise(rt)
+      ch27_settle(rt, obj_id_of(p), "rejected", error_obj(rt, "TypeError", ""))
+      return Ok(p)
+    }
   }
   if m == "@@asyncIterator" {
     return Ok(this_v)

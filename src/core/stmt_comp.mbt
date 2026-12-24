@@ -686,6 +686,39 @@ fn eval_for_in_comp(
     Ok(x) => x
     Err(out) => return out
   }
+  // Annex B.3.9 / §14.7.5.7: a non-strict CallExpression LHS is
+  // ~web-compat~. jillclimb lower_iteration emits
+  // Instruction::InvalidAssignmentTarget in the loop's value region
+  // ("replaces every guest completion of the call with ReferenceError
+  // before IteratorClose, even a generator return"), and lower_ref
+  // orders it "after the call and before GetValue or RHS evaluation".
+  // Evaluate f() once, discard the result (no ToPrimitive), then
+  // Step::Error(Reference). Covers both the for-in and for-of paths.
+  let b39_head = match pat_expr {
+    Some(t) =>
+      match t {
+        ECall(_, _, _) => true
+        _ => false
+      }
+    None => false
+  }
+  if b39_head {
+    let t = match pat_expr {
+      Some(x) => x
+      None => EIdent("_hole")
+    }
+    let _ = match expr_comp(rt, head_env, this_v, t) {
+      Ok(_) => ()
+      Err(out) => return out
+    }
+    return comp_of_flow(
+      FThrow(
+        error_obj(
+          rt, "ReferenceError", "Invalid assignment target (function call in for-in/of head)",
+        ),
+      ),
+    )
+  }
   if is_of == false {
     let keys : Array[Value] = []
     // 13.7.5.15 EnumerateObjectProperties: visit own + prototype-chain

@@ -101,7 +101,29 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
       ),
     )
   }
-  let syn = if rt.module_parsed.contains(spec) {
+  // ParseJSONModule (proposal-json-modules): a `.json` request is a
+  // Synthetic Module Record whose source text is NOT JavaScript, so it
+  // must never reach parse_module. It owns exactly one "default" export;
+  // the value is installed into the module env at InitializeEnvironment.
+  let syn = if c23_ends_with(spec, ".json") {
+    let je : ExportEntry = {
+      export_name: "default",
+      module_request: "",
+      import_name: "",
+      local_name: "*json*",
+    }
+    {
+      body: [],
+      requests: [],
+      import_entries: [],
+      local_export_entries: [je],
+      indirect_export_entries: [],
+      star_export_entries: [],
+      default_export: None,
+      has_top_level_await: false,
+      strict: true,
+    }
+  } else if rt.module_parsed.contains(spec) {
     rt.module_parsed[spec]
   } else {
     match parse_module(rt.module_sources[spec]) {

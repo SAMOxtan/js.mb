@@ -514,6 +514,18 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
 
   module_decl_instantiation(rt, mid)
   let env = rt.modules[mid].env
+  // ParseJSONModule step 1-2: ? Call(%JSON.parse%, undefined, « source »)
+  // then CreateDefaultExportSyntheticModule(json). c25_json_parse already
+  // validates the four JSON whitespace forms and rejects trailing junk.
+  // A parse failure is a Link error => resolution-phase SyntaxError.
+  let jspec = rt.modules[mid].spec
+  if c23_ends_with(jspec, ".json") {
+    let jv = match c25_json_parse(rt, rt.module_sources[jspec]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    rt.envs[env].vars["*json*"] = jv
+  }
 
   i = 0
   while i < m.syn.import_entries.length() {

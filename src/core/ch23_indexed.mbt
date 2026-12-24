@@ -231,6 +231,15 @@ fn c23_sort_take_left(
   a : Value,
   b : Value,
 ) -> Result[Bool, Flow] {
+  // 23.1.3.30 SortCompare steps 4-6 / jillclimb
+  // array_compare::begin: "Undefined sorts after all defined values
+  // without invoking the comparator or performing coercions."
+  // `a.cmp(&b)` on the undefined flags maps to: both -> Equal (keep
+  // left for stability), left undefined -> Greater (take right),
+  // right undefined -> Less (take left).
+  if a is VUndefined || b is VUndefined {
+    return Ok((a is VUndefined) == false || b is VUndefined)
+  }
   if callable {
     let d = match c23_call_cmp(rt, cmpv, a, b) {
       Ok(__jsmb_v) => __jsmb_v

@@ -737,6 +737,29 @@ fn ch22r_parse_escape(
     if p.unicode && p.vmode == false && ch22r_is_digit(ch22r_peek(p)) {
       return Err("Invalid decimal escape")
     }
+    // B.1.4 LegacyOctalEscapeSequence inside a class is a LONGEST
+    // match (3 digits for a 0-3 lead, 2 for a 4-7 lead), capped at 255.
+    // Taking only one digit left the '2' of `\12` as a separate atom and
+    // turned `[\12-\14]` into a reversed range. `\8`/`\9` are not
+    // octal: IdentityEscape[~U] keeps the literal character.
+    if p.unicode == false {
+      if c >= 56 {
+        return Ok(Ch22rNChar(c))
+      }
+      let mut v = c - 48
+      let mut used = 1
+      let max_used = if c <= 51 { 3 } else { 2 }
+      while used < max_used && ch22r_peek(p) >= 48 && ch22r_peek(p) <= 55 {
+        let nv = v * 8 + (ch22r_peek(p) - 48)
+        if nv > 255 {
+          break
+        }
+        v = nv
+        p.pos = p.pos + 1
+        used = used + 1
+      }
+      return Ok(Ch22rNChar(v))
+    }
     return Ok(Ch22rNChar(c - 48))
   }
   if ch22r_is_digit(c) && c != 48 {
@@ -1057,6 +1080,24 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
                   return Err("Range out of order in character class")
                 }
                 ranges.push((c1, c2))
+              }
+              Ch22rNClass(rs2, neg2) => {
+                // B.1.4.1.1 CharacterRangeOrUnion. jillclimb
+                // runtime/builtins/regexp/lib.rs::range:
+                //   if flags.full_unicode() { Err(Pattern) }
+                //   Union(Union(left, dash), right)
+                // i.e. [~U] A union {-} union B; [+U] is a SyntaxError.
+                if p.unicode || p.vmode {
+                  return Err("Invalid character class range")
+                }
+                ranges.push((c1, c1))
+                ranges.push((45, 45))
+                let add_rs = if neg2 { ch22r_neg_ranges(rs2) } else { rs2 }
+                let mut j = 0
+                while j < add_rs.length() {
+                  ranges.push(add_rs[j])
+                  j = j + 1
+                }
               }
               _ => return Err("Invalid character class range")
             }
