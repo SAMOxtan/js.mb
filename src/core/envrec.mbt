@@ -444,6 +444,53 @@ fn eval_decl_instantiation(
     let go = VObj(rt.global[0])
     let fnames : Array[String] = []
     spec_eval_func_decl_names(stmts, fnames)
+    // 19.2.1.3 steps 9/10: CanDeclareGlobalFunction and
+    // CanDeclareGlobalVar are checked for EVERY name BEFORE any binding
+    // is created. The creation loop below stops at the first offending
+    // name, so `function NaN(){}` sandwiched between two var/function
+    // declarations used to leave the earlier ones already installed
+    // (non-definable-function-with-function / -with-variable.js).
+    let g_ext = spec_is_extensible(rt, go)
+    let mut cgi = 0
+    while cgi < fnames.length() {
+      let n = fnames[cgi]
+      let fl = ch20_flags_of(rt, go, n)
+      if spec_has_own_prop(rt, go, n) == false {
+        if g_ext == false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot declare global function " + n),
+            ),
+          )
+        }
+      } else if ch20_flag_at(fl, 2) == false &&
+        (
+          ch20_is_accessor_mark(rt, go, n) ||
+          (ch20_flag_at(fl, 0) && ch20_flag_at(fl, 1)) == false
+        ) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot declare global function " + n),
+          ),
+        )
+      }
+      cgi = cgi + 1
+    }
+    cgi = 0
+    while cgi < names.length() {
+      if spec_has_own_prop(rt, go, names[cgi]) == false && g_ext == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "TypeError",
+              "Cannot declare global variable " + names[cgi],
+            ),
+          ),
+        )
+      }
+      cgi = cgi + 1
+    }
     let mut gi = 0
     while gi < names.length() {
       let n = names[gi]
