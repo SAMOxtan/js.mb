@@ -1062,9 +1062,18 @@ fn call_native_new_t(
   // VUndefined is this engine's "no explicit newTarget" token, i.e. the
   // active-function case in `new Object(value)`.
   if name == "Object" {
+    // 20.1.1.1 step 1: `new Object(value)` reaches here with newTarget =
+    // the active function object itself, which this engine represents as a
+    // VFunc created by make_native_func(...,"Object"). Only a DIFFERENT
+    // NewTarget (e.g. Reflect.construct(Object, args, Sub)) takes the
+    // OrdinaryCreateFromConstructor branch. jillclimb's
+    // constructor_prototype::get_prototype_from_constructor likewise tests
+    // the constructor value itself rather than a name spelling.
     let active = match new_target {
       VUndefined => true
       VNative(n) => n == "Object"
+      VFunc(fid) =>
+        fid >= 0 && fid < rt.funcs.length() && rt.funcs[fid].native == "Object"
       _ => false
     }
     if active == false {

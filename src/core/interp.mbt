@@ -5342,9 +5342,14 @@ fn exec_program_in(
       // the caller's variable environment before evaluation. B.3.3.3 only
       // applies to non-strict code (B.3.3 Changes to ... are Annex B web
       // legacy semantics), so the publication marker is strict-gated.
-      let ve = var_target_env(rt, env)
       let is_sloppy = (rt.strict.length() == 0 || rt.strict[0] == false) &&
         eval_source_is_strict(src) == false
+      // 19.2.1.3 step 6 (jillclimb vm_dynamic::EvalScope): the eval's
+      // lexical declarations live in a NEW Declarative Environment Record
+      // whose outer is the caller's environment. A strict eval also owns
+      // its varEnv; a sloppy eval's varEnv is the caller's variable env.
+      let lex_env = new_env(rt, env)
+      let ve = if is_sloppy { var_target_env(rt, lex_env) } else { lex_env }
       // Annex B is web-legacy semantics only. A strict eval must not see
       // ANY Annex B publication marker, including one left on the var env
       // by a sloppy Script whose channel had already been active. Save
@@ -5355,7 +5360,7 @@ fn exec_program_in(
         let _ = rt.envs[ve].vars.remove("_b33_eval")
         let _ = rt.envs[ve].vars.remove("_b33_annexb")
       }
-      match eval_decl_instantiation(rt, stmts, env, is_sloppy) {
+      match eval_decl_instantiation(rt, stmts, lex_env, is_sloppy) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
@@ -5367,7 +5372,7 @@ fn exec_program_in(
         VUndefined => VObj(rt.global[0])
         v => v
       }
-      let c = eval_stmt_list_comp(rt, env, gv, stmts)
+      let c = eval_stmt_list_comp(rt, lex_env, ve, gv, stmts)
       if is_sloppy && had_marker == false {
         let _ = rt.envs[ve].vars.remove("_b33_eval")
       }

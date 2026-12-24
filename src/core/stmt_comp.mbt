@@ -113,12 +113,16 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
 fn eval_stmt_list_comp(
   rt : RT,
   env : Int32,
+  hoist_env : Int32,
   this_v : Value,
   stmts : Array[Stmt],
 ) -> Comp {
   // 13.2.13 BlockDeclarationInstantiation before hoisting/evaluation.
+  // For eval, `env` is the fresh lexEnv while var-scoped FunctionDeclarations
+  // are hoisted into `hoist_env` (the varEnv). For every other caller both
+  // are the same environment, so the signature change is behaviour-neutral.
   create_lexical_bindings(rt, env, stmts)
-  hoist_func_decls(rt, env, stmts)
+  hoist_func_decls(rt, hoist_env, stmts)
   let mut sl = empty_c(CNormal, "")
   let mut i = 0
   while i < stmts.length() {
@@ -197,7 +201,7 @@ fn eval_block_comp(
       base + slice_str(packed, 1, packed.length())
     },
   )
-  eval_stmt_list_comp(rt, child, this_v, stmts)
+  eval_stmt_list_comp(rt, child, child, this_v, stmts)
 }
 
 ///|

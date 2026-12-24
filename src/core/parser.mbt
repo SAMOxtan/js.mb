@@ -2797,6 +2797,24 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
             "SyntaxError: yield is not a valid IdentifierReference in a for-in/of head",
           )
         }
+        // 14.6.5 / 8.6.4: a for-of head re-interpreted as an
+        // Array/ObjectAssignmentPattern must pass the SAME early errors
+        // as any other assignment target. `is_assign_pattern_head` only
+        // checks the cover-grammar shape; the BindingPattern parse above
+        // rejected these forms (rest not last, trailing comma, rest with
+        // initializer, nested invalid targets), so without this check the
+        // LHS speculative path silently accepted them and
+        // $DONOTEVALUATE() ran instead of a parse-phase SyntaxError.
+        // jillclimb parse_expr::tail validates AssignmentTargetType after
+        // cover-grammar reinterpretation at exactly this boundary.
+        if is_assign_pattern_head(target) {
+          if spec_assignment_pattern(target) == false {
+            return Err("SyntaxError: Invalid assignment pattern in for-of head")
+          }
+          if spec_target_reserved(target, p.strict) {
+            return Err("SyntaxError: Invalid assignment target (reserved word)")
+          }
+        }
         let is_of = is_kw(p, "of")
         // 14.6.5: `for ( async of ... )` is a Syntax Error — the leading
         // `async` token is reserved in a for-of head to avoid ambiguity

@@ -333,7 +333,9 @@ fn eval_decl_instantiation(
 ) -> Result[Unit, Flow] {
   let names : Array[String] = []
   spec_top_level_var_declared_names(stmts, names)
-  let ve = var_target_env(rt, env)
+  // Strict eval owns its varEnv == the new lexEnv; sloppy eval targets
+  // the caller's variable environment (jillclimb EvalCaller.variables).
+  let ve = if is_sloppy { var_target_env(rt, env) } else { env }
   // 19.2.1.3 step 6.c (sloppy only): walk from lexEnv up to (but
   // excluding) varEnv. A non-object Environment Record that already
   // binds a VarDeclaredName makes `eval("var a = 42")` inside a default

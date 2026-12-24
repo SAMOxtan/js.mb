@@ -276,7 +276,7 @@ fn ch29_dispatch(
           ),
         )
     }
-    let c = eval_stmt_list_comp(rt, 0, VObj(rt.global[0]), stmts)
+    let c = eval_stmt_list_comp(rt, 0, 0, VObj(rt.global[0]), stmts)
     // 3.1.x / GetWrappedValue: an abrupt completion crossing the realm
     // boundary is reported as a TypeError, not the original error object.
     let v = match result_of_comp(c) {
