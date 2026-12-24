@@ -420,8 +420,13 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
     # Run 48516771149 batch 48 exhausted 8 attempts during the 75-job write
     # burst and left a hole in the aggregate. Widen the window and add jitter
     # so simultaneous retries do not re-collide in lockstep.
-    jitter = (hash(remote_path) & 0xff) / 255.0
-    for attempt in range(16):
+    # A 100-job matrix writes ~1600 checkpoints to one branch. Under that
+    # burst the Contents API serializes commits, so a 16-attempt window
+    # leaves permanent holes (a missing observation earns no credit). Keep
+    # the per-attempt ceiling small but widen the window and decorrelate
+    # retries so every job eventually lands its slice.
+    jitter = (hash(remote_path) & 0x3ff) / 511.0
+    for attempt in range(60):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
                 cur = json.load(r)
@@ -443,7 +448,7 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
             return 0
         except Exception as e:
             print("  PUT %s attempt %d: %s" % (remote_path, attempt + 1, e))
-            time.sleep(min(4.0, 0.3 * (attempt + 1)) + jitter)
+            time.sleep(min(6.0, 0.3 * (attempt + 1)) + jitter)
     return 1
 
 
