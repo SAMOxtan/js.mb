@@ -26,6 +26,8 @@ pub(all) struct ModuleRecord {
   mut env : Int32
   /// [[Namespace]], VUndefined until GetModuleNamespace.
   mut ns_obj : Value
+  /// [[Deferred]] of that (single, cached) namespace exotic object.
+  mut ns_deferred : Bool
   mut has_eval_error : Bool
   mut eval_error : Value
   mut dfs_index : Int32
@@ -115,6 +117,7 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
     {
       body: [],
       requests: [],
+      deferred_requests: [],
       import_entries: [],
       local_export_entries: [je],
       indirect_export_entries: [],
@@ -146,6 +149,7 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
     status: "unlinked",
     env: -1,
     ns_obj: VUndefined,
+    ns_deferred: false,
     has_eval_error: false,
     eval_error: VUndefined,
     dfs_index: -1,

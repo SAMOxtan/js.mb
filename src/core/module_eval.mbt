@@ -159,6 +159,15 @@ fn module_evaluate_inner(
     if f.idx < m.syn.requests.length() {
       let spec = m.syn.requests[f.idx]
       f.idx = f.idx + 1
+      // Import Defer proposal: a deferred request is still LINKED (its
+      // exports are known), but EvaluateSync is only run when a real
+      // namespace operation needs GetModuleExportsList. Leaving it in the
+      // DFS evaluated every `import defer` dependency eagerly and broke
+      // the whole evaluation-triggers/ignore-* family.
+      if ml_contains(m.syn.deferred_requests, spec) {
+        frames[top] = f
+        continue
+      }
       let child = match module_resolve(rt, spec) {
         Ok(x) => x
         Err(err) => return Err(err)
@@ -537,7 +546,7 @@ fn module_dynamic_import(rt : RT, spec : String) -> Value {
     ch27_reject(rt, pid, rt.modules[mid].eval_error)
     return cap
   }
-  let ns = match module_get_namespace(rt, mid) {
+  let ns = match module_get_namespace(rt, mid, false) {
     Ok(v) => v
     Err(f) => {
       ch27_reject(rt, pid, me_flow_value(rt, f))

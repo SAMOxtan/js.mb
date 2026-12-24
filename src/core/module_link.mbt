@@ -336,7 +336,11 @@ fn ml_contains(xs : Array[String], s : String) -> Bool {
 /// unit. No property VALUES are cached: every read re-reads the binding.
 /// The RESOLUTION graph is cached (it is fixed by Link), so a live read is
 /// O(1) rather than a graph walk — this is the hot path for `ns.x` loops.
-fn module_namespace_create(rt : RT, mid : Int32) -> Result[Value, Flow] {
+fn module_namespace_create(
+  rt : RT,
+  mid : Int32,
+  deferred : Bool,
+) -> Result[Value, Flow] {
   let m = rt.modules[mid]
   if m.ns_obj is VObj(_) {
     return Ok(m.ns_obj)
@@ -375,6 +379,7 @@ fn module_namespace_create(rt : RT, mid : Int32) -> Result[Value, Flow] {
   rt.objs[id].extensible[0] = false
   let done = mr_mut(rt, mid)
   done.ns_obj = VObj(id)
+  done.ns_deferred = deferred
   mr_save(rt, mid, done)
   Ok(VObj(id))
 }
@@ -401,6 +406,10 @@ fn ml_sort(xs : Array[String]) -> Unit {
 /// 10.4.6.10 [[OwnPropertyKeys]]: sorted exports + @@toStringTag.
 fn module_ns_keys(rt : RT, mid : Int32) -> Array[String] {
   let out : Array[String] = []
+  match module_ns_exports_list(rt, mid, "") {
+    Ok(_) => ()
+    Err(_) => return out
+  }
   if mid < 0 || mid >= rt.modules.length() {
     return out
   }
@@ -419,7 +428,113 @@ fn module_ns_keys(rt : RT, mid : Int32) -> Array[String] {
 }
 
 ///|
+/// Import Defer proposal, IsSymbolLikeNamespaceKey(_P_, _O_): Symbols and
+/// (on a deferred namespace) the string "then" take the Ordinary* fast
+/// path and never call GetModuleExportsList, so they cannot trigger the
+/// evaluation of the deferred module (evaluation-triggers/ignore-*).
+fn module_ns_symbol_like(rt : RT, mid : Int32, key : String) -> Bool {
+  let is_sym = key.length() > 8 &&
+    slice_str(key, 0, 7) == "Symbol(" &&
+    slice_str(key, key.length() - 1, key.length()) == ")"
+  is_sym || (rt.modules[mid].ns_deferred && key == "then")
+}
+
+///|
+/// Import Defer proposal, ReadyForSyncExecution: a graph containing any
+/// top-level-await module cannot be brought to ~evaluated~ synchronously.
+fn module_sync_ready(rt : RT, mid : Int32) -> Bool {
+  let seen : Array[Int32] = []
+  let stack : Array[Int32] = [mid]
+  while stack.length() > 0 {
+    let cur = stack[stack.length() - 1]
+    let _ = stack.pop()
+    if ml_contains_int(seen, cur) {
+      continue
+    }
+    seen.push(cur)
+    if cur < 0 || cur >= rt.modules.length() {
+      continue
+    }
+    let m = rt.modules[cur]
+    if m.syn.has_top_level_await {
+      return false
+    }
+    let mut i = 0
+    while i < m.syn.requests.length() {
+      let child = match module_resolve(rt, m.syn.requests[i]) {
+        Ok(x) => x
+        Err(_) => -1
+      }
+      if child >= 0 {
+        stack.push(child)
+      }
+      i = i + 1
+    }
+  }
+  true
+}
+
+///|
+fn ml_contains_int(xs : Array[Int32], v : Int32) -> Bool {
+  let mut i = 0
+  while i < xs.length() {
+    if xs[i] == v {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// Import Defer proposal, GetModuleExportsList(_O_): every ordinary
+/// namespace operation on a deferred namespace first evaluates its module
+/// synchronously, then clears [[Deferred]]. Errors propagate through the
+/// namespace's Result channel (TypeError for an async graph).
+fn module_ns_exports_list(
+  rt : RT,
+  mid : Int32,
+  key : String,
+) -> Result[Unit, Flow] {
+  if mid < 0 || mid >= rt.modules.length() {
+    return Ok(())
+  }
+  if rt.modules[mid].ns_deferred == false || module_ns_symbol_like(rt, mid, key) {
+    return Ok(())
+  }
+  if mr_is(rt, mid, "evaluated") == false {
+    if module_sync_ready(rt, mid) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "deferred module is not ready for synchronous execution",
+          ),
+        ),
+      )
+    }
+    if mr_is(rt, mid, "unlinked") {
+      match module_link(rt, mid) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    match module_evaluate(rt, mid) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  let q = mr_mut(rt, mid)
+  q.ns_deferred = false
+  mr_save(rt, mid, q)
+  Ok(())
+}
+
+///|
 fn module_ns_has(rt : RT, mid : Int32, key : String) -> Bool {
+  match module_ns_exports_list(rt, mid, key) {
+    Ok(_) => ()
+    Err(_) => return false
+  }
   if key == "Symbol(Symbol.toStringTag)" {
     return true
   }
@@ -431,6 +546,10 @@ fn module_ns_has(rt : RT, mid : Int32, key : String) -> Bool {
 /// Live read with a Result channel (10.4.6.5 [[Get]]). An uninitialized
 /// cyclic binding raises ReferenceError rather than yielding undefined.
 fn module_ns_get(rt : RT, mid : Int32, key : String) -> Result[Value, Flow] {
+  match module_ns_exports_list(rt, mid, key) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   if key == "Symbol(Symbol.toStringTag)" {
     return Ok(VStr("Module"))
   }
@@ -444,7 +563,7 @@ fn module_ns_get(rt : RT, mid : Int32, key : String) -> Result[Value, Flow] {
   let tm = rec.ns_bind_mod[key]
   let bn = rec.ns_bind_name[key]
   if bn == "namespace" {
-    return module_namespace_create(rt, tm)
+    return module_namespace_create(rt, tm, false)
   }
   if tm < 0 || tm >= rt.modules.length() {
     return Ok(VUndefined)
@@ -476,8 +595,12 @@ fn module_ns_value(rt : RT, mid : Int32, key : String) -> Value {
 
 ///|
 /// 16.2.1.10 GetModuleNamespace.
-fn module_get_namespace(rt : RT, mid : Int32) -> Result[Value, Flow] {
-  module_namespace_create(rt, mid)
+fn module_get_namespace(
+  rt : RT,
+  mid : Int32,
+  deferred : Bool,
+) -> Result[Value, Flow] {
+  module_namespace_create(rt, mid, deferred)
 }
 
 ///|
@@ -535,7 +658,7 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
       Err(err) => return Err(err)
     }
     if e.import_name == "*" {
-      let ns = match module_get_namespace(rt, child) {
+      let ns = match module_get_namespace(rt, child, e.deferred) {
         Ok(x) => x
         Err(err) => return Err(err)
       }
@@ -548,7 +671,7 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
       match r {
         RBinding(tm, bn) =>
           if bn == "namespace" {
-            let ns = match module_get_namespace(rt, tm) {
+            let ns = match module_get_namespace(rt, tm, e.deferred) {
               Ok(x) => x
               Err(err) => return Err(err)
             }

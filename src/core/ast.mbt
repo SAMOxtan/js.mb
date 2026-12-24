@@ -187,6 +187,8 @@ pub(all) struct ImportEntry {
   module_request : String
   import_name : String
   local_name : String
+  /// Import Defer proposal: this namespace import is `import defer * as ns`.
+  deferred : Bool
 }
 
 ///|
@@ -217,6 +219,9 @@ pub(all) struct ModuleSyntax {
   /// [[RequestedModules]], in source order (duplicates are legal; resolution
   /// deduplicates by (referrer, specifier) in P3-S2).
   requests : Array[String]
+  /// Specifiers requested through `import defer * as ns from "..."`. They
+  /// are still LINKED, but must not join the synchronous evaluation graph.
+  deferred_requests : Array[String]
   import_entries : Array[ImportEntry]
   local_export_entries : Array[ExportEntry]
   indirect_export_entries : Array[ExportEntry]

@@ -5779,8 +5779,10 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   // `defer` is a contextual keyword; consume it only when followed by the
   // deferred namespace import form (`*`), so `import defer from "x"` keeps
   // its ordinary default-import meaning.
+  let mut deferred = false
   if kind(p, 0) == "ident" && text(p, 0) == "defer" && text(p, 1) == "*" {
     next(p)
+    deferred = true
   }
   if kind(p, 0) == "str" {
     let spec = text(p, 0)
@@ -5798,6 +5800,9 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   syn.requests.push(spec)
+  if deferred {
+    syn.deferred_requests.push(spec)
+  }
   let mut i = 0
   while i < entries.length() {
     let (bind_name, iname) = entries[i]
@@ -5805,6 +5810,7 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       module_request: spec,
       import_name: iname,
       local_name: bind_name,
+      deferred,
     })
     i = i + 1
   }
@@ -6095,6 +6101,7 @@ fn parse_module_desugar(syn : ModuleSyntax) -> ModuleSyntax {
   {
     body: desugar_using(syn.body),
     requests: syn.requests,
+    deferred_requests: syn.deferred_requests,
     import_entries: syn.import_entries,
     local_export_entries: syn.local_export_entries,
     indirect_export_entries: syn.indirect_export_entries,
@@ -6130,6 +6137,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   let syn : ModuleSyntax = {
     body: [],
     requests: [],
+    deferred_requests: [],
     import_entries: [],
     local_export_entries: [],
     indirect_export_entries: [],
