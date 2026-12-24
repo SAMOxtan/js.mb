@@ -872,6 +872,11 @@ fn set_prop_accessor(
     let proto_id = fo.proto[0]
     let proto_clean = proto_id >= 0 &&
       proto_id < rt.objs.length() &&
+      // 10.1.9 / 10.5.9: a Proxy in the prototype chain owns a [[Set]]
+      // internal method even though its arena props are empty. Writing
+      // straight into the dense slot skipped that trap entirely
+      // (Proxy/set/call-parameters-prototype-index.js).
+      rt.objs[proto_id].kind != "Proxy" &&
       rt.objs[proto_id].getters.contains(key) == false &&
       rt.objs[proto_id].setters.contains(key) == false &&
       (

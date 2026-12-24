@@ -442,6 +442,33 @@ fn eval_decl_instantiation(
       cur = rt.envs[cur].parent[0]
       hops = hops + 1
     }
+    // 10.2.1.1: a non-simple parameter list gets a separate body varEnv
+    // recorded on the parameterEnv under `_var_env`. A sloppy direct eval
+    // invoked from a DEFAULT PARAMETER expression has that parameterEnv as
+    // its varEnv, so in this engine's two-environment model the formal's
+    // TDZ binding lives in varEnv itself rather than in a third record
+    // between lexEnv and varEnv. The spec's step-5.d walk still sees that
+    // binding and throws SyntaxError; without this extra check `var a` hits
+    // the TDZ and surfaces as a ReferenceError
+    // (eval-var-scope-syntax-err family, 11 cases). Only uninit/consts
+    // bindings are checked, so ordinary hoisted var bindings in a body
+    // varEnv (which has no `_var_env` marker) are untouched.
+    if rt.envs[ve].vars.contains("_var_env") {
+      let mut vi = 0
+      while vi < names.length() {
+        let n = names[vi]
+        if rt.envs[ve].uninit.contains(n) || rt.envs[ve].consts.contains(n) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "SyntaxError", "eval var declaration conflicts with a lexical binding",
+              ),
+            ),
+          )
+        }
+        vi = vi + 1
+      }
+    }
   }
   // Publish the lexical blocker set for annexb_eval_publish (same Script).
   let blk : Array[String] = []
