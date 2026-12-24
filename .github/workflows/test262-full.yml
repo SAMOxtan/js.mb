@@ -176,7 +176,7 @@ jobs:
           done
           if ! python3 tools/t262/parallel_gap.py plan-chunks \
             --archive /tmp/t262-full.tar.gz --out /tmp/chunk_plan.json \
-            --chunk-cost 450 --max-chunks 16 2>&1 | tee /tmp/plan.log; then
+            --chunk-cost 300 --max-chunks 24 2>&1 | tee /tmp/plan.log; then
             diag
             exit 1
           fi
