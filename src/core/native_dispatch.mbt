@@ -42,6 +42,77 @@ fn native_head(name : String) -> String {
 }
 
 ///|
+/// $262.evalScript: 16.1 ScriptEvaluation in the current realm's global
+/// environment. The facade's exec_program_stmts wraps the top-level
+/// StatementList in eval_block_comp's fresh declarative env; a host Script
+/// must instead put BOTH var and lexical declarations into the global
+/// Environment Record (env 0) so the caller's top-level env (a child of 0)
+/// can resolve them afterwards (script-decl-lex-* family).
+fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
+  let src = match arg(args, 0) {
+    VStr(s) => s
+    v => to_string(v, rt)
+  }
+  let mut stmts : Array[Stmt] = []
+  let mut strict = false
+  match parse_program_with_strict(src) {
+    Err(msg) => return Err(FThrow(error_obj(rt, "SyntaxError", msg)))
+    Ok(pair) => {
+      stmts = pair.0
+      strict = pair.1
+    }
+  }
+  let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+  rt.strict[0] = strict
+  // 16.1.5 GlobalDeclarationInstantiation: var/function names first, then
+  // the restricted-global check on lexNames (step 5.c/d). Duplicate-name
+  // checks of 5.a/b are parse-time early errors from the same parse pass.
+  global_decl_instantiation(rt, stmts)
+  let gv = VObj(rt.global[0])
+  let lex : Array[String] = []
+  let fnames : Array[String] = []
+  spec_lexically_declared_names(stmts, lex, fnames, false)
+  let mut li = 0
+  while li < lex.length() {
+    let n = lex[li]
+    let fl = ch20_flags_of(rt, gv, n)
+    if spec_has_own_prop(rt, gv, n) &&
+      ch20_flag_at(fl, 2) == false &&
+      (
+        ch20_is_accessor_mark(rt, gv, n) ||
+        (ch20_flag_at(fl, 0) && ch20_flag_at(fl, 1)) == false
+      ) {
+      rt.strict[0] = saved_strict
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "SyntaxError", "lexical declaration conflicts with a restricted global property",
+          ),
+        ),
+      )
+    }
+    li = li + 1
+  }
+  let annex : Array[String] = []
+  spec_annexb_block_func_names(stmts, annex)
+  let had = rt.envs[0].vars.contains("_b33_annexb")
+  if strict == false && annex.length() > 0 {
+    rt.envs[0].vars["_b33_annexb"] = VBool(true)
+  }
+  let c = eval_stmt_list_comp(rt, 0, 0, gv, stmts)
+  if strict == false && had == false {
+    let _ = rt.envs[0].vars.remove("_b33_annexb")
+    let _ = rt.envs[0].vars.remove("_b33_annexb_blockers")
+  }
+  rt.strict[0] = saved_strict
+  let out = match c.kind {
+    CReturn => normal_c(comp_value(c))
+    _ => c
+  }
+  result_of_comp(out)
+}
+
+///|
 fn call_native(
   rt : RT,
   this_v : Value,
@@ -52,6 +123,9 @@ fn call_native(
   // arguments; the host contract specifies it returns null.
   if name == "host.IsHTMLDDA" {
     return Ok(VNull)
+  }
+  if name == "host.evalScript" {
+    return host_eval_script(rt, args)
   }
   if name == "Proxy.revocable" {
     return proxy_revocable(rt, args)

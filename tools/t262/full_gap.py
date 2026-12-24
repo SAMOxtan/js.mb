@@ -582,7 +582,12 @@ var $262 = {
     monotonicNow: function () { return Date.now(); },
     timeouts: { small: 10, medium: 100, large: 1000 }
   },
-  IsHTMLDDA: __IsHTMLDDA
+  IsHTMLDDA: __IsHTMLDDA,
+  // $262 host contract: evaluate source as a Script in the current realm.
+  // lumen's host exposes evalScript for GlobalDeclarationInstantiation
+  // tests; jillclimb's conformance rules require host hooks to be injected
+  // uniformly into every realm rather than per-case exemptions.
+  evalScript: function (src) { return __evalScript(src); }
 };
 """
 

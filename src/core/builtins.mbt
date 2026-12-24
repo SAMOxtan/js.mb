@@ -1401,6 +1401,8 @@ fn init_runtime(rt : RT) -> Unit {
   // [[IsHTMLDDA]] internal slot. It is callable, but typeof is "undefined",
   // ToBoolean is false and it compares as nullish.
   set_global(rt, "__IsHTMLDDA", VNative("host.IsHTMLDDA"))
+  // $262.evalScript: a Script-goal evaluation in the SAME realm.
+  set_global(rt, "__evalScript", VNative("host.evalScript"))
   // 9.3.3 / 23.x / 24.x / 27.x: C[@@species] accessor descriptors.
   // def_getter_func keeps the Func record's getters map, keys/props and
   // flags in sync, so Object.getOwnPropertyDescriptor(C, @@species)

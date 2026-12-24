@@ -325,6 +325,27 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
 ///|
 /// 19.2.1.3 EvalDeclarationInstantiation step 8: pre-create every
 /// VarDeclaredName in the target variable environment as undefined.
+/// 19.2.1.3 step 7.b: the names whose bindings are installed by
+/// CreateGlobalFunctionBinding (rather than CreateGlobalVarBinding).
+/// Only top-level FunctionDeclarations; Annex B block functions take the
+/// B.3.3.3 channel and have their own publication rules.
+fn spec_eval_func_decl_names(stmts : Array[Stmt], out : Array[String]) -> Unit {
+  let mut i = 0
+  while i < stmts.length() {
+    match stmts[i] {
+      SFunc(n, _, _, _, _) => out.push(n)
+      SLabel(_, body) =>
+        match body {
+          SFunc(n, _, _, _, _) => out.push(n)
+          _ => ()
+        }
+      _ => ()
+    }
+    i = i + 1
+  }
+}
+
+///|
 fn eval_decl_instantiation(
   rt : RT,
   stmts : Array[Stmt],
@@ -416,13 +437,50 @@ fn eval_decl_instantiation(
   // `var-env-func-init-global-update-configurable` with the stale
   // non-enumerable/non-writable attribute record.
   if rt.envs[ve].kind == "global" {
+    let go = VObj(rt.global[0])
+    let fnames : Array[String] = []
+    spec_eval_func_decl_names(stmts, fnames)
     let mut gi = 0
     while gi < names.length() {
       let n = names[gi]
-      if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
+      if spec_has_own_prop(rt, go, n) == false {
+        // 9.1.1.4.16 CreateGlobalVarBinding(N, D=true): a fresh
+        // property is created with W/E/C = true, but a non-extensible
+        // global object makes DefinePropertyOrThrow fail with TypeError
+        // (non-definable-global-var.js). jillclimb's
+        // create_global_var_binding checks has_own_property first.
+        if spec_is_extensible(rt, go) == false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot declare global variable " + n),
+            ),
+          )
+        }
         set_prop(rt, rt.global[0], n, VUndefined)
+        ch20_set_flags(rt, go, n, true, true, true)
+      } else if array_has(fnames, n) {
+        // 9.1.1.4.17 CreateGlobalFunctionBinding: when the existing
+        // property is non-configurable, only {value: V} is applied by
+        // DefinePropertyOrThrow, which fails on a non-writable data
+        // property (or an accessor). `function NaN(){}` in eval must
+        // throw TypeError (non-definable-global-function/generator.js).
+        let fl = ch20_flags_of(rt, go, n)
+        if ch20_flag_at(fl, 2) == false && ch20_flag_at(fl, 0) == false {
+          return Err(
+            FThrow(
+              error_obj(
+                rt,
+                "TypeError",
+                "Cannot create global function binding " + n,
+              ),
+            ),
+          )
+        }
       }
-      ch20_set_flags(rt, VObj(rt.global[0]), n, true, true, true)
+      // 9.1.1.4.16 step 5 is conditional: a PRE-EXISTING own property
+      // keeps its own attributes (var-env-*-init-global-exstng and
+      // var-env-func-init-global-update-non-configurable). The eval
+      // channel writes the value through SetMutableBinding only.
       gi = gi + 1
     }
   }

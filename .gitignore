@@ -21,3 +21,4 @@ src/fast_assert/
 src/crash_probe/
 src/fix_probe_test/
 _build_turbo_slot_*/
+src/message_probe/

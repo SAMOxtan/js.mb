@@ -3022,12 +3022,20 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
   let cases : Array[(Expr?, Array[Stmt])] = []
   let mut current : Expr? = None
   let mut body : Array[Stmt] = []
+  // 14.12.1: `default :` with an EMPTY StatementList is still a
+  // DefaultClause. `current : Expr?` cannot distinguish "no open clause"
+  // from "open default clause" (both are None), so the old has_case()
+  // body-length test silently dropped an empty default as soon as the
+  // next `case` overwrote `current`. jillclimb's parse_stmt keeps clause
+  // state in a separate Option<Clause>; this is the equivalent flag.
+  let mut have_clause = false
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     if eat_kw(p, "case") {
-      if has_case(current, body) {
+      if have_clause {
         cases.push((current, body))
         body = []
       }
+      have_clause = true
       current = Some(
         match parse_expr(p) {
           Ok(__jsmb_v) => __jsmb_v
@@ -3041,10 +3049,11 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
       continue
     }
     if eat_kw(p, "default") {
-      if has_case(current, body) {
+      if have_clause {
         cases.push((current, body))
         body = []
       }
+      have_clause = true
       current = None
       let _ = match expect_p(p, ":") {
         Ok(__jsmb_v) => __jsmb_v
@@ -3069,7 +3078,7 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
     body.push(st)
   }
   let cbody = desugar_using(body)
-  if has_case(current, cbody) {
+  if have_clause {
     cases.push((current, cbody))
   }
   let _ = match expect_p(p, "}") {
