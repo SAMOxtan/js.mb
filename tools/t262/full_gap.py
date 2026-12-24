@@ -105,18 +105,23 @@ def load_archive(path):
             name = member.name.split("/", 1)[-1]  # strip the archive root dir
             if not (name.startswith("test/") or name.startswith("harness/")):
                 continue
-            # Non-JS fixtures are real module sources (JSON modules, text
-            # modules). build_index / stats_of / verify_index count ONLY .js
-            # files, so admitting them here does NOT change any committed
-            # manifest field or index digest; it only lets fixture_graph
-            # register them in the module registry. Binary fixtures
-            # (.bin/.png) stay out: mb_wrapped would embed control bytes.
-            if not name.endswith((".js", ".json", ".txt")):
-                continue
+            # Non-JS fixtures are real module sources (JSON / text / bytes
+            # modules, including extensionless `text-*_FIXTURE` files).
+            # build_index / stats_of / verify_index count ONLY .js files, so
+            # admitting them here does NOT change any committed manifest
+            # field or index digest; it only lets fixture_graph register
+            # them in the module registry.
+            # lumen modules.rs::typed_module_source decodes non-UTF-8 bytes
+            # latin-1 style (char == byte), so a UTF-8 re-encode gives back
+            # the original bytes. Keep .json on UTF-8 (its four JSON
+            # whitespace forms are ASCII) for ParseJSONModule.
+            is_js = name.endswith(".js")
             f = tf.extractfile(member)
             if f is None:
                 continue
-            files[name] = f.read().decode("utf-8", "replace")
+            raw = f.read()
+            files[name] = (raw.decode("utf-8", "replace") if is_js or
+                           name.endswith(".json") else raw.decode("latin-1"))
     return files
 
 
@@ -674,6 +679,59 @@ def fixture_graph(files, path, src, _seen=None):
         out.extend(fixture_graph(files, q, fsrc, _seen))
     return out
 
+def js_string_literal(text):
+    """Verbatim projection of lumen crates/lumen/src/modules.rs:1615.
+
+    Produces a JS StringLiteral that can live inside a generated module
+    source without letting fixture bytes terminate the string early.
+    """
+    out = ['"']
+    for c in text:
+        n = ord(c)
+        if c == '"':
+            out.append('\\"')
+        elif c == '\\':
+            out.append('\\\\')
+        elif c == '\n':
+            out.append('\\n')
+        elif c == '\r':
+            out.append('\\r')
+        elif n in (0x2028, 0x2029):
+            out.append('\\u%04x' % n)
+        elif n < 0x20:
+            out.append('\\u%04x' % n)
+        else:
+            out.append(c)
+    out.append('"')
+    return ''.join(out)
+
+
+def typed_fixture_source(spec, fsrc, entry_src):
+    """lumen modules.rs::typed_module_source (1639-1658), runner-side.
+
+    A `with { type: ... }` dependency synthesizes a wrapper module, keyed
+    separately from any ordinary module of the same file. Only text / bytes
+    are handled here: `type: json` is owned by the engine's ParseJSONModule
+    (yb2304), which must keep the JSON source verbatim.
+    """
+    pat = (r"""["']""" + re.escape(spec) +
+           r"""["']\s*with\s*\{[^}]*type\s*:\s*["'](text|bytes)["']""")
+    m = re.search(pat, entry_src)
+    if not m:
+        return fsrc, False
+    kind = m.group(1)
+    if kind == "text":
+        return "export default " + js_string_literal(fsrc) + ";", True
+    # lumen: "The text was decoded latin-1 style (char == byte) when
+    # non-UTF-8; a UTF-8 source re-encodes to its original bytes either way."
+    if all(ord(c) < 0x100 for c in fsrc):
+        bs = [str(ord(c)) for c in fsrc]
+    else:
+        bs = [str(b) for b in fsrc.encode("utf-8")]
+    return ("export default new Uint8Array(new Uint8Array([" +
+            ",".join(bs) + "]).buffer.sliceToImmutable());"), True
+
+
 def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
                chosen=None):
     """Emit one MoonBit batch. `chosen` overrides the selector for the
@@ -733,7 +791,11 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         if not pairs:
             continue
         fx_of_case[c["id"]] = []
-        for spec, fsrc in pairs:
+        for spec, raw_fsrc in pairs:
+            # lumen modules.rs: a `with { type: ... }` dependency
+            # synthesizes a wrapper module. Pool by the REWRITTEN source so
+            # `./x_FIXTURE` under text and bytes get distinct registries.
+            fsrc, typed = typed_fixture_source(spec, raw_fsrc, csrc)
             k = (spec, fsrc)
             if k not in fx_pool:
                 name = "full_t262_fx_" + str(len(fx_pool))
@@ -748,7 +810,10 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
                 # JSON/text module sources are NOT JavaScript: a harness
                 # prefix would corrupt ParseJSONModule's input. Only JS
                 # fixtures need the injected globals.
-                pre = "" if spec.endswith((".json", ".txt")) else "full_t262_harness() + "
+                # `pre` injects the harness only for JS fixtures. A
+                # synthesized `export default ...;` wrapper is already a
+                # complete JS module; a harness prefix would be noise.
+                pre = "" if typed or spec.endswith((".json", ".txt")) else "full_t262_harness() + "
                 fx_lines = ["///|", "fn " + name + "() -> String {",
                             "  " + pre + mb_wrapped(fsrc),
                             "}", ""]
