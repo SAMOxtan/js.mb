@@ -3896,13 +3896,25 @@ fn make_class_inner(
   elems : Array[ClassElem],
   priv_names : Array[String],
 ) -> Result[Value, Flow] {
+  // 15.7.14: ClassDefinitionEvaluation creates classScope and installs an
+  // uninitialized immutable className binding. ClassHeritage and computed
+  // ClassElementNames are evaluated WITH classScope as the running
+  // LexicalEnvironment, so closures they create capture the inner binding
+  // (scope-name-lex-open-heritage family).
+  match name {
+    Some(n) =>
+      if n.length() > 0 {
+        rt.envs[class_env].uninit[n] = true
+      }
+    None => ()
+  }
   // 15.7.14 / 8.1.1.3.3: a derived class constructor's function
   // environment exposes GetSuperConstructor(). Keep the parent constructor
   // value on the function object so SuperCall can delegate to it.
   let mut super_ctor : Value = VUndefined
   let parent_proto = match parent {
     Some(pe) => {
-      let pv = match result_of_comp(eval_expr(rt, env, this_v, pe)) {
+      let pv = match result_of_comp(eval_expr(rt, class_env, this_v, pe)) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -3970,7 +3982,7 @@ fn make_class_inner(
       CEStaticBlock(_) => CKName("")
       CEDecoratorList(_) => CKName("")
     }
-    let name = match class_key_value(rt, env, this_v, k) {
+    let name = match class_key_value(rt, class_env, this_v, k) {
       Ok(n) => n
       Err(e) => return Err(e)
     }
@@ -4022,7 +4034,7 @@ fn make_class_inner(
   rt.funcs[cid].props["_priv_elems"] = VNum(priv_names.length().to_double())
   stamp_private_brand(rt, ctor, rt.private_brand[0])
   if cname.length() > 0 {
-    rt.envs[class_env].vars[cname] = ctor
+    env_initialize_binding(rt, class_env, cname, ctor)
     rt.envs[class_env].consts[cname] = true
   }
   let mut i = 0
