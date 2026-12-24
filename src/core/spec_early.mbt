@@ -383,6 +383,16 @@ fn spec_ee_private_in_environment(k : String) -> Bool {
 /// Single entry point called from spec_check_expr for every expression.
 fn spec_check_async_private_ee(e : Expr) -> Result[Unit, String] {
   match e {
+    // 13.10.1 / 16.2.1.11 AllPrivateIdentifiersValid: a bare
+    // PrivateIdentifier is only legal as the LHS of `#x in y`, a position
+    // spec_check_expr_inner consumes without recursing into. Every other
+    // EIdent("#x") is an Early Error (expressions/in/*-invalid-*.js).
+    EIdent(k) =>
+      if k.length() > 0 && k[0].to_int() == 35 {
+        return Err(
+          "SyntaxError: private identifier outside a private-in expression",
+        )
+      }
     EMember(_, k) =>
       if spec_ee_private_in_environment(k) == false {
         return Err(

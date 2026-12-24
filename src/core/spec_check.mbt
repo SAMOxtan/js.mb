@@ -803,6 +803,42 @@ fn is_super_ident(e : Expr) -> Bool {
 /// `super.#m` / `super.#m()` has no grammar production at all. R2b stopped
 /// rejecting every bare `super`, which correctly restored SuperProperty but
 /// also let these two templates through to runtime; reject them here.
+
+///|
+/// 13.10 / 13.9 ShiftExpression: AdditiveExpression / Multiplicative /
+/// Exponentiation / UnaryExpression / UpdateExpression-free Primary chain.
+/// Relational (`in`, `<`, `instanceof`), Equality, logical, Conditional,
+/// Assignment, Arrow, Sequence, Yield, Await and bare PrivateIdentifier
+/// are all NOT ShiftExpressions.
+fn spec_is_shift_expr(e : Expr) -> Bool {
+  match e {
+    EBinary(op, _, _) =>
+      op == "<<" ||
+      op == ">>" ||
+      op == ">>>" ||
+      op == "+" ||
+      op == "-" ||
+      op == "*" ||
+      op == "/" ||
+      op == "%" ||
+      op == "**"
+    EArrow(_, _, _)
+    | EAssign(_, _, _)
+    | ECond(_, _, _)
+    | ESeq(_)
+    | EYield(_)
+    | EYieldStar(_)
+    | EAwait(_)
+    | EUpdate(_, _, _)
+    | ESpread(_)
+    | EHole
+    | EFieldInit(_, _) => false
+    EIdent(k) => !(k.length() > 0 && k[0].to_int() == 35)
+    _ => true
+  }
+}
+
+///|
 fn spec_is_private_ident_expr(e : Expr) -> Bool {
   match e {
     EIdent(k) => k.length() > 0 && k[0].to_int() == 35
@@ -1002,6 +1038,32 @@ fn spec_check_expr_inner(
   // wrapper below checks it separately with an empty frame. Its expression
   // is the first child of EClass, so skip it in the in-environment walk.
   let mut children = spec_expr_children(e)
+  // 13.10.1 RelationalExpression[+In] : PrivateIdentifier in ShiftExpression.
+  // A bare PrivateIdentifier (EIdent("#x")) is legal ONLY here: it must be
+  // declared by the enclosing private environment, and the RHS must be a
+  // ShiftExpression (an ArrowFunction / AssignmentExpression / another
+  // RelationalExpression / a second PrivateIdentifier is a SyntaxError).
+  // Skip the LHS child so the EIdent arm of spec_check_async_private_ee
+  // does not reject the one legal position.
+  match e {
+    // The parser encodes `#x in y` as EBinary("#in", ELit(LStr("#x")), y),
+    // with y already parsed at ShiftExpression binding power (parse_binary
+    // min_prec 9). Static semantics still have to reject an undeclared
+    // name and the cover-grammar shapes the recursive-descent parser
+    // widened (an ArrowFunction / AssignmentExpression RHS).
+    EBinary("#in", ELit(LStr(k)), rhs) =>
+      if k.length() > 0 && k[0].to_int() == 35 {
+        if spec_ee_private_in_environment(k) == false {
+          return Err(
+            "SyntaxError: private identifier outside a private environment",
+          )
+        }
+        if spec_is_shift_expr(rhs) == false {
+          return Err("SyntaxError: invalid right-hand side of private-in")
+        }
+      }
+    _ => ()
+  }
   match e {
     EClass(_, Some(_), _) =>
       if children.length() > 0 {

@@ -1967,8 +1967,14 @@ fn parse_var(p : Parser) -> Result[Stmt, String] {
     if stmt_end_ok(p) == false {
       return Err("SyntaxError: unexpected token in lexical declaration")
     }
-  } else {
-    skip_semi(p)
+    // 12.10 ASI first rule: a VariableStatement may end at `;`, EOF, `}`,
+    // or an offending token preceded by a LineTerminator. The old
+    // `skip_semi` silently discarded NO token at all, so `var s = '''';`
+    // (two adjacent StringLiterals with no operator) was accepted as one
+    // VariableStatement plus a stray ExpressionStatement instead of a
+    // parse-phase SyntaxError (types/string/S8.4_A13_T3.js, A14_T3.js).
+  } else if stmt_end_ok(p) == false {
+    return Err("SyntaxError: unexpected token in variable declaration")
   }
   Ok(SVar(vk, decls))
 }
@@ -3223,6 +3229,14 @@ fn parse_switch(p : Parser) -> Result[Stmt, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       continue
+    }
+    // 14.12.1 CaseBlock: `CaseClauses? DefaultClause? CaseClauses?` — the
+    // first StatementList is always empty, so a statement before the first
+    // CaseClause / DefaultClause is a parse-phase SyntaxError
+    // (switch/S12.11_A3_T5.js). The old loop silently folded it into the
+    // first case's StatementList.
+    if have_clause == false {
+      return Err("SyntaxError: statement before the first switch case")
     }
     let st = match parse_stmt(p) {
       Ok(__jsmb_v) => __jsmb_v
@@ -4742,8 +4756,20 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   // own parameters are set only AFTER the name is consumed.
   let saved_forbid = p.forbid_await_name
   p.forbid_await_name = false
+  // 15.6.1 AsyncGeneratorExpression: the BindingIdentifier is parsed with
+  // [+Yield, +Await] of the function's own grammar parameters, so neither
+  // `await` nor `yield` may name an async generator expression
+  // (early-errors-expression-*-as-function-binding-identifier.js).
+  let saved_bn_await = p.await_param
+  let saved_bn_yield = p.yield_param
+  if is_async && is_gen {
+    p.await_param = true
+    p.yield_param = true
+  }
   let mut name : String? = None
   let bn = binding_name_at(p)
+  p.await_param = saved_bn_await
+  p.yield_param = saved_bn_yield
   if bn.length() > 0 {
     name = Some(bn)
     next(p)
