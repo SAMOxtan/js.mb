@@ -56,6 +56,11 @@ def build_case(fc, by_id, files, harness, harness_async):
     # the local diagnostic and the CI shard see identical source.
     hashbang, body_src = fg.split_hashbang(src)
     body = inc + body_src
+    # Mirror full_gap.emit_batch's host prefix: a standalone module fixture
+    # has no setup_FIXTURE.js defining globalThis.evaluations.
+    if (c.get("capability") == "module-fixture" and
+            "globalThis.evaluations.push" in body_src):
+        body = "globalThis.evaluations = [];\n" + body
     wrapped = (
         'try {\n' + body +
         '\n} catch (e) {\n'

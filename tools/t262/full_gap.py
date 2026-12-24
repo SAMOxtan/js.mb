@@ -877,6 +877,15 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         # the test source, so `prefix` (which precedes the harness) is not
         # the right place.
         host_prefix = ""
+        # INTERPRETING.md: a `_FIXTURE.js` executed as a standalone case
+        # never runs its `setup_FIXTURE.js`, which is what normally defines
+        # `globalThis.evaluations`. A conforming host supplies that list
+        # before the fixture body, otherwise a bare
+        # `globalThis.evaluations.push(...)` throws TypeError and the
+        # fixture cannot be counted as an execution.
+        if (c.get("capability") == "module-fixture" and
+                "globalThis.evaluations.push" in body_src):
+            host_prefix = "globalThis.evaluations = [];\n"
         if c["id"] in can_block_false_ids:
             host_prefix = "$262.agent.setCanBlock(false);\n"
         elif c["id"] in can_block_true_ids:
