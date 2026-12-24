@@ -322,6 +322,26 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
   // replaces o.props[key], leaving the attribute record (and therefore
   // enumerable:false from Object.defineProperty) intact.
   rt.envs[ve].vars[name] = v
+  // FunctionBody hoisting installs var-scoped FunctionDeclarations in the
+  // body's lexical env (a child of varEnv), not in varEnv itself. Updating
+  // only varEnv therefore leaves `f` in the body env pointing at the outer
+  // declaration after a block-level `function f` was published
+  // (*-existing-fn-update.js, 6 cases). Mirror the value into every
+  // intermediate record that already owns an initialized binding of that
+  // name; TDZ/const bindings live in uninit/consts and are left alone.
+  let mut c = env
+  let mut ch = 0
+  while c != ve && ch < 64 {
+    if rt.envs[c].vars.contains(name) &&
+      rt.envs[c].uninit.contains(name) == false {
+      rt.envs[c].vars[name] = v
+    }
+    if rt.envs[c].parent.length() == 0 {
+      break
+    }
+    c = rt.envs[c].parent[0]
+    ch = ch + 1
+  }
   // B.3.3.1 step 3.f: the running execution context's environment also
   // observes the published function. This stays INSIDE the guard, so a
   // lexical blocker (skip-early-err family) suppresses both writes.
