@@ -127,7 +127,7 @@ test "module(10.4.6): namespace keys are sorted and bindings stay live" {
   let _ = module_link(rt, mid).unwrap()
   let _ = module_evaluate(rt, mid).unwrap()
   let aid = module_resolve(rt, "a.js").unwrap()
-  let _ = module_get_namespace(rt, aid).unwrap()
+  let _ = module_get_namespace(rt, aid, false).unwrap()
   let keys = module_ns_keys(rt, aid)
   assert_eq(keys.length(), 2)
   assert_eq(keys[0], "inc")

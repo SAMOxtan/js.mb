@@ -280,7 +280,7 @@ fn module_state_string(rt : RT) -> String {
   let specs : Array[String] = []
   let mut i = 0
   while i < rt.modules.length() {
-    let _ = match module_get_namespace(rt, i) {
+    let _ = match module_get_namespace(rt, i, false) {
       Ok(_) => ()
       Err(_) => ()
     }
