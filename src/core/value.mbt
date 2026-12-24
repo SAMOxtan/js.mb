@@ -154,6 +154,11 @@ pub(all) struct RT {
   private_env : Array[Array[String]]
   /// 15.7: brand per PrivateEnvironment frame, parallel to `private_env`.
   private_env_brands : Array[Int32]
+  /// 14.13: label set of the CURRENT loop (one-element cell). Consecutive
+  /// labels share one statement, so `a: b: for(...)` passes both names;
+  /// an inner loop replaces the cell and restores it on exit, so a jump to
+  /// an outer label propagates outward instead of being swallowed here.
+  loop_labels : Array[Array[String]]
   /// 15.7: brand of the PrivateEnvironment of the executing code (0 = no
   /// class). A function restores its captured brand on entry; a direct eval
   /// inherits it. Class definition evaluation allocates a fresh brand.
@@ -384,6 +389,7 @@ fn new_rt() -> RT {
     eval_this: [VUndefined],
     private_env: [],
     private_env_brands: [],
+    loop_labels: [[]],
     private_brand: [0],
     private_brand_seq: [0],
     construct_target: [VUndefined],

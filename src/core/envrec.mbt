@@ -313,6 +313,10 @@ fn annexb_eval_publish(rt : RT, env : Int32, name : String, v : Value) -> Unit {
   // replaces o.props[key], leaving the attribute record (and therefore
   // enumerable:false from Object.defineProperty) intact.
   rt.envs[ve].vars[name] = v
+  // B.3.3.1 step 3.f: the running execution context's environment also
+  // observes the published function. This stays INSIDE the guard, so a
+  // lexical blocker (skip-early-err family) suppresses both writes.
+  rt.envs[env].vars[name] = v
   // Both channels matter: the var-scoped shadow binding is what the
   // *-global-update / *-global-block-scoping families observe, while a
   // pre-existing global object property is what GetValue resolves through.
@@ -579,6 +583,11 @@ fn global_decl_instantiation(rt : RT, stmts : Array[Stmt]) -> Unit {
         }
         if spec_has_own_prop(rt, VObj(rt.global[0]), n) == false {
           set_prop(rt, rt.global[0], n, VUndefined)
+          // B.3.3.2 step 1.b.i: CreateGlobalFunctionBinding(F, undefined,
+          // false) installs a writable, enumerable, NON-configurable own
+          // property. set_prop defaults to configurable=true, which the
+          // *-global-init family checks with verifyProperty.
+          ch20_set_flags(rt, VObj(rt.global[0]), n, true, true, false)
         }
       }
       ai = ai + 1

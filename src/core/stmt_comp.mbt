@@ -249,23 +249,28 @@ fn eval_try_comp(
 /// loop's accumulated value V. `Ok(newV)` means the loop continues;
 /// `Err(completion)` means the statement was abrupt and the caller must
 /// return that completion (already UpdateEmpty-filled with V).
-fn loop_iter(c : Comp, v : Value, label : String) -> Result[Value, Comp] {
+fn loop_iter(
+  rt : RT,
+  c : Comp,
+  v : Value,
+  label : String,
+) -> Result[Value, Comp] {
+  // 14.13: consecutive labels share their statement. A `continue` naming
+  // any label in THIS loop's label set belongs here; a jump to an outer
+  // label must propagate outward to that loop instead of being swallowed.
+  let own = c.target.length() > 0 &&
+    (c.target == label || array_has(rt.loop_labels[0], c.target))
   let next = if is_empty_value(c) { v } else { comp_value(c) }
   match c.kind {
     CNormal => Ok(next)
-    CContinue =>
-      if c.target.length() == 0 || c.target == label {
-        Ok(next)
-      } else {
-        Err(c)
-      }
+    CContinue => if c.target.length() == 0 || own { Ok(next) } else { Err(c) }
     CBreak =>
       // `next` includes the current statement's accumulated value; using
       // the loop's older `v` here would drop `{ 8; break; }` down to
       // undefined (14.12.2 CaseBlockEvaluation).
       if c.target.length() == 0 {
         Err(normal_c(next))
-      } else if c.target == label {
+      } else if own {
         Err(update_empty(c, next))
       } else {
         Err(c)
@@ -334,7 +339,7 @@ fn eval_while_comp(
       return normal_c(v)
     }
     let s = eval_stmt_comp(rt, env, this_v, body)
-    match loop_iter(s, v, label) {
+    match loop_iter(rt, s, v, label) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -357,7 +362,7 @@ fn eval_do_while_comp(
   let mut hops = 0
   while hops < 100000 {
     let s = eval_stmt_comp(rt, env, this_v, body)
-    match loop_iter(s, v, label) {
+    match loop_iter(rt, s, v, label) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -615,7 +620,7 @@ fn eval_for_comp(
       None => ()
     }
     let s = eval_stmt_comp(rt, active, this_v, body)
-    match loop_iter(s, v, label) {
+    match loop_iter(rt, s, v, label) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -786,7 +791,7 @@ fn eval_for_in_comp(
         Err(f) => return comp_of_flow(f)
       }
       let s = eval_stmt_comp(rt, loop_env, this_v, body)
-      match loop_iter(s, v, label) {
+      match loop_iter(rt, s, v, label) {
         Ok(nv) => v = nv
         Err(out) => return out
       }
@@ -833,7 +838,7 @@ fn eval_for_in_comp(
         match bound {
           Ok(_) => {
             let s = eval_stmt_comp(rt, loop_env, this_v, body)
-            match loop_iter(s, v, label) {
+            match loop_iter(rt, s, v, label) {
               Ok(nv) => {
                 v = nv
                 running = true
@@ -1091,7 +1096,7 @@ fn eval_for_await_comp(
             }
           Ok(_) => {
             let s = eval_stmt_comp(rt, loop_env, this_v, body)
-            match loop_iter(s, v, label) {
+            match loop_iter(rt, s, v, label) {
               Ok(nv) => {
                 v = nv
                 running = true
@@ -1181,7 +1186,7 @@ fn eval_switch_comp(
       CContinue => return update_empty(s, v)
       _ => ()
     }
-    match loop_iter(s, v, label) {
+    match loop_iter(rt, s, v, label) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -1457,12 +1462,18 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
       // in Statement position (an if-clause / labelled item / loop body),
       // never for a StatementListItem (handled by eval_stmt_list_comp).
       // B.3.3.2 binds a fresh function on each execution.
+      // B.3.3.2: the declaration creates a fresh declarative environment
+      // holding a mutable binding `f`, and InstantiateFunctionObject closes
+      // over THAT environment. The function body's `f = 123` therefore
+      // updates the block-scoped binding while the var-scoped shadow
+      // binding (published below) stays a callable function.
+      let fenv = new_env(rt, env)
       let f = make_func(
         rt,
         n,
         params,
         body,
-        env,
+        fenv,
         false,
         is_async,
         VUndefined,
@@ -1487,7 +1498,9 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         let _ = rt.funcs[pfid].props.remove("prototype")
         let _ = rt.funcs[pfid].props.remove(ch20_desc_key("prototype"))
       }
-      rt.envs[env].vars[n] = f
+      rt.envs[fenv].vars[n] = f
+      // B.3.3.3/3.3.4: publish the same function object to the var-scoped
+      // shadow binding (global object property / eval varEnv / FunctionBody).
       annexb_eval_publish(rt, env, n, f)
       empty_c(CNormal, "")
     }
@@ -1504,7 +1517,25 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
     SLabel(label, inner) => {
       // 14.13.13: pass the label set down to iteration statements so
       // `continue L` / `break L` are consumed by the loop, not by the label.
-      let r = match inner {
+      // Consecutive labels share one statement, so collect the whole chain
+      // into the current loop's label set (an inner loop swaps and restores
+      // the cell, keeping the outer set intact across its body).
+      let lset : Array[String] = []
+      lset.push(label)
+      let mut cur = inner
+      let mut walking = true
+      while walking {
+        match cur {
+          SLabel(n, b) => {
+            lset.push(n)
+            cur = b
+          }
+          _ => walking = false
+        }
+      }
+      let saved_lset = rt.loop_labels[0]
+      rt.loop_labels[0] = lset
+      let r = match cur {
         SWhile(c, body) => eval_while_comp(rt, env, this_v, c, body, label)
         SDoWhile(body, c) => eval_do_while_comp(rt, env, this_v, body, c, label)
         SFor(init, test_expr, update, body) =>
@@ -1553,9 +1584,20 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           eval_switch_comp(rt, env, this_v, disc, cases, label)
         _ => eval_stmt_comp(rt, env, this_v, inner)
       }
+      rt.loop_labels[0] = saved_lset
       match r.kind {
-        CBreak => if r.target == label { normal_c(comp_value(r)) } else { r }
-        CContinue => if r.target == label { normal_c(comp_value(r)) } else { r }
+        CBreak =>
+          if array_has(lset, r.target) {
+            normal_c(comp_value(r))
+          } else {
+            r
+          }
+        CContinue =>
+          if array_has(lset, r.target) {
+            normal_c(comp_value(r))
+          } else {
+            r
+          }
         _ => r
       }
     }

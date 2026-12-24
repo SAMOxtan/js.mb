@@ -46,6 +46,9 @@ let spec_label_nest_stack : Array[String] = []
 ///|
 fn spec_is_iteration(s : Stmt) -> Bool {
   match s {
+    // 14.13: consecutive labels share their statement, so `a: b: for(...)`
+    // makes BOTH names valid iteration targets for `continue`.
+    SLabel(_, body) => spec_is_iteration(body)
     SWhile(_, _) => true
     SDoWhile(_, _) => true
     SFor(_, _, _, _) => true

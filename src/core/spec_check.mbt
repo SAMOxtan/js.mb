@@ -13,6 +13,20 @@
 let spec_private_stack : Array[Array[String]] = []
 
 ///|
+/// 14.13 / 8.2.4: the label set of the statements ENCLOSING the current
+/// position. `frame` is the stack index where the current function /
+/// static-initialization-block boundary starts, so a label outside that
+/// frame is not a valid break/continue target. `iter` records whether the
+/// label's LabelledItem is an IterationStatement (continue only).
+let spec_check_label_stack : Array[String] = []
+
+///|
+let spec_check_label_iter : Array[Bool] = []
+
+///|
+let spec_check_label_frame : Array[Int32] = [0]
+
+///|
 /// 11.2.2 / 12.7.2: source strictness for Early Errors that depend on it.
 /// Same stack convention as spec_private_stack; the parser sets it once per
 /// Program before the clause-8 static walk (spec_static_check).
@@ -1027,10 +1041,15 @@ fn spec_check_expr_inner(
   while i < bodies.length() {
     spec_yield_stack.push(if i < flags.length() { flags[i] } else { false })
     let dc = spec_check_declaration_conflicts(bodies[i], true)
+    // A function body / static initialization block starts a new label
+    // frame: a `continue` cannot target a label outside it.
+    let saved_frame = spec_check_label_frame[0]
+    spec_check_label_frame[0] = spec_check_label_stack.length()
     let sc = match dc {
       Ok(_) => spec_check_stmts(bodies[i], 0, 0, labels, iters)
       Err(e) => Err(e)
     }
+    spec_check_label_frame[0] = saved_frame
     let _ = spec_yield_stack.pop()
     match sc {
       Ok(_) => ()
@@ -1092,10 +1111,22 @@ fn spec_check_label(
 ) -> Result[Unit, String] {
   match label {
     Some(n) => {
-      if array_has(labels, n) == false {
+      let mut found = false
+      let mut is_iter = false
+      let mut j = spec_check_label_frame[0]
+      while j < spec_check_label_stack.length() {
+        if spec_check_label_stack[j] == n {
+          found = true
+          if spec_check_label_iter[j] {
+            is_iter = true
+          }
+        }
+        j = j + 1
+      }
+      if found == false {
         return Err("SyntaxError: Undefined label " + n)
       }
-      if is_continue && array_has(iters, n) == false {
+      if is_continue && is_iter == false {
         return Err("SyntaxError: Illegal continue target " + n)
       }
       Ok(())
@@ -1650,7 +1681,10 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         spec_yield_stack.push(is_gen)
+        let saved_frame = spec_check_label_frame[0]
+        spec_check_label_frame[0] = spec_check_label_stack.length()
         let r = spec_check_stmts(body, 0, 0, labels, iters)
+        spec_check_label_frame[0] = saved_frame
         let _ = spec_yield_stack.pop()
         match r {
           Ok(_) => ()
@@ -1676,11 +1710,17 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
       }
-      SLabel(_, body) => {
-        let _ = match
-          spec_check_stmt_body(body, break_depth, continue_depth, labels, iters) {
-          Ok(__jsmb_v) => __jsmb_v
-          Err(__jsmb_e) => return Err(__jsmb_e)
+      SLabel(label, body) => {
+        spec_check_label_stack.push(label)
+        spec_check_label_iter.push(spec_is_iteration(body))
+        let r = spec_check_stmt_body(
+          body, break_depth, continue_depth, labels, iters,
+        )
+        let _ = spec_check_label_stack.pop()
+        let _ = spec_check_label_iter.pop()
+        match r {
+          Ok(_) => ()
+          Err(e) => return Err(e)
         }
       }
     }
