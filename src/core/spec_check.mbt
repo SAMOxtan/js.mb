@@ -1082,7 +1082,11 @@ fn spec_check_expr_inner(
     // target's children with cover_ok = true; the rhs stays in the normal
     // context. The LHS node itself is skipped as before.
     EAssign("=", left, _) => {
-      let rest : Array[Expr] = []
+      // The LHS node itself MUST be visited too: AllPrivateIdentifiersValid
+      // / 16.2.1.11 rejects `x.#f = v` at parse time when no private
+      // environment declares #f (module-code/private-identifiers-not-empty.js).
+      // Checking only the LHS's children skipped that EMember entirely.
+      let rest : Array[Expr] = [left]
       let cs = spec_expr_children(left)
       let mut ci = 0
       while ci < cs.length() {

@@ -84,8 +84,8 @@ priv struct Parser {
 }
 
 ///|
-fn make_stream(src : String) -> Result[TokenStream, String] {
-  match @lexer.tokenize_with_raw(src) {
+fn make_stream(src : String, allow_html : Bool) -> Result[TokenStream, String] {
+  match @lexer.tokenize_with_raw(src, allow_html) {
     Ok(pairs) => {
       let kinds : Array[String] = []
       let texts : Array[String] = []
@@ -1042,7 +1042,7 @@ fn source_is_strict(s : TokenStream) -> Bool {
 ///|
 /// Public helper: does this source text begin with a Use Strict Directive?
 pub fn source_is_strict_mode(src : String) -> Bool {
-  match make_stream(src) {
+  match make_stream(src, true) {
     Ok(s) => source_is_strict(s)
     Err(_) => false
   }
@@ -1184,7 +1184,7 @@ fn parse_program_with_strict_ex(
   private_frames : Array[Array[String]],
   inherit_strict : Bool,
 ) -> Result[(Array[Stmt], Bool), String] {
-  let s = match make_stream(src) {
+  let s = match make_stream(src, true) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -1277,7 +1277,7 @@ fn parse_expression_source_in(
   src : String,
   strict : Bool,
 ) -> Result[Expr, String] {
-  let s = match make_stream(src) {
+  let s = match make_stream(src, true) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -6236,7 +6236,7 @@ fn parse_module_desugar(syn : ModuleSyntax) -> ModuleSyntax {
 
 ///|
 pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
-  let s = match make_stream(src) {
+  let s = match make_stream(src, false) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }

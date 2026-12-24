@@ -6,6 +6,10 @@
 priv struct Lexer {
   mut pos : Int32
   mut pending_nl : Bool
+  /// B.1.4 HTML-like comments are Annex B Script-only syntax; Module
+  /// source (16.2) has no SingleLineHTMLOpenComment / CloseComment
+  /// productions, so encountering one must be a parse error there.
+  allow_html_comments : Bool
   src : String
   len : Int32
   out : Array[Token]
@@ -1318,10 +1322,11 @@ fn read_template(l : Lexer) -> Result[String, String] {
 
 ///|
 /// Scan ECMAScript source into tokens. The final token is always Eof.
-fn scan_tokens(source : String) -> Result[Lexer, String] {
+fn scan_tokens(source : String, allow_html : Bool) -> Result[Lexer, String] {
   let l : Lexer = {
     src: source,
     len: source.length(),
+    allow_html_comments: allow_html,
     pos: 0,
     pending_nl: false,
     out: [],
@@ -1353,6 +1358,9 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 
     // B.1.4 SingleLineHTMLOpenComment: no position restriction.
     if c == 60 && peek(l, 1) == 33 && peek(l, 2) == 45 && peek(l, 3) == 45 {
+      if l.allow_html_comments == false {
+        return Err("HTML-like comments are not available in module code")
+      }
       while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
         advance(l)
       }
@@ -1376,6 +1384,9 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
         hj = hj - 1
       }
       if html_nl {
+        if l.allow_html_comments == false {
+          return Err("HTML-like comments are not available in module code")
+        }
         while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
           advance(l)
         }
@@ -1611,7 +1622,7 @@ fn scan_tokens(source : String) -> Result[Lexer, String] {
 ///|
 /// Legacy facade: tokens only.
 pub fn tokenize(source : String) -> Result[Array[Token], String] {
-  match scan_tokens(source) {
+  match scan_tokens(source, true) {
     Ok(l) => Ok(l.out)
     Err(e) => Err(e)
   }
@@ -1622,8 +1633,9 @@ pub fn tokenize(source : String) -> Result[Array[Token], String] {
 /// clause 11.2 / 12.9 Early Error checks.
 pub fn tokenize_with_raw(
   source : String,
+  allow_html_comments : Bool,
 ) -> Result[Array[(Token, String, Bool, Int32)], String] {
-  match scan_tokens(source) {
+  match scan_tokens(source, allow_html_comments) {
     Ok(l) => {
       let quads : Array[(Token, String, Bool, Int32)] = []
       let mut i = 0
