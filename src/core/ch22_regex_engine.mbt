@@ -1014,6 +1014,17 @@ fn ch22r_parse_escape(
       return Err("Invalid Unicode property escape")
     }
     p.pos = p.pos + 1
+    // 22.2.1.1 / 22.2.1.3: in +UnicodeSets mode a property of STRINGS
+    // carries a set of strings, not code points. The v-mode class parser
+    // already owns that data layer, so reuse it here for the class-external
+    // `\p{Basic_Emoji}` form instead of falling through to the code-point
+    // UCD lookup (which would either reject the name or match wrong chars).
+    if p.vmode && c == 112 {
+      match ch22r_v_string_prop(name) {
+        Some(v) => return Ok(Ch22rNSet(v.cps, v.strs, false))
+        None => ()
+      }
+    }
     let id = ch22_unicode_prop_lookup(name)
     if id < 0 {
       return Err("Invalid Unicode property escape")
