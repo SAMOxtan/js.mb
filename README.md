@@ -1,5 +1,7 @@
 # js.mb — JavaScript engine in MoonBit
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 A tree-walking JavaScript interpreter written in **MoonBit**, with **zero
 third-party dependencies** — no mooncakes packages, no npm packages, no FFI and
 no third-party GitHub Actions. It targets **ECMA-262 17th edition (ECMAScript
