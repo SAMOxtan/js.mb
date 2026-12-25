@@ -642,7 +642,9 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
   // validates the four JSON whitespace forms and rejects trailing junk.
   // A parse failure is a Link error => resolution-phase SyntaxError.
   let jspec = rt.modules[mid].spec
-  if c23_ends_with(jspec, ".json") {
+  if rt.module_text_specs.contains(jspec) {
+    rt.envs[env].vars["*text*"] = VStr(rt.module_sources[jspec])
+  } else if c23_ends_with(jspec, ".json") {
     let jv = match c25_json_parse(rt, rt.module_sources[jspec]) {
       Ok(x) => x
       Err(e) => return Err(e)

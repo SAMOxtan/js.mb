@@ -121,6 +121,13 @@ pub(all) enum GK {
     String,
   )
   KLabel(String)
+  /// 13.3.10.2 / 27.4: `import(specifier, options)` inside a generator.
+  /// The specifier and the options expression are evaluated in source
+  /// order; a YieldExpression in either one is a real suspension point.
+  /// The arrived value is parked in a hidden binding and the whole call is
+  /// handed back to the ordinary evaluator once no yield remains.
+  KImportSpec(Expr?, String, Int32, Value)
+  KImportOpt(Expr, String, Int32, Value)
 }
 
 ///|
@@ -727,6 +734,19 @@ fn gen_step_expr(
     // parent frame sees the original ESpread in `xs[idx]` and performs
     // GetIterator/collection on the resumed value.
     ESpread(x) => CEval(x, env, tv)
+    EImportCall(x, opts, phase) =>
+      if gen_expr_has_yield(x) {
+        stack.push(KImportSpec(opts, phase, env, tv))
+        CEval(x, env, tv)
+      } else {
+        match opts {
+          Some(o) if gen_expr_has_yield(o) => {
+            stack.push(KImportOpt(x, phase, env, tv))
+            CEval(o, env, tv)
+          }
+          _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+        }
+      }
     _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
   }
 }
@@ -1229,6 +1249,29 @@ fn gen_apply_frame(
         _ => ()
       }
       gen_obj_prop_step(rt, ps, idx + 1, id, env, tv, stack)
+    }
+    KImportSpec(opts, phase, env, tv) => {
+      let nm = "_bgen_ispec"
+      rt.envs[env].vars[nm] = v
+      let x2 = EIdent(nm)
+      match opts {
+        Some(o) if gen_expr_has_yield(o) => {
+          stack.push(KImportOpt(x2, phase, env, tv))
+          CEval(o, env, tv)
+        }
+        _ =>
+          gen_ctrl_of_comp(
+            rt, eval_expr(rt, env, tv, EImportCall(x2, opts, phase)),
+          )
+      }
+    }
+    KImportOpt(x, phase, env, tv) => {
+      let nm = "_bgen_iopt"
+      rt.envs[env].vars[nm] = v
+      gen_ctrl_of_comp(
+        rt,
+        eval_expr(rt, env, tv, EImportCall(x, Some(EIdent(nm)), phase)),
+      )
     }
     KIf(a, b, env, tv) =>
       if to_boolean(v, rt) {

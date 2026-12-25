@@ -5443,6 +5443,15 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       return Ok(EArrow([PSimple(n)], body, true))
     }
   }
+  // 5.1.5 / 12.1.1: `import` is a terminal symbol AND a ReservedWord.
+  // A Unicode-escaped spelling (`im\u0070ort`) is neither: it cannot
+  // start an ImportCall / import.meta / import.defer, nor be used as an
+  // IdentifierReference. Reject it at parse time instead of letting the
+  // escaped token reach $DONOTEVALUATE() (escape-sequence-import.js).
+  if k == "keyword" && t == "import" &&
+    raw_has_no_escape(raw_at(p, 0)) == false {
+    return Err("SyntaxError: escaped 'import' is not a terminal")
+  }
   // 13.3.10 ImportCall — legal in Script AND Module goals.
   if k == "keyword" &&
     t == "import" &&
@@ -5723,7 +5732,7 @@ fn mod_specifier(p : Parser) -> Result[String, String] {
 /// A module declaration is terminated by `;` or ASI. `stmt_end_ok` consumes
 /// the semicolon when present and implements the same [no LineTerminator
 /// here] / ASI rules as an ExpressionStatement.
-fn mod_end(p : Parser) -> Result[Unit, String] {
+fn mod_end(p : Parser) -> Result[String, String] {
   // 16.2.1.1 ImportDeclaration / 16.2.1.2 ExportDeclaration both admit
   // an optional WithClause immediately before the ASI point. AttributeKey
   // is an IdentifierName (so reserved words are legal); the value MUST be
@@ -5731,15 +5740,15 @@ fn mod_end(p : Parser) -> Result[Unit, String] {
   // module_resolve does an exact-string in-memory specifier lookup, so they
   // cannot select a different record. `with` cannot start a statement in
   // strict Module code, so consuming it here never swallows the next stmt.
+  let mut typ = ""
   if text(p, 0) == "with" && kind(p, 0) == "keyword" {
-    let w = match mod_with_clause(p) {
+    typ = match mod_with_clause(p) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let _ = w
   }
   if stmt_end_ok(p) {
-    Ok(())
+    Ok(typ)
   } else {
     Err("ASI: unexpected token '" + text(p, 0) + "' after module declaration")
   }
@@ -5747,17 +5756,19 @@ fn mod_end(p : Parser) -> Result[Unit, String] {
 
 ///|
 /// WithClause: AttributesKeyword { } / { WithEntries ,opt }.
-fn mod_with_clause(p : Parser) -> Result[Unit, String] {
+fn mod_with_clause(p : Parser) -> Result[String, String] {
   next(p)
   if is_p(p, "{") == false {
     return Err("expected '{' after 'with'")
   }
   next(p)
+  let mut typ = ""
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     let k = kind(p, 0)
     if k != "ident" && k != "keyword" && k != "str" {
       return Err("expected an AttributeKey in WithClause")
     }
+    let key = text(p, 0)
     next(p)
     if is_p(p, ":") == false {
       return Err("expected ':' after AttributeKey")
@@ -5766,12 +5777,20 @@ fn mod_with_clause(p : Parser) -> Result[Unit, String] {
     if kind(p, 0) != "str" {
       return Err("AttributeValue must be a StringLiteral")
     }
+    let val = text(p, 0)
+    if key == "type" {
+      typ = val
+    }
     next(p)
     if eat_p(p, ",") == false {
       break
     }
   }
-  expect_p(p, "}")
+  let _ = match expect_p(p, "}") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(typ)
 }
 
 ///|
@@ -5812,6 +5831,12 @@ fn parse_import_call_v(
   skip : Int32,
   phase : String,
 ) -> Result[Expr, String] {
+  // 13.3.10 ImportCall[Yield, Await] passes `AssignmentExpression[+In,
+  // ?Yield, ?Await]` for BOTH arguments. +In is unconditional: being
+  // inside a for-head ([~In]) must not forbid `'x' in obj` in the options
+  // expression (2nd-param-in.js).
+  let saved_no_in = p.no_in
+  p.no_in = false
   let mut si = 0
   while si < skip {
     next(p)
@@ -5851,8 +5876,12 @@ fn parse_import_call_v(
   }
   let _ = match expect_p(p, ")") {
     Ok(__jsmb_v) => __jsmb_v
-    Err(__jsmb_e) => return Err(__jsmb_e)
+    Err(__jsmb_e) => {
+      p.no_in = saved_no_in
+      return Err(__jsmb_e)
+    }
   }
+  p.no_in = saved_no_in
   Ok(EImportCall(arg, attrs_opt, phase))
 }
 
@@ -5962,18 +5991,27 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   if kind(p, 0) == "str" {
     let spec = text(p, 0)
     next(p)
-    syn.requests.push(spec)
-    return mod_end(p)
+    let typ = match mod_end(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    syn.requests.push(module_request_spec(spec, typ))
+    return Ok(())
   }
   let entries : Array[(String, String)] = []
   let _ = match mod_import_clause(p, entries) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let spec = match mod_specifier(p) {
+  let spec0 = match mod_specifier(p) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
+  let typ = match mod_end(p) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let spec = module_request_spec(spec0, typ)
   syn.requests.push(spec)
   if deferred {
     syn.deferred_requests.push(spec)
@@ -5989,7 +6027,21 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     })
     i = i + 1
   }
-  mod_end(p)
+  Ok(())
+}
+
+///|
+/// 16.2.1.8.x: `with { type: "text" }` selects a DIFFERENT Module Record
+/// than the same specifier imported without attributes (text-self.js).
+/// HostResolveImportedModule deduplicates by specifier here, so encode the
+/// type into an internal specifier; module_resolve expands it back to the
+/// registered source text.
+fn module_request_spec(spec : String, typ : String) -> String {
+  if typ == "text" {
+    char_of(0) + "text" + char_of(0) + spec
+  } else {
+    spec
+  }
 }
 
 ///|
@@ -6098,7 +6150,11 @@ fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] 
   // observable interleaving with other ModuleItems.
   syn.body.push(SExpr(EAssign("=", EIdent("*default*"), e)))
   syn.default_export = Some(DEExpression(e))
-  mod_end(p)
+  let _ = match mod_end(p) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(())
 }
 
 ///|
@@ -6134,7 +6190,11 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       syn.requests.push(spec)
       syn.star_export_entries.push(spec)
     }
-    return mod_end(p)
+    let _ = match mod_end(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(())
   }
   if is_p(p, "{") {
     let clauses : Array[(String, String)] = []
@@ -6174,7 +6234,11 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       }
       i = i + 1
     }
-    return mod_end(p)
+    let _ = match mod_end(p) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(())
   }
   if is_kw(p, "var") || is_kw(p, "let") || is_kw(p, "const") {
     let st = match parse_var(p) {

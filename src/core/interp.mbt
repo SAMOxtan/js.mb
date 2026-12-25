@@ -4278,10 +4278,20 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
                 return normal_c(cap)
               }
             }
-            // ImportAttribute Record [[Value]] must be a String or Boolean;
-            // a Symbol or other value rejects with TypeError.
+            // 13.3.10.2 EvaluateImportCall step 11.d.v.3: ImportAttribute
+            // [[Value]] must be a String. The older import ASSERTIONS
+            // proposal allowed Boolean, but import attributes do not
+            // (2nd-param-with-value-non-string.js includes `false`).
             match av {
-              VStr(_) | VBool(_) => ()
+              VStr(av_s) => {
+                // 16.2.1.8.x CreateTextModule: `type: "text"` selects a
+                // Synthetic Module Record whose default export is the raw
+                // source text. Record the hint BEFORE HostResolveImported-
+                // Module so module_resolve builds the right record.
+                if ks[ai] == "type" && av_s == "text" {
+                  rt.module_text_specs[spec] = true
+                }
+              }
               _ => {
                 ch27_reject(
                   rt,

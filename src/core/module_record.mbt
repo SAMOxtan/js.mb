@@ -89,6 +89,20 @@ fn mr_save(rt : RT, mid : Int32, m : ModuleRecord) -> Unit {
 /// TypeError that must propagate through Link so the whole graph rolls back
 /// to `unlinked` — it is never swallowed into `null`.
 fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
+  // 16.2.1.8.x: expand the internal `type: "text"` request specifier to
+  // its registered source. Keeping it as a DISTINCT key in module_by_spec
+  // is what makes a self-referential text import produce a second Module
+  // Record instead of aliasing the JavaScript entry module.
+  let tprefix = char_of(0) + "text" + char_of(0)
+  if spec.length() > tprefix.length() &&
+    slice_str(spec, 0, tprefix.length()) == tprefix {
+    let orig = slice_str(spec, tprefix.length(), spec.length())
+    if rt.module_sources.contains(spec) == false &&
+      rt.module_sources.contains(orig) {
+      rt.module_sources[spec] = rt.module_sources[orig]
+    }
+    rt.module_text_specs[spec] = true
+  }
   if rt.module_by_spec.contains(spec) {
     return Ok(rt.module_by_spec[spec])
   }
@@ -107,7 +121,27 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
   // Synthetic Module Record whose source text is NOT JavaScript, so it
   // must never reach parse_module. It owns exactly one "default" export;
   // the value is installed into the module env at InitializeEnvironment.
-  let syn = if c23_ends_with(spec, ".json") {
+  let syn = if rt.module_text_specs.contains(spec) {
+    // 16.2.1.8.x CreateTextModule -> CreateDefaultExportSyntheticModule.
+    let je : ExportEntry = {
+      export_name: "default",
+      module_request: "",
+      import_name: "",
+      local_name: "*text*",
+    }
+    {
+      body: [],
+      requests: [],
+      deferred_requests: [],
+      import_entries: [],
+      local_export_entries: [je],
+      indirect_export_entries: [],
+      star_export_entries: [],
+      default_export: None,
+      has_top_level_await: false,
+      strict: true,
+    }
+  } else if c23_ends_with(spec, ".json") {
     let je : ExportEntry = {
       export_name: "default",
       module_request: "",
