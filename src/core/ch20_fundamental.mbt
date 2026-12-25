@@ -2199,8 +2199,13 @@ fn call_object_method(
       _ => return Ok(o)
     }
     let proto = arg(args, 1)
+    // 20.1.2.22 step 2: Type(proto) must be Object or Null. Function
+    // objects (VFunc / VNative) are Objects too — a derived class
+    // constructor's [[Prototype]] IS a function object and may be
+    // re-pointed with setPrototypeOf (superCallProperBase.js,
+    // call-proto-not-ctor.js).
     match proto {
-      VObj(_) | VNull => ()
+      VObj(_) | VFunc(_) | VNative(_) | VNull => ()
       _ =>
         return Err(
           FThrow(

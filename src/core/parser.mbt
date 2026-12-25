@@ -1174,6 +1174,7 @@ fn parse_program_with_strict(
   let empty : Array[Array[String]] = []
   // Ordinary Script code has no [[HomeObject]]: 16.1.1 rejects super.
   spec_set_eval_super(false)
+  spec_set_eval_super_call(false)
   parse_program_with_strict_ex(src, false, empty, false)
 }
 
@@ -6288,6 +6289,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
   // 16.2: Module code is always strict (16.2.1.1).
   spec_set_strict(true)
   spec_set_eval_super(false)
+  spec_set_eval_super_call(false)
   let _ = match spec_static_check(syn.body) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

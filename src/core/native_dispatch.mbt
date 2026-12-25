@@ -700,6 +700,22 @@ fn call_native(
     let mut hops = 0
     while cur >= 0 && cur < rt.envs.length() && hops < 64 {
       let e = rt.envs[cur]
+      if e.vars.contains("_derived_ctor") {
+        // 8.1.1.3.3 GetSuperConstructor: F.[[Prototype]] is read
+        // DYNAMICALLY. Object.setPrototypeOf on a derived constructor
+        // changes which function `super()` invokes
+        // (superCallProperBase.js / superCallBadDynamicSuperClass.js).
+        let dc = e.vars["_derived_ctor"]
+        match dc {
+          VFunc(fid) =>
+            if fid >= 0 && fid < rt.funcs.length() {
+              sc = spec_get_prototype_of(rt, VFunc(fid))
+            }
+          _ => ()
+        }
+        this_env = cur
+        break
+      }
       if e.vars.contains("_super_ctor") {
         sc = e.vars["_super_ctor"]
         this_env = cur
@@ -725,9 +741,25 @@ fn call_native(
         _ => ()
       }
     }
+    // 13.3.7.1 step 2: prefer the GetSuperConstructor() snapshot taken
+    // by the evaluator before ArgumentListEvaluation.
+    if rt.pending_super_ctor.length() > 0 &&
+      (rt.pending_super_ctor[0] is VUndefined) == false {
+      sc = rt.pending_super_ctor[0]
+    }
     if sc is VUndefined {
       return Err(
         FThrow(error_obj(rt, "ReferenceError", "super is not defined")),
+      )
+    }
+    // 13.3.7.1 step 4: If IsConstructor(func) is false, throw a
+    // TypeError. Runs AFTER ArgumentListEvaluation, so a throwing
+    // argument wins (superCallOrder.js "beforeThrow"), and a
+    // non-constructor [[Prototype]] (parseInt / Math.sin) reports
+    // TypeError (call-proto-not-ctor.js).
+    if is_constructor_value(rt, sc) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "super constructor is not a constructor")),
       )
     }
     // 13.3.7.1: result = Construct(GetSuperConstructor(), argList,

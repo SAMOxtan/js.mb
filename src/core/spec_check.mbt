@@ -85,6 +85,26 @@ fn spec_set_eval_super(b : Bool) -> Unit {
 }
 
 ///|
+/// 19.2.1.1 PerformEval: `inDerivedConstructor` permits a DIRECT eval's
+/// StatementList to contain SuperCall. This is a separate goal from
+/// `inMethod`/HasSuperBinding (which permits SuperProperty), so keep its
+/// own stack. Set by exec_program_in from the caller's environment.
+let spec_eval_super_call_stack : Array[Bool] = []
+
+///|
+fn spec_allow_eval_super_call() -> Bool {
+  spec_eval_super_call_stack.length() > 0 && spec_eval_super_call_stack[0]
+}
+
+///|
+fn spec_set_eval_super_call(b : Bool) -> Unit {
+  while spec_eval_super_call_stack.length() > 0 {
+    let _ = spec_eval_super_call_stack.pop()
+  }
+  spec_eval_super_call_stack.push(b)
+}
+
+///|
 /// 15.5 / 8.6.3: the [Yield] grammar parameter of the function body
 /// currently being walked. Nested ordinary functions push `false`, so the
 /// parameter does not leak into their bodies.
@@ -2007,10 +2027,11 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   // its StatementList are parse-time SyntaxErrors. ArrowFunction concise
   // bodies ARE included (Contains does not truncate them), while nested
   // FunctionBody / ClassBody are new contexts and are not descended into.
-  // 18.2.1.1.2: SuperCall is only exempt for a direct eval inside a
-  // derived constructor (inConstructor). No such positive fixture is in
-  // play here, so keep the rejection unconditional at Script top level.
-  if spec_eval_script_pred(stmts, 1) {
+  // 19.2.1.1 PerformEval: SuperCall is exempt ONLY for a direct eval
+  // inside a derived constructor (inDerivedConstructor). Ordinary
+  // Script / Module / indirect-eval code has no [[ThisBindingStatus]]
+  // = uninitialized constructor environment, so it stays a SyntaxError.
+  if spec_allow_eval_super_call() == false && spec_eval_script_pred(stmts, 1) {
     return Err("SyntaxError: super in global code")
   }
   // 18.2.1.1.1: SuperProperty is exempt only when inMethod is true.

@@ -713,17 +713,19 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
       }
     }
     VFunc(fid) => {
+      // 10.1.2.1: an Object.setPrototypeOf override wins over the
+      // initial [[Prototype]] established by ClassDefinitionEvaluation.
+      // GetSuperConstructor() reads Get(F, [[Prototype]]) dynamically,
+      // so this is the single source of truth for `super()`.
+      if rt.func_prototypes.contains(fid) {
+        return rt.func_prototypes[fid]
+      }
       // 15.7.14 step 16: a derived class constructor's [[Prototype]]
       // is the superclass constructor, not %Function.prototype%.
       if fid >= 0 &&
         fid < rt.funcs.length() &&
         rt.funcs[fid].props.contains("_super_ctor") {
         return rt.funcs[fid].props["_super_ctor"]
-      }
-      // 23.2.2: concrete TypedArray constructors inherit from %TypedArray%
-      // (a function object), not from %Function.prototype%.
-      if rt.func_prototypes.contains(fid) {
-        return rt.func_prototypes[fid]
       }
       // 27.4.2: a GeneratorFunction's [[Prototype]] is
       // %GeneratorFunction.prototype%, never %Function.prototype%.
@@ -792,18 +794,20 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
         return false
       }
       match proto {
-        VObj(_) | VNull => ()
+        VObj(_) | VFunc(_) | VNative(_) | VNull => ()
         _ => return false
       }
       // step 3: SameValue(V, current) precedes every later check.
       if strict_eq(spec_get_prototype_of(rt, v), proto) {
         return true
       }
-      // A derived class's [[Prototype]] is fixed by _super_ctor and takes
-      // priority over func_prototypes in spec_get_prototype_of.
-      if rt.funcs[fid].props.contains("_super_ctor") {
-        return false
-      }
+      // 10.1.2.1: ordinary function objects have a writable
+      // [[Prototype]]. A derived class constructor's initial
+      // [[Prototype]] is its superclass constructor (_super_ctor), but
+      // Object.setPrototypeOf may re-point it dynamically; record the
+      // override in func_prototypes, which spec_get_prototype_of now
+      // consults before _super_ctor (superCallProperBase.js /
+      // superCallBadDynamicSuperClass.js / superCallOrder.js).
       rt.func_prototypes[fid] = proto
       return true
     }

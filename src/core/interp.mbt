@@ -2338,6 +2338,32 @@ fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
 }
 
 ///|
+/// 8.1.1.3.3 GetSuperConstructor: walk to the nearest derived
+/// constructor's Function Environment Record (marked `_derived_ctor` by
+/// call_value) and read F.[[Prototype]] dynamically. VUndefined means no
+/// super binding is in scope.
+fn resolve_super_ctor(rt : RT, env : Int32) -> Value {
+  let mut cur = env
+  let mut hops = 0
+  while cur >= 0 && cur < rt.envs.length() && hops < 64 {
+    let e = rt.envs[cur]
+    match e.vars.get("_derived_ctor") {
+      Some(VFunc(fid)) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          return spec_get_prototype_of(rt, VFunc(fid))
+        }
+      _ => ()
+    }
+    if e.vars.contains("_super_ctor") {
+      return e.vars["_super_ctor"]
+    }
+    cur = e.parent[0]
+    hops = hops + 1
+  }
+  VUndefined
+}
+
+///|
 /// 7.3.22 GetFunctionRealm: recognize `new <otherRealm>.Function(...)`
 /// (and the other CreateDynamicFunction constructors) so the new function
 /// carries that realm's %ThrowTypeError%. The $262.createRealm host shim
@@ -3420,13 +3446,24 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // 13.3.7.1 SuperCall. Recognised syntactically so `super.x` keeps
       // resolving through the ordinary binding path.
       if callee_expr is EIdent("super") {
+        // 13.3.7.1 step 2: GetSuperConstructor() reads F.[[Prototype]]
+        // BEFORE step 3 ArgumentListEvaluation. Snapshot it in a
+        // call-scoped cell; the arguments may re-point F's [[Prototype]]
+        // (superCallOrder.js) without changing which constructor runs.
+        let saved_sc = rt.pending_super_ctor[0]
+        rt.pending_super_ctor[0] = resolve_super_ctor(rt, env)
         let argv = match eval_args(rt, env, this_v, arg_exprs) {
           Ok(v) => v
-          Err(f) => return comp_of_flow(f)
+          Err(f) => {
+            rt.pending_super_ctor[0] = saved_sc
+            return comp_of_flow(f)
+          }
         }
-        return comp_of_result(
+        let out = comp_of_result(
           call_native(rt, this_v, "super.constructor", argv),
         )
+        rt.pending_super_ctor[0] = saved_sc
+        return out
       }
       // 13.3.6.2: when the callee is NOT a Reference Record (an anonymous
       // FunctionExpression / ArrowFunction / parenthesised / assignment
@@ -5498,6 +5535,8 @@ fn exec_program_in(
   // contain SuperProperty. `allow_fun` is the separate [[NewTarget]]
   // goal and must NOT be reused for this.
   spec_set_eval_super(env_has_super_home(rt, env))
+  let is_direct_eval = rt.eval_direct.length() > 0 && rt.eval_direct[0]
+  spec_set_eval_super_call(is_direct_eval && env_in_derived_ctor(rt, env))
   match
     parse_eval_program(
       src,

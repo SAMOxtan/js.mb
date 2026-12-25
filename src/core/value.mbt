@@ -277,6 +277,12 @@ pub(all) struct RT {
   /// %ThrowTypeError% invocation; consumed by its native dispatch to stamp
   /// the thrown TypeError with the right realm's constructor.
   active_realm_err : Array[Value]
+  /// 13.3.7.1 GetSuperConstructor() runs BEFORE ArgumentListEvaluation.
+  /// The SuperCall evaluator snapshots F.[[Prototype]] into this call-scoped
+  /// cell so `Object.setPrototypeOf(F, ...)` inside the argument list does
+  /// not change the constructor that `super()` invokes
+  /// (staging/sm/class/superCallOrder.js).
+  pending_super_ctor : Array[Value]
 }
 
 ///|
@@ -421,6 +427,7 @@ fn new_rt() -> RT {
     throw_type_error: [-1],
     pending_realm: [VUndefined],
     active_realm_err: [VUndefined],
+    pending_super_ctor: [VUndefined],
     func_prototypes: Map::from_array([]),
     sym_counter: [0],
     tail_fn: [-1],
@@ -591,6 +598,29 @@ fn env_has_super_home(rt : RT, env : Int32) -> Bool {
   let mut hops = 0
   while e >= 0 && e < rt.envs.length() && hops < 64 {
     if rt.envs[e].vars.contains("_super_home") {
+      return true
+    }
+    if rt.envs[e].parent.length() == 0 {
+      return false
+    }
+    e = rt.envs[e].parent[0]
+    hops = hops + 1
+  }
+  false
+}
+
+///|
+/// 19.2.1.1 PerformEval: `inDerivedConstructor` is true when the caller's
+/// thisEnv is the Function Environment Record of a DERIVED class
+/// constructor (ConstructorKind = derived). call_value marks that record
+/// with `_derived_ctor` alongside `_super_ctor`; an arrow / direct eval
+/// inherits it through the parent chain. A direct eval from such a
+/// context may contain `super()` (derivedConstructorArrowEvalSuperCall.js).
+fn env_in_derived_ctor(rt : RT, env : Int32) -> Bool {
+  let mut e = env
+  let mut hops = 0
+  while e >= 0 && e < rt.envs.length() && hops < 64 {
+    if rt.envs[e].vars.contains("_derived_ctor") {
       return true
     }
     if rt.envs[e].parent.length() == 0 {
