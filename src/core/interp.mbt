@@ -1364,6 +1364,42 @@ fn set_prop_accessor(
   // 10.5.9 step 3 / 10.5.6: when target.[[Set]] reaches the Receiver's
   // [[DefineOwnProperty]] and the Receiver is a Proxy, the write projects
   // onto [[ProxyTarget]] (the absent defineProperty trap fallback).
+  // 10.5.9 [[Set]] / 10.1.9.2: OrdinarySet's final step is
+  // Receiver.[[DefineOwnProperty]]. When the Receiver is a Proxy that
+  // owns a defineProperty trap, it MUST observe the descriptor — field
+  // initializers on a Proxy-returning base constructor rely on it
+  // (class-field-is-observable-by-proxy.js). Without this the write was
+  // flattened onto [[ProxyTarget]] and the trap log stayed empty.
+  if is_proxy_receiver {
+    let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, did, "value", v)
+    if own_has_data == false {
+      set_prop(rt, did, "writable", VBool(true))
+      set_prop(rt, did, "enumerable", VBool(true))
+      set_prop(rt, did, "configurable", VBool(true))
+    }
+    match proxy_reflect_dispatch(
+      rt, "defineProperty", ov, key, [
+        ov, proxy_key_value(key), VObj(did),
+      ],
+    ) {
+      Ok(Some(VBool(b))) => {
+        if b == false && is_strict(rt) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy defineProperty trap returned false",
+              ),
+            ),
+          )
+        }
+        return Ok(())
+      }
+      Ok(Some(_)) => return Ok(())
+      Ok(None) => ()
+      Err(e) => return Err(e)
+    }
+  }
   let write_v = if oid >= 0 &&
     oid < rt.objs.length() &&
     rt.objs[oid].kind == "Proxy" {
@@ -3149,42 +3185,6 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
       }
       if op == "delete" {
-        // 13.5.1.2 / 13.3.7.2: delete super[key] still evaluates the key
-        // EXPRESSION (its side effects are observable, superPropDelete.js)
-        // but must NOT call ToPropertyKey before the Super Reference is
-        // rejected (super-property-topropertykey.js). Non-computed
-        // `delete super.x` has no operand evaluation at all.
-        match x {
-          EMember(EIdent(n), _) =>
-            if n == "super" {
-              return comp_of_flow(
-                FThrow(
-                  error_obj(
-                    rt,
-                    "ReferenceError",
-                    "cannot delete a super property",
-                  ),
-                ),
-              )
-            }
-          EIndex(EIdent(n), i) =>
-            if n == "super" {
-              let kc = eval_expr(rt, env, this_v, i)
-              if is_abrupt(kc) {
-                return kc
-              }
-              return comp_of_flow(
-                FThrow(
-                  error_obj(
-                    rt,
-                    "ReferenceError",
-                    "cannot delete a super property",
-                  ),
-                ),
-              )
-            }
-          _ => ()
-        }
         // 13.5.1.2 / 6.2.5: resolve through the Reference layer so a
         // nullish property base throws TypeError (RequireObjectCoercible)
         // instead of silently returning true.

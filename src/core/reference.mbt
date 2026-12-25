@@ -35,6 +35,12 @@ pub(all) struct Ref {
   /// PrivateEnvironment declares that name. Only a syntactically
   /// PrivateIdentifier member reference is encoded as a private key.
   runtime_key : Bool
+  /// 13.3.7.2 / ES2026: MakeSuperPropertyReference keeps the computed
+  /// key VALUE; ToPropertyKey runs only in GetValue / PutValue, never in
+  /// the delete operator. Assignment operators therefore evaluate both
+  /// operands BEFORE ToPropertyKey (target-super-computed-reference.js).
+  deferred_key : Bool
+  deferred_val : Value
 }
 
 ///|
@@ -52,6 +58,8 @@ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
     super_ref: false,
     this_uninit: false,
     runtime_key: false,
+    deferred_key: false,
+    deferred_val: VUndefined,
   }
 }
 
@@ -65,6 +73,8 @@ fn ref_prop(base : Value, name : String, strict : Bool) -> Ref {
     super_ref: false,
     this_uninit: false,
     runtime_key: false,
+    deferred_key: false,
+    deferred_val: VUndefined,
   }
 }
 
@@ -83,6 +93,8 @@ fn ref_prop_runtime(base : Value, name : String, strict : Bool) -> Ref {
     super_ref: false,
     this_uninit: false,
     runtime_key: true,
+    deferred_key: false,
+    deferred_val: VUndefined,
   }
 }
 
@@ -96,6 +108,8 @@ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
     super_ref: false,
     this_uninit: false,
     runtime_key: false,
+    deferred_key: false,
+    deferred_val: VUndefined,
   }
 }
 
@@ -207,6 +221,8 @@ fn ref_super_property(
     super_ref: true,
     this_uninit: uninit,
     runtime_key: false,
+    deferred_key: false,
+    deferred_val: VUndefined,
   }
 }
 
@@ -235,18 +251,43 @@ fn check_super_this(rt : RT, r : Ref) -> Result[Unit, Flow] {
 /// ? env.GetSuperBase(). A computed key's toString may change the home
 /// object's prototype, but this Reference must keep the earlier base.
 fn super_computed_ref(rt : RT, chk : Ref, kv : Value) -> Result[Ref, Flow] {
-  let key = match to_property_key_checked(kv, rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
+  // 13.3.7.2: the computed key VALUE is captured here; ToPropertyKey is
+  // deferred to GetValue / PutValue (sec-assignment-operators: "ToPropertyKey
+  // occurs after both sides are evaluated"). The delete operator rejects
+  // the Super Reference before any key conversion.
   Ok({
     base: chk.base,
-    name: key,
+    name: "",
     strict: chk.strict,
     this_value: chk.this_value,
     super_ref: chk.super_ref,
     runtime_key: false,
+    deferred_key: true,
+    deferred_val: kv,
     this_uninit: chk.this_uninit,
+  })
+}
+
+///|
+/// Resolve a deferred super-property key at GetValue / PutValue time.
+fn resolve_deferred_key(rt : RT, r : Ref) -> Result[Ref, Flow] {
+  if r.deferred_key == false {
+    return Ok(r)
+  }
+  let key = match to_property_key_checked(r.deferred_val, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok({
+    base: r.base,
+    name: key,
+    strict: r.strict,
+    this_value: r.this_value,
+    super_ref: r.super_ref,
+    runtime_key: false,
+    deferred_key: false,
+    deferred_val: VUndefined,
+    this_uninit: r.this_uninit,
   })
 }
 
@@ -265,6 +306,10 @@ fn ref_private_key(rt : RT, r : Ref) -> String {
 
 ///|
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
+  let r = match resolve_deferred_key(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
     Ok(_) => ()
@@ -378,6 +423,10 @@ fn ref_is_env_binding_object(rt : RT, r : Ref) -> Bool {
 
 ///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+  let r = match resolve_deferred_key(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
     Ok(_) => ()
@@ -696,6 +745,8 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
       this_uninit: false,
       this_value: VUndefined,
       runtime_key: false,
+      deferred_key: false,
+      deferred_val: VUndefined,
     }
   }
   ref_unresolvable(name, strict)
@@ -767,6 +818,8 @@ fn resolve_binding_checked(
       this_uninit: false,
       this_value: VUndefined,
       runtime_key: false,
+      deferred_key: false,
+      deferred_val: VUndefined,
     })
   }
   Ok(ref_unresolvable(name, strict))
