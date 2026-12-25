@@ -74,8 +74,11 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     # N disjoint checkpoint chunks per batch (each with its own 420 s
-    # command ceiling) need room for up to 4 sequential moon test builds.
-    timeout-minutes: 40
+    # command ceiling) need room for up to 24 sequential moon test builds.
+    # A 40-minute cap killed slow runners mid-loop and every remaining
+    # chunk's checkpoint went missing (contiguous tail gaps in ci-status).
+    # The per-command 420 s integrity ceiling stays untouched.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(github.event.inputs.max_parallel || '20') }}
