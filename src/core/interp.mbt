@@ -3831,7 +3831,10 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // The home is already registered on the nearest class constructor
       // environment as `_home_obj`; walk the chain rather than create one.
       let mut eh = env
-      let mut home = VUndefined
+      // 15.7.14: ClassFieldDefinitionEvaluation passes the class's
+      // [[HomeObject]] explicitly. Static elements use F, instance fields
+      // use F.prototype; a nested class definition saves/restores the cell.
+      let mut home = rt.field_home[0]
       let mut hops = 0
       while home is VUndefined && eh >= 0 && eh < rt.envs.length() && hops < 64 {
         if rt.envs[eh].vars.contains("_home_obj") {
@@ -4326,12 +4329,24 @@ fn make_class_inner(
         if st {
           let v = match init {
             Some(x) => {
+              // 15.7.14: a static field initializer's [[HomeObject]] is
+              // F (the class constructor), so `super.x` inside it (and
+              // inside arrows/direct eval it creates) resolves through
+              // GetPrototypeOf(F), not the enclosing lexical environment.
+              let saved_fh = rt.field_home[0]
+              rt.field_home[0] = ctor
               let raw = match
                 result_of_comp(
                   eval_expr(rt, env, ctor, EFieldInit(x, priv_names)),
                 ) {
-                Ok(__jsmb_v) => __jsmb_v
-                Err(__jsmb_e) => return Err(__jsmb_e)
+                Ok(__jsmb_v) => {
+                  rt.field_home[0] = saved_fh
+                  __jsmb_v
+                }
+                Err(__jsmb_e) => {
+                  rt.field_home[0] = saved_fh
+                  return Err(__jsmb_e)
+                }
               }
               // 15.7.14 / 8.4.5 NamedEvaluation: a ClassFieldDefinition
               // whose initializer is an anonymous function definition is
@@ -4367,10 +4382,17 @@ fn make_class_inner(
         // already-installed static elements and before later ones.
         let se = new_env_kind(rt, class_env, "function")
         rt.envs[se].new_target = VUndefined
+        // 15.7.14: the static block's [[HomeObject]] is F, so
+        // `super.x` resolves through GetPrototypeOf(F) and `this` is F
+        // (static-init-super-property.js).
+        rt.envs[se].vars["_super_home"] = ctor
         let saved_eval_env = rt.eval_env[0]
+        let saved_fh = rt.field_home[0]
+        rt.field_home[0] = ctor
         rt.eval_env[0] = se
         let r = unit_of_comp(eval_block_comp(rt, se, ctor, stmts))
         rt.eval_env[0] = saved_eval_env
+        rt.field_home[0] = saved_fh
         let _ = match r {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)

@@ -283,6 +283,12 @@ pub(all) struct RT {
   /// not change the constructor that `super()` invokes
   /// (staging/sm/class/superCallOrder.js).
   pending_super_ctor : Array[Value]
+  /// 15.7.14: the home object of a ClassFieldDefinition / ClassStaticBlock
+  /// currently being evaluated — F (the constructor) for static elements,
+  /// F.prototype for instance fields. Call-scoped so nested class
+  /// definitions restore the outer value. EFieldInit installs it as
+  /// `_super_home` on its implicit function environment.
+  field_home : Array[Value]
 }
 
 ///|
@@ -428,6 +434,7 @@ fn new_rt() -> RT {
     pending_realm: [VUndefined],
     active_realm_err: [VUndefined],
     pending_super_ctor: [VUndefined],
+    field_home: [VUndefined],
     func_prototypes: Map::from_array([]),
     sym_counter: [0],
     tail_fn: [-1],
