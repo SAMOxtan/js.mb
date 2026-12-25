@@ -157,6 +157,12 @@ fn ta_internal_set(
   receiver : Value,
 ) -> Result[Bool, Flow] {
   let oid = obj_id_of(o)
+  // 10.4.6.6 [[Set]]: a module namespace exotic object always returns
+  // false; it never reaches OrdinarySet / [[DefineOwnProperty]].
+  if oid >= 0 && oid < rt.objs.length() &&
+    rt.objs[oid].ns_module.length() > 0 {
+    return Ok(false)
+  }
   // 10.5.9 [[Set]] ( P, V, Receiver ): a Proxy anywhere in the
   // prototype chain owns the "set" trap dispatch. ta_ordinary_set
   // recurses through ta_internal_set, so this is the single place to

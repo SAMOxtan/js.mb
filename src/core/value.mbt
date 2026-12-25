@@ -1594,7 +1594,13 @@ fn own_keys(rt : RT, id : Int32) -> Array[String] {
   // followed by @@toStringTag. This is the one ordering in the language
   // that is NOT insertion order.
   if o.ns_module.length() > 0 {
-    return module_ns_keys(rt, o.ns_module[0])
+    // 10.4.6.10 [[OwnPropertyKeys]]: exports in UTF-16 order followed by
+    // @@toStringTag. module_ns_keys returns only the string exports (so
+    // Object.getOwnPropertyNames sees exactly those); Reflect.ownKeys must
+    // additionally expose the symbol key.
+    let nsks = module_ns_keys(rt, o.ns_module[0])
+    nsks.push("Symbol(Symbol.toStringTag)")
+    return nsks
   }
   if is_indexed_kind(o.kind) {
     let mut i = 0

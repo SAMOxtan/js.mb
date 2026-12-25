@@ -1446,20 +1446,24 @@ fn set_prop_accessor(
     rt.objs[oid].kind == "Proxy"
   let leaf_v = if is_proxy_receiver { proxy_chain_leaf(rt, oid) } else { ov }
   let lookup_id = obj_id_of(leaf_v)
-  // 10.4.6.6 [[Set]]: namespace exports are read-only; strict module code
-  // must see a TypeError.
+  // 10.4.6.6 [[Set]]: a namespace's [[Set]] returns false. PutValue then
+  // converts that false into a TypeError ONLY in strict code; sloppy script
+  // assignments silently fail (await-ns-set-no-strict.js).
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].ns_module.length() > 0 {
-    return Err(
-      FThrow(
-        error_obj(
-          rt,
-          "TypeError",
-          "Cannot assign to read only property '" +
-          key +
-          "' of module namespace",
+    if is_strict(rt) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            "Cannot assign to read only property '" +
+            key +
+            "' of module namespace",
+          ),
         ),
-      ),
-    )
+      )
+    }
+    return Ok(())
   }
   // 10.1.9 [[Set]]: an inherited accessor's setter is invoked with the
   // original receiver. Own data properties still take precedence: only walk

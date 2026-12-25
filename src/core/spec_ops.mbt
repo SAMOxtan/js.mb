@@ -626,6 +626,13 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
         return false
       }
       let o = rt.objs[id]
+      // 10.4.6.2 [[GetOwnProperty]]: a namespace's exports are live
+      // bindings held in the module record, not in the arena property maps.
+      // hasOwnProperty / getOwnPropertyDescriptor / defineProperty must
+      // consult the exotic [[HasOwnProperty]] instead of the ordinary slots.
+      if o.ns_module.length() > 0 {
+        return module_ns_has(rt, o.ns_module[0], key)
+      }
       if o.kind == "Array" {
         if key == "length" {
           // 10.4.4: the arguments exotic's "length" is configurable and

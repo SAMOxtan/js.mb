@@ -120,6 +120,20 @@ fn ch20_flags_of(rt : RT, v : Value, key : String) -> String {
       match ch20_hidden_get(rt, id, ch20_desc_key(key)) {
         VStr(s) => s
         _ =>
+          // 10.4.6.3 [[GetOwnProperty]]: an exported name's descriptor is
+          // { writable: true, enumerable: true, configurable: false };
+          // @@toStringTag is { writable: false, enumerable: false,
+          // configurable: false }. No explicit attribute record is ever
+          // installed on a namespace ([[DefineOwnProperty]] rejects every
+          // change), so derive both from the exotic object itself.
+          if id >= 0 && id < rt.objs.length() &&
+            rt.objs[id].ns_module.length() > 0 {
+            if key == "Symbol(Symbol.toStringTag)" {
+              "000"
+            } else {
+              "110"
+            }
+          } else
           // Exotic defaults: 10.4.2 ArraySetLength leaves "length" writable,
           // non-enumerable and non-configurable.
           if is_indexed_kind(rt.objs[id].kind) && key == "length" {
@@ -737,6 +751,37 @@ fn ch20_define_prop(
   let d = match to_property_descriptor(rt, desc) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
+  }
+  // 10.4.6.7 [[DefineOwnProperty]]: a namespace has no writable/own
+  // property storage. Only a descriptor that requests NO change (or exactly
+  // the current attributes/value) succeeds; everything else is false
+  // (Reflect) / TypeError (Object.defineProperty).
+  let doid = obj_id_of(target)
+  if doid >= 0 && doid < rt.objs.length() &&
+    rt.objs[doid].ns_module.length() > 0 {
+    if module_ns_has(rt, rt.objs[doid].ns_module[0], key) == false {
+      return ch20_define_reject(
+        rt, reflect_mode, "Cannot define property on module namespace",
+      )
+    }
+    let is_tag = key == "Symbol(Symbol.toStringTag)"
+    let cur_val = if is_tag {
+      VStr("Module")
+    } else {
+      module_ns_value(rt, rt.objs[doid].ns_module[0], key)
+    }
+    let cur_w = is_tag == false
+    let cur_e = is_tag == false
+    if (d.has_configurable && d.configurable) ||
+      (d.has_enumerable && d.enumerable != cur_e) ||
+      (d.has_writable && d.writable != cur_w) ||
+      d.has_get || d.has_set ||
+      (d.has_value && strict_eq(d.value, cur_val) == false) {
+      return ch20_define_reject(
+        rt, reflect_mode, "Cannot redefine module namespace property",
+      )
+    }
+    return Ok(true)
   }
   // 10.4.5.3 [[DefineOwnProperty]] is decided by IsValidIntegerIndex and
   // the descriptor invariants, NOT by ordinary ValidateAndApply.
