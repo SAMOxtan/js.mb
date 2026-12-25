@@ -2451,10 +2451,14 @@ fn ch21_date_setter(
   let mut mi = base[5]
   let mut se = base[6]
   let mut milli = base[7]
-  // B.2.5 step 4/5: `date.setYear()` has no argument, so nums is empty;
-  // ToNumber(undefined) is NaN and the DateValue must become NaN. Without
-  // this branch `nums[0]` traps the whole wasm batch.
-  if m == "setYear" && nums.length() == 0 {
+  // 21.4.4.x: a MISSING argument is `undefined`, whose ToNumber is NaN.
+  // Only the arguments actually supplied are converted above (ToNumber of
+  // undefined has no observable side effects), so an empty nums means the
+  // first component is NaN: store NaN and return NaN. Covers
+  // `date.setHours()` / `date.setYear()` / `setFullYear()` etc.; without
+  // this, `nums[0]` trapped the whole wasm batch
+  // (setHours/arg-sec-to-number.js and friends).
+  if nums.length() == 0 {
     ch21_store_date(rt, this_v, nan())
     return Ok(VNum(nan()))
   }

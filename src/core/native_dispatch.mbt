@@ -750,7 +750,16 @@ fn call_native(
       _ => false
     }
     let result = if is_iterator_ctor {
-      VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
+      // 27.1.1.1 / 13.3.7.1: Construct(%Iterator%, args, newTarget)
+      // allocates an ORDINARY object whose [[Prototype]] is
+      // GetPrototypeFromConstructor(newTarget, %Iterator.prototype%).
+      // It is NOT a "snapshot iterator" (those own `_values`/`_index`
+      // and use the "Iterator" arena kind); giving it that kind made
+      // call_iterator_method take the snapshot fast path and skip the
+      // observable `Get(O, "next")` / `Get(iterator, "return")` reads
+      // (get-return-method-throws.js, get-next-method-throws.js). The
+      // is_iterator_ctor branch below installs the derived prototype.
+      VObj(new_obj(rt, "Object", proto_of(rt, "Iterator")))
     } else {
       // 13.3.7.1 step 3: let newTarget be GetNewTarget(). Resolve the
       // nearest function environment's [[NewTarget]] — `_derived_ctor`
@@ -871,7 +880,14 @@ fn call_native(
         // provisional object's [[Prototype]] is newTarget.prototype, which
         // is exactly what GetPrototypeFromConstructor used for `result`.
         rt.envs[cur2].vars["_this_binding"] = result
-        if returned_external && e.vars.contains("_derived_ctor") {
+        // 15.7.14: class field initializers run on the object bound by
+        // BindThisValue (now `result` for EVERY derived constructor). A
+        // fresh Construct(base, args, newTarget) result does NOT carry the
+        // derived class's private brand yet, so PrivateFieldAdd rejected
+        // it as a foreign object (private-derived-cls-direct-eval-* and
+        // the privatefield* family). Stamp it here, exactly as the
+        // provisional object was stamped before BindThisValue was fixed.
+        if e.vars.contains("_derived_ctor") {
           let did = func_id_of(e.vars["_derived_ctor"])
           if did >= 0 && did < rt.funcs.length() {
             let pb = rt.funcs[did].private_brand[0]
