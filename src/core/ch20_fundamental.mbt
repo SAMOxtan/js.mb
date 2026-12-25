@@ -2424,6 +2424,17 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       // (instance-length.js "x, y").
       let ln = param_length(rt.funcs[fid].params).to_double()
       set_func_prop(rt, fid, "length", VNum(ln))
+      // 7.3.22 / 10.2.4: a function created through
+      // `new <otherRealm>.Function(...)` belongs to that realm, so its
+      // strict `arguments` poison pills must use that realm's own
+      // %ThrowTypeError% (distinct-cross-realm.js).
+      if rt.pending_realm.length() > 0 &&
+        rt.pending_realm[0] is VObj(_) {
+        let tid = realm_throw_type_error(rt, rt.pending_realm[0])
+        if tid >= 0 && tid != rt.throw_type_error[0] {
+          set_func_prop(rt, fid, "_realm_tte", VNum(tid.to_double()))
+        }
+      }
     }
     _ => ()
   }

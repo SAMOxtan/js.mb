@@ -687,15 +687,34 @@ fn call_native(
   if name == "super.constructor" {
     let mut cur = rt.eval_env[0]
     let mut sc : Value = VUndefined
+    let mut this_env = -1
     let mut hops = 0
     while cur >= 0 && cur < rt.envs.length() && hops < 64 {
       let e = rt.envs[cur]
       if e.vars.contains("_super_ctor") {
         sc = e.vars["_super_ctor"]
+        this_env = cur
         break
       }
       cur = e.parent[0]
       hops = hops + 1
+    }
+    // 9.1.1.3.5 BindThisValue: a second SuperCall in the same derived
+    // constructor (e.g. `super(super())`) sees [[ThisBindingStatus]] =
+    // initialized and throws ReferenceError
+    // (this-access-restriction.js).
+    if this_env >= 0 {
+      match rt.envs[this_env].vars.get("_this_uninit") {
+        Some(VBool(false)) =>
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "ReferenceError", "Super constructor may only be called once",
+              ),
+            ),
+          )
+        _ => ()
+      }
     }
     if sc is VUndefined {
       return Err(
@@ -842,17 +861,16 @@ fn call_native(
             )
           _ => false
         }
-        rt.envs[cur2].vars["_this_binding"] = if returned_external ||
-          result is VFunc(_) ||
-          result is VNative(_) ||
-          (native_base && fresh) ||
-          (brand_result && fresh) {
-          result
-        } else if e.vars.contains("_super_this") {
-          e.vars["_super_this"]
-        } else {
-          result
-        }
+        // 13.3.7.1 step 10: BindThisValue(F, result) ALWAYS binds the
+        // object returned by Construct(superConstructor, argList,
+        // newTarget). The derived [[Construct]]'s provisional Object is a
+        // DIFFERENT object in this two-phase model, so binding
+        // `_super_this` made every base constructor's `this.x = a` write
+        // land on an object that was then discarded
+        // (subclass/binding.js, this-access-restriction-2.js). The
+        // provisional object's [[Prototype]] is newTarget.prototype, which
+        // is exactly what GetPrototypeFromConstructor used for `result`.
+        rt.envs[cur2].vars["_this_binding"] = result
         if returned_external && e.vars.contains("_derived_ctor") {
           let did = func_id_of(e.vars["_derived_ctor"])
           if did >= 0 && did < rt.funcs.length() {
@@ -965,7 +983,16 @@ fn call_native(
   // `arguments.caller` / `.callee` access routes here through the accessor
   // dispatch, so this must be the first check in the routing layer.
   if name == "%ThrowTypeError%" {
-    return Err(FThrow(error_obj(rt, "TypeError", "")))
+    let e = error_obj(rt, "TypeError", "")
+    // 10.2.4 / 7.3.22: a realm-specific %ThrowTypeError% (created through
+    // `new <otherRealm>.Function(...)`) throws a TypeError whose
+    // [[Prototype]] / constructor belongs to THAT realm
+    // (distinct-cross-realm.js).
+    if rt.active_realm_err.length() > 0 &&
+      (rt.active_realm_err[0] is VFunc(_) || rt.active_realm_err[0] is VObj(_)) {
+      set_prop(rt, obj_id_of(e), "constructor", rt.active_realm_err[0])
+    }
+    return Err(FThrow(e))
   }
   // Host console facility (not part of ECMA-262).
   if head == "console" {

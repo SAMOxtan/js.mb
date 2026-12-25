@@ -267,6 +267,16 @@ pub(all) struct RT {
   /// Reporting a JS-level RangeError is the spec-sanctioned behaviour and
   /// keeps every other case in the batch measurable.
   call_depth : Array[Int32]
+  /// 7.3.22 GetFunctionRealm / 10.2.4: a host realm's `global` object
+  /// carries its own TypeError constructor and therefore its own
+  /// %ThrowTypeError% intrinsic. `pending_realm` records the base object
+  /// of `new <realmGlobal>.Function(...)` so CreateDynamicFunction can
+  /// attach that realm's intrinsic to the new function.
+  pending_realm : Array[Value]
+  /// Set by call_value for the duration of a realm-specific
+  /// %ThrowTypeError% invocation; consumed by its native dispatch to stamp
+  /// the thrown TypeError with the right realm's constructor.
+  active_realm_err : Array[Value]
 }
 
 ///|
@@ -409,6 +419,8 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     throw_type_error: [-1],
+    pending_realm: [VUndefined],
+    active_realm_err: [VUndefined],
     func_prototypes: Map::from_array([]),
     sym_counter: [0],
     tail_fn: [-1],

@@ -2334,6 +2334,40 @@ fn mark_gen_method(rt : RT, f : Value, kind : MethodKind) -> Unit {
 }
 
 ///|
+/// 7.3.22 GetFunctionRealm: recognize `new <otherRealm>.Function(...)`
+/// (and the other CreateDynamicFunction constructors) so the new function
+/// carries that realm's %ThrowTypeError%. The $262.createRealm host shim
+/// returns a plain `global` object whose `TypeError` is a distinct
+/// constructor; only a bare IdentifierName base is inspected, so no
+/// expression is evaluated a second time.
+fn host_realm_callee(rt : RT, env : Int32, e : Expr) -> Value {
+  match e {
+    EMember(EIdent(n), k) =>
+      if k == "Function" || k == "GeneratorFunction" ||
+        k == "AsyncFunction" || k == "AsyncGeneratorFunction" {
+        let r = resolve_binding(rt, env, n)
+        match get_value(rt, r) {
+          Ok(VObj(gid)) =>
+            if gid >= 0 && gid < rt.objs.length() {
+              let ec = get_prop(rt, gid, "TypeError")
+              let local = match rt.envs[0].vars.get("TypeError") {
+                Some(x) => x
+                None => VUndefined
+              }
+              if (ec is VFunc(_) || ec is VObj(_)) &&
+                strict_eq(ec, local) == false {
+                return VObj(gid)
+              }
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  VUndefined
+}
+
+///|
 fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
   // Host execution budget (see RT.exec_steps): terminate runaway scripts with
   // a reportable completion rather than letting the wasm heap grow until the
@@ -3592,16 +3626,29 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       call_result
     }
     ENew(callee_expr, arg_exprs) => {
+      // 7.3.22 GetFunctionRealm: `new <otherRealm>.Function(...)` creates a
+      // function belonging to that realm. Detect the realm through the
+      // callee Reference's base WITHOUT re-evaluating any expression (only
+      // a bare IdentifierName base is inspected), then pass it to
+      // CreateDynamicFunction through a call-scoped cell.
+      let saved_realm = rt.pending_realm[0]
+      rt.pending_realm[0] = host_realm_callee(rt, env, callee_expr)
       let __c = eval_expr(rt, env, this_v, callee_expr)
       if is_abrupt(__c) {
+        rt.pending_realm[0] = saved_realm
         return __c
       }
       let callee = comp_value(__c)
       let argv = match eval_args(rt, env, this_v, arg_exprs) {
         Ok(v) => v
-        Err(f) => return comp_of_flow(f)
+        Err(f) => {
+          rt.pending_realm[0] = saved_realm
+          return comp_of_flow(f)
+        }
       }
-      comp_of_result(construct(rt, callee, argv))
+      let out = comp_of_result(construct(rt, callee, argv))
+      rt.pending_realm[0] = saved_realm
+      out
     }
     // 13.3.10 ImportCall: evaluate the specifier, ToString, then hand off
     // to the module loader. ImportCall never throws synchronously (all
@@ -4463,7 +4510,17 @@ fn call_value(
         ai = ai + 1
       }
       if f.native.length() > 0 {
-        return call_native(rt, tv, f.native, fargs)
+        // 10.2.4: a realm-specific %ThrowTypeError% stamps its TypeError
+        // with that realm's constructor. The cell is call-scoped so an
+        // outer realm's intrinsic is restored on return.
+        let saved_ae = rt.active_realm_err[0]
+        match f.props.get(char_of(0) + "realm_err_ctor") {
+          Some(ec) => rt.active_realm_err[0] = ec
+          _ => ()
+        }
+        let out = call_native(rt, tv, f.native, fargs)
+        rt.active_realm_err[0] = saved_ae
+        return out
       }
       // 27.4.1.1: calling a GeneratorFunction does NOT execute the body;
       // it creates a Generator object whose context is started lazily by
@@ -4731,25 +4788,16 @@ fn call_value(
       let unmapped = f.is_arrow == false &&
         obj_id_of(arguments_obj) >= 0 &&
         rt.envs[env].vars.contains(char_of(0) + "arguments_obj") == false
+      // 10.2.4: use the %ThrowTypeError% of the function's OWN realm.
+      let tte = match f.props.get("_realm_tte") {
+        Some(VNum(d)) => d.to_int()
+        _ => rt.throw_type_error[0]
+      }
       // 10.4.4.2: strict arguments objects own poison-pill accessors.
-      if f.is_arrow == false &&
-        (rt.strict[0] || unmapped) &&
-        rt.throw_type_error[0] >= 0 {
+      if f.is_arrow == false && (rt.strict[0] || unmapped) && tte >= 0 {
         let aid = obj_id_of(arguments_obj)
-        define_accessor(
-          rt,
-          aid,
-          "callee",
-          rt.throw_type_error[0],
-          rt.throw_type_error[0],
-        )
-        define_accessor(
-          rt,
-          aid,
-          "caller",
-          rt.throw_type_error[0],
-          rt.throw_type_error[0],
-        )
+        define_accessor(rt, aid, "callee", tte, tte)
+        define_accessor(rt, aid, "caller", tte, tte)
         ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
         ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
       } else if f.is_arrow == false && unmapped == false {
@@ -4969,6 +5017,15 @@ fn derived_this_uninit(rt : RT, fid : Int32) -> Bool {
 }
 
 ///|
+/// 10.2.2 [[Construct]] step 12 returns ? GetThisBinding(), i.e. exactly
+/// the [[ThisValue]] that 13.3.7.1 SuperCall's BindThisValue installed.
+/// There is NO kind whitelist in the spec: every result of
+/// Construct(superConstructor, argList, newTarget) is an Object and becomes
+/// the instance. The old intrinsic-slot whitelist was a workaround for
+/// `_this_binding` being bound to the provisional plain Object instead of
+/// the SuperCall result; with BindThisValue fixed, returning the binding
+/// directly preserves ordinary derived classes (subclass/binding.js) AND
+/// intrinsic-backed ones alike.
 fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
   let mut i = rt.envs.length() - 1
   let mut hops = 0
@@ -4976,49 +5033,7 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
     let e = rt.envs[i]
     if e.vars.contains("_derived_ctor") && e.vars.contains("_this_binding") {
       if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
-        let b = e.vars["_this_binding"]
-        match b {
-          VObj(bid) =>
-            if bid >= 0 &&
-              bid < rt.objs.length() &&
-              (
-                is_ta_kind(rt.objs[bid].kind) ||
-                rt.objs[bid].kind == "DataView" ||
-                rt.objs[bid].kind == "ArrayBuffer" ||
-                rt.objs[bid].kind == "SharedArrayBuffer" ||
-                // 24.x: keyed collections own [[SetData]] / [[MapData]]
-                // internal slots on the SuperCall result. Without this
-                // symmetric whitelist, derived_bound_this returned the
-                // provisional plain Object and every Set-methods subclass
-                // case failed with "incompatible receiver".
-                rt.objs[bid].kind == "Set" ||
-                rt.objs[bid].kind == "Map" ||
-                rt.objs[bid].kind == "WeakMap" ||
-                // 20.x-23.x: exotic objects owning an intrinsic internal
-                // slot must survive BindThisValue (R203, symmetric with
-                // derived_bound_this / brand_result).
-                rt.objs[bid].kind == "WeakSet" ||
-                rt.objs[bid].kind == "Number" ||
-                rt.objs[bid].kind == "String" ||
-                rt.objs[bid].kind == "Boolean" ||
-                rt.objs[bid].kind == "BigInt" ||
-                rt.objs[bid].kind == "Symbol" ||
-                rt.objs[bid].kind == "RegExp" ||
-                rt.objs[bid].kind == "Date" ||
-                rt.objs[bid].kind == "Error" ||
-                rt.objs[bid].kind == "ShadowRealm" ||
-                rt.objs[bid].kind == "Array" ||
-                // 28.x: Temporal instances own [[InitializedTemporal*]]
-                // internal slots carried by the "Temporal.<cname>" kind
-                // (tm_brand / tm_new / tm_require). A derived class's
-                // SuperCall result must survive BindThisValue or every
-                // subclassing-ignored.js rejects with "incompatible receiver".
-                slice_str(rt.objs[bid].kind, 0, 9) == "Temporal."
-              ) {
-              return b
-            }
-          _ => ()
-        }
+        return e.vars["_this_binding"]
       }
     }
     i = i - 1

@@ -367,6 +367,35 @@ fn set_global(rt : RT, key : String, v : Value) -> Unit {
   }
 }
 
+/// 10.2.4: each Realm owns ONE %ThrowTypeError% intrinsic (non-extensible,
+/// length 0, name ""). The $262.createRealm host shim produces a `global`
+/// object with a distinct TypeError constructor; cache its intrinsic on
+/// that object so two `new <realm>.Function(...)` calls share identity
+/// (distinct-cross-realm.js) while the main realm's is untouched.
+fn realm_throw_type_error(rt : RT, g : Value) -> Int32 {
+  let gid = obj_id_of(g)
+  if gid < 0 || gid >= rt.objs.length() {
+    return rt.throw_type_error[0]
+  }
+  let key = char_of(0) + "realm_tte"
+  match rt.objs[gid].props.get(key) {
+    Some(VNum(d)) => d.to_int()
+    _ => {
+      let ec = get_prop(rt, gid, "TypeError")
+      let tte = make_func(
+        rt, "", [], [], 0, false, false, VUndefined, "%ThrowTypeError%",
+      )
+      let tid = func_id_of(tte)
+      set_func_prop(rt, tid, "length", VNum(0.0))
+      set_func_prop(rt, tid, "name", VStr(""))
+      rt.funcs[tid].extensible[0] = false
+      rt.funcs[tid].props[char_of(0) + "realm_err_ctor"] = ec
+      rt.objs[gid].props[key] = VNum(tid.to_double())
+      tid
+    }
+  }
+}
+
 ///|
 fn arg(args : Array[Value], i : Int32) -> Value {
   if i >= 0 && i < args.length() {
