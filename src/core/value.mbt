@@ -1312,17 +1312,66 @@ fn object_private_brand(rt : RT, v : Value) -> Int32 {
 /// own property (own_keys filters `_private_brand`).
 fn stamp_private_brand(rt : RT, v : Value, brand : Int32) -> Unit {
   let bv = VNum(brand.to_double())
+  let marker = "|" + brand.to_string() + "|"
   match v {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() {
         rt.objs[id].props["_private_brand"] = bv
+        // 15.7: an object accumulates the private brands of EVERY class
+        // in its construction chain. Keeping only the last one made a
+        // super-class method's `this.#m` fail on a derived instance
+        // (private-*-brand-check-super-class.js).
+        let cur = match rt.objs[id].props.get("_private_brands") {
+          Some(VStr(x)) => x
+          _ => ""
+        }
+        if cur.contains(marker) == false {
+          rt.objs[id].props["_private_brands"] = VStr(cur + marker)
+        }
       }
     VFunc(fid) =>
       if fid >= 0 && fid < rt.funcs.length() {
         rt.funcs[fid].props["_private_brand"] = bv
+        let cur = match rt.funcs[fid].props.get("_private_brands") {
+          Some(VStr(x)) => x
+          _ => ""
+        }
+        if cur.contains(marker) == false {
+          rt.funcs[fid].props["_private_brands"] = VStr(cur + marker)
+        }
       }
     _ => ()
   }
+}
+
+///|
+/// 15.7 PrivateElementFind: does the object carry the declaring brand at
+/// all? `_private_brand` is only the LAST stamp, so brand checks must use
+/// the accumulated set.
+fn object_has_private_brand(rt : RT, v : Value, brand : Int32) -> Bool {
+  let marker = "|" + brand.to_string() + "|"
+  let s = match v {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() {
+        match rt.objs[id].props.get("_private_brands") {
+          Some(VStr(x)) => x
+          _ => ""
+        }
+      } else {
+        ""
+      }
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        match rt.funcs[fid].props.get("_private_brands") {
+          Some(VStr(x)) => x
+          _ => ""
+        }
+      } else {
+        ""
+      }
+    _ => ""
+  }
+  s.contains(marker)
 }
 
 ///|

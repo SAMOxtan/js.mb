@@ -29,6 +29,12 @@ pub(all) struct Ref {
   /// when a derived constructor's this is still uninitialized.
   super_ref : Bool
   this_uninit : Bool
+  /// 6.2.5: [[ReferencedName]] came from a runtime ToPropertyKey
+  /// (EIndex / computed key), so it must NOT be re-resolved as a
+  /// PrivateIdentifier even when it spells "#x" and an active
+  /// PrivateEnvironment declares that name. Only a syntactically
+  /// PrivateIdentifier member reference is encoded as a private key.
+  runtime_key : Bool
 }
 
 ///|
@@ -45,6 +51,7 @@ fn ref_env(env : Int32, name : String, strict : Bool) -> Ref {
     this_value: VUndefined,
     super_ref: false,
     this_uninit: false,
+    runtime_key: false,
   }
 }
 
@@ -57,6 +64,24 @@ fn ref_prop(base : Value, name : String, strict : Bool) -> Ref {
     this_value: base,
     super_ref: false,
     this_uninit: false,
+    runtime_key: false,
+  }
+}
+
+///|
+///|
+/// 13.3.7.2 / 13.3.1.1: a computed (EIndex) property key is an ordinary
+/// property key. Mark the Reference so GetValue / PutValue never resolve
+/// it through the PrivateEnvironment.
+fn ref_prop_runtime(base : Value, name : String, strict : Bool) -> Ref {
+  {
+    base: RBProp(base),
+    name,
+    strict,
+    this_value: base,
+    super_ref: false,
+    this_uninit: false,
+    runtime_key: true,
   }
 }
 
@@ -69,6 +94,7 @@ fn ref_unresolvable(name : String, strict : Bool) -> Ref {
     this_value: VUndefined,
     super_ref: false,
     this_uninit: false,
+    runtime_key: false,
   }
 }
 
@@ -179,6 +205,7 @@ fn ref_super_property(
     this_value: this_v,
     super_ref: true,
     this_uninit: uninit,
+    runtime_key: false,
   }
 }
 
@@ -217,8 +244,22 @@ fn super_computed_ref(rt : RT, chk : Ref, kv : Value) -> Result[Ref, Flow] {
     strict: chk.strict,
     this_value: chk.this_value,
     super_ref: chk.super_ref,
+    runtime_key: false,
     this_uninit: chk.this_uninit,
   })
+}
+
+///|
+/// 15.7: encode [[ReferencedName]] as a Private Name ONLY for a
+/// syntactically PrivateIdentifier member reference (EMember / super).
+/// A runtime ToPropertyKey result that happens to spell "#x" is an
+/// ordinary property (private-*-is-not-clobbered-by-computed-property.js).
+fn ref_private_key(rt : RT, r : Ref) -> String {
+  if r.runtime_key {
+    r.name
+  } else {
+    private_brand_key(rt, r.name)
+  }
 }
 
 ///|
@@ -267,11 +308,11 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
         get_prop_accessor_receiver(
           rt,
           v,
-          private_brand_key(rt, r.name),
+          ref_private_key(rt, r),
           r.this_value,
         )
       } else {
-        get_prop_accessor(rt, v, private_brand_key(rt, r.name))
+        get_prop_accessor(rt, v, ref_private_key(rt, r))
       }
     }
   }
@@ -397,9 +438,9 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
           v is VBigInt(_)
         ) {
         let boxed = ch20_to_object_value(rt, v)
-        return set_prop_accessor(rt, boxed, private_brand_key(rt, r.name), w)
+        return set_prop_accessor(rt, boxed, ref_private_key(rt, r), w)
       }
-      let key = private_brand_key(rt, r.name)
+      let key = ref_private_key(rt, r)
       // 6.2.5.6 PutValue step 5.b -> 7.3.?? PrivateSet step 4:
       // an entry whose [[Kind]] is ~method~ cannot be written to.
       if is_private_prop_key(key) &&
@@ -657,6 +698,7 @@ fn resolve_binding(rt : RT, env : Int32, name : String) -> Ref {
       super_ref: false,
       this_uninit: false,
       this_value: VUndefined,
+      runtime_key: false,
     }
   }
   ref_unresolvable(name, strict)
@@ -727,6 +769,7 @@ fn resolve_binding_checked(
       super_ref: false,
       this_uninit: false,
       this_value: VUndefined,
+      runtime_key: false,
     })
   }
   Ok(ref_unresolvable(name, strict))
@@ -783,7 +826,7 @@ fn make_ref_from_expr_compound(
           Ok(x) => x
           Err(e) => return Err(e)
         }
-        Ok(ref_prop(ov, key, is_strict(rt)))
+        Ok(ref_prop_runtime(ov, key, is_strict(rt)))
       }
     _ => make_ref_from_expr(rt, env, this_v, t)
   }
@@ -832,7 +875,7 @@ fn make_ref_from_expr(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      Ok(ref_prop(ov, to_property_key(kv, rt), is_strict(rt)))
+      Ok(ref_prop_runtime(ov, to_property_key(kv, rt), is_strict(rt)))
     }
     _ =>
       Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))

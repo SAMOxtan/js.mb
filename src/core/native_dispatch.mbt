@@ -942,7 +942,7 @@ fn call_native(
               // that ALREADY carries its brand is a TypeError. A base
               // constructor's explicit `return o` makes the very same
               // object the derived this on every construction.
-              if has_priv && object_private_brand(rt, result) == pb {
+              if has_priv && object_has_private_brand(rt, result, pb) {
                 return Err(
                   FThrow(
                     error_obj(

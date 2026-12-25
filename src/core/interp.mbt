@@ -224,6 +224,69 @@ fn is_opt_chain_c(c : Comp) -> Bool {
 /// 10.1.8 [[Get]] / 10.1.9 [[Set]] for accessor properties. Dispatch lives
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
+///|
+/// 15.7 PrivateElementFind over the receiver and its prototype chain.
+/// Ordinary [[Get]] semantics (Proxy traps, module namespace resolution)
+/// do not apply; the brand check has already run in get_prop_accessor.
+fn private_element_get(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+  let mut cur = ov
+  let mut hops = 0
+  while hops < 64 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.getters.contains(key) || o.setters.contains(key) {
+            if o.getters.contains(key) {
+              let g = o.getters[key]
+              if g >= 0 {
+                return call_value(rt, ov, VFunc(g), [])
+              }
+            }
+            return Ok(VUndefined)
+          }
+          if o.props.contains(key) {
+            return Ok(o.props[key])
+          }
+        } else {
+          return Ok(VUndefined)
+        }
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          if f.getters.contains(key) || f.setters.contains(key) {
+            if f.getters.contains(key) {
+              let g = f.getters[key]
+              if g >= 0 {
+                return call_value(rt, ov, VFunc(g), [])
+              }
+            }
+            return Ok(VUndefined)
+          }
+          if f.props.contains(key) {
+            return Ok(f.props[key])
+          }
+        } else {
+          return Ok(VUndefined)
+        }
+      _ => return Ok(VUndefined)
+    }
+    // 10.5: a Proxy has no own [[Prototype]] internal slot; its chain
+    // continues at the (trap-free) [[ProxyTarget]]'s prototype.
+    cur = match cur {
+      VObj(pid) =>
+        if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+          spec_get_prototype_of(rt, proxy_target(rt, pid))
+        } else {
+          spec_get_prototype_of(rt, cur)
+        }
+      _ => spec_get_prototype_of(rt, cur)
+    }
+    hops = hops + 1
+  }
+  Ok(VUndefined)
+}
+
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // Annex B.3.7: accessors installed on $262.IsHTMLDDA via
   // Object.defineProperty live on the Realm, not in an arena object.
@@ -247,7 +310,7 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // carries the class's brand. Anything else is a TypeError, not a
   // prototype-chain lookup returning undefined.
   if is_private_prop_key(key) &&
-    object_private_brand(rt, ov) != key_private_brand(key) {
+    object_has_private_brand(rt, ov, key_private_brand(key)) == false {
     return Err(
       FThrow(
         error_obj(
@@ -344,6 +407,15 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     _ => ()
   }
   let oid = obj_id_of(ov)
+  // 15.7 PrivateFieldGet: Private Names live in [[PrivateElements]], not
+  // in ordinary properties. Their lookup MUST NOT go through [[Get]] —
+  // a Proxy receiver's "get" trap must never observe the encoded key
+  // (privatefield-on-proxy.js expects the log to contain only "method").
+  // Walk the arena records directly, with the ORIGINAL receiver for
+  // private accessors.
+  if is_private_prop_key(key) {
+    return private_element_get(rt, ov, key)
+  }
   // 10.5.8.1 [[Get]] ( P, Receiver ): a Proxy redirects the read to
   // the handler's "get" trap with (target, P, Receiver). Absent traps
   // fall back to the target's ordinary [[Get]] with the ORIGINAL
@@ -492,7 +564,7 @@ fn get_prop_accessor_receiver(
   // carries the class's brand. Anything else is a TypeError, not a
   // prototype-chain lookup returning undefined.
   if is_private_prop_key(key) &&
-    object_private_brand(rt, ov) != key_private_brand(key) {
+    object_has_private_brand(rt, ov, key_private_brand(key)) == false {
     return Err(
       FThrow(
         error_obj(
@@ -765,6 +837,110 @@ fn get_prop_accessor_receiver(
 }
 
 ///|
+///|
+/// 15.7 PrivateFieldAdd / PrivateSet over the receiver's arena record.
+/// Setter-kind private elements live on the prototype (or constructor for
+/// static elements); field-kind elements live on the receiver itself.
+/// Ordinary [[Set]] semantics (Proxy "set" traps, chain projection,
+/// non-writable descriptor checks) do not apply.
+fn private_element_set(
+  rt : RT,
+  ov : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  let mut cur = ov
+  let mut hops = 0
+  let mut is_first = true
+  while hops < 64 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.setters.contains(key) {
+            let s = o.setters[key]
+            if s >= 0 {
+              let _ = match call_value(rt, ov, VFunc(s), [v]) {
+                Ok(__jsmb_x) => __jsmb_x
+                Err(__jsmb_e) => return Err(__jsmb_e)
+              }
+            }
+            return Ok(())
+          }
+          if o.getters.contains(key) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot set a getter-only private accessor",
+                ),
+              ),
+            )
+          }
+          if is_first && o.props.contains(key) {
+            o.props[key] = v
+            return Ok(())
+          }
+        } else {
+          break
+        }
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          if f.setters.contains(key) {
+            let s = f.setters[key]
+            if s >= 0 {
+              let _ = match call_value(rt, ov, VFunc(s), [v]) {
+                Ok(__jsmb_x) => __jsmb_x
+                Err(__jsmb_e) => return Err(__jsmb_e)
+              }
+            }
+            return Ok(())
+          }
+          if f.getters.contains(key) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot set a getter-only private accessor",
+                ),
+              ),
+            )
+          }
+          if is_first && f.props.contains(key) {
+            f.props[key] = v
+            return Ok(())
+          }
+        } else {
+          break
+        }
+      _ => break
+    }
+    cur = match cur {
+      VObj(pid) =>
+        if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+          spec_get_prototype_of(rt, proxy_target(rt, pid))
+        } else {
+          spec_get_prototype_of(rt, cur)
+        }
+      _ => spec_get_prototype_of(rt, cur)
+    }
+    hops = hops + 1
+    is_first = false
+  }
+  // PrivateFieldAdd: install the field-kind element on the receiver.
+  match ov {
+    VObj(id) =>
+      if id >= 0 && id < rt.objs.length() {
+        rt.objs[id].props[key] = v
+      }
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        rt.funcs[fid].props[key] = v
+      }
+    _ => ()
+  }
+  Ok(())
+}
+
 fn set_prop_accessor(
   rt : RT,
   ov : Value,
@@ -912,7 +1088,7 @@ fn set_prop_accessor(
   // 15.7 PrivateFieldSet: same brand check as PrivateFieldGet; field
   // initializers run on a freshly branded instance, so they pass.
   if is_private_prop_key(key) &&
-    object_private_brand(rt, ov) != key_private_brand(key) {
+    object_has_private_brand(rt, ov, key_private_brand(key)) == false {
     return Err(
       FThrow(
         error_obj(
@@ -920,6 +1096,13 @@ fn set_prop_accessor(
         ),
       ),
     )
+  }
+  // 15.7 PrivateFieldAdd / PrivateSet: a Private Name is never an
+  // ordinary [[Set]]. Writing through a Proxy receiver must not project
+  // onto [[ProxyTarget]] or invoke a "set" trap; the element belongs to
+  // the receiver's own [[PrivateElements]].
+  if is_private_prop_key(key) {
+    return private_element_set(rt, ov, key, v)
   }
   // 15.7: static private setters (and getter-only rejection) on a
   // function object.
@@ -2055,7 +2238,7 @@ fn apply_binop(
       }
     }
     if is_private_prop_key(key) == false ||
-      object_private_brand(rt, b) != key_private_brand(key) {
+      object_has_private_brand(rt, b, key_private_brand(key)) == false {
       return Ok(VBool(false))
     }
     // PrivateElementFind is NOT [[HasProperty]]: has_prop deliberately hides
@@ -3398,7 +3581,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       comp_of_result(
         get_value(
           rt,
-          ref_prop(
+          ref_prop_runtime(
             comp_value(__c),
             to_property_key(comp_value(__ic), rt),
             is_strict(rt),
@@ -3434,7 +3617,7 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       comp_of_result(
         get_value(
           rt,
-          ref_prop(
+          ref_prop_runtime(
             comp_value(__c),
             to_property_key(comp_value(__ic), rt),
             is_strict(rt),
@@ -4068,7 +4251,13 @@ fn make_class_inner(
   // not exist until all elements have been walked), then fill in the value.
   set_prop(rt, proto, "constructor", VUndefined)
   // Evaluate every computed ClassElementName once, in source order.
+  // `computed[i]` records whether keys[i] came from ToPropertyKey at
+  // runtime: a computed ["#m"] is an ORDINARY property, while a literal
+  // #m is a PrivateIdentifier. Collapsing the two made a computed key
+  // clobber the class's private element
+  // (private-*-is-not-clobbered-by-computed-property.js).
   let keys : Array[String] = []
+  let computed : Array[Bool] = []
   let mut ki = 0
   while ki < elems.length() {
     let k = match elems[ki] {
@@ -4078,11 +4267,16 @@ fn make_class_inner(
       CEStaticBlock(_) => CKName("")
       CEDecoratorList(_) => CKName("")
     }
+    let is_computed = match k {
+      CKComputed(_) => true
+      _ => false
+    }
     let name = match class_key_value(rt, class_env, this_v, k) {
       Ok(n) => n
       Err(e) => return Err(e)
     }
     keys.push(name)
+    computed.push(is_computed)
     ki = ki + 1
   }
   let field_stmts : Array[Stmt] = []
@@ -4136,7 +4330,7 @@ fn make_class_inner(
   let mut i = 0
   while i < elems.length() {
     let k = keys[i]
-    let bk = private_brand_key(rt, k)
+    let bk = if computed[i] { k } else { private_brand_key(rt, k) }
     match elems[i] {
       CEDecoratorList(ds) => {
         // Decorators (ES2026): each DecoratorExpression is evaluated once,
@@ -4166,7 +4360,17 @@ fn make_class_inner(
             None => EIdent("undefined")
           }
           field_stmts.push(
-            SExpr(EAssign("=", EMember(EThis, k), EFieldInit(ve, priv_names))),
+            // 15.7.14: bk is already the final arena key. Use a
+            // COMPUTED reference so a computed ["#m"] stays an ordinary
+            // property; EMember would re-resolve it through the active
+            // PrivateEnvironment and clobber the class's private element.
+            SExpr(
+              EAssign(
+                "=",
+                EIndex(EThis, ELit(LStr(bk))),
+                EFieldInit(ve, priv_names),
+              ),
+            ),
           )
         }
       CEMethod(ck, params, body, st, kind) =>
@@ -4285,7 +4489,7 @@ fn make_class_inner(
   let mut i2 = 0
   while i2 < elems.length() {
     let k = keys[i2]
-    let bk = private_brand_key(rt, k)
+    let bk = if computed[i2] { k } else { private_brand_key(rt, k) }
     match elems[i2] {
       CEMethod(_, params, b, st, kind) =>
         // 15.7.14: only a NON-static literal "constructor" is the class
