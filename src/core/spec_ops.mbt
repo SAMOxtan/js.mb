@@ -842,17 +842,38 @@ fn spec_set_prototype_of(rt : RT, v : Value, proto : Value) -> Bool {
   // SameValue check so `Object.setPrototypeOf(ObjProto, ObjProto)` and the
   // `__proto__/set-immutable` case still succeed, while a DIFFERENT V
   // (e.g. `{ __proto__: null }`) throws TypeError as the spec requires.
+  // 10.4.6.4 Module Namespace Exotic Object [[SetPrototypeOf]]: it is
+  // SetImmutablePrototype, whose [[Prototype]] is null. Setting null is a
+  // no-op returning true; any other prototype returns false (and
+  // Object.setPrototypeOf turns that into TypeError). An OrdinarySet
+  // projection must never mutate a namespace's prototype
+  // (await/promise-then-ns-set-prototype-of*.js).
+  if rt.objs[id].ns_module.length() > 0 {
+    return proto is VNull
+  }
   if id == proto_of(rt, "Object") {
     return false
   }
   if o.extensible[0] == false {
     return false
   }
+  // 10.1.2 step 5: the cycle check walks [[GetPrototypeOf]] on V. A Proxy
+  // has no own [[Prototype]] slot, so the walk STOPS there (the spec lets
+  // cycles involving proxies be created). Flattening onto the arena's
+  // proxy target proto made Reflect.setPrototypeOf(obj, proxy) report a
+  // false cycle (staging/sm/Reflect/setPrototypeOf.js).
   let mut cur = p
   let mut hops = 0
-  while cur >= 0 && cur < rt.objs.length() && hops < 64 {
+  // 10.1.2.1 step 5: the walk is unbounded in the spec. A 64-hop budget
+  // missed the 256-deep chain in Reflect/setPrototypeOf.js and reported a
+  // false "no cycle" result. Keep a generous guard against a corrupt
+  // arena cycle instead of truncating legitimate prototype chains.
+  while cur >= 0 && cur < rt.objs.length() && hops < 8192 {
     if cur == id {
       return false
+    }
+    if rt.objs[cur].kind == "Proxy" {
+      break
     }
     cur = rt.objs[cur].proto[0]
     hops = hops + 1

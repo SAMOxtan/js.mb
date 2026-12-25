@@ -423,6 +423,25 @@ fn ref_is_env_binding_object(rt : RT, r : Ref) -> Bool {
 
 ///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+  // 15.7.14 ClassFieldDefinitionEvaluation: DefinePropertyOrThrow on the
+  // receiver instead of OrdinarySet. An inherited setter must not run, but
+  // a Proxy receiver's defineProperty trap is still observable.
+  if rt.field_define.length() > 0 && rt.field_define[0] {
+    rt.field_define[0] = false
+    // A Private Name is installed by PrivateFieldAdd, not by
+    // [[DefineOwnProperty]]; leave it to set_prop_accessor's private
+    // element channel (privatefield-on-proxy.js).
+    if is_private_prop_key(r.name) == false {
+      match r.base {
+        RBProp(v) =>
+          match define_field_prop(rt, v, r.name, w) {
+            Ok(_) => return Ok(())
+            Err(e) => return Err(e)
+          }
+        _ => ()
+      }
+    }
+  }
   let r = match resolve_deferred_key(rt, r) {
     Ok(x) => x
     Err(e) => return Err(e)

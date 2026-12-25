@@ -1340,9 +1340,21 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           }
           match init {
             Some(x) => {
+              // 8.4.5: an anonymous class on a declaration initializer
+              // gets its binding name BEFORE static field initializers run.
+              let saved_cn = rt.pending_class_name[0]
+              if x is EClass(None, _, _) {
+                rt.pending_class_name[0] = ident_name
+              }
               let raw = match expr_comp(rt, env, this_v, x) {
-                Ok(y) => y
-                Err(out) => return out
+                Ok(y) => {
+                  rt.pending_class_name[0] = saved_cn
+                  y
+                }
+                Err(out) => {
+                  rt.pending_class_name[0] = saved_cn
+                  return out
+                }
               }
               let v = if spec_is_anonymous_function_definition(x) ||
                 using_stack_init_anon(x) {
@@ -1361,9 +1373,19 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
         } else {
           let v = match init {
             Some(x) => {
+              let saved_cn = rt.pending_class_name[0]
+              if x is EClass(None, _, _) {
+                rt.pending_class_name[0] = ident_name
+              }
               let raw = match expr_comp(rt, env, this_v, x) {
-                Ok(y) => y
-                Err(out) => return out
+                Ok(y) => {
+                  rt.pending_class_name[0] = saved_cn
+                  y
+                }
+                Err(out) => {
+                  rt.pending_class_name[0] = saved_cn
+                  return out
+                }
               }
               // 8.4.5 NamedEvaluation for `let/const f = function(){}`,
               // and for the desugared `using f = function(){}` wrapper.

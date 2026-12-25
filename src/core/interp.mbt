@@ -949,6 +949,63 @@ fn private_element_set(
 }
 
 ///|
+/// 15.7.14 ClassFieldDefinitionEvaluation: an instance field is
+/// installed with DefinePropertyOrThrow(receiver, key, { value,
+/// writable:true, enumerable:true, configurable:true }). It is NOT an
+/// OrdinarySet, so an inherited setter does not run
+/// (public-class-field-initialization-on-super-class-with-setter.js),
+/// while a Proxy receiver still observes its defineProperty trap
+/// (class-field-is-observable-by-proxy.js).
+fn define_field_prop(
+  rt : RT,
+  recv : Value,
+  key : String,
+  v : Value,
+) -> Result[Value, Flow] {
+  let oid = obj_id_of(recv)
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
+    let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, did, "value", v)
+    set_prop(rt, did, "writable", VBool(true))
+    set_prop(rt, did, "enumerable", VBool(true))
+    set_prop(rt, did, "configurable", VBool(true))
+    match proxy_reflect_dispatch(
+      rt, "defineProperty", recv, key, [
+        recv, proxy_key_value(key), VObj(did),
+      ],
+    ) {
+      Ok(Some(VBool(b))) =>
+        if b {
+          return Ok(v)
+        } else {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy defineProperty trap returned false",
+              ),
+            ),
+          )
+        }
+      Ok(Some(_)) => return Ok(v)
+      Ok(None) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  let d = ch20_make_desc(rt, v, true, true, true)
+  let target = if oid >= 0 &&
+    oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy" {
+    proxy_chain_leaf(rt, oid)
+  } else {
+    recv
+  }
+  match ch20_define_prop(rt, target, key, d, false) {
+    Ok(_) => Ok(v)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 fn set_prop_accessor(
   rt : RT,
   ov : Value,
@@ -3403,7 +3460,18 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             Ok(x) => x
             Err(f) => return comp_of_flow(f)
           }
+          // 8.4.5: NamedEvaluation is part of evaluating the RHS, so a
+          // static field initializer sees the binding name on `this`.
+          let saved_cn = rt.pending_class_name[0]
+          match target {
+            EIdent(n) =>
+              if ve is EClass(None, _, _) {
+                rt.pending_class_name[0] = n
+              }
+            _ => ()
+          }
           let __c = eval_expr(rt, env, this_v, ve)
+          rt.pending_class_name[0] = saved_cn
           if is_abrupt(__c) {
             return __c
           }
@@ -3417,7 +3485,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
               }
             _ => raw
           }
-          let _ = match put_value(rt, r, v) {
+          // 15.7.14: a ClassFieldDefinition installs with
+          // CreateDataPropertyOrThrow, not [[Set]]. Flag the single
+          // PutValue so the Reference layer bypasses inherited setters
+          // while keeping normal LHS resolution (derived `this`).
+          let is_fd = match ve {
+            EFieldInit(_, _) => true
+            _ => false
+          }
+          let saved_fd = rt.field_define[0]
+          rt.field_define[0] = is_fd
+          let pr = put_value(rt, r, v)
+          rt.field_define[0] = saved_fd
+          let _ = match pr {
             Ok(x) => x
             Err(f) => return comp_of_flow(f)
           }
@@ -4237,9 +4317,12 @@ fn make_class_inner(
       }
       // 15.7.14 step 6.e: superclass === null → protoParent = null,
       // constructorParent = %Function.prototype%. There is NO
-      // `? Get(superclass, "prototype")` in this case, and no super
-      // constructor to bind (super_ctor stays VUndefined).
+      // `? Get(superclass, "prototype")` in this case. F is STILL a derived
+      // constructor whose [[Prototype]] is %Function.prototype%, so
+      // GetSuperConstructor() yields a non-constructor and SuperCall
+      // throws TypeError (superCallInvalidBase.js).
       if pv is VNull {
+        super_ctor = VObj(proto_of(rt, "Function"))
         -1
       } else {
         super_ctor = pv
@@ -4338,7 +4421,15 @@ fn make_class_inner(
   let body : Array[Stmt] = []
   let cname = match name {
     Some(n) => n
-    None => ""
+    None =>
+      if rt.pending_class_name.length() > 0 {
+        rt.pending_class_name[0]
+      } else {
+        ""
+      }
+  }
+  if name is None {
+    rt.pending_class_name[0] = ""
   }
   let ctor = make_func(
     rt,

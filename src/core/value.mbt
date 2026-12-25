@@ -289,6 +289,12 @@ pub(all) struct RT {
   /// definitions restore the outer value. EFieldInit installs it as
   /// `_super_home` on its implicit function environment.
   field_home : Array[Value]
+  /// 15.7.14: set for the one PutValue that installs an instance field.
+  field_define : Array[Bool]
+  /// 8.4.5 NamedEvaluation: an anonymous class expression on the RHS of
+  /// `x = class {...}` must receive x's name BEFORE ClassDefinitionEvaluation
+  /// runs static field initializers (`this.name` is observable there).
+  pending_class_name : Array[String]
 }
 
 ///|
@@ -435,6 +441,8 @@ fn new_rt() -> RT {
     active_realm_err: [VUndefined],
     pending_super_ctor: [VUndefined],
     field_home: [VUndefined],
+    field_define: [false],
+    pending_class_name: [""],
     func_prototypes: Map::from_array([]),
     sym_counter: [0],
     tail_fn: [-1],

@@ -723,23 +723,6 @@ fn call_native(
       cur = e.parent[0]
       hops = hops + 1
     }
-    // 9.1.1.3.5 BindThisValue: a second SuperCall in the same derived
-    // constructor (e.g. `super(super())`) sees [[ThisBindingStatus]] =
-    // initialized and throws ReferenceError
-    // (this-access-restriction.js).
-    if this_env >= 0 {
-      match rt.envs[this_env].vars.get("_this_uninit") {
-        Some(VBool(false)) =>
-          return Err(
-            FThrow(
-              error_obj(
-                rt, "ReferenceError", "Super constructor may only be called once",
-              ),
-            ),
-          )
-        _ => ()
-      }
-    }
     // 13.3.7.1 step 2: prefer the GetSuperConstructor() snapshot taken
     // by the evaluator before ArgumentListEvaluation.
     if rt.pending_super_ctor.length() > 0 &&
@@ -825,6 +808,21 @@ fn call_native(
     while cur2 >= 0 && cur2 < rt.envs.length() && hops2 < 64 {
       let e = rt.envs[cur2]
       if e.vars.contains("_this_uninit") {
+        // 9.1.1.3.5 BindThisValue: SuperCall step 7 runs AFTER Construct,
+        // so a second SuperCall (e.g. `super(super())` or an arrow
+        // capturing an already-initialized [[ThisBindingStatus]]) still
+        // invokes the base constructor before throwing ReferenceError
+        // (this-access-restriction.js,
+        // lexical-super-call-from-within-constructor.js).
+        if e.vars["_this_uninit"] is VBool(false) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "ReferenceError", "Super constructor may only be called once",
+              ),
+            ),
+          )
+        }
         // 15.7.14 / 27.1.1.1: GetPrototypeFromConstructor(newTarget,
         // %Iterator.prototype%) — the derived constructor's prototype is
         // the new object's [[Prototype]].

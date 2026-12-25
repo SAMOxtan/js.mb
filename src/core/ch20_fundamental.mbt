@@ -2766,6 +2766,28 @@ fn call_function_method(
       _ => VUndefined
     }
     let bid = func_id_of(bound)
+    // 10.4.1.2 [[Construct]] exists only when [[BoundTargetFunction]]
+    // has one. make_func defaults is_generator to false, so binding a
+    // generator function produced a "constructor" and `class extends
+    // (function*(){}).bind() {}` no longer threw TypeError
+    // (superclass-generator-function.js). Carry the generator flags.
+    match this_v {
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          if rt.funcs[fid].is_generator {
+            rt.funcs[bid].props["_is_generator"] = VBool(true)
+          }
+          match rt.funcs[fid].props.get("_is_generator") {
+            Some(x) => rt.funcs[bid].props["_is_generator"] = x
+            None => ()
+          }
+          match rt.funcs[fid].props.get("_is_method") {
+            Some(x) => rt.funcs[bid].props["_is_method"] = x
+            None => ()
+          }
+        }
+      _ => ()
+    }
     // 10.4.1: a BoundFunction has NO own "prototype" property. Mark it
     // explicitly so [[Construct]] / GetPrototypeFromConstructor can tell
     // a bound newTarget from an ordinary constructor.
