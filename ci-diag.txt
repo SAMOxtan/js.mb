@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51728023869 sha=ce3b25bea415f4275df55fd01a0b15bd0b05331a380cea6cd0a00bd12f170db5) ===
-run_id=51728023869 sha=ce3b25bea415f4275df55fd01a0b15bd0b05331a380cea6cd0a00bd12f170db5
+=== standard build diagnostics (run_id=51749649615 sha=0a479bfecba5739c0aa01acba2127aa6479a9023af21f9c69a263f3c766c7ad9) ===
+run_id=51749649615 sha=0a479bfecba5739c0aa01acba2127aa6479a9023af21f9c69a263f3c766c7ad9
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/ba09343e-ccd4-4e87-ad4c-5ba3d1421a14.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/a7122591-2068-4b97-80bf-c8285210973f.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -159,44 +159,51 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1797:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1855:4 ]
       │
- 1797 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1855 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2613:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2671:19 ]
       │
- 2613 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2671 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2618:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2676:31 ]
       │
- 2618 │                 strict_eq(ec, local) == false {
+ 2676 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:858:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:698:13 ]
      │
- 858 │         let returned_external = obj_id_of(result) >= 0 &&
+ 698 │     let mut this_env = -1
+     │             ────┬───  
+     │                 ╰───── Warning (unused_value): Unused variable 'this_env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:856:13 ]
+     │
+ 856 │         let returned_external = obj_id_of(result) >= 0 &&
      │             ────────┬────────  
      │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ─────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:865:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:863:13 ]
      │
- 865 │         let fresh = obj_id_of(result) >= arena_before
+ 863 │         let fresh = obj_id_of(result) >= arena_before
      │             ──┬──  
      │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ─────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:877:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:875:13 ]
      │
- 877 │         let brand_result = match result {
+ 875 │         let brand_result = match result {
      │             ──────┬─────  
      │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ─────╯
@@ -229,20 +236,20 @@ Warning: [0002]
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1021:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1042:4 ]
       │
- 1021 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 1042 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
       │    ─────┬────  
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2038:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2046:4 ]
       │
- 2038 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2046 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 36 tasks, now up to date (33 warnings, 0 errors)
+Finished. moon: ran 36 tasks, now up to date (34 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -392,44 +399,51 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1797:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1855:4 ]
       │
- 1797 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1855 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2613:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2671:19 ]
       │
- 2613 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2671 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2618:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2676:31 ]
       │
- 2618 │                 strict_eq(ec, local) == false {
+ 2676 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:858:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:698:13 ]
      │
- 858 │         let returned_external = obj_id_of(result) >= 0 &&
+ 698 │     let mut this_env = -1
+     │             ────┬───  
+     │                 ╰───── Warning (unused_value): Unused variable 'this_env'
+─────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:856:13 ]
+     │
+ 856 │         let returned_external = obj_id_of(result) >= 0 &&
      │             ────────┬────────  
      │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ─────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:865:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:863:13 ]
      │
- 865 │         let fresh = obj_id_of(result) >= arena_before
+ 863 │         let fresh = obj_id_of(result) >= arena_before
      │             ──┬──  
      │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ─────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:877:13 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:875:13 ]
      │
- 877 │         let brand_result = match result {
+ 875 │         let brand_result = match result {
      │             ──────┬─────  
      │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ─────╯
@@ -462,20 +476,20 @@ Warning: [0002]
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1021:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1042:4 ]
       │
- 1021 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 1042 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
       │    ─────┬────  
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2038:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2046:4 ]
       │
- 2038 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2046 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 16 tasks, now up to date (33 warnings, 0 errors)
+Finished. moon: ran 16 tasks, now up to date (34 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli              wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
   SAMOxtan/jsmb/probe_dstr_msg   wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_dstr_msg/probe_dstr_msg.wasm
