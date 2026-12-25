@@ -370,14 +370,21 @@ fn spec_target_reserved(t : Expr, strict : Bool) -> Bool {
 /// Initializer (e.g. `let yield = 4; for await ([x = yield] of xs)`).
 /// `strict` adds the 13.15.1 IsValidSimpleAssignmentTarget restriction on
 /// `arguments` and `eval`.
-fn spec_await_target_ok(t : Expr, strict : Bool) -> Bool {
+fn spec_await_target_ok(
+  t : Expr,
+  strict : Bool,
+  allow_yield_expr : Bool,
+) -> Bool {
   match t {
-    // A YieldExpression / AwaitExpression cannot be a Destructuring-
-    // AssignmentTarget. `yield` spelled in a computed key (`x[yield]`) is
-    // parsed as EYield by parse_unary BEFORE the strict-reserved check, so
-    // it must be rejected here (13.7.5.13 AssignmentPattern goal symbol).
-    // An Initializer (`[x = yield]`) is skipped by the EAssign arm below.
-    EYield(_) | EYieldStar(_) | EAwait(_) => false
+    // 13.15.1 / 12.7.2: under an enclosing [+Yield] parameter a `yield`
+    // token in a computed key (`[...x[yield]]`) or an Initializer
+    // (`[x = yield]`) is a genuine YieldExpression and a legal suspension
+    // point (test262 dstr/*-yield-expr.js). Only when the check is made
+    // OUTSIDE a yield context (for-await-of LHS, AssignmentPattern goal
+    // reparse) is an EYield node an invalid target. An AwaitExpression is
+    // never a DestructuringAssignmentTarget here.
+    EYield(_) | EYieldStar(_) => allow_yield_expr
+    EAwait(_) => false
     EIdent(n) =>
       if n == "yield" || n == "await" {
         false
@@ -388,19 +395,21 @@ fn spec_await_target_ok(t : Expr, strict : Bool) -> Bool {
       }
     EAssign("=", target, init) =>
       // 12.7.2: in strict code `yield` is a FutureReservedWord and cannot
-      // appear as an IdentifierReference even inside an Initializer. In
-      // non-strict code `let yield = 4; [x = yield]` stays legal.
+      // appear as an IdentifierReference even inside an Initializer. In a
+      // [+Yield] context the token was parsed as EYield instead, so an
+      // EYield node in the Initializer is a legal YieldExpression.
       if strict &&
-        (expr_has_yield_node(init) || spec_ee_has_ident(init, "yield")) {
+        (spec_ee_has_ident(init, "yield") ||
+          (allow_yield_expr == false && expr_has_yield_node(init))) {
         false
       } else {
-        spec_await_target_ok(target, strict)
+        spec_await_target_ok(target, strict, allow_yield_expr)
       }
     _ => {
       let cs = spec_ee_children(t)
       let mut i = 0
       while i < cs.length() {
-        if spec_await_target_ok(cs[i], strict) == false {
+        if spec_await_target_ok(cs[i], strict, allow_yield_expr) == false {
           return false
         }
         i = i + 1
@@ -432,7 +441,7 @@ fn expr_has_yield_node(e : Expr) -> Bool {
 
 ///|
 fn spec_for_await_lhs_valid(t : Expr, strict : Bool) -> Bool {
-  spec_assignment_pattern(t) && spec_await_target_ok(t, strict)
+  spec_assignment_pattern(t) && spec_await_target_ok(t, strict, false)
 }
 
 ///|
@@ -1025,7 +1034,7 @@ fn spec_check_expr_inner(
       // non-strict code (`function*(){ ({ yield } = {}); }`), while an
       // Initializer may still contain a genuine YieldExpression.
       if spec_in_yield_context() &&
-        spec_await_target_ok(left, spec_is_strict()) == false {
+        spec_await_target_ok(left, spec_is_strict(), true) == false {
         return Err("SyntaxError: Invalid assignment target (yield/await)")
       }
       // 8.6.3 / 12.7.2: Initializer is parsed with [Yield, Await] from the
@@ -1113,14 +1122,22 @@ fn spec_check_expr_inner(
         rest.push(cs[ci])
         ci = ci + 1
       }
-      while spec_cover_ok_stack.length() > 0 {
-        let _ = spec_cover_ok_stack.pop()
+      // NESTED assignment targets (`[ { x = yield } ]`,
+      // `{ a: { b = yield } }`) recurse back into this branch. Clearing the
+      // stack there used to drop the outer `true`, so the sibling/deeper
+      // CoverInitializedName check ran with cover_ok == false and rejected
+      // a legal AssignmentElement initializer. Keep the enclosing flag and
+      // only push/pop a temporary one when the outer context is false.
+      let had_cover = spec_cover_ok()
+      if had_cover == false {
+        spec_cover_ok_stack.push(true)
       }
-      spec_cover_ok_stack.push(true)
       let tc = spec_check_exprs(
         rest, break_depth, continue_depth, labels, iters,
       )
-      let _ = spec_cover_ok_stack.pop()
+      if had_cover == false {
+        let _ = spec_cover_ok_stack.pop()
+      }
       match tc {
         Ok(_) => ()
         Err(e) => return Err(e)
