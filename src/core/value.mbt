@@ -291,6 +291,10 @@ pub(all) struct RT {
   field_home : Array[Value]
   /// 15.7.14: set for the one PutValue that installs an instance field.
   field_define : Array[Bool]
+  /// 15.7.14: field-definition statements deferred to SuperCall for a
+  /// derived class with an explicit constructor. Keyed by constructor fid;
+  /// removed after the first (and only) initialization.
+  field_init_stmts : Map[Int32, Array[Stmt]]
   /// 8.4.5 NamedEvaluation: an anonymous class expression on the RHS of
   /// `x = class {...}` must receive x's name BEFORE ClassDefinitionEvaluation
   /// runs static field initializers (`this.name` is observable there).
@@ -442,6 +446,7 @@ fn new_rt() -> RT {
     pending_super_ctor: [VUndefined],
     field_home: [VUndefined],
     field_define: [false],
+    field_init_stmts: Map::from_array([]),
     pending_class_name: [""],
     func_prototypes: Map::from_array([]),
     sym_counter: [0],

@@ -996,6 +996,26 @@ fn private_element_set(
   key : String,
   v : Value,
 ) -> Result[Unit, Flow] {
+  // 15.7.14 / PrivateFieldAdd step 1: installing a private element on a
+  // non-extensible receiver is a TypeError, even though the object already
+  // carries the class's brand (private-class-field-on-nonextensible-objects).
+  let nonext = match ov {
+    VObj(id) =>
+      id >= 0 && id < rt.objs.length() && rt.objs[id].extensible[0] == false
+    VFunc(fid) =>
+      fid >= 0 && fid < rt.funcs.length() &&
+      rt.funcs[fid].extensible[0] == false
+    _ => false
+  }
+  if nonext {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot add private field to a non-extensible object",
+        ),
+      ),
+    )
+  }
   let mut cur = ov
   let mut hops = 0
   let mut is_first = true
@@ -3908,10 +3928,43 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             return comp_of_flow(f)
           }
         }
-        let out = comp_of_result(
-          call_native(rt, this_v, "super.constructor", argv),
-        )
+        let sr = call_native(rt, this_v, "super.constructor", argv)
         rt.pending_super_ctor[0] = saved_sc
+        let out = comp_of_result(sr)
+        if is_abrupt(out) {
+          return out
+        }
+        // 13.3.7.1 step 11 / 15.7.14: InitializeInstanceFields(result, F)
+        // runs right after BindThisValue, before the SuperCall expression
+        // produces its value. Locate the derived constructor's function id
+        // from the lexical environment (an arrow may encloses the call).
+        let mut fid = -1
+        let mut ec = env
+        let mut eh = 0
+        while ec >= 0 && ec < rt.envs.length() && eh < 64 {
+          if rt.envs[ec].vars.contains("_derived_ctor") {
+            fid = func_id_of(rt.envs[ec].vars["_derived_ctor"])
+            break
+          }
+          if rt.envs[ec].parent.length() == 0 {
+            break
+          }
+          ec = rt.envs[ec].parent[0]
+          eh = eh + 1
+        }
+        if fid >= 0 && rt.field_init_stmts.contains(fid) {
+          let fs = rt.field_init_stmts[fid]
+          let _ = rt.field_init_stmts.remove(fid)
+          let mut fi = 0
+          while fi < fs.length() {
+            let fc = eval_stmt_comp(rt, env, this_v, fs[fi])
+            match result_of_comp(fc) {
+              Err(f) => return comp_of_flow(f)
+              Ok(_) => ()
+            }
+            fi = fi + 1
+          }
+        }
         return out
       }
       // 13.3.6.2: when the callee is NOT a Reference Record (an anonymous
@@ -4728,10 +4781,24 @@ fn make_class_inner(
     }
     i = i + 1
   }
-  let mut j3 = 0
-  while j3 < field_stmts.length() {
-    body.push(field_stmts[j3])
-    j3 = j3 + 1
+  // 15.7.14: for a base constructor (or an implicit-super derived one),
+  // InitializeInstanceFields runs before the constructor body, so splicing
+  // the field statements at the head of the body is correct. An EXPLICIT
+  // derived constructor has an uninitialized this at that point; its fields
+  // must run immediately after the SuperCall's BindThisValue (SuperCall
+  // step 11), otherwise `EThis` throws "Must call super() before accessing
+  // this" before the body ever reaches super(). Defer those statements to
+  // the evaluator's SuperCall path instead.
+  let defer_fields = (super_ctor is VUndefined) == false &&
+    has_explicit_ctor && field_stmts.length() > 0
+  if defer_fields {
+    rt.field_init_stmts[cid] = field_stmts
+  } else {
+    let mut j3 = 0
+    while j3 < field_stmts.length() {
+      body.push(field_stmts[j3])
+      j3 = j3 + 1
+    }
   }
   let mut j4 = 0
   while j4 < ctor_body.length() {
