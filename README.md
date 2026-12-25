@@ -18,26 +18,24 @@ per case, exact shard accounting, consecutive ordinals and byte-for-byte
 reproducible plans. A timeout, crash or missing observation earns no credit,
 even when the test expects a throw.
 
-**Latest complete measurement** — run `51493834046`, rebuilt from its chunk
+**Latest complete measurement** — run `51725800927`, rebuilt from its chunk
 checkpoints:
 
 | Profile | Cases | Raw pass | Pass rate | FAIL / XPASS / MISSING |
 | --- | ---: | ---: | ---: | --- |
-| **required** | 89,403 | 84,165 | **94.14%** | 2,387 / 7 / 2,851 |
+| **required** | 89,403 | 86,255 | **96.48%** | 1,464 / 0 / 1,684 |
 | staging | 2,769 | 0 | 0.00% | 0 / 0 / 2,769 |
-| required + staging | 92,172 | 84,165 | 91.31% | 2,387 / 7 / 5,620 |
-| full (incl. ECMA-402) | 99,014 | 84,165 | 85.00% | 2,387 / 7 / 12,462 |
+| required + staging | 92,172 | 86,255 | 93.58% | 1,464 / 0 / 4,453 |
+| full (incl. ECMA-402) | 99,014 | 86,255 | 87.11% | 1,464 / 0 / 11,295 |
 
 The headline is the **required** profile: 89,403 = 99,014 − 6,842 ECMA-402
 (`intl402`) − 2,769 staging. ECMA-402 and staging are excluded from the
 coverage denominator and have never been executed; they are reported separately
-rather than counted as passes. The equivalent aggregate-report figure is
-**94.13% (84,158/89,403)**: the 7-case difference is XPASS (a test expects a
-throw but the engine returns normally), which still counts as a raw pass under
-the grading rules but fails the grade.
+rather than counted as passes. The equivalent aggregate-report figure is also **96.48% (86,255/89,403)**:
+there are no XPASS cases in this measurement.
 
-Effective failures (5,245) = 2,387 real failures + 7 XPASS + 2,851 unmeasured
-cases caused by missing checkpoint shards. FAIL and XPASS both fail the grade;
+Effective failures (3,148) = 1,464 real failures + 1,684 unmeasured cases
+caused by missing checkpoint shards. FAIL and XPASS both fail the grade;
 an unexpected pass is still a raw pass. Staging and unfinished proposals are
 scored separately and can fail the grade.
 
