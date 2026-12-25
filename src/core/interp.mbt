@@ -5597,6 +5597,15 @@ fn exec_program_in(
       // legacy semantics), so the publication marker is strict-gated.
       let is_sloppy = (rt.strict.length() == 0 || rt.strict[0] == false) &&
         eval_source_is_strict(src) == false
+      // 18.2.1.1: during evaluation of the eval code, the running
+      // execution context's strictness is the EVAL CODE's own (inherited
+      // OR directive-prologue), not the caller's. `make_func` snapshots
+      // `rt.strict[0]` into [[Strict]], and a nested direct eval inherits
+      // it, so leaving the caller's value here made functions created in
+      // a strict eval loose their strictness (`eval('delete x')` returned
+      // true instead of throwing SyntaxError: exhaustive-*-strictcode.js).
+      let saved_eval_strict = rt.strict[0]
+      rt.strict[0] = is_sloppy == false
       // 19.2.1.3 step 6 (jillclimb vm_dynamic::EvalScope): the eval's
       // lexical declarations live in a NEW Declarative Environment Record
       // whose outer is the caller's environment. A strict eval also owns
@@ -5645,7 +5654,10 @@ fn exec_program_in(
       }
       match eval_decl_instantiation(rt, stmts, lex_env, is_sloppy) {
         Ok(_) => ()
-        Err(e) => return Err(e)
+        Err(e) => {
+          rt.strict[0] = saved_eval_strict
+          return Err(e)
+        }
       }
       let had_marker = rt.envs[ve].vars.contains("_b33_eval")
       if is_sloppy {
@@ -5681,10 +5693,12 @@ fn exec_program_in(
       }
       // A direct eval body is a FunctionBody: a ReturnCompletion surfaces its
       // value instead of propagating as an abrupt completion (18.2.1.1).
-      match c.kind {
+      let out = match c.kind {
         CReturn => Ok(comp_value(c))
         _ => result_of_comp(c)
       }
+      rt.strict[0] = saved_eval_strict
+      out
     }
     Err(msg) => Err(FThrow(error_obj(rt, "SyntaxError", msg)))
   }

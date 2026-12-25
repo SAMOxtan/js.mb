@@ -520,6 +520,17 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      // 9.1.1.4.6: the Global Environment Record's declarative record
+      // (envs[0].vars) mirrors the global object's own properties.
+      // 19.2.1.3 step 16.b.i creates an eval var with D=true, so
+      // `delete y` must make the name UNRESOLVABLE — deleting only the
+      // object property left the mirror binding readable
+      // (exhaustive-*-normalcode.js `inner4` / `local4` assertions).
+      if ok && v is VObj(gid) && gid == rt.global[0] &&
+        rt.envs.length() > 0 &&
+        rt.envs[0].deletable.contains(r.name) {
+        let _ = rt.envs[0].vars.remove(r.name)
+      }
       if ok == false && r.strict {
         return Err(
           FThrow(
@@ -543,6 +554,18 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       if e >= 0 && e < rt.envs.length() &&
         rt.envs[e].deletable.contains(r.name) {
         let _ = rt.envs[e].vars.remove(r.name)
+        // 9.1.1.4.6: the Global Environment Record's declarative record
+        // mirrors the global object's own properties. ResolveBinding
+        // checks the declarative record FIRST and falls back to
+        // globalHasBinding, so removing only `vars` left `delete y`
+        // reporting true while `y` still read 2 through the object
+        // record (exhaustive-*-normalcode.js inner4/local4).
+        if rt.envs[e].kind == "global" {
+          match proxy_delete(rt, VObj(rt.global[0]), r.name) {
+            Ok(_) => ()
+            Err(er) => return Err(er)
+          }
+        }
         // Keep the deletable slot as a tombstone: the binding is gone for
         // ResolveBinding, but a later `var x;` in the same eval must not
         // re-create it (VariableDeclarationEvaluation does not create
