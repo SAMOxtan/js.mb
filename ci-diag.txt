@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51862273938 sha=1734f2d84f46e0cb0581c464f80d28e4322130fb6726ffac999a52d6107a6f51) ===
-run_id=51862273938 sha=1734f2d84f46e0cb0581c464f80d28e4322130fb6726ffac999a52d6107a6f51
+=== standard build diagnostics (run_id=51864147037 sha=8129080d749a4a4a1c6ca6a43d0290f3dab7f3d2195d630e64e59e0c97e342cf) ===
+run_id=51864147037 sha=8129080d749a4a4a1c6ca6a43d0290f3dab7f3d2195d630e64e59e0c97e342cf
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/0e4d2dc4-4e38-4c78-b1da-4d26a84a3264.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/a156571a-7b47-4d39-978f-fc858527e712.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -222,16 +222,16 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1219:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1238:3 ]
       │
- 1219 │   labels : Array[String],
+ 1238 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1220:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1239:3 ]
       │
- 1220 │   iters : Array[String],
+ 1239 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
@@ -472,16 +472,16 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1219:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1238:3 ]
       │
- 1219 │   labels : Array[String],
+ 1238 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1220:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1239:3 ]
       │
- 1220 │   iters : Array[String],
+ 1239 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
