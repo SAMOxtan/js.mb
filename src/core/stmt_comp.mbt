@@ -889,6 +889,15 @@ fn eval_for_in_comp(
   if _k is KConst && pat_expr is None {
     spec_mark_const(rt, loop_env, pat)
   }
+  // 13.7.5.13 step 5.h (CreatePerIterationEnvironment): a lexical
+  // ForDeclaration gets a FRESH DeclarativeEnvironment on EVERY turn,
+  // with the previous turn's bindings copied in. Sharing one loop_env
+  // made body closures all capture the last value
+  // (head-let/const/using-fresh-binding-per-iteration.js,
+  // scope-body-lex-boundary.js).
+  let need_per_iter = pat_expr is None && (_k is KLet || _k is KConst)
+  let mut iter_env = loop_env
+  let mut first_iter = true
   let mut v = VUndefined
   let mut result = normal_c(VUndefined)
   let mut running = true
@@ -897,8 +906,25 @@ fn eval_for_in_comp(
     match iter_step_value(rt, it) {
       Ok(None) => result = normal_c(v)
       Ok(Some(kv)) => {
+        if need_per_iter && first_iter == false {
+          let ne = new_env(rt, env)
+          if _k is KConst {
+            spec_mark_const(rt, ne, pat)
+          }
+          let ns = spec_bound_names(pat)
+          let mut ci = 0
+          while ci < ns.length() {
+            if rt.envs[iter_env].vars.contains(ns[ci]) {
+              rt.envs[ne].vars[ns[ci]] = rt.envs[iter_env].vars[ns[ci]]
+            }
+            ci = ci + 1
+          }
+          iter_env = ne
+        }
+        first_iter = false
+        let bound_env = if need_per_iter { iter_env } else { loop_env }
         let bound = match pat_expr {
-          Some(t) => assign_pattern(rt, loop_env, this_v, t, kv)
+          Some(t) => assign_pattern(rt, bound_env, this_v, t, kv)
           None =>
             match pat {
               PatIdent(n) =>
@@ -907,14 +933,14 @@ fn eval_for_in_comp(
                   // forwarding: see the for-in branch above.
                   put_value(rt, resolve_binding(rt, env, n), kv)
                 } else {
-                  bind_pattern(rt, loop_env, loop_env, pat, kv)
+                  bind_pattern(rt, bound_env, bound_env, pat, kv)
                 }
-              _ => bind_pattern(rt, loop_env, loop_env, pat, kv)
+              _ => bind_pattern(rt, bound_env, bound_env, pat, kv)
             }
         }
         match bound {
           Ok(_) => {
-            let s = eval_stmt_comp(rt, loop_env, this_v, body)
+            let s = eval_stmt_comp(rt, bound_env, this_v, body)
             match loop_iter(rt, s, v, label) {
               Ok(nv) => {
                 v = nv
