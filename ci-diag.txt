@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51725775733 sha=581fea41b647875f276ef46813bcbef3c2796223902429e32089ecf5579d8253) ===
-run_id=51725775733 sha=581fea41b647875f276ef46813bcbef3c2796223902429e32089ecf5579d8253
+=== standard build diagnostics (run_id=51728024359 sha=ce3b25bea415f4275df55fd01a0b15bd0b05331a380cea6cd0a00bd12f170db5) ===
+run_id=51728024359 sha=ce3b25bea415f4275df55fd01a0b15bd0b05331a380cea6cd0a00bd12f170db5
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/9dec9e3b-3083-45ce-93d0-3410ca7e7b93.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/e3a20ae8-d48a-4848-a5f7-b30e317e5ef6.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -159,23 +159,23 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1760:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1797:4 ]
       │
- 1760 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1797 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2576:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2613:19 ]
       │
- 2576 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2613 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2581:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2618:31 ]
       │
- 2581 │                 strict_eq(ec, local) == false {
+ 2618 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -208,6 +208,13 @@ Warning: [0001]
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
 Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:253:23 ]
+     │
+ 253 │ fn super_computed_ref(rt : RT, chk : Ref, kv : Value) -> Result[Ref, Flow] {
+     │                       ─┬  
+     │                        ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1219:3 ]
       │
  1219 │   labels : Array[String],
@@ -235,7 +242,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 36 tasks, now up to date (32 warnings, 0 errors)
+Finished. moon: ran 36 tasks, now up to date (33 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -385,23 +392,23 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1760:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:1797:4 ]
       │
- 1760 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 1797 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2576:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2613:19 ]
       │
- 2576 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2613 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2581:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2618:31 ]
       │
- 2581 │                 strict_eq(ec, local) == false {
+ 2618 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -434,6 +441,13 @@ Warning: [0001]
       │        ╰───── Warning (unused_value): Unused function 'has_case'
 ──────╯
 Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/reference.mbt:253:23 ]
+     │
+ 253 │ fn super_computed_ref(rt : RT, chk : Ref, kv : Value) -> Result[Ref, Flow] {
+     │                       ─┬  
+     │                        ╰── Warning (unused_value): Unused variable 'rt'
+─────╯
+Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1219:3 ]
       │
  1219 │   labels : Array[String],
@@ -461,7 +475,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 16 tasks, now up to date (32 warnings, 0 errors)
+Finished. moon: ran 16 tasks, now up to date (33 warnings, 0 errors)
 Artifacts:
   SAMOxtan/jsmb/cli              wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
   SAMOxtan/jsmb/probe_dstr_msg   wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_dstr_msg/probe_dstr_msg.wasm
