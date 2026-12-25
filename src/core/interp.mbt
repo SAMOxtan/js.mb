@@ -1614,7 +1614,11 @@ fn instance_of_checked(rt : RT, a : Value, b : Value) -> Result[Bool, Flow] {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let pid = obj_id_of(pv)
+  let pid = if is_html_dda_value(pv) {
+    html_dda_shadow_id(rt)
+  } else {
+    obj_id_of(pv)
+  }
   if pid < 0 {
     return Ok(false)
   }
@@ -4000,6 +4004,11 @@ fn make_class_inner(
         match pp {
           VObj(i) => i
           VNull => -1
+          // Annex B.3.7: $262.IsHTMLDDA is an Object (typeof "undefined"
+          // with [[IsHTMLDDA]]) whose VNative token has no arena object.
+          // It is a legal superclass prototype; project it onto a stable
+          // stand-in object (superclass-prototype-emulates-undefined.js).
+          _ if is_html_dda_value(pp) => html_dda_shadow_id(rt)
           _ =>
             return Err(
               FThrow(

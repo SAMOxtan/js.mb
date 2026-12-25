@@ -1859,6 +1859,27 @@ fn is_html_dda_value(v : Value) -> Bool {
 }
 
 ///|
+/// Annex B.3.7: $262.IsHTMLDDA is an Object (with [[IsHTMLDDA]]) but is
+/// represented by a VNative dispatch token with no arena object. When it
+/// is used as a `prototype` (class heritage / instanceof), give it a
+/// stable ordinary-object stand-in in the arena so [[Prototype]] chains
+/// and OrdinaryHasInstance can name it. The token itself is unchanged.
+fn html_dda_shadow_id(rt : RT) -> Int32 {
+  let key = char_of(0) + "html_dda_shadow"
+  if rt.envs.length() > 0 {
+    match rt.envs[0].vars.get(key) {
+      Some(VNum(d)) => return d.to_int()
+      _ => ()
+    }
+  }
+  let id = new_obj(rt, "HTMLDDA", proto_of(rt, "Object"))
+  if rt.envs.length() > 0 {
+    rt.envs[0].vars[key] = VNum(id.to_double())
+  }
+  id
+}
+
+///|
 fn to_boolean(v : Value, _rt : RT) -> Bool {
   if is_html_dda_value(v) {
     return false

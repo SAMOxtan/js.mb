@@ -292,7 +292,16 @@ fn call_native(
     // `pv` read above). Re-entering instance_of_checked would perform a
     // second observable Get (prototype-getter-with-object*.js asserts
     // "getter called once" / a specific DummyError identity).
-    let hit = match instance_of_pid(rt, arg(args, 0), obj_id_of(pv)) {
+    // Annex B.3.7: $262.IsHTMLDDA is an Object but has no arena id. Map
+    // it to the same stable stand-in used by ClassDefinitionEvaluation so
+    // `c instanceof Superclass` finds the shadow in the instance chain
+    // (superclass-prototype-emulates-undefined.js).
+    let pid = if is_html_dda_value(pv) {
+      html_dda_shadow_id(rt)
+    } else {
+      obj_id_of(pv)
+    }
+    let hit = match instance_of_pid(rt, arg(args, 0), pid) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
