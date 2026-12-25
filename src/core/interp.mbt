@@ -5663,8 +5663,28 @@ fn exec_program_in(
       if is_sloppy {
         rt.envs[ve].vars["_b33_eval"] = VBool(true)
       }
+      // 18.2.1.1: a direct eval inherits the caller's ThisValue. Only
+      // NON-strict eval code boxes undefined to the global object; strict
+      // eval code must see `undefined`
+      // (eval-code/direct/this-value-func-strict-caller.js). is_sloppy
+      // is the eval code's OWN strictness (inherited or directive).
+      // 18.2.1.1: a direct eval inherits the caller's ThisValue. Only
+      // NON-strict eval code boxes undefined to the global object; strict
+      // eval code must see `undefined`
+      // (eval-code/direct/this-value-func-strict-caller.js). is_sloppy
+      // is the eval code's OWN strictness (inherited or directive).
+      // VUndefined is ALSO the "no function context" sentinel for global
+      // code, whose ThisValue is globalThis
+      // (this-value-global.js); GetThisEnvironment's inFunction test
+      // (env_has_function_record) separates the two.
+      let in_function = env_has_function_record(rt, env)
       let gv = match rt.eval_this[0] {
-        VUndefined => VObj(rt.global[0])
+        VUndefined =>
+          if is_sloppy || in_function == false {
+            VObj(rt.global[0])
+          } else {
+            VUndefined
+          }
         v => v
       }
       let c = eval_stmt_list_comp(rt, lex_env, ve, gv, stmts)
