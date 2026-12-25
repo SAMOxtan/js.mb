@@ -877,8 +877,7 @@ fn shadow_key() -> String {
 
 ///|
 fn shadow_func_of(rt : RT, id : Int32) -> Int32 {
-  if id >= 0 && id < rt.objs.length() &&
-    rt.objs[id].kind == "FunctionShadow" {
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "FunctionShadow" {
     match rt.objs[id].props.get(shadow_key()) {
       Some(VNum(d)) => d.to_int()
       _ => -1

@@ -69,6 +69,7 @@ fn ref_prop(base : Value, name : String, strict : Bool) -> Ref {
 }
 
 ///|
+
 ///|
 /// 13.3.7.2 / 13.3.1.1: a computed (EIndex) property key is an ordinary
 /// property key. Mark the Reference so GetValue / PutValue never resolve
@@ -305,12 +306,7 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
       // while GetThisValue(V) is the ACTUAL this, so a getter must run
       // with that receiver (prop-*-ref-this.js "via MemberExpression").
       if r.super_ref {
-        get_prop_accessor_receiver(
-          rt,
-          v,
-          ref_private_key(rt, r),
-          r.this_value,
-        )
+        get_prop_accessor_receiver(rt, v, ref_private_key(rt, r), r.this_value)
       } else {
         get_prop_accessor(rt, v, ref_private_key(rt, r))
       }
@@ -567,7 +563,9 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
       // `delete y` must make the name UNRESOLVABLE — deleting only the
       // object property left the mirror binding readable
       // (exhaustive-*-normalcode.js `inner4` / `local4` assertions).
-      if ok && v is VObj(gid) && gid == rt.global[0] &&
+      if ok &&
+        v is VObj(gid) &&
+        gid == rt.global[0] &&
         rt.envs.length() > 0 &&
         rt.envs[0].deletable.contains(r.name) {
         let _ = rt.envs[0].vars.remove(r.name)
@@ -592,8 +590,7 @@ fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
     // deletable and must actually disappear, after which `x` is
     // unresolvable (var-env-*-init-local-new-delete.js).
     RBEnv(e) => {
-      if e >= 0 && e < rt.envs.length() &&
-        rt.envs[e].deletable.contains(r.name) {
+      if e >= 0 && e < rt.envs.length() && rt.envs[e].deletable.contains(r.name) {
         let _ = rt.envs[e].vars.remove(r.name)
         // 9.1.1.4.6: the Global Environment Record's declarative record
         // mirrors the global object's own properties. ResolveBinding

@@ -224,11 +224,16 @@ fn is_opt_chain_c(c : Comp) -> Bool {
 /// 10.1.8 [[Get]] / 10.1.9 [[Set]] for accessor properties. Dispatch lives
 /// here (not in `get_prop`) so an abrupt completion from the accessor body is
 /// propagated as a Flow instead of being swallowed into a plain Value.
+
 ///|
 /// 15.7 PrivateElementFind over the receiver and its prototype chain.
 /// Ordinary [[Get]] semantics (Proxy traps, module namespace resolution)
 /// do not apply; the brand check has already run in get_prop_accessor.
-fn private_element_get(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
+fn private_element_get(
+  rt : RT,
+  ov : Value,
+  key : String,
+) -> Result[Value, Flow] {
   let mut cur = ov
   let mut hops = 0
   while hops < 64 {
@@ -287,6 +292,7 @@ fn private_element_get(rt : RT, ov : Value, key : String) -> Result[Value, Flow]
   Ok(VUndefined)
 }
 
+///|
 fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // Annex B.3.7: accessors installed on $262.IsHTMLDDA via
   // Object.defineProperty live on the Realm, not in an arena object.
@@ -837,6 +843,7 @@ fn get_prop_accessor_receiver(
 }
 
 ///|
+
 ///|
 /// 15.7 PrivateFieldAdd / PrivateSet over the receiver's arena record.
 /// Setter-kind private elements live on the prototype (or constructor for
@@ -941,6 +948,7 @@ fn private_element_set(
   Ok(())
 }
 
+///|
 fn set_prop_accessor(
   rt : RT,
   ov : Value,
@@ -2556,8 +2564,10 @@ fn resolve_super_ctor(rt : RT, env : Int32) -> Value {
 fn host_realm_callee(rt : RT, env : Int32, e : Expr) -> Value {
   match e {
     EMember(EIdent(n), k) =>
-      if k == "Function" || k == "GeneratorFunction" ||
-        k == "AsyncFunction" || k == "AsyncGeneratorFunction" {
+      if k == "Function" ||
+        k == "GeneratorFunction" ||
+        k == "AsyncFunction" ||
+        k == "AsyncGeneratorFunction" {
         let r = resolve_binding(rt, env, n)
         match get_value(rt, r) {
           Ok(VObj(gid)) =>
@@ -3139,6 +3149,42 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
       }
       if op == "delete" {
+        // 13.5.1.2 / 13.3.7.2: delete super[key] still evaluates the key
+        // EXPRESSION (its side effects are observable, superPropDelete.js)
+        // but must NOT call ToPropertyKey before the Super Reference is
+        // rejected (super-property-topropertykey.js). Non-computed
+        // `delete super.x` has no operand evaluation at all.
+        match x {
+          EMember(EIdent(n), _) =>
+            if n == "super" {
+              return comp_of_flow(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "ReferenceError",
+                    "cannot delete a super property",
+                  ),
+                ),
+              )
+            }
+          EIndex(EIdent(n), i) =>
+            if n == "super" {
+              let kc = eval_expr(rt, env, this_v, i)
+              if is_abrupt(kc) {
+                return kc
+              }
+              return comp_of_flow(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "ReferenceError",
+                    "cannot delete a super property",
+                  ),
+                ),
+              )
+            }
+          _ => ()
+        }
         // 13.5.1.2 / 6.2.5: resolve through the Reference layer so a
         // nullish property base throws TypeError (RequireObjectCoercible)
         // instead of silently returning true.
@@ -4176,10 +4222,7 @@ fn make_class_inner(
   // LexicalEnvironment, so closures they create capture the inner binding
   // (scope-name-lex-open-heritage family).
   match name {
-    Some(n) =>
-      if n.length() > 0 {
-        rt.envs[class_env].uninit[n] = true
-      }
+    Some(n) => if n.length() > 0 { rt.envs[class_env].uninit[n] = true }
     None => ()
   }
   // 15.7.14 / 8.1.1.3.3: a derived class constructor's function

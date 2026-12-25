@@ -1639,7 +1639,9 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     if t == "function" {
       return parse_function_decl(p)
     }
-    if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" &&
+    if t == "async" &&
+      kind(p, 1) == "keyword" &&
+      text(p, 1) == "function" &&
       nl_before(p, 1) == false {
       // 15.7.1: AsyncFunctionDeclaration is `async [no LineTerminator
       // here] function ...`. With a LineTerminator, `async` is an ordinary
@@ -5564,7 +5566,9 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     if t == "function" {
       return parse_function_expr(p, false)
     }
-    if t == "async" && kind(p, 1) == "keyword" && text(p, 1) == "function" &&
+    if t == "async" &&
+      kind(p, 1) == "keyword" &&
+      text(p, 1) == "function" &&
       nl_before(p, 1) == false {
       // 15.8.1 AsyncFunctionExpression also has [no LineTerminator here]
       // after `async`; with a LineTerminator it is an IdentifierReference

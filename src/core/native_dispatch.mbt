@@ -182,8 +182,7 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
   let mut gfi = 0
   while gfi < fnames_gdi.length() {
     let n = fnames_gdi[gfi]
-    if spec_has_own_prop(rt, gv, n) &&
-      ch20_flag_at(ch20_flags_of(rt, gv, n), 2) {
+    if spec_has_own_prop(rt, gv, n) && ch20_flag_at(ch20_flags_of(rt, gv, n), 2) {
       ch20_set_flags(rt, gv, n, true, true, false)
     }
     gfi = gfi + 1
@@ -759,7 +758,9 @@ fn call_native(
     // TypeError (call-proto-not-ctor.js).
     if is_constructor_value(rt, sc) == false {
       return Err(
-        FThrow(error_obj(rt, "TypeError", "super constructor is not a constructor")),
+        FThrow(
+          error_obj(rt, "TypeError", "super constructor is not a constructor"),
+        ),
       )
     }
     // 13.3.7.1: result = Construct(GetSuperConstructor(), argList,

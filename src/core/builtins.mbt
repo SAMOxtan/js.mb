@@ -367,6 +367,7 @@ fn set_global(rt : RT, key : String, v : Value) -> Unit {
   }
 }
 
+///|
 /// 10.2.4: each Realm owns ONE %ThrowTypeError% intrinsic (non-extensible,
 /// length 0, name ""). The $262.createRealm host shim produces a `global`
 /// object with a distinct TypeError constructor; cache its intrinsic on
@@ -383,7 +384,15 @@ fn realm_throw_type_error(rt : RT, g : Value) -> Int32 {
     _ => {
       let ec = get_prop(rt, gid, "TypeError")
       let tte = make_func(
-        rt, "", [], [], 0, false, false, VUndefined, "%ThrowTypeError%",
+        rt,
+        "",
+        [],
+        [],
+        0,
+        false,
+        false,
+        VUndefined,
+        "%ThrowTypeError%",
       )
       let tid = func_id_of(tte)
       set_func_prop(rt, tid, "length", VNum(0.0))

@@ -178,6 +178,7 @@ fn gen_expr_has_yield(e : Expr) -> Bool {
 }
 
 ///|
+
 ///|
 /// 15.7 ClassElementName computed keys are evaluated at class-definition
 /// time (unlike method bodies / field initializers, which are nested
@@ -192,10 +193,7 @@ fn gen_class_elems_have_yield(elems : Array[ClassElem]) -> Bool {
       _ => None
     }
     match k {
-      Some(CKComputed(x)) =>
-        if gen_expr_has_yield(x) {
-          return true
-        }
+      Some(CKComputed(x)) => if gen_expr_has_yield(x) { return true }
       _ => ()
     }
     i = i + 1
@@ -900,8 +898,12 @@ fn gen_copy_obj_props(
           define_accessor(rt, dst, k, g, s)
           let fl = ch20_flags_of(rt, VObj(src), k)
           ch20_set_flags(
-            rt, VObj(dst), k,
-            ch20_flag_at(fl, 0), ch20_flag_at(fl, 1), ch20_flag_at(fl, 2),
+            rt,
+            VObj(dst),
+            k,
+            ch20_flag_at(fl, 0),
+            ch20_flag_at(fl, 1),
+            ch20_flag_at(fl, 2),
           )
         } else {
           match get_prop_accessor(rt, VObj(src), k) {
@@ -1773,20 +1775,18 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
         Err(_) => VUndefined
       }
       (CValue(value), true)
-    } else {
       // 14.4.14: an incomplete IteratorResult is forwarded to
       // GeneratorYield as an OBJECT; IteratorValue is only called for the
       // done:true completion (star-rhs-iter-thrw-res-done-no-value.js).
-      if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
-        let value = match get_prop_accessor(rt, r, "value") {
-          Ok(x) => x
-          Err(FThrow(e)) => return (CThrow(e), true)
-          Err(_) => VUndefined
-        }
-        (CYield(value), false)
-      } else {
-        (CYieldResult(r), false)
+    } else if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+      let value = match get_prop_accessor(rt, r, "value") {
+        Ok(x) => x
+        Err(FThrow(e)) => return (CThrow(e), true)
+        Err(_) => VUndefined
       }
+      (CYield(value), false)
+    } else {
+      (CYieldResult(r), false)
     }
   }
 }
@@ -1850,20 +1850,18 @@ fn gen_delegated_return(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
       Err(_) => VUndefined
     }
     (CReturn(value), true)
-  } else {
     // 14.4.14: only IteratorComplete reads "done" here; the incomplete
     // IteratorResult is forwarded to GeneratorYield as an OBJECT, so its
     // `value` getter must not run (star-rhs-iter-rtrn-res-done-no-value.js).
-    if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
-      let value = match get_prop_accessor(rt, r, "value") {
-        Ok(x) => x
-        Err(FThrow(e)) => return (CThrow(e), true)
-        Err(_) => VUndefined
-      }
-      (CYield(value), false)
-    } else {
-      (CYieldResult(r), false)
+  } else if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+    let value = match get_prop_accessor(rt, r, "value") {
+      Ok(x) => x
+      Err(FThrow(e)) => return (CThrow(e), true)
+      Err(_) => VUndefined
     }
+    (CYield(value), false)
+  } else {
+    (CYieldResult(r), false)
   }
 }
 
