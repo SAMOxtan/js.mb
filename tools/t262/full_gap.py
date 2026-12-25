@@ -910,7 +910,31 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         if is_module:
             h = "full_t262_harness_async()" if is_async else "full_t262_harness()"
             fx = fx_of_case.get(c["id"])
+            # 16.2.1.5: a module that imports ITSELF (the
+            # namespace/internals/*-unint.js family) is ONE ModuleRecord,
+            # not an entry plus a separate fixture record. Registering the
+            # same source under both specs gave the entry a namespace whose
+            # exports were already evaluated, so every TDZ / live-binding
+            # assertion in the entry body saw initialized values. Point the
+            # graph's entry at the self-referencing specifier instead;
+            # eval_t262_module_registry reads its entry from sources[0].
+            self_spec = None
             if fx:
+                base = c["path"].rsplit("/", 1)[-1]
+                for sp, _fn in fx:
+                    if sp.rsplit("/", 1)[-1] == base:
+                        self_spec = sp
+                        break
+            if self_spec is not None:
+                rest = [(sp, fn) for sp, fn in fx if sp != self_spec]
+                pairs = ', '.join(
+                    '("' + sp.replace('"', '') + '", ' + fn + '())'
+                    for sp, fn in rest)
+                tail = ", " + pairs if pairs else ""
+                call = ("eval_t262_module_registry([(\"" +
+                        self_spec.replace('"', '') + "\", " + hb + h +
+                        " + " + body + ")" + tail + "])")
+            elif fx:
                 pairs = ', '.join(
                     '("' + sp.replace('"', '') + '", ' + fn + '())'
                     for sp, fn in fx)

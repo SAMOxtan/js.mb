@@ -163,6 +163,16 @@ fn env_set_mutable_binding(
       FThrow(error_obj(rt, "TypeError", "Assignment to constant variable.")),
     )
   }
+  // 16.2.1.4: the synthetic `*default*` binding is initialized by the
+  // parser-emitted assignment for `export default AssignmentExpression`.
+  // It is immutable afterwards, but its FIRST write is InitializeBinding,
+  // not SetMutableBinding (otherwise the TDZ check below rejects it).
+  if name == "*default*" && e.uninit.contains(name) {
+    let _ = e.uninit.remove(name)
+    e.vars[name] = v
+    e.consts[name] = true
+    return Ok(())
+  }
   if e.uninit.contains(name) {
     return Err(tdz_error(rt, name))
   }

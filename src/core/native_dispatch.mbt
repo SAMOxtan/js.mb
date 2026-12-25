@@ -1696,7 +1696,7 @@ fn call_reflect(
     }
   }
   if m == "getOwnPropertyDescriptor" {
-    return Ok(ch20_own_desc(rt, target, key))
+    return ch20_get_own_desc_trap(rt, target, key)
   }
   if m == "getPrototypeOf" {
     return Ok(spec_get_prototype_of(rt, target))

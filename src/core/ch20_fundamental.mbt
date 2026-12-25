@@ -478,11 +478,37 @@ fn ch20_get_own_desc_trap(
   target : Value,
   key : String,
 ) -> Result[Value, Flow] {
+  // 10.4.6.3 [[GetOwnProperty]]: for an exported name the descriptor's
+  // [[Value]] is obtained by `? O.[[Get]](P, O)`, which resolves the live
+  // binding. An uninitialized cyclic binding therefore throws
+  // ReferenceError from Object.keys / getOwnPropertyDescriptor /
+  // OrdinarySet's receiver.[[GetOwnProperty]] BEFORE any descriptor is
+  // produced (the namespace/internals *-uninit.js family).
+  match ch20_ns_desc_check(rt, target, key) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let id = obj_id_of(target)
   if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
     return proxy_desc_of(rt, id, key)
   }
   Ok(ch20_own_desc(rt, target, key))
+}
+
+///|
+/// 10.4.6.3: the namespace [[GetOwnProperty]] read, with its Result channel.
+fn ch20_ns_desc_check(rt : RT, target : Value, key : String) -> Result[Unit, Flow] {
+  let id = obj_id_of(target)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].ns_module.length() > 0 {
+    let mid = rt.objs[id].ns_module[0]
+    if key != "Symbol(Symbol.toStringTag)" && module_ns_has(rt, mid, key) {
+      let _ = match module_ns_get(rt, mid, key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -1810,6 +1836,10 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
+    match ch20_ns_desc_check(rt, t, key) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     return Ok(VBool(spec_has_own_prop(rt, t, key)))
   }
   if m == "isPrototypeOf" {
@@ -2161,7 +2191,7 @@ fn call_object_method(
       Ok(k) => k
       Err(e) => return Err(e)
     }
-    return Ok(ch20_own_desc(rt, target, key))
+    return ch20_get_own_desc_trap(rt, target, key)
   }
   if m == "getOwnPropertyDescriptors" {
     // 20.1.2.9.

@@ -242,8 +242,16 @@ fn module_decl_instantiation(rt : RT, mid : Int32) -> Unit {
   // 16.2.1.4: `export default AssignmentExpression` owns the synthetic
   // `*default*` binding. It is not a valid IdentifierName so user code can
   // never rebind it; the parser emits an assignment to it in source order.
+  // 16.2.1.6.3 / 16.2.1.4: that binding is UNINITIALIZED until the
+  // `export default` statement's AssignmentExpression is evaluated, so a
+  // cyclic namespace read of `ns.default` before then is a ReferenceError
+  // (namespace/internals/*-uninit.js). Initializing it at link time made
+  // those reads silently yield undefined.
   match m.syn.default_export {
-    Some(DEExpression(_)) => e.vars["*default*"] = VUndefined
+    Some(DEExpression(_)) =>
+      if e.vars.contains("*default*") == false {
+        e.uninit["*default*"] = true
+      }
     _ => ()
   }
 }

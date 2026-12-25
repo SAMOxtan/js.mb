@@ -213,7 +213,11 @@ fn join_keys(keys : Array[String]) -> String {
 /// test262 host resolves `./x_FIXTURE.js` relative to the case, so this is
 /// a missing runner capability, not a test or harness edit.
 pub fn eval_t262_module_registry(sources : Array[(String, String)]) -> String {
-  let o = @jsmb.evaluate_module_graph("t262:module", sources, false)
+  // 16.2.1.5: the entry specifier is supplied by the runner. A
+  // self-importing module is registered under its own relative specifier,
+  // so the graph has ONE record for it rather than two copies.
+  let entry = if sources.length() > 0 { sources[0].0 } else { "t262:module" }
+  let o = @jsmb.evaluate_module_graph(entry, sources, false)
   if o.kind == "normal" {
     return "OK"
   }
