@@ -803,6 +803,31 @@ fn call_native(
         }
       }
     }
+    // 27.1.1.1 / 7.3.26 GetPrototypeFromConstructor(newTarget,
+    // %Iterator.prototype%): the prototype comes from NEWTARGET, not from
+    // the innermost derived constructor's environment. In
+    // `class TI extends Iterator` + `class T extends TI`, TI's implicit
+    // SuperCall is the innermost one, so using `_derived_ctor` installed
+    // TI.prototype and the final T instance lost T.prototype's own `next`
+    // (Iterator/prototype/*/underlying-iterator-not-closed-when-step-throws
+    // reported "next called on incompatible receiver").
+    if is_iterator_ctor {
+      let nt = env_new_target(rt, rt.eval_env[0])
+      let pp = match nt {
+        VFunc(f) => get_func_prop(rt, f, "prototype")
+        VObj(oid) => get_prop(rt, oid, "prototype")
+        _ => VUndefined
+      }
+      match pp {
+        VObj(x) => {
+          let rid = obj_id_of(result)
+          if rid >= 0 && rid < rt.objs.length() {
+            rt.objs[rid].proto[0] = x
+          }
+        }
+        _ => ()
+      }
+    }
     let mut cur2 = rt.eval_env[0]
     let mut hops2 = 0
     while cur2 >= 0 && cur2 < rt.envs.length() && hops2 < 64 {
@@ -822,24 +847,6 @@ fn call_native(
               ),
             ),
           )
-        }
-        // 15.7.14 / 27.1.1.1: GetPrototypeFromConstructor(newTarget,
-        // %Iterator.prototype%) — the derived constructor's prototype is
-        // the new object's [[Prototype]].
-        if is_iterator_ctor && e.vars.contains("_derived_ctor") {
-          let dv = e.vars["_derived_ctor"]
-          let did = func_id_of(dv)
-          if did >= 0 && did < rt.funcs.length() {
-            let pp = get_func_prop(rt, did, "prototype")
-            let rid = obj_id_of(result)
-            match pp {
-              VObj(x) =>
-                if rid >= 0 && rid < rt.objs.length() {
-                  rt.objs[rid].proto[0] = x
-                }
-              _ => ()
-            }
-          }
         }
         rt.envs[cur2].vars["_this_uninit"] = VBool(false)
         // 13.3.7.1 BindThisValue(F, result): SuperCall's result IS the

@@ -3071,6 +3071,12 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
 
 ///|
 fn parse_return(p : Parser) -> Result[Stmt, String] {
+  // 15.7: ClassStaticBlockStatementList is [~Return]. forbid_await_name is
+  // the existing "inside a ClassStaticBlockStatementList, outside nested
+  // function bodies" marker (static-init-invalid-return.js).
+  if p.forbid_await_name {
+    return Err("SyntaxError: return is not allowed in a class static block")
+  }
   next(p)
   // 12.10 ASI: `return [no LineTerminator here] Expression`.
   if nl_before(p, 0) || kind(p, 0) == "eof" || is_p(p, ";") || is_p(p, "}") {
@@ -3757,11 +3763,16 @@ fn parse_class_tail_inner(
       p.forbid_await_name = true
       let saved_await = p.await_param
       let saved_async_ctx = p.in_async_context
+      // ClassStaticBlockStatementList is [~Yield]: an enclosing generator's
+      // yield_param must not leak into the block (static-init-invalid-yield.js).
+      let saved_yield = p.yield_param
       p.await_param = false
       p.in_async_context = false
+      p.yield_param = false
       let b = parse_block(p)
       p.await_param = saved_await
       p.in_async_context = saved_async_ctx
+      p.yield_param = saved_yield
       p.forbid_await_name = saved_forbid
       p.fn_depth = p.fn_depth - 1
       let stmts = match b {
@@ -5603,6 +5614,15 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     // absent there.
     if t == "await" && p.forbid_await_name {
       return Err("SyntaxError: await is not allowed in a class static block")
+    }
+    // 15.7 ClassStaticBlockBody early errors: ContainsArguments and
+    // [~Yield] make `arguments` / `yield` IdentifierReferences Syntax
+    // Errors there, even inside a nested class's computed key
+    // (static-init-invalid-arguments.js / -yield.js).
+    if p.forbid_await_name && (t == "arguments" || t == "yield") {
+      return Err(
+        "SyntaxError: " + t + " is not allowed in a class static block",
+      )
     }
     // 12.7.2: every keyword that is not a ReservedWord is a legal
     // IdentifierReference (`set`, `get`, `of`, `async`, `from`, …). The

@@ -1074,12 +1074,31 @@ fn ch29_array_from_async(
   let items = arg(args, 0)
   let mapfn = arg(args, 1)
   let this_arg = arg(args, 2)
-  let has_mapper = is_nullish(mapfn) == false
+  // 23.1.2.x step 2: only `undefined` means "no mapper". An explicitly
+  // passed null is NOT callable and must reject with TypeError
+  // (mapfn-not-callable.js); is_nullish() treated it as absent.
+  let has_mapper = (mapfn is VUndefined) == false
   if has_mapper && is_callable(mapfn) == false {
     return Ok(
       make_rejected_promise(
         rt,
         error_obj(rt, "TypeError", "Array.fromAsync mapper is not callable"),
+      ),
+    )
+  }
+  // 23.1.2.x step 4: ? GetMethod(asyncItems, @@asyncIterator) starts with
+  // RequireObjectCoercible. ch20_to_object_value is a lenient VALUE
+  // projection (null -> fresh Object), so the array-like branch would
+  // silently succeed for null/undefined. An async function's throw becomes
+  // a rejected promise, exactly what assert.throwsAsync(TypeError, ...)
+  // awaits (asyncitems-null-undefined.js).
+  if is_nullish(items) {
+    return Ok(
+      make_rejected_promise(
+        rt,
+        error_obj(
+          rt, "TypeError", "Array.fromAsync called on null or undefined",
+        ),
       ),
     )
   }
