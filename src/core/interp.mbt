@@ -274,7 +274,22 @@ fn private_element_get(
         } else {
           return Ok(VUndefined)
         }
-      _ => return Ok(VUndefined)
+      // 15.7 PrivateFieldGet: reaching the end of the private-element chain
+      // without finding an installed element is a TypeError. A Private Name
+      // read before its ClassFieldDefinition runs (`y = this.#x; #x;`) lands
+      // here with the brand already installed but no field yet.
+      _ =>
+        if is_private_prop_key(key) {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "Cannot read private member before initialization",
+              ),
+            ),
+          )
+        } else {
+          return Ok(VUndefined)
+        }
     }
     // 10.5: a Proxy has no own [[Prototype]] internal slot; its chain
     // continues at the (trap-free) [[ProxyTarget]]'s prototype.
@@ -288,6 +303,18 @@ fn private_element_get(
       _ => spec_get_prototype_of(rt, cur)
     }
     hops = hops + 1
+  }
+  // 15.7 PrivateFieldGet: a Private Name with NO installed element on the
+  // object is a TypeError, not undefined. `y = this.#x; #x;` reads the
+  // field before its ClassFieldDefinition runs (privatefieldget-typeerror-1).
+  if is_private_prop_key(key) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot read private member before initialization",
+        ),
+      ),
+    )
   }
   Ok(VUndefined)
 }
@@ -850,6 +877,119 @@ fn get_prop_accessor_receiver(
 /// static elements); field-kind elements live on the receiver itself.
 /// Ordinary [[Set]] semantics (Proxy "set" traps, chain projection,
 /// non-writable descriptor checks) do not apply.
+/// 15.7 PrivateSet: assignment to a Private Name writes an EXISTING
+/// element. Unlike PrivateFieldAdd it never installs a new field or
+/// accessor, and a missing element is a TypeError. Distinguishing the two
+/// is what makes `y = this.#x = 1; #x;` throw before `#x` is defined
+/// (privatefieldset-typeerror-1.js) while `this.#x = 1` after the field
+/// definition still writes normally.
+fn private_element_assign(
+  rt : RT,
+  ov : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  if object_has_private_brand(rt, ov, key_private_brand(key)) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot write private member on a foreign object",
+        ),
+      ),
+    )
+  }
+  // 15.7 PrivateSet: PrivateElementFind walks the receiver's private-element
+  // chain. Field-kind elements live on the receiver itself; accessor-kind
+  // elements (private setters/getters) are installed on the class prototype
+  // or the constructor for static ones. Only the existing element is used —
+  // unlike PrivateFieldAdd, a missing element is a TypeError.
+  let mut cur = ov
+  let mut hops = 0
+  let mut is_first = true
+  while hops < 64 {
+    match cur {
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.setters.contains(key) {
+            let sid = o.setters[key]
+            if sid >= 0 {
+              let _ = match call_value(rt, ov, VFunc(sid), [v]) {
+                Ok(x) => x
+                Err(e) => return Err(e)
+              }
+            }
+            return Ok(())
+          }
+          if o.getters.contains(key) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot set a getter-only private accessor",
+                ),
+              ),
+            )
+          }
+          if is_first && o.props.contains(key) {
+            o.props[key] = v
+            return Ok(())
+          }
+        } else {
+          break
+        }
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let f = rt.funcs[fid]
+          if f.setters.contains(key) {
+            let sid = f.setters[key]
+            if sid >= 0 {
+              let _ = match call_value(rt, ov, VFunc(sid), [v]) {
+                Ok(x) => x
+                Err(e) => return Err(e)
+              }
+            }
+            return Ok(())
+          }
+          if f.getters.contains(key) {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot set a getter-only private accessor",
+                ),
+              ),
+            )
+          }
+          if is_first && f.props.contains(key) {
+            f.props[key] = v
+            return Ok(())
+          }
+        } else {
+          break
+        }
+      _ => break
+    }
+    cur = match cur {
+      VObj(pid) =>
+        if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
+          spec_get_prototype_of(rt, proxy_target(rt, pid))
+        } else {
+          spec_get_prototype_of(rt, cur)
+        }
+      _ => spec_get_prototype_of(rt, cur)
+    }
+    hops = hops + 1
+    is_first = false
+  }
+  Err(
+    FThrow(
+      error_obj(
+        rt, "TypeError", "Cannot write private member before initialization",
+      ),
+    ),
+  )
+}
+
+///|
 fn private_element_set(
   rt : RT,
   ov : Value,

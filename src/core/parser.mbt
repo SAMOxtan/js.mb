@@ -5539,6 +5539,16 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     if is_reserved_word(t) {
       return Err("reserved word '" + t + "' is not an identifier reference")
     }
+    // 15.7 ClassStaticBlockBody early errors: ContainsArguments with the
+    // statement list is a Syntax Error, and [~Yield] forbids `yield` as
+    // an IdentifierReference. `arguments`/`yield` are plain `ident`
+    // tokens, so this must live in the ident branch (the keyword branch
+    // can never see them).
+    if p.forbid_await_name && (t == "arguments" || t == "yield") {
+      return Err(
+        "SyntaxError: " + t + " is not allowed in a class static block",
+      )
+    }
     // 12.7.2 / 11.2.2: FutureReservedWords are illegal as
     // IdentifierReferences in strict mode code too, not just as
     // BindingIdentifiers (check_binding_id). The lexer tags `yield` /

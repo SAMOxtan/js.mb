@@ -426,11 +426,12 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   // 15.7.14 ClassFieldDefinitionEvaluation: DefinePropertyOrThrow on the
   // receiver instead of OrdinarySet. An inherited setter must not run, but
   // a Proxy receiver's defineProperty trap is still observable.
-  if rt.field_define.length() > 0 && rt.field_define[0] {
+  let fd = rt.field_define.length() > 0 && rt.field_define[0]
+  if fd {
     rt.field_define[0] = false
     // A Private Name is installed by PrivateFieldAdd, not by
-    // [[DefineOwnProperty]]; leave it to set_prop_accessor's private
-    // element channel (privatefield-on-proxy.js).
+    // [[DefineOwnProperty]]; leave it to the private element channel
+    // (privatefield-on-proxy.js).
     if is_private_prop_key(r.name) == false {
       match r.base {
         RBProp(v) =>
@@ -449,6 +450,22 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
     Ok(_) => ()
+  }
+  // 15.7: a field DEFINITION is PrivateFieldAdd (installs the element);
+  // every other write is PrivateSet (requires an existing element). The
+  // Reference carries the SOURCE private name ("#x"); resolve it through the
+  // PrivateEnvironment first, exactly as GetValue does, before deciding.
+  let pk = ref_private_key(rt, r)
+  if is_private_prop_key(pk) {
+    match r.base {
+      RBProp(ov) =>
+        if fd {
+          return private_element_set(rt, ov, pk, w)
+        } else {
+          return private_element_assign(rt, ov, pk, w)
+        }
+      _ => ()
+    }
   }
   match r.base {
     RBUnresolvable =>
