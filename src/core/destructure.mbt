@@ -120,6 +120,31 @@ fn dstr_put(
 }
 
 ///|
+/// 12.15.5.4 KeyedDestructuringAssignmentEvaluation step 1: evaluate the
+/// DestructuringAssignmentTarget's lRef BEFORE step 2's GetV. A simple
+/// target (or the target inside an Initializer) yields a Reference; nested
+/// patterns are handled by assign_pattern at PutValue time.
+fn dstr_lref(
+  rt : RT,
+  env : Int32,
+  this_v : Value,
+  t : Expr,
+) -> Result[Ref?, Flow] {
+  let tgt = match t {
+    EAssign("=", x, _) => x
+    x => x
+  }
+  if spec_simple_target(tgt) {
+    match make_ref_from_expr(rt, env, this_v, tgt) {
+      Ok(r) => Ok(Some(r))
+      Err(e) => Err(e)
+    }
+  } else {
+    Ok(None)
+  }
+}
+
+///|
 fn assign_pattern_dispatch(
   rt : RT,
   env : Int32,
@@ -295,13 +320,28 @@ fn assign_pattern_dispatch(
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
-            let k = to_string(kv, rt)
+            // 13.15.5.2: `name` is the result of ToPropertyKey, which for
+            // an object key runs its user-defined toString/@@toPrimitive.
+            // The internal to_string() projection returns "[object Object]"
+            // and skips those observable side effects, so the subsequent
+            // GetV reads the wrong property entirely.
+            let k = match to_property_key_checked(kv, rt) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
+            // 12.15.5.4: lRef is evaluated BEFORE GetV(value, propertyName).
+            // Computing the target's computed key is observable (targetKey()
+            // and the base's getters), so doing GetV first inverted the log.
+            let lr = match dstr_lref(rt, env, this_v, ve) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
             let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
             used.push(k)
-            let _ = match assign_pattern(rt, env, this_v, ve, pv) {
+            let _ = match dstr_put(rt, env, this_v, ve, lr, pv) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }

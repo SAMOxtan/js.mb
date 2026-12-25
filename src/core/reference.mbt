@@ -99,6 +99,27 @@ fn ref_prop_runtime(base : Value, name : String, strict : Bool) -> Ref {
 }
 
 ///|
+/// 13.3.1.1 / sec-assignment-operators: ToPropertyKey occurs AFTER both
+/// sides of the assignment are evaluated. A computed MemberExpression
+/// therefore evaluates its base and key expressions but stores the raw key
+/// VALUE, resolving it at GetValue / PutValue time. Destructuring relies on
+/// this exact interleaving (iterator-destructuring-property-reference-
+/// target-evaluation-order.js).
+fn ref_prop_deferred(base : Value, kv : Value, strict : Bool) -> Ref {
+  {
+    base: RBProp(base),
+    name: "",
+    strict,
+    this_value: base,
+    super_ref: false,
+    this_uninit: false,
+    runtime_key: true,
+    deferred_key: true,
+    deferred_val: kv,
+  }
+}
+
+///|
 fn ref_unresolvable(name : String, strict : Bool) -> Ref {
   {
     base: RBUnresolvable,
@@ -295,7 +316,9 @@ fn resolve_deferred_key(rt : RT, r : Ref) -> Result[Ref, Flow] {
     strict: r.strict,
     this_value: r.this_value,
     super_ref: r.super_ref,
-    runtime_key: false,
+    // A runtime ToPropertyKey result is an ordinary property key even if it
+    // spells "#x"; super_computed_ref keeps its own (false) projection.
+    runtime_key: r.runtime_key,
     deferred_key: false,
     deferred_val: VUndefined,
     this_uninit: r.this_uninit,
@@ -434,6 +457,14 @@ fn ref_is_env_binding_object(rt : RT, r : Ref) -> Bool {
 
 ///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+  // Resolve a deferred computed key FIRST: the ClassFieldDefinition path
+  // below reads r.name directly, and a field defined through a computed
+  // member expression (class C { ["#m"] = 0 }) would otherwise install the
+  // property under "" instead of the ToPropertyKey result.
+  let r = match resolve_deferred_key(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
   // 15.7.14 ClassFieldDefinitionEvaluation: DefinePropertyOrThrow on the
   // receiver instead of OrdinarySet. An inherited setter must not run, but
   // a Proxy receiver's defineProperty trap is still observable.
@@ -453,10 +484,6 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
         _ => ()
       }
     }
-  }
-  let r = match resolve_deferred_key(rt, r) {
-    Ok(x) => x
-    Err(e) => return Err(e)
   }
   match check_super_this(rt, r) {
     Err(f) => return Err(f)
@@ -637,12 +664,21 @@ fn private_method_kind(rt : RT, v : Value, key : String) -> Bool {
 /// the non-strict no-op result (the strict form is an early error).
 fn delete_ref(rt : RT, r : Ref) -> Result[Value, Flow] {
   // 13.5.1.2: "If IsPropertyReference(ref) is true and ref is a Super
-  // Reference, throw a ReferenceError exception." GetThisBinding already
-  // ran while constructing the Super Reference.
+  // Reference, throw a ReferenceError exception." This MUST precede any
+  // ToPropertyKey conversion: a computed super property's key toString
+  // is never observable on delete (super-property-topropertykey.js).
   if r.super_ref {
     return Err(
       FThrow(error_obj(rt, "ReferenceError", "cannot delete a super property")),
     )
+  }
+  // A property Reference may carry a deferred computed key (ToPropertyKey
+  // is delayed until GetValue / PutValue). Delete must use the resolved
+  // [[ReferencedName]] too, otherwise `delete obj[k]` removed the wrong
+  // property and isConfigurable() in propertyHelper.js failed.
+  let r = match resolve_deferred_key(rt, r) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   match r.base {
     RBProp(v) => {
@@ -972,7 +1008,7 @@ fn make_ref_from_expr(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      Ok(ref_prop_runtime(ov, to_property_key(kv, rt), is_strict(rt)))
+      Ok(ref_prop_deferred(ov, kv, is_strict(rt)))
     }
     _ =>
       Err(FThrow(error_obj(rt, "ReferenceError", "invalid assignment target")))

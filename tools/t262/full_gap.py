@@ -910,6 +910,30 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
         if is_module:
             h = "full_t262_harness_async()" if is_async else "full_t262_harness()"
             fx = fx_of_case.get(c["id"])
+            # INTERPRETING.md / test262 runner: a `_FIXTURE.js` is a
+            # DEPENDENCY, never a standalone test. Goal expansion indexes
+            # these sources under default/strict with expected "OK" so the
+            # whole expanded suite can be scored uniformly; the runner
+            # registers them in the module graph's in-memory registry but
+            # makes a harness-only module the entry. Executing the fixture
+            # body itself produced spurious TypeError/URIError/SyntaxError
+            # completions (throw-a-Fixture, deliberately invalid module
+            # fixtures, cyclic re-export fixtures). Only the entry and its
+            # imports are linked/evaluated by 16.2.1.6, so an unreferenced
+            # registry member is exactly the official "not executed" state.
+            if (c.get("capability") == "module-fixture" and
+                    c["path"].endswith("_FIXTURE.js")):
+                spec = "./" + c["path"].rsplit("/", 1)[-1]
+                pairs = ', '.join(
+                    '("' + sp.replace('"', '') + '", ' + fn + '())'
+                    for sp, fn in (fx or []))
+                tail = ", " + pairs if pairs else ""
+                call = ("eval_t262_module_registry([(\"t262:module\", " +
+                        hb + h + "), (\"" + spec + "\", " + hb + h +
+                        " + " + body + ")" + tail + "])")
+                self_spec = "__fixture_standalone__"
+            else:
+                self_spec = None
             # 16.2.1.5: a module that imports ITSELF (the
             # namespace/internals/*-unint.js family) is ONE ModuleRecord,
             # not an entry plus a separate fixture record. Registering the
@@ -918,14 +942,15 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             # assertion in the entry body saw initialized values. Point the
             # graph's entry at the self-referencing specifier instead;
             # eval_t262_module_registry reads its entry from sources[0].
-            self_spec = None
-            if fx:
+            if self_spec != "__fixture_standalone__" and fx:
                 base = c["path"].rsplit("/", 1)[-1]
                 for sp, _fn in fx:
                     if sp.rsplit("/", 1)[-1] == base:
                         self_spec = sp
                         break
-            if self_spec is not None:
+            if self_spec == "__fixture_standalone__":
+                ()
+            elif self_spec is not None:
                 rest = [(sp, fn) for sp, fn in fx if sp != self_spec]
                 pairs = ', '.join(
                     '("' + sp.replace('"', '') + '", ' + fn + '())'
