@@ -805,8 +805,24 @@ fn eval_for_in_comp(
         let k = ks[i]
         if for_in_seen(visited, k) == false {
           visited.push(k)
-          if ch20_is_symbol_key(k) == false && ch20_is_enumerable(rt, cur, k) {
-            keys.push(VStr(k))
+          if ch20_is_symbol_key(k) == false {
+            // 14.7.5.6 EnumerateObjectProperties calls
+            // [[GetOwnProperty]] on each key. A module namespace's
+            // [[GetOwnProperty]] resolves the live binding, so an
+            // uninitialized cyclic export throws ReferenceError before
+            // any loop body runs (enumerate-binding-uninit.js).
+            let enumerable = match ch20_get_own_desc_trap(rt, cur, k) {
+              Ok(d) =>
+                if d is VUndefined {
+                  false
+                } else {
+                  to_boolean(get_value_prop(rt, d, "enumerable"), rt)
+                }
+              Err(e) => return comp_of_flow(e)
+            }
+            if enumerable {
+              keys.push(VStr(k))
+            }
           }
         }
         i = i + 1

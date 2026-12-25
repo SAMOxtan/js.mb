@@ -198,6 +198,7 @@ fn ref_super_property(
   // 9.1.1.3.4 GetThisBinding via 8.3.2 GetThisEnvironment: a derived
   // constructor's this binding is uninitialized until SuperCall runs.
   let mut uninit = false
+  let mut actual_this : Value = this_v
   let mut te = env
   let mut th = 0
   while te >= 0 && te < rt.envs.length() && th < 64 {
@@ -206,6 +207,16 @@ fn ref_super_property(
       match e.vars["_this_uninit"] {
         VBool(b) => uninit = b
         _ => ()
+      }
+      // 13.3.7.2 MakeSuperPropertyReference step 3: `? env.GetThisBinding()`.
+      // A derived constructor's [[ThisValue]] is the object returned by
+      // Construct(superConstructor, ...) (SuperCall's BindThisValue), NOT
+      // the evaluator's `this_v` argument. Using this_v made `super.foo = x`
+      // inside `class B extends A` write to the provisional instance while
+      // `this` itself was the base constructor's returned object
+      // (super-access-to-tdz-binding.js and the whole derived-super-* family).
+      if uninit == false && e.vars.contains("_this_binding") {
+        actual_this = e.vars["_this_binding"]
       }
       break
     }
@@ -217,7 +228,7 @@ fn ref_super_property(
     base: RBProp(base),
     name: key,
     strict,
-    this_value: this_v,
+    this_value: actual_this,
     super_ref: true,
     this_uninit: uninit,
     runtime_key: false,

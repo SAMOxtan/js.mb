@@ -2094,6 +2094,22 @@ fn call_object_method(
     return Ok(make_array(rt, out))
   }
   if m == "freeze" || m == "seal" {
+    // 10.4.6.8 [[PreventExtensions]]: a module namespace exotic returns
+    // false unconditionally, so SetIntegrityLevel's step 4 throws TypeError
+    // (define-own-property.js "Indirect change requested through
+    // Object.freeze"). It is already non-extensible, but SetIntegrityLevel
+    // still calls the internal method.
+    let fid = obj_id_of(arg(args, 0))
+    if fid >= 0 && fid < rt.objs.length() &&
+      rt.objs[fid].ns_module.length() > 0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot prevent extensions of a module namespace",
+          ),
+        ),
+      )
+    }
     // 7.3.15 SetIntegrityLevel step 4: `? O.[[PreventExtensions]]()`.
     // jillclimb object_integrity routes Prevent | Set(_) through the
     // SAME Reflect::PreventExtensions internal-method dispatch, and
@@ -2404,6 +2420,19 @@ fn call_object_method(
   if m == "preventExtensions" {
     // 20.1.2.20: non-objects are returned unchanged.
     let v = arg(args, 0)
+    // 10.4.6.8: [[PreventExtensions]] on a module namespace is false,
+    // and step 3 turns that into a TypeError.
+    let pid0 = obj_id_of(v)
+    if pid0 >= 0 && pid0 < rt.objs.length() &&
+      rt.objs[pid0].ns_module.length() > 0 {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot prevent extensions of a module namespace",
+          ),
+        ),
+      )
+    }
     match v {
       VObj(id) =>
         // step 2: ? O.[[PreventExtensions]](). For a Proxy that is

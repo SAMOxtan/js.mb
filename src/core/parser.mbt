@@ -4784,6 +4784,15 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   if is_async && is_gen {
     p.await_param = true
     p.yield_param = true
+  } else {
+    // 15.2.1 FunctionExpression:
+    //   function BindingIdentifier[~Yield, ?Await]opt ( ... )
+    // The BindingIdentifier does NOT inherit the enclosing [Yield] grammar
+    // parameter. `yield` may therefore name a FunctionExpression inside a
+    // generator body (yield-as-function-expression-binding-identifier.js),
+    // while an AsyncGeneratorExpression uses [+Yield, +Await] for its name
+    // (early-errors-expression-*-as-function-binding-identifier.js).
+    p.yield_param = false
   }
   let mut name : String? = None
   let bn = binding_name_at(p)
