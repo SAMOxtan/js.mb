@@ -1962,25 +1962,20 @@ fn reflect_construct(
           Err(e) => return Err(e)
         }
       } else {
-        let pv = get_value_prop(rt, new_target, "prototype")
-        let pid = match pv {
-          VObj(id) => id
-          _ => proto_of(rt, "Object")
-        }
-        let obj = new_obj(rt, "Object", pid)
-        // 10.2.1 OrdinaryCallBindThis consumes construct_target as the
-        // function's new.target; Reflect.construct must supply newTarget.
-        let saved_ct = rt.construct_target[0]
-        rt.construct_target[0] = new_target
-        let cv = match call_value(rt, VObj(obj), target, argv) {
+        // 28.1.2 step 6 / 10.2.2 step 12: Construct(target, args,
+        // newTarget). The derived [[Construct]] returns GetThisBinding(),
+        // i.e. the object SuperCall's BindThisValue installed — NOT the
+        // provisional ordinary object allocated here. The inline copy of
+        // OrdinaryCallEvaluateBody used to return its undefined body
+        // result, so Reflect.construct(Child, ..., nt) leaked a fresh
+        // unrelated object (call-construct-invocation.js asserted
+        // `thisValue === instance`). construct_newtarget owns that
+        // GetThisBinding step; reuse it (argv has already been processed,
+        // so GetPrototypeFromConstructor still runs after ToIndex).
+        match construct_newtarget(rt, target, argv, new_target) {
           Ok(v) => v
-          Err(e) => {
-            rt.construct_target[0] = saved_ct
-            return Err(e)
-          }
+          Err(e) => return Err(e)
         }
-        rt.construct_target[0] = saved_ct
-        cv
       }
     }
     VNative(n) =>
