@@ -440,12 +440,23 @@ fn st_options(rt : RT, v : Value) -> Result[Value, Flow] {
 /// Snapshot enumerable own keys, then Get each in order, dropping keys
 /// whose value is undefined. Keys stay in [[OwnPropertyKeys]] order
 /// (including symbol keys in their "Symbol(desc)" encoding).
+/// sec-iterator.zipkeyed: enumerate the iterables object's own enumerable
+/// string keys and open EACH underlying iterator immediately, in key order.
+/// The spec's observable order is [[OwnPropertyKeys]] then, per key,
+/// [[GetOwnProperty]] -> [[Get]] -> GetIteratorFlattenable (which reads
+/// @@iterator / next). Collecting all the values first and flattening them
+/// in a second pass put every [[Get]] before every iterator read
+/// (zipKeyed/iterables-iteration.js). The already-opened iterators are
+/// appended to the caller's live slots so IfAbruptCloseIterators can close
+/// them in reverse when one of the later steps throws.
 fn st_zip_keyed_values(
   rt : RT,
   iterables : Value,
-) -> Result[Array[(String, Value)], Flow] {
+  keys : Array[Value],
+  iters : Array[Value],
+  openf : Array[Value],
+) -> Result[Unit, Flow] {
   let ks = ch20_own_keys(rt, iterables)
-  let out : Array[(String, Value)] = []
   let mut i = 0
   while i < ks.length() {
     // 10.5.4.4 [[GetOwnProperty]]: for a Proxy receiver the
@@ -463,12 +474,18 @@ fn st_zip_keyed_values(
         Err(e) => return Err(e)
       }
       if (v is VUndefined) == false {
-        out.push((ks[i], v))
+        let it = match st_flatten(rt, v, true) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        keys.push(VStr(ks[i]))
+        iters.push(it)
+        openf.push(VBool(true))
       }
     }
     i = i + 1
   }
-  Ok(out)
+  Ok(())
 }
 
 ///|
@@ -603,26 +620,16 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
   let mut input_iter : Value = VUndefined
   // Open the underlying iterators in spec order. An abrupt completion
   // must close the already opened ones (IfAbruptCloseIterators).
+  // The SOURCE iterables iterator is closed only when the abrupt came
+  // from GetIteratorFlattenable on a value it had just yielded — an
+  // abrupt IteratorStepValue on the source itself leaves it unclosed
+  // (iterables-iteration-iterator-step-value-abrupt-completion.js).
+  let mut close_input_on_failure = false
   let mut failure : Flow? = None
   if keyed {
-    let pairs = match st_zip_keyed_values(rt, iterables) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    let mut i = 0
-    while i < pairs.length() {
-      match st_flatten(rt, pairs[i].1, true) {
-        Ok(x) => {
-          keys.push(VStr(pairs[i].0))
-          iters.push(x)
-          openf.push(VBool(true))
-        }
-        Err(e) => {
-          failure = Some(e)
-          i = pairs.length()
-        }
-      }
-      i = i + 1
+    match st_zip_keyed_values(rt, iterables, keys, iters, openf) {
+      Ok(_) => ()
+      Err(e) => failure = Some(e)
     }
   } else {
     match iter_get(rt, iterables) {
@@ -642,6 +649,7 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
               }
               Err(e) => {
                 failure = Some(e)
+                close_input_on_failure = true
                 loop_guard = 100000
               }
             }
@@ -670,7 +678,7 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
         i = i + 1
       }
       let _ = st_close_all(rt, iters, flags)
-      if (input_iter is VUndefined) == false {
+      if close_input_on_failure && (input_iter is VUndefined) == false {
         let _ = iter_close(rt, input_iter)
       }
       return Err(e)
@@ -780,6 +788,7 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
             // IteratorStep (not StepValue) so the result object is seen.
             let mut k = 1
             let mut bad = false
+            let mut pending_step : Flow? = None
             while k < n {
               if flags[k] {
                 match iter_step(rt, iters[k]) {
@@ -792,8 +801,19 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
                     // hook) and must not be closed again below.
                     flags[k] = false
                   }
-                  Err(_) => {
+                  Err(e) => {
+                    // IfAbruptCloseIterators: an abrupt IteratorStep is
+                    // the ORIGINAL completion. The iterator whose next()
+                    // threw is NOT closed again; close the OTHER still-open
+                    // iterators in reverse with a throw completion (their
+                    // own close errors are suppressed) and propagate it,
+                    // NOT "iterators have different lengths"
+                    // (iterator-zip-iteration-strict-iterator-step-
+                    // abrupt-completion.js expects no
+                    // "unexpected call second return").
+                    flags[k] = false
                     bad = true
+                    pending_step = Some(e)
                     k = n
                   }
                 }
@@ -806,9 +826,10 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
             // is NOT called (strict-checks-remaining-done.js asserts no
             // return hook runs). Only a length mismatch closes the rest.
             if bad {
-              match st_close_all(rt, iters, flags) {
-                Ok(_) => ()
-                Err(cf) => return Err(cf)
+              let _ = st_close_all(rt, iters, flags)
+              match pending_step {
+                Some(e) => return Err(e)
+                None => ()
               }
               return st_type_error(rt, "iterators have different lengths")
             }

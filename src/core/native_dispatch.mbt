@@ -1267,6 +1267,33 @@ fn ch23_apply_newtarget_proto(
           _ => ()
         }
       }
+    (VFunc(fid), VFunc(nt)) => {
+      // 20.2.1.1 CreateDynamicFunction: the new function's [[Prototype]]
+      // is GetPrototypeFromConstructor(newTarget, %Function.prototype%),
+      // NOT the intrinsic directly. `class Sub extends Function {};
+      // new Sub()` must produce a function whose chain contains
+      // Sub.prototype (subclass-builtins/subclass-Function.js). Function
+      // objects are not Obj ids, so the VObj arm above cannot stamp them.
+      if fid >= 0 && fid < rt.funcs.length() &&
+        nt >= 0 && nt < rt.funcs.length() {
+        let nf = rt.funcs[nt]
+        if nf.props.contains("prototype") ||
+          nf.getters.contains("prototype") ||
+          nf.setters.contains("prototype") {
+          let pv = match get_prop_accessor(rt, new_target, "prototype") {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          match pv {
+            VObj(pp) =>
+              if pp != proto_of(rt, kind) {
+                rt.func_prototypes[fid] = VObj(pp)
+              }
+            _ => ()
+          }
+        }
+      }
+    }
     _ => ()
   }
   Ok(v)

@@ -57,6 +57,15 @@ fn gen_create(
     rt.envs[venv].vars[vnames[hi]] = VUndefined
     hi = hi + 1
   }
+  // 9.2.12 FunctionDeclarationInstantiation: HoistableDeclarations in a
+  // FunctionBody are lexically scoped and instantiated (as function
+  // objects) at CALL time, not when the suspended body first runs. The
+  // generator CEK machine walks f.body statement-by-statement without
+  // eval_stmt_list_comp's hoist_func_decls, so a `function f(){}` inside
+  // a generator was invisible to the body (param-dflt-yield-non-strict.js
+  // reported "ReferenceError: f is not defined"). SFunc evaluates to the
+  // empty Completion in the CEK machine, so this is the only binding site.
+  hoist_func_decls(rt, venv, f.body)
   let arguments_obj = make_array(rt, fargs)
   // 10.2.1.1: bind `arguments` on the PARAMETER environment so default
   // value expressions (evaluated by bind_params(rt, env, ...)) can see it.
