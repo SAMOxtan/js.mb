@@ -1321,6 +1321,65 @@ fn read_template(l : Lexer) -> Result[String, String] {
 }
 
 ///|
+/// B.1.4 SingleLineHTMLCloseComment: `-->` starts a comment only when the
+/// preceding source is LineTerminatorSequence + WhiteSpace*, a
+/// SingleLineDelimitedCommentSequence (`/* ... */` without a line break),
+/// or a MultiLineComment CONTAINING a LineTerminator (equivalent to a
+/// LineTerminatorSequence). `a-->b` and `x; /*c*/ -->` are ordinary tokens.
+/// Walking back over whitespace alone missed the two comment forms and made
+/// annexB/language/comments/* parse-fail as a whole file.
+fn html_close_allowed(l : Lexer) -> Bool {
+  let mut j = l.pos - 1
+  let mut hops = 0
+  while hops < 200000 {
+    hops = hops + 1
+    let c = peek(l, j - l.pos)
+    if c < 0 {
+      return true
+    }
+    if is_line_terminator(c) {
+      return true
+    }
+    if is_whitespace(c) {
+      j = j - 1
+      continue
+    }
+    // MultiLineComment ending immediately before `-->` (`*/`).
+    if c == 47 && peek(l, j - l.pos - 1) == 42 {
+      let mut q = j - 2
+      let mut start = -1
+      let mut g2 = 0
+      while q >= 0 && g2 < 200000 {
+        g2 = g2 + 1
+        // Find the OPENING `/*` (not the `*/` we just walked past).
+        if peek(l, q - l.pos) == 47 && peek(l, q - l.pos + 1) == 42 {
+          start = q
+          break
+        }
+        q = q - 1
+      }
+      if start >= 0 {
+        let mut has_nl = false
+        let mut t = start
+        while t <= j {
+          if is_line_terminator(peek(l, t - l.pos)) {
+            has_nl = true
+          }
+          t = t + 1
+        }
+        if has_nl {
+          return true
+        }
+        j = start - 1
+        continue
+      }
+    }
+    return false
+  }
+  false
+}
+
+///|
 /// Scan ECMAScript source into tokens. The final token is always Eof.
 fn scan_tokens(source : String, allow_html : Bool) -> Result[Lexer, String] {
   let l : Lexer = {
@@ -1369,29 +1428,15 @@ fn scan_tokens(source : String, allow_html : Bool) -> Result[Lexer, String] {
     // B.1.4 SingleLineHTMLCloseComment requires a preceding
     // LineTerminatorSequence (plus optional WhiteSpace). Walk back over
     // non-LineTerminator whitespace only; `a-->b` stays `a-- > b`.
-    if c == 45 && peek(l, 1) == 45 && peek(l, 2) == 62 {
-      let mut hj = l.pos - 1
-      let mut html_nl = false
-      while hj >= 0 {
-        let hc = peek(l, hj - l.pos)
-        if is_line_terminator(hc) {
-          html_nl = true
-          break
-        }
-        if is_whitespace(hc) == false {
-          break
-        }
-        hj = hj - 1
+    if c == 45 && peek(l, 1) == 45 && peek(l, 2) == 62 &&
+      html_close_allowed(l) {
+      if l.allow_html_comments == false {
+        return Err("HTML-like comments are not available in module code")
       }
-      if html_nl {
-        if l.allow_html_comments == false {
-          return Err("HTML-like comments are not available in module code")
-        }
-        while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
-          advance(l)
-        }
-        continue
+      while peek(l, 0) != -1 && is_line_terminator(peek(l, 0)) == false {
+        advance(l)
       }
+      continue
     }
     // comments
     if c == 47 && peek(l, 1) == 47 {

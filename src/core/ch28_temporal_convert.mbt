@@ -692,6 +692,21 @@ fn tm_read_fields(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 28.x ParseUTCOffset: offset SYNTAX is validated before the numeric
+    // fields (notably `year: Symbol()`) are converted, so an invalid
+    // offset string throws RangeError even when year has a bad type
+    // (offset-string-invalid.js "UTC offset syntax is validated before
+    // year type is validated"). Offset MATCHING stays downstream in
+    // tm_plain_from_bag, i.e. after year type validation.
+    match offset {
+      VStr(os) =>
+        if tm_offset_head(rt, os).length() == 0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid offset string")),
+          )
+        }
+      _ => ()
+    }
   }
   if want_time {
     second = match tm_bag_value(rt, bag, "second") {
@@ -748,6 +763,48 @@ fn tm_field_int(rt : RT, v : Value) -> Result[Int32, Flow] {
 }
 
 ///|
+/// 28.x ParseUTCOffset: validate an offset STRING and return its ±HH:MM
+/// head for zone agreement. Empty means the syntax is invalid.
+/// ±HH:MM[:SS[.fraction]] (extended) and ±HHMM[SS[.fraction]] (compact)
+/// are valid offset STRINGS even though a TimeZoneIdentifier must have
+/// minute precision, so the tail is checked exactly and only the head is
+/// used for zone agreement.
+fn tm_offset_head(rt : RT, os : String) -> String {
+  let os_norm = tm_normalize_offset_id(os)
+  if os_norm.length() > 0 {
+    return os_norm
+  }
+  if os.length() > 6 &&
+    (os[0].to_int() == 43 || os[0].to_int() == 45) &&
+    tm_iso_digits(os, 1, 2) >= 0 &&
+    os[3].to_int() == 58 {
+    let head = tm_normalize_offset_id(slice_str(os, 0, 6))
+    let rest = slice_str(os, 6, os.length())
+    let mut tail_ok = false
+    if rest.length() == 0 {
+      tail_ok = true
+    } else if rest[0].to_int() == 58 {
+      // extended tail: :SS[.fraction] only (no compact mix)
+      if rest.length() >= 3 && tm_iso_digits(rest, 1, 2) >= 0 {
+        let t = slice_str(rest, 3, rest.length())
+        if t.length() == 0 {
+          tail_ok = true
+        } else if (t[0].to_int() == 46 || t[0].to_int() == 44) &&
+          t.length() >= 2 &&
+          t.length() <= 10 &&
+          tm_iso_digits(t, 1, t.length() - 1) >= 0 {
+          tail_ok = true
+        }
+      }
+    }
+    if head.length() > 0 && tail_ok {
+      return head
+    }
+  }
+  return ""
+}
+
+///|
 /// Build an ISO date/time record from a property bag (28.x
 /// ToTemporalXRecord + CalendarDateFromFields / CalendarResolveFields).
 fn tm_plain_from_bag(
@@ -759,6 +816,18 @@ fn tm_plain_from_bag(
   let f = match tm_read_fields(rt, cname, bag, false) {
     Ok(x) => x
     Err(e) => return Err(e)
+  }
+  // 28.x ToTemporalZonedDateTimeRecord: disambiguation / offset are read
+  // AFTER PrepareTemporalFields (tm_read_fields above) but BEFORE
+  // GetTemporalOverflowOption, giving the observable order
+  // item fields -> disambiguation -> offset -> overflow
+  // (from/order-of-operations.js). The static from() layer only does this
+  // for same-brand instances and strings, never for property bags.
+  if cname == "ZonedDateTime" && (options is VUndefined) == false {
+    match tm_options_check(rt, "fromZDT", options) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   // 28.x: GetTemporalOverflowOption happens AFTER PrepareTemporalFields.
   // The caller no longer passes a pre-read overflow string.
@@ -1081,43 +1150,10 @@ fn tm_plain_from_bag(
             FThrow(error_obj(rt, "TypeError", "offset must be a string")),
           )
       }
-      let os_norm = tm_normalize_offset_id(os)
-      // 28.x ParseUTCOffset: ±HH:MM[:SS[.fraction]] (extended) and
-      // ±HHMM[SS[.fraction]] (compact) are valid offset STRINGS even
-      // though a TimeZoneIdentifier must be minute precision. Validate
-      // the tail exactly and use the ±HH:MM head for zone agreement.
-      let os_head = if os_norm.length() == 0 &&
-        os.length() > 6 &&
-        (os[0].to_int() == 43 || os[0].to_int() == 45) &&
-        tm_iso_digits(os, 1, 2) >= 0 &&
-        os[3].to_int() == 58 {
-        let head = tm_normalize_offset_id(slice_str(os, 0, 6))
-        let rest = slice_str(os, 6, os.length())
-        let mut tail_ok = false
-        if rest.length() == 0 {
-          tail_ok = true
-        } else if rest[0].to_int() == 58 {
-          // extended tail: :SS[.fraction] only (no compact mix)
-          if rest.length() >= 3 && tm_iso_digits(rest, 1, 2) >= 0 {
-            let t = slice_str(rest, 3, rest.length())
-            if t.length() == 0 {
-              tail_ok = true
-            } else if (t[0].to_int() == 46 || t[0].to_int() == 44) &&
-              t.length() >= 2 &&
-              t.length() <= 10 &&
-              tm_iso_digits(t, 1, t.length() - 1) >= 0 {
-              tail_ok = true
-            }
-          }
-        }
-        if head.length() > 0 && tail_ok {
-          head
-        } else {
-          ""
-        }
-      } else {
-        os_norm
-      }
+      // The syntax check already ran in tm_read_fields (before the
+      // numeric fields were converted); here we only need the head for
+      // zone agreement.
+      let os_head = tm_offset_head(rt, os)
       if os_head.length() == 0 {
         return Err(FThrow(error_obj(rt, "RangeError", "invalid offset string")))
       }

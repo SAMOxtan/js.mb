@@ -103,6 +103,22 @@ fn tm_static(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
+      // 28.x ZonedDateTime.from: GetTemporalOverflowOption is observable
+      // for the STRING path too (from/overflow-invalid-string.js,
+      // from/overflow-wrong-type.js). It runs AFTER the string was parsed
+      // and disambiguation/offset were read, so an out-of-range string
+      // still never touches options
+      // (observable-get-overflow-argument-string-invalid.js).
+      // "fromZDT" cannot include "overflow": the property-bag path reads
+      // it later via tm_plain_from_bag/tm_overflow_of, and reading it
+      // here as well would duplicate the observable Get/toString triple.
+      if cname == "ZonedDateTime" &&
+        (tm_arg(args, 1) is VUndefined) == false {
+        match tm_opt_read(rt, tm_arg(args, 1), "overflow", false) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
       return Ok(VObj(id))
     }
     // 28.x ToTemporalX: the item's fields are observed BEFORE
@@ -118,7 +134,23 @@ fn tm_static(
     // 28.x ZonedDateTime.from: disambiguation / offset must be observed
     // before the property bag's algorithmic validation (monthCode).
     // overflow is read downstream by tm_plain_from_bag, so no double Get.
-    if cname == "ZonedDateTime" {
+    // 28.x ToTemporalZonedDateTime: for a PROPERTY BAG the
+    // disambiguation / offset options are read AFTER PrepareTemporalFields
+    // (from/order-of-operations.js), and for an invalid primitive item the
+    // TypeError must happen BEFORE any option Get at all
+    // (observable-get-overflow-argument-primitive.js "Failing call before
+    // options is processed"). tm_plain_from_bag now owns that read. Only a
+    // same-brand instance (which has no field bag) keeps the static-layer
+    // order, so ZonedDateTime.from(zdt, options) still observes
+    // disambiguation -> offset -> overflow.
+    let zdt_same_brand = match item {
+      VObj(oid) =>
+        oid >= 0 &&
+        oid < rt.objs.length() &&
+        rt.objs[oid].kind == tm_brand("ZonedDateTime")
+      _ => false
+    }
+    if cname == "ZonedDateTime" && zdt_same_brand {
       match tm_options_check(rt, "fromZDT", tm_arg(args, 1)) {
         Ok(_) => ()
         Err(e) => return Err(e)

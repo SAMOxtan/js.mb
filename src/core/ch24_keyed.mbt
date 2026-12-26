@@ -245,7 +245,10 @@ fn call_map_method(
   }
   if m == "forEach" {
     let cb = arg(args, 0)
-    if is_nullish(cb) {
+    // 24.1.3.5 step 3: IsCallable(callbackfn) — EVERY non-callable
+    // argument is a TypeError, not just null/undefined
+    // (first-argument-is-not-callable.js).
+    if ch27_callable(cb) == false {
       return Err(
         FThrow(
           error_obj(
@@ -255,20 +258,82 @@ fn call_map_method(
       )
     }
     let this_arg = arg(args, 1)
-    let e = rt.objs[id].elems
-    // 24.1.3.5: the callback may delete entries, shrinking [[MapData]].
-    // Re-check the live length each iteration instead of caching n; an
-    // out-of-range index would trap in WASM.
-    let mut i = 0
-    while i + 1 < e.length() {
-      let k = e[i]
-      let v = e[i + 1]
-      let call_args : Array[Value] = [v, k, this_v]
-      let _ = match call_value(rt, this_arg, cb, call_args) {
-        Ok(x) => x
-        Err(err) => return Err(err)
+    // 24.1.3.5 step 7: `entries` is a List whose deleted slots become
+    // "empty"; set appends a NEW slot, so deleting a visited key and
+    // re-adding it makes forEach revisit it. Our [[MapData]] is a
+    // compressed [k,v,k,v,...] array, so model the empty bitmap over
+    // ENTRY PAIRS (same algorithm as Set.prototype.forEach below).
+    let ek : Array[Value] = []
+    let ev : Array[Value] = []
+    let empty : Array[Bool] = []
+    let live0 = rt.objs[id].elems
+    let mut q0 = 0
+    while q0 + 1 < live0.length() {
+      ek.push(live0[q0])
+      ev.push(live0[q0 + 1])
+      empty.push(false)
+      q0 = q0 + 2
+    }
+    let mut j = 0
+    while true {
+      // Re-align: live elems == non-empty entries, in order, plus any
+      // pairs appended by the callback. Map keys are unique and a
+      // delete compacts the array, so the first mismatch is the entry
+      // that was removed.
+      let live = rt.objs[id].elems
+      let mut li = 0
+      let mut ei = 0
+      while li + 1 < live.length() && ei < ek.length() {
+        if empty[ei] {
+          ei = ei + 1
+          continue
+        }
+        if spec_same_value_zero(live[li], ek[ei]) == false {
+          empty[ei] = true
+          ei = ei + 1
+          continue
+        }
+        li = li + 2
+        ei = ei + 1
       }
-      i = i + 2
+      while ei < ek.length() {
+        if empty[ei] == false {
+          empty[ei] = true
+        }
+        ei = ei + 1
+      }
+      while li + 1 < live.length() {
+        ek.push(live[li])
+        ev.push(live[li + 1])
+        empty.push(false)
+        li = li + 2
+      }
+      if j >= ek.length() {
+        break
+      }
+      if empty[j] == false {
+        // A value re-set for an EXISTING key does not append a slot but
+        // must be observed on the revisit (24.1.3.5 step 7.b): look up
+        // the CURRENT value in live [[MapData]] by key.
+        let k = ek[j]
+        let mut use_v = ev[j]
+        let live = rt.objs[id].elems
+        let mut q = 0
+        while q + 1 < live.length() {
+          if spec_same_value_zero(live[q], k) {
+            use_v = live[q + 1]
+            q = live.length()
+          } else {
+            q = q + 2
+          }
+        }
+        let call_args : Array[Value] = [use_v, k, this_v]
+        let _ = match call_value(rt, this_arg, cb, call_args) {
+          Ok(x) => x
+          Err(err) => return Err(err)
+        }
+      }
+      j = j + 1
     }
     return Ok(VUndefined)
   }

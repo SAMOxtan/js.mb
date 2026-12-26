@@ -960,6 +960,27 @@ fn ch22r_parse_escape(
     if p.unicode && p.vmode == false {
       return Err("Invalid control escape")
     }
+    // B.1.4 Annex B: in [~U] code a `\c` NOT followed by a
+    // ControlLetter (or, in a class, a ClassControlLetter) is an
+    // IdentityEscape matching the literal `\` followed by the
+    // PatternCharacter / ClassAtom `c`. Returning only Ch22rNChar(99)
+    // dropped the backslash, so `\cА` matched "cА" instead of "\\cА"
+    // (RegExp-control-escape-russian-letter.js) and `[\cА]` lacked
+    // both `\` and the following letter
+    // (RegExp-invalid-control-escape-character-class.js).
+    if p.unicode == false && p.vmode == false {
+      if in_class {
+        return Ok(Ch22rNClass([(92, 92), (99, 99)], false))
+      }
+      // Rewind past the `c`: the `\` is an Annex B IdentityEscape Atom,
+      // while `c` must be parsed as a SEPARATE PatternCharacter by the
+      // enclosing seq, so a following quantifier binds to `c` only
+      // (`\c*` == literal `\` + `c*`, NOT (`\c`)*). Returning a
+      // Concat made the whole pair quantifiable and matched the empty
+      // string everywhere (RegExp-control-escape-russian-letter.js).
+      p.pos = p.pos - 1
+      return Ok(Ch22rNChar(92))
+    }
     return Ok(Ch22rNChar(99))
   }
   if c == 107 &&

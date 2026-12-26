@@ -605,21 +605,29 @@ fn ch20_array_set_length(
   if new_len != n2 {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
   }
+  // 10.4.2.2 step 10: `currentDesc` is re-read AFTER the two observable
+  // ToPrimitive(number) conversions. The second valueOf can make "length"
+  // non-writable (define-own-prop-length-coercion-order.js), and the
+  // descriptor invariants below must see that NEW state — using the
+  // cached cur_w silently restored writable:true and no TypeError was
+  // thrown.
+  let cur_w2 = ch20_flag_at(ch20_flags_of(rt, target, "length"), 0)
+  let cur_len2 = to_number(get_value_prop(rt, target, "length"), rt)
   // steps 11/15: OrdinaryDefineOwnProperty's descriptor invariants.
   if is_accessor_descriptor(d) ||
-    (d.has_writable && d.writable && cur_w == false) ||
+    (d.has_writable && d.writable && cur_w2 == false) ||
     (d.has_enumerable && d.enumerable) ||
     (d.has_configurable && d.configurable) {
     return Ok(false)
   }
-  let new_w = if d.has_writable { d.writable } else { cur_w }
-  if new_len >= cur_len {
+  let new_w = if d.has_writable { d.writable } else { cur_w2 }
+  if new_len >= cur_len2 {
     // 10.4.2.2 step 15 -> OrdinaryDefineOwnProperty -> 10.1.6.3
     // step 2.e: a non-writable data property can only be
     // redefined with a SameValue value. Growing length past 0 on a
     // non-writable "length" must therefore return false, which
     // DefinePropertyOrThrow turns into TypeError (15.2.3.6-4-162.js).
-    if cur_w == false && new_len != cur_len {
+    if cur_w2 == false && new_len != cur_len2 {
       return Ok(false)
     }
     set_prop(rt, oid, "length", VNum(new_len))
@@ -627,12 +635,12 @@ fn ch20_array_set_length(
     return Ok(true)
   }
   // step 12: shrinking a non-writable length returns false.
-  if cur_w == false {
+  if cur_w2 == false {
     return Ok(false)
   }
   // step 17: delete elements from the end. A non-configurable element
   // stops the loop, sets length to index+1 and returns false.
-  let mut k = cur_len - 1.0
+  let mut k = cur_len2 - 1.0
   while k >= new_len && k >= 0.0 {
     let ks = k.to_int().to_string()
     if spec_has_own_prop(rt, target, ks) &&
