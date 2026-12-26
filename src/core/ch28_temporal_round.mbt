@@ -734,6 +734,42 @@ fn tm_difference(
     let (rid_a, rid_b) = if swapped { (id_b, id_a) } else { (id_a, id_b) }
     let rem = tm_remainder_ns(rt, rid_a, rid_b, cname, days)
     let rem_signed = if swapped { tm_dec_neg(rem) } else { rem }
+    // jillclimb temporal_span::difference: "Both plain algorithms handle
+    // equal endpoints before checking their ranges." NudgeToCalendarUnit
+    // would otherwise probe AddISODate candidates from an endpoint whose
+    // own ISO date sits outside ISODateWithinLimits — e.g. the minimum
+    // PlainYearMonth (-271821-04) has ISO date (-271821, 4, 1), so
+    // minYearMonth.since(minYearMonth) threw "ISO date before minimum"
+    // (throws-if-year-outside-valid-iso-range.js).
+    if years == 0 && months == 0 && days == 0 &&
+      tm_dec_cmp(rem_signed, "0") == 0 {
+      let zero : Array[Double] = [
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+      ]
+      return Ok(tm_make_duration(rt, zero))
+    }
+    // jillclimb temporal_relative / 28.x DifferenceISODate: after the
+    // equal-endpoint fast return, BOTH endpoints must satisfy
+    // ISODateWithinLimits ("Midnight on the first legal date is out of
+    // range"). A minimum PlainYearMonth's first day (-271821, 4, 1) is
+    // outside the ±100000000-day limit, so minYearMonth.since(epoch)
+    // and .until(epoch) must throw RangeError
+    // (throws-if-year-outside-valid-iso-range.js), while a boundary-month
+    // first day inside the limit (275760, 9, 1) stays legal.
+    match tm_iso_range(rt, lo.0, lo.1, lo.2) {
+      Ok(_) => ()
+      Err(_) =>
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+        )
+    }
+    match tm_iso_range(rt, hi.0, hi.1, hi.2) {
+      Ok(_) => ()
+      Err(_) =>
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+        )
+    }
     // Rounding to a calendar unit requires NudgeToCalendarUnit, not a
     // fixed-nanosecond division (until/roundingmode-* with smallestUnit
     // "years" / "months").
@@ -787,6 +823,18 @@ fn tm_difference(
       f[0] = ry.to_double() * sign
       f[1] = rm.to_double() * sign
       f[3] = rd.to_double() * sign
+      // 28.x BalanceDateDurationRelative re-balances ONLY up to
+      // largestUnit. With largestUnit "month" the calendar years must
+      // stay folded into months (35 years 2 months -> 422 months),
+      // otherwise the re-balance above undoes the folding in
+      // tm_round_and_decompose and emits years again
+      // (ZonedDateTime/prototype/since/largestunit.js,
+      // PlainDateTime/prototype/since/no-unnecessary-units.js,
+      // until/units-changed.js "does not include higher units").
+      if lr == 1 {
+        f[1] = f[0] * 12.0 + f[1]
+        f[0] = 0.0
+      }
     }
     return Ok(tm_make_duration(rt, f))
   }

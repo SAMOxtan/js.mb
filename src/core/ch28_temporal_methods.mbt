@@ -69,10 +69,16 @@ fn tm_iso_range(rt : RT, y : Int32, m : Int32, d : Int32) -> Result[Unit, Flow] 
     return Err(FThrow(error_obj(rt, "RangeError", "ISO month out of range")))
   }
   if y == 275760 && (m > 9 || (m == 9 && d > 13)) {
-    return Err(FThrow(error_obj(rt, "RangeError", "ISO date beyond maximum")))
+    let at = " (" + y.to_string() + "-" + m.to_string() + "-" + d.to_string() + ")"
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ISO date beyond maximum" + at)),
+    )
   }
   if y == -271821 && (m < 4 || (m == 4 && d < 19)) {
-    return Err(FThrow(error_obj(rt, "RangeError", "ISO date before minimum")))
+    let at = " (" + y.to_string() + "-" + m.to_string() + "-" + d.to_string() + ")"
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ISO date before minimum" + at)),
+    )
   }
   if d < 1 || d > tm_days_in_month(y, m) {
     return Err(FThrow(error_obj(rt, "RangeError", "ISO day out of range")))

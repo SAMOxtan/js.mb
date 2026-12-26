@@ -335,6 +335,13 @@ fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
   let y = tm_num_field(rt, id, "year")
   let mo = tm_num_field(rt, id, "month")
   let d = tm_num_field(rt, id, "day")
+  // 28.x / test262 argument-string-limits.js: a PlainYearMonth difference
+  // is taken between the FIRST DAYS of the two months. The "day" slot is
+  // the referenceISODay (which a string like "+275760-09-30" sets to 30)
+  // and must not drive the ISODateWithinLimits check of the endpoint.
+  if cname == "PlainYearMonth" && mo >= 1 && mo <= 12 {
+    return (y, mo, 1)
+  }
   if mo >= 1 && mo <= 12 && d >= 1 {
     return (y, mo, d)
   }

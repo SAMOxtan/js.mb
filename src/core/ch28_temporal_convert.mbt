@@ -1017,11 +1017,21 @@ fn tm_plain_from_bag(
       d = maxd
     }
   }
-  // 28.x PlainYearMonth is MONTH-granularity: the ISO date limit
-  // -271821-04-19 must not reject month 04 itself (its referenceISODay
-  // is a separate field). All other cnames keep the day-granularity check.
-  let range_d = if cname == "PlainYearMonth" && y == -271821 && mo == 4 {
-    19
+  // 28.x / jillclimb Temporal::new: a PlainYearMonth's bounds are
+  // MONTH-granularity, ((-271821, 4) ..= (275760, 9)); the referenceISODay
+  // is a separate field and the ISO date (y, m, 1) of the boundary months
+  // may lie outside ISODateWithinLimits. Probing the DATE limit with the
+  // reference day rejected the legal argument-string "+275760-09-30"
+  // (argument-string-limits.js) while "-271821-04" needed day 19.
+  // All other cnames keep the day-granularity check.
+  let range_d = if cname == "PlainYearMonth" {
+    if y == -271821 && mo == 4 {
+      19
+    } else if y == 275760 && mo == 9 {
+      1
+    } else {
+      d
+    }
   } else {
     d
   }
