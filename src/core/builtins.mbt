@@ -485,13 +485,20 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
     p = kp
   }
   let id = new_obj(rt, "Error", p)
+  // 20.5.1.1 / 20.5.8: `message` is the ONLY own data property installed
+  // by the Error constructor (W=true, E=false, C=true). `name` and
+  // `constructor` are inherited from <kind>.prototype, so setting them as
+  // own enumerable props made JSON.stringify(err) emit {"name":...} and
+  // Object.keys(err) include "name" (stack/instance-not-enumerable.js).
   set_prop(rt, id, "message", VStr(msg))
-  set_prop(rt, id, "name", VStr(kind))
+  ch20_set_flags(rt, VObj(id), "message", true, false, true)
   // 20.5: an Error instance inherits `constructor` from its realm's
   // <kind>.prototype; expose it directly so assert.throws(K, ...) and
-  // `err instanceof K` can identify the error constructor.
+  // `err instanceof K` can identify the error constructor, but keep the
+  // same non-enumerable attribute record as the inherited property.
   if rt.envs.length() > 0 && rt.envs[0].vars.contains(kind) {
     set_prop(rt, id, "constructor", rt.envs[0].vars[kind])
+    ch20_set_flags(rt, VObj(id), "constructor", true, false, true)
   }
   VObj(id)
 }

@@ -1122,6 +1122,13 @@ fn call_iterator_method(
   // cursor — putting next() after it returned done:true on the first call.
   if m == "next" {
     let id = obj_id_of(this_v)
+    // 22.2.7.2.1: a RegExpStringIterator is LAZY — RegExpExec (and its
+    // observable Get(R, "exec")) happens on EVERY next(), not at
+    // @@matchAll time. This must precede the snapshot fast path.
+    if id >= 0 && id < rt.objs.length() &&
+      rt.objs[id].props.contains("_rs_iter") {
+      return rs_iter_next(rt, id)
+    }
     let mut vals = array_elems(rt, get_prop(rt, id, "_values"))
     // Live collection iterators rebuild their sequence on every next(),
     // so a push/add AFTER iterator creation is visible (iteration-mutable.js).

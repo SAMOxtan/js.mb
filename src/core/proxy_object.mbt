@@ -923,7 +923,28 @@ fn proxy_set(
         }
         return Ok(())
       }
-      return set_prop_accessor(rt, v, key, w)
+      // 10.5.9 step 7: trap absent -> target.[[Set]](P, V, Receiver)
+      // where Receiver stays the PROXY `v`. ta_internal_set routes the
+      // whole Proxy chain and OrdinarySetWithOwnDescriptor, so the
+      // receiver's getOwnPropertyDescriptor / defineProperty traps are
+      // observable (trap-is-missing-receiver-multiple-calls*.js) and an
+      // inherited setter receives the proxy as `this`
+      // (trap-is-null-receiver.js). The old set_prop_accessor(v, ...)
+      // flattened onto the leaf target and lost both.
+      let ok = match ta_internal_set(rt, v, key, w, v) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ok == false && strict {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy set returned false in strict code",
+            ),
+          ),
+        )
+      }
+      return Ok(())
     }
     Ok(Some(x)) => x
     Err(e) => return Err(e)

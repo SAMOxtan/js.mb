@@ -121,6 +121,20 @@ fn spec_in_yield_context() -> Bool {
 }
 
 ///|
+/// 15.5 / 8.6.3: the [Await] grammar parameter, parallel to the [Yield]
+/// stack. `await` is a reserved word only in an [+Await] body or Module
+/// code; a generator (or ordinary function) nested inside an async
+/// function has [~Await], so `await = 1` stays a legal assignment
+/// (await-in-nested-generator.js, static-init-await-binding.js).
+let spec_await_stack : Array[Bool] = []
+
+///|
+fn spec_in_await_context() -> Bool {
+  let n = spec_await_stack.length()
+  n > 0 && spec_await_stack[n - 1]
+}
+
+///|
 /// 12.7.2: in strict code a FutureReservedWord cannot be an
 /// IdentifierReference. `yield` in an Initializer is parsed as EYield by
 /// parse_unary (before parse_primary's reserved-word check), so the walk
@@ -407,7 +421,16 @@ fn spec_await_target_ok(
       // it here while recursing into EIndex children wrongly rejected
       // every generator method that touches arguments
       // (params-dflt-gen-meth-args-unmapped.js).
-      n != "yield" && n != "await"
+      // 13.15.1: `yield` is reserved under [+Yield]; `await` is reserved
+      // ONLY under [+Await] (or Module). Sharing one [Yield] stack made
+      // `await = 1` inside a generator an Early Error.
+      if n == "yield" {
+        spec_in_yield_context() == false
+      } else if n == "await" {
+        spec_in_await_context() == false
+      } else {
+        true
+      }
     EAssign("=", target, init) =>
       // 12.7.2: in strict code `yield` is a FutureReservedWord and cannot
       // appear as an IdentifierReference even inside an Initializer. In a
@@ -740,6 +763,53 @@ fn spec_mk_is_generator(mk : MethodKind) -> Bool {
 }
 
 ///|
+fn spec_mk_is_async(mk : MethodKind) -> Bool {
+  match mk {
+    MKAsync | MKAsyncGenerator => true
+    _ => false
+  }
+}
+
+///|
+/// 15.5 / 8.6.3: [Await] grammar parameter for each body returned by
+/// spec_expr_bodies, in the same order (parallel to yield flags).
+fn spec_expr_body_await_flags(e : Expr) -> Array[Bool] {
+  match e {
+    EFunc(_, _, _, is_async, _) => [is_async]
+    EArrow(_, ABBlock(_), is_async) => [is_async]
+    EObject(props) => {
+      let out : Array[Bool] = []
+      let mut i = 0
+      while i < props.length() {
+        match props[i] {
+          PropMethod(_, _, _, mk) => out.push(spec_mk_is_async(mk))
+          PropAccessor(_, _, _, _) => out.push(false)
+          PropComputedAccessor(_, _, _, _) => out.push(false)
+          _ => ()
+        }
+        i = i + 1
+      }
+      out
+    }
+    EClass(_, _, elems) => {
+      let out : Array[Bool] = []
+      let mut i = 0
+      while i < elems.length() {
+        match elems[i] {
+          CEMethod(_, _, _, _, mk) => out.push(spec_mk_is_async(mk))
+          CEAccessor(_, _, _, _, _) => out.push(false)
+          CEStaticBlock(_) => out.push(false)
+          _ => ()
+        }
+        i = i + 1
+      }
+      out
+    }
+    _ => []
+  }
+}
+
+///|
 /// 15.5 / 8.6.3: [Yield] grammar parameter for each body returned by
 /// spec_expr_bodies, in the same order. Inside a generator body `yield` is
 /// a YieldExpression, not an IdentifierReference, so 12.7.2 does not apply.
@@ -1064,7 +1134,8 @@ fn spec_check_expr_inner(
       // `yield`/`await` is a reserved word in a TARGET position even in
       // non-strict code (`function*(){ ({ yield } = {}); }`), while an
       // Initializer may still contain a genuine YieldExpression.
-      if web_compat == false && spec_in_yield_context() &&
+      if web_compat == false &&
+        (spec_in_yield_context() || spec_in_await_context()) &&
         spec_await_target_ok(left, spec_is_strict(), true) == false {
         return Err("SyntaxError: Invalid assignment target (yield/await)")
       }
@@ -1193,9 +1264,11 @@ fn spec_check_expr_inner(
   }
   let bodies = spec_expr_bodies(e)
   let flags = spec_expr_body_yield_flags(e)
+  let aflags = spec_expr_body_await_flags(e)
   let mut i = 0
   while i < bodies.length() {
     spec_yield_stack.push(if i < flags.length() { flags[i] } else { false })
+    spec_await_stack.push(if i < aflags.length() { aflags[i] } else { false })
     // 10.2.1: FunctionBodyContainsUseStrict makes the body strict mode code,
     // so its own Early Errors (eval/arguments assignment targets, etc.)
     // must be checked with strict = true even in a non-strict script
@@ -1218,6 +1291,7 @@ fn spec_check_expr_inner(
       let _ = spec_strict_stack.pop()
     }
     let _ = spec_yield_stack.pop()
+    let _ = spec_await_stack.pop()
     match sc {
       Ok(_) => ()
       Err(e) => return Err(e)
@@ -1870,7 +1944,7 @@ fn spec_check_stmts(
           c = c + 1
         }
       }
-      SFunc(fn_name, params, body, _, is_gen) => {
+      SFunc(fn_name, params, body, is_async, is_gen) => {
         // 15.2.3 Early Errors: it is a Syntax Error if the
         // BindingIdentifier of a FunctionDeclaration is `eval` or
         // `arguments` and FunctionBodyContainsUseStrict is true
@@ -1909,6 +1983,7 @@ fn spec_check_stmts(
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         spec_yield_stack.push(is_gen)
+        spec_await_stack.push(is_async)
         let body_strict = spec_body_has_use_strict(body)
         if body_strict {
           spec_strict_stack.push(true)
@@ -1921,6 +1996,7 @@ fn spec_check_stmts(
           let _ = spec_strict_stack.pop()
         }
         let _ = spec_yield_stack.pop()
+        let _ = spec_await_stack.pop()
         match r {
           Ok(_) => ()
           Err(e) => return Err(e)

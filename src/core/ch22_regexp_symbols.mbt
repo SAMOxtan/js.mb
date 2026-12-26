@@ -776,27 +776,75 @@ fn rs_match_all(
       Err(e) => return Err(e)
     }
   }
+  // 22.2.7.2 CreateRegExpStringIterator: the iterator is LAZY. Every
+  // `next()` performs RegExpExec through the observable Get(R, "exec")
+  // boundary (22.2.7.2.1), so overriding/poisoning RegExp.prototype.exec
+  // AFTER @@matchAll is still seen (RegExpStringIteratorPrototype/next/
+  // custom-regexpexec-* family). Eagerly draining here made those cases
+  // pass without ever calling the custom exec.
   // 22.2.7.1 step 9-10: `If flags contains "g"` — NOT Get(matcher,
   // "global"). A species constructor may return any RegExp (or an object
   // with a throwing "global" getter); that property is never read.
   let g = str_contains(flags, "g")
   let unicode = str_contains(flags, "u") || str_contains(flags, "v")
-  let out : Array[Value] = []
-  let mut steps = 0
-  while steps < 100000 {
-    // 22.2.7.2.1 %RegExpStringIteratorPrototype%.next: RegExpExec through
-    // the observable Get(R, "exec") boundary.
-    let z = match rs_exec(rt, matcher, s) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if z is VNull {
-      break
-    }
-    out.push(z)
-    if g == false {
-      break
-    }
+  let id = new_obj(rt, "Iterator", proto_of(rt, "RegExpStringIterator"))
+  set_prop(rt, id, "_rs_iter", VBool(true))
+  rs_iter_store(rt, id, matcher, s, g, unicode)
+  Ok(VObj(id))
+}
+
+///|
+/// Internal slots of a RegExpStringIterator, keyed by iterator object id.
+/// They are kept on RT (not on the object) so `Object.getOwnPropertyNames`
+/// cannot observe them, mirroring spec internal slots.
+fn rs_iter_store(
+  rt : RT,
+  id : Int32,
+  matcher : Value,
+  s : String,
+  global : Bool,
+  unicode : Bool,
+) -> Unit {
+  rt.regexp_iter_slots[obj_key(id)] = {
+    matcher,
+    s,
+    global,
+    unicode,
+    done: false,
+  }
+}
+
+///|
+fn obj_key(id : Int32) -> String {
+  id.to_string()
+}
+
+///|
+/// 22.2.7.2.1 %RegExpStringIteratorPrototype%.next ().
+fn rs_iter_next(rt : RT, id : Int32) -> Result[Value, Flow] {
+  let k = obj_key(id)
+  let slot = match rt.regexp_iter_slots.get(k) {
+    Some(x) => x
+    None =>
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "next called on incompatible receiver"),
+        ),
+      )
+  }
+  if slot.done {
+    return Ok(rs_iter_result(rt, VUndefined, true))
+  }
+  let z = match rs_exec(rt, slot.matcher, slot.s) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if z is VNull {
+    slot.done = true
+    rt.regexp_iter_slots[k] = slot
+    return Ok(rs_iter_result(rt, VUndefined, true))
+  }
+  if slot.global {
     let e0 = match rs_result_elem(rt, z, 0) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -806,25 +854,26 @@ fn rs_match_all(
       Err(e) => return Err(e)
     }
     if matched.length() == 0 {
-      let li = match rs_last_index(rt, matcher) {
+      let li = match rs_last_index(rt, slot.matcher) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      match rs_set_last_index(rt, matcher, rs_advance(s, li, unicode)) {
+      match rs_set_last_index(rt, slot.matcher, rs_advance(slot.s, li, slot.unicode)) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
     }
-    steps = steps + 1
+  } else {
+    slot.done = true
+    rt.regexp_iter_slots[k] = slot
   }
-  // 22.2.7.2: the iterator's [[Values]] are the RegExpExec results; the
-  // snapshot cursor mirrors ch27_make_iterator's layout without adding a
-  // cross-layer dependency edge.
-  // 22.2.7.3: %RegExpStringIteratorPrototype% chains to
-  // %IteratorPrototype%, just like the other iterator specializations.
-  // ancestry.js compares this chain against %ArrayIteratorPrototype%'s.
-  let id = new_obj(rt, "Iterator", proto_of(rt, "RegExpStringIterator"))
-  set_prop(rt, id, "_values", make_array(rt, out))
-  set_prop(rt, id, "_index", VNum(0.0))
-  Ok(VObj(id))
+  Ok(rs_iter_result(rt, z, false))
+}
+
+///|
+fn rs_iter_result(rt : RT, v : Value, done : Bool) -> Value {
+  let res = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, res, "value", v)
+  set_prop(rt, res, "done", VBool(done))
+  VObj(res)
 }

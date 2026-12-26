@@ -516,25 +516,14 @@ fn ch29_dispatch(
         ),
       )
     }
-    // 10.5.9: a Proxy receiver's [[Set]] consults the "set" trap first;
-    // only a chain WITHOUT that trap reaches the [[DefineOwnProperty]]
-    // step where the "defineProperty" trap lives. Both are Throw=true
-    // paths for this setter, so a false trap result is a TypeError.
-    if ch29_is_proxy_v(rt, this_v) {
-      let pid = obj_id_of(this_v)
-      let owner0 : Array[Int32] = []
-      let has_set = match proxy_chain_trap(rt, pid, "set", owner0) {
-        Ok(Some(_)) => true
-        Ok(None) => false
-        Err(e) => return Err(e)
-      }
-      if has_set {
-        match proxy_set(rt, this_v, "stack", v, true) {
-          Ok(_) => return Ok(VUndefined)
-          Err(e) => return Err(e)
-        }
-      }
-    }
+    // SetterThatIgnoresPrototypeProperties step 3 (`? O.[[GetOwnProperty]](p)`)
+    // MUST run BEFORE any "set" trap: a Proxy receiver's
+    // getOwnPropertyDescriptor trap is the first observable operation
+    // (setter-proxy-wrapping-prototype.js asserts "gOPD" before "set";
+    // setter-receiver-is-proxy.js forbids the [[Set]] trap entirely when
+    // there is no own descriptor). The old early `has_set` shortcut
+    // inverted that order. set_prop_accessor below already routes the
+    // Proxy's [[Set]] with the correct trap/leaf semantics.
     // SetterThatIgnoresPrototypeProperties step 3:
     // `Let desc be ? this.[[GetOwnProperty]](p).` A Proxy receiver must
     // run the getOwnPropertyDescriptor trap here; spec_has_own_prop is
@@ -566,7 +555,16 @@ fn ch29_dispatch(
       // A Proxy receiver must go through [[Set]] -> "set" trap; proxy_set
       // falls back to ordinary Set on the innermost target when no trap
       // exists in the chain (10.5.9).
-      let sr = set_prop_accessor(rt, this_v, "stack", v)
+      // A Proxy receiver's [[Set]] goes through its "set" trap (10.5.9),
+      // NOT set_prop_accessor's ordinary prototype walk — that helper
+      // starts the lookup at proxy_chain_leaf and would find this very
+      // setter on %Error.prototype%, calling it again with the same Proxy
+      // receiver forever (setter-proxy-wrapping-prototype.js).
+      let sr = if ch29_is_proxy_v(rt, this_v) {
+        proxy_set(rt, this_v, "stack", v, true)
+      } else {
+        set_prop_accessor(rt, this_v, "stack", v)
+      }
       if rt.strict.length() > 0 {
         rt.strict[0] = saved_strict
       }

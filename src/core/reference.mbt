@@ -339,7 +339,32 @@ fn ref_private_key(rt : RT, r : Ref) -> String {
 }
 
 ///|
+///|
+/// 13.3.1.1 EvaluatePropertyAccessWithExpressionKey step 5:
+/// RequireObjectCoercible(baseValue) runs BEFORE ToPropertyKey. A computed
+/// MemberExpression evaluates its base and key expressions but stores the
+/// RAW key value (ref_prop_deferred); get_value / put_value must therefore
+/// reject a nullish base BEFORE resolve_deferred_key calls ToPropertyKey,
+/// or a throwing key `toString` is wrongly observed
+/// (postfix/prefix-increment/decrement S11.3.*_A6_T* families).
+fn ref_require_coercible(rt : RT, r : Ref, writing : Bool) -> Result[Unit, Flow] {
+  if r.deferred_key {
+    match r.base {
+      RBProp(v) =>
+        if is_nullish(v) {
+          return Err(nullish_type_error(rt, r, writing))
+        }
+      _ => ()
+    }
+  }
+  Ok(())
+}
+
 fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
+  match ref_require_coercible(rt, r, false) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let r = match resolve_deferred_key(rt, r) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -457,6 +482,10 @@ fn ref_is_env_binding_object(rt : RT, r : Ref) -> Bool {
 
 ///|
 fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
+  match ref_require_coercible(rt, r, true) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   // Resolve a deferred computed key FIRST: the ClassFieldDefinition path
   // below reads r.name directly, and a field defined through a computed
   // member expression (class C { ["#m"] = 0 }) would otherwise install the

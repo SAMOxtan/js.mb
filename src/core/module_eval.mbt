@@ -133,6 +133,48 @@ fn module_evaluate(rt : RT, entry : Int32) -> Result[Value, Flow] {
 }
 
 ///|
+/// Import Defer, GatherAsynchronousTransitiveDependencies(m, seen):
+/// a deferred request contributes ONLY the async (TLA) transitive
+/// dependencies of its target to the evaluation list — the deferred
+/// module itself stays deferred. Modules already evaluating/evaluated
+/// contribute nothing; a module with [[HasTLA]] contributes itself and
+/// stops descending.
+fn gather_async_transitive_deps(
+  rt : RT,
+  mid : Int32,
+  seen : Array[Int32],
+  out : Array[Int32],
+) -> Unit {
+  if ml_contains_int(seen, mid) {
+    return
+  }
+  seen.push(mid)
+  if mid < 0 || mid >= rt.modules.length() {
+    return
+  }
+  let m = rt.modules[mid]
+  if m.status == "evaluating" || m.status == "evaluating-async" ||
+    m.status == "evaluated" {
+    return
+  }
+  if m.syn.has_top_level_await {
+    out.push(mid)
+    return
+  }
+  let mut i = 0
+  while i < m.syn.requests.length() {
+    let ch = match module_resolve(rt, m.syn.requests[i]) {
+      Ok(x) => x
+      Err(_) => -1
+    }
+    if ch >= 0 {
+      gather_async_transitive_deps(rt, ch, seen, out)
+    }
+    i = i + 1
+  }
+}
+
+///|
 /// 16.2.1.6.3.1 InnerModuleEvaluation, iterative DFS (SCC via DFSIndex /
 /// DFSAncestorIndex). Children are processed depth-first; step 8.c is
 /// applied on frame exit so a child's [[Async]] flag is already final.
@@ -176,13 +218,36 @@ fn module_evaluate_inner(
         Ok(x) => x
         Err(err) => return Err(err)
       }
-      // Import Defer proposal: a deferred module whose graph contains
-      // top-level await CANNOT stay deferred — its async dependencies
-      // must join the evaluation graph so the TLA state machine runs
-      // (evaluation-top-level-await/* family). A graph that is fully
-      // synchronous is still excluded from EvaluateSync, preserving the
-      // evaluation-triggers/ignore-* family.
-      if is_deferred && module_sync_ready(rt, child) {
+      // Import Defer proposal, InnerModuleEvaluation step 8.b: for a
+      // ~defer~ ModuleRequest, append
+      // GatherAsynchronousTransitiveDependencies(requiredModule) to the
+      // evaluation list INSTEAD OF requiredModule itself. The deferred
+      // module stays deferred while its TLA-bearing transitive deps are
+      // evaluated eagerly (evaluation-top-level-await/* family).
+      if is_deferred {
+        let deps : Array[Int32] = []
+        let seen : Array[Int32] = []
+        gather_async_transitive_deps(rt, child, seen, deps)
+        let mut di = deps.length() - 1
+        // LIFO frames: push in reverse so deps are evaluated in list
+        // order. Each dep is a real child for step 8.c's async flag.
+        while di >= 0 {
+          let d = deps[di]
+          f.children.push(d)
+          let ds = rt.modules[d].status
+          if ds == "linked" {
+            index = me_enter(rt, d, stack, entered, index)
+            frames.push({ mid: d, idx: 0, children: [], })
+          } else if ds == "evaluating" {
+            let p = mr_mut(rt, f.mid)
+            let ca = rt.modules[d].dfs_ancestor_index
+            if ca < p.dfs_ancestor_index {
+              p.dfs_ancestor_index = ca
+            }
+            mr_save(rt, f.mid, p)
+          }
+          di = di - 1
+        }
         frames[top] = f
         continue
       }

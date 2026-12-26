@@ -133,6 +133,16 @@ pub(all) struct Env {
 }
 
 ///|
+/// 22.2.7.2: internal slots of a RegExpStringIterator instance.
+struct RegExpIterSlot {
+  matcher : Value
+  s : String
+  global : Bool
+  unicode : Bool
+  mut done : Bool
+}
+
+///|
 pub(all) struct RT {
   objs : Array[Obj]
   funcs : Array[Func]
@@ -140,6 +150,9 @@ pub(all) struct RT {
   global : Array[Int32]
   output : Array[String]
   protos : Map[String, Int32]
+  /// 22.2.7.2 CreateRegExpStringIterator: lazy iterator slots keyed by
+  /// object id. Kept off the object itself so ownKeys cannot observe them.
+  regexp_iter_slots : Map[String, RegExpIterSlot]
   // Execution-context state (9.4). A direct eval inherits both the caller's
   // strictness (11.2.2 / 18.2.1) and its variable environment (18.2.1.1);
   // a FunctionBody with its own Use Strict Directive sets strictness for the
@@ -420,6 +433,7 @@ fn format_num(d : Double) -> String {
 ///|
 fn new_rt() -> RT {
   let protos : Map[String, Int32] = Map::from_array([])
+  let regexp_iter_slots : Map[String, RegExpIterSlot] = Map::from_array([])
   {
     objs: [],
     funcs: [],
@@ -427,6 +441,7 @@ fn new_rt() -> RT {
     global: [-1],
     output: [],
     protos,
+    regexp_iter_slots,
     strict: [false],
     eval_env: [0],
     /// 18.2.1.1: true only while the callee is the %eval% intrinsic

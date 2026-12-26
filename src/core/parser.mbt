@@ -4969,6 +4969,13 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     // (early-errors-expression-*-as-function-binding-identifier.js).
     p.yield_param = false
   }
+  // 15.7.1 early errors: ContainsAwait does NOT descend into a nested
+  // function's BindingIdentifier / FormalParameters / body, so a
+  // `function * await (await) {}` inside a ClassStaticBlock is legal
+  // (static-init-await-binding.js). Clear the marker BEFORE consuming
+  // the name — doing it afterwards made check_binding_id reject "await"
+  // and left the token in place for parse_params to fail on.
+  p.forbid_await_name = false
   let mut name : String? = None
   let bn = binding_name_at(p)
   p.await_param = saved_bn_await
@@ -4977,7 +4984,6 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     name = Some(bn)
     next(p)
   }
-  p.forbid_await_name = false
   p.await_param = is_async
   p.yield_param = is_gen
   let params = parse_params(p, false)

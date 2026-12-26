@@ -1509,7 +1509,33 @@ fn set_prop_accessor(
             }
             return Ok(())
           }
-          Ok(None) => ()
+          Ok(None) => {
+            // 10.5.9 step 7: NO `set` trap anywhere in the Proxy chain
+            // -> target.[[Set]](P, V, Receiver=ov). proxy_reflect_trap
+            // replaced pargs[0] with the innermost leaf; ta_internal_set
+            // continues OrdinarySet from there with the ORIGINAL receiver,
+            // so an inherited setter sees `ov` as this
+            // (Proxy/set/trap-is-null-receiver.js second assertion).
+            // Falling through to `cur = o.proto` instead walked the
+            // Proxy's (usually empty) prototype and created a stray own
+            // data property on the receiver.
+            let ok = match ta_internal_set(rt, pargs[0], key, v, ov) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            if ok == false && is_strict(rt) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot assign to read only property '" + key + "'",
+                  ),
+                ),
+              )
+            }
+            return Ok(())
+          }
           Err(e) => return Err(e)
         }
       }
@@ -3548,7 +3574,23 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // environment (S11.3.1_A5_T*, S11.4.4_A5_T*, S11.4.5_A5_T*).
       let upd_ref : Ref? = if spec_simple_target(x) {
         match make_ref_from_expr(rt, env, this_v, x) {
-          Ok(r) => Some(r)
+          Ok(r) => {
+            // 13.3.1.1 / 13.4.1: a computed reference keeps its RAW
+            // key value so ToPropertyKey can happen after both sides
+            // are evaluated. But the SAME Reference is used for
+            // GetValue AND PutValue, so resolve it exactly ONCE here —
+            // otherwise the key's `toString` runs twice
+            // (S11.3.*/S11.4.*_A6_T3.js assert !propKeyEvaluated).
+            // RequireObjectCoercible stays BEFORE ToPropertyKey.
+            match ref_require_coercible(rt, r, false) {
+              Ok(_) => ()
+              Err(f) => return comp_of_flow(f)
+            }
+            match resolve_deferred_key(rt, r) {
+              Ok(rr) => Some(rr)
+              Err(f) => return comp_of_flow(f)
+            }
+          }
           Err(f) => return comp_of_flow(f)
         }
       } else {
@@ -3912,14 +3954,26 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if is_abrupt(__ic) {
         return __ic
       }
+      // 13.3.1.1 EvaluatePropertyAccessWithExpressionKey: GetValue(base)
+      // and GetValue(propertyName) run first, then RequireObjectCoercible,
+      // and ONLY THEN ToPropertyKey. When base is null/undefined the key's
+      // throwing `toString` must never be observed
+      // (postfix/prefix-increment/decrement S11.3.*_A6_T* families).
+      let bv = comp_value(__c)
+      if is_nullish(bv) {
+        return throw_c(
+          error_obj(
+            rt,
+            "TypeError",
+            "Cannot read properties of " +
+            (if bv is VNull { "null" } else { "undefined" }),
+          ),
+        )
+      }
       comp_of_result(
         get_value(
           rt,
-          ref_prop_runtime(
-            comp_value(__c),
-            to_property_key(comp_value(__ic), rt),
-            is_strict(rt),
-          ),
+          ref_prop_runtime(bv, to_property_key(comp_value(__ic), rt), is_strict(rt)),
         ),
       )
     }

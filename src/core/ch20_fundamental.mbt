@@ -3045,6 +3045,14 @@ fn call_function_method(
       // syntax string instead of throwing (proxy-*-function.js family).
       // proxy_target returns VNull after revocation, so a revoked Proxy
       // still falls through to the TypeError branch.
+      VObj(fid) if fid == proto_of(rt, "Function") =>
+        // 20.2.2: %Function.prototype% is itself a built-in Function
+        // object (typeof === "function"), so WellKnownIntrinsicObjects'
+        // visit() calls assertNativeFunction on it. It has no
+        // [[ECMAScriptCode]], so toString must return NativeFunction
+        // syntax, not the "requires a function receiver" TypeError
+        // (built-in-function-object.js).
+        return Ok(VStr("function () { [native code] }"))
       VObj(id) if id >= 0 &&
         id < rt.objs.length() &&
         rt.objs[id].kind == "Proxy" &&
