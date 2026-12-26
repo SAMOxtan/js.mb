@@ -210,7 +210,12 @@ fn ds_use(
   // wraps its (synchronous) result. GetMethod is observed once per key.
   let callable = if is_callable(m) {
     m
-  } else if cname == "AsyncDisposableStack" && m is VUndefined {
+  } else if cname == "AsyncDisposableStack" &&
+    (m is VUndefined || m is VNull) {
+    // 7.3.10 GetMethod treats BOTH undefined and null as "no method",
+    // so an @@asyncDispose getter returning null must fall back to
+    // @@dispose, with the second Get observed AFTER the first
+    // (gets-initializer-Symbol.dispose-after-Symbol.asyncDispose-is-null.js).
     match get_prop_accessor(rt, v, "Symbol(Symbol.dispose)") {
       Ok(x) => x
       Err(e) => return Err(e)

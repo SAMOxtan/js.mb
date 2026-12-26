@@ -6172,6 +6172,7 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
       Err(e) => return Err(e)
     }
     syn.requests.push(module_request_spec(spec, typ))
+    syn.deferred_request_flags.push(false)
     return Ok(())
   }
   let entries : Array[(String, String)] = []
@@ -6189,6 +6190,7 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   }
   let spec = module_request_spec(spec0, typ)
   syn.requests.push(spec)
+  syn.deferred_request_flags.push(deferred)
   if deferred {
     syn.deferred_requests.push(spec)
   }
@@ -6352,6 +6354,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       syn.requests.push(spec)
+      syn.deferred_request_flags.push(false)
       syn.indirect_export_entries.push({
         export_name: ns,
         module_request: spec,
@@ -6364,6 +6367,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
       syn.requests.push(spec)
+      syn.deferred_request_flags.push(false)
       syn.star_export_entries.push(spec)
     }
     let _ = match mod_end(p) {
@@ -6389,6 +6393,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     }
     if indirect {
       syn.requests.push(spec)
+      syn.deferred_request_flags.push(false)
     }
     let mut i = 0
     while i < clauses.length() {
@@ -6517,6 +6522,7 @@ fn parse_module_desugar(syn : ModuleSyntax) -> ModuleSyntax {
     body: desugar_using(syn.body),
     requests: syn.requests,
     deferred_requests: syn.deferred_requests,
+    deferred_request_flags: syn.deferred_request_flags,
     import_entries: syn.import_entries,
     local_export_entries: syn.local_export_entries,
     indirect_export_entries: syn.indirect_export_entries,
@@ -6554,6 +6560,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     body: [],
     requests: [],
     deferred_requests: [],
+    deferred_request_flags: [],
     import_entries: [],
     local_export_entries: [],
     indirect_export_entries: [],

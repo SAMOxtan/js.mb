@@ -931,6 +931,15 @@ fn ch20_define_prop(
       d.has_set ||
       (d.has_writable && d.writable == false)
     if drop_map {
+      // 10.4.4.2 step 7.b.i: Set(map, P, Desc.[[Value]], false) runs
+      // BEFORE step 7.b.ii deletes the [[ParameterMap]] entry. A data
+      // descriptor with {value: 20, writable: false} therefore still
+      // updates the formal parameter `a` even though later writes no
+      // longer reach it (15.2.3.6-4-292-1.js and the -293/-294/-295/-
+      // 296 family). set_prop cannot do this after the map is dropped.
+      if d.has_value && rt.objs[d_oid].props.contains(args_pmap_key(key)) {
+        args_sync_to_param(rt, d_oid, key, d.value)
+      }
       let _ = rt.objs[d_oid].props.remove(args_pmap_key(key))
     }
   }

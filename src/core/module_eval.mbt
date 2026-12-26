@@ -164,13 +164,27 @@ fn module_evaluate_inner(
       // namespace operation needs GetModuleExportsList. Leaving it in the
       // DFS evaluated every `import defer` dependency eagerly and broke
       // the whole evaluation-triggers/ignore-* family.
-      if ml_contains(m.syn.deferred_requests, spec) {
-        frames[top] = f
-        continue
-      }
+      // Use the PER-REQUEST flag, not a specifier membership test: the
+      // same module can be imported both `defer` and eagerly, and the
+      // eager occurrence must join the synchronous evaluation graph in
+      // source order (evaluation-sync/module-imported-defer-and-eager.js).
+      let ri = f.idx - 1
+      let is_deferred = ri >= 0 &&
+        ri < m.syn.deferred_request_flags.length() &&
+        m.syn.deferred_request_flags[ri]
       let child = match module_resolve(rt, spec) {
         Ok(x) => x
         Err(err) => return Err(err)
+      }
+      // Import Defer proposal: a deferred module whose graph contains
+      // top-level await CANNOT stay deferred — its async dependencies
+      // must join the evaluation graph so the TLA state machine runs
+      // (evaluation-top-level-await/* family). A graph that is fully
+      // synchronous is still excluded from EvaluateSync, preserving the
+      // evaluation-triggers/ignore-* family.
+      if is_deferred && module_sync_ready(rt, child) {
+        frames[top] = f
+        continue
       }
       f.children.push(child)
       frames[top] = f

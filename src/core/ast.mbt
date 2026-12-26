@@ -222,6 +222,10 @@ pub(all) struct ModuleSyntax {
   /// Specifiers requested through `import defer * as ns from "..."`. They
   /// are still LINKED, but must not join the synchronous evaluation graph.
   deferred_requests : Array[String]
+  /// Parallel to `requests`: TRUE only for the request emitted by an
+  /// `import defer` declaration. A specifier may appear BOTH deferred and
+  /// eager, in which case only the eager occurrence joins evaluation.
+  deferred_request_flags : Array[Bool]
   import_entries : Array[ImportEntry]
   local_export_entries : Array[ExportEntry]
   indirect_export_entries : Array[ExportEntry]
