@@ -715,7 +715,12 @@ fn call_set_method(
       q0 = q0 + 1
     }
     let mut j = 0
-    while j < entries.length() {
+    // 24.2.3.6 step 7: the List is re-examined AFTER every callback, so
+    // a value appended by the last callback is still visited. Exiting on
+    // `j < entries.length()` BEFORE the re-align drops exactly that value
+    // (iterates-values-deleted-then-readded.js / -revisits-after-delete-
+    // re-add.js / -added-after-foreach-begins.js).
+    while true {
       // Re-align: live elems == non-empty entries, in order, plus any
       // values appended by the callback. Set values are unique and a
       // delete compacts the array, so the first mismatch is the slot
@@ -747,7 +752,10 @@ fn call_set_method(
         empty.push(false)
         li = li + 1
       }
-      if j < entries.length() && empty[j] == false {
+      if j >= entries.length() {
+        break
+      }
+      if empty[j] == false {
         let v = entries[j]
         let call_args : Array[Value] = [v, v, this_v]
         let _ = match call_value(rt, this_arg, cb, call_args) {

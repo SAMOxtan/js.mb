@@ -1414,7 +1414,30 @@ fn using_head(p : Parser, off : Int32) -> Bool {
 }
 
 ///|
+/// 13.3.1.1 / 5.1.5: `let` is a terminal symbol only when followed by a
+/// BindingIdentifier or `[` / `{` binding pattern. `let = x`, `let;`,
+/// `let += 1` etc. are ExpressionStatements with `let` as an
+/// IdentifierReference (using-declaring-let-split-across-two-lines.js).
+fn let_decl_ahead(p : Parser) -> Bool {
+  let k1 = kind(p, 1)
+  if k1 == "punct" {
+    return text(p, 1) == "[" || text(p, 1) == "{"
+  }
+  if k1 != "ident" && k1 != "keyword" {
+    return false
+  }
+  is_reserved_word(text(p, 1)) == false
+}
+
+///|
 fn using_decl_ahead(p : Parser, off : Int32) -> Bool {
+  // 14.3.1: `using [no LineTerminator here] BindingList` / `await using
+  // [no LineTerminator here] BindingList`. With a line break the `using`
+  // token is an ordinary IdentifierReference statement (using-declaring-
+  // let-split-across-two-lines.js, await-using version likewise).
+  if nl_before(p, off + 1) {
+    return false
+  }
   let k1 = kind(p, off + 1)
   if k1 != "ident" && k1 != "keyword" {
     return false
@@ -1584,7 +1607,7 @@ fn parse_stmt(p : Parser) -> Result[Stmt, String] {
     // same way. parse_primary already accepts "let" as EIdent.
     if t == "var" ||
       t == "const" ||
-      (t == "let" && raw_has_no_escape(raw_at(p, 0))) {
+      (t == "let" && raw_has_no_escape(raw_at(p, 0)) && let_decl_ahead(p)) {
       return parse_var(p)
     }
     if t == "if" {

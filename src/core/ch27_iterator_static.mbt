@@ -506,22 +506,36 @@ fn st_padding_list(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
+      let mut exhausted = false
       let mut i = 0
       while i < count {
         match iter_step_value(rt, r) {
           Ok(Some(x)) => out.push(x)
+          // sec-iterator.zip step 14: a `done` result IS the extra step
+          // that verifies exhaustion. The padding iterator is already
+          // exhausted, so IteratorClose must NOT run (padding-iteration.js
+          // expects exactly min(count, available)+1 "call next" entries
+          // and no "return" read).
           Ok(None) => {
-            let _ = iter_close(rt, r)
+            exhausted = true
             i = count
           }
+          // IfAbruptCloseIterators closes the ALREADY OPENED source
+          // iterators (handled by the caller), never the padding one:
+          // its `return` must stay unobserved.
           Err(e) => return Err(e)
         }
         i = i + 1
       }
-      // sec-iterator.zip step 14: one extra step is taken to verify
-      // exhaustion, then IteratorClose on the padding iterator.
-      let _ = iter_step_value(rt, r)
-      let _ = iter_close(rt, r)
+      if exhausted == false {
+        // Padding iterator still has values: close it now. Its `return`
+        // hook throwing is an abrupt completion of Iterator.zip itself
+        // (padding-iteration-iterator-close-abrupt-completion.js).
+        match iter_close(rt, r) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
       return Ok(out)
     }
     // 27.1.x: a non-undefined padding option must be an ITERABLE object.
@@ -690,7 +704,19 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
     } else if (padding is VUndefined) == false {
       let list = match st_padding_list(rt, padding, n) {
         Ok(x) => x
-        Err(e) => return Err(e)
+        Err(e) => {
+          // IfAbruptCloseIterators: close the source iterators opened
+          // before the padding iteration failed, keeping the ORIGINAL
+          // error (their `return` hooks' errors are ignored).
+          let flags : Array[Bool] = []
+          let mut j = 0
+          while j < iters.length() {
+            flags.push(true)
+            j = j + 1
+          }
+          let _ = st_close_all(rt, iters, flags)
+          return Err(e)
+        }
       }
       let mut i = 0
       while i < n {

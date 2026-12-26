@@ -606,6 +606,13 @@ fn spec_ee_contains_arguments_stmts(stmts : Array[Stmt]) -> Bool {
 /// object is the `super` identifier; `super()` is ECall(EIdent("super")).
 fn spec_eval_has_super_property(e : Expr) -> Bool {
   match e {
+    // 16.1.1 / 14.2.3 Contains: a ClassBody is a NEW context for
+    // SuperProperty, so Script-level `Contains` must not descend into
+    // field initializers. A field initializer's arrow function may
+    // legitimately use `super.prop` (super-access-from-arrow-func-on-
+    // field.js); the ClassBody's own Early Errors are checked separately
+    // by spec_check_field_definition_ee / spec_check_one_form.
+    EClass(_, _, _) => false
     EMember(EIdent(n), _) if n == "super" => true
     EIndex(EIdent(n), _) if n == "super" => true
     EOptMember(EIdent(n), _) if n == "super" => true
@@ -645,6 +652,8 @@ fn spec_eval_has_super_property(e : Expr) -> Bool {
 ///|
 fn spec_eval_super_call(e : Expr) -> Bool {
   match e {
+    // 16.1.1 Contains (SuperCall): ClassBody is a new context too.
+    EClass(_, _, _) => false
     ECall(EIdent(n), _, _) if n == "super" => true
     EFunc(_, _, _, _, _) => false
     // 14.2.3 Contains: see spec_eval_has_super_property — a block-bodied
