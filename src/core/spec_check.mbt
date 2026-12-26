@@ -224,7 +224,10 @@ fn spec_assignment_pattern(t : Expr) -> Bool {
               return false
             }
           PropComputed(_, v) =>
-            if spec_assignment_pattern(v) == false {
+            // 13.15.5.3: a computed-key AssignmentProperty's value is an
+            // AssignmentElement, so it MAY carry an Initializer
+            // (`{ [k]: target = def }`), exactly like PropKV.
+            if spec_assignment_element(v) == false {
               return false
             }
           // 13.15.1 / 8.6.4: a RestElement may appear only as the last
@@ -1020,20 +1023,30 @@ fn spec_check_expr_inner(
   // 8.6.4 AssignmentTargetType: only simple references are valid targets.
   match e {
     EAssign(_, left, init) => {
-      if spec_assignment_pattern(left) == false {
-        return Err("SyntaxError: Invalid assignment target")
+      // Annex B.3.9: a non-strict CallExpression target is ~web-compat~,
+      // NOT an early error. The ReferenceError is raised at runtime by
+      // the evaluator after the call (annexB/assignmenttargettype/*).
+      let web_compat = spec_is_strict() == false &&
+        (match left {
+          ECall(_, _, _) => true
+          _ => false
+        })
+      if web_compat == false {
+        if spec_assignment_pattern(left) == false {
+          return Err("SyntaxError: Invalid assignment target")
+        }
       }
       // 13.15.1 / 12.7.2: ReservedWord and strict eval/arguments targets
       // are Early Errors, not runtime errors (`$DONOTEVALUATE()` must never
       // be reached for a negative parse case).
-      if spec_target_reserved(left, spec_is_strict()) {
+      if web_compat == false && spec_target_reserved(left, spec_is_strict()) {
         return Err("SyntaxError: Invalid assignment target (reserved word)")
       }
       // 12.7.2 / 13.15.1: under an enclosing [Yield]/[Await] parameter,
       // `yield`/`await` is a reserved word in a TARGET position even in
       // non-strict code (`function*(){ ({ yield } = {}); }`), while an
       // Initializer may still contain a genuine YieldExpression.
-      if spec_in_yield_context() &&
+      if web_compat == false && spec_in_yield_context() &&
         spec_await_target_ok(left, spec_is_strict(), true) == false {
         return Err("SyntaxError: Invalid assignment target (yield/await)")
       }
@@ -1049,7 +1062,12 @@ fn spec_check_expr_inner(
       }
     }
     EUpdate(_, t, _) => {
-      if spec_simple_target(t) == false {
+      let web_compat = spec_is_strict() == false &&
+        (match t {
+          ECall(_, _, _) => true
+          _ => false
+        })
+      if web_compat == false && spec_simple_target(t) == false {
         return Err("SyntaxError: Invalid assignment target")
       }
       // 13.4.1 UpdateExpression Early Errors: it is a Syntax Error if

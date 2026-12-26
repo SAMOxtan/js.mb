@@ -70,6 +70,11 @@ priv struct Parser {
   /// heads parse their initializer with [~In] so `in` terminates the
   /// LeftHandSideExpression instead of starting a RelationalExpression.
   mut no_in : Bool
+  /// Annex B.3.1: duplicate `__proto__` PropertyNames in an ObjectLiteral
+  /// are an early error, but the same object reinterpreted as an
+  /// ObjectAssignmentPattern (an assignment LHS) is NOT. True while
+  /// parse_assign is reading its left-hand side.
+  mut in_assign_lhs : Bool
   /// 12.1.1: `await` is not a valid BindingIdentifier ANYWHERE inside an
   /// async function, including nested ordinary functions (whose bodies are
   /// parsed with [~Await]). This is a lexical restriction distinct from the
@@ -1207,6 +1212,7 @@ fn parse_program_with_strict_ex(
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    in_assign_lhs: false,
     tmpl_site: next_tmpl_site_base(),
   }
   let stmts : Array[Stmt] = []
@@ -1296,6 +1302,7 @@ fn parse_expression_source_in(
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    in_assign_lhs: false,
     tmpl_site: next_tmpl_site_base(),
   }
   parse_expr(p)
@@ -2630,6 +2637,13 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       return Err("SyntaxError: for await requires 'of'")
     }
     let u_await = is_kw(p, "await")
+    // `for (await using x = res; ...)`: the `await` token is INSIDE the
+    // head (after `(`), unlike `for await (` which was consumed above.
+    // parse_using_decl starts by expecting the literal `using` token, so
+    // consume this await here or the head reports "expected 'using'".
+    if u_await {
+      next(p)
+    }
     let using_stmt = match parse_using_decl(p, u_await) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -2979,6 +2993,11 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       if (is_kw(p, "of") || is_kw(p, "in")) &&
         (
           is_simple_for_in_target(target) ||
+          (p.strict == false &&
+            (match target {
+              ECall(_, _, _) => true
+              _ => false
+            })) ||
           (is_kw(p, "of") && is_assign_pattern_head(target))
         ) {
         if p.yield_param && expr_has_yield_in_for_head(target) {
@@ -3634,14 +3653,27 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
 fn parse_class_key(p : Parser) -> Result[ClassKey, String] {
   if is_p(p, "[") {
     next(p)
-    let e = match parse_expr(p) {
+    // ComputedPropertyName is `[ AssignmentExpression[+In, ?Yield,
+    // ?Await] ]`: +In is unconditional, so a for-head's [~In] must not
+    // forbid `'x' in empty` inside a computed class key
+    // (accessor-name-*-computed-in.js).
+    let saved_no_in = p.no_in
+    p.no_in = false
+    let e = match parse_assign(p) {
       Ok(__jsmb_v) => __jsmb_v
-      Err(__jsmb_e) => return Err(__jsmb_e)
+      Err(__jsmb_e) => {
+        p.no_in = saved_no_in
+        return Err(__jsmb_e)
+      }
     }
     let _ = match expect_p(p, "]") {
       Ok(__jsmb_v) => __jsmb_v
-      Err(__jsmb_e) => return Err(__jsmb_e)
+      Err(__jsmb_e) => {
+        p.no_in = saved_no_in
+        return Err(__jsmb_e)
+      }
     }
+    p.no_in = saved_no_in
     return Ok(CKComputed(e))
   }
   let s = match parse_prop_key(p) {
@@ -3977,12 +4009,30 @@ fn parse_expr(p : Parser) -> Result[Expr, String] {
 
 ///|
 fn parse_assign(p : Parser) -> Result[Expr, String] {
-  let left = match parse_conditional(p) {
+  let saved_lhs = p.in_assign_lhs
+  p.in_assign_lhs = true
+  let left_res = parse_conditional(p)
+  p.in_assign_lhs = saved_lhs
+  let left = match left_res {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   let t = text(p, 0)
   if kind(p, 0) == "punct" && is_assign_op(t) {
+    // 13.2.2.1 / 8.6.4: a ParenthesizedExpression inherits the
+    // AssignmentTargetType of its inner Expression. An ObjectLiteral /
+    // ArrayLiteral has `invalid` there — only the COVER GRAMMAR's
+    // reinterpretation as an AssignmentPattern (when `=` follows the
+    // literal directly) makes it a valid target. `({}) = 1` therefore
+    // stays a parse error while `{} = 1` is legal. The AST drops parens,
+    // so use the token right before `=`: `)` means the literal was wrapped.
+    if text(p, -1) == ")" &&
+      (match left {
+        EObject(_) | EArray(_) => true
+        _ => false
+      }) {
+      return Err("SyntaxError: Invalid assignment target (parenthesized literal)")
+    }
     // 13.15.1 / 8.6.4: an AssignmentRestElement may not be followed by a
     // comma (elision or trailing comma) in an AssignmentPattern. The AST
     // drops trailing commas, so inspect the two tokens before `=`.
@@ -4009,6 +4059,13 @@ fn parse_assign(p : Parser) -> Result[Expr, String] {
     let right = match parse_assign(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
+    }
+    // The RHS is an ordinary expression: its object literals keep the
+    // Annex B.3.1 duplicate-__proto__ early error even though the LHS
+    // was parsed with in_assign_lhs = true.
+    let _ = match check_dup_proto_expr(right) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
     return Ok(EAssign(t, left, right))
   }
@@ -4617,12 +4674,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       }
       props.push(PropSpread(e))
     } else if is_p(p, "[") {
-      next(p)
-      let ke = match parse_expr(p) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-      let _ = match expect_p(p, "]") {
+      let ke = match parse_computed_key(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -4665,12 +4717,10 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
       // literal PropertyName at offset 1 and `(` at offset 2.
       let is_get = text(p, 0) == "get"
       next(p)
-      let _ = expect_p(p, "[")
-      let ke = match parse_expr(p) {
+      let ke = match parse_computed_key(p) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let _ = expect_p(p, "]")
       let params = match parse_params(p, true) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
@@ -4732,7 +4782,7 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         if key == "__proto__" {
-          if proto_seen {
+          if proto_seen && p.in_assign_lhs == false {
             return Err("duplicate __proto__ property definition")
           }
           proto_seen = true
@@ -4785,7 +4835,16 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         if is_reserved_word(key) || (p.strict && is_strict_reserved(key)) {
           return Err("shorthand property requires an IdentifierReference")
         }
-        props.push(PropKV(key, EIdent(key)))
+        if key == "__proto__" {
+          // B.3.1: a SHORTHAND `__proto__` is an ordinary data property,
+          // unlike `__proto__: value` (SetPrototypeOf). Encode it as the
+          // computed form, whose key is the same literal string but whose
+          // PropertyDefinitionEvaluation is a plain CreateDataProperty
+          // (__proto__-permitted-dup-shorthand.js).
+          props.push(PropComputed(ELit(LStr("__proto__")), EIdent(key)))
+        } else {
+          props.push(PropKV(key, EIdent(key)))
+        }
       }
     }
     if eat_p(p, ",") == false {
@@ -6412,6 +6471,7 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     in_async_context: false,
     in_arrow_params: false,
     no_in: false,
+    in_assign_lhs: false,
     tmpl_site: next_tmpl_site_base(),
   }
   let syn : ModuleSyntax = {
@@ -6453,4 +6513,77 @@ pub fn parse_module(src : String) -> Result[ModuleSyntax, String] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   Ok(parse_module_desugar(syn))
+}
+
+///|
+/// Annex B.3.1: validate duplicate literal `__proto__` PropertyNames in
+/// the RHS expression tree (object literals that were NOT reinterpreted
+/// as an ObjectAssignmentPattern).
+fn check_dup_proto_expr(e : Expr) -> Result[Unit, String] {
+  match e {
+    EObject(ps) => {
+      let mut seen = false
+      let mut i = 0
+      while i < ps.length() {
+        match ps[i] {
+          PropKV(k, _) =>
+            if k == "__proto__" {
+              if seen {
+                return Err("duplicate __proto__ property definition")
+              }
+              seen = true
+            }
+          _ => ()
+        }
+        i = i + 1
+      }
+    }
+    _ => ()
+  }
+  // Do NOT descend into an assignment's LHS: it may be an object
+  // literal reinterpreted as an ObjectAssignmentPattern, which Annex
+  // B.3.1 explicitly exempts from the duplicate-__proto__ rule.
+  let cs = match e {
+    EAssign(_, _, rhs) => [rhs]
+    _ => spec_expr_children(e)
+  }
+  let mut j = 0
+  while j < cs.length() {
+    let _ = match check_dup_proto_expr(cs[j]) {
+      Ok(x) => x
+      Err(e2) => return Err(e2)
+    }
+    j = j + 1
+  }
+  Ok(())
+}
+
+///|
+/// 12.2.6 ComputedPropertyName: `[ AssignmentExpression[+In, ?Yield,
+/// ?Await] ]`. The +In parameter is unconditional, so a [~In] for-head
+/// must not forbid `'x' in obj` inside a computed property name
+/// (accessor-name-computed-in.js, class/object alike).
+fn parse_computed_key(p : Parser) -> Result[Expr, String] {
+  let _ = match expect_p(p, "[") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let saved_no_in = p.no_in
+  p.no_in = false
+  let e = match parse_assign(p) {
+    Ok(x) => x
+    Err(e2) => {
+      p.no_in = saved_no_in
+      return Err(e2)
+    }
+  }
+  let _ = match expect_p(p, "]") {
+    Ok(x) => x
+    Err(e2) => {
+      p.no_in = saved_no_in
+      return Err(e2)
+    }
+  }
+  p.no_in = saved_no_in
+  Ok(e)
 }

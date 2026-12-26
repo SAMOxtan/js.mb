@@ -3516,6 +3516,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       internal_c("unsupported unary operator " + op)
     }
     EUpdate(op, x, prefix) => {
+      if annexb_call_target(x, is_strict(rt)) {
+        let _ = match result_of_comp(eval_expr(rt, env, this_v, x)) {
+          Ok(_) => ()
+          Err(f) => return comp_of_flow(f)
+        }
+        return comp_of_flow(
+          FThrow(
+            error_obj(
+              rt, "ReferenceError", "Invalid assignment target (function call)",
+            ),
+          ),
+        )
+      }
       // 13.4.1 step 1: `Let lhs be ? Evaluation of UnaryExpression`.
       // GetValue(lhs) and PutValue(lhs, newValue) must use THE SAME
       // Reference; read_target + assign_target each called
@@ -3619,6 +3632,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       comp_of_result(apply_binop(rt, op, comp_value(__ac), comp_value(__bc)))
     }
     EAssign(op, target, ve) => {
+      if annexb_call_target(target, is_strict(rt)) {
+        let _ = match result_of_comp(eval_expr(rt, env, this_v, target)) {
+          Ok(_) => ()
+          Err(f) => return comp_of_flow(f)
+        }
+        return comp_of_flow(
+          FThrow(
+            error_obj(
+              rt, "ReferenceError", "Invalid assignment target (function call)",
+            ),
+          ),
+        )
+      }
       if op == "=" {
         // 13.15.2: evaluate the LeftHandSideExpression to a Reference FIRST,
         // then the RHS, then PutValue. Re-resolving after the RHS is not
@@ -6372,3 +6398,22 @@ fn exec_program_stmts(rt : RT, stmts : Array[Stmt]) -> Comp {
     _ => c
   }
 }
+
+///|
+/// Annex B.3.9 Runtime Errors for Function Call Assignment Targets:
+/// a non-strict CallExpression used as an assignment / update target has
+/// AssignmentTargetType ~web-compat~. The call is evaluated ONCE (its
+/// result is discarded without ToPrimitive), then a ReferenceError is
+/// thrown before the RHS / ToNumeric is touched.
+fn annexb_call_target(t : Expr, strict : Bool) -> Bool {
+  if strict {
+    false
+  } else {
+    match t {
+      ECall(_, _, _) => true
+      _ => false
+    }
+  }
+}
+
+///|
