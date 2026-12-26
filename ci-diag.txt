@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51943748059 sha=fe0034c6d521b5c8438d397d73ff482e266f489c630a8a76e9bd083f6a02176a) ===
-run_id=51943748059 sha=fe0034c6d521b5c8438d397d73ff482e266f489c630a8a76e9bd083f6a02176a
+=== standard build diagnostics (run_id=51948130712 sha=7a8132ec01f910163f54514e7fa9d9c54e0cfcb2a7439a6bee463ba2075eb0ff) ===
+run_id=51948130712 sha=7a8132ec01f910163f54514e7fa9d9c54e0cfcb2a7439a6bee463ba2075eb0ff
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/b685963c-1aa4-46ba-9863-abc7bf155431.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/8eca5bdd-65d7-4acc-8bc3-e9e699b9c7b1.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -19,9 +19,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2827:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2836:13 ]
       │
- 2827 │     let mut target_len = 0
+ 2836 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -266,9 +266,9 @@ Warning: [0001]
      │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2827:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2836:13 ]
       │
- 2827 │     let mut target_len = 0
+ 2836 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
