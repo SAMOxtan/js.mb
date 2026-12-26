@@ -374,7 +374,12 @@ fn ds_dispose(
   }
   rt.objs[id].props[ds_state_key()] = VBool(true)
   let es = ds_entries(rt, id)
+  // IfAbruptDisposeResources passes the body's throw completion in; a
+  // direct `stack.dispose()` call starts with an empty completion.
   let mut completion : Value = VUndefined
+  if rt.pending_dispose_err.length() > 0 {
+    completion = rt.pending_dispose_err[rt.pending_dispose_err.length() - 1]
+  }
   let mut i = es.length() - 1
   while i >= 0 {
     let parts = array_elems(rt, es[i])

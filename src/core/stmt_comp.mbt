@@ -255,6 +255,30 @@ fn eval_block_comp(
 /// 13.15.2 TryStatement : try Block Catch Finally
 /// A normal `finally` does NOT override the try/catch value; only an abrupt
 /// finally completion does (Node-verified).
+///|
+/// Recognize the finally produced by desugar_using: a single expression
+/// statement disposing the hidden stack (optionally awaited).
+fn is_using_dispose_fin(fbody : Array[Stmt]) -> Bool {
+  if fbody.length() != 1 {
+    return false
+  }
+  let e = match fbody[0] {
+    SExpr(x) => x
+    _ => return false
+  }
+  let e = match e {
+    EAwait(x) => x
+    _ => e
+  }
+  match e {
+    ECall(EMember(EIdent(n), k), args, _) =>
+      n == "__jsmb_using_stack" &&
+      (k == "dispose" || k == "disposeAsync") &&
+      args.length() == 0
+    _ => false
+  }
+}
+
 fn eval_try_comp(
   rt : RT,
   env : Int32,
@@ -285,7 +309,23 @@ fn eval_try_comp(
   }
   let mut f = empty_c(CNormal, "")
   match fin {
-    Some(fbody) => f = eval_block_comp(rt, env, this_v, fbody)
+    Some(fbody) =>
+      // 14.3.1.2 / 27.4.1.8 IfAbruptDisposeResources: the try body's
+      // throw completion is the INITIAL completion of DisposeResources,
+      // so a dispose error becomes SuppressedError(disposeError, bodyError)
+      // (throws-suppressederror-if-multiple-errors-during-disposal.js).
+      // desugar_using generates exactly this finally shape.
+      if is_using_dispose_fin(fbody) {
+        let body_err = match c.kind {
+          CThrow => comp_value(c)
+          _ => VUndefined
+        }
+        rt.pending_dispose_err.push(body_err)
+        f = eval_block_comp(rt, env, this_v, fbody)
+        let _ = rt.pending_dispose_err.pop()
+      } else {
+        f = eval_block_comp(rt, env, this_v, fbody)
+      }
     None => ()
   }
   // 14.15.2: with a normal Finally completion the TryStatement's value

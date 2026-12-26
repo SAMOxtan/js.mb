@@ -283,6 +283,10 @@ pub(all) struct RT {
   /// %ThrowTypeError% invocation; consumed by its native dispatch to stamp
   /// the thrown TypeError with the right realm's constructor.
   active_realm_err : Array[Value]
+  /// IfAbruptDisposeResources: the try-body's throw completion passed to
+  /// DisposeResources as its initial completion (14.3.1.2 / 27.4.1.8).
+  /// A stack, since nested using declarations produce nested try/finally.
+  pending_dispose_err : Array[Value]
   /// 13.3.7.1 GetSuperConstructor() runs BEFORE ArgumentListEvaluation.
   /// The SuperCall evaluator snapshots F.[[Prototype]] into this call-scoped
   /// cell so `Object.setPrototypeOf(F, ...)` inside the argument list does
@@ -450,6 +454,7 @@ fn new_rt() -> RT {
     throw_type_error: [-1],
     pending_realm: [VUndefined],
     active_realm_err: [VUndefined],
+    pending_dispose_err: [VUndefined],
     pending_super_ctor: [VUndefined],
     field_home: [VUndefined],
     field_define: [false],
