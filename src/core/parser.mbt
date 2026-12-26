@@ -3050,7 +3050,11 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         // 14.6.5: a literal `let` or `async of` lookahead is rejected
         // HERE (token level), so escaped / parenthesised `async` stays a
         // legal IdentifierReference. `for (async in obj)` remains legal.
-        if is_of && (lhs_lookahead_let || lhs_lookahead_async_of) {
+        // [+Await] `for await (` has lookahead ≠ let ONLY: the
+        // `async of` exclusion belongs to the plain [~Await] form, so
+        // `for await (async of [7])` is legal (head-lhs-async.js).
+        if is_of &&
+          (lhs_lookahead_let || (is_await == false && lhs_lookahead_async_of)) {
           return Err("SyntaxError: invalid for-of LHS lookahead")
         }
         next(p)
@@ -3626,11 +3630,15 @@ fn parse_function_decl(p : Parser) -> Result[Stmt, String] {
   // forbid_await_name also stops at the function boundary — the
   // identical reasoning parse_params already applies to its names.
   let saved_forbid = p.forbid_await_name
-  p.forbid_await_name = false
+  // 15.7.1: the BindingIdentifier of a function DECLARATION nested in a
+  // ClassStaticBlock is still covered by ContainsAwait / ContainsArguments
+  // (static-init-await-binding-invalid.js). Only FormalParameters and the
+  // FunctionBody are past the function boundary.
   let name = binding_name_at(p)
   if name.length() > 0 {
     next(p)
   }
+  p.forbid_await_name = false
   p.await_param = is_async
   p.yield_param = is_gen
   let params = parse_params(p, false)
@@ -4835,6 +4843,16 @@ fn parse_object(p : Parser) -> Result[Expr, String] {
         if is_reserved_word(key) || (p.strict && is_strict_reserved(key)) {
           return Err("shorthand property requires an IdentifierReference")
         }
+        // 15.7: a shorthand IdentifierReference is still an
+        // IdentifierReference for ClassStaticBlock ContainsAwait /
+        // ContainsArguments / [~Yield] Early Errors
+        // (identifier-shorthand-static-init-await-invalid.js).
+        if p.forbid_await_name &&
+          (key == "await" || key == "arguments" || key == "yield") {
+          return Err(
+            "SyntaxError: " + key + " is not allowed in a class static block",
+          )
+        }
         if key == "__proto__" {
           // B.3.1: a SHORTHAND `__proto__` is an ordinary data property,
           // unlike `__proto__: value` (SetPrototypeOf). Encode it as the
@@ -4874,7 +4892,9 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
   // the enclosing ClassStaticBlock's forbid_await_name; the function's
   // own parameters are set only AFTER the name is consumed.
   let saved_forbid = p.forbid_await_name
-  p.forbid_await_name = false
+  // 15.7.1: a FunctionExpression's BindingIdentifier nested in a
+  // ClassStaticBlock still inherits forbid_await_name; only the params
+  // and body are past the function boundary.
   // 15.6.1 AsyncGeneratorExpression: the BindingIdentifier is parsed with
   // [+Yield, +Await] of the function's own grammar parameters, so neither
   // `await` nor `yield` may name an async generator expression
@@ -4902,6 +4922,7 @@ fn parse_function_expr(p : Parser, is_async : Bool) -> Result[Expr, String] {
     name = Some(bn)
     next(p)
   }
+  p.forbid_await_name = false
   p.await_param = is_async
   p.yield_param = is_gen
   let params = parse_params(p, false)

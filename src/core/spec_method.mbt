@@ -346,7 +346,7 @@ fn spec_params_violation(params : Array[Param], ctx : EarlyCtx) -> Bool {
 }
 
 ///|
-fn spec_body_has_use_strict(body : Array[Stmt]) -> Bool {
+pub fn spec_body_has_use_strict(body : Array[Stmt]) -> Bool {
   // 11.2.1 Directive Prologue = the LONGEST leading sequence of
   // ExpressionStatement(StringLiteral). A stray "use strict" later in the
   // body is an ordinary expression, not a directive.

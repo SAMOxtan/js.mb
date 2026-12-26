@@ -61,7 +61,11 @@ fn spec_set_strict(b : Bool) -> Unit {
 
 ///|
 fn spec_is_strict() -> Bool {
-  spec_strict_stack.length() > 0 && spec_strict_stack[0]
+  // The TOP of the stack is the innermost function body's strictness:
+  // spec_set_strict installs the script/module goal at the bottom, and a
+  // FunctionBody containing a Use Strict Directive pushes its own true.
+  spec_strict_stack.length() > 0 &&
+  spec_strict_stack[spec_strict_stack.length() - 1]
 }
 
 ///|
@@ -525,6 +529,7 @@ fn spec_check_func_dup(stmts : Array[Stmt]) -> Result[Unit, String] {
 fn spec_check_declaration_conflicts(
   stmts : Array[Stmt],
   funcs_are_lexical : Bool,
+  funcs_are_var_scoped : Bool,
 ) -> Result[Unit, String] {
   let lex : Array[String] = []
   let func_names : Array[String] = []
@@ -585,7 +590,12 @@ fn spec_check_declaration_conflicts(
   }
   let mut n = 0
   while n < func_names.length() {
-    if array_has(vars, func_names[n]) {
+    // 9.2.12: a FunctionBody's HoistableDeclaration is a
+    // VarScopedDeclaration, NOT a LexicalDeclaration, so `var __decl = 1;
+    // function __decl(){}` is legal (S13_A19_T2.js). Only a Block /
+    // CaseBlock / Catch / Finally lexical function declaration collides
+    // with a var name.
+    if funcs_are_var_scoped == false && array_has(vars, func_names[n]) {
       return Err(
         "SyntaxError: Identifier " +
         func_names[n] +
@@ -1178,7 +1188,15 @@ fn spec_check_expr_inner(
   let mut i = 0
   while i < bodies.length() {
     spec_yield_stack.push(if i < flags.length() { flags[i] } else { false })
-    let dc = spec_check_declaration_conflicts(bodies[i], true)
+    // 10.2.1: FunctionBodyContainsUseStrict makes the body strict mode code,
+    // so its own Early Errors (eval/arguments assignment targets, etc.)
+    // must be checked with strict = true even in a non-strict script
+    // (enable-strict-via-body.js, name-eval-strict-body.js).
+    let body_strict = spec_body_has_use_strict(bodies[i])
+    if body_strict {
+      spec_strict_stack.push(true)
+    }
+    let dc = spec_check_declaration_conflicts(bodies[i], true, true)
     // A function body / static initialization block starts a new label
     // frame: a `continue` cannot target a label outside it.
     let saved_frame = spec_check_label_frame[0]
@@ -1188,6 +1206,9 @@ fn spec_check_expr_inner(
       Err(e) => Err(e)
     }
     spec_check_label_frame[0] = saved_frame
+    if body_strict {
+      let _ = spec_strict_stack.pop()
+    }
     let _ = spec_yield_stack.pop()
     match sc {
       Ok(_) => ()
@@ -1411,7 +1432,7 @@ fn spec_check_stmts(
         }
       }
       SBlock(body) => {
-        let _ = match spec_check_declaration_conflicts(body, true) {
+        let _ = match spec_check_declaration_conflicts(body, true, false) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1722,7 +1743,7 @@ fn spec_check_stmts(
         // A TryBlock is a Block: its StatementList has its own lexical
         // scope, so LexicallyDeclaredNames ∩ VarDeclaredNames is an
         // Early Error here exactly as for SBlock / Catch / Finally.
-        let _ = match spec_check_declaration_conflicts(body, true) {
+        let _ = match spec_check_declaration_conflicts(body, true, false) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1755,7 +1776,7 @@ fn spec_check_stmts(
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
-            let _ = match spec_check_declaration_conflicts(cbody, true) {
+            let _ = match spec_check_declaration_conflicts(cbody, true, false) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -1771,7 +1792,7 @@ fn spec_check_stmts(
         }
         match fin {
           Some(fbody) => {
-            let _ = match spec_check_declaration_conflicts(fbody, true) {
+            let _ = match spec_check_declaration_conflicts(fbody, true, false) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -1803,7 +1824,7 @@ fn spec_check_stmts(
           }
           ci = ci + 1
         }
-        let _ = match spec_check_declaration_conflicts(case_stmts, true) {
+        let _ = match spec_check_declaration_conflicts(case_stmts, true, false) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
@@ -1841,7 +1862,15 @@ fn spec_check_stmts(
           c = c + 1
         }
       }
-      SFunc(_, params, body, _, is_gen) => {
+      SFunc(fn_name, params, body, _, is_gen) => {
+        // 15.2.3 Early Errors: it is a Syntax Error if the
+        // BindingIdentifier of a FunctionDeclaration is `eval` or
+        // `arguments` and FunctionBodyContainsUseStrict is true
+        // (name-eval-strict-body.js, name-arguments-strict-body.js).
+        if spec_body_has_use_strict(body) &&
+          (fn_name == "eval" || fn_name == "arguments") {
+          return Err("SyntaxError: strict function name")
+        }
         // 15.2.3: a FunctionDeclaration's FunctionBody and
         // FormalParameters are SuperCall/SuperProperty-free too. Declarations
         // are checked here, not through spec_check_expr_inner's EFunc arm.
@@ -1867,15 +1896,22 @@ fn spec_check_stmts(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
-        let _ = match spec_check_declaration_conflicts(body, true) {
+        let _ = match spec_check_declaration_conflicts(body, true, true) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
         spec_yield_stack.push(is_gen)
+        let body_strict = spec_body_has_use_strict(body)
+        if body_strict {
+          spec_strict_stack.push(true)
+        }
         let saved_frame = spec_check_label_frame[0]
         spec_check_label_frame[0] = spec_check_label_stack.length()
         let r = spec_check_stmts(body, 0, 0, labels, iters)
         spec_check_label_frame[0] = saved_frame
+        if body_strict {
+          let _ = spec_strict_stack.pop()
+        }
         let _ = spec_yield_stack.pop()
         match r {
           Ok(_) => ()
@@ -2049,7 +2085,7 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let _ = match spec_check_declaration_conflicts(stmts, false) {
+  let _ = match spec_check_declaration_conflicts(stmts, false, false) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
