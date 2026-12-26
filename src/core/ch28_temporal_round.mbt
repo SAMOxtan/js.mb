@@ -455,6 +455,59 @@ fn tm_calendar_ymd(
 }
 
 ///|
+/// 28.x DifferenceTemporalX with operation "since": the duration is
+/// -(DifferenceISODate(start = this, end = other)), NOT
+/// DifferenceISODate(start = other, end = this). The two are equal for
+/// ordinary dates but DIFFER when adding calendar units to `this` requires
+/// constraining a month-end day (2020-02-29 vs 2021-02-28):
+///   later.until(earlier)  = 1 year
+///   later.since(earlier)  = 11 months 28 days
+/// (PlainDate/prototype/since/largestunit-higher-units.js,
+/// PlainDateTime/prototype/since/no-unnecessary-units.js,
+/// ZonedDateTime/prototype/since/can-return-lower-or-higher-units.js).
+/// We compute the NEGATIVE-direction DifferenceISODate from `hi` to `lo`
+/// with "constrain" and negate its fields; the caller keeps its existing
+/// sign handling for the (rare) swapped case.
+fn tm_calendar_ymd_since(
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let start = hi
+  let end = lo
+  let sign = -1
+  let mut years = end.0 - start.0
+  let mut mid = tm_add_ym(start.0, start.1, start.2, years, 0)
+  if tm_date_cmp(mid, end) * sign > 0 {
+    years = years - sign
+    mid = tm_add_ym(start.0, start.1, start.2, years, 0)
+  }
+  let mut months = (end.0 - mid.0) * 12 + (end.1 - mid.1)
+  let mut mid2 = tm_add_ym(start.0, start.1, start.2, years, months)
+  if tm_date_cmp(mid2, end) * sign > 0 {
+    months = months - sign
+    mid2 = tm_add_ym(start.0, start.1, start.2, years, months)
+  }
+  let days = tm_days_from_civil(end.0, end.1, end.2) -
+    tm_days_from_civil(mid2.0, mid2.1, mid2.2)
+  (0 - years, 0 - months, 0 - days)
+}
+
+///|
+/// Select the direction-correct calendar decomposition. `since_mode` is
+/// true only for a non-swapped "since" call (this >= other).
+fn tm_calendar_ymd_diff(
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+  since_mode : Bool,
+) -> (Int32, Int32, Int32) {
+  if since_mode {
+    tm_calendar_ymd_since(lo, hi)
+  } else {
+    tm_calendar_ymd(lo, hi)
+  }
+}
+
+///|
 /// Build the exact nanosecond remainder (days × 86400e9 + time-of-day
 /// difference) of a difference, as a signed canonical decimal.
 fn tm_remainder_ns(
@@ -526,9 +579,10 @@ fn tm_calendar_nudge(
   sr : Int32,
   mode : String,
   inc : Double,
+  since_mode : Bool,
 ) -> Result[Array[Double], Flow] {
   let (ly, lm, ld) = lo
-  let (years, months, _) = tm_calendar_ymd(lo, hi)
+  let (years, months, _) = tm_calendar_ymd_diff(lo, hi, since_mode)
   let raw = if sr == 0 {
     years.to_double()
   } else {
@@ -656,7 +710,8 @@ fn tm_difference(
     }
     let swapped = tm_date_cmp(b_date, a_date) < 0
     let (lo, hi) = if swapped { (b_date, a_date) } else { (a_date, b_date) }
-    let (years, months, days) = tm_calendar_ymd(lo, hi)
+    let since_mode = operation == "since" && swapped == false
+    let (years, months, days) = tm_calendar_ymd_diff(lo, hi, since_mode)
     let sign = if swapped { -1.0 } else { 1.0 }
     let basic : Array[Double] = [
       years.to_double() * sign,
@@ -685,7 +740,7 @@ fn tm_difference(
     if sr <= 1 {
       let f = match
         tm_calendar_nudge(
-          rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc,
+          rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc, since_mode,
         ) {
         Ok(x) => x
         Err(e) => return Err(e)
@@ -726,7 +781,9 @@ fn tm_difference(
       let nm = (tot_m - ny.to_double() * 12.0).to_int()
       let (cy, cm, cd) = tm_add_ym(ly, lm, ld, ny, nm)
       let end_days = tm_days_from_civil(cy, cm, cd) + ad.to_int()
-      let (ry, rm, rd) = tm_calendar_ymd(lo, tm_civil_from_days(end_days))
+      let (ry, rm, rd) = tm_calendar_ymd_diff(
+        lo, tm_civil_from_days(end_days), since_mode,
+      )
       f[0] = ry.to_double() * sign
       f[1] = rm.to_double() * sign
       f[3] = rd.to_double() * sign

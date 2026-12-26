@@ -570,7 +570,16 @@ fn array_like_flatten(
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
-  let _ = array_like_set_throw(rt, out, "length", VNum(n.to_double()))
+  // 23.1.3.11.1 FlattenIntoArray: only CreateDataPropertyOrThrow,
+  // NEVER Set(A, "length", k). A custom @@species constructor's result
+  // must therefore have NO own "length" property
+  // (flatMap/this-value-ctor-object-species-custom-ctor.js). The Array
+  // fast path keeps its logical length through the dense store, so only
+  // real Array results need the explicit length write.
+  let oid = obj_id_of(out)
+  if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Array" {
+    let _ = array_like_set_throw(rt, out, "length", VNum(n.to_double()))
+  }
   Ok(out)
 }
 

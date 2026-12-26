@@ -241,7 +241,7 @@ fn init_async_gen(rt : RT) -> Unit {
     set_prop(rt, ap, "constructor", VObj(gfp))
     ch20_set_flags(rt, VObj(ap), "constructor", true, false, true)
     set_prop(rt, gfp, "prototype", VObj(ap))
-    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, true)
     // 27.6.2: %AsyncGeneratorFunction.prototype%.constructor is the real
     // %AsyncGeneratorFunction% constructor (CreateDynamicFunction with
     // kind "asyncGenerator"). Without it, `async function*(){}.constructor`

@@ -1550,7 +1550,17 @@ fn call_native_new_t(
     // a VFunc newTarget with an OWN accessor "prototype" getter.
     // An abrupt getter terminates here, so ch23_apply_newtarget_proto
     // below is not reached and calls === 1 is preserved.
-    if head != "DataView" {
+    // 25.2.2.1 ArrayBuffer(length, options): GetArrayBufferMaxByteLengthOption
+    // and the byteLength > maxByteLength comparison happen in the CONSTRUCTOR
+    // BODY, i.e. BEFORE AllocateArrayBuffer's
+    // OrdinaryCreateFromConstructor (options-maxbytelength-compared-before-
+    // object-creation.js expects RangeError, not the prototype getter's
+    // Test262Error). Only the no-options path keeps the pre-read that
+    // data-allocation-after-object-creation.js requires.
+    let has_options = args.length() > 1 &&
+      (arg(args, 1) is VUndefined) == false &&
+      is_nullish(arg(args, 1)) == false
+    if head != "DataView" && has_options == false {
       match new_target {
         VFunc(fid) =>
           if fid >= 0 &&

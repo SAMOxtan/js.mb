@@ -970,7 +970,17 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
       return get_value_prop(rt, proxy_chain_leaf(rt, cur), key)
     }
     if is_indexed_kind(o.kind) {
-      if key == "length" {
+      // 10.4.5.3 [[GetOwnProperty]]: "length" is NOT a canonical
+      // IntegerIndex, so it goes through OrdinaryGetOwnProperty. An
+      // ordinary own data property installed by Object.defineProperty
+      // therefore SHADOWS the virtual view length
+      // (Array.prototype.concat_large-typed-array.js defines a fake
+      // length=4000 on a 1-element TypedArray and expects concat to
+      // advance n by 4000 with only index 0 present). The accessor-capable
+      // path (get_prop_accessor) resolves own accessors before reaching
+      // here, so only the data-property case needs this guard.
+      if key == "length" &&
+        (is_ta_kind(o.kind) && o.props.contains(key)) == false {
         return VNum(array_length_of(rt, cur))
       }
       let idx = is_index_key(key)

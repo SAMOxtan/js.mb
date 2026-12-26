@@ -975,7 +975,11 @@ fn ch29_buffer_transfer(
     }
   } else {
     let a0 = arg(args, 0)
-    if is_nullish(a0) == false {
+    // 25.1.5.x: only `undefined` means "no newLength"; `null` goes
+    // through ToIndex and becomes 0
+    // (transferToImmutable/new-length-coercion.js). Treating null as
+    // absent made transferToImmutable(null) keep the receiver's length.
+    if (a0 is VUndefined) == false {
       // 25.1.5.x: ToIndex(newLength) — a non-number-coercible object
       // must propagate TypeError (new-length-non-number.js).
       end = match to_index_checked(a0, rt) {
