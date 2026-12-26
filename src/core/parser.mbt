@@ -2682,9 +2682,24 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       (kind(p, 1) == "punct" && (text(p, 1) == "[" || text(p, 1) == "{")) ||
       let_binding
     )
-  let is_decl = is_kw(p, "var") || let_decl || is_kw(p, "const")
-  let vk = var_kind_of(text(p, 0))
-  if is_decl {
+  // Explicit Resource Management: `for (using x of iterable)` /
+  // `for (await using x of iterable)` are ForDeclaration forms whose
+  // binding is lexical AND disposed at the end of EVERY iteration.
+  // The `using` token is consumed here so the rest of the ForDeclaration
+  // path (TDZ head env, per-iteration environment) applies unchanged.
+  let using_of_await = is_kw(p, "await") &&
+    text(p, 1) == "using" && text(p, 3) == "of"
+  let using_of_head = using_of_await ||
+    (kind(p, 0) == "ident" && text(p, 0) == "using" && text(p, 2) == "of")
+  let is_decl = is_kw(p, "var") || let_decl || is_kw(p, "const") ||
+    using_of_head
+  let vk = if using_of_head { KLet } else { var_kind_of(text(p, 0)) }
+  if using_of_head {
+    if using_of_await {
+      next(p)
+    }
+    next(p)
+  } else if is_decl {
     next(p)
   }
   if is_decl {
@@ -2711,10 +2726,12 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       }
     }
     if is_kw(p, "of") || is_kw(p, "in") {
-      // 12.9: `of` is a terminal whose code points must appear literally;
-      // `o\u0066` is an IdentifierReference, not the contextual keyword.
-      if is_await && str_contains(raw_at(p, 0), "\\") {
-        return Err("SyntaxError: escaped 'of' is not a terminal")
+      // 5.1.5 / 12.9: `of` and `in` are terminal symbols whose code
+      // points must appear literally. `o\u0066` is an IdentifierName,
+      // not the contextual keyword, so `for (var x o\u0066 [])` is a
+      // parse error regardless of the `for await` form (escaped-of.js).
+      if str_contains(raw_at(p, 0), "\\") {
+        return Err("SyntaxError: escaped 'of'/'in' is not a terminal")
       }
       let is_of = is_kw(p, "of")
       next(p)
@@ -2738,7 +2755,24 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      return for_in_node(is_await, vk, pat, rhs, body, is_of)
+      let final_body = if using_of_head && is_of {
+        // Dispose THIS iteration's binding when the body completes (or
+        // abruptly exits). A hidden `using` name avoids redeclaring the
+        // loop binding; the initializer reads the live per-iteration x.
+        let bn = match pat {
+          PatIdent(n) => n
+          _ => "__jsmb_using_of"
+        }
+        SBlock(
+          desugar_using([
+            SUsing(using_of_await, [("__jsmb_using_of", EIdent(bn))]),
+            body,
+          ]),
+        )
+      } else {
+        body
+      }
+      return for_in_node(is_await, vk, pat, rhs, final_body, is_of)
     }
     let decls : Array[(Pat, Expr?)] = []
     let mut init_e : Expr? = None
@@ -2913,10 +2947,10 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
+    if is_of && str_contains(of_raw, "\\") {
+      return Err("SyntaxError: escaped 'of' is not a terminal")
+    }
     if is_await && is_of {
-      if str_contains(of_raw, "\\") {
-        return Err("SyntaxError: escaped 'of' is not a terminal")
-      }
       return Ok(for_await_assign_node(EIdent(lhs_name), rhs, body))
     }
     return for_in_node(is_await, KVar, pat, rhs, body, is_of)
@@ -2925,6 +2959,17 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   // Parse the head speculatively with [~In]; restore the position if no
   // `in`/`of` follows so the ordinary-for path is unchanged.
   let save_lhs = p.pos
+  // 14.6.5 `[lookahead ∉ { let, async of }]` is a LEXICAL lookahead on
+  // the tokens right after `(`, not a property of the parsed target:
+  // `for (\u0061sync of [7])` and `for ((async) of [7])` are legal
+  // (head-lhs-async-escaped / -parens), while a literal `async of`
+  // or a literal leading `let` is a SyntaxError (head-lhs-let).
+  let lhs_lookahead_let = is_kw(p, "let") &&
+    raw_has_no_escape(raw_at(p, 0))
+  let lhs_lookahead_async_of = is_kw(p, "async") &&
+    raw_has_no_escape(raw_at(p, 0)) &&
+    text(p, 1) == "of" &&
+    raw_has_no_escape(raw_at(p, 1))
   let saved_no_in = p.no_in
   p.no_in = true
   let lhs = parse_assign(p)
@@ -2983,15 +3028,11 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
           }
         }
         let is_of = is_kw(p, "of")
-        // 14.6.5: `for ( async of ... )` is a Syntax Error — the leading
-        // `async` token is reserved in a for-of head to avoid ambiguity
-        // with `for await`. `for (async in obj)` remains legal.
-        match target {
-          EIdent(n) =>
-            if is_of && n == "async" {
-              return Err("SyntaxError: async is not a valid for-of LHS")
-            }
-          _ => ()
+        // 14.6.5: a literal `let` or `async of` lookahead is rejected
+        // HERE (token level), so escaped / parenthesised `async` stays a
+        // legal IdentifierReference. `for (async in obj)` remains legal.
+        if is_of && (lhs_lookahead_let || lhs_lookahead_async_of) {
+          return Err("SyntaxError: invalid for-of LHS lookahead")
         }
         next(p)
         // 14.6.5: for-of takes AssignmentExpression; for-in takes Expression.

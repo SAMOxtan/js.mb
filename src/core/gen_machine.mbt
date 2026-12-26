@@ -51,7 +51,7 @@ pub(all) enum GK {
   /// 15.7: a computed ClassElementName containing a YieldExpression is a
   /// suspension point. The key is parked in an index-scoped hidden binding
   /// and substituted back before the class definition is evaluated.
-  KClassKey(Array[ClassElem], Int32, String?, Expr?, Int32, Value)
+  KClassKey(Array[ClassElem], Int32, String?, Expr?, Bool, Int32, Value)
   /// 13.16 CommaOperator: value of the LAST expression; every operand is
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
@@ -245,8 +245,13 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
     SEmpty
     | SDebugger
     | SFunc(_, _, _, _, _)
-    | SClass(_, _, _)
     | SUsing(_, _) => false
+    // 15.7: computed ClassElementNames are evaluated at class-definition
+    // time in the ENCLOSING context, so a YieldExpression in one of them
+    // is a suspension point of the generator that contains the class
+    // declaration (accessor-name-*-computed-yield-expr.js). Method bodies
+    // are nested function contexts and must not be counted.
+    SClass(_, _, elems) => gen_class_elems_have_yield(elems)
     SExpr(e) | SReturn(Some(e)) | SThrow(e) | SWith(e, _) =>
       gen_expr_has_yield(e)
     SReturn(None) | SBreak(_) | SContinue(_) => false
@@ -683,7 +688,7 @@ fn gen_step_expr(
       gen_obj_prop_step(rt, ps, 0, id, env, tv, stack)
     }
     EClass(name, parent, elems) =>
-      gen_class_key_step(rt, name, parent, elems, 0, env, tv, stack)
+      gen_class_key_step(rt, name, parent, elems, 0, env, tv, stack, false)
     EAssign(op, target, ve) =>
       if op == "=" &&
         gen_expr_has_yield(target) &&
@@ -764,6 +769,8 @@ fn gen_step_stmt(
   }
   match s {
     SExpr(e) => CEval(e, env, tv)
+    SClass(name, parent, elems) =>
+      gen_class_key_step(rt, Some(name), parent, elems, 0, env, tv, stack, true)
     SReturn(Some(e)) => {
       stack.push(KReturnVal)
       CEval(e, env, tv)
@@ -859,6 +866,7 @@ fn gen_class_key_step(
   env : Int32,
   tv : Value,
   stack : Array[GK],
+  stmt_form : Bool,
 ) -> GC {
   let mut i = idx
   while i < elems.length() {
@@ -871,14 +879,22 @@ fn gen_class_key_step(
     match key {
       Some(CKComputed(k)) =>
         if gen_expr_has_yield(k) {
-          stack.push(KClassKey(elems, i, name, parent, env, tv))
+          stack.push(KClassKey(elems, i, name, parent, stmt_form, env, tv))
           return CEval(k, env, tv)
         }
       _ => ()
     }
     i = i + 1
   }
-  gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, EClass(name, parent, elems)))
+  if stmt_form {
+    let cn = match name {
+      Some(n) => n
+      None => ""
+    }
+    gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, SClass(cn, parent, elems)))
+  } else {
+    gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, EClass(name, parent, elems)))
+  }
 }
 
 ///|
@@ -1220,11 +1236,11 @@ fn gen_apply_frame(
       ps[idx] = np
       gen_obj_prop_step(rt, ps, idx, id, env, tv, stack)
     }
-    KClassKey(elems, idx, name, parent, env, tv) => {
+    KClassKey(elems, idx, name, parent, stmt_form, env, tv) => {
       let nm = "_bgen_cck" + idx.to_string()
       rt.envs[env].vars[nm] = v
       elems[idx] = gen_class_key_subst(elems[idx], nm)
-      gen_class_key_step(rt, name, parent, elems, idx, env, tv, stack)
+      gen_class_key_step(rt, name, parent, elems, idx, env, tv, stack, stmt_form)
     }
     KObjProp(ps, idx, id, env, tv) => {
       match ps[idx] {

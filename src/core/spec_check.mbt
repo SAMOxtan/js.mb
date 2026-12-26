@@ -386,13 +386,13 @@ fn spec_await_target_ok(
     EYield(_) | EYieldStar(_) => allow_yield_expr
     EAwait(_) => false
     EIdent(n) =>
-      if n == "yield" || n == "await" {
-        false
-      } else if strict && (n == "arguments" || n == "eval") {
-        false
-      } else {
-        true
-      }
+      // `arguments[0] = 1` is a property assignment, not an assignment
+      // to the `arguments` IdentifierReference. spec_target_reserved is
+      // the sole owner of the strict eval/arguments target rule; checking
+      // it here while recursing into EIndex children wrongly rejected
+      // every generator method that touches arguments
+      // (params-dflt-gen-meth-args-unmapped.js).
+      n != "yield" && n != "await"
     EAssign("=", target, init) =>
       // 12.7.2: in strict code `yield` is a FutureReservedWord and cannot
       // appear as an IdentifierReference even inside an Initializer. In a

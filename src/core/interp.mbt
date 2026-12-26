@@ -540,6 +540,13 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
       let o = rt.objs[cur]
       // FunctionShadow: [[Get]] continues on the function object with the
       // ORIGINAL receiver, so inherited getters still see the instance.
+      // 10.4.6.5 / Import Defer: a module namespace in the PROTOTYPE
+      // chain still owns [[Get]], so `Object.create(ns)[key]` must call
+      // GetModuleExportsList and trigger EvaluateSync
+      // (evaluation-triggers/*-in-prototype.js).
+      if o.ns_module.length() > 0 {
+        return module_ns_get(rt, o.ns_module[0], key)
+      }
       if o.kind == "FunctionShadow" {
         let sf = shadow_func_of(rt, cur)
         if sf >= 0 {

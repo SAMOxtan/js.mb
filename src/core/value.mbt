@@ -1413,6 +1413,12 @@ fn has_prop_checked(rt : RT, id : Int32, key : String) -> Result[Bool, Flow] {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
+    // 10.4.6.6 / Import Defer: [[HasProperty]] on a namespace in the
+    // prototype chain also goes through GetModuleExportsList, so
+    // `key in Object.create(ns)` triggers EvaluateSync.
+    if o.ns_module.length() > 0 {
+      return Ok(module_ns_has(rt, o.ns_module[0], key))
+    }
     if o.kind == "Proxy" {
       return match proxy_has(rt, VObj(cur), key) {
         Ok(b) => Ok(b)
@@ -1457,6 +1463,9 @@ fn has_prop(rt : RT, id : Int32, key : String) -> Bool {
   let mut hops = 0
   while cur >= 0 && cur < rt.objs.length() && hops < 64 {
     let o = rt.objs[cur]
+    if o.ns_module.length() > 0 {
+      return module_ns_has(rt, o.ns_module[0], key)
+    }
     // 10.5.7: a Proxy in the MIDDLE of the prototype chain owns a
     // [[HasProperty]] internal method. Walking its arena slots (empty)
     // and %Object.prototype% loses the target's property entirely.

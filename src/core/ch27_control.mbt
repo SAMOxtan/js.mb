@@ -984,9 +984,13 @@ fn ch27_live_values(
     let mut k = 0
     while k < n {
       let v = if is_array_mode && ta_src == false {
+        // 23.1.5.2.1 step 10: `Let elementValue be ? Get(array, indexName)`.
+        // A throwing index getter MUST propagate out of next(); swallowing
+        // it as undefined let the for-of body run with a phantom element
+        // (array-key-get-error.js).
         match array_like_get(rt, VObj(src), k.to_string()) {
           Ok(x) => x
-          Err(_) => VUndefined
+          Err(e) => return Err(e)
         }
       } else {
         ta_elem_at(rt, src, k)
