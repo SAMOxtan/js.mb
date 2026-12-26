@@ -180,14 +180,7 @@ fn sp_regexp_split(
   s : String,
   limit : Value,
 ) -> Result[Value, Flow] {
-  let lim = match sp_limit(limit, rt) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
   let out : Array[Value] = []
-  if lim == 0.0 {
-    return Ok(make_array(rt, out))
-  }
   // 7.3.20: Get(rx,"constructor") → Get(C,@@species) → IsConstructor.
   // 7.3.20 defaultConstructor is the %RegExp% intrinsic itself, not the
   // result of calling it. The global environment holds the constructor.
@@ -208,6 +201,17 @@ fn sp_regexp_split(
   let splitter = match construct(rt, c, [rx, VStr(new_flags)]) {
     Ok(x) => x
     Err(e) => return Err(e)
+  }
+  // 22.2.7.8 step 11: ToUint32(limit) happens AFTER the splitter is
+  // constructed. A valueOf hook that calls re.compile() must not change
+  // the pattern the already-built splitter uses
+  // (toint32-limit-recompiles-source.js).
+  let lim = match sp_limit(limit, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if lim == 0.0 {
+    return Ok(make_array(rt, out))
   }
   let size = s.length()
   let unicode = str_contains(flags, "u") || str_contains(flags, "v")

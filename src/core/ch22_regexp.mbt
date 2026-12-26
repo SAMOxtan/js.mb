@@ -256,7 +256,13 @@ fn ch22r_group_names(pat : String, ngroup : Int32) -> Array[String] {
 
 ///|
 fn ch22r_exec(rt : RT, re : Value, s : String) -> Result[Value, Flow] {
-  if ch22r_is_re_obj(rt, re) == false {
+  // 22.2.3.3 step 3: R must have a [[RegExpMatcher]] internal slot.
+  // %RegExp.prototype% is an ORDINARY object (22.2.6); its arena kind
+  // happens to be "RegExp" because prototypes are registered by name,
+  // but it is not a RegExp instance (no-regexp-matcher.js).
+  let rp = proto_of(rt, "RegExp")
+  let is_proto = rp >= 0 && obj_id_of(re) == rp
+  if is_proto || ch22r_is_re_obj(rt, re) == false {
     return Err(
       FThrow(
         error_obj(rt, "TypeError", "RegExp.prototype.exec requires a RegExp"),

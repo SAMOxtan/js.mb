@@ -291,9 +291,16 @@ fn assign_pattern_dispatch(
       Ok(())
     }
     EObject(props) => {
-      let _ = match get_value(rt, ref_prop(v, "", is_strict(rt))) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+      // 7.2.1 RequireObjectCoercible: only null/undefined throw. Going
+      // through ref_prop(v, "") would invoke a Proxy's `get` trap with an
+      // empty key (object-rest-proxy-get-not-called-on-dontenum-keys.js
+      // asserts the get trap sees ONLY the enumerable keys).
+      if is_nullish(v) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot destructure null or undefined"),
+          ),
+        )
       }
       // 13.15.1 ObjectAssignmentPattern: evaluate every named property
       // exactly once (computed keys may have side effects), then build the
@@ -385,9 +392,20 @@ fn assign_pattern_dispatch(
             if hidden == false && array_has(used, k) == false {
               // 7.3.17 CopyDataProperties: only enumerable own properties
               // are copied. The attribute record decides for ordinary
-              // objects (and array-exotic "length"); a Proxy additionally
-              // consults the getOwnPropertyDescriptor trap below.
-              if ch20_is_enumerable(rt, src_v, k) == false {
+              // objects (and array-exotic "length"); a Proxy's
+              // [[GetOwnProperty]] is the getOwnPropertyDescriptor trap
+              // invoked just below, and EVERY key from the ownKeys trap
+              // must reach it (object-rest-proxy-get-not-called-on-
+              // dontenum-keys.js asserts getOwnKeys == ownKeysResult).
+              // Pre-filtering with the target's attribute record skips
+              // those trap calls for keys the trap itself marks
+              // non-enumerable.
+              let sid = obj_id_of(src_v)
+              let src_is_proxy = sid >= 0 &&
+                sid < rt.objs.length() &&
+                rt.objs[sid].kind == "Proxy"
+              if src_is_proxy == false &&
+                ch20_is_enumerable(rt, src_v, k) == false {
                 j = j + 1
                 continue
               }

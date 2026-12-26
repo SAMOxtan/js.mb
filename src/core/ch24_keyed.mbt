@@ -456,9 +456,13 @@ fn ch24_keys_consume(
         out.push(value)
       }
     } else if m == "symmetricDifference" {
+      // 24.2.3.9 step 5.d: append only when resultSetData does NOT
+      // already have the value. A set-like iterator may yield the same
+      // key more than once; appending blindly produced duplicate values
+      // (set-like-class-mutation.js yields "c" twice).
       if ch24_array_has(mine, value) {
         ch24_array_remove(out, value)
-      } else {
+      } else if ch24_array_has(out, value) == false {
         out.push(value)
       }
     } else if m == "difference" {

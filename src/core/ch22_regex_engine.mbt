@@ -1213,6 +1213,113 @@ fn ch22r_scan_group_names(src : String) -> Array[(String, Int32)] {
 }
 
 ///|
+/// 22.2.1.1 / ES2025 duplicate named capturing groups: a GroupName may
+/// repeat only across DIFFERENT alternatives of a Disjunction. Walk the
+/// pattern with a per-branch name set; `|` clears the innermost branch,
+/// `)` merges its names into the enclosing branch (a merge collision means
+/// the two names lie on the same alternative path), and a named `(` adds
+/// its name to the enclosing branch. This rejects `(?<x>a)(?<x>b)` while
+/// accepting `(?<x>a)|(?<x>b)`
+/// (annexB/.../duplicate-named-capturing-groups-syntax.js).
+fn ch22r_check_dup_names(src : String) -> Result[Unit, String] {
+  let stack : Array[Array[String]] = [[]]
+  let n = src.length()
+  let mut i = 0
+  let mut in_class = false
+  while i < n {
+    let c = src.at(i).to_int()
+    if c == 92 {
+      i = i + 2
+      continue
+    }
+    if in_class {
+      if c == 93 {
+        in_class = false
+      }
+      i = i + 1
+      continue
+    }
+    if c == 91 {
+      in_class = true
+      i = i + 1
+      continue
+    }
+    if c == 124 {
+      let top = stack.length() - 1
+      stack[top] = []
+      i = i + 1
+      continue
+    }
+    if c == 40 {
+      let named = i + 3 < n &&
+        src.at(i + 1).to_int() == 63 &&
+        src.at(i + 2).to_int() == 60 &&
+        src.at(i + 3).to_int() != 61 &&
+        src.at(i + 3).to_int() != 33
+      if named {
+        let mut j = i + 3
+        while j < n && src.at(j).to_int() != 62 {
+          j = j + 1
+        }
+        if j < n {
+          let nm = slice_str(src, i + 3, j)
+          let top = stack.length() - 1
+          let mut dup = false
+          let mut z = 0
+          while z < stack[top].length() {
+            if stack[top][z] == nm {
+              dup = true
+            }
+            z = z + 1
+          }
+          if dup {
+            return Err("Duplicate capture group name")
+          }
+          stack[top].push(nm)
+          stack.push([])
+          i = j + 1
+          continue
+        }
+      }
+      stack.push([])
+      i = i + 1
+      continue
+    }
+    if c == 41 {
+      if stack.length() > 1 {
+        match stack.pop() {
+          Some(names) => {
+            let top = stack.length() - 1
+            let mut z = 0
+            while z < names.length() {
+              let nm = names[z]
+              let mut dup = false
+              let mut q = 0
+              while q < stack[top].length() {
+                if stack[top][q] == nm {
+                  dup = true
+                }
+                q = q + 1
+              }
+              if dup {
+                return Err("Duplicate capture group name")
+              }
+              stack[top].push(nm)
+              z = z + 1
+            }
+          }
+          None => ()
+        }
+      }
+      i = i + 1
+      continue
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
 fn ch22r_parse(
   pattern : String,
   unicode : Bool,
@@ -1225,6 +1332,10 @@ fn ch22r_parse(
     unicode,
     vmode,
     names: ch22r_scan_group_names(pattern),
+  }
+  let _ = match ch22r_check_dup_names(pattern) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
@@ -1777,6 +1888,73 @@ fn ch22r_simple_step(
 ///   non-greedy: leading accept > body candidates (in order)
 /// An iteration that consumes nothing cannot progress, so it stops there
 /// (it still counts toward `min`, which is what `/(a?){3}/.exec("")` sees).
+/// 22.2.2.1 RepeatMatcher steps 3-6: before EACH iteration of a
+/// quantifier, the capture groups inside its atom are reset to undefined
+/// (a fresh copy of the incoming captures with parenIndex+1..parenCount
+/// cleared). Without this, a duplicate named group's backreference keeps
+/// the PREVIOUS repetition's value: /(?:(?:(?<x>a)|(?<x>b)|c)\k<x>){2}/
+/// on "aac" tried to match "a" after the `c` branch and returned null
+/// (duplicate-named-groups-properties.js). Group indices are assigned in
+/// source order by the parser, so the atom's groups form one contiguous
+/// range and a (lo, hi) span is sufficient.
+fn ch22r_group_span(n : Ch22rNode) -> (Int32, Int32) {
+  match n {
+    Ch22rNGroup(g, inner) => {
+      let (a, b) = ch22r_group_span(inner)
+      let lo = if g >= 0 && (a < 0 || g < a) { g } else { a }
+      let hi = if g > b { g } else { b }
+      (lo, hi)
+    }
+    Ch22rNConcat(ns) => ch22r_span_seq(ns)
+    Ch22rNAlt(bs) => ch22r_span_seq(bs)
+    Ch22rNRepeat(body, _, _, _) => ch22r_group_span(body)
+    Ch22rNLook(inner, _) => ch22r_group_span(inner)
+    Ch22rNModifiers(inner, _, _) => ch22r_group_span(inner)
+    _ => (-1, -1)
+  }
+}
+
+///|
+fn ch22r_span_seq(ns : Array[Ch22rNode]) -> (Int32, Int32) {
+  let mut lo = -1
+  let mut hi = -1
+  let mut i = 0
+  while i < ns.length() {
+    let (a, b) = ch22r_group_span(ns[i])
+    if a >= 0 && (lo < 0 || a < lo) {
+      lo = a
+    }
+    if b > hi {
+      hi = b
+    }
+    i = i + 1
+  }
+  (lo, hi)
+}
+
+///|
+fn ch22r_reset_body_caps(
+  lo : Int32,
+  hi : Int32,
+  caps : Array[Int32],
+) -> Array[Int32] {
+  if lo < 0 {
+    return caps
+  }
+  let out = ch22r_copy_caps(caps)
+  let mut g = lo
+  while g <= hi {
+    let s0 = 2 * (g - 1)
+    if s0 + 1 < out.length() {
+      out[s0] = -1
+      out[s0 + 1] = -1
+    }
+    g = g + 1
+  }
+  out
+}
+
+///|
 fn ch22r_match_rep(
   body : Ch22rNode,
   min : Int32,
@@ -1789,6 +1967,7 @@ fn ch22r_match_rep(
   ctx : Ch22rCtx,
   k : (Int32, Array[Int32]) -> Bool,
 ) -> Bool {
+  let (g_lo, g_hi) = ch22r_group_span(body)
   let stack : Array[Ch22rRepFrame] = [Ch22rFIter(count, pos, caps)]
   while stack.length() > 0 {
     match stack.pop() {
@@ -1857,11 +2036,14 @@ fn ch22r_match_rep(
           }
           let ce : Array[Int32] = []
           let cc : Array[Array[Int32]] = []
-          let _ = ch22r_match_node(body, s, fp, fcaps, ctx, fn(e, c2) {
-            ce.push(e)
-            cc.push(c2)
-            false
-          })
+          let _ = ch22r_match_node(
+            body, s, fp, ch22r_reset_body_caps(g_lo, g_hi, fcaps), ctx,
+            fn(e, c2) {
+              ce.push(e)
+              cc.push(c2)
+              false
+            },
+          )
           if ce.length() == 1 && ce[0] != fp {
             if fc >= min {
               stack.push(Ch22rFAccept(fp, fcaps))
@@ -1907,11 +2089,14 @@ fn ch22r_match_rep(
           }
           let ce : Array[Int32] = []
           let cc : Array[Array[Int32]] = []
-          let _ = ch22r_match_node(body, s, p, cps, ctx, fn(e, c2) {
-            ce.push(e)
-            cc.push(c2)
-            false
-          })
+          let _ = ch22r_match_node(
+            body, s, p, ch22r_reset_body_caps(g_lo, g_hi, cps), ctx,
+            fn(e, c2) {
+              ce.push(e)
+              cc.push(c2)
+              false
+            },
+          )
           let mut ci = ce.length() - 1
           while ci >= 0 {
             let e = ce[ci]

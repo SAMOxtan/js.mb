@@ -1903,9 +1903,16 @@ fn bind_pattern(
     PatObject(fields, rest) => {
       // `const {} = null` has no fields, so the per-field RequireObject-
       // Coercible check below never fires. Do it once up front (7.2.1).
-      let _ = match get_value(rt, ref_prop(v, "", is_strict(rt))) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+      // 7.2.1 RequireObjectCoercible: only null/undefined throw. Going
+      // through ref_prop(v, "") would invoke a Proxy's `get` trap with an
+      // empty key (object-rest-proxy-get-not-called-on-dontenum-keys.js
+      // asserts the get trap sees ONLY the enumerable keys).
+      if is_nullish(v) {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Cannot destructure null or undefined"),
+          ),
+        )
       }
       let used : Array[String] = []
       let mut i = 0
@@ -1948,9 +1955,13 @@ fn bind_pattern(
             // 7.3.17 CopyDataProperties: only enumerable own properties are
             // copied; char_of(0)-prefixed keys are hidden internal slots.
             let hidden = k.length() > 0 && k[0].to_int() == 0
+            let vid = obj_id_of(v)
+            let v_is_proxy = vid >= 0 &&
+              vid < rt.objs.length() &&
+              rt.objs[vid].kind == "Proxy"
             if hidden == false &&
               array_has(used, k) == false &&
-              ch20_is_enumerable(rt, v, k) {
+              (v_is_proxy || ch20_is_enumerable(rt, v, k)) {
               // GetOwnProperty before Get. A Proxy's
               // getOwnPropertyDescriptor trap must see ONLY the keys not
               // already consumed by the BindingPattern.
