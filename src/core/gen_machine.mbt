@@ -102,6 +102,13 @@ pub(all) enum GK {
   /// CEK stack, so `iter.return()` / `iter.throw()` can run IteratorClose
   /// on the live iterator before the completion escapes.
   KForOfIter(Value, Expr, Stmt, Int32, Int32, Value, String)
+  /// 14.7.5.6 / 27.6: assignment-form `for await (LHS of rhs)` whose
+  /// head or body contains a YieldExpression. Reified so the LHS's
+  /// initializers suspend at each yield instead of the whole loop
+  /// running inside one next() (async-gen-decl-dstr-*-yield-expr family).
+  /// Bool = @@asyncIterator was callable (async iterator record).
+  KForAwaitRhs(Expr, Stmt, Int32, Value, String)
+  KForAwaitIter(Value, Bool, Expr, Stmt, Int32, Int32, Value, String)
   /// 14.7.5.4 / 27.4: declaration-form for-of (`for (var x of ...)`)
   /// reified into the CEK. The binding uses BindPattern semantics on a
   /// per-iteration environment, not PutValue on an existing reference.
@@ -832,6 +839,13 @@ fn gen_step_stmt(
       } else {
         gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
       }
+    SForAwaitAssign(lhs, rhs, body) => {
+      // 14.7.5.6: an assignment-form for-await-of head is a real
+      // suspension site when its LHS initializer (or RHS / body) has
+      // yield. Hand the RHS to the CEK, then open the async iterator.
+      stack.push(KForAwaitRhs(lhs, body, env, tv, ""))
+      CEval(rhs, env, tv)
+    }
     _ => gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
   }
 }
@@ -1440,6 +1454,98 @@ fn gen_apply_frame(
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
     }
+    KForAwaitRhs(lhs, body, env, tv, label) => {
+      // 14.7.5.6 step 2-4 (same as eval_for_await_comp): GetMethod with
+      // @@asyncIterator, then GetIterator / GetIterator(async hint).
+      let key = to_property_key(VSymbol("Symbol.asyncIterator"), rt)
+      let amethod = match get_prop_accessor(rt, v, key) {
+        Ok(x) => x
+        Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+      let is_async = ch27_callable(amethod)
+      if is_async == false && is_nullish(amethod) == false {
+        return gen_ctrl_of_comp(
+          rt,
+          comp_of_flow(
+            FThrow(
+              error_obj(rt, "TypeError", "@@asyncIterator is not callable"),
+            ),
+          ),
+        )
+      }
+      let it = if is_async {
+        match call_value(rt, v, amethod, []) {
+          Ok(x) =>
+            if iter_is_object(x) {
+              x
+            } else {
+              return gen_ctrl_of_comp(
+                rt,
+                comp_of_flow(
+                  FThrow(
+                    error_obj(
+                      rt, "TypeError",
+                      "@@asyncIterator did not return an object",
+                    ),
+                  ),
+                ),
+              )
+            }
+          Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+      } else {
+        match iter_get(rt, v) {
+          Ok(x) => x
+          Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+        }
+      }
+      let loop_env = new_env(rt, env)
+      stack.push(
+        KForAwaitIter(it, is_async, lhs, body, loop_env, env, tv, label),
+      )
+      CValue(VUndefined)
+    }
+    KForAwaitIter(it, is_async, lhs, body, loop_env, env, tv, label) => {
+      let _ = v
+      match async_iter_next_value(rt, it, is_async) {
+        Ok(None) => CValue(VUndefined)
+        Ok(Some(kv)) => {
+          // Keep the boundary frame below the body: a suspension inside
+          // the body (or in an LHS initializer) must still see the
+          // iterator for IteratorClose during unwinding.
+          stack.push(
+            KForAwaitIter(it, is_async, lhs, body, loop_env, env, tv, label),
+          )
+          if gen_expr_has_yield(lhs) {
+            let pending : Array[Expr] = []
+            gen_yield_pending(lhs, pending)
+            if pending.length() == 0 {
+              gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+            } else {
+              let names = gen_yield_names(pending.length())
+              match lhs {
+                EArray(_) =>
+                  match
+                    gen_dstr_iter_open(rt, kv, gen_dstr_need_step(lhs), stack) {
+                    Ok(_) => ()
+                    Err(c) => return c
+                  }
+                _ => ()
+              }
+              stack.push(
+                KForOfYields(
+                  it, lhs, kv, pending, names, 0, loop_env, tv, body, label,
+                ),
+              )
+              CEval(pending[0], env, tv)
+            }
+          } else {
+            gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+          }
+        }
+        Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
+      }
+    }
     KForOfRhs(lhs, body, env, tv, label) => {
       let it = match iter_get(rt, v) {
         Ok(x) => x
@@ -1948,6 +2054,7 @@ fn gen_unwind(
         | KForBody(_, _, _, _, _)
         | KLabel(_)
         | KForOfIter(_, _, _, _, _, _, _)
+        | KForAwaitIter(_, _, _, _, _, _, _, _)
         | KForOfDeclIter(_, _, _, _, _, _, _, _)
         | KDstrIter(_, _)
         | KYieldStar(_, _) => if barrier < 0 { barrier = idx }

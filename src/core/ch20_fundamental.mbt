@@ -1444,7 +1444,13 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
               // slot even though bootstrap reuses the "Error" object kind
               // for it (same carve-out as the stack getter). step 8 of
               // Object.prototype.toString must see builtinTag "Object".
-              if id == proto_of(rt, "Error") {
+              // 22.2.6: %RegExp.prototype% is an ORDINARY object with no
+              // [[RegExpMatcher]] internal slot, so builtinTag is
+              // "Object" (15.10.6.js / Object.prototype.toString.call).
+              // Its arena kind is still "RegExp" because prototypes are
+              // registered by intrinsic name.
+              if id == proto_of(rt, "Error") ||
+                id == proto_of(rt, "RegExp") {
                 "Object"
               } else if proxy_receiver {
                 "Object"
