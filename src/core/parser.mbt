@@ -2724,13 +2724,30 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   // binding is lexical AND disposed at the end of EVERY iteration.
   // The `using` token is consumed here so the rest of the ForDeclaration
   // path (TDZ head env, per-iteration environment) applies unchanged.
+  // `for (using of of [0,1,2])` has `using` as an IdentifierReference
+  // LHS and the FIRST `of` as the for-of operator: the declaration form
+  // needs a BindingIdentifier that is not `of` (using-for-using-of-of.js).
+  let using_of_binding = text(p, 1) != "of" &&
+    (kind(p, 1) == "ident" || kind(p, 1) == "keyword")
+  // `for (await using of of [])` is the legal declaration form where the
+  // binding name is `of` (await-using-valid-for-await-using-of-of.js):
+  // text(p,2)=="of" is a BindingIdentifier, NOT the for-of operator.
+  // Only the plain `using` form needs the `of` exclusion, because there
+  // text(p,1)=="of" can be the loop operator (using-for-using-of-of.js).
   let using_of_await = is_kw(p, "await") &&
     text(p, 1) == "using" && text(p, 3) == "of"
   let using_of_head = using_of_await ||
-    (kind(p, 0) == "ident" && text(p, 0) == "using" && text(p, 2) == "of")
+    (kind(p, 0) == "ident" &&
+      text(p, 0) == "using" &&
+      text(p, 2) == "of" &&
+      using_of_binding)
   let is_decl = is_kw(p, "var") || let_decl || is_kw(p, "const") ||
     using_of_head
-  let vk = if using_of_head { KLet } else { var_kind_of(text(p, 0)) }
+  // 14.3.1: a `using` ForDeclaration introduces an IMMUTABLE binding,
+  // just like `const` (using-invalid-assignment-statement-body-for-of.js,
+  // await-using version likewise). KConst also enables the fresh
+  // per-iteration environment that using-of requires.
+  let vk = if using_of_head { KConst } else { var_kind_of(text(p, 0)) }
   if using_of_head {
     if using_of_await {
       next(p)
