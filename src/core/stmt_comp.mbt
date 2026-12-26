@@ -288,11 +288,17 @@ fn eval_try_comp(
     Some(fbody) => f = eval_block_comp(rt, env, this_v, fbody)
     None => ()
   }
-  let res = match f.kind {
+  // 14.15.2: with a normal Finally completion the TryStatement's value
+  // is B/C's completion VERBATIM — including an empty completion.
+  // UpdateEmpty(V, undefined) belongs to the enclosing
+  // StatementList/Script-level evaluation, not here; filling it in at
+  // this level made `eval('4; { using x = null; }')` lose the 4
+  // (using/cptn-value.js) because desugar_using wraps the block in a
+  // try/finally whose finally is normal.
+  match f.kind {
     CNormal => c
     _ => f
   }
-  update_empty(res, VUndefined)
 }
 
 ///|
