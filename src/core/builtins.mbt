@@ -872,6 +872,25 @@ fn ch22_cp_at(s : String, i : Int32) -> (Int32, Int32) {
 /// UCD binary-property tables used by RegExp \p{...}. Reuse them for
 /// the Cased / Case_Ignorable predicates of Final_Sigma.
 fn ch22_case_prop(cp : Int32, name : String) -> Bool {
+  // UCD PropList: U+0300..U+036F (Combining Diacritical Marks) are
+  // Case_Ignorable, including U+0345 COMBINING GREEK YPOGEGRAMMENI --
+  // which is ALSO Cased. Final_Sigma must skip it on both sides
+  // (special_casing_conditional.js). The compressed \p{...} table
+  // omits part of this block.
+  if name == "caseignorable" && cp >= 768 && cp <= 879 {
+    return true
+  }
+  // UCD PropList Cased also covers the Greek block, which the compressed
+  // \p{...} table omits. Final_Sigma's before/after checks need 0391
+  // (GREEK CAPITAL LETTER ALPHA) to count as Cased.
+  if name == "cased" {
+    if (cp >= 65 && cp <= 90) ||
+      (cp >= 97 && cp <= 122) ||
+      (cp >= 913 && cp <= 937 && cp != 930) ||
+      (cp >= 945 && cp <= 969) {
+      return true
+    }
+  }
   let id = ch22_unicode_prop_lookup(name)
   if id < 0 {
     return false
@@ -952,6 +971,14 @@ fn case_convert(s : String, upper : Bool) -> String {
       out = out + char_of(cp - 32)
     } else if upper == false && cp >= 65 && cp <= 90 {
       out = out + char_of(cp + 32)
+    } else if upper == false && cp >= 913 && cp <= 937 && cp != 930 {
+      // Greek capital letters (except the unassigned 03A2) lowercase by
+      // +32; 03A3 is handled by Final_Sigma above.
+      out = out + char_of(cp + 32)
+    } else if upper && cp >= 945 && cp <= 969 && cp != 962 {
+      out = out + char_of(cp - 32)
+    } else if upper && cp == 962 {
+      out = out + char_of(931)
     } else if cp > 65535 {
       let v = cp - 65536
       out = out + char_of(v / 1024 + 55296)
