@@ -397,7 +397,24 @@ fn ds_dispose(
       } else {
         Ok(VUndefined)
       }
-      match call_res {
+      // 27.4.1.8 DisposeResources ( asyncDisposeCapability ): the result
+      // of each dispose method is AWAITED. An `async [Symbol.asyncDispose]`
+      // method returns a rejected Promise, which a plain Call reports as
+      // success; without this Await the error never enters the
+      // SuppressedError chain (await-using/throws-suppressederror-...).
+      let res = if is_async {
+        match call_res {
+          Ok(v) =>
+            match async_await_value(rt, v) {
+              Ok(x) => Ok(x)
+              Err(e) => Err(e)
+            }
+          Err(e) => Err(e)
+        }
+      } else {
+        call_res
+      }
+      match res {
         Ok(_) => ()
         Err(FThrow(v)) =>
           if completion is VUndefined {
