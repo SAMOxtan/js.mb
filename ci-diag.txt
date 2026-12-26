@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=51948130712 sha=7a8132ec01f910163f54514e7fa9d9c54e0cfcb2a7439a6bee463ba2075eb0ff) ===
-run_id=51948130712 sha=7a8132ec01f910163f54514e7fa9d9c54e0cfcb2a7439a6bee463ba2075eb0ff
+=== standard build diagnostics (run_id=51961485923 sha=adb21c2e819effcbbc118aa29d5ba77c2333628efed8a7d36eb7e7fb21dfd0ed) ===
+run_id=51961485923 sha=adb21c2e819effcbbc118aa29d5ba77c2333628efed8a7d36eb7e7fb21dfd0ed
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/8eca5bdd-65d7-4acc-8bc3-e9e699b9c7b1.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/04879b68-e975-4820-abfe-ceaad7cfebd1.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:764:4 ]
@@ -159,23 +159,23 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2038:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2064:4 ]
       │
- 2038 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 2064 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2854:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2880:19 ]
       │
- 2854 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2880 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2859:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2885:31 ]
       │
- 2859 │                 strict_eq(ec, local) == false {
+ 2885 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -229,16 +229,16 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1293:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1366:3 ]
       │
- 1293 │   labels : Array[String],
+ 1366 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1294:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1367:3 ]
       │
- 1294 │   iters : Array[String],
+ 1367 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
@@ -250,9 +250,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2078:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2093:4 ]
       │
- 2078 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2093 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
@@ -406,23 +406,23 @@ Warning: [0002]
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2038:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2064:4 ]
       │
- 2038 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 2064 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2854:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2880:19 ]
       │
- 2854 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 2880 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2859:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2885:31 ]
       │
- 2859 │                 strict_eq(ec, local) == false {
+ 2885 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -476,16 +476,16 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1293:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1366:3 ]
       │
- 1293 │   labels : Array[String],
+ 1366 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1294:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1367:3 ]
       │
- 1294 │   iters : Array[String],
+ 1367 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
@@ -497,9 +497,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2078:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2093:4 ]
       │
- 2078 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2093 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
