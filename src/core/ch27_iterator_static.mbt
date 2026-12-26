@@ -656,19 +656,22 @@ fn st_zip(rt : RT, keyed : Bool, args : Array[Value]) -> Result[Value, Flow] {
   }
   match failure {
     Some(e) => {
+      // 27.1.x IfAbruptCloseIterators closes the ALREADY-OPENED underlying
+      // iterators first (reverse order), THEN IteratorClose on the source
+      // iterables iterator. Appending input_iter to the same list reversed
+      // that order (iterables-iteration-get-iterator-flattenable-abrupt-
+      // completion.js expects "close second", "close first", "close
+      // iterables iterator"). Both close-hook errors are suppressed by
+      // the pending throw completion, so the original error wins.
       let flags : Array[Bool] = []
       let mut i = 0
       while i < iters.length() {
         flags.push(true)
         i = i + 1
       }
+      let _ = st_close_all(rt, iters, flags)
       if (input_iter is VUndefined) == false {
-        iters.push(input_iter)
-        flags.push(true)
-      }
-      match st_close_all(rt, iters, flags) {
-        Ok(_) => ()
-        Err(cf) => return Err(cf)
+        let _ = iter_close(rt, input_iter)
       }
       return Err(e)
     }
@@ -784,7 +787,11 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
                     bad = true
                     k = n
                   }
-                  Ok(None) => ()
+                  Ok(None) => {
+                    // The verified-done iterator is CLOSED (no return
+                    // hook) and must not be closed again below.
+                    flags[k] = false
+                  }
                   Err(_) => {
                     bad = true
                     k = n
@@ -793,13 +800,7 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
               }
               k = k + 1
             }
-            let allf : Array[Bool] = []
-            let mut j = 0
-            while j < n {
-              allf.push(false)
-              j = j + 1
-            }
-            st_write_open(rt, it, allf)
+            st_write_open(rt, it, flags)
             // 27.1.x strict mode: when all underlying iterators agree on
             // exhaustion the generators are simply done — IteratorCloseAll
             // is NOT called (strict-checks-remaining-done.js asserts no
