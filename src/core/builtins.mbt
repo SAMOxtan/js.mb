@@ -70,13 +70,24 @@ fn make_func(
     }
     let pid = new_obj(rt, "Object", parent)
     set_func_prop(rt, id, "prototype", VObj(pid))
-    set_prop(rt, pid, "constructor", VFunc(id))
+    // 27.4.3.1 / 27.6.3.1: a GeneratorFunction's (or
+    // AsyncGeneratorFunction's) `prototype` is
+    // OrdinaryObjectCreate(%Generator.prototype%) with NO `constructor`
+    // own property. Only ordinary functions get the MakeConstructor
+    // backlink (10.2.4). instance-prototype.js asserts this on a
+    // dynamically created `new GeneratorFunction(...)`.
+    let ordinary_fn = parent == proto_of(rt, "Object")
+    if ordinary_fn {
+      set_prop(rt, pid, "constructor", VFunc(id))
+    }
     // 10.2.2 / 20.2.4: a user function's prototype is writable,
     // non-enumerable, configurable; the backlink on that prototype is too.
     // 10.2.4 MakeConstructor: `prototype` is W=true E=false C=false
     // (the old C=true failed test/built-ins/Function/prototype descriptors).
     ch20_set_flags(rt, VFunc(id), "prototype", true, false, false)
-    ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
+    if ordinary_fn {
+      ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
+    }
   }
   VFunc(id)
 }
@@ -86,6 +97,27 @@ fn make_func(
 /// %AsyncGenerator.prototype% (installed by init_async_gen), whose own
 /// parent is %AsyncIteratorPrototype%. make_func cannot see `is_gen`, so
 /// the two creation sites that know it call this right after branding.
+///|
+/// Remove the `constructor` own property (and its attribute record) that
+/// MakeConstructor installed on a generator function's fresh prototype.
+fn ch27_drop_proto_ctor(rt : RT, pid : Int32) -> Unit {
+  if pid < 0 || pid >= rt.objs.length() {
+    return
+  }
+  let o = rt.objs[pid]
+  let _ = o.props.remove("constructor")
+  let _ = o.props.remove(ch20_desc_key("constructor"))
+  let mut i = 0
+  while i < o.keys.length() {
+    if o.keys[i] == "constructor" {
+      let _ = o.keys.remove(i)
+      return
+    }
+    i = i + 1
+  }
+}
+
+///|
 fn ch27_fix_async_gen_proto(rt : RT, f : Value) -> Unit {
   let fid = func_id_of(f)
   if fid < 0 || fid >= rt.funcs.length() {
@@ -99,6 +131,10 @@ fn ch27_fix_async_gen_proto(rt : RT, f : Value) -> Unit {
     Some(VObj(pid)) =>
       if pid >= 0 && pid < rt.objs.length() {
         rt.objs[pid].proto[0] = ap
+        // 27.4.3.1 / 27.6.3.1: the fresh prototype object has NO own
+        // `constructor`. make_func cannot see is_gen for an empty body,
+        // so remove the MakeConstructor backlink here.
+        ch27_drop_proto_ctor(rt, pid)
       }
     _ => ()
   }
@@ -123,6 +159,7 @@ fn ch27_fix_gen_proto(rt : RT, f : Value) -> Unit {
     Some(VObj(pid)) =>
       if pid >= 0 && pid < rt.objs.length() {
         rt.objs[pid].proto[0] = gp
+        ch27_drop_proto_ctor(rt, pid)
       }
     _ => ()
   }

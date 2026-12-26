@@ -467,6 +467,30 @@ fn eval_decl_instantiation(
     // (eval-var-scope-syntax-err family, 11 cases). Only uninit/consts
     // bindings are checked, so ordinary hoisted var bindings in a body
     // varEnv (which has no `_var_env` marker) are untouched.
+    // Generator CEK body: lexical names are bound in varEnv itself, so
+    // the lexEnv -> varEnv walk above cannot see them. A sloppy direct
+    // `eval("var x")` must still throw SyntaxError when `let x` exists
+    // in the generator body (scope-gen-meth-body-lex-distinct.js).
+    match rt.envs[ve].vars.get("_gen_lex_names") {
+      Some(VStr(packed)) =>
+        if is_sloppy {
+          let mut vi = 0
+          while vi < names.length() {
+            if str_contains(packed, char_of(1) + names[vi] + char_of(1)) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "SyntaxError",
+                    "eval var declaration conflicts with a lexical binding",
+                  ),
+                ),
+              )
+            }
+            vi = vi + 1
+          }
+        }
+      _ => ()
+    }
     if rt.envs[ve].vars.contains("_var_env") {
       let mut vi = 0
       while vi < names.length() {

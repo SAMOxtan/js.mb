@@ -973,6 +973,13 @@ fn make_ref_from_expr(
   t : Expr,
 ) -> Result[Ref, Flow] {
   match t {
+    // Parser paren marker: resolve exactly the inner expression's Ref.
+    ESeq(xs) =>
+      if xs.length() == 1 {
+        make_ref_from_expr(rt, env, this_v, xs[0])
+      } else {
+        Ok(ref_prop_runtime(VUndefined, "", is_strict(rt)))
+      }
     EIdent(n) => resolve_binding_checked(rt, env, n)
     EMember(o, k) =>
       if o is EIdent("super") {

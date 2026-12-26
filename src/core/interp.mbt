@@ -4369,6 +4369,37 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         }
         return normal_c(cap)
       }
+      // Import Defer proposal, `import.defer(specifier)`: resolves to the
+      // module's DEFERRED namespace object WITHOUT evaluating it. It is
+      // the same cached object a static `import defer * as ns` of that
+      // module receives (identity.js).
+      if phase == "defer" {
+        let mid = match module_resolve(rt, spec) {
+          Ok(x) => x
+          Err(f) => {
+            ch27_reject(rt, pid, me_flow_value(rt, f))
+            return normal_c(cap)
+          }
+        }
+        if mr_is(rt, mid, "unlinked") {
+          match module_link(rt, mid) {
+            Ok(_) => ()
+            Err(f) => {
+              ch27_reject(rt, pid, me_flow_value(rt, f))
+              return normal_c(cap)
+            }
+          }
+        }
+        let ns = match module_get_namespace(rt, mid, true) {
+          Ok(x) => x
+          Err(f) => {
+            ch27_reject(rt, pid, me_flow_value(rt, f))
+            return normal_c(cap)
+          }
+        }
+        ch27_resolve(rt, pid, ns)
+        return normal_c(cap)
+      }
       normal_c(module_dynamic_import(rt, spec))
     }
     // 12.3.1 / 16.2.1.9: import.meta is cached per module. Script-goal
@@ -4562,7 +4593,16 @@ fn make_class_inner(
   let mut super_ctor : Value = VUndefined
   let parent_proto = match parent {
     Some(pe) => {
-      let pv = match result_of_comp(eval_expr(rt, class_env, this_v, pe)) {
+      // 15.7.14 / 11.2.2: ClassHeritage is evaluated as CLASS CODE,
+      // which is always strict mode. A function expression created in the
+      // heritage therefore has [[Strict]] = true, so its `caller` /
+      // `arguments` poison accessors and a strict `arguments.callee` read
+      // throw TypeError (class/strict-mode/arguments-callee.js).
+      let saved_heritage_strict = rt.strict[0]
+      rt.strict[0] = true
+      let pv_res = result_of_comp(eval_expr(rt, class_env, this_v, pe))
+      rt.strict[0] = saved_heritage_strict
+      let pv = match pv_res {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -4940,7 +4980,7 @@ fn make_class_inner(
               rt.field_home[0] = ctor
               let raw = match
                 result_of_comp(
-                  eval_expr(rt, env, ctor, EFieldInit(x, priv_names)),
+                  eval_expr(rt, class_env, ctor, EFieldInit(x, priv_names)),
                 ) {
                 Ok(__jsmb_v) => {
                   rt.field_home[0] = saved_fh
@@ -4971,10 +5011,23 @@ fn make_class_inner(
           // ValidateAndApply: `static ['prototype']` would silently
           // overwrite the non-writable/non-configurable "prototype",
           // and ordinary static fields would miss their enumerable flag.
-          let d = ch20_make_desc(rt, v, true, true, true)
-          let _ = match ch20_define_prop(rt, VFunc(cid), bk, d, false) {
-            Ok(__jsmb_u) => __jsmb_u
-            Err(__jsmb_e) => return Err(__jsmb_e)
+          // 15.7.14: a PRIVATE static field is installed with
+          // PrivateFieldAdd(F, name), NOT DefinePropertyOrThrow. Going
+          // through the ordinary property path skipped the
+          // non-extensible check (TestNonExtensibleStaticData in
+          // private-class-field-on-nonextensible-objects.js) and would
+          // expose the encoded private key as an ordinary property.
+          if is_private_prop_key(bk) {
+            match private_element_set(rt, VFunc(cid), bk, v) {
+              Ok(_) => ()
+              Err(e) => return Err(e)
+            }
+          } else {
+            let d = ch20_make_desc(rt, v, true, true, true)
+            let _ = match ch20_define_prop(rt, VFunc(cid), bk, d, false) {
+              Ok(__jsmb_u) => __jsmb_u
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
           }
         }
       CEDecoratorList(_) => ()

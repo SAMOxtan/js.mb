@@ -26,6 +26,11 @@ pub(all) struct ModuleRecord {
   mut env : Int32
   /// [[Namespace]], VUndefined until GetModuleNamespace.
   mut ns_obj : Value
+  /// Import Defer: a module has TWO distinct namespace objects — the
+  /// ordinary [[Namespace]] and the [[DeferredNamespace]] created by
+  /// GetModuleNamespace with deferred=true. identity.js asserts they are
+  /// NOT the same object while multiple deferred imports share one.
+  mut ns_deferred_obj : Value
   /// [[Deferred]] of that (single, cached) namespace exotic object.
   mut ns_deferred : Bool
   mut has_eval_error : Bool
@@ -183,6 +188,7 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
     status: "unlinked",
     env: -1,
     ns_obj: VUndefined,
+    ns_deferred_obj: VUndefined,
     ns_deferred: false,
     has_eval_error: false,
     eval_error: VUndefined,

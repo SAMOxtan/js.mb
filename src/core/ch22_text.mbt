@@ -556,6 +556,11 @@ fn call_string_method(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 15.5.4.9_CE: canonical-equivalent strings MUST compare equal.
+    // With no ECMA-402 collator the deterministic NFD code-point
+    // ordering is used; only the sign is observable.
+    let s = ch22_norm_collate_key(s)
+    let that = ch22_norm_collate_key(that)
     let n = if s.length() < that.length() { s.length() } else { that.length() }
     let mut i = 0
     while i < n {
@@ -578,11 +583,9 @@ fn call_string_method(
     return Ok(VNum(0.0))
   }
   if m == "normalize" {
-    // 22.1.3.13: validate the form, then apply Unicode normalization.
-    // The engine has no Unicode normalization tables; strings that are
-    // already in the requested form (the overwhelmingly common case) are
-    // returned unchanged. An unsupported form is a RangeError, not a
-    // silent success.
+    // 22.1.3.13: validate the form, then apply Unicode normalization
+    // (UAX #15) via the self-contained UCD tables in ch22_unicode_norm.mbt.
+    // An unsupported form is a RangeError, not a silent success.
     // 22.1.3.13 step 2: ToString(form) is an abrupt completion for Symbol.
     let form = if args.length() == 0 || args[0] is VUndefined {
       "NFC"
@@ -597,7 +600,9 @@ fn call_string_method(
         FThrow(error_obj(rt, "RangeError", "Invalid normalization form")),
       )
     }
-    return Ok(VStr(s))
+    let compat = form == "NFKC" || form == "NFKD"
+    let compose = form == "NFC" || form == "NFKC"
+    return Ok(VStr(ch22_nf_normalize(s, compat, compose)))
   }
   not_impl(rt, "String.prototype." + m)
 }

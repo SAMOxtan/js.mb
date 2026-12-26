@@ -207,6 +207,97 @@ fn host_eval_script(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+///|
+/// 15.7.14 PrivateMethodOrAccessorAdd: methods and accessors declared as
+/// private ClassElements are installed on the INSTANCE at BindThisValue
+/// time, not inherited from the class prototype. The engine previously
+/// left them only on `F.prototype`, which happened to work for an ordinary
+/// `new C()` (proto is F.prototype) but broke as soon as a base
+/// constructor returned an external object
+/// (private-class-field-on-nonextensible-return-override.js). Installing
+/// on the receiver also gives the required non-extensible check for free
+/// (private-class-field-on-nonextensible-objects.js).
+fn install_private_accessors(
+  rt : RT,
+  cid : Int32,
+  receiver : Value,
+) -> Result[Unit, Flow] {
+  if cid < 0 || cid >= rt.funcs.length() {
+    return Ok(())
+  }
+  let brand = rt.funcs[cid].private_brand[0]
+  if brand <= 0 {
+    return Ok(())
+  }
+  let pid = match rt.funcs[cid].props["_home_obj"] {
+    VObj(x) => x
+    _ => -1
+  }
+  if pid < 0 || pid >= rt.objs.length() {
+    return Ok(())
+  }
+  // Collect the private method/accessor arena keys belonging to THIS
+  // class's brand from the class prototype.
+  let ks : Array[String] = []
+  let mut i = 0
+  while i < rt.objs[pid].keys.length() {
+    let k = rt.objs[pid].keys[i]
+    if is_private_prop_key(k) && key_private_brand(k) == brand &&
+      (rt.objs[pid].getters.contains(k) ||
+        rt.objs[pid].setters.contains(k) ||
+        rt.objs[pid].props.contains(k)) {
+      ks.push(k)
+    }
+    i = i + 1
+  }
+  if ks.length() == 0 {
+    return Ok(())
+  }
+  // PrivateMethodOrAccessorAdd step 1: a non-extensible receiver cannot
+  // receive a new private element.
+  let nonext = match receiver {
+    VObj(id) =>
+      id >= 0 && id < rt.objs.length() && rt.objs[id].extensible[0] == false
+    VFunc(fid) =>
+      fid >= 0 && fid < rt.funcs.length() &&
+      rt.funcs[fid].extensible[0] == false
+    _ => false
+  }
+  if nonext {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError", "Cannot add private method to a non-extensible object",
+        ),
+      ),
+    )
+  }
+  let rid = obj_id_of(receiver)
+  if rid < 0 || rid >= rt.objs.length() {
+    return Ok(())
+  }
+  let o = rt.objs[rid]
+  let mut j = 0
+  while j < ks.length() {
+    let k = ks[j]
+    if rt.objs[pid].getters.contains(k) {
+      o.getters[k] = rt.objs[pid].getters[k]
+    }
+    if rt.objs[pid].setters.contains(k) {
+      o.setters[k] = rt.objs[pid].setters[k]
+    }
+    if rt.objs[pid].props.contains(k) {
+      o.props[k] = rt.objs[pid].props[k]
+    }
+    if o.keys.contains(k) == false {
+      o.keys.push(k)
+    }
+    j = j + 1
+  }
+  Ok(())
+}
+
+///|
 fn call_native(
   rt : RT,
   this_v : Value,
@@ -958,6 +1049,13 @@ fn call_native(
                 )
               }
               stamp_private_brand(rt, result, pb)
+              // 15.7.14: private methods / accessors are installed on
+              // the receiver at BindThisValue, with the same
+              // non-extensible rejection as PrivateFieldAdd.
+              match install_private_accessors(rt, did, result) {
+                Ok(_) => ()
+                Err(e) => return Err(e)
+              }
             }
           }
         }

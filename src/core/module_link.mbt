@@ -342,7 +342,15 @@ fn module_namespace_create(
   deferred : Bool,
 ) -> Result[Value, Flow] {
   let m = rt.modules[mid]
-  if m.ns_obj is VObj(_) {
+  // 16.2.1.10 / Import Defer: the deferred namespace is a SECOND exotic
+  // object with its own [[Deferred]] slot. Cache it separately so
+  // `import * as e` and `import defer * as d` of the same module are
+  // distinct while two deferred imports are identical.
+  if deferred {
+    if m.ns_deferred_obj is VObj(_) {
+      return Ok(m.ns_deferred_obj)
+    }
+  } else if m.ns_obj is VObj(_) {
     return Ok(m.ns_obj)
   }
   let visited : Array[Int32] = []
@@ -375,10 +383,14 @@ fn module_namespace_create(
     i = i + 1
   }
   let id = new_obj(rt, "Module", -1)
-  rt.objs[id].ns_module.push(mid)
+  rt.objs[id].ns_module.push(ml_encode_mid(mid, deferred))
   rt.objs[id].extensible[0] = false
   let done = mr_mut(rt, mid)
-  done.ns_obj = VObj(id)
+  if deferred {
+    done.ns_deferred_obj = VObj(id)
+  } else {
+    done.ns_obj = VObj(id)
+  }
   done.ns_deferred = deferred
   mr_save(rt, mid, done)
   Ok(VObj(id))
@@ -403,6 +415,27 @@ fn ml_sort(xs : Array[String]) -> Unit {
 }
 
 ///|
+/// Import Defer: the deferred flag belongs to the NAMESPACE OBJECT, not to
+/// the ModuleRecord. `Obj.ns_module[0]` carries the owning record id; a
+/// negative value `-(rid+2)` marks the namespace as [[Deferred]]. Encoding
+/// it in the existing Int32 slot keeps every one of the ~20 call sites of
+/// module_ns_* unchanged; only the six functions below decode.
+fn ml_is_deferred(mid : Int32) -> Bool {
+  mid < 0
+}
+
+///|
+fn ml_real_mid(mid : Int32) -> Int32 {
+  if mid < 0 { -mid - 2 } else { mid }
+}
+
+///|
+fn ml_encode_mid(rid : Int32, deferred : Bool) -> Int32 {
+  if deferred { -rid - 2 } else { rid }
+}
+
+///|
+///|
 /// 10.4.6.10 [[OwnPropertyKeys]]: sorted exports + @@toStringTag.
 fn module_ns_keys(rt : RT, mid : Int32) -> Array[String] {
   let out : Array[String] = []
@@ -410,10 +443,11 @@ fn module_ns_keys(rt : RT, mid : Int32) -> Array[String] {
     Ok(_) => ()
     Err(_) => return out
   }
-  if mid < 0 || mid >= rt.modules.length() {
+  let rid = ml_real_mid(mid)
+  if rid < 0 || rid >= rt.modules.length() {
     return out
   }
-  let xs = rt.modules[mid].ns_exports
+  let xs = rt.modules[rid].ns_exports
   let mut i = 0
   while i < xs.length() {
     out.push(xs[i])
@@ -436,7 +470,7 @@ fn module_ns_symbol_like(rt : RT, mid : Int32, key : String) -> Bool {
   let is_sym = key.length() > 8 &&
     slice_str(key, 0, 7) == "Symbol(" &&
     slice_str(key, key.length() - 1, key.length()) == ")"
-  is_sym || (rt.modules[mid].ns_deferred && key == "then")
+  is_sym || (ml_is_deferred(mid) && key == "then")
 }
 
 ///|
@@ -496,14 +530,33 @@ fn module_ns_exports_list(
   mid : Int32,
   key : String,
 ) -> Result[Unit, Flow] {
-  if mid < 0 || mid >= rt.modules.length() {
+  let rid = ml_real_mid(mid)
+  if rid < 0 || rid >= rt.modules.length() {
     return Ok(())
   }
-  if rt.modules[mid].ns_deferred == false || module_ns_symbol_like(rt, mid, key) {
+  if ml_is_deferred(mid) == false || module_ns_symbol_like(rt, mid, key) {
     return Ok(())
   }
-  if mr_is(rt, mid, "evaluated") == false {
-    if module_sync_ready(rt, mid) == false {
+  let m = rt.modules[rid]
+  // Import Defer: a namespace operation on a module that is currently
+  // evaluating (or suspended on top-level await) is a TypeError, not a
+  // recursive evaluation (get-self-while-evaluating.js,
+  // evaluating-async/*).
+  if m.status == "evaluating" || m.status == "evaluating-async" ||
+    m.status == "evaluating-async" {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "deferred namespace accessed while evaluating"),
+      ),
+    )
+  }
+  // A failed evaluation stays evaluated and rethrows the SAME error object
+  // forever (trigger-evaluation.js asserts err1 === err2).
+  if m.has_eval_error {
+    return Err(FThrow(m.eval_error))
+  }
+  if m.status != "evaluated" {
+    if module_sync_ready(rt, rid) == false {
       return Err(
         FThrow(
           error_obj(
@@ -512,20 +565,27 @@ fn module_ns_exports_list(
         ),
       )
     }
-    if mr_is(rt, mid, "unlinked") {
-      match module_link(rt, mid) {
+    if m.status == "unlinked" {
+      match module_link(rt, rid) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
     }
-    match module_evaluate(rt, mid) {
+    match module_evaluate(rt, rid) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
   }
-  let q = mr_mut(rt, mid)
-  q.ns_deferred = false
-  mr_save(rt, mid, q)
+  // Clear [[Deferred]] on THIS namespace object only; the ordinary
+  // namespace of the same module is unaffected.
+  match rt.modules[rid].ns_deferred_obj {
+    VObj(oid) =>
+      if oid >= 0 && oid < rt.objs.length() &&
+        rt.objs[oid].ns_module.length() > 0 {
+        rt.objs[oid].ns_module[0] = rid
+      }
+    _ => ()
+  }
   Ok(())
 }
 
@@ -538,7 +598,11 @@ fn module_ns_has(rt : RT, mid : Int32, key : String) -> Bool {
   if key == "Symbol(Symbol.toStringTag)" {
     return true
   }
-  let xs = rt.modules[mid].ns_exports
+  let rid = ml_real_mid(mid)
+  if rid < 0 || rid >= rt.modules.length() {
+    return false
+  }
+  let xs = rt.modules[rid].ns_exports
   ml_contains(xs, key)
 }
 
@@ -551,19 +615,32 @@ fn module_ns_get(rt : RT, mid : Int32, key : String) -> Result[Value, Flow] {
     Err(e) => return Err(e)
   }
   if key == "Symbol(Symbol.toStringTag)" {
-    return Ok(VStr("Module"))
+    // Import Defer: [[Deferred]] namespaces report "Deferred Module".
+    // The value is read through GetModuleExportsList? No — @@toStringTag
+    // is symbol-like, so it never triggers evaluation (to-string-tag.js).
+    return Ok(VStr(if ml_is_deferred(mid) { "Deferred Module" } else { "Module" }))
   }
-  if mid < 0 || mid >= rt.modules.length() {
+  let rid = ml_real_mid(mid)
+  if rid < 0 || rid >= rt.modules.length() {
     return Ok(VUndefined)
   }
-  let rec = rt.modules[mid]
+  let rec = rt.modules[rid]
   if rec.ns_bind_mod.contains(key) == false {
     return Ok(VUndefined)
   }
   let tm = rec.ns_bind_mod[key]
   let bn = rec.ns_bind_name[key]
   if bn == "namespace" {
-    return module_namespace_create(rt, tm, false)
+    // An indirect `export { ns }` of a deferred namespace must keep the
+    // deferred identity (reexport-deferred-ns-evaluation.js). The binding
+    // recorded at Link time points at the target module; consult its
+    // cached deferred namespace to decide which object to hand back.
+    let is_defer = ml_is_deferred(mid) ||
+      (match rt.modules[tm].ns_deferred_obj {
+        VObj(_) => true
+        _ => false
+      })
+    return module_namespace_create(rt, tm, is_defer)
   }
   if tm < 0 || tm >= rt.modules.length() {
     return Ok(VUndefined)

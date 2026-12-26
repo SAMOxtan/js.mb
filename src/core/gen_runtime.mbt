@@ -50,6 +50,27 @@ fn gen_create(
     rt.envs[env].vars["_super_home"] = f.props["_home_obj"]
     rt.envs[venv].vars["_super_home"] = f.props["_home_obj"]
   }
+  // 19.2.1.3: the CEK machine executes `let`/`const` declarations
+  // directly in the body varEnv (unlike ordinary function bodies, which
+  // get a separate lexical env). Pre-record the TOP-LEVEL lexical names
+  // so a direct eval's `var x` can detect the conflict even when the
+  // declaration statement has not been stepped yet
+  // (scope-gen-meth-body-lex-distinct.js).
+  let lex_names : Array[String] = []
+  let fn_names : Array[String] = []
+  spec_lexically_declared_names(f.body, lex_names, fn_names, true)
+  let mut packed = ""
+  let mut li = 0
+  while li < lex_names.length() {
+    packed = packed + char_of(1) + lex_names[li] + char_of(1)
+    li = li + 1
+  }
+  let mut fi = 0
+  while fi < fn_names.length() {
+    packed = packed + char_of(1) + fn_names[fi] + char_of(1)
+    fi = fi + 1
+  }
+  rt.envs[venv].vars["_gen_lex_names"] = VStr(packed)
   let vnames : Array[String] = []
   spec_var_declared_names_stmts(f.body, vnames)
   let mut hi = 0

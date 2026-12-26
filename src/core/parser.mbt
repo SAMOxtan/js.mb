@@ -4081,6 +4081,21 @@ fn parse_assign(p : Parser) -> Result[Expr, String] {
       }) {
       return Err("SyntaxError: Invalid assignment target (parenthesized literal)")
     }
+    // 13.15.2 / 8.4.5: a CoverParenthesizedExpression is NOT an
+    // IdentifierRef, so NamedEvaluation must not infer a name from it
+    // (`(fn) = function(){}` expects name "" — fn-name-lhs-cover.js).
+    // The AST normally drops parens; wrap the simple target in a
+    // single-element ESeq so the evaluator still resolves the SAME
+    // reference but the EIdent-only NamedEvaluation branch is skipped.
+    let left = if text(p, -1) == ")" &&
+      (match left {
+        EIdent(_) => true
+        _ => false
+      }) {
+      ESeq([left])
+    } else {
+      left
+    }
     // 13.15.1 / 8.6.4: an AssignmentRestElement may not be followed by a
     // comma (elision or trailing comma) in an AssignmentPattern. The AST
     // drops trailing commas, so inspect the two tokens before `=`.

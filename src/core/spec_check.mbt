@@ -183,6 +183,10 @@ fn spec_class_private_names(elems : Array[ClassElem]) -> Array[String] {
 /// never valid targets.
 fn spec_simple_target(t : Expr) -> Bool {
   match t {
+    // Single-element ESeq is the parser's paren marker; it has the same
+    // AssignmentTargetType as its inner expression (13.2.2.1).
+    ESeq(xs) =>
+      if xs.length() == 1 { spec_simple_target(xs[0]) } else { false }
     EIdent(_) => true
     EMember(_, _) => true
     EIndex(_, _) => true
@@ -193,6 +197,8 @@ fn spec_simple_target(t : Expr) -> Bool {
 ///|
 fn spec_assignment_pattern(t : Expr) -> Bool {
   match t {
+    ESeq(xs) =>
+      if xs.length() == 1 { spec_assignment_pattern(xs[0]) } else { false }
     EArray(items) => {
       let mut i = 0
       while i < items.length() {
@@ -334,6 +340,8 @@ fn spec_is_reserved_ident(n : String, strict : Bool) -> Bool {
 /// Initializer expression is never a target.
 fn spec_target_reserved(t : Expr, strict : Bool) -> Bool {
   match t {
+    ESeq(xs) =>
+      if xs.length() == 1 { spec_target_reserved(xs[0], strict) } else { false }
     EIdent(n) =>
       spec_is_reserved_ident(n, strict) ||
       (strict && (n == "eval" || n == "arguments"))

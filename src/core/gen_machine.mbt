@@ -1720,6 +1720,7 @@ fn gen_yield_star_next(
 
 ///|
 /// 8.2.6 VariableDeclarationInstantiation for one declarator at a time.
+///|
 fn gen_var_step(
   rt : RT,
   k : VarKind,
