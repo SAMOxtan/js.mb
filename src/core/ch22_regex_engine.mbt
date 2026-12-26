@@ -962,7 +962,16 @@ fn ch22r_parse_escape(
     }
     return Ok(Ch22rNChar(99))
   }
-  if c == 107 && in_class == false && ch22r_peek(p) == 60 {
+  if c == 107 &&
+    in_class == false &&
+    ch22r_peek(p) == 60 &&
+    (p.unicode || p.names.length() > 0) {
+    // B.1.4 / 22.2.1.1: `\k<Name>` is a named backreference ONLY when
+    // the pattern has named capturing groups (or is +U, where a bare \k
+    // is an invalid IdentityEscape anyway). In a [~U] pattern without
+    // any group name, `\k` is an Annex B IdentityEscape: the literal
+    // character "k" followed by ordinary `<...>` pattern text
+    // (String/prototype/split/separator-regexp.js, /\k<x>/).
     // 22.2.1.1 AtomEscape :: `\k` GroupName. The name-to-index table
     // was pre-scanned, so forward references resolve as well. An unset
     // group backreference matches the empty string (Ch22rNBack), which

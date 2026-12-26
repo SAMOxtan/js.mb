@@ -1185,6 +1185,25 @@ fn call_iterator_method(
   // sequence in `_src`/`_mode`, not in the empty `_values` slot. Both must
   // use the real IteratorStepValue channel (jillclimb iterator_visit::begin
   // / iterator_join::begin), exactly like every/some/find below.
+  // 27.1.2.x: iterator-valued helpers on a snapshot Iterator must still
+  // produce a %IteratorHelperPrototype% instance, not a plain Iterator
+  // from ch27_make_iterator. wellKnownIntrinsicObjects.js obtains that
+  // intrinsic via Object.getPrototypeOf(Iterator.from([]).drop(0)); the
+  // snapshot fast path returned %Iterator.prototype% instead, breaking
+  // result-is-iterator.js / result-is-iterator-helper.js across concat,
+  // zip, zipKeyed and the helper families. Route construction through the
+  // same lazy helper channel used for generic receivers.
+  if m == "map" || m == "filter" || m == "flatMap" || m == "take" ||
+    m == "drop" {
+    let h = match ch27_generic_helper(rt, this_v, m, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match h {
+      Some(v) => return Ok(v)
+      None => ()
+    }
+  }
   // 27.1.2.x consuming helpers are LAZY even on a snapshot Iterator:
   // ch27_iter_snapshot drains the whole cursor, so an early exit would
   // leave next() done:true instead of the remaining value
@@ -1204,6 +1223,27 @@ fn call_iterator_method(
   // `_src`/`_mode`, not in the empty `_values` snapshot slot.
   if m == "reduce" {
     return ch27_generic_consume(rt, this_v, m, args)
+  }
+  // 27.1.2.x: iterator-valued helpers return a %IteratorHelperPrototype%
+  // instance, even when the receiver is one of our snapshot Iterators.
+  // Draining into a new snapshot Iterator made
+  // Object.getPrototypeOf(Iterator.from([]).drop(0)) equal
+  // %Iterator.prototype% instead of %IteratorHelperPrototype%
+  // (wellKnownIntrinsicObjects.js / zip/result-is-iterator.js), and lost
+  // laziness / per-step abrupt-completion ordering.
+  if m == "map" ||
+    m == "filter" ||
+    m == "flatMap" ||
+    m == "take" ||
+    m == "drop" {
+    let h = match ch27_generic_helper(rt, this_v, m, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match h {
+      Some(v) => return Ok(v)
+      None => ()
+    }
   }
   let src = ch27_iter_snapshot(rt, this_v)
   if m == "toArray" {
