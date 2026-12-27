@@ -6,6 +6,20 @@
 /// own the ISO-string and property-bag conversions.
 
 ///|
+///|
+/// 28.x Duration.compare: an end point (starting point + duration) must
+/// stay inside the valid epoch / ISO range.
+fn tm_compare_end_out_of_range(r : TMRel, v : String) -> Bool {
+  let lim = "8640000000000000000000"
+  if r.zoned {
+    let t = tm_dec_add(r.epoch_ns, v)
+    tm_dec_cmp(t, lim) >= 0 || tm_dec_cmp(t, "-" + lim) <= 0
+  } else {
+    tm_dec_cmp(tm_dec_abs(v), lim) >= 0
+  }
+}
+
+///|
 fn tm_static(
   rt : RT,
   cname : String,
@@ -89,6 +103,22 @@ fn tm_static(
         Some(r) => {
           let ad = tm_rel_duration_ns(rt, ai, r)
           let bd = tm_rel_duration_ns(rt, bi, r)
+          // 28.x Duration.compare (lumen temporal.rs::compare): both
+          // durations are added to the SAME starting point, and each
+          // resulting end point must be within the valid epoch/ISO
+          // range. A zoned relativeTo checks epochNs + total; a plain
+          // one checks the absolute span against MAX_TIME_NS
+          // (relativeto-plaindate-add24hourdaystonormalizedtimeduration-
+          // out-of-range.js, throws-when-target-zoned-date-time-
+          // outside-valid-limits.js).
+          if tm_compare_end_out_of_range(r, ad) ||
+            tm_compare_end_out_of_range(r, bd) {
+            return Err(
+              FThrow(
+                error_obj(rt, "RangeError", "duration is outside the valid range"),
+              ),
+            )
+          }
           return Ok(VNum(tm_dec_cmp(ad, bd).to_double()))
         }
         None => ()
