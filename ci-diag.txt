@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52141076066 sha=3c188fec292267d154e458e9c629e1c9c90bbe4fd37d69b6f04d969fd4cbe21a) ===
-run_id=52141076066 sha=3c188fec292267d154e458e9c629e1c9c90bbe4fd37d69b6f04d969fd4cbe21a
+=== standard build diagnostics (run_id=52145429471 sha=4bde388b7df966ee00437690d017ea8487a09ca9b6d9eb6fdc25df09e278fa41) ===
+run_id=52145429471 sha=4bde388b7df966ee00437690d017ea8487a09ca9b6d9eb6fdc25df09e278fa41
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/b37991c0-8a1c-4b1e-8105-57918f3ff590.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/364b86a2-92c6-46a5-add3-8011b91c20da.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:773:4 ]
@@ -117,37 +117,37 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'ch26_is_object'
 ────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:772:19 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:803:19 ]
      │
- 772 │ fn tm_offset_head(rt : RT, os : String) -> String {
+ 803 │ fn tm_offset_head(rt : RT, os : String) -> String {
      │                   ─┬  
      │                    ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1625:10 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1659:10 ]
       │
- 1625 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1659 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │          ─┬  
       │           ╰── Warning (unused_value): Unused variable 'ds'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1625:14 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1659:14 ]
       │
- 1625 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1659 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │              ─┬  
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2086:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2120:4 ]
       │
- 2086 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 2120 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2099:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2133:4 ]
       │
- 2099 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 2133 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
@@ -166,9 +166,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1339:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1352:7 ]
       │
- 1339 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1352 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -378,37 +378,37 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'ch26_is_object'
 ────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:772:19 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:803:19 ]
      │
- 772 │ fn tm_offset_head(rt : RT, os : String) -> String {
+ 803 │ fn tm_offset_head(rt : RT, os : String) -> String {
      │                   ─┬  
      │                    ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1625:10 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1659:10 ]
       │
- 1625 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1659 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │          ─┬  
       │           ╰── Warning (unused_value): Unused variable 'ds'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1625:14 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1659:14 ]
       │
- 1625 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1659 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │              ─┬  
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2086:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2120:4 ]
       │
- 2086 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 2120 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2099:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2133:4 ]
       │
- 2099 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 2133 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
@@ -427,9 +427,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1339:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1352:7 ]
       │
- 1339 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1352 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
