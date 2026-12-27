@@ -13,6 +13,9 @@ fn tm_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "compare" {
+    // Hoisted: the relative axis is resolved in the Duration branch but
+    // the endpoint comparison happens after the "identical" early return.
+    let mut rel_axis : TMRel? = None
     // 28.x: ToTemporalX on both arguments happens BEFORE
     // GetOptionsObject reads the third argument (order-of-operations.js).
     let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
@@ -41,7 +44,7 @@ fn tm_static(
       // is UNCONDITIONAL. An invalid relativeTo (bad ISO string, bare Z,
       // offset/zone mismatch) must throw even when both durations are
       // identical and no calendar unit needs balancing.
-      let _ = match tm_resolve_relative(rt, rel) {
+      rel_axis = match tm_resolve_relative(rt, rel) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -70,6 +73,25 @@ fn tm_static(
             ),
           ),
         )
+      }
+    }
+    // 28.x Duration.compare: with a relativeTo, both durations are
+    // ADDED to the same starting point and the two end points are
+    // compared — calendar months/years therefore carry the length of
+    // THAT month, not a field-wise "months > days" ordering. From
+    // 2019-11-01, 31 days (2019-12-02) is greater than 1 month
+    // (2019-12-01), whereas a plain field comparison returned -1
+    // (Duration/compare/relativeto-string.js "bare datetime string is a
+    // plain relativeTo"). tm_rel_duration_ns resolves the calendar part
+    // on the relative axis and keeps the six time fields exact.
+    if cname == "Duration" {
+      match rel_axis {
+        Some(r) => {
+          let ad = tm_rel_duration_ns(rt, ai, r)
+          let bd = tm_rel_duration_ns(rt, bi, r)
+          return Ok(VNum(tm_dec_cmp(ad, bd).to_double()))
+        }
+        None => ()
       }
     }
     return Ok(VNum(tm_cmp_records(rt, ai, bi, cname).to_double()))
