@@ -1182,9 +1182,7 @@ fn tm_duration_round_total(
     } else {
       unit_ns
     }
-    let (qq, rr) = tm_dec_div_small(ns, tns)
-    let frac = rr / tns
-    return Ok(VNum(tm_dec_number(qq) + frac))
+    return Ok(VNum(tm_ratio_to_f64(ns, tns)))
   }
   // 28.x RoundDuration with a relativeTo and a calendar smallestUnit must
   // keep the duration's calendar fields: a pure epoch-nanosecond division

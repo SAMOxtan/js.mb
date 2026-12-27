@@ -545,8 +545,7 @@ fn tm_rel_round_or_total(
     } else {
       tm_unit_ns(tm_unit_at(sr))
     }
-    let (q, r) = tm_dec_div_small(abs_ns, u)
-    let v = tm_dec_number(q) + r / u
+    let v = tm_ratio_to_f64(abs_ns, u)
     return Ok(Some(VNum(if neg { 0.0 - v } else { v })))
   }
   let f = tm_rel_date_diff(

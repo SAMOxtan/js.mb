@@ -442,6 +442,56 @@ fn tm_unsigned_round_mode(mode : String, is_negative : Bool) -> String {
 }
 
 ///|
+///|
+/// 28.x TotalDuration: the result is 𝔽(rational), i.e. the NEAREST Double
+/// to the exact quotient num/den, with ties to even. lumen's
+/// temporal.rs::ratio_to_f64 scales by powers of two until the integer
+/// quotient sits in [2**52, 2**53), then rounds once. Doing
+/// `tm_dec_number(q) + r/den` instead rounds TWICE and loses an ulp
+/// (Duration/prototype/total/precision-exact-mathematical-values-*).
+fn tm_ratio_to_f64(num : String, den : Double) -> Double {
+  if num == "0" {
+    return 0.0
+  }
+  let neg = num[0].to_int() == 45
+  let mut n = tm_dec_abs(num)
+  let mut d = den
+  let mut exp = 0
+  let lo = "4503599627370496"
+  let hi = "9007199254740992"
+  let (q0, r0) = tm_dec_div_small(n, d)
+  let mut q = q0
+  let mut r = r0
+  while tm_dec_cmp(q, lo) < 0 {
+    n = tm_dec_mul_small(n, 2.0)
+    exp = exp - 1
+    let (a, b) = tm_dec_div_small(n, d)
+    q = a
+    r = b
+  }
+  while tm_dec_cmp(q, hi) >= 0 {
+    d = d * 2.0
+    exp = exp + 1
+    let (a, b) = tm_dec_div_small(n, d)
+    q = a
+    r = b
+  }
+  let two_r = 2.0 * r
+  let odd = (q[q.length() - 1].to_int() - 48) % 2 == 1
+  let m = tm_dec_number(q) + (if two_r > d || (two_r == d && odd) { 1.0 } else { 0.0 })
+  let mut val = m
+  while exp > 0 {
+    val = val * 2.0
+    exp = exp - 1
+  }
+  while exp < 0 {
+    val = val / 2.0
+    exp = exp + 1
+  }
+  if neg { 0.0 - val } else { val }
+}
+
+///|
 fn tm_apply_rounding(
   q : String,
   r : Double,
