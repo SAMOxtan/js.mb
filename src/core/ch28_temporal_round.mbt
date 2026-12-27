@@ -1206,13 +1206,19 @@ fn tm_duration_round_total(
   }
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let f = tm_decompose(q_smallest, lr, sr, sign)
-  // 28.x BalanceTimeDuration: a balanced field must be a float64-
-  // representable integer when largestUnit is finer than days. A
-  // `largestUnit: "nanoseconds"` result past 2**53 must be rejected
+  // 28.x BalanceTimeDuration: each balanced field must be a
+  // float64-representable INTEGER. "Representable" does NOT mean
+  // <= 2**53: e.g. 18014398509481980 microseconds is exactly
+  // representable as a Double and is the prescribed result of
+  // round(float64-representable-integer.js); 8692288669465520513
+  // milliseconds likewise (precision-exact-in-balance-time-duration.js).
+  // A field with a fractional part is the only non-integer case here;
+  // the true magnitude ceiling is TotalDurationNanoseconds, already
+  // checked against the exact decimal limit above
   // (out-of-range-when-converting-from-normalized-duration.js).
   let mut fi = 0
   while fi < f.length() {
-    if f[fi] > 9007199254740991.0 || f[fi] < -9007199254740991.0 {
+    if f[fi] != floor_d(f[fi]) {
       return Err(
         FThrow(
           error_obj(rt, "RangeError", "balanced duration field out of range"),

@@ -207,6 +207,22 @@ fn tm_overflow_of(rt : RT, options : Value) -> Result[String, Flow] {
 /// key keeps its default, so an empty object or function object stays
 /// valid (`compare/options-object.js`).
 fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] {
+  let sink : Array[String] = []
+  tm_options_check_capture(rt, m, options, sink)
+}
+
+///|
+/// Same observable option-read order as tm_options_check, but KEEPS the
+/// resolved string values so the operation layer can act on an option that
+/// was already read once (ToTemporalZonedDateTimeRecord reads `offset`
+/// before overflow; reading it again would double the getter sequence in
+/// from/order-of-operations.js).
+fn tm_options_check_capture(
+  rt : RT,
+  m : String,
+  options : Value,
+  out : Array[String],
+) -> Result[Unit, Flow] {
   match tm_opt_type(rt, options) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -261,9 +277,17 @@ fn tm_options_check(rt : RT, m : String, options : Value) -> Result[Unit, Flow] 
   }
   let mut i = 0
   while i < keys.length() {
-    match tm_opt_read_with_conversion(rt, options, keys[i]) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    if keys[i] == "roundingIncrement" {
+      match tm_opt_read_with_conversion(rt, options, keys[i]) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      out.push("")
+    } else {
+      match tm_opt_read(rt, options, keys[i], false) {
+        Ok(x) => out.push(x)
+        Err(e) => return Err(e)
+      }
     }
     i = i + 1
   }

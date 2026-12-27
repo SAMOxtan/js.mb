@@ -823,8 +823,9 @@ fn tm_plain_from_bag(
   // item fields -> disambiguation -> offset -> overflow
   // (from/order-of-operations.js). The static from() layer only does this
   // for same-brand instances and strings, never for property bags.
+  let captured : Array[String] = []
   if cname == "ZonedDateTime" && (options is VUndefined) == false {
-    match tm_options_check(rt, "fromZDT", options) {
+    match tm_options_check_capture(rt, "fromZDT", options, captured) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
@@ -1175,6 +1176,27 @@ fn tm_plain_from_bag(
         return Err(
           FThrow(error_obj(rt, "RangeError", "offset does not match time zone")),
         )
+      }
+      // 28.x ToTemporalZonedDateTime / InterpretISODateTimeOffset: for a
+      // NAMED (IANA) time zone, offsetBehavior "prefer" (the default) and
+      // "reject" reject a supplied UTC offset that disagrees with
+      // GetOffsetNanosecondsFor(timeZone, localDateTime); only "use" and
+      // "ignore" accept it. The zero-database host resolves every named
+      // zone to UTC (offset 0), which is exactly what "UTC" needs
+      // (ZonedDateTime/from/offset-does-not-match-iana-time-zone.js).
+      // The option was already read by tm_options_check_capture above —
+      // do NOT Get it again (order-of-operations.js).
+      if tz_off.length() == 0 {
+        let mode = if captured.length() > 1 { captured[1] } else { "" }
+        if (mode == "use" || mode == "ignore") == false &&
+          tm_zdt_annotation_offset_seconds(os_head) !=
+            tm_zdt_annotation_offset_seconds(tzid) {
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "offset does not match time zone"),
+            ),
+          )
+        }
       }
     }
     tm_set(rt, nid, "timeZoneId", VStr(tzid))
