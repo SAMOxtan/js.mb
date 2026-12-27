@@ -967,6 +967,16 @@ fn private_element_assign(
             )
           }
           if is_first && f.props.contains(key) {
+            // 15.7 PrivateSet / lumen set_private_member: a ~method~
+            // private element is non-writable; writing it is a TypeError
+            // even in sloppy code (never a silent no-op).
+            if ch20_flag_at(ch20_flags_of(rt, VFunc(fid), key), 0) == false {
+              return Err(
+                FThrow(
+                  error_obj(rt, "TypeError", "private method is not writable"),
+                ),
+              )
+            }
             f.props[key] = v
             return Ok(())
           }
@@ -1237,9 +1247,21 @@ fn set_prop_accessor(
     Err(e) => return Err(e)
   }
   if s_handled {
-    // A soft failure (canonical key out of bounds) is a silent no-op in
-    // sloppy assignment code; strict-mode TypeError is handled by put_value.
+    // A soft failure (canonical key out of bounds, or a canonical index
+    // over an immutable ArrayBuffer) is a silent no-op in sloppy
+    // assignment code; strict-mode PutValue must surface TypeError.
+    // put_value's non-proxy branch calls this function directly and has
+    // no Bool channel, so consult the interpreter's strict state here.
     if s_ok == false {
+      if rt.strict.length() > 0 && rt.strict[0] {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Cannot assign to read only property '" + key + "'",
+            ),
+          ),
+        )
+      }
       return Ok(())
     }
     return Ok(())
@@ -1249,13 +1271,48 @@ fn set_prop_accessor(
   // the ORIGINAL receiver still `ov`. The ordinary walk below would instead
   // observe an accessor with the same key on %TypedArray%.prototype and
   // call it ("<n> setter should be unreachable!").
-  if fast_id >= 0 && fast_id < rt.objs.length() {
+  // 10.1.9 OrdinarySet: the RECEIVER's own descriptor wins before any
+  // parent.[[Set]] is reached. A receiver created with
+  // Object.create(ta, { "2": {writable:true}, "3": {writable:true} })
+  // must accept writes to those own indices even though `ta` (an
+  // immutable-backed TypedArray) sits on its prototype chain
+  // (immutable-buffer-key-is-canonical-prototype-chain-strict.js
+  // "overrideEntries"). Only an ABSENT own descriptor reaches the
+  // integer-indexed parent below.
+  if fast_id >= 0 &&
+    fast_id < rt.objs.length() &&
+    spec_has_own_prop(rt, ov, key) == false {
     let mut cur0 = rt.objs[fast_id].proto[0]
     let mut h0 = 0
     while cur0 >= 0 && cur0 < rt.objs.length() && h0 < 64 {
       if ta_is_instance(rt, cur0) {
         let (canon0, idx0) = ta_canonical_index(key)
         if canon0 {
+          // 10.4.5.5 step 1.b.ii (Immutable-ArrayBuffer proposal):
+          // a canonical numeric string key returns FALSE immediately
+          // when the viewed buffer is immutable — BEFORE the
+          // IsValidIntegerIndex / SameValue branches. The TA here sits
+          // in the receiver's prototype chain (Object.create(ta)),
+          // so ta_internal_set's own check is not reached
+          // (immutable-buffer-key-is-canonical-prototype-chain-strict.js).
+          let bid0 = match get_prop(rt, cur0, "_buf") {
+            VNum(d) => d.to_int()
+            _ => -1
+          }
+          if ab_is_immutable(rt, bid0) {
+            if is_strict(rt) {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "Cannot assign to read only property '" + key + "'",
+                  ),
+                ),
+              )
+            }
+            return Ok(())
+          }
           // step 2.b.ii: out-of-range canonical index is a successful
           // no-op; value must NOT be coerced.
           if ta_valid_index(rt, cur0, idx0) == false {
@@ -1309,10 +1366,18 @@ fn set_prop_accessor(
     // rejects the write (strict: TypeError, sloppy: silent). The fast path
     // must mirror that invariant instead of calling set_prop directly.
     let own_writable = ch20_flag_at(ch20_flags_of(rt, ov, key), 0)
+    // 10.1.9.2 OrdinarySetWithOwnDescriptor step 2.e: an ABSENT own
+    // descriptor on a non-extensible receiver makes CreateDataProperty
+    // return false (strict: TypeError). The fast path must not bypass
+    // that check — set-index-non-extensible-strict.js freezes the array
+    // with Object.preventExtensions and assigns a fresh index.
+    let extensible_ok = spec_is_extensible(rt, ov) ||
+      spec_has_own_prop(rt, ov, key)
     if fo.getters.contains(key) == false &&
       fo.setters.contains(key) == false &&
       proto_clean &&
-      own_writable {
+      own_writable &&
+      extensible_ok {
       set_prop(rt, fast_id, key, v)
       return Ok(())
     }
@@ -5020,7 +5085,14 @@ fn make_class_inner(
           drop_method_prototype(rt, f)
           set_func_prop(rt, func_id_of(f), "name", VStr(sfn_name_key(k)))
           set_func_prop(rt, cid, bk, f)
-          ch20_set_flags(rt, VFunc(cid), bk, true, false, true)
+          // 15.7 / lumen eval.rs ClassElement: a private METHOD is
+          // installed non-writable (Property::data(f, false, false, ...)),
+          // unlike a private FIELD (W/E/C = true). PrivateSet on a method
+          // must TypeError rather than overwrite the function
+          // (private-static-method-not-writable.js).
+          ch20_set_flags(
+            rt, VFunc(cid), bk, is_private_prop_key(bk) == false, false, true,
+          )
         }
       CEField(_, init, st) =>
         if st {

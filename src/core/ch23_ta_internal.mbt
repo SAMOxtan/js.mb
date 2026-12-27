@@ -238,6 +238,20 @@ fn ta_exotic_set(
   if canon == false {
     return Ok((false, false))
   }
+  // 25.1 Immutable-ArrayBuffer: a canonical numeric index of a view
+  // over an immutable Data Block is a NON-WRITABLE own data property, so
+  // [[Set]] returns false (Reflect.set -> false; strict PutValue ->
+  // TypeError) WITHOUT coercing the RHS and without creating an own
+  // property (immutable-buffer-key-is-canonical*-strict.js).
+  // lumen's set_member / typedarray::ta_set check the same bit before
+  // any ToNumber / ToBigInt of the value.
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  if ab_is_immutable(rt, bid) {
+    return Ok((true, false))
+  }
   if ta_valid_index(rt, tid, idx) == false {
     // 10.4.5.16 TypedArraySetElement: ToNumber / ToBigInt runs BEFORE the
     // IsValidIntegerIndex check, so a user valueOf hook is observed exactly
