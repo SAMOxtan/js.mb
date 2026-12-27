@@ -346,17 +346,7 @@ fn tm_rel_nudge(
     // 28.x NudgeToCalendarUnit works on the absolute progress and
     // negates the rounding mode for a negative duration: floor/ceil
     // (and halfFloor/halfCeil) swap, the symmetric modes stay.
-    let eff_mode = if sign < 0.0 {
-      match mode {
-        "floor" => "ceil"
-        "ceil" => "floor"
-        "halfFloor" => "halfCeil"
-        "halfCeil" => "halfFloor"
-        _ => mode
-      }
-    } else {
-      mode
-    }
+    let eff_mode = tm_unsigned_round_mode(mode, sign < 0.0)
     let q2 = tm_apply_rounding("0", r, div, eff_mode, 1.0)
     return Ok(tm_dec_sub(if q2 == "0" { lo } else { hi }, origin_ns))
   }
@@ -532,7 +522,15 @@ fn tm_rel_round_or_total(
   let folded = if cal_smallest {
     f
   } else {
-    tm_round_and_decompose(rem_ns, 3, sr, mode, inc, f)
+    // eff_ns / rem_ns are ABSOLUTE progress along the duration, so a
+    // negative duration needs GetUnsignedRoundingMode (floor<->ceil)
+    // before the fixed-length time-unit rounding. Without it
+    // `floor` on -16.5 hours returned -16h and halfCeil/halfFloor
+    // ties were inverted (roundingmode-floor / -halfCeil / -halfFloor
+    // negative-case families).
+    tm_round_and_decompose(
+      rem_ns, 3, sr, tm_unsigned_round_mode(mode, neg), inc, f,
+    )
   }
   let out : Array[Double] = []
   let mut i = 0

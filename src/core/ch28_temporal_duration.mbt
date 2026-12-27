@@ -420,6 +420,28 @@ fn tm_apply_rounding_exact(
 /// Apply a spec rounding mode to a truncated quotient `q` with signed
 /// remainder `r` over divisor `div`. The result is `q` ± 1 (or `q`) as a
 /// canonical decimal. `sign` is the sign of the original difference.
+///|
+/// 28.x GetUnsignedRoundingMode (lumen temporal.rs::round_up_rational):
+/// when the quantity being rounded is an ABSOLUTE progress along a
+/// negative duration, ceils/floors swap relative to the number line.
+/// The engine's tm_apply_rounding works on a signed quotient with a
+/// signed remainder, so on the absolute axis the mode must be negated
+/// first. Symmetric modes (expand / trunc / halfExpand / halfTrunc /
+/// halfEven) are unchanged.
+fn tm_unsigned_round_mode(mode : String, is_negative : Bool) -> String {
+  if is_negative == false {
+    return mode
+  }
+  match mode {
+    "floor" => "ceil"
+    "ceil" => "floor"
+    "halfFloor" => "halfCeil"
+    "halfCeil" => "halfFloor"
+    _ => mode
+  }
+}
+
+///|
 fn tm_apply_rounding(
   q : String,
   r : Double,
