@@ -279,7 +279,7 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
       Ok([parts.3, parts.4, parts.5, parts.6, parts.7, parts.8])
     }
     VObj(_) | VFunc(_) | VNative(_) => {
-      let f = match tm_read_fields(rt, "PlainTime", v, false) {
+      let f = match tm_read_fields(rt, "PlainTime", v, false, false) {
         Ok(x) => x
         Err(e) => return Err(e)
       }

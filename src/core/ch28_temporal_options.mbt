@@ -277,7 +277,17 @@ fn tm_options_check_capture(
   }
   let mut i = 0
   while i < keys.length() {
-    if keys[i] == "roundingIncrement" {
+    // 28.x ToRelativeTemporalObject: `relativeTo` is a plain Get, NOT
+    // a GetOption (GetOption would ToString the object, adding
+    // @@toPrimitive / toString / @@toStringTag observations that
+    // Duration/compare/order-of-operations.js forbids).
+    if keys[i] == "relativeTo" {
+      match tm_get_value(rt, options, keys[i]) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      out.push("")
+    } else if keys[i] == "roundingIncrement" {
       match tm_opt_read_with_conversion(rt, options, keys[i]) {
         Ok(_) => ()
         Err(e) => return Err(e)

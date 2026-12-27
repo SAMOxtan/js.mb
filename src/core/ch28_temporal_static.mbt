@@ -32,11 +32,11 @@ fn tm_static(
     let mut rel_axis : TMRel? = None
     // 28.x: ToTemporalX on both arguments happens BEFORE
     // GetOptionsObject reads the third argument (order-of-operations.js).
-    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
+    let ai = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined, false) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1), VUndefined) {
+    let bi = match tm_to_temporal(rt, cname, tm_arg(args, 1), VUndefined, false) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -142,7 +142,7 @@ fn tm_static(
       } else {
         VUndefined
       }
-      let id = match tm_to_temporal(rt, cname, item, str_opts) {
+      let id = match tm_to_temporal(rt, cname, item, str_opts, false) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -208,7 +208,7 @@ fn tm_static(
         Err(e) => return Err(e)
       }
     }
-    let id = match tm_to_temporal(rt, cname, item, tm_arg(args, 1)) {
+    let id = match tm_to_temporal(rt, cname, item, tm_arg(args, 1), false) {
       Ok(x) => x
       Err(e) => return Err(e)
     }

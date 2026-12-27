@@ -549,6 +549,7 @@ fn tm_read_fields(
   cname : String,
   bag : Value,
   reject_ct : Bool,
+  for_relative : Bool,
 ) -> Result[TMFields, Flow] {
   let mut calendar = VUndefined
   let mut timeZone = VUndefined
@@ -680,13 +681,37 @@ fn tm_read_fields(
       Err(e) => return Err(e)
     }
   }
+  // 28.x ToRelativeTemporalObject (lumen temporal.rs::read_relative_to2):
+  // the relativeTo property bag's field list ALWAYS includes `offset`
+  // and `timeZone` in lexicographic position, even when the bag has no
+  // timeZone and resolves to a PlainDateTime. They are plain Gets here —
+  // no ToPrimitive / ParseUTCOffset validation at this stage
+  // (Duration/prototype/{round,total}/order-of-operations.js).
+  let mut rel_offset : Value = VUndefined
+  if for_relative {
+    let raw = match tm_bag_value(rt, bag, "offset") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    // 28.x PrepareTemporalFields for relativeTo: offset goes through
+    // ToPrimitive(hint=string), so an observer records
+    // `get offset.toString` / `call offset.toString`.
+    rel_offset = match tm_fields_str(rt, raw) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
   if cname == "ZonedDateTime" {
     // 28.x ToTemporalOffsetOption / PrepareTemporalFields: `offset`
     // goes through ToPrimitive(hint=string), so propertyBagObserver
     // records `get offset`, `get offset.toString`, `call offset.toString`.
-    let raw = match tm_bag_value(rt, bag, "offset") {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    let raw = if for_relative {
+      rel_offset
+    } else {
+      match tm_bag_value(rt, bag, "offset") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
     offset = match tm_fields_str(rt, raw) {
       Ok(x) => x
@@ -715,6 +740,12 @@ fn tm_read_fields(
     }
     second = match tm_fields_num(rt, second) {
       Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if for_relative {
+    match tm_bag_value(rt, bag, "timeZone") {
+      Ok(_) => ()
       Err(e) => return Err(e)
     }
   }
@@ -812,8 +843,9 @@ fn tm_plain_from_bag(
   cname : String,
   bag : Value,
   options : Value,
+  for_relative : Bool,
 ) -> Result[Int32, Flow] {
-  let f = match tm_read_fields(rt, cname, bag, false) {
+  let f = match tm_read_fields(rt, cname, bag, false, for_relative) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -1238,6 +1270,7 @@ fn tm_to_temporal(
   cname : String,
   v0 : Value,
   options : Value,
+  for_relative : Bool,
 ) -> Result[Int32, Flow] {
   // 13.43 ParseTemporalTimeString: the optional leading "T"/"t" is kept
   // on the string. tm_temporal_time_fields' VStr exit locates the
@@ -1490,7 +1523,8 @@ fn tm_to_temporal(
         }
         Ok(nid)
       }
-    VObj(_) | VFunc(_) | VNative(_) => tm_plain_from_bag(rt, cname, v, options)
+    VObj(_) | VFunc(_) | VNative(_) =>
+      tm_plain_from_bag(rt, cname, v, options, for_relative)
     _ =>
       Err(
         FThrow(

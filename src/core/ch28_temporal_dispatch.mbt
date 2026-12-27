@@ -474,7 +474,7 @@ fn tm_dispatch(
   if m == "equals" {
     // 28.x: the argument goes through ToTemporalX, not a brand check —
     // strings and property bags are valid (equals/argument-string.js).
-    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
+    let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined, false) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -756,7 +756,7 @@ fn tm_with(
   }
   // 28.x PrepareTemporalFields / RejectObjectWithCalendarOrTimeZone:
   // one lexicographic pass of Get + interleaved conversion, cached once.
-  let f = match tm_read_fields(rt, cname, bag, true) {
+  let f = match tm_read_fields(rt, cname, bag, true, false) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

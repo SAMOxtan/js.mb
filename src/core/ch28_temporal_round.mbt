@@ -227,6 +227,7 @@ fn tm_check_increment_value(
 /// entry that consumes a difference/round options bag.
 priv struct TMDiffOpts {
   rel_value : Value
+  rel_axis : TMRel?
   largest : String
   smallest_explicit : Bool
   mode : String
@@ -257,6 +258,7 @@ fn tm_read_diff_settings(
   let vals : Array[String] = ["", "", "", "", ""]
   let mut inc_v = 1.0
   let mut rel_v : Value = VUndefined
+  let mut rel_axis : TMRel? = None
   let mut i = 0
   while i < keys.length() {
     let k = keys[i]
@@ -272,10 +274,17 @@ fn tm_read_diff_settings(
         }
       }
     } else if k == "relativeTo" {
-      // ToRelativeTemporalObject reads the property for its observable
-      // order; the conversion itself is performed by the caller after
-      // every option has been read. Keep the value so it is read ONCE.
+      // 28.x GetDifferenceSettings (round/order-of-operations.js): the
+      // relativeTo property is read AND ToRelativeTemporalObject runs
+      // IMMEDIATELY, before roundingIncrement / roundingMode /
+      // smallestUnit are read. Deferring the conversion until after all
+      // options produced the wrong observable Get sequence. Keep both
+      // the value (read once) and the resolved axis.
       rel_v = match tm_get_value(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      rel_axis = match tm_resolve_relative(rt, rel_v) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
@@ -379,6 +388,7 @@ fn tm_read_diff_settings(
   let _ = ri
   Ok({
     rel_value: rel_v,
+    rel_axis,
     largest,
     smallest_explicit,
     mode,
@@ -691,7 +701,7 @@ fn tm_difference(
   // 28.x DifferenceTemporalX: ToTemporalX(other) happens BEFORE
   // GetOptionsObject / GetDifferenceSettings reads the options bag.
   // The official order-of-operations fixtures observe exactly this order.
-  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined) {
+  let oid = match tm_to_temporal(rt, cname, tm_arg(args, 0), VUndefined, false) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -942,16 +952,6 @@ fn tm_duration_round_total(
         Err(e) => return Err(e)
       }
     }
-    if total_unit == "" {
-      // tm_opt_read uses to_string_checked (abrupt + observable), unlike
-      // tm_opt_string's plain to_string. propertyBagObserver wraps the
-      // "unit" value so GetOption's ToString must emit
-      // `get options.unit.toString` / `call options.unit.toString`.
-      total_unit = match tm_opt_read(rt, options, "unit", false) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-    }
   }
   // 28.x ToTemporalDurationTotalOptions: `unit` must be a valid
   // TemporalUnit ("auto", "era", "eras", "nonsense", … are disallowed),
@@ -959,11 +959,6 @@ fn tm_duration_round_total(
   // path below already uses this channel; total never did, so illegal
   // units fell through tm_unit_rank/tm_unit_ns fallbacks silently.
   // Value-only check: no extra observable Get.
-  if is_total && tm_unit_valid(total_unit, false) == false {
-    return Err(
-      FThrow(error_obj(rt, "RangeError", "invalid unit for Duration.total")),
-    )
-  }
   // Duration.round("hours") is the same shorthand as total("hours").
   let round_shorthand = if is_total == false && total_unit != "" {
     total_unit
@@ -973,6 +968,10 @@ fn tm_duration_round_total(
   let opts : TMDiffOpts = if is_total {
     {
       rel_value: total_rel,
+      rel_axis: match tm_resolve_relative(rt, total_rel) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      },
       largest: "",
       smallest_explicit: false,
       mode: "halfExpand",
@@ -1003,18 +1002,6 @@ fn tm_duration_round_total(
   // (rounds-durations-with-calendar-units.js expects RangeError for
   // d.total("nanoseconds") too). A year/month/week UNIT likewise needs a
   // starting point; "day" with only time fields stays fixed 24 hours.
-  if is_total &&
-    opts.rel_value is VUndefined &&
-    total_unit != "" &&
-    (has_calendar_above_days || tm_unit_rank(total_unit) < 3) {
-    return Err(
-      FThrow(
-        error_obj(
-          rt, "RangeError", "a starting point is required for balancing calendar units",
-        ),
-      ),
-    )
-  }
   let has_smallest = opts.smallest_explicit || round_shorthand != ""
   let has_largest = opts.largest != ""
   if is_total == false && has_smallest == false && has_largest == false {
@@ -1112,10 +1099,35 @@ fn tm_duration_round_total(
   // the civil axis. Calendar units are only resolvable when a relativeTo
   // was supplied; the epoch-nanosecond axis below stays authoritative for
   // purely time-based durations.
-  let rel = match tm_resolve_relative(rt, opts.rel_value) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 28.x TemporalDurationPrototypeTotal (total/order-of-operations.js):
+  // ToRelativeTemporalObject runs BEFORE GetTemporalUnit("unit"), so the
+  // observable order is relativeTo + its property-bag fields, then
+  // get options.unit / .toString / call . The axis was resolved by
+  // tm_read_diff_settings (or the total opts above) at the right point.
+  if is_total && total_unit == "" {
+    total_unit = match tm_opt_read(rt, options, "unit", false) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
+  if is_total && tm_unit_valid(total_unit, false) == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "invalid unit for Duration.total")),
+    )
+  }
+  if is_total &&
+    opts.rel_value is VUndefined &&
+    total_unit != "" &&
+    (has_calendar_above_days || tm_unit_rank(total_unit) < 3) {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "RangeError", "a starting point is required for balancing calendar units",
+        ),
+      ),
+    )
+  }
+  let rel = opts.rel_axis
   match rel {
     Some(r) => {
       // 28.x TotalDurationNanoseconds with a relativeTo: the intermediate

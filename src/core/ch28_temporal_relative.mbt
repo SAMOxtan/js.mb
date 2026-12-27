@@ -90,7 +90,51 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
   // with the bracketed zone throws RangeError (relativeto-string-wrong-
   // offset.js). A UTC designator `Z` is exempt by tm_iso_body_offset_present,
   // so "1970-01-01T00:00Z[+01:00]" still resolves as an exact time.
-  let id = match tm_to_temporal(rt, cname, v, VUndefined) {
+  // 28.x ToRelativeTemporalObject (lumen temporal.rs::read_relative_to2):
+  // an object that already carries a Temporal internal slot is returned
+  // AS IS. Running it through ToTemporalX / PrepareTemporalFields would
+  // observe Get(value, "calendar"), "day", "month", ... on a
+  // PlainDate / ZonedDateTime / PlainDateTime instance, which the
+  // order-of-operations fixtures explicitly forbid ("should not get
+  // <property>"). Build the axis from the internal fields instead.
+  let tid = match v {
+    VObj(oid) => oid
+    _ => -1
+  }
+  if tid >= 0 && tid < rt.objs.length() {
+    let k = rt.objs[tid].kind
+    let is_temporal = k == tm_brand("PlainDate") ||
+      k == tm_brand("PlainDateTime") ||
+      k == tm_brand("ZonedDateTime") ||
+      k == tm_brand("PlainTime") ||
+      k == tm_brand("PlainYearMonth") ||
+      k == tm_brand("PlainMonthDay")
+    if is_temporal {
+      let r0 : TMRel = {
+        year: tm_num_field(rt, tid, "year"),
+        month: tm_num_field(rt, tid, "month"),
+        day: tm_num_field(rt, tid, "day"),
+        hour: tm_num_field(rt, tid, "hour"),
+        minute: tm_num_field(rt, tid, "minute"),
+        second: tm_num_field(rt, tid, "second"),
+        millisecond: tm_num_field(rt, tid, "millisecond"),
+        microsecond: tm_num_field(rt, tid, "microsecond"),
+        nanosecond: tm_num_field(rt, tid, "nanosecond"),
+        epoch_ns: "",
+        zoned: k == tm_brand("ZonedDateTime"),
+      }
+      let en = if r0.zoned {
+        match tm_get(rt, tid, "_ns") {
+          VStr(x) => x
+          _ => "0"
+        }
+      } else {
+        tm_rel_local_ns(r0, (r0.year, r0.month, r0.day))
+      }
+      return Ok(Some({ ..r0, epoch_ns: en, }))
+    }
+  }
+  let id = match tm_to_temporal(rt, cname, v, VUndefined, true) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
