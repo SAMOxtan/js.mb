@@ -2200,6 +2200,33 @@ fn reflect_construct(
     Ok(xs) => xs
     Err(e) => return Err(e)
   }
+  // 9.3 / 20.2.1.1.1: Reflect.construct bypasses call_value, so the
+  // constructor's Realm was never published. CreateDynamicFunction uses
+  // GetFunctionRealm(constructor) for the body's global env AND for
+  // %Object.prototype% / %Generator.prototype% of the new function's
+  // .prototype object. Publish the same three cells call_value would,
+  // and restore on the single exit below.
+  let saved_err = rt.active_realm_err[0]
+  let saved_home = rt.active_realm_home[0]
+  let saved_g = rt.active_realm_global[0]
+  match target {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        match rt.funcs[fid].props.get(char_of(0) + "realm_err_ctor") {
+          Some(ec) => rt.active_realm_err[0] = ec
+          _ => ()
+        }
+        match rt.funcs[fid].props.get(char_of(0) + "realm_home_proto") {
+          Some(VNum(d)) => rt.active_realm_home[0] = d.to_int()
+          _ => ()
+        }
+        let rg = realm_global_of_func(rt, fid)
+        if rg >= 0 {
+          rt.active_realm_global[0] = rg
+        }
+      }
+    _ => ()
+  }
   // 23.2.5.1 / 7.1.22: argument processing (ToIndex) happens BEFORE
   // GetPrototypeFromConstructor(NewTarget, "%...%"). Reading
   // newTarget.prototype here triggered a user getter that threw
@@ -2259,6 +2286,9 @@ fn reflect_construct(
       }
     _ => VUndefined
   }
+  rt.active_realm_err[0] = saved_err
+  rt.active_realm_home[0] = saved_home
+  rt.active_realm_global[0] = saved_g
   match r {
     VObj(_) | VFunc(_) | VNative(_) => Ok(r)
     _ => Ok(VObj(new_obj(rt, "Object", proto_of(rt, "Object"))))
