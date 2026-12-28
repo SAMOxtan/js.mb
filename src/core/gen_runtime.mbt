@@ -88,6 +88,50 @@ fn gen_create(
   // empty Completion in the CEK machine, so this is the only binding site.
   hoist_func_decls(rt, venv, f.body)
   let arguments_obj = make_array(rt, fargs)
+  // 10.2.1.1 / 10.4.4.2: a non-strict generator with a SIMPLE parameter
+  // list gets the same [[ParameterMap]] as an ordinary function
+  // (interp.mbt call_function path). Copy of that construction, on `env`
+  // (the parameter environment bind_params uses, and the parent of the
+  // body's venv). Without it `arguments[0] = 32` inside a generator body
+  // left the formal `a` at 23 (formal-parameters-after-reassignment-*).
+  let sloppy = f.strict == false && body_is_strict(f.body) == false &&
+    f.props.contains("_class_strict") == false
+  let mut simple = true
+  let mut pj = 0
+  while pj < f.params.length() {
+    match f.params[pj] {
+      PSimple(_) => ()
+      _ => simple = false
+    }
+    pj = pj + 1
+  }
+  if sloppy && simple {
+    let aid = obj_id_of(arguments_obj)
+    let seen : Array[String] = []
+    let mut mi = 0
+    while mi < f.params.length() && mi < fargs.length() && mi < 8 {
+      match f.params[mi] {
+        PSimple(nm) => {
+          let mut dup = false
+          let mut sj = 0
+          while sj < seen.length() {
+            if seen[sj] == nm {
+              dup = true
+            }
+            sj = sj + 1
+          }
+          if dup == false {
+            seen.push(nm)
+            rt.objs[aid].props[args_pmap_key(mi.to_string())] = VStr(nm)
+          }
+        }
+        _ => ()
+      }
+      mi = mi + 1
+    }
+    rt.objs[aid].props[char_of(0) + "pmap_env"] = VNum(env.to_double())
+    rt.envs[env].vars[char_of(0) + "arguments_obj"] = VNum(aid.to_double())
+  }
   // 10.2.1.1: bind `arguments` on the PARAMETER environment so default
   // value expressions (evaluated by bind_params(rt, env, ...)) can see it.
   // Here venv is a CHILD of env, and the body runs with _active_env=venv,

@@ -543,6 +543,26 @@ fn ch27_run_reaction(
     VStr(s) => s
     _ => "then"
   }
+  if kind == "async-function" {
+    return af_run_reaction(rt, rid, mode, argv)
+  }
+  if kind == "async-from-sync" {
+    // 27.1.5.2 AsyncFromSyncIteratorContinuation's onFulfilled:
+    // resolve the capability with CreateIterResultObject(value, done).
+    // Kept as a reaction kind so the job goes through the SAME rt.jobs
+    // FIFO as every other microtask (no inline drain).
+    let cap = get_prop(rt, rid, "_result")
+    if mode == "fulfilled" {
+      let done = match get_prop(rt, rid, "_afs_done") {
+        VBool(b) => b
+        _ => false
+      }
+      ch27_cap_direct(rt, cap, "fulfilled", iter_result(rt, argv, done))
+    } else {
+      ch27_cap_direct(rt, cap, "rejected", argv)
+    }
+    return Ok(VUndefined)
+  }
   if kind == "finally" {
     let cb = get_prop(rt, rid, "_cb")
     if ch27_callable(cb) {

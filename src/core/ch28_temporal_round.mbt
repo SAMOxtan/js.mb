@@ -743,7 +743,17 @@ fn tm_difference(
     // at `lo` was wrong for since / swapped-until because calendar units
     // have irregular lengths (round-relative-to-receiver.js).
     if sr <= 1 {
-      let neg_mode = tm_nudge_negate_mode(mode)
+      // lumen pd_until_since: negate_mode is applied ONLY for `since`
+      // (the caller negates the resulting duration afterwards). The
+      // receiver nudge already resolves GetUnsignedRoundingMode through
+      // sign0 inside tm_nudge_round_up, so negating here for `until` was
+      // a SECOND negation that swapped every floor/ceil pair
+      // (roundingmode-half-boundary.js at the exact 1.5-year tie).
+      let neg_mode = if operation == "since" {
+        tm_nudge_negate_mode(mode)
+      } else {
+        mode
+      }
       let f = match
         tm_nudge_receiver(rt, id, oid, cname, lr, sr, neg_mode, inc) {
         Ok(x) => x

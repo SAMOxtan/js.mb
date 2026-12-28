@@ -4679,16 +4679,22 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       normal_c(promise_value(rt, v))
     }
     ESeq(items) => {
+      let saved_tp = rt.tail_pos[0]
       let mut last = VUndefined
       let mut i = 0
       while i < items.length() {
+        // 13.16 / 14.x HasCallInTailPosition: prefix operands of the
+        // CommaOperator are NOT in tail position; only the final one is.
+        rt.tail_pos[0] = if i == items.length() - 1 { saved_tp } else { false }
         let __c = eval_expr(rt, env, this_v, items[i])
         if is_abrupt(__c) {
+          rt.tail_pos[0] = saved_tp
           return __c
         }
         last = comp_value(__c)
         i = i + 1
       }
+      rt.tail_pos[0] = saved_tp
       normal_c(last)
     }
   }
@@ -5889,7 +5895,13 @@ fn call_value_inner(
           // Tier-1 bytecode JIT: compile the FunctionBody once per function
           // id and dispatch it in tier1_vm.mbt. Uncompilable bodies stay on
           // the AST tier; both tiers produce the same Completion Record.
-          let r = match unit_of_comp(tier1_body(rt, fid, venv, tv, f.body)) {
+          let r = if f.is_async && f.is_arrow == false {
+            // 27.7.5.1 AsyncFunctionStart: run the body on the CEK
+            // machine so Await is a REAL suspension and the result
+            // promise settles from a microtask reaction job.
+            af_start(rt, fid, venv, tv, f.body)
+          } else {
+            match unit_of_comp(tier1_body(rt, fid, venv, tv, f.body)) {
             Ok(_) =>
               if f.is_async {
                 Ok(make_promise(rt, VUndefined))
@@ -5915,6 +5927,7 @@ fn call_value_inner(
                 Err(FThrow(v))
               }
             Err(e) => Err(e)
+          }
           }
           // [[Construct]] returns the SuperCall-bound this when the body
           // returns no object (15.7.14 / 10.2.2).

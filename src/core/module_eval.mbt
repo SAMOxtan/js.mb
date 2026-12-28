@@ -50,7 +50,10 @@ fn me_enter(
   m.status = "evaluating"
   m.dfs_index = index
   m.dfs_ancestor_index = index
-  m.async_eval = true
+  // 16.2.1.6.3.1 step 4: [[AsyncEvaluation]] starts FALSE. Setting it
+  // here made a self-requesting module count ITSELF in step 8.c and
+  // deadlock its own SCC (body never executed).
+  m.async_eval = false
   m.pending_async_deps = 0
   if m.syn.has_top_level_await {
     m.async_flag = true
@@ -319,6 +322,8 @@ fn module_evaluate_inner(
       // one with pending dependencies is queued later by
       // GatherAvailableAncestors after its children settle.
       let q = mr_mut(rt, f.mid)
+      // step 9: [[AsyncEvaluation]] becomes true ONLY on this branch.
+      q.async_eval = true
       q.status = "evaluating-async"
       mr_save(rt, f.mid, q)
       if pending == 0 {

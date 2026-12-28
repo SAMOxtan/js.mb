@@ -39,7 +39,8 @@ fn ta_from_items(
   items_v : Value,
   mapfn : Value,
   this_arg : Value,
-) -> Result[Array[Value], Flow] {
+) -> Result[(Bool, Int32, Array[Value]), Flow] {
+  // (prefetched?, arraylike length, prefetched list)
   let out : Array[Value] = []
   // 23.2.4.3 step 3 must precede step 4 (GetMethod(items, @@iterator)):
   // a non-callable mapfn throws before the source's @@iterator getter is
@@ -57,29 +58,49 @@ fn ta_from_items(
   }
   let mut items : Array[Value] = []
   if c23_is_callable(iter_method) {
-    items = match ch20_collect_iterable(rt, items_v) {
+    // 23.2.4.3 step 8: IterableToList is allowed (and required) BEFORE
+    // TypedArrayCreate; the resulting list is the step 12 source.
+    // 23.2.4.3 step 8 uses the method obtained at step 4; calling
+    // ch20_collect_iterable here re-ran GetMethod and observed a getter
+    // TWICE. ch20_collect_iterable_generic's meth_hint is the exact
+    // reuse channel (same one the Array fast path delegates to).
+    items = match ch20_collect_iterable_generic(rt, items_v, iter_method) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
-  } else {
-    items = match c23_to_list(rt, items_v) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    return Ok((true, items.length(), items))
+  }
+  // 23.2.4.3 step 6: ONLY LengthOfArrayLike(items) is read before
+  // Construct(C, «len»). c23_to_list also read every element, which made
+  // a custom ctor's "construct(1)" come AFTER "get source[0]"
+  // (custom-ctor-returns-immutable-arraybuffer.js).
+  let len_v = match get_value_slot(rt, items_v, "length") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let len_d = match to_number_checked(len_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut len = 0
+  if is_nan(len_d) == false && len_d > 0.0 {
+    if len_d > 2147483647.0 {
+      len = 2147483647
+    } else {
+      len = len_d.to_int()
     }
   }
+  return Ok((false, len, items))
   // 23.2.4.3 step 6: IterableToArrayLike returns the RAW list. The
   // mapper (step 12.c) belongs AFTER Construct(C, «len») (step 9) and
   // interleaved with Set (step 12.e); applying it here made a mapper
   // that detaches / resizes the result's buffer break
   // ta_validate_created before the result even existed
   // (from-*mapper-detaches-result / makes-result-out-of-bounds).
+  // Unreachable (both branches returned above); kept only so the function
+  // has a well-typed final expression.
   let _ = this_arg
-  let mut i = 0
-  while i < items.length() {
-    out.push(items[i])
-    i = i + 1
-  }
-  Ok(out)
+  Ok((true, 0, out))
 }
 
 ///|
@@ -152,6 +173,8 @@ fn call_ta_from_of(
     )
   }
   let mut vals : Array[Value] = []
+  let mut prefetched = true
+  let mut alen = 0
   if m == "of" {
     let mut i = 0
     while i < args.length() {
@@ -159,13 +182,18 @@ fn call_ta_from_of(
       i = i + 1
     }
   } else {
-    vals = match ta_from_items(rt, arg(args, 0), arg(args, 1), arg(args, 2)) {
+    let (pf, n, list) = match
+      ta_from_items(rt, arg(args, 0), arg(args, 1), arg(args, 2)) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    prefetched = pf
+    alen = n
+    vals = list
   }
+  let n = if prefetched { vals.length() } else { alen }
   let c = ctor
-  let a = match ta_typed_array_create(rt, c, vals.length()) {
+  let a = match ta_typed_array_create(rt, c, n) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -177,12 +205,22 @@ fn call_ta_from_of(
   let mapper = if m == "from" { arg(args, 1) } else { VUndefined }
   let mapper_this = if m == "from" { arg(args, 2) } else { VUndefined }
   let mut j = 0
-  while j < vals.length() {
-    let v = if mapper is VUndefined {
+  while j < n {
+    // 23.2.4.3 step 12.b: Get(items, Pk) for an arraylike source happens
+    // AFTER Construct(C, «len»), interleaved with mapfn / Set.
+    let raw = if prefetched {
       vals[j]
     } else {
+      match get_value_slot(rt, arg(args, 0), j.to_string()) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    let v = if mapper is VUndefined {
+      raw
+    } else {
       match
-        call_value(rt, mapper_this, mapper, [vals[j], VNum(j.to_double())]) {
+        call_value(rt, mapper_this, mapper, [raw, VNum(j.to_double())]) {
         Ok(x) => x
         Err(e) => return Err(e)
       }

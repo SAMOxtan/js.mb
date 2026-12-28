@@ -1283,6 +1283,7 @@ pub fn parse_eval_program(
 fn parse_expression_source_in(
   src : String,
   strict : Bool,
+  yield_gen : Bool,
 ) -> Result[Expr, String] {
   let s = match make_stream(src, true) {
     Ok(__jsmb_v) => __jsmb_v
@@ -1297,7 +1298,7 @@ fn parse_expression_source_in(
     block_depth: 0,
     allow_new_target: false,
     await_param: false,
-    yield_param: false,
+    yield_param: yield_gen,
     forbid_await_name: false,
     in_async_context: false,
     in_arrow_params: false,
@@ -1313,7 +1314,7 @@ fn parse_expression_source_in(
 /// template substitution uses `parse_expression_source_in` so it can
 /// inherit the enclosing [Strict] grammar parameter (12.9.6).
 pub fn parse_expression_source(src : String) -> Result[Expr, String] {
-  parse_expression_source_in(src, false)
+  parse_expression_source_in(src, false, false)
 }
 
 ///|
@@ -4106,6 +4107,24 @@ fn parse_assign(p : Parser) -> Result[Expr, String] {
     } else {
       left
     }
+    // 13.15.1 Static Semantics: Early Errors — LogicalAssignmentExpression
+    // requires AssignmentTargetType(LeftHandSideExpression) == simple.
+    // Object/Array literals are cover-grammar reinterpretations reserved
+    // for `=`, and a CallExpression has `invalid`. Without this,
+    // `test() &&= 1` survived to runtime (non-simple-lhs.js).
+    if t == "&&=" || t == "||=" || t == "??=" {
+      let simple = match left {
+        EIdent(_) | EMember(_, _) | EIndex(_, _) => true
+        // CoverParenthesizedExpression inherits the inner target's type;
+        // parse_assign encodes it as a single-element ESeq above.
+        ESeq(items) =>
+          items.length() == 1 && is_simple_for_in_target(items[0])
+        _ => false
+      }
+      if simple == false {
+        return Err("SyntaxError: Invalid assignment target (logical assignment)")
+      }
+    }
     // 13.15.1 / 8.6.4: an AssignmentRestElement may not be followed by a
     // comma (elision or trailing comma) in an AssignmentPattern. The AST
     // drops trailing commas, so inspect the two tokens before `=`.
@@ -4141,6 +4160,14 @@ fn parse_assign(p : Parser) -> Result[Expr, String] {
       Err(e) => return Err(e)
     }
     return Ok(EAssign(t, left, right))
+  }
+  // Annex B.3.1: `left` was parsed with in_assign_lhs=true (cover grammar).
+  // When no assignment operator followed, it is an ordinary expression and
+  // the duplicate-__proto__ early error applies again. Same post-pass as
+  // the RHS above; it skips EAssign's LHS (ObjectAssignmentPattern exempt).
+  let _ = match check_dup_proto_expr(left) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   Ok(left)
 }
@@ -4298,6 +4325,14 @@ fn parse_unary(p : Parser) -> Result[Expr, String] {
       return Err("SyntaxError: unary expression as exponentiation base")
     }
     return Ok(EUnary(t, e))
+  }
+  // 5.1.5 / 12.7.2: an escaped Keyword terminal is a SyntaxError.
+  // `\u0061wait` must never become an AwaitExpression (or an identifier
+  // in module / [Await] code), so reject it BEFORE the keyword branch.
+  if k == "keyword" && t == "await" &&
+    raw_has_no_escape(raw_at(p, 0)) == false &&
+    (p.await_param || p.goal == "module" || p.forbid_await_name) {
+    return Err("SyntaxError: keyword 'await' must not contain escaped characters")
   }
   if k == "keyword" && t == "await" && p.await_param {
     next(p)
@@ -4515,7 +4550,7 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
       let raw = text(p, 0)
       next(p)
       let (cooked, raws, parts) = match
-        parse_template_parts(raw, true, p.strict) {
+        parse_template_parts(raw, true, p.strict, p.yield_param) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -5384,6 +5419,7 @@ fn parse_template_parts(
   raw : String,
   tagged : Bool,
   strict : Bool,
+  yield_gen : Bool,
 ) -> Result[(Array[String], Array[String], Array[Expr]), String] {
   let cooked : Array[String] = []
   let raws : Array[String] = []
@@ -5411,7 +5447,7 @@ fn parse_template_parts(
         return Err("unterminated template substitution")
       }
       let sub = slice_str(raw, start, end)
-      let e = match parse_expression_source_in(sub, strict) {
+      let e = match parse_expression_source_in(sub, strict, yield_gen) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -5483,8 +5519,13 @@ fn parse_template_parts(
 }
 
 ///|
-fn parse_template_expr(raw : String, strict : Bool) -> Result[Expr, String] {
-  let (cooked, _raws, exprs) = match parse_template_parts(raw, false, strict) {
+fn parse_template_expr(
+  raw : String,
+  strict : Bool,
+  yield_gen : Bool,
+) -> Result[Expr, String] {
+  let (cooked, _raws, exprs) = match
+    parse_template_parts(raw, false, strict, yield_gen) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
@@ -5531,7 +5572,7 @@ fn parse_new(p : Parser) -> Result[Expr, String] {
     let raw = text(p, 0)
     next(p)
     let (cooked, raws, parts) = match
-      parse_template_parts(raw, true, p.strict) {
+      parse_template_parts(raw, true, p.strict, p.yield_param) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -5726,7 +5767,7 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
   if k == "template" {
     let raw = t
     next(p)
-    return parse_template_expr(raw, p.strict)
+    return parse_template_expr(raw, p.strict, p.yield_param)
   }
   if k == "regex" {
     // The lexer already scanned the whole literal (12.9.5). Use its

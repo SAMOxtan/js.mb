@@ -22,6 +22,9 @@
 /// is what makes suspension and resumption possible.
 pub(all) enum GK {
   KSeq(Array[Stmt], Int32, Int32, Value)
+  /// 14.11 / 27.4: `with` statement reified — waiting for ToObject(objExpr),
+  /// then run body in a fresh Object Environment Record.
+  KWithObj(Stmt, Int32, Value)
   KBinA(String, Expr, Int32, Value)
   KBinB(String, Value)
   KUnary(String)
@@ -41,6 +44,9 @@ pub(all) enum GK {
     Value,
   )
   KArrayItem(Array[Expr], Int32, Array[Value], Int32, Value)
+  /// 13.2.3.6 / 27.4: template substitution accumulation inside a
+  /// generator, so a YieldExpression in `${...}` is a real suspension.
+  KTemplateItem(Array[String], Array[Expr], Int32, Array[Value], Int32, Value)
   /// 13.2.4.1: object-literal property accumulation inside a generator,
   /// reified so a YieldExpression in a spread / value can suspend.
   KObjProp(Array[Prop], Int32, Int32, Int32, Value)
@@ -56,6 +62,8 @@ pub(all) enum GK {
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
   KReturnVal
+  /// 6.2.3.1 / 27.7: waiting for the operand of `await`, then suspend.
+  KAwait
   KThrowVal
   KIf(Stmt, Stmt?, Int32, Value)
   KWhileCond(Expr, Stmt, Int32, Value)
@@ -109,6 +117,9 @@ pub(all) enum GK {
   /// Bool = @@asyncIterator was callable (async iterator record).
   KForAwaitRhs(Expr, Stmt, Int32, Value, String)
   KForAwaitIter(Value, Bool, Expr, Stmt, Int32, Int32, Value, String)
+  /// 14.7.5.5 / 27.7: the two Awaits of one for-await-of turn, reified.
+  /// stage 1 = Await(nextResult), stage 2 = Await(nextResult.value).
+  KForAwaitCont(Value, Bool, Expr, Stmt, Int32, Int32, Value, String, Int32)
   /// 14.7.5.4 / 27.4: declaration-form for-of (`for (var x of ...)`)
   /// reified into the CEK. The binding uses BindPattern semantics on a
   /// per-iteration environment, not PutValue on an existing reference.
@@ -144,6 +155,10 @@ priv enum GC {
   CExec(Stmt, Int32, Value)
   CEval(Expr, Int32, Value)
   CValue(Value)
+  /// 6.2.3.1: AsyncFunctionStart's Await suspension. Like CYield it stores
+  /// the live stack back, but the resumption value comes from a Promise
+  /// reaction job rather than from `next(arg)`.
+  CAwait(Value)
   CYield(Value)
   /// 14.4.14 step 5.a.vii / 27.6.3 GeneratorYield: `yield*` forwards the
   /// inner IteratorResult OBJECT itself, so `Get(innerResult, "value")` is
@@ -259,8 +274,11 @@ fn gen_stmt_has_yield(s : Stmt) -> Bool {
     // declaration (accessor-name-*-computed-yield-expr.js). Method bodies
     // are nested function contexts and must not be counted.
     SClass(_, _, elems) => gen_class_elems_have_yield(elems)
-    SExpr(e) | SReturn(Some(e)) | SThrow(e) | SWith(e, _) =>
-      gen_expr_has_yield(e)
+    SExpr(e) | SReturn(Some(e)) | SThrow(e) => gen_expr_has_yield(e)
+    // 27.4: a YieldExpression INSIDE the with body is just as much a
+    // suspension point; looking at the object expression alone sent
+    // `with (...) { yield x }` to the ordinary evaluator (from-with.js).
+    SWith(e, b) => gen_expr_has_yield(e) || gen_stmt_has_yield(b)
     SReturn(None) | SBreak(_) | SContinue(_) => false
     SVar(_, ds) => {
       let mut i = 0
@@ -642,7 +660,7 @@ fn gen_step_expr(
   tv : Value,
   stack : Array[GK],
 ) -> GC {
-  if gen_expr_has_yield(e) == false {
+  if rt.async_cek[0] == false && gen_expr_has_yield(e) == false {
     return gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
   }
   match e {
@@ -655,6 +673,16 @@ fn gen_step_expr(
       stack.push(KYieldStarOperand(env, tv))
       CEval(x, env, tv)
     }
+    EAwait(x) =>
+      if rt.async_cek[0] {
+        // 6.2.3.1 Await: evaluate the operand, then hand the value to
+        // KAwait which produces CAwait(v) and suspends the CEK. The
+        // PromiseResolve + reaction job is registered by af_await_step.
+        stack.push(KAwait)
+        CEval(x, env, tv)
+      } else {
+        gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+      }
     EBinary(op, a, b) => {
       stack.push(KBinA(op, b, env, tv))
       CEval(a, env, tv)
@@ -683,6 +711,13 @@ fn gen_step_expr(
         CEval(xs[0], env, tv)
       }
     }
+    ETemplate(quasis, xs) =>
+      if xs.length() == 0 {
+        gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+      } else {
+        stack.push(KTemplateItem(quasis, xs, 0, [], env, tv))
+        CEval(xs[0], env, tv)
+      }
     ESeq(xs) =>
       if xs.length() == 0 {
         CValue(VUndefined)
@@ -771,7 +806,7 @@ fn gen_step_stmt(
   tv : Value,
   stack : Array[GK],
 ) -> GC {
-  if gen_stmt_has_yield(s) == false {
+  if rt.async_cek[0] == false && gen_stmt_has_yield(s) == false {
     return gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
   }
   match s {
@@ -791,6 +826,10 @@ fn gen_step_stmt(
       CValue(VUndefined)
     }
     SBlock(ss) => CNext(ss, 0, env, tv)
+    SWith(e, body) => {
+      stack.push(KWithObj(body, env, tv))
+      CEval(e, env, tv)
+    }
     SIf(c, a, b) => {
       stack.push(KIf(a, b, env, tv))
       CEval(c, env, tv)
@@ -835,6 +874,16 @@ fn gen_step_stmt(
         // one IteratorStepValue per turn, with the iterator record on the
         // stack for IteratorClose during abrupt unwinding.
         stack.push(KForOfRhs(lhs, body, env, tv, ""))
+        CEval(rhs, env, tv)
+      } else {
+        gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
+      }
+    SForAwaitOf(_k, pat, rhs, body) =>
+      if rt.async_cek[0] {
+        // 14.7.5.6 declaration form: without this branch the whole
+        // statement fell through to eval_stmt_comp's inline-drain
+        // eval_for_await_comp, so no microtask tick was consumed.
+        stack.push(KForAwaitRhs(pat_to_expr(pat), body, env, tv, ""))
         CEval(rhs, env, tv)
       } else {
         gen_ctrl_of_comp(rt, eval_stmt_comp(rt, env, tv, s))
@@ -1131,6 +1180,171 @@ fn gen_dstr_iter_close_barrier(stack : Array[GK]) -> Unit {
 
 ///|
 /// Apply a Value to the top continuation frame (already popped).
+///|
+/// 14.7.5.5: one IteratorStep, reified as a CEK Await suspension. Only the
+/// ordinary-async-function CEK (rt.async_cek) uses this; every other path
+/// keeps async_iter_next_value's inline drain.
+fn gen_for_await_cek_step(
+  rt : RT,
+  it : Value,
+  is_async : Bool,
+  lhs : Expr,
+  body : Stmt,
+  loop_env : Int32,
+  env : Int32,
+  tv : Value,
+  label : String,
+  stack : Array[GK],
+) -> GC {
+  let next = match iter_record_next(rt, it) {
+    Ok(x) => x
+    Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+  }
+  if ch27_callable(next) == false {
+    return gen_ctrl_of_comp(
+      rt,
+      comp_of_flow(FThrow(error_obj(rt, "TypeError", "iterator.next is not callable"))),
+    )
+  }
+  let raw = match call_value(rt, it, next, []) {
+    Ok(x) => x
+    Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+  }
+  let awaited = if is_async {
+    raw
+  } else {
+    // 27.1.5.2 AsyncFromSyncIteratorContinuation. A genuine
+    // @@asyncIterator already returned Promise-of-IteratorResult, so only
+    // the CreateAsyncFromSyncIterator fallback takes this path.
+    let done_v = match get_prop_accessor(rt, raw, "done") {
+      Ok(x) => x
+      Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+    }
+    let done = to_boolean(done_v, rt)
+    let value = if done {
+      VUndefined
+    } else {
+      match get_prop_accessor(rt, raw, "value") {
+        Ok(x) => x
+        Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+      }
+    }
+    let ctor = get_prop(rt, rt.global[0], "Promise")
+    let cap = match ch27_new_promise_capability(rt, ctor) {
+      Ok(x) => x
+      Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+    }
+    // PromiseResolve(%Promise%, value) is the observable "constructor"
+    // lookup on an already-resolved Promise yielded by a sync iterator.
+    let unwrap = match ch27_promise_resolve(rt, ctor, value) {
+      Ok(x) => x
+      Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+    }
+    let rid = ch27_make_reaction(
+      rt, "async-from-sync", VUndefined, VUndefined, cap,
+    )
+    set_prop(rt, rid, "_afs_done", VBool(done))
+    ch27_attach_to(rt, obj_id_of(unwrap), VObj(rid))
+    get_prop(rt, obj_id_of(cap), "_promise")
+  }
+  stack.push(KForAwaitCont(it, is_async, lhs, body, loop_env, env, tv, label, 1))
+  CAwait(awaited)
+}
+
+///|
+/// Resume after one of the two for-await Awaits, then run the loop body.
+fn gen_for_await_cek_body(
+  rt : RT,
+  it : Value,
+  is_async : Bool,
+  lhs : Expr,
+  kv : Value,
+  body : Stmt,
+  loop_env : Int32,
+  env : Int32,
+  tv : Value,
+  label : String,
+  stack : Array[GK],
+) -> GC {
+  // Keep the boundary frame below the body: a suspension inside the body
+  // (or in an LHS initializer) must still see the iterator for
+  // IteratorClose during unwinding.
+  stack.push(KForAwaitIter(it, is_async, lhs, body, loop_env, env, tv, label))
+  if gen_expr_has_yield(lhs) {
+    let pending : Array[Expr] = []
+    gen_yield_pending(lhs, pending)
+    if pending.length() == 0 {
+      gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+    } else {
+      let names = gen_yield_names(pending.length())
+      match lhs {
+        EArray(_) =>
+          match gen_dstr_iter_open(rt, kv, gen_dstr_need_step(lhs), stack) {
+            Ok(_) => ()
+            Err(c) => return c
+          }
+        _ => ()
+      }
+      stack.push(
+        KForOfYields(
+          it, lhs, kv, pending, names, 0, loop_env, tv, body, label,
+        ),
+      )
+      CEval(pending[0], env, tv)
+    }
+  } else {
+    gen_forof_body(rt, lhs, kv, body, loop_env, tv)
+  }
+}
+
+///|
+/// KForAwaitCont: stage 1 is the awaited IteratorResult, stage 2 the
+/// awaited IteratorResult.value of AsyncFromSyncIteratorContinuation.
+fn gen_for_await_cek_cont(
+  rt : RT,
+  it : Value,
+  is_async : Bool,
+  lhs : Expr,
+  body : Stmt,
+  loop_env : Int32,
+  env : Int32,
+  tv : Value,
+  label : String,
+  stage : Int32,
+  v : Value,
+  stack : Array[GK],
+) -> GC {
+  if stage == 2 {
+    return gen_for_await_cek_body(
+      rt, it, is_async, lhs, v, body, loop_env, env, tv, label, stack,
+    )
+  }
+  if iter_is_object(v) == false {
+    return gen_ctrl_of_comp(
+      rt,
+      comp_of_flow(FThrow(error_obj(rt, "TypeError", "IteratorResult is not an object"))),
+    )
+  }
+  let done_v = match get_prop_accessor(rt, v, "done") {
+    Ok(x) => x
+    Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+  }
+  if to_boolean(done_v, rt) {
+    return CValue(VUndefined)
+  }
+  let kv = match get_prop_accessor(rt, v, "value") {
+    Ok(x) => x
+    Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
+  }
+  // The AsyncFromSyncIteratorContinuation reaction has already unwrapped
+  // IteratorResult.value in a job, so kv is the loop binding's value;
+  // awaiting it again would add a spurious tick and constructor lookup.
+  gen_for_await_cek_body(
+    rt, it, is_async, lhs, kv, body, loop_env, env, tv, label, stack,
+  )
+}
+
+///|
 fn gen_apply_frame(
   rt : RT,
   gid : Int32,
@@ -1143,6 +1357,25 @@ fn gen_apply_frame(
     // assignment already resumed and consumed its iterator.
     KDstrIter(_, _) => CValue(v)
     KSeq(ss, pc, env, tv) => CNext(ss, pc, env, tv)
+    KWithObj(body, env, tv) => {
+      // 14.11 with Statement (copy of stmt_comp.mbt's SWith branch).
+      if is_nullish(v) {
+        CThrow(
+          error_obj(rt, "TypeError", "Cannot convert undefined or null to object"),
+        )
+      } else {
+        let ov = ch20_to_object_value(rt, v)
+        let oid = obj_id_of(ov)
+        if oid < 0 {
+          CThrow(
+            error_obj(rt, "TypeError", "with: cannot convert object expression"),
+          )
+        } else {
+          let with_env = new_object_env(rt, env, oid)
+          CExec(body, with_env, tv)
+        }
+      }
+    }
     KBinA(op, b, env, tv) => {
       if op == "&&" && to_boolean(v, rt) == false {
         return CValue(v)
@@ -1166,6 +1399,7 @@ fn gen_apply_frame(
       CEval(if to_boolean(v, rt) { a } else { b }, env, tv)
     KYieldVal => CYield(v)
     KReturnVal => CReturn(v)
+    KAwait => CAwait(v)
     KThrowVal => CThrow(v)
     KCallCallee(ce, xs, opt, env, tv) => {
       if opt && is_nullish(v) {
@@ -1231,6 +1465,32 @@ fn gen_apply_frame(
         CEval(xs[idx + 1], env, tv)
       } else {
         CValue(make_array(rt, acc))
+      }
+    }
+    KTemplateItem(quasis, xs, idx, acc, env, tv) => {
+      acc.push(v)
+      if idx + 1 < xs.length() {
+        stack.push(KTemplateItem(quasis, xs, idx + 1, acc, env, tv))
+        CEval(xs[idx + 1], env, tv)
+      } else {
+        // 13.2.3.6 SubstitutionTemplate / 13.2.3.7 ToString, copied from
+        // interp.mbt's ETemplate evaluator.
+        let mut out = ""
+        let mut i = 0
+        while i < acc.length() {
+          if i < quasis.length() {
+            out = out + quasis[i]
+          }
+          match to_string_checked(acc[i], rt) {
+            Ok(s2) => out = out + s2
+            Err(f) => return gen_ctrl_of_comp(rt, comp_of_flow(f))
+          }
+          i = i + 1
+        }
+        if quasis.length() > acc.length() {
+          out = out + quasis[quasis.length() - 1]
+        }
+        CValue(VStr(out))
       }
     }
     KObjComputedKey(ps, idx, id, env, tv) => {
@@ -1507,6 +1767,11 @@ fn gen_apply_frame(
     }
     KForAwaitIter(it, is_async, lhs, body, loop_env, env, tv, label) => {
       let _ = v
+      if rt.async_cek[0] {
+        return gen_for_await_cek_step(
+          rt, it, is_async, lhs, body, loop_env, env, tv, label, stack,
+        )
+      }
       match async_iter_next_value(rt, it, is_async) {
         Ok(None) => CValue(VUndefined)
         Ok(Some(kv)) => {
@@ -1546,6 +1811,10 @@ fn gen_apply_frame(
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
     }
+    KForAwaitCont(it, is_async, lhs, body, loop_env, env, tv, label, stage) =>
+      gen_for_await_cek_cont(
+        rt, it, is_async, lhs, body, loop_env, env, tv, label, stage, v, stack,
+      )
     KForOfRhs(lhs, body, env, tv, label) => {
       let it = match iter_get(rt, v) {
         Ok(x) => x
@@ -2056,6 +2325,7 @@ fn gen_unwind(
         | KLabel(_)
         | KForOfIter(_, _, _, _, _, _, _)
         | KForAwaitIter(_, _, _, _, _, _, _, _)
+        | KForAwaitCont(_, _, _, _, _, _, _, _, _)
         | KForOfDeclIter(_, _, _, _, _, _, _, _)
         | KDstrIter(_, _)
         | KYieldStar(_, _) => if barrier < 0 { barrier = idx }
@@ -2272,10 +2542,23 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
             Some(k) => ctrl = gen_apply_frame(rt, gid, k, v, stack)
             None => {
               gen_complete(rt, gid)
-              out = Ok(gen_iter_result(rt, VUndefined, true))
+              // 27.7.5.1: an async function's result is the RAW body
+              // completion value, not an IteratorResult object.
+              out = if rt.async_cek[0] {
+                Ok(VUndefined)
+              } else {
+                Ok(gen_iter_result(rt, VUndefined, true))
+              }
               running = false
             }
           }
+        CAwait(v) => {
+          rt.gen_frames[gid] = stack
+          set_prop(rt, gid, "_state", VStr("suspendedAwait"))
+          set_prop(rt, gid, "_await_value", v)
+          out = Ok(VUndefined)
+          running = false
+        }
         CYield(v) => {
           rt.gen_frames[gid] = stack
           set_prop(rt, gid, "_state", VStr("suspendedYield"))
@@ -2297,7 +2580,11 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
             Some(c) => ctrl = c
             None => {
               gen_complete(rt, gid)
-              out = Ok(gen_iter_result(rt, v, true))
+              out = if rt.async_cek[0] {
+                Ok(v)
+              } else {
+                Ok(gen_iter_result(rt, v, true))
+              }
               running = false
             }
           }

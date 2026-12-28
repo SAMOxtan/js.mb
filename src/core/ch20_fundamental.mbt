@@ -2484,18 +2484,15 @@ fn call_object_method(
   if m == "preventExtensions" {
     // 20.1.2.20: non-objects are returned unchanged.
     let v = arg(args, 0)
-    // 10.4.6.8: [[PreventExtensions]] on a module namespace is false,
-    // and step 3 turns that into a TypeError.
+    // 10.4.6.8 [[PreventExtensions]]: "Return true." The namespace is
+    // already non-extensible; Object.preventExtensions(ns) must NOT throw
+    // (await-ns-prevent-extensions-object.js). Reflect.preventExtensions
+    // goes through spec_prevent_extensions and already returns VBool(true).
     let pid0 = obj_id_of(v)
     if pid0 >= 0 && pid0 < rt.objs.length() &&
       rt.objs[pid0].ns_module.length() > 0 {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "Cannot prevent extensions of a module namespace",
-          ),
-        ),
-      )
+      rt.objs[pid0].extensible[0] = false
+      return Ok(v)
     }
     match v {
       VObj(id) =>

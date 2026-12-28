@@ -67,7 +67,21 @@ fn ch22r_source_str(pattern : String) -> String {
   while i < pattern.length() {
     let c = pattern[i].to_int()
     if c == 47 {
-      out = out + "\\/"
+      // 22.2.6.3 / EscapeRegExpPattern: a '/' that is ALREADY escaped by
+      // an odd number of consecutive backslashes (the literal `\/`
+      // IdentityEscape stored in [[OriginalSource]]) must not gain another
+      // backslash. Escaping every '/' turned /a\//'s source into "a\\/"
+      // instead of "a\/" (S7.8.5_A2.4_T2).
+      let mut bs = 0
+      let mut bj = i - 1
+      while bj >= 0 && pattern[bj].to_int() == 92 {
+        bs = bs + 1
+        bj = bj - 1
+      }
+      if bs % 2 == 0 {
+        out = out + "\\"
+      }
+      out = out + "/"
     } else if c == 10 {
       out = out + "\\n"
     } else if c == 13 {
@@ -835,6 +849,25 @@ fn ch22r_escape(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
 }
 
 ///|
+///|
+/// 9.3 / B.2.5: %RegExp% of the RUNNING realm (the "C" of
+/// GetLegacyRegExpStaticProperty). Same lookup as ch22r_ctor above.
+fn regexp_active_ctor(rt : RT) -> Value {
+  let rg = if rt.active_realm_global.length() > 0 {
+    rt.active_realm_global[0]
+  } else {
+    -1
+  }
+  if rg >= 0 && rg < rt.objs.length() && rt.objs[rg].props.contains("RegExp") {
+    rt.objs[rg].props["RegExp"]
+  } else if rt.envs.length() > 0 && rt.envs[0].vars.contains("RegExp") {
+    rt.envs[0].vars["RegExp"]
+  } else {
+    VUndefined
+  }
+}
+
+///|
 fn call_ch22_regexp(
   rt : RT,
   this_v : Value,
@@ -868,10 +901,11 @@ fn call_ch22_regexp(
     // input/this-*-constructor.js family calls desc.set() detached,
     // with a RegExp instance, RegExp.prototype and subclass/cross-realm
     // constructors; all must throw TypeError.
-    let ok = match this_v {
-      VNative(n) => n == "RegExp"
-      _ => false
-    }
+    let ok = strict_eq(this_v, regexp_active_ctor(rt)) ||
+      (match this_v {
+        VNative(n) => n == "RegExp"
+        _ => false
+      })
     if ok == false {
       return Err(
         FThrow(
@@ -923,10 +957,11 @@ fn call_regexp_getter(
     // step 2 requires SameValue(C, thisValue) where C is %RegExp%.
     // A detached descriptor call (desc.get()), a RegExp instance,
     // RegExp.prototype and any subclass/realm constructor must throw.
-    let ok = match this_v {
-      VNative(n) => n == "RegExp"
-      _ => false
-    }
+    let ok = strict_eq(this_v, regexp_active_ctor(rt)) ||
+      (match this_v {
+        VNative(n) => n == "RegExp"
+        _ => false
+      })
     if ok == false {
       return Err(
         FThrow(

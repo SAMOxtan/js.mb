@@ -241,6 +241,10 @@ pub(all) struct RT {
   /// iteration TCO self-tests into RangeError).
   tail_fn : Array[Int32]
   tail_pos : Array[Bool]
+  /// 27.7.5.1: true only while a CEK-driven ordinary async function body
+  /// is being resumed. In this mode `await` is a real suspension point
+  /// (GC::CAwait) instead of an inline microtask drain.
+  async_cek : Array[Bool]
   /// 27.4.1: reified [[GeneratorContext]] per Generator object id. The CEK
   /// machine's continuation stack is DATA owned by the Realm, so a suspended
   /// generator does not keep a MoonBit/wasm stack frame alive.
@@ -493,6 +497,7 @@ fn new_rt() -> RT {
     sym_counter: [0],
     tail_fn: [-1],
     tail_pos: [false],
+    async_cek: [false],
     iter_next_method: Map::from_array([]),
     gen_frames: Map::from_array([]),
     native_deleted: Map::from_array([]),

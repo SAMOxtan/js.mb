@@ -946,14 +946,16 @@ fn spec_is_shift_expr(e : Expr) -> Bool {
     | EAssign(_, _, _)
     | ECond(_, _, _)
     | ESeq(_)
-    | EYield(_)
     | EYieldStar(_)
-    | EAwait(_)
     | EUpdate(_, _, _)
     | ESpread(_)
     | EHole
     | EFieldInit(_, _) => false
     EIdent(k) => !(k.length() > 0 && k[0].to_int() == 35)
+    // 13.10.1 / 15.5: `#field in await(value)` and `#field in (yield)` are
+    // valid (private-field-rhs-*-present.js). EAwait belongs to
+    // UnaryExpression; EYield can only be the parenthesised form here.
+    EAwait(_) | EYield(_) => true
     _ => true
   }
 }

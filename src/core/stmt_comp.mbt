@@ -103,7 +103,13 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
         // global-copy loop exported that undefined (Reflect/set.js strict).
         // CreateGlobalFunctionBinding applies the FULL descriptor when the
         // property is absent or configurable, and only {value: V} otherwise.
-        if rt.envs[env].parent.length() > 0 &&
+        // 16.2: a Module's env is ALSO a child of env 0 (new_env_kind
+        // parent=0 kind="module"), but module declarations must NEVER be
+        // published on the global object
+        // (instn-local-bndng-export-fun/gen.js, instn-local-bndng-fun/gen.js:
+        // getOwnPropertyDescriptor(global, name) === undefined).
+        if rt.envs[env].kind == "declarative" &&
+          rt.envs[env].parent.length() > 0 &&
           rt.envs[env].parent[0] == 0 &&
           rt.envs[0].kind == "global" {
           let g = rt.global[0]
@@ -430,6 +436,9 @@ fn expr_has_call_in_tail(e : Expr) -> Bool {
       } else {
         false
       }
+    // 13.16 CommaOperator: only the LAST operand inherits the tail call.
+    ESeq(items) =>
+      items.length() > 0 && expr_has_call_in_tail(items[items.length() - 1])
     _ => false
   }
 }
@@ -861,6 +870,7 @@ fn eval_for_in_comp(
   }
   if is_of == false {
     let keys : Array[Value] = []
+    let key_owner : Array[Value] = []
     // 13.7.5.15 EnumerateObjectProperties: visit own + prototype-chain
     // enumerable String keys. `visited` records EVERY own key we encounter
     // (including non-enumerable ones) so a prototype key shadowed by an
@@ -892,6 +902,7 @@ fn eval_for_in_comp(
             }
             if enumerable {
               keys.push(VStr(k))
+              key_owner.push(cur)
             }
           }
         }
@@ -915,6 +926,28 @@ fn eval_for_in_comp(
     let mut v = VUndefined
     let mut j = 0
     while j < keys.length() {
+      // 13.7.5.15 EnumerateObjectProperties: "a property that is deleted
+      // before it is processed by the iterator's next method is ignored".
+      // The snapshot alone kept deleted keys, so erasator_T_1000(__obj,"b")
+      // still visited "ba" with value undefined (S12.6.4_A7_T2).
+      let kname = match keys[j] {
+        VStr(s) => s
+        _ => ""
+      }
+      let owner = key_owner[j]
+      let still = match ch20_get_own_desc_trap(rt, owner, kname) {
+        Ok(d) =>
+          if d is VUndefined {
+            false
+          } else {
+            to_boolean(get_value_prop(rt, d, "enumerable"), rt)
+          }
+        Err(e) => return comp_of_flow(e)
+      }
+      if still == false {
+        j = j + 1
+        continue
+      }
       let bound = match pat_expr {
         Some(t) => assign_pattern(rt, loop_env, this_v, t, keys[j])
         None =>
