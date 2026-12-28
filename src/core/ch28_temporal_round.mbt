@@ -572,139 +572,6 @@ fn tm_round_and_decompose(
 }
 
 ///|
-/// 28.x NudgeToCalendarUnit: round a relative calendar difference to a
-/// calendar `smallestUnit` (year / month). The exact difference is compared
-/// against two neighbouring calendar unit boundaries; the nearer one wins,
-/// with ties resolved by the spec rounding mode. Weeks have a fixed length
-/// and therefore use the absolute-epoch path instead.
-fn tm_calendar_nudge(
-  rt : RT,
-  id_a : Int32,
-  id_b : Int32,
-  cname : String,
-  lo : (Int32, Int32, Int32),
-  hi : (Int32, Int32, Int32),
-  sign : Double,
-  lr : Int32,
-  sr : Int32,
-  mode : String,
-  inc : Double,
-  since_mode : Bool,
-) -> Result[Array[Double], Flow] {
-  let (ly, lm, ld) = lo
-  let (years, months, _) = tm_calendar_ymd_diff(lo, hi, since_mode)
-  let raw = if sr == 0 {
-    years.to_double()
-  } else {
-    (years * 12 + months).to_double()
-  }
-  // lumen temporal.rs::pym_until_since: "The month/increment-1 default
-  // skips rounding entirely (so extreme year-months never compute an
-  // out-of-range rounding boundary)". PlainYearMonth since/until anchors
-  // at the first day of each month; with the default smallestUnit month
-  // and increment 1 the exact difference already IS an integral month
-  // count, so constructing the upper candidate (275760-10-01) and
-  // checking its ISO date limit wrongly rejected the legal maximum
-  // year-month "+275760-09" (argument-string-limits.js).
-  if cname == "PlainYearMonth" && sr == 1 && inc == 1.0 {
-    let fields : Array[Double] = [
-      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-    ]
-    let chosen = floor_d(raw)
-    if lr == 0 {
-      fields[0] = floor_d(chosen / 12.0) * sign
-      fields[1] = (chosen - floor_d(chosen / 12.0) * 12.0) * sign
-    } else {
-      fields[1] = chosen * sign
-    }
-    return Ok(fields)
-  }
-  let base0 = floor_d(raw / inc) * inc
-  let candidate = base0 + inc
-  let (by, bm, bd) = if sr == 0 {
-    tm_add_ym(ly, lm, ld, base0.to_int(), 0)
-  } else {
-    tm_add_ym(ly, lm, ld, 0, base0.to_int())
-  }
-  let (cy, cm, cd) = if sr == 0 {
-    tm_add_ym(ly, lm, ld, candidate.to_int(), 0)
-  } else {
-    tm_add_ym(ly, lm, ld, 0, candidate.to_int())
-  }
-  // 13.46 NudgeToCalendarUnit / AddISODate: both candidate dates must
-  // satisfy ISODateWithinLimits, otherwise throw RangeError. With a huge
-  // roundingIncrement on a calendar smallestUnit the upper candidate is
-  // millions of years out of range
-  // (throws-if-rounded-date-outside-valid-iso-range.js).
-  match tm_iso_range(rt, by, bm, bd) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  match tm_iso_range(rt, cy, cm, cd) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let (hy, hm, hd) = hi
-  let db = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(by, bm, bd)
-  let dc = tm_days_from_civil(hy, hm, hd) - tm_days_from_civil(cy, cm, cd)
-  let ns_b = tm_remainder_ns(rt, id_a, id_b, cname, db)
-  let ns_c = tm_remainder_ns(rt, id_a, id_b, cname, dc)
-  let cmp = tm_dec_cmp(tm_dec_abs(ns_c), tm_dec_abs(ns_b))
-  let even_base = base0 - floor_d(base0 / 2.0) * 2.0 == 0.0
-  // 28.x NudgeToCalendarUnit: trunc/expand/floor/ceil are absolute
-  // directional modes and must NOT compare distances; only the half*
-  // modes compare the two neighbouring calendar boundaries.
-  let up = if tm_dec_cmp(tm_dec_abs(ns_b), "0") == 0 {
-    // The lower candidate date IS the endpoint (zero progress towards
-    // the upper candidate): NudgeToCalendarUnit has nothing to round, so
-    // even absolute directional modes (ceil/expand) must not advance.
-    // `raw == base0` was too coarse — an integral month count need not
-    // mean the epoch-nanosecond difference is zero.
-    false
-  } else if mode == "trunc" {
-    false
-  } else if mode == "expand" {
-    true
-  } else if mode == "floor" {
-    sign < 0.0
-  } else if mode == "ceil" {
-    sign > 0.0
-  } else if cmp < 0 {
-    true
-  } else if cmp > 0 {
-    false
-  } else if mode == "halfTrunc" {
-    false
-  } else if mode == "halfExpand" {
-    true
-  } else if mode == "halfFloor" {
-    sign < 0.0
-  } else if mode == "halfCeil" {
-    sign > 0.0
-  } else {
-    even_base == false
-  }
-  let chosen = if up { candidate } else { base0 }
-  let fields : Array[Double] = [
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-  ]
-  // Balance the chosen calendar-unit count into the requested largest
-  // unit(s): `largestUnit: "year", smallestUnit: "month"` yields 1 year
-  // 1 month, not 13 months.
-  if sr == 0 || lr == 0 {
-    if sr == 0 {
-      fields[0] = chosen * sign
-    } else {
-      fields[0] = floor_d(chosen / 12.0) * sign
-      fields[1] = (chosen - floor_d(chosen / 12.0) * 12.0) * sign
-    }
-  } else {
-    fields[sr] = chosen * sign
-  }
-  Ok(fields)
-}
-
-///|
 /// 28.x DifferenceTemporalX for `since` / `until`.
 ///
 /// `since(other)` = this − other, `until(other)` = other − this. Options
@@ -742,7 +609,20 @@ fn tm_difference(
     let swapped = tm_date_cmp(b_date, a_date) < 0
     let (lo, hi) = if swapped { (b_date, a_date) } else { (a_date, b_date) }
     let since_mode = operation == "since" && swapped == false
-    let (years, months, days) = tm_calendar_ymd_diff(lo, hi, since_mode)
+    // The calendar decomposition is anchored at the RECEIVER (this), not
+    // at `lo`: when this > other the decomposition must be the BACKWARD
+    // one (tm_calendar_ymd_since), otherwise month-end constraining
+    // differs by one day (PlainDate/prototype/until/basic-arithmetic.js
+    // "negative 23 years, 11 months and 30 days"). This happens for
+    // `since` with no swap and `until` WITH a swap: in both cases this=hi.
+    // lumen pd_until_since always calls diff_pdt_rounded(d=this, o=other),
+    // so its calendar diff is direction-correct by construction.
+    let anchor_is_hi = if operation == "since" {
+      swapped == false
+    } else {
+      swapped
+    }
+    let (years, months, days) = tm_calendar_ymd_diff(lo, hi, anchor_is_hi)
     let sign = if swapped { -1.0 } else { 1.0 }
     let basic : Array[Double] = [
       years.to_double() * sign,
@@ -803,14 +683,24 @@ fn tm_difference(
     }
     // Rounding to a calendar unit requires NudgeToCalendarUnit, not a
     // fixed-nanosecond division (until/roundingmode-* with smallestUnit
-    // "years" / "months").
+    // "years" / "months"). lumen pd_until_since / diff_pdt_rounded: the
+    // nudge is anchored at the RECEIVER (this), `since` negates the
+    // rounding mode and then negates the resulting duration. Anchoring
+    // at `lo` was wrong for since / swapped-until because calendar units
+    // have irregular lengths (round-relative-to-receiver.js).
     if sr <= 1 {
+      let neg_mode = tm_nudge_negate_mode(mode)
       let f = match
-        tm_calendar_nudge(
-          rt, id_a, id_b, cname, lo, hi, sign, lr, sr, mode, inc, since_mode,
-        ) {
+        tm_nudge_receiver(rt, id, oid, cname, lr, sr, neg_mode, inc) {
         Ok(x) => x
         Err(e) => return Err(e)
+      }
+      if operation == "since" {
+        let mut k = 0
+        while k < f.length() {
+          f[k] = 0.0 - f[k]
+          k = k + 1
+        }
       }
       return Ok(tm_make_duration(rt, f))
     }
