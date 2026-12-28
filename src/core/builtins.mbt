@@ -61,13 +61,18 @@ fn make_func(
     // %AsyncGenerator.prototype%), so the shared next/return/throw
     // methods are visible on Object.getPrototypeOf(g.prototype)
     // (GeneratorPrototype/*/not-a-constructor.js).
-    let parent = if is_async && gen_stmts_has_yield(body) {
-      proto_of(rt, "AsyncGenerator")
+    // 9.3: MakeConstructor / OrdinaryObjectCreate use the CURRENT realm's
+    // intrinsic prototype. active_realm_proto returns -1 for the main
+    // realm, so this is a no-op outside a realm-specific call.
+    let pkind = if is_async && gen_stmts_has_yield(body) {
+      "AsyncGenerator"
     } else if gen_stmts_has_yield(body) {
-      proto_of(rt, "Generator")
+      "Generator"
     } else {
-      proto_of(rt, "Object")
+      "Object"
     }
+    let rp = active_realm_proto(rt, pkind)
+    let parent = if rp >= 0 { rp } else { proto_of(rt, pkind) }
     let pid = new_obj(rt, "Object", parent)
     set_func_prop(rt, id, "prototype", VObj(pid))
     // 27.4.3.1 / 27.6.3.1: a GeneratorFunction's (or
@@ -76,7 +81,10 @@ fn make_func(
     // own property. Only ordinary functions get the MakeConstructor
     // backlink (10.2.4). instance-prototype.js asserts this on a
     // dynamically created `new GeneratorFunction(...)`.
-    let ordinary_fn = parent == proto_of(rt, "Object")
+    // A realm's cloned %Object.prototype% has a different id, so derive
+    // the MakeConstructor backlink from the FUNCTION shape, not from
+    // parent identity.
+    let ordinary_fn = gen_stmts_has_yield(body) == false
     if ordinary_fn {
       set_prop(rt, pid, "constructor", VFunc(id))
     }
