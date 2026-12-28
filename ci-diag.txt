@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52198320533 sha=40ae437c1ebdfeb77f00f9c8e3f1056fe5137b01b91cc3332369281ba0032f78) ===
-run_id=52198320533 sha=40ae437c1ebdfeb77f00f9c8e3f1056fe5137b01b91cc3332369281ba0032f78
+=== standard build diagnostics (run_id=52199531176 sha=4469260b4b896496a7720ee5783fc0e0504c00a801bd4c2f743fe6962a583b56) ===
+run_id=52199531176 sha=4469260b4b896496a7720ee5783fc0e0504c00a801bd4c2f743fe6962a583b56
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/5d46853c-3fa2-42e0-9c1f-01f66ded11e8.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/4a9a01cc-4eb5-49ea-bf17-061278350586.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:773:4 ]
@@ -228,55 +228,6 @@ Warning: [0002]
      │             ──────┬─────  
      │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ─────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:93:9 ]
-    │
- 93 │   match @lexer.tokenize_with_raw(src, allow_html) {
-    │         ────────────┬───────────  
-    │                     ╰───────────── Value tokenize_with_raw not found in package `lexer`.
-────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:107:20 ]
-     │
- 107 │         kinds.push(@lexer.token_kind(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_kind not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:108:20 ]
-     │
- 108 │         texts.push(@lexer.token_text(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_text not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:109:19 ]
-     │
- 109 │         nums.push(@lexer.token_number(t))
-     │                   ─────────┬─────────  
-     │                            ╰─────────── Value token_number not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:110:20 ]
-     │
- 110 │         bools.push(@lexer.token_bool(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_bool not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:114:19 ]
-     │
- 114 │         pats.push(@lexer.token_pattern(t))
-     │                   ──────────┬─────────  
-     │                             ╰─────────── Value token_pattern not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:115:20 ]
-     │
- 115 │         flags.push(@lexer.token_flags(t))
-     │                    ─────────┬────────  
-     │                             ╰────────── Value token_flags not found in package `lexer`.
-─────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3289:4 ]
       │
@@ -305,13 +256,6 @@ Warning: [0002]
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:465:19 ]
-     │
- 465 │       let exact = @lexer.dec_to_double(ds, e - frac)
-     │                   ──────────┬─────────  
-     │                             ╰─────────── Value dec_to_double not found in package `lexer`.
-─────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1049:4 ]
       │
@@ -326,85 +270,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Error: [4037]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:23:11 ]
-    │
- 23 │   let o = @jsmb.evaluate(src, true)
-    │           ───────┬──────  
-    │                  ╰──────── Cannot use @jsmb: package jsmb is not imported.
-────╯
-Error: [4037]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:38:11 ]
-    │
- 38 │   let o = @jsmb.evaluate(src, false)
-    │           ───────┬──────  
-    │                  ╰──────── Cannot use @jsmb: package jsmb is not imported.
-────╯
-Error: [4037]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:65:11 ]
-    │
- 65 │   let o = @jsmb.evaluate(src, true)
-    │           ───────┬──────  
-    │                  ╰──────── Cannot use @jsmb: package jsmb is not imported.
-────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:105:11 ]
-     │
- 105 │   let o = @jsmb.evaluate_with_modules(main, sources, true)
-     │           ─────────────┬─────────────  
-     │                        ╰─────────────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:138:3 ]
-     │
- 138 │   @jsmb.version()
-     │   ──────┬──────  
-     │         ╰──────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:152:11 ]
-     │
- 152 │   let r = @jsmb.parse_goal_report(src, goal)
-     │           ───────────┬───────────  
-     │                      ╰───────────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:220:11 ]
-     │
- 220 │   let o = @jsmb.evaluate_module_graph(entry, sources, false)
-     │           ─────────────┬─────────────  
-     │                        ╰─────────────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:233:11 ]
-     │
- 233 │   let o = @jsmb.evaluate_module_graph("t262:module", sources, false)
-     │           ─────────────┬─────────────  
-     │                        ╰─────────────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:252:11 ]
-     │
- 252 │   let o = @jsmb.evaluate_module_graph(entry, sources, true)
-     │           ─────────────┬─────────────  
-     │                        ╰─────────────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/host/host.mbt:264:11 ]
-     │
- 264 │   let o = @jsmb.evaluate(src, true)
-     │           ───────┬──────  
-     │                  ╰──────── Cannot use @jsmb: package jsmb is not imported.
-─────╯
-Error: [4037]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/host/host_wbtest.mbt:58:24 ]
-    │
- 58 │   assert_eq(version(), @jsmb.version())
-    │                        ──────┬──────  
-    │                              ╰──────── Cannot use @jsmb: package jsmb is not imported.
-────╯
-Failed with 37 warnings, 19 errors.
-Error: failed when checking project
+Finished. moon: ran 36 tasks, now up to date (37 warnings, 0 errors)
 === moon build ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:773:4 ]
@@ -623,55 +489,6 @@ Warning: [0002]
      │             ──────┬─────  
      │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ─────╯
-Error: [4021]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:93:9 ]
-    │
- 93 │   match @lexer.tokenize_with_raw(src, allow_html) {
-    │         ────────────┬───────────  
-    │                     ╰───────────── Value tokenize_with_raw not found in package `lexer`.
-────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:107:20 ]
-     │
- 107 │         kinds.push(@lexer.token_kind(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_kind not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:108:20 ]
-     │
- 108 │         texts.push(@lexer.token_text(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_text not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:109:19 ]
-     │
- 109 │         nums.push(@lexer.token_number(t))
-     │                   ─────────┬─────────  
-     │                            ╰─────────── Value token_number not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:110:20 ]
-     │
- 110 │         bools.push(@lexer.token_bool(t))
-     │                    ────────┬────────  
-     │                            ╰────────── Value token_bool not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:114:19 ]
-     │
- 114 │         pats.push(@lexer.token_pattern(t))
-     │                   ──────────┬─────────  
-     │                             ╰─────────── Value token_pattern not found in package `lexer`.
-─────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:115:20 ]
-     │
- 115 │         flags.push(@lexer.token_flags(t))
-     │                    ─────────┬────────  
-     │                             ╰────────── Value token_flags not found in package `lexer`.
-─────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/parser.mbt:3289:4 ]
       │
@@ -700,13 +517,6 @@ Warning: [0002]
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
-Error: [4021]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:465:19 ]
-     │
- 465 │       let exact = @lexer.dec_to_double(ds, e - frac)
-     │                   ──────────┬─────────  
-     │                             ╰─────────── Value dec_to_double not found in package `lexer`.
-─────╯
 Warning: [0001]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1049:4 ]
       │
@@ -721,208 +531,97 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Failed with 37 warnings, 8 errors.
-Error: failed when building project
+Finished. moon: ran 16 tasks, now up to date (37 warnings, 0 errors)
+Artifacts:
+  SAMOxtan/jsmb/cli              wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/cli/cli.wasm
+  SAMOxtan/jsmb/probe_dstr_msg   wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_dstr_msg/probe_dstr_msg.wasm
+  SAMOxtan/jsmb/probe_iter       wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_iter/probe_iter.wasm
+  SAMOxtan/jsmb/probe_iter_diag  wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_iter_diag/probe_iter_diag.wasm
+  SAMOxtan/jsmb/probe_iter_msg   wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_iter_msg/probe_iter_msg.wasm
+  SAMOxtan/jsmb/probe_mini       wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_mini/probe_mini.wasm
+  SAMOxtan/jsmb/probe_ns_msg     wasm-gc  /home/runner/work/js.mb/js.mb/_build/wasm-gc/debug/build/probe_ns_msg/probe_ns_msg.wasm
 === moon test (this run's log, no second execution) ===
 === test262 conformance report ===
+# test262 conformance report
+
+- Official commit: `d13898713a32f2078d86b3248e03c3dd5bd8fbcd`
+- Source: https://github.com/tc39/test262/tree/d13898713a32f2078d86b3248e03c3dd5bd8fbcd
+- Expanded executions (strict/noStrict double run): **1526**
+- Skipped (unsupported goals/features): **89**
+- Executed in this build: **1437**
+- Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
+- `moon test` totals: 3148 tests, 2723 passed, 425 failed
+- Engine regression tests (non-t262) failed: **0**
+- Metamorphic differential divergences: **0**
+- Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
+- `moon test` executed: **3148** (required >= emitted 1437): **OK**
+
+## Per-directory results
+
+| Directory | Executed | Failed | Pass |
+| --- | ---: | ---: | ---: |
+| `test/language/asi` | 204 | 0 | 100.0% |
+| `test/language/comments` | 44 | 0 | 100.0% |
+| `test/language/directive-prologue` | 57 | 0 | 100.0% |
+| `test/language/future-reserved-words` | 85 | 0 | 100.0% |
+| `test/language/identifiers` | 453 | 0 | 100.0% |
+| `test/language/line-terminators` | 82 | 0 | 100.0% |
+| `test/language/literals/numeric` | 175 | 0 | 100.0% |
+| `test/language/literals/string` | 128 | 0 | 100.0% |
+| `test/language/punctuators` | 22 | 0 | 100.0% |
+| `test/language/reserved-words` | 53 | 0 | 100.0% |
+| `test/language/white-space` | 134 | 0 | 100.0% |
+
+## Skip reasons
+
+- 82 — requires full Unicode ID_Start/ID_Continue property tables and private class fields (12.7.1/15.7)
+- 5 — raw flag: test controls its own strict mode
+- 2 — declared includes file is not part of this snapshot
+
+## Missing capabilities
+
+- `unicode-property-tables+private-class-fields` — 82 case(s)
+- `raw-goal` — 5 case(s)
+- `missing-include` — 2 case(s)
+
+Skips are frozen by `skip_baseline.json`; adding a skip requires an
+explicit baseline update and fails the CI verify step.
+A skipped case is neither a pass nor a failure.
+
+
+## Metamorphic differential divergences
+
+None — all generated equivalence classes agree.
+
+
+## Failed cases
+
+None.
+
+## Known limitations
+
+All 1437 emitted official cases pass; the remaining 89 expanded cases are
+explicit skips, not silent drops: 82 Unicode ID_Start/ID_Continue table
+cases (require exact Unicode property tables plus private class fields,
+12.7.1/15.7), 5 raw-flag tests and 2 tests whose includes file is
+outside this snapshot. Module goals (16.2) are implemented: the
+snapshot's module-goal case runs the real ParseModule → Link →
+Evaluate graph, and 56 whole-graph four-tuple cases are verified
+against Node vm.SourceTextModule. Full conformance also needs
+13–17 runtime semantics: Reference Records, Completion Records with
+UpdateEmpty, TDZ/var hoisting, descriptors and generators/jobs. A
+failing case is an unimplemented normative requirement, not a runner
+error.
+
+Reproduce:
+
+```sh
+python3 tools/t262/run.py --summary
+python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
+moon test 2>&1 | tee /tmp/moon-test.log
+python3 tools/t262/run.py --report-from-log /tmp/moon-test.log --write-report tools/t262/REPORT.md
+```
 === moon run src/cli ===
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:773:4 ]
-     │
- 773 │ fn array_like_splice_bounds(
-     │    ────────────┬───────────  
-     │                ╰───────────── Warning (unused_value): Unused function 'array_like_splice_bounds'
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:584:7 ]
-     │
- 584 │   let cur_len = to_number(get_value_prop(rt, target, "length"), rt)
-     │       ───┬───  
-     │          ╰───── Warning (unused_value): Unused variable 'cur_len'
-─────╯
-Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2844:13 ]
-      │
- 2844 │     let mut target_len = 0
-      │             ─────┬────  
-      │                  ╰────── Warning (unused_value): Unused variable 'target_len'
-──────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:498:4 ]
-     │
- 498 │ fn ch21_trim_zeros(s : String) -> String {
-     │    ───────┬───────  
-     │           ╰───────── Warning (unused_value): Unused function 'ch21_trim_zeros'
-─────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch21_numbers.mbt:793:4 ]
-     │
- 793 │ fn ch21_pow10_signed(e : Int32) -> Double {
-     │    ────────┬────────  
-     │            ╰────────── Warning (unused_value): Unused function 'ch21_pow10_signed'
-─────╯
-Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_indexed.mbt:57:4 ]
-    │
- 57 │ fn ch23_from_items(
-    │    ───────┬───────  
-    │           ╰───────── Warning (unused_value): Unused function 'ch23_from_items'
-────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_from_of.mbt:135:3 ]
-     │
- 135 │   fallback_kind : String,
-     │   ──────┬──────  
-     │         ╰──────── Warning (unused_value): Unused variable 'fallback_kind'
-─────╯
-Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_ops.mbt:73:4 ]
-    │
- 73 │ fn ta_rel_index_d(rt : RT, v : Value, n : Int32) -> Result[Int32, Flow] {
-    │    ───────┬──────  
-    │           ╰──────── Warning (unused_value): Unused function 'ta_rel_index_d'
-────╯
-Warning: [0001]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch23_ta_ops.mbt:119:4 ]
-     │
- 119 │ fn ta_rel_index(i : Int32, n : Int32) -> Int32 {
-     │    ──────┬─────  
-     │          ╰─────── Warning (unused_value): Unused function 'ta_rel_index'
-─────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch24_keyed.mbt:1027:4 ]
-      │
- 1027 │ fn ch24_iterable_to_array(rt : RT, v : Value) -> Result[Value, Flow] {
-      │    ───────────┬──────────  
-      │               ╰──────────── Warning (unused_value): Unused function 'ch24_iterable_to_array'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch24_keyed.mbt:1036:4 ]
-      │
- 1036 │ fn ch24_map_from_entries(
-      │    ──────────┬──────────  
-      │              ╰──────────── Warning (unused_value): Unused function 'ch24_map_from_entries'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch24_keyed.mbt:1071:4 ]
-      │
- 1071 │ fn ch24_set_from_values(
-      │    ──────────┬─────────  
-      │              ╰─────────── Warning (unused_value): Unused function 'ch24_set_from_values'
-──────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch25_structured.mbt:843:17 ]
-     │
- 843 │             let ok = match proxy_delete(rt, val, prop) {
-     │                 ─┬  
-     │                  ╰── Warning (unused_value): Unused variable 'ok'
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch25_structured.mbt:873:17 ]
-     │
- 873 │             let ok = match proxy_delete(rt, val, prop) {
-     │                 ─┬  
-     │                  ╰── Warning (unused_value): Unused variable 'ok'
-─────╯
-Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch26_memory.mbt:19:4 ]
-    │
- 19 │ fn ch26_is_object(v : Value) -> Bool {
-    │    ───────┬──────  
-    │           ╰──────── Warning (unused_value): Unused function 'ch26_is_object'
-────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:803:19 ]
-     │
- 803 │ fn tm_offset_head(rt : RT, os : String) -> String {
-     │                   ─┬  
-     │                    ╰── Warning (unused_value): Unused variable 'rt'
-─────╯
-Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1664:10 ]
-      │
- 1664 │     let (ds, df) = tm_duration_time_pair(rt, did)
-      │          ─┬  
-      │           ╰── Warning (unused_value): Unused variable 'ds'
-──────╯
-Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1664:14 ]
-      │
- 1664 │     let (ds, df) = tm_duration_time_pair(rt, did)
-      │              ─┬  
-      │               ╰── Warning (unused_value): Unused variable 'df'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2125:4 ]
-      │
- 2125 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
-      │    ───────────┬───────────  
-      │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2138:4 ]
-      │
- 2138 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
-      │    ────────┬────────  
-      │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
-──────╯
-Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:17:4 ]
-    │
- 17 │ fn tm_opt_string(
-    │    ──────┬──────  
-    │          ╰──────── Warning (unused_value): Unused function 'tm_opt_string'
-────╯
-Warning: [0001]
-    ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:41:4 ]
-    │
- 41 │ fn tm_rounding_increment(
-    │    ──────────┬──────────  
-    │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
-────╯
-Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1379:7 ]
-      │
- 1379 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
-      │       ──┬─  
-      │         ╰─── Warning (unused_value): Unused variable 'sign'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2131:4 ]
-      │
- 2131 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
-      │    ─────┬─────  
-      │         ╰─────── Warning (unused_value): Unused function 'instance_of'
-──────╯
-Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2947:19 ]
-      │
- 2947 │               let local = match rt.envs[0].vars.get("TypeError") {
-      │                   ──┬──  
-      │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-──────╯
-Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2952:31 ]
-      │
- 2952 │                 strict_eq(ec, local) == false {
-      │                               ──┬──  
-      │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-──────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_link.mbt:478:26 ]
-     │
- 478 │ fn module_ns_symbol_like(rt : RT, mid : Int32, key : String) -> Bool {
-     │                          ─┬  
-     │                           ╰── Warning (unused_value): Unused variable 'rt'
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:794:13 ]
-     │
- 794 │     let mut this_env = -1
-     │             ────┬───  
-     │                 ╰───── Warning (unused_value): Unused variable 'this_env'
-─────╯
-Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:959:13 ]
-     │
- 959 │         let returned_external = obj_id_of(result) >= 0 &&
+doubled: 2,4,6,8
+sum: 10
+10
