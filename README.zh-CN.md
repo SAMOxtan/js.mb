@@ -97,6 +97,106 @@ moon run src/cli
 工具链：`moon 0.1.20261207 / moonc v1.0.0-rc2`。错误传播使用对 `Result` 的显式
 `match`（当前工具链没有用于 `Result` 的 `?` 运算符）；`probe/` 存放已验证的官方语法写法。
 
+## 库用法
+
+引擎是一个名为 `SAMOxtan/jsmb`、`source = "src"` 的 MoonBit 模块，没有 FFI、
+没有 mooncakes 包，也不提供 JS 侧绑定。嵌入方式是在同一模块的包里导入 `core`
+（或把 `src/core` + `src/lexer` 放进自己的模块并相应调整导入路径）：
+
+```moonbit
+// 你的 moon.pkg
+import {
+  "SAMOxtan/jsmb/core" @jsmb,
+}
+```
+
+`src/core/engine.mbt` 是唯一对外门面，`RT`、`Env`、`Value`、`Flow` 都不会越过
+这一层：
+
+| 函数 | 返回值 |
+| --- | --- |
+| `eval(src : String) -> Result[String, String]` | 完成值，或未捕获错误的消息 |
+| `eval_with_output(src : String) -> Result[String, String]` | console 各行，再接完成值 |
+| `evaluate(src : String, checkpoint : Bool) -> EvalOutcome` | 结构化 Completion Record |
+| `evaluate_with_modules(src, sources, checkpoint)` | Script goal，附带内存版 `import()` 注册表 |
+| `evaluate_module_graph(entry, sources, checkpoint)` | 在全新 Realm 中执行完整 16.2 模块图 |
+| `parse_goal_report(src, goal : String) -> GoalReport` | 只解析不求值，`goal` 为 `"script"` 或 `"module"` |
+| `version() -> String` | 构建标识 |
+
+`sources` 是 `Array[(String, String)]` 形式的 `(specifier, 源码文本)` 列表：
+宿主负责说明符解析，核心负责加载、Link 与 Evaluate。`EvalOutcome` 的字段包括
+`kind`（`"normal"`／`"throw"`／`"internal"`）、`value`、`error_name`、`phase`
+（抛错时为 `"parse"`／`"resolution"`／`"runtime"`）、`message`、`output`
+（console 各行）、`global_keys`（全局对象自有键的排序清单）与 `module_state`
+（排序后的 `spec.name=value` 清单，Script 求值时空）。`checkpoint` 是宿主的
+微任务策略：`true` 在观测前排空 Promise 任务队列，`false` 观测原始完成记录
+（test262 协议使用 `false`）。每次调用都创建全新 Realm，彼此完全独立。
+
+```moonbit
+// src/your_app/main.mbt
+fn main {
+  // 1. 最简用法：只要完成值。
+  match @jsmb.eval("1 + 2") {
+    Ok(v) => println(v)                 // "3"
+    Err(e) => println("error: " + e)
+  }
+  // 2. console 输出 + 完成值。
+  match @jsmb.eval_with_output("console.log('hello'); 40 + 2") {
+    Ok(s) => println(s)                // "hello\n42"
+    Err(e) => println("error: " + e)
+  }
+  // 3. 结构化结果，并排空微任务队列。
+  let o = @jsmb.evaluate("Promise.resolve(7).then(x => console.log(x)); 0", true)
+  println(o.kind)                     // "normal"
+  println(o.value)                    // "0"
+  println(o.output[0])                // "7"
+  println(o.global_keys.length().to_string())
+  // 4. 模块图：说明符与源码全部在内存中解析。
+  let sources : Array[(String, String)] = [
+    ("main", "import { value } from 'dep'; export const result = value * 2;"),
+    ("dep", "export const value = 21;"),
+  ]
+  let m = @jsmb.evaluate_module_graph("main", sources, true)
+  println(m.module_state)             // "dep.value=21;main.result=42"
+  println(@jsmb.version())
+}
+```
+
+`host` 包（`SAMOxtan/jsmb/host`）是第二个消费者，不是第二套实现：它提供
+`run_host(src) -> HostResult`（独立微任务策略）、test262 协议
+`eval_t262`／`eval_t262_async`／`eval_t262_module`／`eval_t262_module_registry`、
+四元组观测 `observe`／`observe_module_graph` 以及 `goal_syntax`。
+
+## 命令行用法
+
+项目**没有独立的 JavaScript CLI**：门面只接受 `String`，不做任何文件系统
+IO。`src/cli` 是对内嵌脚本执行的可执行冒烟测试，也是 CI 运行的入口：
+
+```sh
+moon run src/cli
+# doubled: 2,4,6,8
+# sum: 10
+# 10          <- 内嵌脚本的完成值
+```
+
+它不读取脚本路径、stdin 或命令行参数，也不提供 REPL。要执行自己的源码，
+请使用上面的库 API 或下面的数据驱动测试通道；两者都不会把 IO 引入核心。
+
+官方一致性驱动会把展开后的 test262 用例编译成 `host` 包中的 MoonBit 测试，
+再执行与评分：
+
+```sh
+python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
+moon test -p host
+python3 tools/t262/run.py --report-from-log moon-test.log \
+  --write-report tools/t262/REPORT.md
+python3 tools/t262/run.py --verify     # 校验固定版本的套件快照
+```
+
+常用过滤：`moon test -p host -f 'full-gap: *'` 运行生成的分片，
+`moon test` 运行完整回归。用例级 `conformance.py plan → observe → grade`
+命令见 [Test262 覆盖率](#test262-覆盖率)。
+
 ## CI
 
 - `.github/workflows/ci.yml` —— 每次推送到 `main` 时，通过 GitHub Git Data API 重建源码树，

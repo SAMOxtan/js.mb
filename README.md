@@ -114,6 +114,113 @@ Toolchain: `moon 0.1.20261207 / moonc v1.0.0-rc2`. Error propagation uses
 explicit `match` on `Result` (the current toolchain has no `?` operator for
 `Result`); `probe/` holds the verified official syntax patterns.
 
+## Library Usage
+
+The engine is a MoonBit module named `SAMOxtan/jsmb` with `source = "src"`;
+there is no FFI, no mooncakes package and no JS-facing binding. To embed it,
+import the `core` package from another package in this module (or vendor
+`src/core` + `src/lexer` into your own module and adjust the import path):
+
+```moonbit
+// your moon.pkg
+import {
+  "SAMOxtan/jsmb/core" @jsmb,
+}
+```
+
+`src/core/engine.mbt` is the published facade — no `RT`, `Env`, `Value` or `Flow`
+crosses the boundary:
+
+| Function | Returns |
+| --- | --- |
+| `eval(src : String) -> Result[String, String]` | completion value, or the uncaught error message |
+| `eval_with_output(src : String) -> Result[String, String]` | console lines, then the completion value |
+| `evaluate(src : String, checkpoint : Bool) -> EvalOutcome` | structured Completion Record |
+| `evaluate_with_modules(src, sources, checkpoint)` | Script goal with an in-memory `import()` registry |
+| `evaluate_module_graph(entry, sources, checkpoint)` | a complete 16.2 module graph in a fresh Realm |
+| `parse_goal_report(src, goal : String) -> GoalReport` | parse-only report, `goal` = `"script"` or `"module"` |
+| `version() -> String` | build identity |
+
+`sources` is an `Array[(String, String)]` of `(specifier, source text)` pairs:
+the host owns specifier resolution, the core owns loading, Link and Evaluate.
+`EvalOutcome` carries `kind` (`"normal"` / `"throw"` / `"internal"`), `value`,
+`error_name`, `phase` (`"parse"` / `"resolution"` / `"runtime"` for throws),
+`message`, `output` (console lines), `global_keys` (sorted own keys of the
+global object) and `module_state` (a sorted `spec.name=value` inventory, empty
+for Scripts). `checkpoint` is the host's microtask policy: `true` drains the
+Promise job queue before observation, `false` observes the raw completion
+(the test262 protocol uses `false`). Every call creates a fresh Realm, so
+calls are fully independent.
+
+```moonbit
+// src/your_app/main.mbt
+fn main {
+  // 1. Minimal: completion value only.
+  match @jsmb.eval("1 + 2") {
+    Ok(v) => println(v)                 // "3"
+    Err(e) => println("error: " + e)
+  }
+  // 2. Console trace + completion value.
+  match @jsmb.eval_with_output("console.log('hello'); 40 + 2") {
+    Ok(s) => println(s)                // "hello\n42"
+    Err(e) => println("error: " + e)
+  }
+  // 3. Structured outcome, with the microtask queue drained.
+  let o = @jsmb.evaluate("Promise.resolve(7).then(x => console.log(x)); 0", true)
+  println(o.kind)                     // "normal"
+  println(o.value)                    // "0"
+  println(o.output[0])                // "7"
+  println(o.global_keys.length().to_string())
+  // 4. Module graph: sources are resolved entirely in memory.
+  let sources : Array[(String, String)] = [
+    ("main", "import { value } from 'dep'; export const result = value * 2;"),
+    ("dep", "export const value = 21;"),
+  ]
+  let m = @jsmb.evaluate_module_graph("main", sources, true)
+  println(m.module_state)             // "dep.value=21;main.result=42"
+  println(@jsmb.version())
+}
+```
+
+The `host` package (`SAMOxtan/jsmb/host`) is a second consumer, not a second
+implementation. It adds `run_host(src) -> HostResult` (standalone microtask
+policy), the test262 protocols `eval_t262` / `eval_t262_async` /
+`eval_t262_module` / `eval_t262_module_registry`, the four-tuple observations
+`observe` / `observe_module_graph`, and `goal_syntax`.
+
+## CLI Usage
+
+There is **no standalone JavaScript CLI**: the facade accepts a `String` and
+performs no filesystem IO. `src/cli` is an executable smoke test over an
+embedded script, and it is what CI runs:
+
+```sh
+moon run src/cli
+# doubled: 2,4,6,8
+# sum: 10
+# 10          <- completion value of the embedded script
+```
+
+It reads no script path, stdin or command-line flags, and offers no REPL. To
+execute your own source, use the library API above or the data-driven test
+channel below; both avoid adding IO to the core.
+
+The official conformance driver compiles expanded test262 cases into MoonBit
+tests in the `host` package, then grades them:
+
+```sh
+python3 tools/t262/run.py --emit src/host/t262_generated_wbtest.mbt --limit 0
+moon test -p host
+python3 tools/t262/run.py --report-from-log moon-test.log \
+  --write-report tools/t262/REPORT.md
+python3 tools/t262/run.py --verify     # verify the pinned suite snapshot
+```
+
+Useful filters: `moon test -p host -f 'full-gap: *'` runs a generated shard,
+and `moon test` runs the full regression suite. The case-level
+`conformance.py plan → observe → grade` commands are listed under
+[Test262 coverage](#test262-coverage).
+
 ## CI
 
 - `.github/workflows/ci.yml` — on every push to `main`: rebuilds the tree via
