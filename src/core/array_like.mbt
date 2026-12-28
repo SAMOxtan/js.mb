@@ -203,6 +203,40 @@ fn array_like_set(
 }
 
 ///|
+/// 23.1.3.x Set(O, P, V, true) on a Proxy receiver: run the FULL 10.5.9
+/// [[Set]] internal method so the `set` trap, the trap's Reflect.set on
+/// the target (which queries [[GetOwnProperty]]) and the resulting
+/// `defineProperty` trap are all observed, in spec order.
+/// set_prop_accessor's proxy-receiver shortcut projects straight onto
+/// [[ProxyTarget]] and fires only the defineProperty trap, which loses
+/// six observable traps in
+/// reverse/length-exceeding-integer-limit-with-proxy.js.
+fn array_like_set_full(
+  rt : RT,
+  ov : Value,
+  key : String,
+  v : Value,
+) -> Result[Unit, Flow] {
+  let oid = obj_id_of(ov)
+  if oid >= 0 && oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy" {
+    let ok = match ta_internal_set(rt, ov, key, v, ov) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if ok == false {
+      return Err(
+        array_like_type_error(
+          rt, "Cannot assign to read only property '" + key + "'",
+        ),
+      )
+    }
+    return Ok(())
+  }
+  array_like_set(rt, ov, key, v)
+}
+
+///|
 fn array_like_type_error(rt : RT, msg : String) -> Flow {
   FThrow(error_obj(rt, "TypeError", msg))
 }
@@ -960,11 +994,11 @@ fn array_like_mutate(
       VUndefined
     }
     if ha && hb {
-      let _ = match array_like_set(rt, ov, a, vb) {
+      let _ = match array_like_set_full(rt, ov, a, vb) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let _ = match array_like_set(rt, ov, b, va) {
+      let _ = match array_like_set_full(rt, ov, b, va) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
@@ -974,13 +1008,13 @@ fn array_like_mutate(
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
-      let _ = match array_like_set(rt, ov, b, va) {
+      let _ = match array_like_set_full(rt, ov, b, va) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }
     } else if hb {
       // (None, Some): Set lower, delete upper.
-      let _ = match array_like_set(rt, ov, a, vb) {
+      let _ = match array_like_set_full(rt, ov, a, vb) {
         Ok(__jsmb_v) => __jsmb_v
         Err(__jsmb_e) => return Err(__jsmb_e)
       }

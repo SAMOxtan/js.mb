@@ -53,11 +53,20 @@ fn array_like_species_create(
   ov : Value,
   length : Double,
 ) -> Result[Value, Flow] {
-  if length > 4294967295.0 || length < 0.0 {
+  if length < 0.0 {
     return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
   }
+  // 7.3.20: the 2^32-1 cap belongs to ArrayCreate(length), NOT to
+  // ArraySpeciesCreate as a whole. A custom @@species constructor must
+  // receive the exact 𝔽(length) even when it exceeds 2^32-1
+  // (splice/create-species-length-exceeding-integer-limit.js asserts
+  // targetLength === 2**53-1). LengthOfArrayLike already clamps to
+  // 2^53-1, so no further bound applies on the Construct path.
   let is_arr = is_array(rt, ov)
   if is_arr == false {
+    if length > 4294967295.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+    }
     // 7.3.20 step 2: ArrayCreate(length), a sparse array with no own
     // index properties. make_sparse_array_result records the logical
     // length without exposing hidden state through [[OwnPropertyKeys]].
@@ -78,6 +87,9 @@ fn array_like_species_create(
   // referenced; no test262 case expects the ambient Array @@species to
   // be read by these species-creating methods.
   if spec_same_value(ctor, get_prop(rt, rt.global[0], "Array")) {
+    if length > 4294967295.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+    }
     return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
   }
   if is_nullish(ctor) == false {
@@ -101,6 +113,9 @@ fn array_like_species_create(
     }
   }
   if ctor is VUndefined {
+    if length > 4294967295.0 {
+      return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
+    }
     return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
   }
   // 7.3.20 step 9: IsConstructor(C).
@@ -142,6 +157,45 @@ fn array_like_cdp(
   // The custom @@species constructor in
   // slice/target-array-with-non-configurable-property.js relies on
   // this TypeError; a silent write was a whole-family gap.
+  // 10.5.6: CreateDataPropertyOrThrow on a Proxy receiver is the Proxy's
+  // [[DefineOwnProperty]] internal method, which looks up the
+  // `defineProperty` trap (observable via the handler) and falls back to
+  // target.[[DefineOwnProperty]]. The arena projection below used
+  // [[GetOwnProperty]] / [[IsExtensible]] instead, producing the wrong
+  // trap log in splice/property-traps-order-with-species.js.
+  let oid = obj_id_of(out)
+  if oid >= 0 && oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy" {
+    let did = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, did, "value", v)
+    set_prop(rt, did, "writable", VBool(true))
+    set_prop(rt, did, "enumerable", VBool(true))
+    set_prop(rt, did, "configurable", VBool(true))
+    match
+      proxy_reflect_dispatch(
+        rt, "defineProperty", out, key, [
+          out, proxy_key_value(key), VObj(did),
+        ],
+      ) {
+      Ok(Some(r)) => {
+        if to_boolean(r, rt) == false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "Cannot create property '" + key + "'"),
+            ),
+          )
+        }
+        return Ok(())
+      }
+      Ok(None) => {
+        let leaf = proxy_chain_leaf(rt, oid)
+        set_prop(rt, obj_id_of(leaf), key, v)
+        ch20_set_flags(rt, leaf, key, true, true, true)
+        return Ok(())
+      }
+      Err(e) => return Err(e)
+    }
+  }
   if spec_has_own_prop(rt, out, key) {
     let cfg = ch20_flag_at(ch20_flags_of(rt, out, key), 2)
     if cfg == false {
@@ -185,6 +239,15 @@ fn array_like_set_throw(
   // completion. Accessor properties are NOT checked here: an inherited
   // setter must still be invoked with the original receiver.
   let oid = obj_id_of(ov)
+  // 10.5.9: Set(O, P, V, true) on a Proxy is the full [[Set]] internal
+  // method (set trap -> Reflect.set on the target -> the receiver's
+  // getOwnPropertyDescriptor / defineProperty traps). The ordinary
+  // arena projection below cannot observe that chain
+  // (splice/property-traps-order-with-species.js step 12).
+  if oid >= 0 && oid < rt.objs.length() &&
+    rt.objs[oid].kind == "Proxy" {
+    return array_like_set_full(rt, ov, key, v)
+  }
   // 10.4.2.2 ArraySetLength: this is Set(O, "length", V, true), NOT the
   // assignment path, so an invalid array length must surface as a
   // RangeError here. set_prop silently ignores it (S15.4.4.7_A3.js:

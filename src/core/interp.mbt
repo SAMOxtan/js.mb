@@ -1349,19 +1349,31 @@ fn set_prop_accessor(
     is_index_key(key) >= 0 {
     let fo = rt.objs[fast_id]
     let proto_id = fo.proto[0]
-    let proto_clean = proto_id >= 0 &&
-      proto_id < rt.objs.length() &&
-      // 10.1.9 / 10.5.9: a Proxy in the prototype chain owns a [[Set]]
-      // internal method even though its arena props are empty. Writing
-      // straight into the dense slot skipped that trap entirely
-      // (Proxy/set/call-parameters-prototype-index.js).
-      rt.objs[proto_id].kind != "Proxy" &&
-      rt.objs[proto_id].getters.contains(key) == false &&
-      rt.objs[proto_id].setters.contains(key) == false &&
-      (
-        rt.objs[proto_id].props.contains(key) == false ||
-        ch20_flag_at(ch20_flags_of(rt, VObj(proto_id), key), 0)
-      )
+    // 10.1.9 OrdinarySet walks the WHOLE prototype chain; a setter (or a
+    // Proxy internal method, or a non-writable data property) on
+    // Object.prototype is just as observable as one on Array.prototype.
+    // Checking only the immediate prototype let the dense fast path
+    // bypass the inherited '2' setter in
+    // Array/prototype/sort/precise-prototype-accessors.js.
+    let mut proto_clean = true
+    let mut cur = proto_id
+    let mut hops = 0
+    while cur >= 0 &&
+      cur < rt.objs.length() &&
+      hops < 64 &&
+      proto_clean {
+      let po = rt.objs[cur]
+      if po.kind == "Proxy" ||
+        po.getters.contains(key) ||
+        po.setters.contains(key) {
+        proto_clean = false
+      } else if po.props.contains(key) &&
+        ch20_flag_at(ch20_flags_of(rt, VObj(cur), key), 0) == false {
+        proto_clean = false
+      }
+      cur = po.proto[0]
+      hops = hops + 1
+    }
     // 10.1.9 [[Set]]: the receiver's own non-writable data property
     // rejects the write (strict: TypeError, sloppy: silent). The fast path
     // must mirror that invariant instead of calling set_prop directly.

@@ -26,20 +26,14 @@ fn ta_receiver_define(
     Ok(None) => ()
     Err(e) => return Err(e)
   }
-  // 7.3.5 CreateDataPropertyOrThrow on a non-extensible receiver returns
-  // false here (OrdinarySet maps it to false), it does not throw.
-  if creating && spec_is_extensible(rt, receiver) == false {
-    return Ok(false)
-  }
   let oid = obj_id_of(receiver)
-  // 10.4.5.3: an out-of-range canonical index must report false, not the
-  // DefinePropertyOrThrow TypeError that ch20_define_prop surfaces.
-  if ta_is_instance(rt, oid) {
-    let (canon, idx) = ta_canonical_index(key)
-    if canon && ta_valid_index(rt, oid, idx) == false {
-      return Ok(false)
-    }
-  }
+  // 10.5.6: when Receiver is a Proxy, its [[DefineOwnProperty]] internal
+  // method runs BEFORE any [[IsExtensible]] short-circuit (which belongs
+  // to OrdinarySet's ordinary-object path only). spec_is_extensible's
+  // Bool channel swallows an abrupt isExtensible trap and reports false,
+  // which turned `Set(proxy, hugeIndex, v)` into a TypeError instead of
+  // the expected defineProperty trap
+  // (reverse/length-exceeding-integer-limit-with-proxy.js).
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
     let ps : Array[Value] = [receiver, proxy_key_value(key), desc]
     match proxy_reflect_dispatch(rt, "defineProperty", receiver, key, ps) {
@@ -53,6 +47,19 @@ fn ta_receiver_define(
         }
       }
       Err(e) => return Err(e)
+    }
+  }
+  // 7.3.5 CreateDataPropertyOrThrow on a non-extensible receiver returns
+  // false here (OrdinarySet maps it to false), it does not throw.
+  if creating && spec_is_extensible(rt, receiver) == false {
+    return Ok(false)
+  }
+  // 10.4.5.3: an out-of-range canonical index must report false, not the
+  // DefinePropertyOrThrow TypeError that ch20_define_prop surfaces.
+  if ta_is_instance(rt, oid) {
+    let (canon, idx) = ta_canonical_index(key)
+    if canon && ta_valid_index(rt, oid, idx) == false {
+      return Ok(false)
     }
   }
   match ch20_define_prop(rt, receiver, key, desc, false) {

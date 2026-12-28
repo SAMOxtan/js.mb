@@ -322,6 +322,14 @@ fn ta_exotic_set(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 10.4.5.16 / 23.2.5.1.6: IsValidIntegerIndex is checked AFTER the
+    // RHS conversion. A valueOf hook may resize the RAB so this
+    // fixed-length view becomes out of bounds; writing the cached element
+    // then corrupted the shorter Data Block
+    // (Array/prototype/fill/typed-array-resize.js).
+    if ta_valid_index(rt, tid, idx) == false {
+      return Ok((true, true))
+    }
     rt.objs[tid].elems[idx] = ta_convert(rt, kind, VNum(num))
     ta_sync_elem(rt, tid, idx)
     return Ok((true, true))
