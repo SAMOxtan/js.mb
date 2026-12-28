@@ -157,7 +157,8 @@ fn host_make_realm(rt : RT) -> Value {
   let proto_names : Array[String] = [
     "Object", "Function", "Error", "TypeError", "RegExp", "String", "Array",
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
-    "Iterator",
+    "Iterator", "Generator", "AsyncGenerator", "GeneratorFunction",
+    "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper",
   ]
   let clones : Map[String, Int32] = Map::from_array([])
   let mut i = 0

@@ -424,9 +424,30 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     // env 0 (see exec_program_stmts -> eval_block_comp), so an indirect
     // eval's lexEnv must start at that child; starting at env 0 made a
     // top-level `let x` invisible to `(0, eval)('x')`.
-    let ge = match rt.envs[0].vars.get(char_of(0) + "global_lex_env") {
-      Some(VNum(d)) => d.to_int()
-      _ => 0
+    let realm_g = if rt.active_realm_global.length() > 0 &&
+      rt.active_realm_global[0] >= 0 {
+      rt.active_realm_global[0]
+    } else {
+      -1
+    }
+    // 18.2.1.1 / 9.3: `other.eval(...)` is INDIRECT global code in
+    // other's realm. Its global env is the realm's own kind="global"
+    // record (var_target_env stops there), and rt.global[0] is swapped
+    // for the duration so global object-record writes go to `other`.
+    let ge = if realm_g >= 0 {
+      match rt.objs[realm_g].props.get(char_of(0) + "realm_global_env") {
+        Some(VNum(d)) => d.to_int()
+        _ => 0
+      }
+    } else {
+      match rt.envs[0].vars.get(char_of(0) + "global_lex_env") {
+        Some(VNum(d)) => d.to_int()
+        _ => 0
+      }
+    }
+    let saved_global = rt.global[0]
+    if realm_g >= 0 {
+      rt.global[0] = realm_g
     }
     rt.eval_env[0] = ge
     rt.eval_this[0] = VUndefined
@@ -434,6 +455,7 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     // parse goal is Script (no inherited [[NewTarget]] / function-record
     // goal), so `new.target` in the eval string is a Syntax Error.
     let r = exec_program_in(rt, src, ge, [], false)
+    rt.global[0] = saved_global
     rt.eval_env[0] = saved_env
     rt.eval_this[0] = saved_this
     rt.strict[0] = saved_strict

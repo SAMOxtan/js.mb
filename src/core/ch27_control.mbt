@@ -1372,6 +1372,14 @@ fn call_iterator_method(
   }
   if m == "forEach" {
     let cb = arg(args, 0)
+    // 27.1.3.x: If IsCallable(callbackfn) is false, throw a TypeError.
+    // check happens BEFORE GetIterator / iteration, so even an empty
+    // iterator with no callback throws (error-from-correct-realm.js).
+    if ch27_callable(cb) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "callback is not callable")),
+      )
+    }
     let mut i = 0
     while i < src.length() {
       let _ = match

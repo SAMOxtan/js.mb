@@ -93,6 +93,77 @@ fn proxy_reflect_trap(
         ),
       )
     }
+    // 10.5.6 [[DefineOwnProperty]] steps 12-20: a true trap result does
+    // NOT bypass the target's descriptors / extensibility. Both the
+    // Reflect boundary and OrdinarySet's Receiver path (ta_receiver_define)
+    // arrive here, so `p.prop = v` is covered too.
+    if m == "defineProperty" && b {
+      let d = match to_property_descriptor(rt, arg(args, 2)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let real = proxy_target(rt, oid)
+      let td = match ch20_get_own_desc_trap(rt, real, key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let ext = spec_is_extensible(rt, real)
+      let scf = d.has_configurable && d.configurable == false
+      if td is VUndefined {
+        // 19.a / 19.b
+        if ext == false || scf {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy defineProperty trap reported a non-configurable property on a target without one",
+              ),
+            ),
+          )
+        }
+      } else {
+        let tcfg = to_boolean(get_value_prop(rt, td, "configurable"), rt)
+        let tw = to_boolean(get_value_prop(rt, td, "writable"), rt)
+        let is_data = (get_value_prop(rt, td, "writable") is VUndefined) ==
+          false || (get_value_prop(rt, td, "value") is VUndefined) == false
+        // 16.c.i
+        if scf && tcfg == false && is_data && tw && d.has_writable &&
+          d.writable == false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "proxy defineProperty trap made a writable target property non-writable"),
+            ),
+          )
+        }
+        // 20.b
+        if scf && tcfg {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "proxy defineProperty trap made a configurable target property non-configurable"),
+            ),
+          )
+        }
+        // 20.a: ValidateAndApplyPropertyDescriptor compatibility.
+        let target_accessor = (get_value_prop(rt, td, "get") is VUndefined) ==
+          false || (get_value_prop(rt, td, "set") is VUndefined) == false
+        if descriptor_invariants_hold(
+            tcfg,
+            to_boolean(get_value_prop(rt, td, "enumerable"), rt),
+            tw,
+            target_accessor,
+            get_value_prop(rt, td, "value"),
+            get_value_prop(rt, td, "get"),
+            get_value_prop(rt, td, "set"),
+            d,
+          ) ==
+          false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "proxy defineProperty trap result is incompatible with the target"),
+            ),
+          )
+        }
+      }
+    }
     return Ok(Some(VBool(b)))
   }
   if mode == 1 {
@@ -151,6 +222,65 @@ fn proxy_reflect_trap(
     }
     ks.push(k)
     i = i + 1
+  }
+  // 10.5.11 steps 12-16: the trap's key list is bound by the target's
+  // own keys when the target is not extensible. A non-configurable
+  // target key must also appear in the result.
+  let real = proxy_target(rt, oid)
+  let rid = obj_id_of(real)
+  if spec_is_extensible(rt, real) == false && rid >= 0 &&
+    rid < rt.objs.length() {
+    let target_keys = if ta_is_instance(rt, rid) {
+      ta_exotic_own_keys(rt, rid)
+    } else {
+      own_keys(rt, rid)
+    }
+    let mut ti = 0
+    while ti < ks.length() {
+      let mut seen = false
+      let mut tj = 0
+      while tj < target_keys.length() {
+        if target_keys[tj] == ks[ti] {
+          seen = true
+        }
+        tj = tj + 1
+      }
+      if seen == false {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "proxy ownKeys trap returned a new key on a non-extensible target"),
+          ),
+        )
+      }
+      ti = ti + 1
+    }
+    let mut ui = 0
+    while ui < target_keys.length() {
+      let tk = target_keys[ui]
+      let dd = match ch20_get_own_desc_trap(rt, real, tk) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ch27_is_object(dd) &&
+        to_boolean(get_value_prop(rt, dd, "configurable"), rt) == false {
+        let mut found = false
+        let mut fi = 0
+        while fi < ks.length() {
+          if ks[fi] == tk {
+            found = true
+          }
+          fi = fi + 1
+        }
+        if found == false {
+          return Err(
+            FThrow(
+              error_obj(rt, "TypeError", "proxy ownKeys trap omitted a non-configurable target key"),
+            ),
+          )
+        }
+      }
+      ui = ui + 1
+    }
   }
   let out : Array[Value] = []
   let mut q = 0

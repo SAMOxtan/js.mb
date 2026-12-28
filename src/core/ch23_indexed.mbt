@@ -622,14 +622,30 @@ fn call_array_static(
     // used by many non-throwing call sites, so the abrupt is raised at
     // this single `? IsArray(argument)` boundary instead.
     let av = arg(args, 0)
-    let oid = obj_id_of(av)
-    if oid >= 0 &&
-      oid < rt.objs.length() &&
-      rt.objs[oid].kind == "Proxy" &&
-      ch27_is_object(rt.objs[oid].props["_proxy_handler"]) == false {
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "IsArray on a revoked Proxy")),
-      )
+    // 7.2.2 / 10.5.15: IsArray walks the [[ProxyTarget]] chain. A revoked
+    // Proxy ANYWHERE in that chain is an abrupt TypeError, not `false`
+    // (staging/sm/Array/isArray.js recursive-proxy case).
+    let mut cur = av
+    let mut hops = 0
+    while hops < 64 {
+      match cur {
+        VObj(cid) =>
+          if cid >= 0 && cid < rt.objs.length() &&
+            rt.objs[cid].kind == "Proxy" {
+            if ch27_is_object(rt.objs[cid].props["_proxy_handler"]) == false {
+              return Err(
+                FThrow(
+                  error_obj(rt, "TypeError", "IsArray on a revoked Proxy"),
+                ),
+              )
+            }
+            cur = rt.objs[cid].props["_proxy_target"]
+            hops = hops + 1
+            continue
+          }
+        _ => ()
+      }
+      break
     }
     return Ok(VBool(is_array(rt, av)))
   }
