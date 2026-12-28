@@ -1405,6 +1405,13 @@ fn call_native_new_t(
   new_target : Value,
 ) -> Result[Value, Flow] {
   let head = native_head(name)
+  // 3.1.4: a WrappedFunction exotic object has no [[Construct]];
+  // `new wrapped()` must throw a TypeError from the caller realm.
+  if name == "%WrappedFunction%" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "WrappedFunction is not a constructor")),
+    )
+  }
   // 3.1 ShadowRealm: [[Construct]] creates an ordinary object carrying
   // the ShadowRealm brand; no arguments are consumed.
   if name == "ShadowRealm" {

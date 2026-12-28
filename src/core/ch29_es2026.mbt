@@ -231,6 +231,79 @@ fn ch29_proxy_define_stack(
 }
 
 ///|
+///|
+/// 3.1.6 GetWrappedValue: only primitives and CALLABLE objects cross a
+/// ShadowRealm boundary. A callable becomes a fresh WrappedFunction exotic
+/// object (never the inner function itself), so custom properties do not
+/// leak, identities differ between evaluations, and arguments/results are
+/// re-checked in both directions.
+fn sr_get_wrapped_value(rt : RT, v : Value) -> Result[Value, Flow] {
+  if ch27_is_object(v) == false {
+    return Ok(v)
+  }
+  if is_callable(v) || proxy_is_callable(rt, v) {
+    return sr_wrap_callable(rt, v)
+  }
+  Err(FThrow(error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed")))
+}
+
+///|
+/// 3.1.4 WrappedFunctionCreate. The wrapper owns ONLY length/name
+/// (W=false,E=false,C=true) plus the hidden inner target; there is no
+/// `prototype` and no [[Construct]]. call_value intercepts its [[Call]].
+fn sr_wrap_callable(rt : RT, v : Value) -> Result[Value, Flow] {
+  let bad = FThrow(
+    error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed"),
+  )
+  // WrappedFunctionCreate reads the target's own descriptors for length
+  // and name before reading their values; a callable Proxy's throwing
+  // getOwnPropertyDescriptor trap must surface here
+  // (throws-typeerror-wrap-throwing.js).
+  let keys : Array[String] = ["length", "name"]
+  let mut ki = 0
+  while ki < keys.length() {
+    match ch20_get_own_desc_trap(rt, v, keys[ki]) {
+      Ok(_) => ()
+      Err(_) => return Err(bad)
+    }
+    ki = ki + 1
+  }
+  let len_v = match get_value(rt, ref_prop(v, "length", false)) {
+    Ok(got) => got
+    Err(_) => return Err(bad)
+  }
+  let name_v = match get_value(rt, ref_prop(v, "name", false)) {
+    Ok(got) => got
+    Err(_) => return Err(bad)
+  }
+  let nm = match to_string_checked(name_v, rt) {
+    Ok(x) => x
+    Err(_) => return Err(bad)
+  }
+  let d = match to_number_checked(len_v, rt) {
+    Ok(x) => x
+    Err(_) => return Err(bad)
+  }
+  let l = if is_nan(d) || d <= 0.0 {
+    0.0
+  } else if d == inf() {
+    d
+  } else {
+    floor_d(d)
+  }
+  let w = make_func(
+    rt, nm, [], [], 0, false, false, VUndefined, "%WrappedFunction%",
+  )
+  let wid = func_id_of(w)
+  rt.funcs[wid].props["_wrapped_target"] = v
+  set_func_prop(rt, wid, "length", VNum(l))
+  ch20_set_flags(rt, w, "length", false, false, true)
+  set_func_prop(rt, wid, "name", VStr(nm))
+  ch20_set_flags(rt, w, "name", false, false, true)
+  Ok(w)
+}
+
+///|
 fn ch29_dispatch(
   rt : RT,
   this_v : Value,
@@ -269,11 +342,11 @@ fn ch29_dispatch(
     let src = to_string(arg(args, 0), rt)
     let stmts = match parse_program(src) {
       Ok(x) => x
+      // 3.1.3: ParseText happens in the CALLER realm, so a parse failure
+      // is an ordinary SyntaxError there, NOT a wrapped TypeError.
       Err(msg) =>
         return Err(
-          FThrow(
-            error_obj(rt, "TypeError", "ShadowRealm evaluation failed: " + msg),
-          ),
+          FThrow(error_obj(rt, "SyntaxError", "ShadowRealm parse failed: " + msg)),
         )
     }
     let c = eval_stmt_list_comp(rt, 0, 0, VObj(rt.global[0]), stmts)
@@ -286,65 +359,7 @@ fn ch29_dispatch(
           FThrow(error_obj(rt, "TypeError", "ShadowRealm evaluation failed")),
         )
     }
-    // GetWrappedValue reads `length` and `name` of a callable before
-    // creating the wrapped function; a throwing getter must surface as a
-    // TypeError (WrappedFunction/length-throws-typeerror, name-...).
-    if is_callable(v) || proxy_is_callable(rt, v) {
-      let keys : Array[String] = ["length", "name"]
-      let mut len_v = VUndefined
-      let mut ki = 0
-      while ki < keys.length() {
-        match get_value(rt, ref_prop(v, keys[ki], false)) {
-          Ok(got) => if ki == 0 { len_v = got }
-          Err(_) =>
-            return Err(
-              FThrow(
-                error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed"),
-              ),
-            )
-        }
-        ki = ki + 1
-      }
-      // 3.1.x WrappedFunctionCreate: the wrapped function OWNS length
-      // = ToIntegerOrInfinity(Get(target,"length")), clamped at 0.
-      // The engine returns the realm's function object directly, so a
-      // `delete fn.length` inside the realm used to leave it without an
-      // own length (WrappedFunction/length.js).
-      match v {
-        VFunc(fid) => {
-          // The wrapped function owns a fresh DATA property; the realm
-          // function's own accessor descriptor (installed by
-          // Object.defineProperty(fn,'length',{get:...})) must not leak
-          // into Object.getOwnPropertyDescriptor(wrapped,'length').
-          let f = rt.funcs[fid]
-          let _ = f.getters.remove("length")
-          let _ = f.setters.remove("length")
-          let d = match to_number_checked(len_v, rt) {
-            Ok(x) => x
-            Err(_) => nan()
-          }
-          let l = if is_nan(d) || d <= 0.0 {
-            0.0
-          } else if d == inf() {
-            d
-          } else {
-            floor_d(d)
-          }
-          set_func_prop(rt, fid, "length", VNum(l))
-          ch20_set_flags(rt, v, "length", false, false, true)
-        }
-        _ => ()
-      }
-    } else if ch27_is_object(v) {
-      // 3.1.x GetWrappedValue: only primitives and callable values can
-      // cross the realm boundary. A plain object (globalThis, {}, a
-      // revoked callable proxy's fallback, …) has no wrapped counterpart
-      // and must throw a TypeError from the caller's realm.
-      return Err(
-        FThrow(error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed")),
-      )
-    }
-    return Ok(v)
+    return sr_get_wrapped_value(rt, v)
   }
   if name == "ShadowRealm.prototype.importValue" {
     // 28.2.3.3 step 2: ValidateShadowRealmObject(O). The constructor

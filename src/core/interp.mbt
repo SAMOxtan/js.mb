@@ -5376,6 +5376,36 @@ fn call_value(
         fargs.push(args[ai])
         ai = ai + 1
       }
+      if f.props.contains("_wrapped_target") {
+        // 3.1.4 WrappedFunction exotic object [[Call]]: GetWrappedValue
+        // each argument (primitives pass, callables become fresh wrappers,
+        // other objects throw), Call the inner callable with undefined
+        // `this`, then wrap the abrupt completion AND the result back
+        // into the caller realm.
+        let inner_args : Array[Value] = []
+        let mut wi = 0
+        while wi < fargs.length() {
+          let a = match sr_get_wrapped_value(rt, fargs[wi]) {
+            Ok(x) => x
+            Err(_) =>
+              return Err(
+                FThrow(
+                  error_obj(rt, "TypeError", "WrappedFunction argument cannot be wrapped"),
+                ),
+              )
+          }
+          inner_args.push(a)
+          wi = wi + 1
+        }
+        let target = f.props["_wrapped_target"]
+        match call_value(rt, VUndefined, target, inner_args) {
+          Err(_) =>
+            return Err(
+              FThrow(error_obj(rt, "TypeError", "WrappedFunction call failed")),
+            )
+          Ok(r) => return sr_get_wrapped_value(rt, r)
+        }
+      }
       if f.native.length() > 0 {
         // 10.2.4: a realm-specific %ThrowTypeError% stamps its TypeError
         // with that realm's constructor. The cell is call-scoped so an
