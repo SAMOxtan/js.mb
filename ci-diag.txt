@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52275726078 sha=9243a1099730dab464f4e6329554b674e345b56e2a3bbb58629f55e9ab446498) ===
-run_id=52275726078 sha=9243a1099730dab464f4e6329554b674e345b56e2a3bbb58629f55e9ab446498
+=== standard build diagnostics (run_id=52282434200 sha=f6436d481a0e83693017a6c90bff004077bbf80ca2b1b86cfdb422d834d85dbd) ===
+run_id=52282434200 sha=f6436d481a0e83693017a6c90bff004077bbf80ca2b1b86cfdb422d834d85dbd
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/7ef35d43-40ac-4638-a6ba-1f93df32a076.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/144d0535-a9bb-412e-955b-c18878aab51f.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -271,9 +271,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2117:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2129:4 ]
       │
- 2117 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2129 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
@@ -539,9 +539,9 @@ Warning: [0001]
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2117:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/value.mbt:2129:4 ]
       │
- 2117 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
+ 2129 │ fn loose_eq(a : Value, b : Value, rt : RT) -> Bool {
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
