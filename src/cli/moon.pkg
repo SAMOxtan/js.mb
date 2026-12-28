@@ -1,5 +1,6 @@
 import {
   "SAMOxtan/jsmb/core" @jsmb,
+  "moonbitlang/core/env" @env,
 }
 
 pkgtype(kind: "executable")

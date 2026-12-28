@@ -3,9 +3,9 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 A tree-walking JavaScript interpreter written in **MoonBit**, with **zero
-third-party dependencies** — no mooncakes packages, no npm packages, no FFI and
-no third-party GitHub Actions. It targets **ECMA-262 17th edition (ECMAScript
-2026)**.
+third-party dependencies** — no mooncakes packages, no npm packages, no FFI in
+the core engine and no third-party GitHub Actions. It targets **ECMA-262 17th
+edition (ECMAScript 2026)**.
 
 ## Test262 coverage
 
@@ -74,7 +74,7 @@ src/core/      ast.mbt      syntax tree (ES5..ES2022 nodes)
                engine.mbt   published facade: EvalOutcome / eval / evaluate
 src/host/      host.mbt     host policy: Script / Module test262 protocols,
                             four-tuple observation, microtask policy
-src/cli/       main.mbt     executable smoke test
+src/cli/       main.mbt     node-style CLI (file / -e / smoke test)
 tools/t262/    full-suite index, runner and conformance grading
 ```
 
@@ -190,20 +190,46 @@ policy), the test262 protocols `eval_t262` / `eval_t262_async` /
 
 ## CLI Usage
 
-There is **no standalone JavaScript CLI**: the facade accepts a `String` and
-performs no filesystem IO. `src/cli` is an executable smoke test over an
-embedded script, and it is what CI runs:
+`src/cli` is a small **node-style CLI**. `moon run` needs `--` to separate its
+own arguments from the script's; arguments after `--` reach `@env.args()`.
 
 ```sh
+# Run a JavaScript file (the repository ships examples/hello.js).
+moon run src/cli -- examples/hello.js
+# doubled: 2,4,6,8
+# sum: 10
+
+# Evaluate a source string, like `node -e`.
+moon run src/cli -- -e 'console.log(1 + 1)'
+# 2
+
+moon run src/cli -- --version
+moon run src/cli -- --help
+
+# No arguments: the embedded smoke script that CI runs.
 moon run src/cli
 # doubled: 2,4,6,8
 # sum: 10
 # 10          <- completion value of the embedded script
 ```
 
-It reads no script path, stdin or command-line flags, and offers no REPL. To
-execute your own source, use the library API above or the data-driven test
-channel below; both avoid adding IO to the core.
+| Option | Behaviour |
+| --- | --- |
+| `<file.js>` | read the file and evaluate it in a fresh Realm |
+| `-e`, `--eval <code>` | evaluate a source string |
+| `-v`, `--version` | print the build identity |
+| `-h`, `--help` | print usage |
+
+Like node, the CLI prints `console` output (not the Script's completion
+value), reports uncaught errors and exits with status **1** on a parse error,
+runtime throw or missing file. There is no REPL and no stdin mode.
+
+The core facade still accepts only a `String` and has no IO: the CLI is the
+single place where file reading happens, using MoonBit's runtime host
+interface (`__moonbit_fs_unstable`) via `@env.args()`. This keeps `src/core`
+unchanged and does not add a package dependency.
+
+### Conformance driver
 
 The official conformance driver compiles expanded test262 cases into MoonBit
 tests in the `host` package, then grades them:

@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-一个用 **MoonBit** 编写、采用树遍历解释执行的 JavaScript 解释器，**零第三方依赖**：不使用 mooncakes 包、npm 包、FFI，也不使用第三方 GitHub Actions。目标是 **ECMA-262 第 17 版（ECMAScript 2026）**。
+一个用 **MoonBit** 编写、采用树遍历解释执行的 JavaScript 解释器，**零第三方依赖**：不使用 mooncakes 包、npm 包，核心引擎不使用 FFI，也不使用第三方 GitHub Actions。目标是 **ECMA-262 第 17 版（ECMAScript 2026）**。
 
 ## Test262 覆盖率
 
@@ -63,7 +63,7 @@ src/core/      ast.mbt      语法树（ES5..ES2022 节点）
                engine.mbt    对外门面：EvalOutcome / eval / evaluate
 src/host/      host.mbt     宿主策略：Script / Module test262 协议、
                             四元组观测、微任务策略
-src/cli/       main.mbt     可执行冒烟测试
+src/cli/       main.mbt     node 风格 CLI（文件 / -e / 冒烟测试）
 tools/t262/    全量索引、运行器与覆盖率评分
 ```
 
@@ -169,18 +169,44 @@ fn main {
 
 ## 命令行用法
 
-项目**没有独立的 JavaScript CLI**：门面只接受 `String`，不做任何文件系统
-IO。`src/cli` 是对内嵌脚本执行的可执行冒烟测试，也是 CI 运行的入口：
+`src/cli` 是一个 **node 风格的小 CLI**。`moon run` 需要用 `--` 把它自己的参数
+与脚本参数隔开，`--` 之后的内容由 `@env.args()` 接收：
 
 ```sh
+# 运行 JS 文件（仓库自带 examples/hello.js）。
+moon run src/cli -- examples/hello.js
+# doubled: 2,4,6,8
+# sum: 10
+
+# 直接求值源码字符串，类似 `node -e`。
+moon run src/cli -- -e 'console.log(1 + 1)'
+# 2
+
+moon run src/cli -- --version
+moon run src/cli -- --help
+
+# 不带参数：执行 CI 使用的内嵌冒烟脚本。
 moon run src/cli
 # doubled: 2,4,6,8
 # sum: 10
 # 10          <- 内嵌脚本的完成值
 ```
 
-它不读取脚本路径、stdin 或命令行参数，也不提供 REPL。要执行自己的源码，
-请使用上面的库 API 或下面的数据驱动测试通道；两者都不会把 IO 引入核心。
+| 选项 | 行为 |
+| --- | --- |
+| `<file.js>` | 读取文件，在全新 Realm 中求值 |
+| `-e`，`--eval <code>` | 求值一段源码字符串 |
+| `-v`，`--version` | 打印构建标识 |
+| `-h`，`--help` | 打印用法 |
+
+和 node 一样：只打印 `console` 输出（不打印 Script 完成值）；解析错误、运行时抛错
+或文件不存在时打印错误并以状态 **1** 退出。不提供 REPL，也没有 stdin 模式。
+
+核心门面仍然只接受 `String`、不含任何 IO：文件读取只发生在 CLI 这一层，
+通过 `@env.args()` 与 MoonBit 运行时的宿主接口（`__moonbit_fs_unstable`）
+完成，`src/core` 不受影响，也没有引入包依赖。
+
+### 一致性驱动
 
 官方一致性驱动会把展开后的 test262 用例编译成 `host` 包中的 MoonBit 测试，
 再执行与评分：
