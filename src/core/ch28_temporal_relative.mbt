@@ -436,16 +436,38 @@ fn tm_rel_total_units(
   rank : Int32,
   neg : Bool,
 ) -> Double {
+  // 28.x TotalRelativeDuration: a NEGATIVE duration walks the calendar
+  // axis BACKWARD from the anchor. The old forward-only loop kept n = 0
+  // and let a signed fraction do the work, then negated again — so
+  // -11mo -396d total("years") came out +2.0027 instead of -2
+  // (total/balances-days-up-to-both-years-and-months.js).
+  let dir = if neg { 0 - 1 } else { 1 }
   let mut n = 0
-  while tm_date_cmp(tm_rel_add_units(anchor, rank, n + 1), end_date) <= 0 {
+  while true {
+    let d = tm_rel_add_units(anchor, rank, dir * (n + 1))
+    let ok = if neg {
+      tm_date_cmp(d, end_date) >= 0
+    } else {
+      tm_date_cmp(d, end_date) <= 0
+    }
+    if ok == false {
+      break
+    }
     n = n + 1
   }
-  let base_date = tm_rel_add_units(anchor, rank, n)
-  let next_date = tm_rel_add_units(anchor, rank, n + 1)
+  let base_date = tm_rel_add_units(anchor, rank, dir * n)
+  let next_date = tm_rel_add_units(anchor, rank, dir * (n + 1))
   let base_ns = tm_rel_local_ns(rel, base_date)
-  let unit_ns = tm_dec_sub(tm_rel_local_ns(rel, next_date), base_ns)
-  let end_ns = tm_dec_add(tm_rel_local_ns(rel, end_date), rem_ns)
-  let frac = tm_dec_number(tm_dec_sub(end_ns, base_ns)) / tm_dec_number(unit_ns)
+  let unit_ns = tm_dec_abs(
+    tm_dec_sub(tm_rel_local_ns(rel, next_date), base_ns),
+  )
+  let end_ns = if neg {
+    tm_dec_sub(tm_rel_local_ns(rel, end_date), rem_ns)
+  } else {
+    tm_dec_add(tm_rel_local_ns(rel, end_date), rem_ns)
+  }
+  let frac = tm_dec_number(tm_dec_abs(tm_dec_sub(end_ns, base_ns))) /
+    tm_dec_number(unit_ns)
   let v = n.to_double() + frac
   if neg {
     0.0 - v
@@ -475,7 +497,17 @@ fn tm_rel_round_or_total(
   let cal_smallest = sr <= 3
   let cal_total = total_rank <= 3
   let cal_largest = lr <= 3
-  if cal_smallest == false && cal_total == false && cal_largest == false {
+  // lumen temporal.rs::round_relative_dur (nudge_day_time vs
+  // nudge_zoned_time): only a ZONED relativeTo keeps days separate from
+  // the fixed-length time units. On a PLAIN axis days are exactly 24h, so
+  // even with largestUnit "auto"/"day" the whole duration is rounded as
+  // one exact time span (case-where-relativeto-affects-rounding-mode-
+  // half-even.js: 3d12h / 8h = 10.5 -> halfEven 10 -> 3d8h).
+  // Only when the LARGEST unit is day-or-finer may the whole span be
+  // balanced on the fixed axis; year/month/week largestUnit must keep
+  // the calendar walk (roundingmode-floor / -halfCeil / -halfFloor).
+  if cal_smallest == false && cal_total == false &&
+    (cal_largest == false || (rel.zoned == false && lr >= 3)) {
     // lumen temporal.rs::round_relative_dur / nudge_day_time: with a
     // relativeTo, even a purely time-based smallestUnit must FIRST expand
     // the duration's calendar fields (years/months/weeks/days) on the
