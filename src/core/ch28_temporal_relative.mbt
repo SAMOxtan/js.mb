@@ -516,6 +516,24 @@ fn tm_rel_round_or_total(
     // P5Y6M7W8DT40H.round({largestUnit:"hours",smallestUnit:"hours",
     // relativeTo:"2000-01-01"}) returned 965 instead of 48437 hours.
     let ns = tm_rel_duration_ns(rt, id, rel)
+    // Same epoch/ISO range gate as the calendar-axis path: a huge pure
+    // time component on a zoned relativeTo must throw before any fixed
+    // unit rounding (relativeto-propertybag-timezone-large-time-
+    // component-out-of-range.js) and boundary relativeTo strings must
+    // still reject the 5-minute duration after the early return.
+    let target_ns = tm_dec_add(rel.epoch_ns, ns)
+    let epoch_lim = "8640000000000000000000"
+    let over = if rel.zoned {
+      tm_dec_cmp(target_ns, epoch_lim) > 0 ||
+      tm_dec_cmp(target_ns, "-" + epoch_lim) < 0
+    } else {
+      tm_dec_cmp(tm_dec_abs(ns), epoch_lim) > 0
+    }
+    if over {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+      )
+    }
     let neg = tm_dec_cmp(ns, "0") < 0
     let sign = if neg { 0.0 - 1.0 } else { 1.0 }
     let smallest_ns = tm_unit_ns(tm_unit_at(sr))
@@ -578,7 +596,10 @@ fn tm_rel_round_or_total(
   // empty duration (Duration/prototype/round/next-day-out-of-range.js),
   // while a negative duration walks backward and stays legal
   // (relativeto-zoneddatetime-at-limits.js).
-  if rel.zoned && sr > 3 && lr <= 3 {
+  // A calendar-unit total() likewise nudges across a LOCAL unit boundary
+  // (unit "years" at the maximum instant - 1ns must throw:
+  // total/throws-if-date-time-invalid-with-zoneddatetime-relative.js).
+  if rel.zoned && sr > 3 && (lr == 3 || cal_total) {
     let day_ns = "86400000000000"
     let edge = if neg {
       tm_dec_sub(rel.epoch_ns, day_ns)
