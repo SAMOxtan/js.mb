@@ -476,7 +476,38 @@ fn tm_rel_round_or_total(
   let cal_total = total_rank <= 3
   let cal_largest = lr <= 3
   if cal_smallest == false && cal_total == false && cal_largest == false {
-    return Ok(None)
+    // lumen temporal.rs::round_relative_dur / nudge_day_time: with a
+    // relativeTo, even a purely time-based smallestUnit must FIRST expand
+    // the duration's calendar fields (years/months/weeks/days) on the
+    // relative date axis. The epoch-axis path in the caller drops them
+    // (tm_duration_ns has no factors for calendar units), so
+    // P5Y6M7W8DT40H.round({largestUnit:"hours",smallestUnit:"hours",
+    // relativeTo:"2000-01-01"}) returned 965 instead of 48437 hours.
+    let ns = tm_rel_duration_ns(rt, id, rel)
+    let neg = tm_dec_cmp(ns, "0") < 0
+    let sign = if neg { 0.0 - 1.0 } else { 1.0 }
+    let smallest_ns = tm_unit_ns(tm_unit_at(sr))
+    let unit_ns = if smallest_ns < 0.0 {
+      86400000000000.0
+    } else {
+      smallest_ns
+    }
+    let div = unit_ns * inc
+    if is_total {
+      let u = if total_unit != "" {
+        let tu = tm_unit_ns(total_unit)
+        if tu > 0.0 { tu } else { unit_ns }
+      } else {
+        unit_ns
+      }
+      let v = tm_ratio_to_f64(tm_dec_abs(ns), u)
+      return Ok(Some(VNum(if neg { 0.0 - v } else { v })))
+    }
+    let (q, r) = tm_dec_div_small(ns, div)
+    let q2 = tm_apply_rounding(q, r, div, mode, sign)
+    let q_smallest = tm_dec_mul_small(q2, inc)
+    let fields = tm_decompose(q_smallest, lr, sr, sign)
+    return Ok(Some(tm_make_duration(rt, fields)))
   }
   let ns = tm_rel_duration_ns(rt, id, rel)
   let neg = tm_dec_cmp(ns, "0") < 0
