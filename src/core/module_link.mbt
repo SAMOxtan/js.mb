@@ -474,22 +474,59 @@ fn module_ns_symbol_like(rt : RT, mid : Int32, key : String) -> Bool {
 }
 
 ///|
-/// Import Defer proposal, ReadyForSyncExecution: a graph containing any
-/// top-level-await module cannot be brought to ~evaluated~ synchronously.
+///|
+/// Import Defer proposal, IsModuleSCCEvaluated(_module_): a [[CycleRoot]]
+/// overrides the module's own [[Status]], so a leaf that finished while its
+/// SCC root is still EVALUATING-ASYNC does not count as evaluated.
+fn is_module_scc_evaluated(rt : RT, mid : Int32) -> Bool {
+  if mid < 0 || mid >= rt.modules.length() {
+    return true
+  }
+  let m = rt.modules[mid]
+  let root = m.cycle_root
+  if root >= 0 && root < rt.modules.length() {
+    rt.modules[root].status == "evaluated"
+  } else {
+    m.status == "evaluated"
+  }
+}
+
+///|
+/// Import Defer proposal, ReadyForSyncExecution(_module_, _seen_).
+/// The old version returned false for ANY transitive [[HasTLA]] module,
+/// even one already EVALUATED — so touching a deferred namespace after its
+/// async dependencies had settled threw
+/// "deferred module is not ready for synchronous execution"
+/// (evaluation-top-level-await/*). Copy the spec order exactly:
+///   IsModuleSCCEvaluated -> true (skip the subtree)
+///   EVALUATING / EVALUATING-ASYNC -> false
+///   [[HasTLA]] -> false
+///   recurse over [[RequestedModules]].
 fn module_sync_ready(rt : RT, mid : Int32) -> Bool {
   let seen : Array[Int32] = []
   let stack : Array[Int32] = [mid]
   while stack.length() > 0 {
     let cur = stack[stack.length() - 1]
     let _ = stack.pop()
+    // step 3: "If seen contains module, return true" — a cycle is benign.
     if ml_contains_int(seen, cur) {
       continue
     }
     seen.push(cur)
+    // step 1: a non-Cyclic-Module-Record is always ready.
     if cur < 0 || cur >= rt.modules.length() {
       continue
     }
     let m = rt.modules[cur]
+    // IsModuleSCCEvaluated: a [[CycleRoot]] wins over the module's own
+    // [[Status]] (async-cycle-dependency-of-deferred-module/main.js).
+    if is_module_scc_evaluated(rt, cur) {
+      continue
+    }
+    if m.status == "evaluating" || m.status == "evaluating-async" {
+      return false
+    }
+    // step 7 asserts LINKED; step 8 is the ONLY place [[HasTLA]] matters.
     if m.syn.has_top_level_await {
       return false
     }

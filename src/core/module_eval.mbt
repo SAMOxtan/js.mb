@@ -153,8 +153,13 @@ fn gather_async_transitive_deps(
     return
   }
   let m = rt.modules[mid]
-  if m.status == "evaluating" || m.status == "evaluating-async" ||
-    m.status == "evaluated" {
+  // GatherAsynchronousTransitiveDependencies step 4: skip only when the
+  // module is EVALUATING or IsModuleSCCEvaluated(module). A module whose
+  // own status is EVALUATED but whose [[CycleRoot]] is still
+  // EVALUATING-ASYNC must NOT be skipped: descending into it finds the
+  // TLA-bearing cycle root, so the importer waits for the WHOLE cycle
+  // (async-cycle-dependency-of-deferred-module/main.js).
+  if m.status == "evaluating" || is_module_scc_evaluated(rt, mid) {
     return
   }
   if m.syn.has_top_level_await {
@@ -281,7 +286,15 @@ fn module_evaluate_inner(
       let child = f.children[i]
       if child >= 0 && child < rt.modules.length() {
         let cm = rt.modules[child]
-        if cm.async_flag {
+        // 16.2.1.6.3.1 step 8.c: the parent's [[Async]] /
+        // [[PendingAsyncDependencies]] follow the CHILD's
+        // [[AsyncEvaluation]], not its [[Async]] flag. [[Async]] stays true
+        // forever once a module has TLA, but [[AsyncEvaluation]] is cleared
+        // on fulfilment. Using async_flag made a later synchronous
+        // evaluation of a deferred module (whose TLA dependency had
+        // already settled) look async, so its body was queued and never
+        // executed (evaluation-top-level-await/*).
+        if cm.async_eval {
           pending = pending + 1
           if me.cycle_root < 0 {
             me.cycle_root = cm.cycle_root
