@@ -628,10 +628,29 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   // realm's TypeError. call_value publishes the realm's constructor into
   // active_realm_err for the duration of the built-in call; the main
   // realm has VUndefined there and keeps using its own global binding.
+  // 9.3: GetFunctionRealm(builtin) determines WHICH realm's error
+  // constructor is used. The realm marker only carries the TypeError
+  // constructor; every other kind must be read from that realm's global
+  // object (where host_make_realm installed its own clone). Reading the
+  // main realm's env here made `assert.throws(OtherSyntaxError, ...)` see
+  // a different constructor with the same name.
+  let rg = if rt.active_realm_global.length() > 0 {
+    rt.active_realm_global[0]
+  } else {
+    -1
+  }
+  let realm_ctor = if rg >= 0 && rg < rt.objs.length() &&
+    rt.objs[rg].props.contains(kind) {
+    rt.objs[rg].props[kind]
+  } else {
+    VUndefined
+  }
   let ctor = if kind == "TypeError" &&
     rt.active_realm_err.length() > 0 &&
     (rt.active_realm_err[0] is VFunc(_) || rt.active_realm_err[0] is VObj(_)) {
     rt.active_realm_err[0]
+  } else if (realm_ctor is VUndefined) == false {
+    realm_ctor
   } else if rt.envs.length() > 0 && rt.envs[0].vars.contains(kind) {
     rt.envs[0].vars[kind]
   } else {
