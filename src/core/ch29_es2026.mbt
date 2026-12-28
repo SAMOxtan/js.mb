@@ -329,6 +329,11 @@ fn sr_wrap_callable(rt : RT, v : Value, realm : Value) -> Result[Value, Flow] {
     rt.func_prototypes[wid] = VObj(rp)
   }
   rt.funcs[wid].props[char_of(0) + "wf_caller_err"] = realm
+  // 3.1.4: the wrapper itself belongs to the destination realm, not to
+  // whichever realm was active while WrappedFunctionCreate ran.
+  if realm is VFunc(_) {
+    rt.funcs[wid].props[char_of(0) + "realm_err_ctor"] = realm
+  }
   rt.funcs[wid].props["_wrapped_target"] = v
   set_func_prop(rt, wid, "length", VNum(l))
   ch20_set_flags(rt, w, "length", false, false, true)
@@ -407,7 +412,22 @@ fn ch29_dispatch(
     if rt.strict.length() > 0 && body_is_strict(stmts) {
       rt.strict[0] = true
     }
+    // 3.1.3 / 9.3: the evaluated Script runs in the ShadowRealm's OWN
+    // Realm Record. Its intrinsics are this engine's main intrinsics (the
+    // engine has one global object), but its realm IDENTITY must differ
+    // from the caller realm's, otherwise functions created here claim
+    // the caller's cloned %Function.prototype% while their body resolves
+    // the main one (wrapped-function-proto-from-caller-realm.js).
+    let saved_realm_err = rt.active_realm_err[0]
+    let inner = realm_stamped_func(rt, "TypeError", "TypeError", VUndefined, -1)
+    let iid = func_id_of(inner)
+    rt.funcs[iid].props[char_of(0) + "realm_err_ctor"] = inner
+    rt.funcs[iid].props[char_of(0) + "realm_proto_Function"] = VNum(
+      proto_of(rt, "Function").to_double(),
+    )
+    rt.active_realm_err[0] = inner
     let c = eval_stmt_list_comp(rt, 0, 0, VObj(rt.global[0]), stmts)
+    rt.active_realm_err[0] = saved_realm_err
     if rt.strict.length() > 0 {
       rt.strict[0] = saved_strict
     }
