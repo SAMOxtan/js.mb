@@ -896,7 +896,11 @@ fn st_zip_step(rt : RT, it : Value) -> Result[Value, Flow] {
 /// OrdinaryHasInstance(%Iterator%, O): walk O's prototype chain looking
 /// for the intrinsic %Iterator.prototype% object.
 fn st_has_iterator_proto(rt : RT, v : Value) -> Bool {
-  let ip = proto_of(rt, "Iterator")
+  // 9.3: OrdinaryHasInstance(%Iterator%, ...) consults the intrinsic of
+  // the REALM THAT OWNS THE METHOD. active_realm_proto returns -1 for the
+  // main realm, so main-realm Iterator.from is unchanged.
+  let rp = active_realm_proto(rt, "Iterator")
+  let ip = if rp >= 0 { rp } else { proto_of(rt, "Iterator") }
   if ip < 0 {
     return false
   }
