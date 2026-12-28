@@ -2712,8 +2712,18 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
   // IdentifierReference; only `let [` / `let {` / a BindingName
   // following it starts a LexicalDeclaration. The grammar spells this
   // as `[lookahead notin { let [ }] Expression`.
-  let let_binding = kind(p, 1) == "ident" &&
-    is_reserved_word(text(p, 1)) == false
+  // 12.1.1 / 15.5: in sloppy non-[Yield] code `yield` is a contextual
+  // keyword AND a legal BindingIdentifier. The lexer emits it with kind
+  // "keyword", so the plain ident lookahead misparsed
+  // `for (let yield = 3; ; )` as the expression `let` + stray `yield`.
+  // check_binding_id already enforces the strict / [Yield] exclusion.
+  let yield_binding = kind(p, 1) == "keyword" &&
+    text(p, 1) == "yield" &&
+    p.strict == false &&
+    p.yield_param == false
+  let let_binding = (kind(p, 1) == "ident" &&
+    is_reserved_word(text(p, 1)) == false) ||
+    yield_binding
   let let_decl = is_kw(p, "let") &&
     (
       (kind(p, 1) == "punct" && (text(p, 1) == "[" || text(p, 1) == "{")) ||
