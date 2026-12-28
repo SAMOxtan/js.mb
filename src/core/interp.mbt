@@ -3287,6 +3287,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             // GetPrototypeOf(home). call_value copies `_home_obj` into the
             // environment's `_super_home` for arrows/direct eval.
             rt.funcs[func_id_of(f)].props["_home_obj"] = VObj(id)
+            // A computed MethodDefinition's sourceText begins with `[`,
+            // so the compact `name(){}` rendering used for ordinary
+            // shorthand methods is NOT applicable (it must keep the
+            // NativeFunction-syntax fallback of toString).
+            rt.funcs[func_id_of(f)].props["_computed_method"] = VBool(true)
             drop_method_prototype(rt, f)
             set_prop(rt, id, k, f)
           }

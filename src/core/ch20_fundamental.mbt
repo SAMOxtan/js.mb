@@ -3017,6 +3017,20 @@ fn call_function_method(
             ),
           )
         }
+        // 20.2.4.3 / 15.4: Function.prototype.toString returns the
+        // MethodDefinition's sourceText. The arena keeps only the AST, so
+        // the exact spelling is recoverable ONLY for a shorthand method
+        // with no parameters and an empty body (`{ a(){} }.a` -> "a(){}"),
+        // which is what ToPropertyKey of a computed method key observes
+        // (Function/prototype/toString/method-computed-property-name.js).
+        // Every other shape keeps the NativeFunction-syntax fallback.
+        if f.props.contains("_is_method") &&
+          f.props.contains("_computed_method") == false &&
+          f.params.length() == 0 &&
+          f.body.length() == 0 &&
+          f.name.length() > 0 {
+          return Ok(VStr(f.name + "(){}"))
+        }
         let mut ps = ""
         let mut i = 0
         while i < f.params.length() {
