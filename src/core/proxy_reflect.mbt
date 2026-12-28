@@ -93,6 +93,51 @@ fn proxy_reflect_trap(
         ),
       )
     }
+    // 10.5.9 [[Set]] steps 14-15: a TRUE trap result does NOT bypass the
+    // target's own descriptor. Both branches mirror the exact
+    // IsDataDescriptor / IsAccessorDescriptor tests used by the
+    // defineProperty invariants below, with ch20_get_own_desc_trap's `?`
+    // channel so an inner Proxy's getOwnPropertyDescriptor trap runs.
+    if m == "set" && b {
+      let real = proxy_target(rt, oid)
+      let td = match ch20_get_own_desc_trap(rt, real, key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (td is VUndefined) == false {
+        let tcfg = to_boolean(get_value_prop(rt, td, "configurable"), rt)
+        let is_data = (get_value_prop(rt, td, "writable") is VUndefined) ==
+          false || (get_value_prop(rt, td, "value") is VUndefined) == false
+        if tcfg == false {
+          if is_data {
+            let tw = to_boolean(get_value_prop(rt, td, "writable"), rt)
+            if tw == false &&
+              spec_same_value(get_value_prop(rt, td, "value"), arg(args, 2)) ==
+                false {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt,
+                    "TypeError",
+                    "proxy set trap violated a non-writable data property",
+                  ),
+                ),
+              )
+            }
+          } else if get_value_prop(rt, td, "get") is VUndefined {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt,
+                  "TypeError",
+                  "proxy set trap violated a non-configurable accessor with undefined getter",
+                ),
+              ),
+            )
+          }
+        }
+      }
+    }
     // 10.5.6 [[DefineOwnProperty]] steps 12-20: a true trap result does
     // NOT bypass the target's descriptors / extensibility. Both the
     // Reflect boundary and OrdinarySet's Receiver path (ta_receiver_define)

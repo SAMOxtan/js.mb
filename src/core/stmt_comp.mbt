@@ -93,6 +93,30 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
         // global object (var-env-func-init-global-update-configurable.js).
         // Only the eval channel has this _b33_eval marker, so ordinary
         // Script hoisting and non-configurable properties are untouched.
+        // 16.1.5 GlobalDeclarationInstantiation step 12 / 9.1.1.4.17
+        // CreateGlobalFunctionBinding(N, V, D=false). hoist_func_decls
+        // writes the function into the Script's DeclarativeRecord (env 0's
+        // child), and annexb_eval_publish used to be the ONLY channel that
+        // mirrored it onto the global OBJECT — sloppy-only Annex B code.
+        // A `"use strict"` harness therefore left `globalThis.assert`
+        // undefined while bare `assert` resolved fine, and createRealm's
+        // global-copy loop exported that undefined (Reflect/set.js strict).
+        // CreateGlobalFunctionBinding applies the FULL descriptor when the
+        // property is absent or configurable, and only {value: V} otherwise.
+        if rt.envs[env].parent.length() > 0 &&
+          rt.envs[env].parent[0] == 0 &&
+          rt.envs[0].kind == "global" {
+          let g = rt.global[0]
+          let go = VObj(g)
+          let fl = ch20_flags_of(rt, go, n)
+          if spec_has_own_prop(rt, go, n) == false ||
+            ch20_flag_at(fl, 2) {
+            set_prop(rt, g, n, f)
+            ch20_set_flags(rt, go, n, true, true, false)
+          } else {
+            set_prop(rt, g, n, f)
+          }
+        }
         if rt.envs[env].kind == "global" &&
           rt.envs[env].vars.contains("_b33_eval") {
           let go = VObj(rt.global[0])
