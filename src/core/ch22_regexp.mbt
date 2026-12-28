@@ -159,11 +159,46 @@ fn ch22r_arg_pattern_flags(
       fl = ch22r_flags_of(rt, obj_id_of(p))
     }
   } else if (p is VUndefined) == false {
-    // 22.2.1.1 / B.2.5.1: ? ToString(pattern) — a throwing toString
-    // or a Symbol must propagate (pattern-to-string-err.js).
-    pat = match to_string_checked(p, rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    // A non-RegExp object with IsRegExp true (e.g. {[Symbol.match]:true})
+    // supplies its own source / flags (SM staging contract).
+    let is_obj = match p {
+      VObj(_) | VFunc(_) | VNative(_) => true
+      _ => false
+    }
+    let pir = if is_obj {
+      match sp_is_reg_exp(rt, p) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    } else {
+      false
+    }
+    if pir {
+      let sv = match get_prop_accessor(rt, p, "source") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      pat = match to_string_checked(sv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if has_flags == false {
+        let fv = match get_prop_accessor(rt, p, "flags") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        fl = match to_string_checked(fv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+    } else {
+      // 22.2.1.1 / B.2.5.1: ? ToString(pattern) — a throwing toString
+      // or a Symbol must propagate (pattern-to-string-err.js).
+      pat = match to_string_checked(p, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
     }
   }
   if has_flags {
@@ -657,14 +692,27 @@ fn ch22r_ctor(
   // 22.2.1.1 step 1: ? IsRegExp(pattern) is an observable Get(pattern,
   // @@match). Construct(C, « R, flagsString ») in @@matchAll relies on it
   // (isregexp-called-once.js / isregexp-this-throws.js).
-  let _ = match sp_is_reg_exp(rt, p) {
+  let pattern_is_re = match sp_is_reg_exp(rt, p) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  // RegExp(re) with no flags returns the same object; RegExp(re) with `new`
-  // and explicit-flag variants are resolved through ch22r_resolve_args.
-  if ch22r_is_re_obj(rt, p) && has_flags == false && is_new == false {
-    return Ok(p)
+  // 22.2.1.1 step 3: only the CALL form may return `pattern` itself,
+  // and only when Get(pattern,"constructor") is SameValue with the
+  // active function object C (the main realm's %RegExp% here).
+  // A cross-realm RegExp must be re-created, not passed through.
+  if pattern_is_re && has_flags == false && is_new == false {
+    let pc = match get_prop_accessor(rt, p, "constructor") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let c = if rt.envs.length() > 0 && rt.envs[0].vars.contains("RegExp") {
+      rt.envs[0].vars["RegExp"]
+    } else {
+      VUndefined
+    }
+    if strict_eq(pc, c) {
+      return Ok(p)
+    }
   }
   let (pat, fl) = match ch22r_arg_pattern_flags(rt, args) {
     Ok(x) => x

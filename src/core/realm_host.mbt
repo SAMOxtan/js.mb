@@ -159,6 +159,8 @@ fn host_make_realm(rt : RT) -> Value {
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
     "Iterator", "Generator", "AsyncGenerator", "GeneratorFunction",
     "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper",
+    "EvalError", "RangeError", "ReferenceError", "SyntaxError", "URIError",
+    "AggregateError",
   ]
   let clones : Map[String, Int32] = Map::from_array([])
   let mut i = 0
@@ -229,11 +231,32 @@ fn host_make_realm(rt : RT) -> Value {
     None => ()
   }
   // Built-in prototypes inherit from %Object.prototype% of THEIR realm.
+  // 20.5: the error family's prototypes derive from %Error.prototype%
+  // (of the SAME realm), not directly from %Object.prototype%.
+  let err_family : Array[String] = [
+    "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError",
+    "URIError", "AggregateError",
+  ]
   for n, cid in clones {
     if n != "Object" {
-      match clones.get("Object") {
-        Some(op) => rt.objs[cid].proto[0] = op
-        None => ()
+      let mut is_err = false
+      let mut ei = 0
+      while ei < err_family.length() {
+        if err_family[ei] == n {
+          is_err = true
+        }
+        ei = ei + 1
+      }
+      if is_err && n != "Error" {
+        match clones.get("Error") {
+          Some(ep) => rt.objs[cid].proto[0] = ep
+          None => ()
+        }
+      } else {
+        match clones.get("Object") {
+          Some(op) => rt.objs[cid].proto[0] = op
+          None => ()
+        }
       }
     }
   }
@@ -242,7 +265,8 @@ fn host_make_realm(rt : RT) -> Value {
   let ctor_names : Array[String] = [
     "Object", "Function", "Error", "TypeError", "RegExp", "String", "Array",
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
-    "Iterator",
+    "Iterator", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
+    "URIError", "AggregateError",
   ]
   i = 0
   while i < ctor_names.length() {

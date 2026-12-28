@@ -603,8 +603,12 @@ fn array_elems(rt : RT, v : Value) -> Array[Value] {
 fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   // 20.5.1.1 Error: the instance takes the prototype of its error type when
   // one is registered, so `new TypeError() instanceof TypeError` holds.
-  let mut p = proto_of(rt, "Error")
-  let kp = proto_of(rt, kind)
+  // 9.3 / 20.5.1.1: the instance takes the prototype of its error type
+  // in the RUNNING REALM's Realm Record, not the main realm's.
+  let ep = active_realm_proto(rt, "Error")
+  let mut p = if ep >= 0 { ep } else { proto_of(rt, "Error") }
+  let kp2 = active_realm_proto(rt, kind)
+  let kp = if kp2 >= 0 { kp2 } else { proto_of(rt, kind) }
   if kp >= 0 {
     p = kp
   }
