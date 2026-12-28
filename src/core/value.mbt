@@ -1259,8 +1259,20 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
   // (our projection cache) and this arena property; an ordinary
   // `globalThis.X = ...` only reached the arena, leaving identifier
   // resolution stale (tamper-with-global-object.js sanity check).
-  if id == rt.global[0] && rt.envs[0].vars.contains(key) {
-    rt.envs[0].vars[key] = v
+  // 9.1.1.4 / 9.3: the ObjectRecord of a Global Environment Record IS its
+  // global object. A realm global carries `\0realm_global_env` pointing at
+  // ITS OWN env; call_eval swaps rt.global[0] to that object, so the old
+  // `id == rt.global[0] -> envs[0]` rule mirrored `other.eval('var x=...')`
+  // writes into the MAIN realm's declarative record (eval-realm-indirect.js).
+  // Conversely `g.hits = 0` from the main realm never touched the realm
+  // env's binding, so `hits++` inside a realm setter read undefined -> NaN
+  // (staging/sm/Reflect/set.js). NUL-prefixed keys stay out of own_keys.
+  let ge = match rt.objs[id].props.get(char_of(0) + "realm_global_env") {
+    Some(VNum(d)) => d.to_int()
+    _ => if id == rt.global[0] { 0 } else { -1 }
+  }
+  if ge >= 0 && ge < rt.envs.length() && rt.envs[ge].vars.contains(key) {
+    rt.envs[ge].vars[key] = v
   }
 }
 
