@@ -700,6 +700,19 @@ fn spec_proto_value(rt : RT, name : String) -> Value {
   }
 }
 
+///|
+/// 9.3: a function's [[Prototype]] is the intrinsic of ITS OWN realm.
+/// realm_marked_id returns -1 for main-realm functions, so this is a no-op
+/// outside a realm-specific execution (the usual case).
+fn spec_realm_proto_value(rt : RT, fid : Int32, name : String) -> Value {
+  let rp = realm_marked_id(rt, fid, char_of(0) + "realm_proto_" + name)
+  if rp >= 0 {
+    VObj(rp)
+  } else {
+    spec_proto_value(rt, name)
+  }
+}
+
 // 10.1.1 OrdinaryGetPrototypeOf.
 
 ///|
@@ -753,7 +766,7 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
           rt.funcs[fid].props.contains("_is_generator") ||
           gen_stmts_has_yield(rt.funcs[fid].body)
         ) {
-        return spec_proto_value(rt, "GeneratorFunction")
+        return spec_realm_proto_value(rt, fid, "GeneratorFunction")
       }
       // 27.6: an AsyncGeneratorFunction's [[Prototype]] is
       // %AsyncGeneratorFunction.prototype%, which owns .prototype ===
@@ -767,7 +780,7 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
           rt.funcs[fid].props.contains("_is_async_generator") ||
           gen_stmts_has_yield(rt.funcs[fid].body)
         ) {
-        return spec_proto_value(rt, "AsyncGeneratorFunction")
+        return spec_realm_proto_value(rt, fid, "AsyncGeneratorFunction")
       }
       // 27.5: an AsyncFunction's [[Prototype]] is
       // %AsyncFunction.prototype%, whose constructor is %AsyncFunction%.
@@ -776,7 +789,7 @@ fn spec_get_prototype_of(rt : RT, v : Value) -> Value {
       // so AsyncFunction() produced an ordinary constructable function
       // (AsyncFunction/instance-construct-throws.js).
       if fid >= 0 && fid < rt.funcs.length() && rt.funcs[fid].is_async {
-        return spec_proto_value(rt, "AsyncFunction")
+        return spec_realm_proto_value(rt, fid, "AsyncFunction")
       }
       spec_proto_value(rt, "Function")
     }

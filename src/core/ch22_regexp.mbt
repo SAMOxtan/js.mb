@@ -133,7 +133,15 @@ fn ch22r_make_re(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let id = new_obj(rt, "RegExp", proto_of(rt, "RegExp"))
+  // 9.3: %RegExp.prototype% comes from the RUNNING realm. A regexp
+  // created by other.eval("/foo/") must carry other's constructor, so
+  // `RegExp(otherRegexp)` does NOT return it verbatim.
+  let rrp = active_realm_proto(rt, "RegExp")
+  let id = new_obj(
+    rt,
+    "RegExp",
+    if rrp >= 0 { rrp } else { proto_of(rt, "RegExp") },
+  )
   ch22r_set_meta(rt, id, pattern, norm)
   Ok(VObj(id))
 }
@@ -705,7 +713,18 @@ fn ch22r_ctor(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let c = if rt.envs.length() > 0 && rt.envs[0].vars.contains("RegExp") {
+    // 9.3 / 7.3.22: C is the active function object, i.e. the %RegExp%
+    // of the RUNNING realm. When another realm's RegExp is called, its
+    // own constructor must be used for this SameValue comparison.
+    let rg = if rt.active_realm_global.length() > 0 {
+      rt.active_realm_global[0]
+    } else {
+      -1
+    }
+    let c = if rg >= 0 && rg < rt.objs.length() &&
+      rt.objs[rg].props.contains("RegExp") {
+      rt.objs[rg].props["RegExp"]
+    } else if rt.envs.length() > 0 && rt.envs[0].vars.contains("RegExp") {
       rt.envs[0].vars["RegExp"]
     } else {
       VUndefined

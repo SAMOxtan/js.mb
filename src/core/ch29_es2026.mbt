@@ -968,7 +968,12 @@ fn ch29_make_raw_json(rt : RT, text : String) -> Value {
   // The kind tag ("RawJSON") is the unobservable [[RawJSON]] internal slot.
   let id = new_obj(rt, "RawJSON", -1)
   set_prop(rt, id, "rawJSON", VStr(text))
-  ch20_set_flags(rt, VObj(id), "rawJSON", true, true, true)
+  // 25.5.x: SetIntegrityLevel(obj, frozen) — the sole own property becomes
+  // non-writable and non-configurable (still enumerable), and the object
+  // becomes non-extensible. Object.isFrozen(rawJSON(...)) is asserted by
+  // staging/sm/JSON/parse-with-source.js.
+  ch20_set_flags(rt, VObj(id), "rawJSON", false, true, false)
+  rt.objs[id].extensible[0] = false
   VObj(id)
 }
 

@@ -1558,6 +1558,21 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
   match v {
     VObj(id) =>
       if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Array" {
+        // 7.4.1 GetIterator: the dense fast path is only sound when the
+        // object's @@iterator IS %Array.prototype%.values. An arguments
+        // exotic (kind="Array") with an own Symbol.iterator generator, or
+        // an Array whose @@iterator was overridden, must go through
+        // GetMethod/IteratorStep below (arguments-iterator.js).
+        let ik = ch20_iterator_key(rt)
+        let meth = match get_prop_accessor(rt, v, ik) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let def = get_prop(rt, proto_of(rt, "Array"), ik)
+        if strict_eq(meth, def) == false {
+          let generic = ch20_collect_iterable_generic(rt, v, meth)
+          return generic
+        }
         let ae = rt.objs[id].elems
         let mut i = 0
         while i < ae.length() {
@@ -1585,9 +1600,25 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
   // 7.4.x GetIterator / GetMethod(obj, @@iterator): `? Get` is abrupt-
   // capable. get_value_slot swallowed a throwing @@iterator getter into
   // "value is not iterable" (errors-iterabletolist-failures.js).
-  let meth = match get_prop_accessor(rt, v, ch20_iterator_key(rt)) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  ch20_collect_iterable_generic(rt, v, VUndefined)
+}
+
+///|
+/// 7.4.x GetIterator / IteratorStep on the generic (non-dense) path.
+/// `meth` is VUndefined when the caller did not pre-read @@iterator.
+fn ch20_collect_iterable_generic(
+  rt : RT,
+  v : Value,
+  meth_hint : Value,
+) -> Result[Array[Value], Flow] {
+  let out : Array[Value] = []
+  let meth = if meth_hint is VUndefined {
+    match get_prop_accessor(rt, v, ch20_iterator_key(rt)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  } else {
+    meth_hint
   }
   if ch20_callable(meth) == false {
     return Err(FThrow(error_obj(rt, "TypeError", "value is not iterable")))
@@ -3418,6 +3449,9 @@ fn ch20_error_ctor(
       Err(e) => return Err(e)
     }
     set_prop(rt, id, "errors", make_array(rt, items))
+    // 20.5.8.1: CreateDataPropertyOrThrow + non-enumerable attribute
+    // record (W=true, E=false, C=true).
+    ch20_set_flags(rt, VObj(id), "errors", true, false, true)
   }
   Ok(ev)
 }

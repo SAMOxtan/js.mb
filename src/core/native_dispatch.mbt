@@ -22,6 +22,31 @@ fn not_impl(rt : RT, name : String) -> Result[Value, Flow] {
 /// set_method as a VNative; without a real constructor the staging
 /// `hasOwnProperty("Intl")` regression throws from not_impl. The instance's
 /// format is a placeholder ISO date string, NOT a localization engine.
+/// ECMA-402 9.3: %Intl%.[[FallbackSymbol]] is a distinct well-known-ish
+/// symbol per Realm. Symbol identity in this engine is the VSymbol String,
+/// so a NUL-tagged "s" (described) symbol with a realm-unique suffix gives
+/// description === "IntlLegacyConstructedSymbol" without entering the
+/// global symbol registry.
+fn intl_fallback_symbol(rt : RT) -> Value {
+  let main = VSymbol(
+    "IntlLegacyConstructedSymbol" + char_of(0) + "s" + char_of(0) + "main",
+  )
+  let g = if rt.active_realm_global.length() > 0 {
+    rt.active_realm_global[0]
+  } else {
+    -1
+  }
+  if g >= 0 && g < rt.objs.length() {
+    match rt.objs[g].props.get(char_of(0) + "intl_fallback_symbol") {
+      Some(s) => s
+      _ => main
+    }
+  } else {
+    main
+  }
+}
+
+///|
 fn intl_dtformat_new(rt : RT) -> Value {
   // 9.3 / ECMA-402: OrdinaryCreateFromConstructor's intrinsic default
   // proto is %Intl.DateTimeFormat.prototype%, registered by init_builtins
@@ -34,6 +59,10 @@ fn intl_dtformat_new(rt : RT) -> Value {
   )
   set_prop(rt, id, "format", VNative("Intl.DateTimeFormat.prototype.format"))
   ch20_set_flags(rt, VObj(id), "format", true, false, true)
+  // ECMA-402 legacy constructor path stamps %Intl%.[[FallbackSymbol]] of
+  // the RUNNING realm on the instance; Object.getOwnPropertySymbols finds
+  // it by description "IntlLegacyConstructedSymbol" (per-realm.js).
+  set_prop(rt, id, to_property_key(intl_fallback_symbol(rt), rt), VBool(true))
   VObj(id)
 }
 
@@ -1328,7 +1357,7 @@ fn ch23_apply_newtarget_proto(
           if pp < 0 {
             pp = realm_proto_for(rt, new_target, kind)
           }
-          if pp >= 0 && pp != proto_of(rt, kind) {
+          if pp >= 0 && pp != rt.objs[id].proto[0] {
             rt.objs[id].proto[0] = pp
           }
         }
@@ -1375,7 +1404,7 @@ fn ch23_apply_newtarget_proto(
         }
         match p {
           VObj(pp) =>
-            if pp != proto_of(rt, kind) {
+            if pp != rt.objs[id].proto[0] {
               rt.objs[id].proto[0] = pp
               // 20.5.1.1: with a derived newTarget the instance inherits
               // constructor from newTarget.prototype. error_obj installed
@@ -1480,13 +1509,25 @@ fn call_native_new_t(
     return tm_construct(rt, name, args, new_target)
   }
   if name == "GeneratorFunction" {
-    return ch20_generator_function_ctor(rt, args)
+    let r = match ch20_generator_function_ctor(rt, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, name, new_target)
   }
   if name == "AsyncFunction" {
-    return ch20_async_function_ctor(rt, args)
+    let r = match ch20_async_function_ctor(rt, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, name, new_target)
   }
   if name == "AsyncGeneratorFunction" {
-    return ch20_async_generator_function_ctor(rt, args)
+    let r = match ch20_async_generator_function_ctor(rt, args) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return ch23_apply_newtarget_proto(rt, r, name, new_target)
   }
   if name == "Intl.DateTimeFormat" {
     let r = intl_dtformat_new(rt)
@@ -2044,7 +2085,9 @@ fn call_reflect(
     return Ok(make_array(rt, out))
   }
   if m == "construct" {
-    return reflect_construct(rt, target, arg(args, 1), arg(args, 2))
+    // 28.1.2: the newTarget argument defaults to target ONLY when the
+    // third argument is ABSENT; an explicit undefined is not a constructor.
+    return reflect_construct(rt, target, arg(args, 1), arg(args, 2), args.length() > 2)
   }
   not_impl(rt, "Reflect." + m)
 }
@@ -2181,12 +2224,11 @@ fn reflect_construct(
   target : Value,
   arg_list : Value,
   new_target_arg : Value,
+  has_new_target : Bool,
 ) -> Result[Value, Flow] {
-  let new_target = if new_target_arg is VUndefined {
-    target
-  } else {
-    new_target_arg
-  }
+  // 28.1.2 step 3: "If newTarget is not present, set newTarget to target".
+  // Presence is an ARGUMENT-COUNT property, not a value test.
+  let new_target = if has_new_target { new_target_arg } else { target }
   if is_constructor_value(rt, target) == false ||
     is_constructor_value(rt, new_target) == false {
     return Err(

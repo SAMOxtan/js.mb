@@ -1494,6 +1494,12 @@ fn call_array_like_method(
   if m == "keys" || m == "values" || m == "entries" {
     return array_like_iterator(rt, ov, m, 0.0, 0)
   }
+  // 23.1.3.1: ArraySpeciesCreate(O, 0) is step 2, BEFORE the first
+  // LengthOfArrayLike(O) in step 5. The common pre-scan below observes
+  // "get:length" too early (staging/sm/Array/species.js logs).
+  if m == "concat" {
+    return array_like_concat(rt, ov, args)
+  }
   let full = match array_like_len_full(rt, ov) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)

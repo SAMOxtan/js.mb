@@ -551,7 +551,9 @@ var $262 = {
           Object.prototype.hasOwnProperty.call(g, n)) { continue; }
       try { g[n] = globalThis[n]; } catch (e) {}
     }
-    return { global: g };
+    var rec = { global: g };
+    rec.evalScript = function (src) { return g.eval(src); };
+    return rec;
   },
   gc: function () {},
   detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); },

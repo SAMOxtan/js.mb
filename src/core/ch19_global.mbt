@@ -437,7 +437,10 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     let ge = if realm_g >= 0 {
       match rt.objs[realm_g].props.get(char_of(0) + "realm_global_env") {
         Some(VNum(d)) => d.to_int()
-        _ => 0
+        // 9.1.1.4: never fall back to env 0 (the MAIN realm's global
+        // environment). Writing a `var` there leaked the binding into the
+        // caller's global object (eval-realm-indirect.js).
+        _ => new_env_kind(rt, -1, "global")
       }
     } else {
       match rt.envs[0].vars.get(char_of(0) + "global_lex_env") {

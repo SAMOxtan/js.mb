@@ -145,7 +145,9 @@ fn ch27_fix_async_gen_proto(rt : RT, f : Value) -> Unit {
   if fid < 0 || fid >= rt.funcs.length() {
     return
   }
-  let ap = proto_of(rt, "AsyncGenerator")
+  // 9.3: %AsyncGenerator.prototype% of the RUNNING realm.
+  let arp = active_realm_proto(rt, "AsyncGenerator")
+  let ap = if arp >= 0 { arp } else { proto_of(rt, "AsyncGenerator") }
   if ap < 0 {
     return
   }
@@ -173,7 +175,11 @@ fn ch27_fix_gen_proto(rt : RT, f : Value) -> Unit {
   if fid < 0 || fid >= rt.funcs.length() {
     return
   }
-  let gp = proto_of(rt, "Generator")
+  // 9.3: %Generator.prototype% of the RUNNING realm; the clone's own
+  // [[Prototype]] is that realm's %Object.prototype%, which is what
+  // `gen instanceof other.Object` observes.
+  let grp = active_realm_proto(rt, "Generator")
+  let gp = if grp >= 0 { grp } else { proto_of(rt, "Generator") }
   if gp < 0 {
     return
   }

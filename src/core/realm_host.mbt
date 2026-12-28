@@ -158,7 +158,8 @@ fn host_make_realm(rt : RT) -> Value {
     "Object", "Function", "Error", "TypeError", "RegExp", "String", "Array",
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
     "Iterator", "Generator", "AsyncGenerator", "GeneratorFunction",
-    "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper",
+    "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper", "DataView",
+    "ArrayBuffer", "SharedArrayBuffer",
     "EvalError", "RangeError", "ReferenceError", "SyntaxError", "URIError",
     "AggregateError",
   ]
@@ -266,7 +267,8 @@ fn host_make_realm(rt : RT) -> Value {
     "Object", "Function", "Error", "TypeError", "RegExp", "String", "Array",
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
     "Iterator", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
-    "URIError", "AggregateError",
+    "URIError", "AggregateError", "GeneratorFunction", "AsyncFunction",
+    "AsyncGeneratorFunction", "DataView", "ArrayBuffer", "SharedArrayBuffer",
   ]
   i = 0
   while i < ctor_names.length() {
@@ -365,9 +367,29 @@ fn host_make_realm(rt : RT) -> Value {
   }
   // Realm-specific `eval` so functions created through it inherit the
   // realm's TypeError constructor (private-brand cross-realm cases).
+  // 9.3 / 25.5: %JSON% is a per-realm namespace. The shim copies main
+  // realm globals onto the new global unless it already owns the name, so
+  // installing a stamped clone here keeps `g.JSON.rawJSON(...)` errors in
+  // that realm (JSON/parse-with-source.js). realm_clone_proto turns every
+  // VNative method into a realm-stamped VFunc.
+  match rt.envs[0].vars.get("JSON") {
+    Some(VObj(jid)) => {
+      let jc = realm_clone_proto(rt, jid, te)
+      if jc >= 0 {
+        set_prop(rt, gid, "JSON", VObj(jc))
+      }
+    }
+    _ => ()
+  }
   let ev = realm_stamped_func(rt, "eval", "eval", te, -1)
   set_prop(rt, gid, "eval", ev)
   set_prop(rt, gid, "globalThis", VObj(gid))
+  // ECMA-402 / 9.3: %Intl%.[[FallbackSymbol]] is per-Realm. Hidden key
+  // (NUL prefix) keeps it out of own_keys / getOwnPropertyNames.
+  rt.objs[gid].props[char_of(0) + "intl_fallback_symbol"] = VSymbol(
+    "IntlLegacyConstructedSymbol" + char_of(0) + "s" + char_of(0) +
+      gid.to_string(),
+  )
   // The global object of a fresh realm has ONLY configurable intrinsic
   // properties (globalthis-config-only-properties.js), so nothing here is
   // installed with a non-configurable attribute record.

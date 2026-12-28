@@ -3009,7 +3009,17 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           // made every `/.../u`, `/.../i`, `/.../g` literal behave like
           // a flagless pattern (e.g. `\p{...}` degraded to an identity
           // escape), a whole-family conformance gap.
-          let id = new_obj(rt, "RegExp", proto_of(rt, "RegExp"))
+          // 9.3 / 12.9.5: a literal's [[Prototype]] is the RUNNING
+          // realm's %RegExp.prototype%, exactly like ch22r_make_re. Using
+          // the main intrinsic made `other.eval('/foo/').constructor` be
+          // the main RegExp, so RegExp(otherRegexp) returned it verbatim
+          // (RegExp/constructor-constructor.js).
+          let rrp = active_realm_proto(rt, "RegExp")
+          let id = new_obj(
+            rt,
+            "RegExp",
+            if rrp >= 0 { rrp } else { proto_of(rt, "RegExp") },
+          )
           // 22.2.6.1: toString reads ? Get(R,"flags"), whose getter emits
           // letters in "dgimsuvy" order. new RegExp normalizes via
           // ch22r_validate; the literal path stored the raw "ig" and
@@ -6017,7 +6027,54 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
 }
 
 ///|
+/// 9.3 / 7.3.22: [[Construct]] bypasses call_value's realm publication,
+/// so ArrayCreate / CreateDynamicFunction inside a realm-specific
+/// constructor saw the MAIN realm's intrinsics. Mirror call_value's
+/// save/publish/restore around the whole call so EVERY exit path (including
+/// abrupt ones) is covered by the single restore below.
 fn construct(
+  rt : RT,
+  callee : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let saved_err = rt.active_realm_err[0]
+  let saved_home = rt.active_realm_home[0]
+  let saved_g = rt.active_realm_global[0]
+  match callee {
+    VFunc(fid) =>
+      // 10.2.2: only a realm-specific NATIVE intrinsic constructor needs
+      // the constructor's Realm published around [[Construct]]. For a user
+      // class born in another realm, the [[Construct]] algorithm's own
+      // TypeError / ReferenceError belong to the CURRENT execution context
+      // (the caller's realm), so publishing here made
+      // assert.throws(TypeError, ...) see a different constructor with the
+      // same name (derived-*-realm.js).
+      if fid >= 0 && fid < rt.funcs.length() &&
+        rt.funcs[fid].native.length() > 0 {
+        match rt.funcs[fid].props.get(char_of(0) + "realm_err_ctor") {
+          Some(ec) => rt.active_realm_err[0] = ec
+          _ => ()
+        }
+        match rt.funcs[fid].props.get(char_of(0) + "realm_home_proto") {
+          Some(VNum(d)) => rt.active_realm_home[0] = d.to_int()
+          _ => ()
+        }
+        let rg = realm_global_of_func(rt, fid)
+        if rg >= 0 {
+          rt.active_realm_global[0] = rg
+        }
+      }
+    _ => ()
+  }
+  let out = construct_inner(rt, callee, args)
+  rt.active_realm_err[0] = saved_err
+  rt.active_realm_home[0] = saved_home
+  rt.active_realm_global[0] = saved_g
+  out
+}
+
+///|
+fn construct_inner(
   rt : RT,
   callee : Value,
   args : Array[Value],

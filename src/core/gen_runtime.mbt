@@ -141,7 +141,12 @@ fn gen_create(
   // the generator object's [[Prototype]] is the generator FUNCTION's
   // `.prototype` (which itself inherits the intrinsic prototype, carrying
   // next/return/throw). `g() instanceof g` depends on this link.
-  let mut base = proto_of(rt, kind)
+  // 9.1.14 / 7.3.22 GetFunctionRealm(functionObject): a non-Object
+  // `prototype` falls back to the FUNCTION's realm intrinsic, not the
+  // main realm's (eval-body-proto-realm.js). The realm marker is installed
+  // by make_func / realm_stamped_func and carries the cloned prototypes.
+  let rp = realm_marked_id(rt, fid, char_of(0) + "realm_proto_" + kind)
+  let mut base = if rp >= 0 { rp } else { proto_of(rt, kind) }
   match f.props.get("prototype") {
     Some(VObj(pid)) => if pid >= 0 && pid < rt.objs.length() { base = pid }
     _ => ()
