@@ -524,14 +524,18 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     // inherited getter such as get Symbol.prototype.description is
     // invisible and the read silently returns undefined.
     let mut cur = if oid < 0 {
-      match ov {
-        VSymbol(_) => proto_of(rt, "Symbol")
-        VStr(_) => proto_of(rt, "String")
-        VNum(_) => proto_of(rt, "Number")
-        VBool(_) => proto_of(rt, "Boolean")
-        VBigInt(_) => proto_of(rt, "BigInt")
-        _ => -1
+      // 9.3 / 10.1.8.1: a primitive's intrinsic prototype belongs to
+      // the RUNNING realm's Realm Record, not the main realm's.
+      let kind = match ov {
+        VSymbol(_) => "Symbol"
+        VStr(_) => "String"
+        VNum(_) => "Number"
+        VBool(_) => "Boolean"
+        VBigInt(_) => "BigInt"
+        _ => ""
       }
+      let rp = active_realm_proto(rt, kind)
+      if rp >= 0 { rp } else { proto_of(rt, kind) }
     } else {
       oid
     }
@@ -823,14 +827,18 @@ fn get_prop_accessor_receiver(
     // inherited getter such as get Symbol.prototype.description is
     // invisible and the read silently returns undefined.
     let mut cur = if oid < 0 {
-      match ov {
-        VSymbol(_) => proto_of(rt, "Symbol")
-        VStr(_) => proto_of(rt, "String")
-        VNum(_) => proto_of(rt, "Number")
-        VBool(_) => proto_of(rt, "Boolean")
-        VBigInt(_) => proto_of(rt, "BigInt")
-        _ => -1
+      // 9.3 / 10.1.8.1: a primitive's intrinsic prototype belongs to
+      // the RUNNING realm's Realm Record, not the main realm's.
+      let kind = match ov {
+        VSymbol(_) => "Symbol"
+        VStr(_) => "String"
+        VNum(_) => "Number"
+        VBool(_) => "Boolean"
+        VBigInt(_) => "BigInt"
+        _ => ""
       }
+      let rp = active_realm_proto(rt, kind)
+      if rp >= 0 { rp } else { proto_of(rt, kind) }
     } else {
       oid
     }

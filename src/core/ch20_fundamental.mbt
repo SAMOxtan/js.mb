@@ -2939,6 +2939,22 @@ fn call_function_method(
     // explicitly so [[Construct]] / GetPrototypeFromConstructor can tell
     // a bound newTarget from an ordinary constructor.
     set_func_prop(rt, bid, "_is_bound", VBool(true))
+    // 7.3.22 / 9.3: GetFunctionRealm(boundFn) is the TARGET's realm,
+    // not the realm where bind() ran. make_func inherits the call-scoped
+    // marker, which is the main realm when `%Function.prototype.bind%`
+    // (a shared VNative) creates the wrapper. Copy the target's realm
+    // marker so a realm-owned method's TypeError survives .bind().
+    match this_v {
+      VFunc(tid) =>
+        if tid >= 0 && tid < rt.funcs.length() {
+          for k, v in rt.funcs[tid].props {
+            if slice_str(k, 0, 1) == char_of(0) && k.contains("realm_") {
+              rt.funcs[bid].props[k] = v
+            }
+          }
+        }
+      _ => ()
+    }
     // 10.4.1.2 [[Construct]] needs [[BoundTargetFunction]]: boundThis is
     // deliberately ignored and newTarget may be replaced by the target.
     set_func_prop(rt, bid, "_bound_target", this_v)
