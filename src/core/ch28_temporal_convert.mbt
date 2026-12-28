@@ -1474,6 +1474,23 @@ fn tm_to_temporal(
         tm_set(rt, nid, "calendarId", VStr("iso8601"))
         tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
         if cname == "ZonedDateTime" {
+          // lumen temporal.rs::days_range / CheckISODaysRange: the
+          // WALL-CLOCK date of a ZonedDateTimeString must be within
+          // ±10^8 days of the epoch, even when subtracting the offset
+          // would land the exact instant back inside ±8.64e21 ns.
+          // "-271821-04-19T23:00-01:00[-01:00]" has date -100000001
+          // days and must throw (ZonedDateTime/prototype/{since,until}/
+          // argument-string-limits.js).
+          let day_n = tm_days_from_civil(y, mo, d)
+          if day_n > 100000000 || day_n < 0 - 100000000 {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "RangeError", "date-time is outside the representable range",
+                ),
+              ),
+            )
+          }
           // InterpretISODateTimeOffset: the bracketed time-zone annotation
           // wins, and the epoch is localNs minus the string's UTC offset.
           let tzid = tm_resolve_zdt_tzid(s)

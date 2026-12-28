@@ -518,7 +518,7 @@ globalThis.$DONE = function (error) {
     console.log("__T262_DONE_PASS__");
   } else {
     __t262DoneState = 2;
-    console.log("__T262_DONE_FAIL__");
+    console.log("__T262_DONE_FAIL__ " + String(error && error.message));
   }
 };
 """

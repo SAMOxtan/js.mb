@@ -598,6 +598,27 @@ fn tm_calendar_nudge(
   } else {
     (years * 12 + months).to_double()
   }
+  // lumen temporal.rs::pym_until_since: "The month/increment-1 default
+  // skips rounding entirely (so extreme year-months never compute an
+  // out-of-range rounding boundary)". PlainYearMonth since/until anchors
+  // at the first day of each month; with the default smallestUnit month
+  // and increment 1 the exact difference already IS an integral month
+  // count, so constructing the upper candidate (275760-10-01) and
+  // checking its ISO date limit wrongly rejected the legal maximum
+  // year-month "+275760-09" (argument-string-limits.js).
+  if cname == "PlainYearMonth" && sr == 1 && inc == 1.0 {
+    let fields : Array[Double] = [
+      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    let chosen = floor_d(raw)
+    if lr == 0 {
+      fields[0] = floor_d(chosen / 12.0) * sign
+      fields[1] = (chosen - floor_d(chosen / 12.0) * 12.0) * sign
+    } else {
+      fields[1] = chosen * sign
+    }
+    return Ok(fields)
+  }
   let base0 = floor_d(raw / inc) * inc
   let candidate = base0 + inc
   let (by, bm, bd) = if sr == 0 {
