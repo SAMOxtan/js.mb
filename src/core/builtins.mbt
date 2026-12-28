@@ -1501,7 +1501,17 @@ fn ab_is_detached(rt : RT, id : Int32) -> Bool {
 /// owner carries its own intrinsic kind so IsSharedArrayBuffer and
 /// ValidateSharedIntegerTypedArray can observe it without a side table.
 fn ab_new_kind(rt : RT, size : Int32, kind : String) -> Int32 {
-  let id = new_obj(rt, kind, proto_of(rt, kind))
+  // 9.3 / 25.2.1.1: the Data Block owner belongs to the RUNNING realm.
+  // A TypedArray built by another realm's constructor materialises its
+  // `.buffer` here, so it must inherit THAT realm's %ArrayBuffer.prototype%
+  // (not the main realm's). Same active_realm_proto pattern as regexp
+  // literals and array literals.
+  let arp = active_realm_proto(rt, kind)
+  let id = new_obj(
+    rt,
+    kind,
+    if arp >= 0 { arp } else { proto_of(rt, kind) },
+  )
   let mut i = 0
   while i < size {
     rt.objs[id].elems.push(VNum(0.0))

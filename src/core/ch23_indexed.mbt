@@ -952,15 +952,11 @@ fn ta_from_buffer(
       Err(e) => return Err(e)
     }
   }
-  // Step 3: IsDetachedBuffer is checked AFTER ToIndex(byteOffset), so a
-  // user valueOf that throws still wins over the detach TypeError.
-  if ab_is_detached(rt, bid) {
-    return Err(FThrow(error_obj(rt, "TypeError", "detached buffer")))
-  }
-  let blen = ab_size(rt, bid)
-  if byteoff > blen {
-    return Err(FThrow(error_obj(rt, "RangeError", "byteOffset out of bounds")))
-  }
+  // 22.2.4.5 steps 6-9: ToIndex(byteOffset) -> (step 7) alignment
+  // RangeError -> (step 8.a) ToIndex(length) -> (step 9) IsDetachedBuffer
+  // TypeError. A detached buffer with an UNALIGNED offset must still throw
+  // RangeError, and a length coercion hook that detaches must surface the
+  // TypeError instead of a stale-length view.
   if byteoff % bpe != 0 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "byteOffset not element-aligned")),
@@ -968,6 +964,19 @@ fn ta_from_buffer(
   }
   let tracking = arg(args, 2) is VUndefined
   let mut length = 0
+  if tracking == false {
+    length = match ta_to_index(arg(args, 2), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+  }
+  if ab_is_detached(rt, bid) {
+    return Err(FThrow(error_obj(rt, "TypeError", "detached buffer")))
+  }
+  let blen = ab_size(rt, bid)
+  if byteoff > blen {
+    return Err(FThrow(error_obj(rt, "RangeError", "byteOffset out of bounds")))
+  }
   if tracking {
     // 23.2.5.1.3: a LENGTH-TRACKING view over a RESIZABLE ArrayBuffer
     // derives [[ArrayLength]] from
@@ -983,17 +992,7 @@ fn ta_from_buffer(
     }
     length = (blen - byteoff) / bpe
   } else {
-    length = match ta_to_index(arg(args, 2), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    // 23.2.5.1.2 step 9: IsDetachedBuffer is checked AGAIN after
-    // ToIndex(length). A length coercion hook that detaches the buffer
-    // must surface a TypeError, not a view over a stale byte length
-    // (length-to-number-detachbuffer.js).
-    if ab_is_detached(rt, bid) {
-      return Err(FThrow(error_obj(rt, "TypeError", "detached buffer")))
-    }
+    // Step 9 (IsDetachedBuffer) and ToIndex(length) already ran above.
     if length > (blen - byteoff) / bpe {
       return Err(
         FThrow(error_obj(rt, "RangeError", "typed array length out of bounds")),
