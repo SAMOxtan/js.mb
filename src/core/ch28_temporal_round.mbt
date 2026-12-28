@@ -1138,7 +1138,11 @@ fn tm_duration_round_total(
       // calendar walking (relativeto-*-large-time-component-out-of-range.js,
       // throws-if-date-time-invalid-with-*-relative.js). RoundDuration's
       // civil-axis nudge is a different operation and is not checked here.
-      if is_total {
+      // lumen temporal.rs::total on a PLAIN relative axis uses
+      // TotalRelativeDuration (ISODateWithinLimits at noon), not the
+      // epoch-instant limit: "+275760-09-13" + 5 minutes is a legal
+      // total even though the civil wall clock crosses the max instant.
+      if is_total && r.zoned {
         let dns = tm_duration_ns(rt, id, "0")
         let target = tm_dec_add(r.epoch_ns, dns)
         let elim = "8640000000000000000000"
@@ -1146,6 +1150,33 @@ fn tm_duration_round_total(
           return Err(
             FThrow(error_obj(rt, "RangeError", "relative date out of range")),
           )
+        }
+      }
+      // lumen temporal.rs::diff_pdt_{rounded,total}: on a PLAIN axis the
+      // starting date at MIDNIGHT and the target date + wall time must
+      // both satisfy ISODateTimeWithinLimits, UNLESS the difference is
+      // date-only (empty duration takes the early return above the check).
+      // This is the "outside the representable range for a relativeTo
+      // parameter after conversion to DateTime" gate in
+      // round/total/relativeto-string-limits.js for "-271821-04-19" and
+      // "-271821-04-19T01:00" with a 5-minute duration.
+      if r.zoned == false {
+        let dns = tm_duration_ns(rt, id, "0")
+        if dns != "0" {
+          let lim_dt = "8640000086400000000000"
+          let d1 = tm_dec_mul_small(
+            tm_norm_dec(
+              tm_days_from_civil(r.year, r.month, r.day).to_string(),
+            ),
+            86400000000000.0,
+          )
+          let d2 = tm_dec_add(d1, dns)
+          if tm_dec_cmp(tm_dec_abs(d1), lim_dt) >= 0 ||
+            tm_dec_cmp(tm_dec_abs(d2), lim_dt) >= 0 {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+            )
+          }
         }
       }
       let v = match

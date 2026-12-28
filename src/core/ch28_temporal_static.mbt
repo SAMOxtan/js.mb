@@ -468,6 +468,7 @@ fn tm_parse_iso_parts(
   rt : RT,
   s : String,
   cname : String,
+  rel_string : Bool,
 ) -> Result[
   (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32),
   Flow,
@@ -670,7 +671,14 @@ fn tm_parse_iso_parts(
   // ("-271821-04-20", "+275760-09-13") while letting the two illegal
   // boundary start-of-days ("-271821-04-19", "+275760-09-14T00:00")
   // through. tm_iso_range / tm_days_from_civil stay untouched.
-  if cname == "PlainDateTime" {
+  // lumen temporal.rs::read_relative_to2 (Value::Str branch): a
+  // relativeTo STRING without a zone annotation is checked with
+  // ISODateWithinLimits (the date only, at noon), NOT
+  // ISODateTimeWithinLimits. tm_iso_range above already does exactly
+  // that, so the strict date-time check below would wrongly reject the
+  // minimum date "-271821-04-19" as a relativeTo while still admitting
+  // the same date with a time ("-271821-04-19T01:00").
+  if cname == "PlainDateTime" && rel_string == false {
     let ns_dt = tm_iso_epoch_ns(rt, r)
     let lim_dt = "8640000086400000000000"
     if tm_dec_cmp(ns_dt, lim_dt) >= 0 || tm_dec_cmp(ns_dt, "-" + lim_dt) <= 0 {

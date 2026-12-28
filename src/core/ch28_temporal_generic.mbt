@@ -272,7 +272,7 @@ fn tm_temporal_time_fields(rt : RT, v : Value) -> Result[Array[Int32], Flow] {
         }
       }
       let parts = match
-        tm_parse_iso_parts(rt, "1970-01-01T" + norm, "PlainDateTime") {
+        tm_parse_iso_parts(rt, "1970-01-01T" + norm, "PlainDateTime", false) {
         Ok(x) => x
         Err(e) => return Err(e)
       }

@@ -173,6 +173,20 @@ fn tm_resolve_relative(rt : RT, v : Value) -> Result[TMRel?, Flow] {
     epoch_ns: "",
     zoned: is_zdt,
   }
+  // lumen temporal.rs::read_relative_to2 (Some(tzname) / property-bag
+  // Some(tz) branches): a ZONED relativeTo must additionally satisfy
+  // |epochDays(date)| <= 100000000, even when the resulting epoch
+  // instant happens to stay within +-8.64e21 ns. Without it
+  // "-271821-04-19T23:00-01:00[-01:00]" (date = -100000001 days) is
+  // wrongly accepted by Duration.compare/relativeto-string-limits.js.
+  if is_zdt {
+    let day_n = tm_days_from_civil(rel.year, rel.month, rel.day)
+    if day_n > 100000000 || day_n < 0 - 100000000 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+      )
+    }
+  }
   // 28.x ToRelativeTemporalObject: the zoned axis carries an exact
   // [[EpochNanoseconds]], which differs from the civil local axis by the
   // zone's fixed offset (up to +/-24h). Reading it here avoids a

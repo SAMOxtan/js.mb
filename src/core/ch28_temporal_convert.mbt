@@ -1126,7 +1126,12 @@ fn tm_plain_from_bag(
   // date's following midnight). Mirror the ISO-string path in
   // ch28_temporal_static.mbt: ns must satisfy
   // -lim_dt < ns < lim_dt with lim_dt = nsMaxInstant + nsPerDay.
-  if cname == "PlainDateTime" {
+  // lumen temporal.rs::read_relative_to2 (property-bag branch): a
+  // relativeTo bag is checked with ISODateWithinLimits (tm_iso_range
+  // above, at noon), NOT ISODateTimeWithinLimits. Applying the strict
+  // -lim_dt < ns < lim_dt gate here rejected the legal minimum date
+  // {year:-271821,month:4,day:19} in total/relativeto-date-limits.js.
+  if cname == "PlainDateTime" && for_relative == false {
     let rec : TMISO = {
       year: tm_num_field(rt, nid, "year"),
       month: tm_num_field(rt, nid, "month"),
@@ -1450,7 +1455,7 @@ fn tm_to_temporal(
         tm_duration_parse(rt, s)
       } else {
         let (y, mo, d, h, mi, se, ms, us, ns) = match
-          tm_parse_iso_parts(rt, s, cname) {
+          tm_parse_iso_parts(rt, s, cname, for_relative) {
           Ok(t) => t
           Err(e) => return Err(e)
         }
