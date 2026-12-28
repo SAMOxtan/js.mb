@@ -455,30 +455,38 @@ fn tm_ratio_to_f64(num : String, den : Double) -> Double {
   }
   let neg = num[0].to_int() == 45
   let mut n = tm_dec_abs(num)
-  let mut d = den
+  // den is always an exact integral Double (a Temporal unit length).
+  // Work ENTIRELY in the exact decimal-string domain: tm_dec_div_small
+  // used a Double-domain long division whose `rem * 10 + digit` exceeds
+  // 2**53 for unit lengths near 2.7e15, costing one ulp in
+  // total/precision-exact-mathematical-values-5.js (42/31 gave
+  // 1.3548387096774195 instead of 1.3548387096774193).
+  let mut d = tm_int_dec(den)
   let mut exp = 0
   let lo = "4503599627370496"
   let hi = "9007199254740992"
-  let (q0, r0) = tm_dec_div_small(n, d)
+  let (q0, r0) = bi_divmod(n, d)
   let mut q = q0
   let mut r = r0
   while tm_dec_cmp(q, lo) < 0 {
     n = tm_dec_mul_small(n, 2.0)
     exp = exp - 1
-    let (a, b) = tm_dec_div_small(n, d)
+    let (a, b) = bi_divmod(n, d)
     q = a
     r = b
   }
   while tm_dec_cmp(q, hi) >= 0 {
-    d = d * 2.0
+    d = tm_dec_mul_small(d, 2.0)
     exp = exp + 1
-    let (a, b) = tm_dec_div_small(n, d)
+    let (a, b) = bi_divmod(n, d)
     q = a
     r = b
   }
-  let two_r = 2.0 * r
+  let two_r = tm_dec_mul_small(r, 2.0)
+  let cmp = tm_dec_cmp(two_r, d)
   let odd = (q[q.length() - 1].to_int() - 48) % 2 == 1
-  let m = tm_dec_number(q) + (if two_r > d || (two_r == d && odd) { 1.0 } else { 0.0 })
+  let m = tm_dec_number(q) +
+    (if cmp > 0 || (cmp == 0 && odd) { 1.0 } else { 0.0 })
   let mut val = m
   while exp > 0 {
     val = val * 2.0

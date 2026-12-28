@@ -264,15 +264,19 @@ fn tm_dec_to_double(s : String) -> Double? {
   }
   let neg = s[0].to_int() == 45
   let body = if neg { slice_str(s, 1, s.length()) } else { s }
-  let mut acc = 0.0
   let mut i = 0
   while i < body.length() {
     let c = body[i].to_int()
     if c < 48 || c > 57 {
       return None
     }
-    acc = acc * 10.0 + (c - 48).to_double()
     i = i + 1
   }
-  Some(if neg { 0.0 - acc } else { acc })
+  // 7.1.12.1 / 28.x: 𝔽 of an exact decimal INTEGER must be the NEAREST
+  // Double. Horner in the Double domain loses one ulp for values above
+  // 2**53 (8692288669465520373761 -> 8.69228866946552e+21 instead of
+  // 8.692288669465521e+21), which broke BalanceTimeDuration fixtures.
+  // Reuse the lexer's correctly-rounded decimal -> binary64 path.
+  let v = @lexer.dec_to_double(body, 0)
+  Some(if neg { 0.0 - v } else { v })
 }

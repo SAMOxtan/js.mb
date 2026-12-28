@@ -480,9 +480,18 @@ fn tm_rel_total_units(
   } else {
     tm_dec_add(tm_rel_local_ns(rel, end_date), rem_ns)
   }
-  let frac = tm_dec_number(tm_dec_abs(tm_dec_sub(end_ns, base_ns))) /
-    tm_dec_number(unit_ns)
-  let v = n.to_double() + frac
+  // lumen temporal.rs::nudge_calendar_unit: total is 𝔽 of ONE exact
+  // rational (r1*den + progress*incr*sign)/den, not
+  // 𝔽(n) + 𝔽(num)/𝔽(den). The two-rounding version returned
+  // 1.3548387096774195 instead of 1.3548387096774193 for
+  // total/precision-exact-mathematical-values-5.js.
+  let frac_num = tm_dec_abs(tm_dec_sub(end_ns, base_ns))
+  let den = tm_dec_number(unit_ns)
+  let num = tm_dec_add(
+    tm_dec_mul_small(tm_norm_dec(n.to_string()), den),
+    frac_num,
+  )
+  let v = tm_ratio_to_f64(num, den)
   if neg {
     0.0 - v
   } else {
