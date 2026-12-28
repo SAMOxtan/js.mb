@@ -23,7 +23,15 @@ fn not_impl(rt : RT, name : String) -> Result[Value, Flow] {
 /// `hasOwnProperty("Intl")` regression throws from not_impl. The instance's
 /// format is a placeholder ISO date string, NOT a localization engine.
 fn intl_dtformat_new(rt : RT) -> Value {
-  let id = new_obj(rt, "Intl.DateTimeFormat", proto_of(rt, "Object"))
+  // 9.3 / ECMA-402: OrdinaryCreateFromConstructor's intrinsic default
+  // proto is %Intl.DateTimeFormat.prototype%, registered by init_builtins
+  // under the constructor's own dispatch name.
+  let ip = proto_of(rt, "Intl.DateTimeFormat")
+  let id = new_obj(
+    rt,
+    "Intl.DateTimeFormat",
+    if ip >= 0 { ip } else { proto_of(rt, "Object") },
+  )
   set_prop(rt, id, "format", VNative("Intl.DateTimeFormat.prototype.format"))
   ch20_set_flags(rt, VObj(id), "format", true, false, true)
   VObj(id)
@@ -1481,7 +1489,20 @@ fn call_native_new_t(
     return ch20_async_generator_function_ctor(rt, args)
   }
   if name == "Intl.DateTimeFormat" {
-    return Ok(intl_dtformat_new(rt))
+    let r = intl_dtformat_new(rt)
+    if new_target is VUndefined {
+      return Ok(r)
+    }
+    // 9.1.1.3.3 GetPrototypeFromConstructor(newTarget,
+    // "%Intl.DateTimeFormat.prototype%"): derive the prototype from
+    // newTarget, falling back to its realm's intrinsic when "prototype"
+    // is not an Object (intl402/DateTimeFormat/proto-from-ctor-realm.js).
+    return ch23_apply_newtarget_proto(
+      rt,
+      r,
+      "Intl.DateTimeFormat",
+      new_target,
+    )
   }
   if name == "DisposableStack" || name == "AsyncDisposableStack" {
     return ds_new_stack_t_checked(rt, name, new_target)
