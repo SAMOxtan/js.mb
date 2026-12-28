@@ -9,13 +9,18 @@
 ///|
 /// 28.x Duration.compare: an end point (starting point + duration) must
 /// stay inside the valid epoch / ISO range.
-fn tm_compare_end_out_of_range(r : TMRel, v : String) -> Bool {
+fn tm_compare_end_out_of_range(r : TMRel, v : String, need : Bool) -> Bool {
+  if need == false {
+    return false
+  }
   let lim = "8640000000000000000000"
   if r.zoned {
     let t = tm_dec_add(r.epoch_ns, v)
-    tm_dec_cmp(t, lim) >= 0 || tm_dec_cmp(t, "-" + lim) <= 0
+    tm_dec_cmp(t, lim) > 0 || tm_dec_cmp(t, "-" + lim) < 0
   } else {
-    tm_dec_cmp(tm_dec_abs(v), lim) >= 0
+    // lumen temporal.rs::compare checks the plain-axis span against
+    // MAX_TIME_NS (2**53 s in ns), not the epoch-instant limit.
+    tm_dec_cmp(tm_dec_abs(v), "9007199254740992000000000") >= 0
   }
 }
 
@@ -111,8 +116,28 @@ fn tm_static(
           // (relativeto-plaindate-add24hourdaystonormalizedtimeduration-
           // out-of-range.js, throws-when-target-zoned-date-time-
           // outside-valid-limits.js).
-          if tm_compare_end_out_of_range(r, ad) ||
-            tm_compare_end_out_of_range(r, bd) {
+          // lumen temporal.rs::compare: the end points are computed
+          // (and range-checked) ONLY when a calendar unit or `days` is
+          // present. Pure time-unit durations compare their exact totals
+          // directly, so a relativeTo sitting exactly at the maximum
+          // instant is still legal (compare/relativeto-string-limits.js
+          // validStrings) while the out-of-range strings are rejected
+          // during ToRelativeTemporalObject.
+          let need_endpoints = {
+            let ks = ["years", "months", "weeks", "days"]
+            let mut hit = false
+            let mut z = 0
+            while z < ks.length() {
+              if tm_dur_double_field(rt, ai, ks[z]) != 0.0 ||
+                tm_dur_double_field(rt, bi, ks[z]) != 0.0 {
+                hit = true
+              }
+              z = z + 1
+            }
+            hit
+          }
+          if tm_compare_end_out_of_range(r, ad, need_endpoints) ||
+            tm_compare_end_out_of_range(r, bd, need_endpoints) {
             return Err(
               FThrow(
                 error_obj(rt, "RangeError", "duration is outside the valid range"),

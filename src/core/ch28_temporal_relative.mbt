@@ -572,6 +572,26 @@ fn tm_rel_round_or_total(
       FThrow(error_obj(rt, "RangeError", "relative date out of range")),
     )
   }
+  // 28.x NudgeToZonedTime: the adjacent LOCAL DAY boundary (in the
+  // duration's sign direction) must itself be a valid epoch instant.
+  // At the maximum instant a forward day is out of range even for an
+  // empty duration (Duration/prototype/round/next-day-out-of-range.js),
+  // while a negative duration walks backward and stays legal
+  // (relativeto-zoneddatetime-at-limits.js).
+  if rel.zoned && sr > 3 && lr <= 3 {
+    let day_ns = "86400000000000"
+    let edge = if neg {
+      tm_dec_sub(rel.epoch_ns, day_ns)
+    } else {
+      tm_dec_add(rel.epoch_ns, day_ns)
+    }
+    if tm_dec_cmp(edge, epoch_lim) > 0 ||
+      tm_dec_cmp(edge, "-" + epoch_lim) < 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+      )
+    }
+  }
   // Calendar smallestUnit: nudge to the nearest calendar-unit boundary
   // on the local axis before balancing back to largestUnit.
   let eff_ns = if cal_smallest {
