@@ -1587,6 +1587,56 @@ fn spec_check_stmts(
         }
       }
       SFor(init, test_expr, update, body) => {
+        // 14.7.1.2: `for ( LexicalDeclaration ; ... ) Statement` has the
+        // SAME ForDeclaration early errors as 14.6.4. Without them a body
+        // `var x` shadowing the head's `let/const x` became a runtime Error
+        // (head-*-bound-names-in-stmt.js).
+        match init {
+          Some(SVar(vk, ds)) => {
+            let for_lex = match vk {
+              KLet | KConst => true
+              _ => false
+            }
+            if for_lex {
+              let hn : Array[String] = []
+              let mut di = 0
+              while di < ds.length() {
+                spec_pat_names(ds[di].0, hn)
+                di = di + 1
+              }
+              let mut hi = 0
+              while hi < hn.length() {
+                if hn[hi] == "let" {
+                  return Err(
+                    "SyntaxError: BoundNames of ForDeclaration contains let",
+                  )
+                }
+                let mut hj = 0
+                while hj < hi {
+                  if hn[hj] == hn[hi] {
+                    return Err(
+                      "SyntaxError: BoundNames of ForDeclaration contains duplicate entries",
+                    )
+                  }
+                  hj = hj + 1
+                }
+                hi = hi + 1
+              }
+              let bv : Array[String] = []
+              spec_var_declared_names_stmt(body, bv)
+              let mut bi = 0
+              while bi < hn.length() {
+                if array_has(bv, hn[bi]) {
+                  return Err(
+                    "SyntaxError: ForDeclaration BoundName also occurs in VarDeclaredNames of Statement",
+                  )
+                }
+                bi = bi + 1
+              }
+            }
+          }
+          _ => ()
+        }
         match init {
           Some(x) => {
             // 14.6.1: `for ( Expression[~In] ; ... )`. A YieldExpression

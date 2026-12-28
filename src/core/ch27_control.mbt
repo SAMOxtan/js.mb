@@ -286,9 +286,10 @@ fn ch27_promise_resolve(rt : RT, c : Value, x : Value) -> Result[Value, Flow] {
   let resolve_fn = get_prop(rt, cid, "_resolve")
   match call_value(rt, VUndefined, resolve_fn, [x]) {
     Ok(_) => ()
-    Err(FThrow(e)) => {
-      let _ = ch27_cap_direct(rt, cap, "rejected", e)
-    }
+    // 27.2.1.4 step 4 is `Perform ? Call(...)`: the abrupt completion
+    // PROPAGATES to the caller (IfAbruptCloseIterator /
+    // IfAbruptRejectPromise), it does not silently reject `cap`.
+    Err(FThrow(e)) => return Err(FThrow(e))
     Err(f) => return Err(f)
   }
   Ok(get_prop(rt, cid, "_promise"))
@@ -460,16 +461,28 @@ fn ch27_resolve(rt : RT, pid : Int32, v : Value) -> Unit {
 /// facade calls this at microtask checkpoints (after each program evaluation).
 pub fn run_pending_jobs(rt : RT) -> Unit {
   // FIFO without shifting the backing array: jobs enqueued by a job are
-  // appended and consumed in the same drain pass (27.2.1.2). The old
-  // copy-left loop was O(n^2) on deep promise chains.
-  let mut head = 0
-  while head < rt.jobs.length() {
-    let job = rt.jobs[head]
-    head = head + 1
+  // appended and consumed in the same drain pass (27.2.1.2). The cursor is
+  // SHARED on the Realm, so a nested drain (async_await_value calls this
+  // from inside a job) keeps consuming from the current position rather
+  // than replaying index 0 and recursing forever.
+  let outermost = rt.jobs_draining[0] == false
+  if outermost {
+    rt.jobs_draining[0] = true
+  }
+  while rt.jobs_head[0] < rt.jobs.length() {
+    let job = rt.jobs[rt.jobs_head[0]]
+    rt.jobs_head[0] = rt.jobs_head[0] + 1
     let _ = ch27_run_job(rt, job)
   }
-  while rt.jobs.length() > 0 {
-    let _ = rt.jobs.pop()
+  // Only the outermost drain may tear down the queue. A nested drain that
+  // cleared it here would delete undispatched jobs and end the checkpoint
+  // early (fromAsync / CEK Await interleaving).
+  if outermost {
+    while rt.jobs.length() > 0 {
+      let _ = rt.jobs.pop()
+    }
+    rt.jobs_head[0] = 0
+    rt.jobs_draining[0] = false
   }
 }
 
@@ -487,6 +500,10 @@ fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
     // 27.6.1.3 AsyncGeneratorEnqueue: resume one CEK step as a microtask.
     if job_kind == "async-generator" {
       return agen_run_job(rt, id)
+    }
+    // 23.1.2.x Array.fromAsync: the loop starts after the caller returns.
+    if job_kind == "array-from-async" {
+      return ch29_run_from_async_start(rt, id)
     }
     let reaction = get_prop(rt, id, "_reaction")
     let mode = match get_prop(rt, id, "_mode") {
@@ -545,6 +562,9 @@ fn ch27_run_reaction(
   }
   if kind == "async-function" {
     return af_run_reaction(rt, rid, mode, argv)
+  }
+  if kind == "async-generator-return" {
+    return agen_run_return_reaction(rt, rid, mode, argv)
   }
   if kind == "async-from-sync" {
     // 27.1.5.2 AsyncFromSyncIteratorContinuation's onFulfilled:
@@ -760,7 +780,20 @@ fn ch27_promise_combine(
   // 27.2.4.1.1 GetPromiseResolve: an abrupt Get(C, "resolve") rejects the
   // result capability instead of throwing out of Promise.all/race/any.
   let promise_resolve = match get_prop_accessor(rt, c, "resolve") {
-    Ok(v) => if ch27_callable(v) { v } else { VNative("Promise.resolve") }
+    Ok(v) => {
+      // 27.2.4.1.1: IsCallable(promiseResolve) false -> TypeError. The
+      // abrupt completion is IfAbruptRejectPromise'd through the capability,
+      // so GetIterator is never reached (and poisoned @@iterator getters
+      // stay unobserved).
+      if ch27_callable(v) == false {
+        ch27_cap_direct(
+          rt, cap, "rejected",
+          error_obj(rt, "TypeError", "Promise.resolve is not callable"),
+        )
+        return Ok(result)
+      }
+      v
+    }
     Err(FThrow(e)) => {
       ch27_cap_direct(rt, cap, "rejected", e)
       return Ok(result)
@@ -823,7 +856,9 @@ fn ch27_promise_combine(
     // `Invoke(nextPromise, "then", « onFulfilled, onRejected »)` rather
     // than PerformPromiseThen: an own `then` on a promise instance must be
     // called (test/built-ins/Promise/race/resolve-prms-cstm-then.js).
-    let on_fulfilled = if kind == "race" {
+    let on_fulfilled = if kind == "race" || kind == "any" {
+      // 27.2.4.5: ANY's onFulfilled is capability.[[Resolve]] itself, NOT
+      // a resolve-element function with [[AlreadyCalled]].
       cap_resolve
     } else {
       ch27_make_step_fn(rt, st_id, i, "fulfilled")

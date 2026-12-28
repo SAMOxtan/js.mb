@@ -188,6 +188,14 @@ pub(all) struct RT {
   // 27.2.1.2 Promise EnqueueJob: FIFO queue of opaque job values drained at
   // microtask checkpoints by `run_pending_jobs` (9.5 Jobs).
   jobs : Array[Value]
+  // Shared FIFO cursor. `run_pending_jobs` may be re-entered from inside a
+  // job (async_await_value), so the cursor must live on the Realm: every
+  // nested drain continues from the same position instead of replaying
+  // index 0 (which used to recurse forever).
+  jobs_head : Array[Int32]
+  // True while an outer drain owns the queue. Nested drains must NOT clear
+  // `jobs` / reset `jobs_head`, or they truncate the checkpoint mid-flight.
+  jobs_draining : Array[Bool]
   // 16.2 Module graph (P3). The whole graph is owned by the Realm: the host
   // supplies source text keyed by specifier, the core owns loading, the
   // four-phase link, evaluation and the async module state machine. Keeping
@@ -467,6 +475,8 @@ fn new_rt() -> RT {
     private_brand_seq: [0],
     construct_target: [VUndefined],
     jobs: [],
+    jobs_head: [0],
+    jobs_draining: [false],
     module_sources: Map::from_array([]),
     modules: [],
     module_by_spec: Map::from_array([]),

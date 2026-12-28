@@ -190,6 +190,91 @@ fn iter_get_async(rt : RT, v : Value) -> Result[Value, Flow] {
 }
 
 ///|
+/// 7.4.1 GetIteratorFromMethod: the [[IteratorMethod]] was ALREADY obtained
+/// by GetMethod, so calling Get(obj, @@iterator) a second time would be an
+/// extra observable property access. `iter_get` is the convenience wrapper
+/// that performs the lookup itself; callers that own the method (Array.fromAsync,
+/// ForIn/OfHeadEvaluation) must use this entry point instead.
+fn iter_get_from_method(
+  rt : RT,
+  v : Value,
+  iter_method : Value,
+) -> Result[Value, Flow] {
+  if ch27_callable(iter_method) == false {
+    match v {
+      VStr(s) => {
+        let it = iter_string_code_points(rt, s)
+        match iter_record_next(rt, it) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        return Ok(it)
+      }
+      _ =>
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", to_string(v, rt) + " is not iterable"),
+          ),
+        )
+    }
+  }
+  match call_value(rt, v, iter_method, []) {
+    Ok(x) =>
+      if iter_is_object(x) {
+        match iter_record_next(rt, x) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        Ok(x)
+      } else {
+        Err(
+          FThrow(
+            error_obj(rt, "TypeError", "@@iterator did not return an object"),
+          ),
+        )
+      }
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// 23.1.2.x / 14.7.5.6: async-hint GetIterator with the methods already
+/// returned by GetMethod(@@asyncIterator) / GetMethod(@@iterator). No further
+/// Get on the object's iterator keys is performed.
+fn iter_get_async_from_methods(
+  rt : RT,
+  v : Value,
+  amethod : Value,
+  syncmethod : Value,
+) -> Result[Value, Flow] {
+  if ch27_callable(amethod) {
+    let it = match call_value(rt, v, amethod, []) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if iter_is_object(it) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "@@asyncIterator did not return an object"),
+        ),
+      )
+    }
+    match iter_record_next(rt, it) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    set_prop(rt, obj_id_of(it), "_agen_yield_async", VBool(true))
+    return Ok(it)
+  }
+  let it = match iter_get_from_method(rt, v, syncmethod) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  set_prop(rt, obj_id_of(it), "_agen_yield_async", VBool(false))
+  Ok(it)
+}
+
+///|
 /// 7.4.2 IteratorStep: return the IteratorResult object, or None when done.
 fn iter_step(rt : RT, it : Value) -> Result[Value?, Flow] {
   // 7.4.1: [[NextMethod]] is captured once by GetIteratorFromMethod,

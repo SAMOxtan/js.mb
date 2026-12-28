@@ -1256,8 +1256,9 @@ fn ch29_array_from_async(
   }
   let has_iter = is_nullish(am) == false || is_nullish(sm) == false
   if has_iter {
-    // steps 7-8: the iterator is obtained BEFORE Construct(C).
-    let it = match iter_get_async(rt, items) {
+    // steps 7-8: the iterator is obtained BEFORE Construct(C), using the
+    // methods already returned by GetMethod (no second Get on the keys).
+    let it = match iter_get_async_from_methods(rt, items, am, sm) {
       Ok(x) => x
       Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
       Err(f) => return Err(f)
@@ -1277,49 +1278,41 @@ fn ch29_array_from_async(
     } else {
       make_array(rt, [])
     }
-    let mut k : Int32 = 0
-    let mut limit : Int32 = 0
-    while limit < 1000000 {
-      let step = match async_iter_next_value(rt, it, is_async) {
-        Ok(x) => x
-        Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
-        Err(f) => return Err(f)
+    // 23.1.2.x step 9: `Call([[NextMethod]], ...)` precedes
+    // `Await(nextResult)`, so the FIRST IteratorStepValue is observable
+    // inside the call ("the first element of items has been read"). Only the
+    // remaining iterations are deferred to a PromiseJob, so later mutations
+    // of items are still visible. Park the loop state as DATA on the job.
+    let cap = ch27_new_pending_promise(rt)
+    let first = match async_iter_next_value(rt, it, is_async) {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        ch29_fa_fail(rt, it, cap, e)
+        return Ok(cap)
       }
-      let v = match step {
-        None => break
-        Some(x) => x
-      }
-      let mapped = if has_mapper {
-        let m = match
-          call_value(rt, this_arg, mapfn, [v, VNum(k.to_double())]) {
-          Ok(x) => x
-          Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
-          Err(f) => return Err(f)
-        }
-        match async_await_value(rt, m) {
-          Ok(x) => x
-          Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
-          Err(f) => return Err(f)
-        }
-      } else {
-        v
-      }
-      // step 9.k: CreateDataPropertyOrThrow(A, Pk, mappedValue).
-      match array_like_cdp(rt, a, k.to_string(), mapped) {
-        Ok(_) => ()
-        Err(FThrow(e)) => return ch29_async_close_reject(rt, it, e)
-        Err(f) => return Err(f)
-      }
-      k = k + 1
-      limit = limit + 1
-    }
-    // step 9.g.vii.1: Set(A, "length", 𝔽(k), true) when done.
-    match array_like_set_throw(rt, a, "length", VNum(k.to_double())) {
-      Ok(_) => ()
-      Err(FThrow(e)) => return Ok(make_rejected_promise(rt, e))
       Err(f) => return Err(f)
     }
-    return Ok(make_promise(rt, a))
+    let first_none = match first {
+      None => true
+      _ => false
+    }
+    let first_v = match first {
+      Some(x) => x
+      None => VUndefined
+    }
+    let job = new_obj(rt, "PromiseJob", -1)
+    set_prop(rt, job, "_kind", VStr("array-from-async"))
+    set_prop(rt, job, "_it", it)
+    set_prop(rt, job, "_is_async", VBool(is_async))
+    set_prop(rt, job, "_a", a)
+    set_prop(rt, job, "_mapfn", mapfn)
+    set_prop(rt, job, "_this_arg", this_arg)
+    set_prop(rt, job, "_has_mapper", VBool(has_mapper))
+    set_prop(rt, job, "_cap", cap)
+    set_prop(rt, job, "_first_none", VBool(first_none))
+    set_prop(rt, job, "_first_value", first_v)
+    rt.jobs.push(VObj(job))
+    return Ok(cap)
   }
   // step 10: asyncItems is neither AsyncIterable nor Iterable -> array-like.
   let array_like = ch20_to_object_value(rt, items)
@@ -1383,3 +1376,105 @@ fn ch29_array_from_async(
   }
   Ok(make_promise(rt, a))
 }
+
+///|
+/// 23.1.2.x step 9, resumed from the PromiseJob. IfAbruptCloseAsyncIterator
+/// is routed through ch29_async_close_reject (close errors supersede).
+fn ch29_fa_fail(rt : RT, it : Value, cap : Value, e : Value) -> Unit {
+  match ch29_async_close_reject(rt, it, e) {
+    Ok(p) => {
+      let pp = obj_id_of(p)
+      ch27_reject(rt, obj_id_of(cap), get_prop(rt, pp, "_reason"))
+    }
+    Err(_) => ()
+  }
+}
+
+///|
+fn ch29_run_from_async_start(rt : RT, jid : Int32) -> Result[Value, Flow] {
+  let it = get_prop(rt, jid, "_it")
+  let is_async = match get_prop(rt, jid, "_is_async") {
+    VBool(b) => b
+    _ => false
+  }
+  let a = get_prop(rt, jid, "_a")
+  let mapfn = get_prop(rt, jid, "_mapfn")
+  let this_arg = get_prop(rt, jid, "_this_arg")
+  let has_mapper = match get_prop(rt, jid, "_has_mapper") {
+    VBool(b) => b
+    _ => false
+  }
+  let cap = get_prop(rt, jid, "_cap")
+  let pid = obj_id_of(cap)
+  let first_none = match get_prop(rt, jid, "_first_none") {
+    VBool(b) => b
+    _ => false
+  }
+  let mut pending : Value? = if first_none {
+    None
+  } else {
+    Some(get_prop(rt, jid, "_first_value"))
+  }
+  let mut k : Int32 = 0
+  let mut limit : Int32 = 0
+  while limit < 1000000 {
+    let v = match pending {
+      Some(x) => {
+        pending = None
+        x
+      }
+      None => {
+        let step = match async_iter_next_value(rt, it, is_async) {
+          Ok(x) => x
+          Err(FThrow(e)) => {
+            ch29_fa_fail(rt, it, cap, e)
+            return Ok(VUndefined)
+          }
+          Err(f) => return Err(f)
+        }
+        match step {
+          Some(x) => x
+          None => break
+        }
+      }
+    }
+    let mapped = if has_mapper {
+      let m = match call_value(rt, this_arg, mapfn, [v, VNum(k.to_double())]) {
+        Ok(x) => x
+        Err(FThrow(e)) => {
+          ch29_fa_fail(rt, it, cap, e)
+          return Ok(VUndefined)
+        }
+        Err(f) => return Err(f)
+      }
+      match async_await_value(rt, m) {
+        Ok(x) => x
+        Err(FThrow(e)) => {
+          ch29_fa_fail(rt, it, cap, e)
+          return Ok(VUndefined)
+        }
+        Err(f) => return Err(f)
+      }
+    } else {
+      v
+    }
+    match array_like_cdp(rt, a, k.to_string(), mapped) {
+      Ok(_) => ()
+      Err(FThrow(e)) => {
+        ch29_fa_fail(rt, it, cap, e)
+        return Ok(VUndefined)
+      }
+      Err(f) => return Err(f)
+    }
+    k = k + 1
+    limit = limit + 1
+  }
+  match array_like_set_throw(rt, a, "length", VNum(k.to_double())) {
+    Ok(_) => ch27_resolve(rt, pid, a)
+    Err(FThrow(e)) => ch27_reject(rt, pid, e)
+    Err(_) => ()
+  }
+  Ok(VUndefined)
+}
+
+///|

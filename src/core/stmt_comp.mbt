@@ -358,17 +358,26 @@ fn eval_try_comp(
       }
     None => ()
   }
-  // 14.15.2: with a normal Finally completion the TryStatement's value
-  // is B/C's completion VERBATIM — including an empty completion.
-  // UpdateEmpty(V, undefined) belongs to the enclosing
-  // StatementList/Script-level evaluation, not here; filling it in at
-  // this level made `eval('4; { using x = null; }')` lose the 4
-  // (using/cptn-value.js) because desugar_using wraps the block in a
-  // try/finally whose finally is normal.
-  match f.kind {
+  // 14.15.2/14.15.3: `Return ? UpdateEmpty(F, undefined)` belongs to
+  // the TryStatement ITSELF, not to the enclosing StatementList. Leaving
+  // the completion EMPTY let StatementList's UpdateEmpty(s, V) backfill
+  // the previous statement's value (`1; try{}finally{}` -> 1).
+  // Exception: desugar_using's synthetic try/finally must stay empty so
+  // `4; { using x = null; }` still yields 4 (using/cptn-value.js).
+  let using_desugar = match fin {
+    Some(fbody) => is_using_dispose_fin(fbody)
+    None => false
+  }
+  // Step 5 is UNCONDITIONAL: `Return ? UpdateEmpty(F, undefined)` applies
+  // to abrupt F too (e.g. a `break` inside Finally). Filling an empty
+  // break completion here is what stops the enclosing Block's
+  // StatementList from backfilling its own V into the break value
+  // (cptn-finally-wo-catch / completion-values.js).
+  let result = match f.kind {
     CNormal => c
     _ => f
   }
+  if using_desugar { result } else { update_empty(result, VUndefined) }
 }
 
 ///|
@@ -381,6 +390,7 @@ fn loop_iter(
   c : Comp,
   v : Value,
   label : String,
+  in_switch : Bool,
 ) -> Result[Value, Comp] {
   // 14.13: consecutive labels share their statement. A `continue` naming
   // any label in THIS loop's label set belongs here; a jump to an outer
@@ -402,13 +412,22 @@ fn loop_iter(
     CNormal => Ok(next)
     CContinue => if c.target.length() == 0 || own { Ok(next) } else { Err(c) }
     CBreak =>
-      // `next` includes the current statement's accumulated value; using
-      // the loop's older `v` here would drop `{ 8; break; }` down to
-      // undefined (14.12.2 CaseBlockEvaluation).
-      if c.target.length() == 0 {
-        Err(normal_c(next))
-      } else if own {
-        Err(update_empty(c, next))
+      // 14.7.1 BreakableStatement: a break completion with an empty
+      // [[Value]] becomes NormalCompletion(undefined). Only Switch's
+      // 14.12.2 CaseBlockEvaluation keeps the accumulated V (`{ 8; break; }`).
+      // Iteration statements must NOT backfill with the loop's V; that
+      // leaked -99 out of `finally { break; }` in the cptn-* suite.
+      if c.target.length() == 0 || own {
+        if in_switch {
+          if c.target.length() == 0 {
+            Err(normal_c(next))
+          } else {
+            Err(update_empty(c, next))
+          }
+        } else {
+          let filled = update_empty(c, VUndefined)
+          Err({ ..filled, kind: CNormal, })
+        }
       } else {
         Err(c)
       }
@@ -479,7 +498,7 @@ fn eval_while_comp(
       return normal_c(v)
     }
     let s = eval_stmt_comp(rt, env, this_v, body)
-    match loop_iter(rt, s, v, label) {
+    match loop_iter(rt, s, v, label, false) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -502,7 +521,7 @@ fn eval_do_while_comp(
   let mut hops = 0
   while hops < 100000 {
     let s = eval_stmt_comp(rt, env, this_v, body)
-    match loop_iter(rt, s, v, label) {
+    match loop_iter(rt, s, v, label, false) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -744,6 +763,12 @@ fn eval_for_comp(
       for_optional_stmt_can_capture(init)
     )
   let mut active = loop_env
+  // 14.7.4.3 step 2: the FIRST per-iteration environment exists before
+  // the first test, so closures from the initializer keep the initial
+  // binding values while the test/increment mutate the next Record.
+  if names.length() > 0 && captures {
+    active = new_iter_env(rt, env, active, names)
+  }
   let mut v = VUndefined
   let mut hops = 0
   while hops < 100000 {
@@ -760,7 +785,7 @@ fn eval_for_comp(
       None => ()
     }
     let s = eval_stmt_comp(rt, active, this_v, body)
-    match loop_iter(rt, s, v, label) {
+    match loop_iter(rt, s, v, label, false) {
       Ok(nv) => v = nv
       Err(out) => return out
     }
@@ -948,6 +973,23 @@ fn eval_for_in_comp(
         j = j + 1
         continue
       }
+      // 13.7.5.13 step 6.d: a lexical ForDeclaration gets a FRESH
+      // declarative environment each iteration, parented at `env` (the
+      // loop-entry environment). Closures created in the body therefore
+      // capture their own key instead of the last one.
+      let lexical = match (_k, pat_expr) {
+        (KLet, None) | (KConst, None) => true
+        _ => false
+      }
+      let iter_env = if lexical {
+        let e = new_env(rt, env)
+        if _k is KConst {
+          spec_mark_const(rt, e, pat)
+        }
+        e
+      } else {
+        loop_env
+      }
       let bound = match pat_expr {
         Some(t) => assign_pattern(rt, loop_env, this_v, t, keys[j])
         None =>
@@ -961,17 +1003,17 @@ fn eval_for_in_comp(
                 // (catch-redeclared-for-in-var.js).
                 put_value(rt, resolve_binding(rt, env, n), keys[j])
               } else {
-                bind_pattern(rt, loop_env, loop_env, pat, keys[j])
+                bind_pattern(rt, iter_env, iter_env, pat, keys[j])
               }
-            _ => bind_pattern(rt, loop_env, loop_env, pat, keys[j])
+            _ => bind_pattern(rt, iter_env, iter_env, pat, keys[j])
           }
       }
       let _ = match bound {
         Ok(_) => ()
         Err(f) => return comp_of_flow(f)
       }
-      let s = eval_stmt_comp(rt, loop_env, this_v, body)
-      match loop_iter(rt, s, v, label) {
+      let s = eval_stmt_comp(rt, iter_env, this_v, body)
+      match loop_iter(rt, s, v, label, false) {
         Ok(nv) => v = nv
         Err(out) => return out
       }
@@ -1044,7 +1086,7 @@ fn eval_for_in_comp(
         match bound {
           Ok(_) => {
             let s = eval_stmt_comp(rt, bound_env, this_v, body)
-            match loop_iter(rt, s, v, label) {
+            match loop_iter(rt, s, v, label, false) {
               Ok(nv) => {
                 v = nv
                 running = true
@@ -1299,7 +1341,7 @@ fn eval_for_await_comp(
             }
           Ok(_) => {
             let s = eval_stmt_comp(rt, loop_env, this_v, body)
-            match loop_iter(rt, s, v, label) {
+            match loop_iter(rt, s, v, label, false) {
               Ok(nv) => {
                 v = nv
                 running = true
@@ -1408,7 +1450,7 @@ fn eval_switch_comp(
       CContinue => return update_empty(s, v)
       _ => ()
     }
-    match loop_iter(rt, s, v, label) {
+    match loop_iter(rt, s, v, label, true) {
       Ok(nv) => v = nv
       Err(out) => return out
     }

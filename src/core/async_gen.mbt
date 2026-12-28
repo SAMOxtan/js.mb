@@ -46,6 +46,10 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
   }
   if state == "suspendedStart" {
     let pid = obj_id_of(p)
+    if action == "return" {
+      agen_return_completion(rt, gid, arg, pid)
+      return p
+    }
     match
       agen_yield_await(
         rt,
@@ -89,24 +93,27 @@ fn agen_yield_await(rt : RT, gid : Int32, res : Value) -> Result[Value, Flow] {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      if to_boolean(done, rt) {
-        return Ok(res)
-      }
       let v = match get_prop_accessor(rt, VObj(id), "value") {
         Ok(x) => x
         Err(e) => return Err(e)
       }
+      // 27.6.3.8: Await(value) applies to AsyncGeneratorResolve with
+      // done=true too — `it.return(promise)` must deliver the unwrapped
+      // value. Only the abrupt-Await RESUME-with-throw path is specific to
+      // a suspended yield (done=false).
       let awaited = match async_await_value(rt, v) {
         Ok(x) => x
         Err(FThrow(e)) => {
-          // 27.6.3.8 / 27.6.3.13 AsyncGeneratorUnwrapYieldResumption:
-          // an abrupt Await resumes the generator with a throw
-          // completion BEFORE the capability is rejected. Without this
-          // the body keeps running after `yield Promise.reject(error)`
-          // and the next `next()` yields "unreachable" instead of done.
-          let _ = match gen_next(rt, gid, "throw", e) {
-            Ok(_) => ()
-            Err(_) => ()
+          if to_boolean(done, rt) == false {
+            // 27.6.3.8 / 27.6.3.13 AsyncGeneratorUnwrapYieldResumption:
+            // an abrupt Await resumes the generator with a throw
+            // completion BEFORE the capability is rejected. Without this
+            // the body keeps running after `yield Promise.reject(error)`
+            // and the next `next()` yields "unreachable" instead of done.
+            let _ = match gen_next(rt, gid, "throw", e) {
+              Ok(_) => ()
+              Err(_) => ()
+            }
           }
           return Err(FThrow(e))
         }
@@ -117,6 +124,116 @@ fn agen_yield_await(rt : RT, gid : Int32, res : Value) -> Result[Value, Flow] {
     }
     _ => Ok(res)
   }
+}
+
+///|
+/// 27.6.3.5 step 8: a queued RETURN completion is awaited BEFORE the
+/// generator is resumed, and a suspendedStart/completed generator is not
+/// resumed at all. Settles the request capability with the IteratorResult.
+fn agen_return_completion(
+  rt : RT,
+  gid : Int32,
+  arg : Value,
+  pid : Int32,
+) -> Unit {
+  let state = match get_prop(rt, gid, "_state") {
+    VStr(x) => x
+    _ => ""
+  }
+  // 27.6.3.5 step 8.a: PromiseResolve(%Promise%, completion.[[Value]]).
+  let ctor = get_prop(rt, rt.global[0], "Promise")
+  let p = match ch27_promise_resolve(rt, ctor, arg) {
+    Ok(x) => x
+    Err(FThrow(e)) => {
+      // 27.6.3.4 AsyncGeneratorReject: the abrupt completion resumes the
+      // generator with a throw completion (body try/catch can observe it).
+      if state == "suspendedYield" {
+        match
+          agen_yield_await(
+            rt,
+            gid,
+            match gen_next(rt, gid, "throw", e) {
+              Ok(v) => v
+              Err(FThrow(e2)) => {
+                ch27_settle(rt, pid, "rejected", e2)
+                return
+              }
+              Err(_) => return
+            },
+          ) {
+          Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
+          Err(FThrow(e2)) => ch27_settle(rt, pid, "rejected", e2)
+          Err(_) => ()
+        }
+      } else {
+        ch27_settle(rt, pid, "rejected", e)
+      }
+      return
+    }
+    Err(_) => return
+  }
+  // 27.6.3.5 steps 8.b-d: a reaction on the shared job FIFO, so a promise
+  // resolved later in the same script turn is still observed.
+  let rid = ch27_make_reaction(
+    rt, "async-generator-return", VUndefined, VUndefined, VUndefined,
+  )
+  set_prop(rt, rid, "_gid", VNum(gid.to_double()))
+  set_prop(rt, rid, "_cap", VObj(pid))
+  set_prop(rt, rid, "_resume", VBool(state == "suspendedYield"))
+  ch27_attach_to(rt, obj_id_of(p), VObj(rid))
+}
+
+///|
+/// 27.6.3.6 / 27.6.3.7 AsyncGeneratorReturnOnFulfilled/OnRejected: settle
+/// the request capability with the AWAITED value. A suspendedYield generator
+/// is resumed with a return completion so its finally blocks still run.
+fn agen_run_return_reaction(
+  rt : RT,
+  rid : Int32,
+  mode : String,
+  argv : Value,
+) -> Result[Value, Flow] {
+  let gid = match get_prop(rt, rid, "_gid") {
+    VNum(d) => d.to_int()
+    _ => -1
+  }
+  let pid = obj_id_of(get_prop(rt, rid, "_cap"))
+  if gid < 0 || pid < 0 {
+    return Ok(VUndefined)
+  }
+  let resume = match get_prop(rt, rid, "_resume") {
+    VBool(b) => b
+    _ => false
+  }
+  if mode == "rejected" {
+    set_prop(rt, gid, "_state", VStr("completed"))
+    ch27_settle(rt, pid, "rejected", argv)
+    return Ok(VUndefined)
+  }
+  if resume == false {
+    // suspendedStart / completed: the body is never resumed.
+    set_prop(rt, gid, "_state", VStr("completed"))
+    ch27_settle(rt, pid, "fulfilled", iter_result(rt, argv, true))
+    return Ok(VUndefined)
+  }
+  match
+    agen_yield_await(
+      rt,
+      gid,
+      match gen_next(rt, gid, "return", argv) {
+        Ok(v) => v
+        Err(FThrow(e)) => {
+          ch27_settle(rt, pid, "rejected", e)
+          return Ok(VUndefined)
+        }
+        Err(f) => return Err(f)
+      },
+    ) {
+    Ok(v) => ch27_settle(rt, pid, "fulfilled", v)
+    Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
+    Err(f) => return Err(f)
+  }
+  Ok(VUndefined)
 }
 
 ///|
@@ -136,6 +253,10 @@ fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
   let arg = get_prop(rt, jid, "_arg")
   let pid = obj_id_of(get_prop(rt, jid, "_result"))
   if gid < 0 || pid < 0 {
+    return Ok(VUndefined)
+  }
+  if action == "return" {
+    agen_return_completion(rt, gid, arg, pid)
     return Ok(VUndefined)
   }
   match

@@ -2510,6 +2510,18 @@ fn gen_unwind(
 /// 27.4.1.3 GeneratorStart / 27.4.1.4 GeneratorResume: run the CEK machine
 /// until the next suspension, a return, or an uncaught throw. The returned
 /// Value is a fresh IteratorResult object (10.1.6.6).
+///|
+/// The completion SHAPE belongs to the frame, not to a global turn flag.
+/// gen_resume can be re-entered while an async-function turn is active
+/// (an Array.fromAsync job drains jobs, which may call generator.next()).
+/// rt.async_cek[0] is still true there, so using it made a generator's
+/// natural completion return VUndefined instead of an IteratorResult.
+fn gen_is_async_frame(rt : RT, gid : Int32) -> Bool {
+  gid >= 0 && gid < rt.objs.length() &&
+  rt.objs[gid].kind == "AsyncFunctionFrame"
+}
+
+///|
 fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
   let stack : Array[GK] = if rt.gen_frames.contains(gid) {
     rt.gen_frames[gid]
@@ -2544,7 +2556,7 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
               gen_complete(rt, gid)
               // 27.7.5.1: an async function's result is the RAW body
               // completion value, not an IteratorResult object.
-              out = if rt.async_cek[0] {
+              out = if gen_is_async_frame(rt, gid) {
                 Ok(VUndefined)
               } else {
                 Ok(gen_iter_result(rt, VUndefined, true))
@@ -2580,7 +2592,7 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
             Some(c) => ctrl = c
             None => {
               gen_complete(rt, gid)
-              out = if rt.async_cek[0] {
+              out = if gen_is_async_frame(rt, gid) {
                 Ok(v)
               } else {
                 Ok(gen_iter_result(rt, v, true))
