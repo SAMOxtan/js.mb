@@ -97,6 +97,22 @@ fn global_has_binding(rt : RT, name : String) -> Bool {
 }
 
 ///|
+/// 9.1.1.4: the object record of a Global Environment Record is the global
+/// object bound to THAT env (fix28b stamps it under `\0realm_global`).
+/// Reading it from the call stack's active realm redirected main-realm
+/// identifier reads into another realm after `other.eval(...)`.
+fn global_obj_of_env(rt : RT, env : Int32) -> Int32 {
+  if env >= 0 && env < rt.envs.length() {
+    match rt.envs[env].vars.get(char_of(0) + "realm_global") {
+      Some(VNum(d)) => d.to_int()
+      _ => rt.global[0]
+    }
+  } else {
+    rt.global[0]
+  }
+}
+
+///|
 /// 9.1.1.1.6 GetBindingValue ( N, S ), with the TDZ invariant.
 /// `env` is the *owning* Environment Record produced by resolve_binding
 /// (reference.mbt); no second chain walk is performed here.
@@ -152,7 +168,7 @@ fn env_get_binding_value(
     if e.vars.contains(cur_name) {
       return Ok(e.vars[cur_name])
     }
-    return Ok(get_prop(rt, current_global(rt), cur_name))
+    return Ok(get_prop(rt, global_obj_of_env(rt, cur_env), cur_name))
   }
   Err(
     FThrow(

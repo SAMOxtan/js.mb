@@ -462,6 +462,11 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       }
     }
     let saved_global = rt.global[0]
+    let saved_ag = if rt.active_realm_global.length() > 0 {
+      rt.active_realm_global[0]
+    } else {
+      -1
+    }
     if realm_g >= 0 {
       rt.global[0] = realm_g
     }
@@ -472,6 +477,9 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
     // goal), so `new.target` in the eval string is a Syntax Error.
     let r = exec_program_in(rt, src, ge, [], false)
     rt.global[0] = saved_global
+    if rt.active_realm_global.length() > 0 {
+      rt.active_realm_global[0] = saved_ag
+    }
     rt.eval_env[0] = saved_env
     rt.eval_this[0] = saved_this
     rt.strict[0] = saved_strict
