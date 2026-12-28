@@ -179,6 +179,34 @@ fn host_make_realm(rt : RT) -> Value {
       cid.to_double(),
     )
   }
+  // 9.3 / ECMA-402: the host shim shares the single %Intl% namespace
+  // object across realms, so each realm's %Intl.X.prototype% intrinsic IS
+  // the main realm's registered prototype. Record it under the exact key
+  // realm_proto_for(newTarget, name) consults, so a non-Object
+  // newTarget.prototype falls back to that realm's intrinsic
+  // (intl402/*/proto-from-ctor-realm.js).
+  let intl_proto_names : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat",
+    "Locale", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter",
+  ]
+  let mut iz = 0
+  while iz < intl_proto_names.length() {
+    let pn = "Intl." + intl_proto_names[iz]
+    let pp = proto_of(rt, pn)
+    if pp >= 0 {
+      rt.funcs[func_id_of(te)].props[char_of(0) + "realm_proto_" + pn] = VNum(
+        pp.to_double(),
+      )
+    }
+    iz = iz + 1
+  }
+  // 9.3 / 9.1.1.4: each realm owns its own Global Environment Record.
+  // Indirect eval through `other.eval` must declare vars/functions on
+  // THAT realm's global object, not the main realm's (18.2.1.1 step 11).
+  let realm_env = new_env_kind(rt, -1, "global")
+  rt.objs[gid].props[char_of(0) + "realm_global_env"] = VNum(
+    realm_env.to_double(),
+  )
   // 3.1: a ShadowRealm constructed from THIS realm's constructor must
   // inherit the cloned `ShadowRealm.prototype` (whose evaluate method is
   // stamped with this realm's TypeError), not the main realm's.
