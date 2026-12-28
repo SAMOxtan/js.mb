@@ -512,21 +512,40 @@ fn call_regexp_method(
       ),
     )
   }
-  // 22.2.6.1 RegExp.prototype.toString.
+  // 22.2.6.11 RegExp.prototype.toString: only Type(R) is Object; then
+  // ? Get(R, "source") and ? Get(R, "flags"), NOT RequireInternalSlot.
+  // A realm's %RegExp.prototype% has NO [[OriginalSource]] slot, but its
+  // own source/flags getters return "(?:)" / "" for that exact object
+  // (22.2.3.x SameValue exception). Going through [[Get]] is what makes
+  // `RegExp.prototype.toString.call(otherRegExp.prototype)` yield
+  // "/(?:)/" (prototype-different-global.js).
   if m == "toString" {
-    let id = match ch22r_need_re(rt, m, this_v) {
-      Ok(v) => v
+    if ch27_is_object(this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "RegExp.prototype.toString called on non-object",
+          ),
+        ),
+      )
+    }
+    let sv = match get_prop_accessor(rt, this_v, "source") {
+      Ok(x) => x
       Err(e) => return Err(e)
     }
-    ch22r_sync(rt, id)
-    return Ok(
-      VStr(
-        "/" +
-        ch22r_source_str(ch22r_pattern_of(rt, id)) +
-        "/" +
-        ch22r_flags_of(rt, id),
-      ),
-    )
+    let pat = match to_string_checked(sv, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let fv = match get_prop_accessor(rt, this_v, "flags") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let fl = match to_string_checked(fv, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr("/" + pat + "/" + fl))
   }
   // Annex B.2.5.1 RegExp.prototype.compile (normative optional).
   if m == "compile" {

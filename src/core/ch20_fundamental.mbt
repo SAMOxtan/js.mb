@@ -3242,7 +3242,14 @@ fn call_symbol_static(
       VSymbol(_) => return Ok(existing)
       _ => ()
     }
-    let sym = VSymbol(key)
+    // 20.4.2: a registered symbol is NOT a well-known symbol. VSymbol's
+    // identity is its String, so a plain VSymbol("Symbol.iterator") would
+    // compare equal to the well-known one and make
+    // `Symbol.iterator !== Symbol.for("Symbol.iterator")` false. The NUL
+    // tag is stripped by symbol_description and round-trips through
+    // to_property_key / ch20_symbol_of_key, so the registry stays a
+    // singleton table while well-known symbols stay OUT of it.
+    let sym = VSymbol(key + char_of(0) + "f")
     set_prop(rt, reg, key, sym)
     return Ok(sym)
   }
