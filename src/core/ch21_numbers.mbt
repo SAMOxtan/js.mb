@@ -1333,6 +1333,31 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     if pw == a {
       return Ok(VNum(kk.to_double()))
     }
+    // ch21_ln's atanh series loses a few ulp on large arguments, and
+    // dividing by ln10 amplifies it: log10(3.6e12) came out 4 ulp low
+    // while log10(36) was exact, so
+    // log10(3.6e12)+log10(1e11)-log10(36) === 22 failed with
+    // 21.999999999999996 (precision-exact-mathematical-values-6.js).
+    // Reduce to a mantissa in [1,10) and add the decimal exponent: both
+    // 3.6e12 and 36 then share the SAME log10(3.6) approximation.
+    if is_nan(a) == false && a > 0.0 && a != inf() {
+      let mut mant = a
+      let mut k10 = 0
+      while mant >= 10.0 {
+        mant = mant / 10.0
+        k10 = k10 + 1
+      }
+      while mant < 1.0 {
+        mant = mant * 10.0
+        k10 = k10 - 1
+      }
+      if mant == 1.0 {
+        return Ok(VNum(k10.to_double()))
+      }
+      return Ok(
+        VNum(ch21_ln(mant) / ch21_lc_ln10() + k10.to_double()),
+      )
+    }
     return Ok(VNum(ch21_ln(a) / ch21_lc_ln10()))
   }
   if m == "log1p" {
@@ -1542,6 +1567,36 @@ fn ch21_int64_to_radix(n : Int64, radix : Int32) -> String {
 }
 
 ///|
+///|
+/// 21.1.3.6 BigInt.prototype.toString(radix): BigInts are arbitrary
+/// precision, so convert the canonical DECIMAL string by repeated exact
+/// division (bi_divmod), never by projecting through Int64. The old
+/// ch21_int64_to_radix(ch21_int64_of_str(s)) wrapped
+/// 5692187493500000000000n to -7856425276251449344 and broke
+/// precision-exact-mathematical-values-6.js.
+fn ch21_bigint_to_radix(s : String, radix : Int32) -> String {
+  let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  let neg = s.length() > 0 && s[0].to_int() == 45
+  let mut body = tm_dec_abs(s)
+  if body == "0" {
+    return "0"
+  }
+  let r = radix.to_string()
+  let mut buf = ""
+  while body != "0" {
+    let (q, rem) = bi_divmod(body, r)
+    let ri = if rem.length() == 1 {
+      rem[0].to_int() - 48
+    } else {
+      (rem[0].to_int() - 48) * 10 + (rem[1].to_int() - 48)
+    }
+    buf = slice_str(digits, ri, ri + 1) + buf
+    body = q
+  }
+  if neg { "-" + buf } else { buf }
+}
+
+///|
 fn ch21_bigint_this(rt : RT, this_v : Value) -> Result[String, Flow] {
   let bad = FThrow(
     error_obj(
@@ -1685,7 +1740,7 @@ fn ch21_bigint_method(
         ),
       )
     }
-    return Ok(VStr(ch21_int64_to_radix(ch21_int64_of_str(s), radix)))
+    return Ok(VStr(ch21_bigint_to_radix(s, radix)))
   }
   if m == "valueOf" {
     let s = match ch21_bigint_this(rt, this_v) {

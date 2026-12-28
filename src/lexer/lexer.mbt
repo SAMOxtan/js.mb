@@ -524,7 +524,22 @@ fn dec_str_to_double(digits : String, exp10 : Int32) -> Double {
   if digits == "0" {
     return 0.0
   }
-  let mut p = digits
+  // dec_cmp compares decimal strings by LENGTH first, so a leading zero
+  // (Number("0.2915...") builds digits "02915...") makes dec_ge_pow2
+  // pick the wrong binary exponent and the result lands 1 ulp high.
+  // Strip leading zeros before any exact decimal-string arithmetic.
+  let mut si = 0
+  while si < digits.length() - 1 && digits[si].to_int() == 48 {
+    si = si + 1
+  }
+  let units = digits.code_units()
+  let out : Array[Char] = []
+  let mut ui = si
+  while ui < units.length().to_int() {
+    out.push(Int32::unsafe_to_char(units[ui].to_int()))
+    ui = ui + 1
+  }
+  let mut p = String::from_array(out)
   let mut q = "1"
   let k = exp10
   if exp10 >= 0 {
