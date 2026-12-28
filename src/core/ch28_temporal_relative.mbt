@@ -247,8 +247,19 @@ fn tm_rel_date_diff(
   hi : (Int32, Int32, Int32),
   largest : Int32,
   smallest : Int32,
+  since_mode : Bool,
 ) -> Array[Double] {
-  let (y, m, d) = tm_calendar_ymd(lo, hi)
+  // lumen temporal.rs::diff_date is `a`-anchored and SIGNED: a backward
+  // difference borrows month lengths near the ANCHOR, so
+  // -diff_date(anchor, end) != diff_date(end, anchor). RoundDuration on
+  // a negative duration must use the "since" decomposition anchored at
+  // the relativeTo date (round/relativeto-balances-up-differently-
+  // depending-on-relative-date.js: -40d from 2020-03-01 is -1mo -11d).
+  let (y, m, d) = if since_mode {
+    tm_calendar_ymd_since(lo, hi)
+  } else {
+    tm_calendar_ymd(lo, hi)
+  }
   let out : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   if largest == 0 {
     out[0] = y.to_double()
@@ -258,13 +269,19 @@ fn tm_rel_date_diff(
     out[1] = (y * 12 + m).to_double()
     out[3] = d.to_double()
   } else if largest == 2 {
-    let days = tm_days_from_civil(hi.0, hi.1, hi.2) -
+    let mut days = tm_days_from_civil(hi.0, hi.1, hi.2) -
       tm_days_from_civil(lo.0, lo.1, lo.2)
+    if since_mode {
+      days = 0 - days
+    }
     out[2] = (days / 7).to_double()
     out[3] = (days % 7).to_double()
   } else {
-    let days = tm_days_from_civil(hi.0, hi.1, hi.2) -
+    let mut days = tm_days_from_civil(hi.0, hi.1, hi.2) -
       tm_days_from_civil(lo.0, lo.1, lo.2)
+    if since_mode {
+      days = 0 - days
+    }
     out[3] = days.to_double()
   }
   // 28.x DifferenceISODate / RoundDuration: when the smallest unit is
@@ -675,20 +692,21 @@ fn tm_rel_round_or_total(
     let v = tm_ratio_to_f64(abs_ns, u)
     return Ok(Some(VNum(if neg { 0.0 - v } else { v })))
   }
-  let f = tm_rel_date_diff(
-    if neg {
-      end_date
-    } else {
-      anchor
-    },
-    if neg {
-      anchor
-    } else {
-      end_date
-    },
-    lr,
-    sr,
-  )
+  // ZONED axes resolve instants through add_zoned / diff_zdt_rounded,
+  // whose negative-direction decomposition is not the plain "since"
+  // one — keep the historical forward difference there
+  // (round/relativeto-zoneddatetime-at-limits.js).
+  let f = if neg && rel.zoned == false {
+    tm_rel_date_diff(end_date, anchor, lr, sr, true)
+  } else {
+    tm_rel_date_diff(
+      if neg { end_date } else { anchor },
+      if neg { anchor } else { end_date },
+      lr,
+      sr,
+      false,
+    )
+  }
   let folded = if cal_smallest {
     f
   } else {
