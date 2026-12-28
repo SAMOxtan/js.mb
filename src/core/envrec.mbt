@@ -226,7 +226,7 @@ fn env_set_mutable_binding(
     if e.kind == "global" {
       let g = match e.vars.get(char_of(0) + "realm_global") {
         Some(VNum(d)) => d.to_int()
-        _ => current_global(rt)
+        _ => rt.global[0]
       }
       if spec_has_own_prop(rt, VObj(g), name) {
         set_prop(rt, g, name, v)

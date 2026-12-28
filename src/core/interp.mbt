@@ -3202,7 +3202,15 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
     EHole => normal_c(VUndefined)
     ESpread(x) => eval_expr(rt, env, this_v, x)
     EArray(items) => {
-      let id = new_obj(rt, "Array", proto_of(rt, "Array"))
+      // 13.2.3.4 / 9.3: an array literal belongs to the RUNNING realm.
+      // g.eval("[1,2,3]") must inherit g's cloned %Array.prototype% so
+      // `g.a.concat()` resolves the realm-stamped method (Array/species.js).
+      let arp = active_realm_proto(rt, "Array")
+      let id = new_obj(
+        rt,
+        "Array",
+        if arp >= 0 { arp } else { proto_of(rt, "Array") },
+      )
       let mut i = 0
       while i < items.length() {
         match items[i] {

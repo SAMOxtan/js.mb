@@ -12,13 +12,31 @@ fn ab_species_constructor(
   rt : RT,
   o : Value,
   default_ctor : Value,
+  default_name : String,
 ) -> Result[Value, Flow] {
   let c = match get_prop_accessor(rt, o, "constructor") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 25.2.3.13 / 9.3: SpeciesConstructor's defaultConstructor is the
+  // %ArrayBuffer% of the REALM that O belongs to. A realm-stamped
+  // constructor carries its realm global through the same marker as
+  // realm_global_of_func; use it for BOTH `g.a.slice(...)` and
+  // `ArrayBuffer.prototype.slice.call(g.a, ...)`.
+  let mut dc = default_ctor
+  match c {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains(char_of(0) + "realm_err_ctor") {
+        let g = realm_global_of_func(rt, fid)
+        if g >= 0 && g < rt.objs.length() {
+          dc = get_prop(rt, g, default_name)
+        }
+      }
+    _ => ()
+  }
   if c is VUndefined {
-    return Ok(default_ctor)
+    return Ok(dc)
   }
   let is_obj = match c {
     VObj(_) | VFunc(_) | VNative(_) => true
@@ -35,7 +53,7 @@ fn ab_species_constructor(
     Err(e) => return Err(e)
   }
   if is_nullish(s) {
-    return Ok(default_ctor)
+    return Ok(dc)
   }
   if is_constructor_value(rt, s) == false {
     return Err(
@@ -115,7 +133,12 @@ fn ab_species_slice(
       "ArrayBuffer"
     },
   )
-  let ctor = match ab_species_constructor(rt, this_v, default_ctor) {
+  let ctor = match ab_species_constructor(
+    rt,
+    this_v,
+    default_ctor,
+    if kind == "SharedArrayBuffer" { "SharedArrayBuffer" } else { "ArrayBuffer" },
+  ) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

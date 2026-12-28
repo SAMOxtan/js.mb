@@ -185,7 +185,7 @@ fn sp_regexp_split(
   // 7.3.20 defaultConstructor is the %RegExp% intrinsic itself, not the
   // result of calling it. The global environment holds the constructor.
   let default_ctor = rt.envs[0].vars["RegExp"]
-  let c = match ab_species_constructor(rt, rx, default_ctor) {
+  let c = match ab_species_constructor(rt, rx, default_ctor, "RegExp") {
     Ok(x) => x
     Err(e) => return Err(e)
   }

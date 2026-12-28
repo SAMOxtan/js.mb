@@ -551,6 +551,10 @@ var $262 = {
           Object.prototype.hasOwnProperty.call(g, n)) { continue; }
       try { g[n] = globalThis[n]; } catch (e) {}
     }
+    // INTERPRETING.md: $262 is provided by the host to EVERY realm.
+    // Cross-realm tests call otherGlobal.$262.detachArrayBuffer(...), so
+    // re-use the very same host object rather than skipping the name.
+    g.$262 = $262;
     var rec = { global: g };
     rec.evalScript = function (src) { return g.eval(src); };
     return rec;

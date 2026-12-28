@@ -208,6 +208,13 @@ fn host_make_realm(rt : RT) -> Value {
   // Indirect eval through `other.eval` must declare vars/functions on
   // THAT realm's global object, not the main realm's (18.2.1.1 step 11).
   let realm_env = new_env_kind(rt, -1, "global")
+  // 9.1.1.4: bind the record to ITS global object. call_eval restores
+  // rt.global[0] right after the eval, so a function created here still
+  // needs this marker to sync `var` writes (Reflect/set.js,
+  // eval-realm-indirect.js).
+  rt.envs[realm_env].vars[char_of(0) + "realm_global"] = VNum(
+    gid.to_double(),
+  )
   rt.objs[gid].props[char_of(0) + "realm_global_env"] = VNum(
     realm_env.to_double(),
   )

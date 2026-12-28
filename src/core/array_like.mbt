@@ -493,12 +493,10 @@ fn array_like_iterate(
     return Ok(VUndefined)
   }
   if m == "filter" || m == "map" {
-    if m == "filter" {
-      let _ = match array_like_set_throw(rt, a, "length", VNum(n.to_double())) {
-        Ok(__jsmb_v) => __jsmb_v
-        Err(__jsmb_e) => return Err(__jsmb_e)
-      }
-    }
+    // 23.1.3.7: filter has NO final Set(A, "length", n). The result's
+    // length comes from the CreateDataPropertyOrThrow calls above; an
+    // extra write is observable through a @@species Proxy's set trap
+    // (staging/sm/Array/species.js: "set:length:3" in the log).
     return Ok(a)
   }
   if m == "find" {

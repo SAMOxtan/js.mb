@@ -1595,6 +1595,7 @@ fn init_runtime(rt : RT) -> Unit {
   let genv = new_env_kind(rt, -1, "global")
   let g = new_obj(rt, "global", proto_of(rt, "Object"))
   rt.global[0] = g
+  rt.envs[genv].vars[char_of(0) + "realm_global"] = VNum(g.to_double())
   rt.envs[genv].vars["globalThis"] = VObj(g)
 
   init_ch19(rt)
