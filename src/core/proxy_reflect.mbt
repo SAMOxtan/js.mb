@@ -124,13 +124,18 @@ fn proxy_reflect_trap(
                 ),
               )
             }
-          } else if get_value_prop(rt, td, "get") is VUndefined {
+          } else if get_value_prop(rt, td, "set") is VUndefined {
+            // 10.5.9 step 15.b: a non-configurable ACCESSOR descriptor
+            // WITHOUT a setter forbids a truish trap result (Node: "trap
+            // returned truish ... non-configurable and non-writable accessor
+            // property without a setter"). The [[Get]] check belongs to
+            // 10.5.8 [[Get]], not here.
             return Err(
               FThrow(
                 error_obj(
                   rt,
                   "TypeError",
-                  "proxy set trap violated a non-configurable accessor with undefined getter",
+                  "proxy set trap violated a non-configurable accessor without setter",
                 ),
               ),
             )
