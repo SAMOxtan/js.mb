@@ -312,6 +312,11 @@ fn call_native(
   if name == "host.evalScript" {
     return host_eval_script(rt, args)
   }
+  // 9.3 / INTERPRETING.md: $262.createRealm() must produce genuinely
+  // distinct intrinsics. This is the host-side Realm record factory.
+  if name == "host.makeRealm" {
+    return Ok(host_make_realm(rt))
+  }
   if name == "Proxy.revocable" {
     return proxy_revocable(rt, args)
   }
@@ -1305,10 +1310,15 @@ fn ch23_apply_newtarget_proto(
           }
           // VNative tokens carry only length/name as own keys in this
           // engine, so map the intrinsic name to its registered prototype.
-          let pp = match (p, new_target) {
+          let mut pp = match (p, new_target) {
             (VObj(x), _) => x
             (_, VNative(n)) => proto_of(rt, n)
             _ => -1
+          }
+          // 9.3: a realm-owned newTarget falls back to ITS OWN
+          // %<kind>.prototype% when "prototype" is not an Object.
+          if pp < 0 {
+            pp = realm_proto_for(rt, new_target, kind)
           }
           if pp >= 0 && pp != proto_of(rt, kind) {
             rt.objs[id].proto[0] = pp
@@ -1343,6 +1353,12 @@ fn ch23_apply_newtarget_proto(
         if f.props.contains("prototype") == false &&
           f.getters.contains("prototype") == false &&
           f.setters.contains("prototype") == false {
+          // 9.1.1.3.3 / 9.3: no own "prototype" means the intrinsic
+          // default of NEWTARGET's realm, not the main realm's.
+          let rp = realm_proto_for(rt, new_target, kind)
+          if rp >= 0 {
+            rt.objs[id].proto[0] = rp
+          }
           return Ok(v)
         }
         let p = match get_prop_accessor(rt, new_target, "prototype") {
@@ -1362,7 +1378,14 @@ fn ch23_apply_newtarget_proto(
                 set_prop(rt, id, "constructor", new_target)
               }
             }
-          _ => ()
+          _ => {
+            // 9.1.1.3.3: a non-Object `prototype` uses the intrinsic
+            // default of NEWTARGET's realm.
+            let rp = realm_proto_for(rt, new_target, kind)
+            if rp >= 0 {
+              rt.objs[id].proto[0] = rp
+            }
+          }
         }
       }
     (VFunc(fid), VFunc(nt)) => {
@@ -1387,7 +1410,20 @@ fn ch23_apply_newtarget_proto(
               if pp != proto_of(rt, kind) {
                 rt.func_prototypes[fid] = VObj(pp)
               }
-            _ => ()
+            _ => {
+              // 9.1.1.3.3: non-Object `prototype` uses the intrinsic
+              // default of NEWTARGET's realm (Function/proto-from-ctor-
+              // realm.js).
+              let rp = realm_proto_for(rt, new_target, kind)
+              if rp >= 0 {
+                rt.func_prototypes[fid] = VObj(rp)
+              }
+            }
+          }
+        } else {
+          let rp = realm_proto_for(rt, new_target, kind)
+          if rp >= 0 {
+            rt.func_prototypes[fid] = VObj(rp)
           }
         }
       }
@@ -1415,7 +1451,21 @@ fn call_native_new_t(
   // 3.1 ShadowRealm: [[Construct]] creates an ordinary object carrying
   // the ShadowRealm brand; no arguments are consumed.
   if name == "ShadowRealm" {
-    let id = new_obj(rt, "ShadowRealm", proto_of(rt, "ShadowRealm"))
+    // 9.3 / 3.1: the fresh object's [[Prototype]] is the CONSTRUCTOR's
+    // realm intrinsic, so `Reflect.construct(other.ShadowRealm, [])` gets
+    // other realm's `evaluate` and throws other realm's TypeError
+    // (throws-error-from-ctor-realm.js).
+    let mut srp = proto_of(rt, "ShadowRealm")
+    match new_target {
+      VFunc(cid) => {
+        let rid = realm_marked_id(rt, cid, char_of(0) + "realm_sr_proto")
+        if rid >= 0 {
+          srp = rid
+        }
+      }
+      _ => ()
+    }
+    let id = new_obj(rt, "ShadowRealm", srp)
     return Ok(VObj(id))
   }
   if slice_str(name, 0, 9) == "Temporal." {
@@ -1640,6 +1690,13 @@ fn call_native_new_t(
     }
     return Ok(rr)
   }
+  if head == "Intl" && proto_of(rt, name) >= 0 {
+    let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+    // 9.1.1.3.3 / 9.3: a newTarget from another realm whose "prototype"
+    // is not an Object falls back to its realm's %Intl.X.prototype%; the
+    // shim shares the Intl namespace, so that is this intrinsic object.
+    return ch23_apply_newtarget_proto(rt, r, name, new_target)
+  }
   if head == "WeakRef" || head == "FinalizationRegistry" {
     let r = match new_ch26(rt, name, args) {
       Ok(x) => x
@@ -1666,8 +1723,23 @@ fn call_native_new_t(
     // function slots are untouched.
     return ch23_apply_newtarget_proto(rt, r, head, new_target)
   }
-  if head == "Iterator" ||
-    head == "GeneratorFunction" ||
+  if head == "Iterator" {
+    // 27.1.1.1: NewTarget undefined (a direct `new Iterator()`) or equal
+    // to the active function object throws. Reflect.construct with a
+    // DIFFERENT newTarget creates an ordinary object and runs
+    // GetPrototypeFromConstructor(newTarget, %Iterator.prototype%).
+    let iter_ctor = get_prop(rt, rt.global[0], "Iterator")
+    if (new_target is VUndefined) || strict_eq(new_target, iter_ctor) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Iterator is not directly constructable"),
+        ),
+      )
+    }
+    let r = VObj(new_obj(rt, "Iterator", proto_of(rt, "Iterator")))
+    return ch23_apply_newtarget_proto(rt, r, "Iterator", new_target)
+  }
+  if head == "GeneratorFunction" ||
     head == "AsyncFunction" ||
     head == "AsyncGeneratorFunction" {
     return new_ch27(rt, name, args)
@@ -1993,6 +2065,22 @@ fn native_is_constructor(name : String) -> Bool {
         ci = ci + 1
       }
     }
+    // ECMA-402: the ten Intl namespace constructors are ordinary built-in
+    // function objects with [[Construct]]; the two static METHODS
+    // (getCanonicalLocales / supportedValuesOf) are not.
+    if head == "Intl" {
+      let ctors : Array[String] = [
+        "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat",
+        "Locale", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter",
+      ]
+      let mut ci = 0
+      while ci < ctors.length() {
+        if ctors[ci] == tail {
+          return true
+        }
+        ci = ci + 1
+      }
+    }
     return false
   }
   if name.length() == 0 {
@@ -2005,7 +2093,12 @@ fn native_is_constructor(name : String) -> Bool {
   let non_ctors : Array[String] = [
     "%ThrowTypeError%", "eval", "parseInt", "parseFloat", "isFinite", "isNaN", "decodeURI",
     "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "unescape",
-    "TypedArray",
+    // 23.2.2: %TypedArray% HAS a [[Construct]] internal method, so
+    // IsConstructor(%TypedArray%) is true and `class X extends
+    // Object.getPrototypeOf(Uint8Array)` is legal
+    // (sm/non262-TypedArray-shell.js sharedConstructor). Invoking it
+    // directly still throws "Abstract class TypedArray not directly
+    // constructable" from ch23_indexed.mbt:1951.
   ]
   let mut k = 0
   while k < non_ctors.length() {

@@ -2935,20 +2935,36 @@ fn resolve_super_ctor(rt : RT, env : Int32) -> Value {
 ///|
 /// 7.3.22 GetFunctionRealm: recognize `new <otherRealm>.Function(...)`
 /// (and the other CreateDynamicFunction constructors) so the new function
-/// carries that realm's %ThrowTypeError%. The $262.createRealm host shim
-/// returns a plain `global` object whose `TypeError` is a distinct
-/// constructor; only a bare IdentifierName base is inspected, so no
-/// expression is evaluated a second time.
+/// carries that realm's intrinsics. Only bare IdentifierName / Member
+/// chains are inspected as the BASE, so no expression is evaluated a second
+/// time; `new (realm.global.Function)(...)` is the nested-chain form used
+/// by the private-brand cross-realm tests.
+fn host_realm_base(rt : RT, env : Int32, e : Expr) -> Value {
+  match e {
+    EIdent(n) =>
+      match get_value(rt, resolve_binding(rt, env, n)) {
+        Ok(v) => v
+        Err(_) => VUndefined
+      }
+    EMember(base, k) =>
+      match host_realm_base(rt, env, base) {
+        VObj(id) => get_prop(rt, id, k)
+        _ => VUndefined
+      }
+    _ => VUndefined
+  }
+}
+
+///|
 fn host_realm_callee(rt : RT, env : Int32, e : Expr) -> Value {
   match e {
-    EMember(EIdent(n), k) =>
+    EMember(base, k) =>
       if k == "Function" ||
         k == "GeneratorFunction" ||
         k == "AsyncFunction" ||
         k == "AsyncGeneratorFunction" {
-        let r = resolve_binding(rt, env, n)
-        match get_value(rt, r) {
-          Ok(VObj(gid)) =>
+        match host_realm_base(rt, env, base) {
+          VObj(gid) =>
             if gid >= 0 && gid < rt.objs.length() {
               let ec = get_prop(rt, gid, "TypeError")
               let local = match rt.envs[0].vars.get("TypeError") {
@@ -5308,7 +5324,47 @@ fn body_is_strict(body : Array[Stmt]) -> Bool {
 }
 
 ///|
+/// 9.3 / 7.3.22: publish the callee's Realm into call-scoped cells before
+/// dispatching, and restore on EVERY exit path (including recursion).
+/// A realm-specific built-in is a VFunc carrying `\0realm_err_ctor` (the
+/// realm's TypeError constructor) and `\0realm_home_proto` (its own
+/// intrinsic prototype for brand checks).
 fn call_value(
+  rt : RT,
+  this_v : Value,
+  callee : Value,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  let saved_err = rt.active_realm_err[0]
+  let saved_home = rt.active_realm_home[0]
+  let saved_g = rt.active_realm_global[0]
+  match callee {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        match rt.funcs[fid].props.get(char_of(0) + "realm_err_ctor") {
+          Some(ec) => rt.active_realm_err[0] = ec
+          _ => ()
+        }
+        match rt.funcs[fid].props.get(char_of(0) + "realm_home_proto") {
+          Some(VNum(d)) => rt.active_realm_home[0] = d.to_int()
+          _ => ()
+        }
+        let rg = realm_global_of_func(rt, fid)
+        if rg >= 0 {
+          rt.active_realm_global[0] = rg
+        }
+      }
+    _ => ()
+  }
+  let out = call_value_inner(rt, this_v, callee, args)
+  rt.active_realm_err[0] = saved_err
+  rt.active_realm_home[0] = saved_home
+  rt.active_realm_global[0] = saved_g
+  out
+}
+
+///|
+fn call_value_inner(
   rt : RT,
   this_v : Value,
   callee : Value,
@@ -5358,7 +5414,15 @@ fn call_value(
       } else if strict_fn {
         this_v
       } else if is_nullish(this_v) {
-        VObj(rt.global[0])
+        // 10.2.1 OrdinaryCallBindThis: sloppy null/undefined `this`
+        // becomes the CURRENT realm's globalThis, not the main realm's.
+        let g = if rt.active_realm_global.length() > 0 &&
+          rt.active_realm_global[0] >= 0 {
+          rt.active_realm_global[0]
+        } else {
+          rt.global[0]
+        }
+        VObj(g)
       } else {
         ch20_to_object_value(rt, this_v)
       }
@@ -5385,7 +5449,11 @@ fn call_value(
         let inner_args : Array[Value] = []
         let mut wi = 0
         while wi < fargs.length() {
-          let a = match sr_get_wrapped_value(rt, fargs[wi]) {
+          // 3.1.4 [[Call]] step: arguments are wrapped INTO the callee
+          // (inner) realm, recovered from the wrapped target's realm
+          // marker — NOT into the caller realm of this wrapper.
+          let inner_realm = realm_marker_of(rt, f.props["_wrapped_target"])
+          let a = match sr_get_wrapped_value(rt, fargs[wi], inner_realm) {
             Ok(x) => x
             Err(_) =>
               return Err(
@@ -5403,21 +5471,22 @@ fn call_value(
             return Err(
               FThrow(error_obj(rt, "TypeError", "WrappedFunction call failed")),
             )
-          Ok(r) => return sr_get_wrapped_value(rt, r)
+          Ok(r) => {
+            // 3.1.4: the result crosses back into this wrapper's own
+            // (caller) realm, recorded at WrappedFunctionCreate time.
+            let caller_err = match f.props.get(char_of(0) + "wf_caller_err") {
+              Some(x) => x
+              None => VUndefined
+            }
+            return sr_get_wrapped_value(rt, r, caller_err)
+          }
         }
       }
       if f.native.length() > 0 {
-        // 10.2.4: a realm-specific %ThrowTypeError% stamps its TypeError
-        // with that realm's constructor. The cell is call-scoped so an
-        // outer realm's intrinsic is restored on return.
-        let saved_ae = rt.active_realm_err[0]
-        match f.props.get(char_of(0) + "realm_err_ctor") {
-          Some(ec) => rt.active_realm_err[0] = ec
-          _ => ()
-        }
-        let out = call_native(rt, tv, f.native, fargs)
-        rt.active_realm_err[0] = saved_ae
-        return out
+        // 9.3 / 10.2.4: the realm context was published by call_value's
+        // wrapper, so a realm-specific %ThrowTypeError% stamps its
+        // TypeError with that realm's constructor.
+        return call_native(rt, tv, f.native, fargs)
       }
       // 27.4.1.1: calling a GeneratorFunction does NOT execute the body;
       // it creates a Generator object whose context is started lazily by
@@ -5997,6 +6066,13 @@ fn construct(
         return call_native_new_t(rt, f.native, args, callee)
       }
       let pv = get_func_prop(rt, fid, "prototype")
+      // 10.2.2 / 9.1.1.3.3: GetPrototypeFromConstructor's fallback
+      // intrinsic is the realm of the CONSTRUCTOR, not the main realm.
+      // Constructing a species constructor born in another realm with
+      // `C.prototype = null` must give `this` that realm's
+      // %Object.prototype% (splitter-proto-from-ctor-realm.js).
+      let rp = realm_obj_proto_of_func(rt, fid)
+      let fallback = if rp >= 0 { rp } else { proto_of(rt, "Object") }
       let pid = match pv {
         VObj(i) => i
         // 9.1.1.3.3: GetPrototypeFromConstructor accepts ANY object,
@@ -6004,7 +6080,7 @@ fn construct(
         // (S13.2.2_A1_T1/T2.js). The shadow arena entry keeps the
         // function's identity while fitting the Int32 [[Prototype]] slot.
         VFunc(fid) => func_shadow_id(rt, fid)
-        _ => proto_of(rt, "Object")
+        _ => fallback
       }
       let obj = new_obj(rt, "Object", pid)
       // 15.7: [[Construct]] stamps the instance with the class brand so
@@ -6223,7 +6299,12 @@ fn construct_newtarget(
         // (S13.2.2_A1_T1/T2.js). The shadow arena entry keeps the
         // function's identity while fitting the Int32 [[Prototype]] slot.
         VFunc(fid) => func_shadow_id(rt, fid)
-        _ => proto_of(rt, "Object")
+        _ => {
+          // 9.1.1.3.3 / 7.3.22: a non-Object `prototype` falls back to
+          // the intrinsic default of NEWTARGET's own realm.
+          let rp = realm_proto_for(rt, new_target, "Object")
+          if rp >= 0 { rp } else { proto_of(rt, "Object") }
+        }
       }
       let obj = new_obj(rt, "Object", pid)
       // 15.7: a class instance carries the brand of the class whose

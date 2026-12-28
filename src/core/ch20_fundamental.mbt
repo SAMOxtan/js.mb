@@ -1321,7 +1321,13 @@ fn ch20_wrap_primitive(rt : RT, v : Value) -> Value {
     VBigInt(_) => "BigInt"
     _ => "Symbol"
   }
-  let id = new_obj(rt, kind, proto_of(rt, kind))
+  // 9.3.1 ToObject / 10.2.1 OrdinaryCallBindThis: the wrapper inherits
+  // the CURRENT realm's %<kind>.prototype%, which may be a cloned realm
+  // intrinsic when a realm-created function is executing
+  // (call-bind-this-realm-value.js, put-value-prop-base-primitive-realm.js).
+  let rp = active_realm_proto(rt, kind)
+  let wp = if rp >= 0 { rp } else { proto_of(rt, kind) }
+  let id = new_obj(rt, kind, wp)
   // Hidden primitive slot: `elems` is invisible for non-indexed kinds.
   rt.objs[id].elems.push(v)
   // 10.4.3 String Exotic Objects: a boxed String owns `length`
@@ -1354,7 +1360,11 @@ fn ch20_wrap_primitive(rt : RT, v : Value) -> Value {
 fn ch20_to_object_value(rt : RT, v : Value) -> Value {
   match v {
     VObj(_) | VFunc(_) | VNative(_) => v
-    VUndefined | VNull => VObj(new_obj(rt, "Object", proto_of(rt, "Object")))
+    VUndefined | VNull => {
+      let rp = active_realm_proto(rt, "Object")
+      let op = if rp >= 0 { rp } else { proto_of(rt, "Object") }
+      VObj(new_obj(rt, "Object", op))
+    }
     _ => ch20_wrap_primitive(rt, v)
   }
 }
@@ -1466,8 +1476,8 @@ fn ch20_to_string_tag(rt : RT, this_v : Value) -> Result[String, Flow] {
               // "Object" (15.10.6.js / Object.prototype.toString.call).
               // Its arena kind is still "RegExp" because prototypes are
               // registered by intrinsic name.
-              if id == proto_of(rt, "Error") ||
-                id == proto_of(rt, "RegExp") {
+              let pn = intrinsic_proto_name(rt, id)
+              if pn == "Error" || pn == "RegExp" {
                 "Object"
               } else if proxy_receiver {
                 "Object"
@@ -2561,6 +2571,16 @@ fn ch20_function_ctor(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
       // strict `arguments` poison pills must use that realm's own
       // %ThrowTypeError% (distinct-cross-realm.js).
       if rt.pending_realm.length() > 0 && rt.pending_realm[0] is VObj(_) {
+        // 9.3 / 7.3.22: the whole function chain born here belongs to that
+        // realm. Stamping the realm's TypeError lets make_func propagate it
+        // to class methods / private accessors created when the factory
+        // body runs, so their brand-check failures throw the RIGHT realm's
+        // TypeError (private-*-multiple-evaluations-of-class-realm-function-ctor.js).
+        let gid = obj_id_of(rt.pending_realm[0])
+        let ec = get_prop(rt, gid, "TypeError")
+        if ec is VFunc(_) || ec is VObj(_) {
+          rt.funcs[fid].props[char_of(0) + "realm_err_ctor"] = ec
+        }
         let tid = realm_throw_type_error(rt, rt.pending_realm[0])
         if tid >= 0 && tid != rt.throw_type_error[0] {
           set_func_prop(rt, fid, "_realm_tte", VNum(tid.to_double()))
@@ -3453,7 +3473,9 @@ fn call_ch20(
       VBool(
         match arg(args, 0) {
           VObj(id) =>
-            id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Error"
+            id >= 0 && id < rt.objs.length() &&
+            rt.objs[id].kind == "Error" &&
+            intrinsic_proto_name(rt, id) == ""
           _ => false
         },
       ),

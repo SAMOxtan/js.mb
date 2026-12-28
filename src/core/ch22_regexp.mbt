@@ -38,7 +38,20 @@ fn ch22r_flags_of(rt : RT, id : Int32) -> String {
 ///|
 fn ch22r_is_re_obj(rt : RT, v : Value) -> Bool {
   let id = obj_id_of(v)
-  id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "RegExp"
+  if id < 0 || id >= rt.objs.length() || rt.objs[id].kind != "RegExp" {
+    return false
+  }
+  // [[OriginalFlags]] / [[RegExpMatcher]] are INSTANCE slots. The arena
+  // "RegExp" kind is also used for %RegExp.prototype% (and for a cloned
+  // realm's %RegExp.prototype%), which is an ORDINARY object with none of
+  // them. ch22r_set_meta installs `_flags` on every real instance, so
+  // requiring it turns 22.2.6 brand checks into real brand checks:
+  // `get.call(otherRegExpProto)` and `otherRegExpGetter.call(RegExp.prototype)`
+  // must throw the CALLING getter's realm TypeError (cross-realm.js).
+  match rt.objs[id].props.get("_flags") {
+    Some(VStr(_)) => true
+    _ => false
+  }
 }
 
 ///|
@@ -525,7 +538,18 @@ fn call_regexp_method(
     // constructor. A subclass instance carries the subclass's
     // .prototype, so it is rejected even though its kind is "RegExp"
     // (this-subclass-instance.js).
-    if rt.objs[id].proto[0] != proto_of(rt, "RegExp") {
+    // 9.3: "this realm's %RegExp%" is the realm of the METHOD, not the
+    // main realm. call_value publishes a cloned method's home prototype in
+    // active_realm_home. Cross-realm instances/subclasses then throw the
+    // CALLING method's realm TypeError
+    // (this-cross-realm-instance.js).
+    let home = if rt.active_realm_home.length() > 0 {
+      rt.active_realm_home[0]
+    } else {
+      -1
+    }
+    let own_rp = if home >= 0 { home } else { proto_of(rt, "RegExp") }
+    if rt.objs[id].proto[0] != own_rp {
       return Err(
         FThrow(
           error_obj(
@@ -828,7 +852,16 @@ fn call_regexp_getter(
     }
     return Ok(VStr(""))
   }
-  let rp = proto_of(rt, "RegExp")
+  // 9.3 / 22.2.6: the "SameValue(R, %RegExp.prototype%)" exception uses
+  // the GETTER's OWN realm intrinsic, not the main realm's. A realm-cloned
+  // getter carries its home prototype id in active_realm_home (published by
+  // call_value); a main-realm getter has -1 and uses proto_of("RegExp").
+  let home = if rt.active_realm_home.length() > 0 {
+    rt.active_realm_home[0]
+  } else {
+    -1
+  }
+  let rp = if home >= 0 { home } else { proto_of(rt, "RegExp") }
   if rp >= 0 && obj_id_of(this_v) == rp {
     if key == "flags" {
       return Ok(VStr(""))

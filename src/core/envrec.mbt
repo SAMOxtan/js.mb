@@ -59,7 +59,26 @@ fn tdz_error(rt : RT, name : String) -> Flow {
 /// Walk the global object's prototype chain (Object.prototype etc.), not
 /// just its own properties. The value `undefined` of a present property is
 /// still a binding, so this must be an existence check, not a value read.
+/// 9.1.1.4 / 9.3: the object record of the RUNNING realm's Global
+/// Environment Record. A realm-specific built-in (other.eval,
+/// other.Function) publishes its realm global through call_value; reads
+/// of global bindings inside that code must see THAT realm's intrinsics
+/// (get-value-prop-base-primitive-realm.js,
+/// wrapped-function-proto-from-caller-realm.js).
+fn current_global(rt : RT) -> Int32 {
+  if rt.active_realm_global.length() > 0 && rt.active_realm_global[0] >= 0 {
+    rt.active_realm_global[0]
+  } else {
+    rt.global[0]
+  }
+}
+
+///|
 fn global_has_binding(rt : RT, name : String) -> Bool {
+  // 9.1.1.4.1: HasBinding MUST match set_mutable_binding's object record,
+  // which is still rt.global[0]. Using current_global here made a realm
+  // global property look bound while the assignment went to the main
+  // global (splitter-proto-from-ctor-realm.js).
   let g = rt.global[0]
   if g < 0 || g >= rt.objs.length() {
     return false
@@ -133,7 +152,7 @@ fn env_get_binding_value(
     if e.vars.contains(cur_name) {
       return Ok(e.vars[cur_name])
     }
-    return Ok(get_prop(rt, rt.global[0], cur_name))
+    return Ok(get_prop(rt, current_global(rt), cur_name))
   }
   Err(
     FThrow(

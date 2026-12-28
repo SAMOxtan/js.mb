@@ -89,6 +89,20 @@ fn make_func(
       ch20_set_flags(rt, VObj(pid), "constructor", true, false, true)
     }
   }
+  // 9.3 / 7.3.22: functions created while a realm-specific built-in is
+  // executing (for example `$262.createRealm().global.eval(classSource)`)
+  // belong to THAT realm, so their private-brand TypeErrors must use its
+  // constructor. Inherit the call-scoped realm marker onto the new function.
+  // Include built-in-like functions (notably %WrappedFunction%): a wrapper
+  // created inside another realm's ShadowRealm.evaluate must throw THAT
+  // realm's TypeError when an argument/result is not wrappable
+  // (wrapped-function-throws-typeerror-from-caller-realm.js).
+  // realm_stamped_func overwrites this marker with its explicit `err`
+  // right after make_func returns, so cloning is unaffected.
+  if rt.active_realm_err.length() > 0 &&
+    (rt.active_realm_err[0] is VFunc(_) || rt.active_realm_err[0] is VObj(_)) {
+    rt.funcs[id].props[char_of(0) + "realm_err_ctor"] = rt.active_realm_err[0]
+  }
   VFunc(id)
 }
 
@@ -410,6 +424,104 @@ fn set_global(rt : RT, key : String, v : Value) -> Unit {
 /// object with a distinct TypeError constructor; cache its intrinsic on
 /// that object so two `new <realm>.Function(...)` calls share identity
 /// (distinct-cross-realm.js) while the main realm's is untouched.
+/// Derive one of the realm-level ids recorded on `te` (the TypeError
+/// constructor) from a function's `\0realm_err_ctor` marker. Returns -1 for
+/// main-realm functions and for malformed markers.
+fn realm_marked_id(rt : RT, fid : Int32, key : String) -> Int32 {
+  if fid < 0 || fid >= rt.funcs.length() {
+    return -1
+  }
+  match rt.funcs[fid].props.get(char_of(0) + "realm_err_ctor") {
+    Some(VFunc(eid)) =>
+      if eid >= 0 && eid < rt.funcs.length() {
+        match rt.funcs[eid].props.get(key) {
+          Some(VNum(d)) => d.to_int()
+          _ => -1
+        }
+      } else {
+        -1
+      }
+    _ => -1
+  }
+}
+
+///|
+/// 9.1.1.3.3: for a NEW TARGET belonging to another realm, return that
+/// realm's cloned `%<name>.prototype%`; -1 for the main realm (callers
+/// then fall back to proto_of(rt, name)).
+fn realm_proto_for(rt : RT, v : Value, name : String) -> Int32 {
+  // 7.3.22 GetFunctionRealm: a bound function's realm is its
+  // [[BoundTargetFunction]]'s realm, and a Proxy's realm is its
+  // [[ProxyTarget]]'s realm (recursively). Bound/Proxy chains of realm
+  // constructors are exercised by get-fn-realm-recursive.js.
+  let key = char_of(0) + "realm_proto_" + name
+  let mut cur = v
+  let mut hops = 0
+  while hops < 64 {
+    match cur {
+      VFunc(fid) => {
+        // 7.3.22 GetFunctionRealm: a BOUND function's realm is its
+        // [[BoundTargetFunction]]'s realm, NOT the realm where bind()
+        // ran. Recurse into the bound target before consulting the
+        // realm marker (bind/get-fn-realm-recursive.js).
+        match rt.funcs[fid].props.get("_bound_target") {
+          Some(t) => {
+            cur = t
+            hops = hops + 1
+            continue
+          }
+          _ => ()
+        }
+        return realm_marked_id(rt, fid, key)
+      }
+      VObj(id) =>
+        if id >= 0 && id < rt.objs.length() {
+          let o = rt.objs[id]
+          if o.kind == "Proxy" && ch27_is_object(o.props["_proxy_handler"]) {
+            cur = o.props["_proxy_target"]
+            hops = hops + 1
+            continue
+          }
+          return -1
+        } else {
+          return -1
+        }
+      _ => return -1
+    }
+  }
+  -1
+}
+
+/// 9.3.1 / 7.1.18 ToObject: primitive boxing uses the CURRENT Realm
+/// Record's %<kind>.prototype%. Returns -1 for the main realm so callers
+/// keep using proto_of(rt, kind).
+fn active_realm_proto(rt : RT, kind : String) -> Int32 {
+  if rt.active_realm_global.length() == 0 || rt.active_realm_global[0] < 0 {
+    return -1
+  }
+  let g = rt.active_realm_global[0]
+  if g >= rt.objs.length() {
+    return -1
+  }
+  match rt.objs[g].props.get(char_of(0) + "realm_err_fid") {
+    Some(VNum(d)) => realm_marked_id(
+      rt, d.to_int(), char_of(0) + "realm_proto_" + kind,
+    )
+    _ => -1
+  }
+}
+
+///|
+fn realm_global_of_func(rt : RT, fid : Int32) -> Int32 {
+  realm_marked_id(rt, fid, char_of(0) + "realm_global")
+}
+
+///|
+fn realm_obj_proto_of_func(rt : RT, fid : Int32) -> Int32 {
+  realm_marked_id(rt, fid, char_of(0) + "realm_obj_proto")
+}
+
+///|
 fn realm_throw_type_error(rt : RT, g : Value) -> Int32 {
   let gid = obj_id_of(g)
   if gid < 0 || gid >= rt.objs.length() {
@@ -453,7 +565,11 @@ fn arg(args : Array[Value], i : Int32) -> Value {
 
 ///|
 fn make_array(rt : RT, elems : Array[Value]) -> Value {
-  let id = new_obj(rt, "Array", proto_of(rt, "Array"))
+  // 9.3 / 7.3.20: ArrayCreate uses the current Realm Record's
+  // %Array.prototype% (create-in-current-realm.js,
+  // change-array-by-copy-cross-compartment-create.js).
+  let ap = active_realm_proto(rt, "Array")
+  let id = new_obj(rt, "Array", if ap >= 0 { ap } else { proto_of(rt, "Array") })
   let mut i = 0
   while i < elems.length() {
     rt.objs[id].elems.push(elems[i])
@@ -496,8 +612,23 @@ fn error_obj(rt : RT, kind : String, msg : String) -> Value {
   // <kind>.prototype; expose it directly so assert.throws(K, ...) and
   // `err instanceof K` can identify the error constructor, but keep the
   // same non-enumerable attribute record as the inherited property.
-  if rt.envs.length() > 0 && rt.envs[0].vars.contains(kind) {
-    set_prop(rt, id, "constructor", rt.envs[0].vars[kind])
+  // 9.3 / 7.3.22: a built-in belonging to another Realm throws THAT
+  // realm's TypeError. call_value publishes the realm's constructor into
+  // active_realm_err for the duration of the built-in call; the main
+  // realm has VUndefined there and keeps using its own global binding.
+  let ctor = if kind == "TypeError" &&
+    rt.active_realm_err.length() > 0 &&
+    (rt.active_realm_err[0] is VFunc(_) || rt.active_realm_err[0] is VObj(_)) {
+    rt.active_realm_err[0]
+  } else if rt.envs.length() > 0 && rt.envs[0].vars.contains(kind) {
+    rt.envs[0].vars[kind]
+  } else {
+    VUndefined
+  }
+  if ctor is VUndefined {
+    ()
+  } else {
+    set_prop(rt, id, "constructor", ctor)
     ch20_set_flags(rt, VObj(id), "constructor", true, false, true)
   }
   VObj(id)
@@ -1493,6 +1624,22 @@ fn init_runtime(rt : RT) -> Unit {
   // set_method projects them through VNative::native_own_value, so no fake
   // localization behaviour is introduced here.
   let intl_id = new_obj(rt, "Intl", proto_of(rt, "Object"))
+  // ECMA-402 / 9.3.3: each Intl constructor owns a real
+  // %Intl.X.prototype% intrinsic object. Without them
+  // `Intl.Segmenter.prototype` was undefined and Reflect.construct's
+  // GetPrototypeFromConstructor fallback had nothing to fall back to
+  // (intl402/*/proto-from-ctor-realm.js).
+  let intl_ctors : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat",
+    "Locale", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter",
+  ]
+  let mut ip = 0
+  while ip < intl_ctors.length() {
+    let pn = "Intl." + intl_ctors[ip]
+    let pid = new_obj(rt, pn + ".prototype", proto_of(rt, "Object"))
+    set_proto(rt, pn, pid)
+    ip = ip + 1
+  }
   let intl_members : Array[String] = [
     "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat", "ListFormat",
     "Locale", "NumberFormat", "PluralRules", "RelativeTimeFormat", "Segmenter", "getCanonicalLocales",
@@ -1500,7 +1647,15 @@ fn init_runtime(rt : RT) -> Unit {
   ]
   let mut ii = 0
   while ii < intl_members.length() {
-    set_method(rt, VObj(intl_id), intl_members[ii], "Intl." + intl_members[ii])
+    let mn = intl_members[ii]
+    let is_ctor = realm_has_str(intl_ctors, mn)
+    if is_ctor {
+      let c = make_native_func(rt, mn, "Intl." + mn, "Intl." + mn)
+      ch20_store(rt, VObj(intl_id), mn, c)
+      ch20_set_flags(rt, VObj(intl_id), mn, true, false, true)
+    } else {
+      set_method(rt, VObj(intl_id), mn, "Intl." + mn)
+    }
     ii = ii + 1
   }
   set_global(rt, "Intl", VObj(intl_id))
@@ -1512,6 +1667,9 @@ fn init_runtime(rt : RT) -> Unit {
   set_global(rt, "__IsHTMLDDA", VNative("host.IsHTMLDDA"))
   // $262.evalScript: a Script-goal evaluation in the SAME realm.
   set_global(rt, "__evalScript", VNative("host.evalScript"))
+  // $262.createRealm: build a second Realm record with distinct
+  // intrinsics, uniformly available to every test (INTERPRETING.md).
+  set_global(rt, "__makeRealm", VNative("host.makeRealm"))
   // 9.3.3 / 23.x / 24.x / 27.x: C[@@species] accessor descriptors.
   // def_getter_func keeps the Func record's getters map, keys/props and
   // flags in sync, so Object.getOwnPropertyDescriptor(C, @@species)

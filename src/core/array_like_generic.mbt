@@ -86,7 +86,19 @@ fn array_like_species_create(
   // counting getter on Array[@@species] precisely to assert it is NOT
   // referenced; no test262 case expects the ambient Array @@species to
   // be read by these species-creating methods.
-  if spec_same_value(ctor, get_prop(rt, rt.global[0], "Array")) {
+  // 7.3.22 GetFunctionRealm(C): if C belongs to ANOTHER realm, step 4.c
+  // sets C to undefined so Get(C, @@species) is never observed. With real
+  // per-realm intrinsics, a cloned realm constructor carries the
+  // `\0realm_err_ctor` marker; keep the old same-value check for the
+  // legacy shared-intrinsic shim path too.
+  let other_realm_array = match ctor {
+    VFunc(fid) =>
+      fid >= 0 && fid < rt.funcs.length() &&
+      rt.funcs[fid].props.contains(char_of(0) + "is_realm_array")
+    _ => false
+  }
+  if other_realm_array ||
+    spec_same_value(ctor, get_prop(rt, rt.global[0], "Array")) {
     if length > 4294967295.0 {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
     }

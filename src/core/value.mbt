@@ -296,6 +296,14 @@ pub(all) struct RT {
   /// %ThrowTypeError% invocation; consumed by its native dispatch to stamp
   /// the thrown TypeError with the right realm's constructor.
   active_realm_err : Array[Value]
+  /// 9.3.3 / 7.3.22: home intrinsic prototype of a realm-specific
+  /// built-in accessor currently executing. Call-scoped like
+  /// active_realm_err; -1 means the main realm's own intrinsic.
+  active_realm_home : Array[Int32]
+  /// Global object of the realm a built-in currently belongs to; -1 for
+  /// the main realm. Unresolvable assignments inside a realm-created
+  /// function land on THAT realm's global object (9.1.1.4.5).
+  active_realm_global : Array[Int32]
   /// IfAbruptDisposeResources: the try-body's throw completion passed to
   /// DisposeResources as its initial completion (14.3.1.2 / 27.4.1.8).
   /// A stack, since nested using declarations produce nested try/finally.
@@ -469,6 +477,12 @@ fn new_rt() -> RT {
     throw_type_error: [-1],
     pending_realm: [VUndefined],
     active_realm_err: [VUndefined],
+    active_realm_global: [-1],
+    /// 9.3.3 / 7.3.22: the [[HomeObject]]-equivalent intrinsic prototype
+    /// of a realm-specific built-in accessor currently executing (e.g.
+    /// `get RegExp.prototype.global` must compare `this` against ITS OWN
+    /// realm's %RegExp.prototype%, not the main realm's). Call-scoped.
+    active_realm_home: [-1],
     pending_dispose_err: [VUndefined],
     pending_super_ctor: [VUndefined],
     field_home: [VUndefined],
@@ -2116,6 +2130,25 @@ fn proto_of(rt : RT, name : String) -> Int32 {
 ///|
 fn set_proto(rt : RT, name : String, id : Int32) -> Unit {
   rt.protos[name] = id
+  // 6.1.7.4: a well-known intrinsic prototype has NO instance internal
+  // slots even when its arena `kind` matches instances (Error.prototype is
+  // kind "Error", RegExp.prototype is kind "RegExp"). Mark it under a NUL
+  // key that is never in `keys`, so brand checks can reject prototypes of
+  // ANY realm: realm_clone_proto copies hidden props onto each clone.
+  if id >= 0 && id < rt.objs.length() {
+    rt.objs[id].props[char_of(0) + "intrinsic_proto"] = VStr(name)
+  }
+}
+
+///|
+fn intrinsic_proto_name(rt : RT, id : Int32) -> String {
+  if id < 0 || id >= rt.objs.length() {
+    return ""
+  }
+  match rt.objs[id].props.get(char_of(0) + "intrinsic_proto") {
+    Some(VStr(s)) => s
+    _ => ""
+  }
 }
 
 ///|

@@ -237,21 +237,46 @@ fn ch29_proxy_define_stack(
 /// object (never the inner function itself), so custom properties do not
 /// leak, identities differ between evaluations, and arguments/results are
 /// re-checked in both directions.
-fn sr_get_wrapped_value(rt : RT, v : Value) -> Result[Value, Flow] {
+/// `realm` is the TypeError marker of the REALM THE WRAPPER WILL LIVE IN:
+/// the caller realm for ShadowRealm.evaluate results / WrappedFunction
+/// [[Call]] results, and the callee (inner) realm for [[Call]] arguments.
+/// VUndefined denotes the main realm. The two directions must use
+/// different %Function.prototype% intrinsics
+/// (wrapped-function-proto-from-caller-realm.js).
+fn sr_get_wrapped_value(rt : RT, v : Value, realm : Value) -> Result[Value, Flow] {
   if ch27_is_object(v) == false {
     return Ok(v)
   }
   if is_callable(v) || proxy_is_callable(rt, v) {
-    return sr_wrap_callable(rt, v)
+    return sr_wrap_callable(rt, v, realm)
   }
   Err(FThrow(error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed")))
+}
+
+///|
+/// Project a callable's GetFunctionRealm result onto its TypeError marker,
+/// so the inner (callee) realm can be recovered from a WrappedFunction's
+/// [[WrappedTargetFunction]].
+fn realm_marker_of(rt : RT, v : Value) -> Value {
+  match v {
+    VFunc(fid) =>
+      if fid >= 0 && fid < rt.funcs.length() {
+        match rt.funcs[fid].props.get(char_of(0) + "realm_err_ctor") {
+          Some(ec) => ec
+          _ => VUndefined
+        }
+      } else {
+        VUndefined
+      }
+    _ => VUndefined
+  }
 }
 
 ///|
 /// 3.1.4 WrappedFunctionCreate. The wrapper owns ONLY length/name
 /// (W=false,E=false,C=true) plus the hidden inner target; there is no
 /// `prototype` and no [[Construct]]. call_value intercepts its [[Call]].
-fn sr_wrap_callable(rt : RT, v : Value) -> Result[Value, Flow] {
+fn sr_wrap_callable(rt : RT, v : Value, realm : Value) -> Result[Value, Flow] {
   let bad = FThrow(
     error_obj(rt, "TypeError", "ShadowRealm GetWrappedValue failed"),
   )
@@ -295,6 +320,15 @@ fn sr_wrap_callable(rt : RT, v : Value) -> Result[Value, Flow] {
     rt, nm, [], [], 0, false, false, VUndefined, "%WrappedFunction%",
   )
   let wid = func_id_of(w)
+  // 3.1.4 WrappedFunctionCreate(callerRealm, target): the wrapper's
+  // [[Prototype]] is the destination realm's %Function.prototype%, not
+  // necessarily the current call-scoped realm. Remember the destination
+  // marker so the [[Call]] result can be wrapped back into that realm.
+  let rp = realm_proto_for(rt, realm, "Function")
+  if rp >= 0 {
+    rt.func_prototypes[wid] = VObj(rp)
+  }
+  rt.funcs[wid].props[char_of(0) + "wf_caller_err"] = realm
   rt.funcs[wid].props["_wrapped_target"] = v
   set_func_prop(rt, wid, "length", VNum(l))
   ch20_set_flags(rt, w, "length", false, false, true)
@@ -327,6 +361,21 @@ fn ch29_dispatch(
   // spec's "wrapped function exotic object" is not observable to these
   // fixtures beyond typeof/primitive identity checks.
   if name == "ShadowRealm.prototype.evaluate" {
+    // 3.1.2 ValidateShadowRealmObject(O) runs BEFORE ParseText, so a
+    // detached `evaluate.call({}, '...')` throws a TypeError of the
+    // METHOD's realm instead of parsing the source text
+    // (throws-error-from-ctor-realm.js).
+    let oid = obj_id_of(this_v)
+    if oid < 0 || oid >= rt.objs.length() ||
+      rt.objs[oid].kind != "ShadowRealm" {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "ShadowRealm.prototype.evaluate requires a ShadowRealm object",
+          ),
+        ),
+      )
+    }
     // 3.1.1: sourceText must ALREADY be a String; ToString is not
     // performed, so @@toPrimitive / String wrappers must be rejected
     // (throws-when-argument-is-not-a-string.js).
@@ -349,7 +398,19 @@ fn ch29_dispatch(
           FThrow(error_obj(rt, "SyntaxError", "ShadowRealm parse failed: " + msg)),
         )
     }
+    // 3.1.3: the evaluated Script carries its own strictness. A
+    // "use strict" directive must be in force when a nested direct eval
+    // parses its text, so `eval("var public = 1")` raises SyntaxError and
+    // the boundary wraps it into a TypeError
+    // (errors-from-the-other-realm-is-wrapped-into-a-typeerror.js).
+    let saved_strict = if rt.strict.length() > 0 { rt.strict[0] } else { false }
+    if rt.strict.length() > 0 && body_is_strict(stmts) {
+      rt.strict[0] = true
+    }
     let c = eval_stmt_list_comp(rt, 0, 0, VObj(rt.global[0]), stmts)
+    if rt.strict.length() > 0 {
+      rt.strict[0] = saved_strict
+    }
     // 3.1.x / GetWrappedValue: an abrupt completion crossing the realm
     // boundary is reported as a TypeError, not the original error object.
     let v = match result_of_comp(c) {
@@ -359,7 +420,10 @@ fn ch29_dispatch(
           FThrow(error_obj(rt, "TypeError", "ShadowRealm evaluation failed")),
         )
     }
-    return sr_get_wrapped_value(rt, v)
+    // 3.1.3: GetWrappedValue uses the CALLER realm (the realm of the
+    // evaluate method's function object), published into
+    // active_realm_err by call_value.
+    return sr_get_wrapped_value(rt, v, rt.active_realm_err[0])
   }
   if name == "ShadowRealm.prototype.importValue" {
     // 28.2.3.3 step 2: ValidateShadowRealmObject(O). The constructor
@@ -467,7 +531,7 @@ fn ch29_dispatch(
     // %Error.prototype% is created with object kind "Error" (bootstrap
     // reuses the same kind for prototype objects) but has NO [[ErrorData]],
     // so the getter must return undefined for it (getter-error-prototype).
-    if id == proto_of(rt, "Error") {
+    if intrinsic_proto_name(rt, id) != "" {
       return Ok(VUndefined)
     }
     if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Error" {
@@ -497,7 +561,16 @@ fn ch29_dispatch(
     // %Error.prototype% itself as receiver, this very setter is the own
     // accessor's [[Set]], so ordinary [[Set]] would recurse forever. The
     // spec makes that case an unconditional TypeError instead.
-    if obj_id_of(this_v) == proto_of(rt, "Error") {
+    // 9.3: %Error.prototype% means the SETTER's own realm intrinsic.
+    // A realm-cloned setter publishes its home prototype through
+    // active_realm_home; the main realm's setter uses proto_of("Error").
+    let home = if rt.active_realm_home.length() > 0 {
+      rt.active_realm_home[0]
+    } else {
+      -1
+    }
+    let ep = if home >= 0 { home } else { proto_of(rt, "Error") }
+    if obj_id_of(this_v) == ep {
       return Err(
         FThrow(
           error_obj(

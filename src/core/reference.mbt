@@ -374,8 +374,20 @@ fn get_value(rt : RT, r : Ref) -> Result[Value, Flow] {
     Ok(_) => ()
   }
   match r.base {
-    RBUnresolvable =>
+    RBUnresolvable => {
+      // 9.1.1.4.5: a global property created by a non-strict unresolvable
+      // assignment inside another realm's function is readable by name
+      // from that same realm, even though it is not in the main realm's
+      // global Environment Record.
+      if rt.active_realm_global.length() > 0 &&
+        rt.active_realm_global[0] >= 0 {
+        let v = get_prop(rt, rt.active_realm_global[0], r.name)
+        if (v is VUndefined) == false {
+          return Ok(v)
+        }
+      }
       Err(FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")))
+    }
     RBEnv(env) =>
       // 9.1.1.1.6 GetBindingValue on the owning Environment Record.
       env_get_binding_value(rt, env, r.name)
@@ -540,8 +552,16 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
         Err(FThrow(error_obj(rt, "ReferenceError", r.name + " is not defined")))
       } else {
         // 9.1.1.4.5 / 7.3.4 Set: an unresolvable reference in non-strict
-        // code creates a property on the global object.
-        set_prop(rt, rt.global[0], r.name, w)
+        // code creates a property on the RUNNING REALM's global object.
+        // A function created through another realm's Function constructor
+        // writes to that realm's global, not the main realm's.
+        let g = if rt.active_realm_global.length() > 0 &&
+          rt.active_realm_global[0] >= 0 {
+          rt.active_realm_global[0]
+        } else {
+          rt.global[0]
+        }
+        set_prop(rt, g, r.name, w)
         Ok(())
       }
     RBEnv(env) =>

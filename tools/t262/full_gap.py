@@ -537,26 +537,20 @@ HOST262_SHIM = """
 // $262 host contract (INTERPRETING.md), injected by the runner.
 var $262 = {
   createRealm: function () {
-    function RealmTypeError() {}
-    RealmTypeError.prototype.name = 'TypeError';
-    function RealmError() {}
-    RealmError.prototype.name = 'Error';
-    // INTERPRETING.md: the returned realm exposes the full set of
-    // intrinsics. Well-known symbols and the ordinary constructors are
-    // realm-independent in this single-agent host, while TypeError /
-    // Error must stay distinct so assert-throws-same-realm and friends
-    // compare constructor identity for the right reason.
-    var g = {};
+    // INTERPRETING.md: a Realm owns its own intrinsics. __makeRealm is the
+    // engine's host hook that builds a fresh global object with DISTINCT
+    // constructors, prototypes and built-in accessors (each stamped with
+    // that realm's TypeError). Aliasing the main realm's intrinsics made
+    // assert.throws / brand checks pass or fail for the wrong reason.
+    var g = __makeRealm();
     var names = Object.getOwnPropertyNames(globalThis);
     for (var i = 0; i < names.length; i++) {
       var n = names[i];
-      if (n === 'TypeError' || n === 'Error' || n === '$262' ||
-          n === 'globalThis' || n === '$DONE') { continue; }
+      if (n === '$262' || n === 'globalThis' || n === '$DONE' ||
+          n === '__makeRealm' ||
+          Object.prototype.hasOwnProperty.call(g, n)) { continue; }
       try { g[n] = globalThis[n]; } catch (e) {}
     }
-    g.TypeError = RealmTypeError;
-    g.Error = RealmError;
-    g.globalThis = g;
     return { global: g };
   },
   gc: function () {},
