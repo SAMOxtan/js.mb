@@ -622,7 +622,47 @@ fn tm_difference(
     } else {
       swapped
     }
-    let (years, months, days) = tm_calendar_ymd_diff(lo, hi, anchor_is_hi)
+    let (id_a, id_b) = if operation == "since" { (oid, id) } else { (id, oid) }
+    // lumen diff_pdt: when the wall-clock delta opposes the date-span
+    // direction, the END date is backed up by one day before
+    // DifferenceISODate, and the time remainder gains one day. Anchoring
+    // the decomposition at the unadjusted end date gave 41 months
+    // instead of 40 months 27 days for
+    // PlainDateTime/prototype/until/balance.js.
+    let (ta_s, ta_n) = tm_plain_time_pair(rt, id)
+    let (tb_s, tb_n) = tm_plain_time_pair(rt, oid)
+    let wall = (tb_s - ta_s).to_double() * 1000000000.0 +
+      (tb_n - ta_n).to_double()
+    let date_sign = tm_date_cmp(
+      tm_point_date(rt, oid, cname), tm_point_date(rt, id, cname),
+    )
+    let crossed = date_sign != 0 &&
+      (wall < 0.0 && date_sign > 0 || wall > 0.0 && date_sign < 0)
+    let other_is_hi = if operation == "since" {
+      swapped
+    } else {
+      swapped == false
+    }
+    let (dlo, dhi) = if crossed {
+      if other_is_hi {
+        (
+          lo,
+          tm_civil_from_days(
+            tm_days_from_civil(hi.0, hi.1, hi.2) - date_sign,
+          ),
+        )
+      } else {
+        (
+          tm_civil_from_days(
+            tm_days_from_civil(lo.0, lo.1, lo.2) - date_sign,
+          ),
+          hi,
+        )
+      }
+    } else {
+      (lo, hi)
+    }
+    let (years, months, days) = tm_calendar_ymd_diff(dlo, dhi, anchor_is_hi)
     let sign = if swapped { -1.0 } else { 1.0 }
     let basic : Array[Double] = [
       years.to_double() * sign,
@@ -636,7 +676,6 @@ fn tm_difference(
       0.0,
       0.0,
     ]
-    let (id_a, id_b) = if operation == "since" { (oid, id) } else { (id, oid) }
     // 28.x DifferenceISODateTime: the sub-day remainder is always
     // oriented from the earlier ISO date to the later one; tm_remainder_ns
     // computes t_b - t_a and adds the positive calendar day remainder.
@@ -644,7 +683,22 @@ fn tm_difference(
     // days stayed positive, so expand produced -1µs instead of -2Y.
     let (rid_a, rid_b) = if swapped { (id_b, id_a) } else { (id_a, id_b) }
     let rem = tm_remainder_ns(rt, rid_a, rid_b, cname, days)
-    let rem_signed = if swapped { tm_dec_neg(rem) } else { rem }
+    let rem_signed0 = if swapped { tm_dec_neg(rem) } else { rem }
+    // lumen diff_pdt: `time += date_sign * NS_PER_DAY` in the
+    // this -> other direction; rem_signed is that direction for `until`
+    // and its negation for `since`.
+    let bonus = tm_dec_mul_small(
+      tm_int_dec(
+        (if operation == "until" { 1.0 } else { -1.0 }) *
+        date_sign.to_double(),
+      ),
+      86400000000000.0,
+    )
+    let rem_signed = if crossed {
+      tm_dec_add(rem_signed0, bonus)
+    } else {
+      rem_signed0
+    }
     // jillclimb temporal_span::difference: "Both plain algorithms handle
     // equal endpoints before checking their ranges." NudgeToCalendarUnit
     // would otherwise probe AddISODate candidates from an endpoint whose
@@ -728,7 +782,15 @@ fn tm_difference(
     // time-only remainder up to whole days must be re-balanced against the
     // relative ISO date into years/months (round-cross-unit-boundary.js
     // "rounding up 1 ns balances to 2 years"): 1Y11M31D -> 2Y.
-    if lr <= 1 && sr > 3 {
+    // Only a real rounding (explicit smallestUnit or a non-unit increment)
+    // can push the time remainder across a day boundary and require
+    // BalanceDateDurationRelative. With the exact default (nanosecond,
+    // increment 1, trunc) the calendar decomposition above is already
+    // anchored at the receiver, so re-balancing from `lo` would wrongly
+    // turn 11 months 28 days into 11 months 26 days
+    // (ZonedDateTime/prototype/since/does-not-include-higher-units-than-
+    // necessary.js).
+    if lr <= 1 && sr > 3 && (sr < 9 || inc != 1.0) {
       let ay = if f[0] < 0.0 { 0.0 - f[0] } else { f[0] }
       let am = if f[1] < 0.0 { 0.0 - f[1] } else { f[1] }
       let ad = if f[3] < 0.0 { 0.0 - f[3] } else { f[3] }
@@ -765,6 +827,27 @@ fn tm_difference(
     tm_dec_sub(a, b)
   } else {
     tm_dec_sub(b, a)
+  }
+  // lumen diff_zdt_rounded / round_relative_dur: with a ZonedDateTime
+  // origin and a date-unit largestUnit the rounding goes through
+  // NudgeToZonedTime (for time smallestUnits) or NudgeToCalendarUnit
+  // (smallestUnit "day"), both of which call epoch_for / add_zoned on a
+  // neighbouring day and therefore check the epoch-nanosecond limits.
+  // A fixed-ns division misses that RangeError entirely
+  // (ZonedDateTime/prototype/{since,until}/rounding-at-limits.js,
+  // roundingincrement-addition-out-of-range.js).
+  if cname == "ZonedDateTime" && lr <= 3 && (sr != 9 || inc != 1.0) {
+    let s = if tm_dec_cmp(tm_dec_sub(b, a), "0") < 0 { -1.0 } else { 1.0 }
+    // NudgeToCalendarUnit's end bound is origin + sign*increment days;
+    // NudgeToZonedTime's end instant is the following/preceding day.
+    let days = if sr == 3 { inc } else { 1.0 }
+    let bound = tm_dec_add(
+      a, tm_dec_mul_small(tm_int_dec(s * days), 86400000000000.0),
+    )
+    match tm_check_instant_range(rt, bound) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let f = tm_round_and_decompose(diff, lr, sr, mode, inc, zero)

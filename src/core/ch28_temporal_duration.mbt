@@ -350,8 +350,18 @@ fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
       VStr(s) => s
       _ => "0"
     }
+    // lumen zoned_local(ns, zone_offset(tz, ns)): a ZonedDateTime's ISO
+    // date is the LOCAL date, i.e. epoch + fixed-offset. Using the raw
+    // UTC civil date made a +01:00 ZDT difference lose two days
+    // (ZonedDateTime/prototype/since/does-not-include-higher-units-than-
+    // necessary.js).
+    let off = if cname == "ZonedDateTime" {
+      tm_zdt_annotation_offset_seconds(tm_zdt_tzid(rt, id)).to_double()
+    } else {
+      0.0
+    }
     let (q, _) = tm_dec_div_small(ns, 1000000000.0)
-    let sec = tm_dec_number(q)
+    let sec = tm_dec_number(q) + off
     let days = floor_d(sec / 86400.0).to_int()
     return tm_civil_from_days(days)
   }
