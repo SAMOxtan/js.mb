@@ -440,7 +440,20 @@ fn call_eval(rt : RT, args : Array[Value]) -> Result[Value, Flow] {
         // 9.1.1.4: never fall back to env 0 (the MAIN realm's global
         // environment). Writing a `var` there leaked the binding into the
         // caller's global object (eval-realm-indirect.js).
-        _ => new_env_kind(rt, -1, "global")
+        _ => {
+          let e = new_env_kind(rt, -1, "global")
+          // 9.1.1.4: remember the Realm's global OBJECT on the record.
+          // rt.global[0] is restored to the main global as soon as this
+          // eval returns, so a function born here still needs to sync
+          // `var` writes to the right object.
+          rt.envs[e].vars[char_of(0) + "realm_global"] = VNum(
+            realm_g.to_double(),
+          )
+          rt.objs[realm_g].props[char_of(0) + "realm_global_env"] = VNum(
+            e.to_double(),
+          )
+          e
+        }
       }
     } else {
       match rt.envs[0].vars.get(char_of(0) + "global_lex_env") {

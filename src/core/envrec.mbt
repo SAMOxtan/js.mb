@@ -223,8 +223,14 @@ fn env_set_mutable_binding(
     // `v` read 1 (unscopables-with*.js final assertion).
     // annexb_eval_publish uses the same channel; the own-prop guard
     // keeps internal _b33_* markers out of the global object.
-    if e.kind == "global" && spec_has_own_prop(rt, VObj(rt.global[0]), name) {
-      set_prop(rt, rt.global[0], name, v)
+    if e.kind == "global" {
+      let g = match e.vars.get(char_of(0) + "realm_global") {
+        Some(VNum(d)) => d.to_int()
+        _ => current_global(rt)
+      }
+      if spec_has_own_prop(rt, VObj(g), name) {
+        set_prop(rt, g, name, v)
+      }
     }
     return Ok(())
   }

@@ -1637,6 +1637,24 @@ fn call_native_new_t(
     head == "Float64Array" ||
     head == "BigInt64Array" ||
     head == "BigUint64Array" {
+    // 23.2.5.1 step 4 AllocateTypedArray runs BEFORE step 6 ToIndex;
+    // a throwing `newTarget.prototype` getter must win over a poisoned
+    // byteOffset (constructor-buffer-sequence.js). Same pre-read as the
+    // ArrayBuffer branch below; a non-abrupt getter is read once more by
+    // ch23_apply_newtarget_proto, which is idempotent for these ctors.
+    if head != "Array" {
+      match new_target {
+        VFunc(fid) =>
+          if fid >= 0 && fid < rt.funcs.length() &&
+            rt.funcs[fid].getters.contains("prototype") {
+            let _ = match get_prop_accessor(rt, new_target, "prototype") {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+          }
+        _ => ()
+      }
+    }
     let r = match new_ch23(rt, name, args) {
       Ok(x) => x
       Err(e) => return Err(e)

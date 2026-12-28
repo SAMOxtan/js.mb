@@ -672,6 +672,13 @@ fn get_prop_accessor_receiver(
             VObj(pid) =>
               if pid >= 0 && pid < rt.objs.length() {
                 let o = rt.objs[pid]
+                // 10.5.8.1: a Proxy anywhere on a function object's
+                // [[Prototype]] chain still runs its "get" trap with the
+                // ORIGINAL receiver (static super.prop lookups in
+                // superPropProxies.js).
+                if o.kind == "Proxy" {
+                  return get_prop_accessor_receiver(rt, VObj(pid), key, receiver)
+                }
                 if o.getters.contains(key) || o.setters.contains(key) {
                   if o.getters.contains(key) {
                     let g = o.getters[key]

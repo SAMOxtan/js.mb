@@ -70,7 +70,15 @@ fn array_like_species_create(
     // 7.3.20 step 2: ArrayCreate(length), a sparse array with no own
     // index properties. make_sparse_array_result records the logical
     // length without exposing hidden state through [[OwnPropertyKeys]].
-    return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
+    let res2 = make_sparse_array_result(rt, array_like_clamped_len(length), [])
+    let g2 = current_global(rt)
+    if g2 != rt.global[0] {
+      let p2 = realm_proto_for(rt, get_prop(rt, g2, "Array"), "Array")
+      if p2 >= 0 {
+        rt.objs[obj_id_of(res2)].proto[0] = p2
+      }
+    }
+    return Ok(res2)
   }
   // 7.3.20 step 3: Get(O, "constructor") through [[Get]], so an own or
   // inherited accessor is observed exactly once.
@@ -102,7 +110,19 @@ fn array_like_species_create(
     if length > 4294967295.0 {
       return Err(FThrow(error_obj(rt, "RangeError", "Invalid array length")))
     }
-    return Ok(make_sparse_array_result(rt, array_like_clamped_len(length), []))
+    let res = make_sparse_array_result(rt, array_like_clamped_len(length), [])
+    // 7.3.20 step 5: ArrayCreate(length) uses the RUNNING realm's
+    // %Array.prototype%. `g.a.concat()` (a realm-stamped method) must
+    // produce a g-realm array, not the main realm's (Array/species.js).
+    let g = current_global(rt)
+    if g != rt.global[0] {
+      let ac = get_prop(rt, g, "Array")
+      let p = realm_proto_for(rt, ac, "Array")
+      if p >= 0 {
+        rt.objs[obj_id_of(res)].proto[0] = p
+      }
+    }
+    return Ok(res)
   }
   if is_nullish(ctor) == false {
     // 7.3.20 step 6: only an Object-valued C is a candidate for
