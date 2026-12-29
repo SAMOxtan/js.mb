@@ -1848,6 +1848,15 @@ fn ch21_date_now_ms() -> Double {
 }
 
 ///|
+/// 21.4.3.2 Date.now(): an elapsed-time-capable clock derived from the
+/// engine's Realm-scoped execution counter (1000 ticks == 1 ms). Kept
+/// separate from ch21_date_now_ms so no-arg `new Date()` / `Date()` keep
+/// their deterministic formatted value.
+fn ch21_date_now_elapsed(rt : RT) -> Double {
+  1700000000000.0 + floor_d((16000000 - rt.exec_steps[0]).to_double() / 1000.0)
+}
+
+///|
 fn ch21_days_from_civil(y : Int32, m : Int32, d : Int32) -> Int32 {
   let yy = if m <= 2 { y - 1 } else { y }
   let era = if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
@@ -2835,7 +2844,7 @@ fn ch21_date_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "now" {
-    return Ok(VNum(ch21_date_now_ms()))
+    return Ok(VNum(ch21_date_now_elapsed(rt)))
   }
   if m == "parse" {
     // 21.4.3.2 Date.parse ( string ) step 1: ? ToString(string).

@@ -639,6 +639,16 @@ fn module_dynamic_import(rt : RT, spec : String) -> Value {
       Ok(_) => ()
     }
   }
+  // 13.3.10 ContinueDynamicImport: the module must be EVALUATED before
+  // its namespace is observable. A nested import() during the entry's
+  // async module body cannot drain module_ready itself (the outermost
+  // drain owns the lock), so release it just for this step and restore it
+  // for the outer loop.
+  if rt.module_drain_lock[0] && mr_is(rt, mid, "evaluating-async") {
+    rt.module_drain_lock[0] = false
+    module_drain(rt)
+    rt.module_drain_lock[0] = true
+  }
   if rt.modules[mid].has_eval_error {
     ch27_reject(rt, pid, rt.modules[mid].eval_error)
     return cap

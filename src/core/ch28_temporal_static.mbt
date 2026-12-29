@@ -899,7 +899,7 @@ fn tm_now_method(
   // is a canonical decimal string, not a Double) to keep the 1e6 scale
   // exact. Other Now.* methods keep their deterministic "0" projection.
   let ns = if cname == "Instant" {
-    tm_dec_mul_small(tm_int_dec(ch21_date_now_ms()), 1000000.0)
+    tm_dec_mul_small(tm_int_dec(ch21_date_now_elapsed(rt)), 1000000.0)
   } else {
     "0"
   }
