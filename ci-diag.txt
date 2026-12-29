@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52520302935 sha=188ef9aa4d00033a957e4ed8a815232c9574eeefa416c382babde896eaf43f1d) ===
-run_id=52520302935 sha=188ef9aa4d00033a957e4ed8a815232c9574eeefa416c382babde896eaf43f1d
+=== standard build diagnostics (run_id=52541329727 sha=ff60d34a3c6c7b545b630ab3599bf62aec115838e821b7b6067cd2f554a0bb38) ===
+run_id=52541329727 sha=ff60d34a3c6c7b545b630ab3599bf62aec115838e821b7b6067cd2f554a0bb38
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/4d160bcc-db58-42d8-89b7-733ff3623667.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/7aca77ea-bb84-4984-aa8c-f118935cf1a8.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -47,9 +47,9 @@ Warning: [0002]
      │          ╰───── Warning (unused_value): Unused variable 'cur_len'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2922:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2932:13 ]
       │
- 2922 │     let mut target_len = 0
+ 2932 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -244,9 +244,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1390:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1402:7 ]
       │
- 1390 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1402 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -321,23 +321,23 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1368:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1380:3 ]
       │
- 1368 │   labels : Array[String],
+ 1380 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1369:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1381:3 ]
       │
- 1369 │   iters : Array[String],
+ 1381 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1062:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1077:4 ]
       │
- 1062 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 1077 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
       │    ─────┬────  
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
@@ -396,9 +396,9 @@ Warning: [0002]
      │          ╰───── Warning (unused_value): Unused variable 'cur_len'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2922:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2932:13 ]
       │
- 2922 │     let mut target_len = 0
+ 2932 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -593,9 +593,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1390:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1402:7 ]
       │
- 1390 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1402 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -670,23 +670,23 @@ Warning: [0002]
      │                        ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1368:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1380:3 ]
       │
- 1368 │   labels : Array[String],
+ 1380 │   labels : Array[String],
       │   ───┬──  
       │      ╰──── Warning (unused_value): Unused variable 'labels'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1369:3 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_check.mbt:1381:3 ]
       │
- 1369 │   iters : Array[String],
+ 1381 │   iters : Array[String],
       │   ──┬──  
       │     ╰──── Warning (unused_value): Unused variable 'iters'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1062:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/spec_ops.mbt:1077:4 ]
       │
- 1062 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
+ 1077 │ fn to_len_int(v : Value, rt : RT) -> Int32 {
       │    ─────┬────  
       │         ╰────── Warning (unused_value): Unused function 'to_len_int'
 ──────╯
