@@ -174,7 +174,15 @@ fn agen_yield_await(
         }
         Err(e) => return Err(e)
       }
-      set_prop(rt, id, "value", awaited)
+      // 27.6.3.8: Await(value) is observable for rejection / suspension,
+      // but AsyncGeneratorResolve uses the ORIGINAL value. Only a plain
+      // yield / return(promise) replaces it; a yield* delegation result
+      // carries the hidden marker and keeps its Promise value intact.
+      if get_prop(rt, id, char_of(0) + "agen_delegated") is VBool(true) {
+        ()
+      } else {
+        set_prop(rt, id, "value", awaited)
+      }
       Ok(Some(res))
     }
     _ => Ok(Some(res))

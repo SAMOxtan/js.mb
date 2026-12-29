@@ -160,6 +160,7 @@ priv enum GC {
   /// reaction job rather than from `next(arg)`.
   CAwait(Value)
   CYield(Value)
+  CYieldStarValue(Value) // yield* delegation: Await without rewriting result.value
   /// 14.4.14 step 5.a.vii / 27.6.3 GeneratorYield: `yield*` forwards the
   /// inner IteratorResult OBJECT itself, so `Get(innerResult, "value")` is
   /// NOT performed while the delegated iteration is incomplete
@@ -1831,7 +1832,7 @@ fn gen_apply_frame(
           Ok(None) => CValue(get_prop(rt, obj_id_of(iter), "_agen_yield_value"))
           Ok(Some(yv)) => {
             stack.push(KYieldStar(iter, VUndefined))
-            CYield(yv)
+            CYieldStarValue(yv)
           }
           Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
         }
@@ -2451,7 +2452,7 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
         Err(FThrow(e)) => return (CThrow(e), true)
         Err(_) => VUndefined
       }
-      (CYield(value), false)
+      (CYieldStarValue(value), false)
     } else {
       (CYieldResult(r), false)
     }
@@ -2526,7 +2527,7 @@ fn gen_delegated_return(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
       Err(FThrow(e)) => return (CThrow(e), true)
       Err(_) => VUndefined
     }
-    (CYield(value), false)
+    (CYieldStarValue(value), false)
   } else {
     (CYieldResult(r), false)
   }
@@ -2815,6 +2816,16 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
           rt.gen_frames[gid] = stack
           set_prop(rt, gid, "_state", VStr("suspendedYield"))
           out = Ok(gen_iter_result(rt, v, false))
+          running = false
+        }
+        CYieldStarValue(v) => {
+          rt.gen_frames[gid] = stack
+          set_prop(rt, gid, "_state", VStr("suspendedYield"))
+          let ir = gen_iter_result(rt, v, false)
+          set_prop(
+            rt, obj_id_of(ir), char_of(0) + "agen_delegated", VBool(true),
+          )
+          out = Ok(ir)
           running = false
         }
         CYieldResult(r) => {

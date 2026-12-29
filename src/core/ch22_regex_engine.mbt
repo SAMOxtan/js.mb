@@ -2294,6 +2294,86 @@ fn ch22r_match_rep(
 }
 
 ///|
+/// 22.2.2.4: reverse a subpattern for direction=backward. Concat order is
+/// reversed; alternation priority, group indices and quantifier preference
+/// are preserved (each alternative is itself reversed).
+fn ch22r_reverse_node(n : Ch22rNode) -> Ch22rNode {
+  match n {
+    Ch22rNConcat(ns) => {
+      let out : Array[Ch22rNode] = []
+      let mut i = ns.length() - 1
+      while i >= 0 {
+        out.push(ch22r_reverse_node(ns[i]))
+        i = i - 1
+      }
+      Ch22rNConcat(out)
+    }
+    Ch22rNAlt(bs) => {
+      let out : Array[Ch22rNode] = []
+      let mut i = 0
+      while i < bs.length() {
+        out.push(ch22r_reverse_node(bs[i]))
+        i = i + 1
+      }
+      Ch22rNAlt(out)
+    }
+    Ch22rNGroup(g, inner) => Ch22rNGroup(g, ch22r_reverse_node(inner))
+    Ch22rNRepeat(body, min, max, greedy) =>
+      Ch22rNRepeat(ch22r_reverse_node(body), min, max, greedy)
+    Ch22rNLook(inner, kind) => Ch22rNLook(ch22r_reverse_node(inner), kind)
+    Ch22rNModifiers(inner, a, b) => Ch22rNModifiers(ch22r_reverse_node(inner), a, b)
+    _ => n
+  }
+}
+
+///|
+/// Mirror the first `upto` UTF-16 code units of the input. With u/v the
+/// reversal is at CODE POINT granularity (surrogate pairs stay in order).
+fn ch22r_reverse_units(
+  u : ArrayView[UInt16],
+  upto : Int32,
+  unicode : Bool,
+) -> String {
+  let mut out = ""
+  let mut i = upto
+  while i > 0 {
+    let mut start = i - 1
+    if unicode && i >= 2 {
+      let last = u[i - 1].to_int()
+      let prev = u[i - 2].to_int()
+      if last >= 56320 && last <= 57343 && prev >= 55296 && prev <= 56319 {
+        start = i - 2
+      }
+    }
+    out = out + char_of(u[start].to_int())
+    if i - start == 2 {
+      out = out + char_of(u[start + 1].to_int())
+    }
+    i = start
+  }
+  out
+}
+
+///|
+/// x -> pos - x, applied to capture pairs. An involution: mapping on the
+/// way into backward matching and on the way out uses the SAME helper.
+/// A backward-space [a, b] becomes forward-space [pos - b, pos - a].
+fn ch22r_mirror_caps(caps : Array[Int32], pos : Int32) -> Array[Int32] {
+  let out = ch22r_copy_caps(caps)
+  let mut i = 0
+  while i + 1 < out.length() {
+    let a = out[i]
+    let b = out[i + 1]
+    if a >= 0 && b >= 0 {
+      out[i] = pos - b
+      out[i + 1] = pos - a
+    }
+    i = i + 2
+  }
+  out
+}
+
+///|
 /// Lookaround assertion: 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`. Zero-width;
 /// group writes inside the assertion stay visible after a positive match.
 fn ch22r_match_look(
@@ -2314,21 +2394,29 @@ fn ch22r_match_look(
       true
     })
   } else {
-    // Lookbehind: some start position whose match ends exactly at pos.
-    let mut q = 0
-    while q <= pos && ok == false {
-      let found = ch22r_match_node(inner, s, q, caps, ctx, fn(e, c2) {
-        if e == pos {
-          holder.push(c2)
-          true
-        } else {
-          false
-        }
-      })
-      if found {
-        ok = true
-      }
-      q = q + 1
+    // 22.2.2.4: direction=backward. Match the reversed node tree on the
+    // mirrored input prefix s[0..pos], starting at mirrored index 0. The
+    // reversed matcher's own backtracking picks the start position, so no
+    // q-enumeration is needed; ending anywhere is a valid lookbehind.
+    let rev = ch22r_reverse_units(ctx.units, pos, ctx.unicode)
+    let rctx : Ch22rCtx = {
+      fold: ctx.fold,
+      dotall: ctx.dotall,
+      multiline: ctx.multiline,
+      unicode: ctx.unicode,
+      fuel: ctx.fuel,
+      units: rev.code_units(),
+      len: rev.length(),
+    }
+    let rnode = ch22r_reverse_node(inner)
+    let rcaps = ch22r_mirror_caps(caps, pos)
+    let found = ch22r_match_node(rnode, rev, 0, rcaps, rctx, fn(e, c2) {
+      let _ = e
+      holder.push(ch22r_mirror_caps(c2, pos))
+      true
+    })
+    if found {
+      ok = true
     }
   }
   if positive {
