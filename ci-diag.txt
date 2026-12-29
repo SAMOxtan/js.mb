@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52596961551 sha=d3796d2beb3102212307ab00384ec1cdc8df910d398a0fc5590e3cb28e86b3da) ===
-run_id=52596961551 sha=d3796d2beb3102212307ab00384ec1cdc8df910d398a0fc5590e3cb28e86b3da
+=== standard build diagnostics (run_id=52601107932 sha=13efc5f48a94ca4f3258f28942c9128e41002013e0100836b349850285fe3514) ===
+run_id=52601107932 sha=13efc5f48a94ca4f3258f28942c9128e41002013e0100836b349850285fe3514
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/8f98b7e1-15ef-4866-acf1-47c096bbf0b0.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/6e9cff14-02bd-4592-ada7-077b33dac3e2.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -272,6 +272,13 @@ Warning: [0035]
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:517:7 ]
+     │
+ 517 │   let root = m.cycle_root
+     │       ──┬─  
+     │         ╰─── Warning (unused_value): Unused variable 'root'
+─────╯
+Warning: [0002]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_link.mbt:509:26 ]
      │
  509 │ fn module_ns_symbol_like(rt : RT, mid : Int32, key : String) -> Bool {
@@ -348,7 +355,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 2 tasks, now up to date (48 warnings, 0 errors)
+Finished. moon: ran 2 tasks, now up to date (49 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
@@ -620,6 +627,13 @@ Warning: [0035]
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
+Warning: [0002]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:517:7 ]
+     │
+ 517 │   let root = m.cycle_root
+     │       ──┬─  
+     │         ╰─── Warning (unused_value): Unused variable 'root'
+─────╯
 Warning: [0002]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_link.mbt:509:26 ]
      │
