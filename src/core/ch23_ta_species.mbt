@@ -262,6 +262,25 @@ fn ta_set_created_elem(
 /// 23.2.3.29/.30 SetTypedArrayFrom* writes into the RECEIVER. After a
 /// detach during a source Get, the tail of the loop must not throw: the
 /// writes are simply discarded by IsValidIntegerIndex.
+///|
+/// 23.2.3.30: the value has ALREADY been converted (ToNumber/ToBigInt)
+/// by the time Set() runs, so IsValidIntegerIndex only decides whether
+/// the write is discarded. Conversion side effects must stay observable.
+fn ta_set_target_converted(
+  rt : RT,
+  tid : Int32,
+  idx : Int32,
+  cv : Value,
+) -> Result[Unit, Flow] {
+  if idx < 0 || idx >= ta_view_len(rt, tid) || ta_view_oob(rt, tid) {
+    return Ok(())
+  }
+  rt.objs[tid].elems[idx] = cv
+  ta_sync_elem(rt, tid, idx)
+  Ok(())
+}
+
+///|
 fn ta_set_target_elem(
   rt : RT,
   tid : Int32,
@@ -631,7 +650,11 @@ fn call_ta_species_method(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      let _ = match ta_set_target_elem(rt, tid, target_offset + j, item) {
+      let cv = match ta_checked_convert(rt, kind, item) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let _ = match ta_set_target_converted(rt, tid, target_offset + j, cv) {
         Ok(x) => x
         Err(e) => return Err(e)
       }

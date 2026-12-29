@@ -81,6 +81,15 @@ fn ch22r_lower(c : Int32) -> Int32 {
   } else if c == 8490 {
     // U+212A KELVIN SIGN: SimpleCaseFolding -> "k".
     107
+  } else if c == 8147 {
+    // Full case folding equivalence classes (22.2.2.9 +UnicodeMode
+    // +IgnoreCase): U+1FD3 folds to U+0390, U+1FE3 to U+03B0.
+    912
+  } else if c == 8163 {
+    944
+  } else if c == 64262 {
+    // U+FB06 LATIN SMALL LIGATURE ST folds to U+FB05 (long s t).
+    64261
   } else {
     c
   }
@@ -96,6 +105,13 @@ fn ch22r_upper(c : Int32) -> Int32 {
     83
   } else if c == 8490 {
     75
+  } else if c == 912 {
+    // Inverse twin: U+0390 <-> U+1FD3 for ch22r_range_has' CaseClosure.
+    8147
+  } else if c == 944 {
+    8163
+  } else if c == 64261 {
+    64262
   } else {
     c
   }
@@ -363,6 +379,9 @@ fn ch22r_new_caps(ngroup : Int32) -> Array[Int32] {
 priv struct Ch22rParser {
   mut pos : Int32
   mut ngroup : Int32
+  // NCapturingParens: total capturing parens in the WHOLE pattern,
+  // pre-scanned so a forward DecimalEscape can be a backreference.
+  total_groups : Int32
   src : String
   unicode : Bool
   vmode : Bool
@@ -792,7 +811,7 @@ fn ch22r_parse_escape(
     let mut g = c - 48
     while ch22r_is_digit(ch22r_peek(p)) {
       let nv = g * 10 + ch22r_peek(p) - 48
-      if nv > p.ngroup {
+      if nv > p.total_groups {
         break
       }
       p.pos = p.pos + 1
@@ -801,10 +820,10 @@ fn ch22r_parse_escape(
     // 22.2.1.1 [+U] DecimalEscape: the value must not exceed
     // NCapturingParens. Without this, `\9` with no groups silently
     // becomes a never-matching backreference instead of a SyntaxError.
-    if p.unicode && p.vmode == false && g > p.ngroup {
+    if p.unicode && p.vmode == false && g > p.total_groups {
       return Err("Invalid backreference")
     }
-    if g > p.ngroup {
+    if g > p.total_groups {
       // B.1.4: no NCapturingParens for this DecimalEscape, so it is not
       // a backreference. [~U] takes LegacyOctalEscapeSequence (longest
       // match: 3 digits for a 0-3 lead, 2 for a 4-7 lead); \8 / \9
@@ -1208,6 +1227,48 @@ fn ch22r_parse_class_item(p : Ch22rParser) -> Result[Ch22rNode, String] {
 }
 
 ///|
+/// NCapturingParens of the whole Pattern (22.2.1.1 / B.1.4). Same
+/// escape / class skipping as ch22r_scan_group_names; a named `(?<name>`
+/// is a capturing paren too. Used ONLY by the DecimalEscape decision.
+fn ch22r_total_groups(src : String) -> Int32 {
+  let n = src.length()
+  let mut i = 0
+  let mut g = 0
+  let mut in_class = false
+  while i < n {
+    let c = src.at(i).to_int()
+    if c == 92 {
+      i = i + 2
+      continue
+    }
+    if c == 91 {
+      in_class = true
+      i = i + 1
+      continue
+    }
+    if c == 93 {
+      in_class = false
+      i = i + 1
+      continue
+    }
+    if c == 40 && in_class == false {
+      if i + 1 < n && src.at(i + 1).to_int() == 63 {
+        // (?: / (?= / (?! / (?<= / (?<! / (?<name> / (?i:...
+        if i + 2 < n && src.at(i + 2).to_int() == 60 &&
+          i + 3 < n && src.at(i + 3).to_int() != 61 &&
+          src.at(i + 3).to_int() != 33 {
+          g = g + 1
+        }
+      } else {
+        g = g + 1
+      }
+    }
+    i = i + 1
+  }
+  g
+}
+
+///|
 /// 22.2.1 ParsePattern: parse a pattern; Err carries the SyntaxError reason.
 fn ch22r_scan_group_names(src : String) -> Array[(String, Int32)] {
   let out : Array[(String, Int32)] = []
@@ -1374,6 +1435,7 @@ fn ch22r_parse(
   let p : Ch22rParser = {
     pos: 0,
     ngroup: 0,
+    total_groups: ch22r_total_groups(pattern),
     src: pattern,
     unicode,
     vmode,
@@ -2137,8 +2199,12 @@ fn ch22r_match_rep(
           while ci >= 0 {
             let e = ce[ci]
             let c2 = cc[ci]
-            if e == fp && fc + 1 >= min {
-              stack.push(Ch22rFAccept(e, c2))
+            // 22.2.2.1 step 2.b: once the minimum is satisfied, a
+            // zero-width iteration is a FAILURE — its captures must not
+            // leak into the result. Before the minimum, it still counts
+            // as an iteration (/(a?){3}/ on "").
+            if e == fp && can_accept {
+              ()
             } else {
               stack.push(Ch22rFIter(fc + 1, e, c2))
             }
@@ -2176,8 +2242,9 @@ fn ch22r_match_rep(
           while ci >= 0 {
             let e = ce[ci]
             let c2 = cc[ci]
-            if e == p && c + 1 >= min {
-              stack.push(Ch22rFAccept(e, c2))
+            if e == p && can_accept {
+              // zero-width iteration after the minimum: failure.
+              ()
             } else {
               stack.push(Ch22rFIter(c + 1, e, c2))
             }

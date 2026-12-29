@@ -2970,6 +2970,20 @@ fn call_function_method(
       _ => VUndefined
     }
     let bid = func_id_of(bound)
+    // 10.4.1.1 BoundFunction [[Call]] forwards to the TARGET's body.
+    // make_func stamped `strict` from the creation context (rt.strict),
+    // which is wrong for a bound wrapper: calling `f.bind()()` inside a
+    // strict function must still bind sloppy f's `this` to globalThis.
+    // The body is copied verbatim, so copying the target's strict flag is
+    // sufficient (body_is_strict(f.body) is checked at call time anyway).
+    match this_v {
+      VFunc(fid) =>
+        if fid >= 0 && fid < rt.funcs.length() {
+          let bf = rt.funcs[bid]
+          rt.funcs[bid] = { ..bf, strict: rt.funcs[fid].strict }
+        }
+      _ => ()
+    }
     // 10.4.1.2 [[Construct]] exists only when [[BoundTargetFunction]]
     // has one. make_func defaults is_generator to false, so binding a
     // generator function produced a "constructor" and `class extends

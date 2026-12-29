@@ -518,7 +518,11 @@ fn tm_construct(
           Ok(x) => x
           Err(e) => return Err(e)
         }
-        if ref_d < 1 || ref_d > 31 {
+        // 28.x CreateTemporalYearMonth step 3: IsValidISODate(y, m,
+        // referenceISODay). Only the month's day count applies here; the
+        // ±100,000,000-day DATE limit is checked month-granularity above
+        // (and -271821-04 with referenceISODay 18 stays valid).
+        if ref_d < 1 || ref_d > tm_days_in_month(y, m) {
           return Err(
             FThrow(error_obj(rt, "RangeError", "referenceISODay out of range")),
           )

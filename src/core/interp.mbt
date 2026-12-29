@@ -3154,7 +3154,16 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         let cooked_vals : Array[Value] = []
         let mut qi = 0
         while qi < cooked.length() {
-          cooked_vals.push(VStr(cooked[qi]))
+          // 12.9.6 tagged template with a NotEscapeSequence: TV is
+          // undefined (parser.mbt's "__tpl_undefined__" sentinel), while
+          // TRV keeps the raw spelling.
+          cooked_vals.push(
+            if cooked[qi] == "__tpl_undefined__" {
+              VUndefined
+            } else {
+              VStr(cooked[qi])
+            },
+          )
           qi = qi + 1
         }
         let tpl = make_array(rt, cooked_vals)
