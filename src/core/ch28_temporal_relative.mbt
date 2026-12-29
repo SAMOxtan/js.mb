@@ -674,6 +674,19 @@ fn tm_rel_round_or_total(
   let anchor = (rel.year, rel.month, rel.day)
   let anchor_day = tm_days_from_civil(rel.year, rel.month, rel.day)
   let end_date = tm_civil_from_days(anchor_day + day_count)
+  if is_total && cal_total && rel.zoned == false && ns != "0" {
+    // 28.x DifferencePlainDateTimeWithTotal: ISODateTimeWithinLimits is
+    // asserted on the TARGET date-time. On the civil axis the anchor's
+    // local position may already BE the ±8.64e21 boundary, so adding
+    // even 1 ns leaves the representable instant range.
+    let target = tm_dec_add(rel.epoch_ns, ns)
+    let lim = "8640000000000000000000"
+    if tm_dec_cmp(target, lim) > 0 || tm_dec_cmp(target, "-" + lim) < 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+      )
+    }
+  }
   if is_total {
     if cal_total {
       return Ok(
@@ -720,10 +733,22 @@ fn tm_rel_round_or_total(
       rem_ns, 3, sr, tm_unsigned_round_mode(mode, neg), inc, f,
     )
   }
+  // 28.x: the signed `since` decomposition on a PLAIN axis (negative
+  // duration + calendar smallestUnit) already returns negative fields.
+  // Multiplying by -1 again flipped -1e9 days into +1e9
+  // (out-of-range-nudged-epochns.js). Only the UNSIGNED paths need the
+  // final sign applied here.
+  let sign_out = if neg && rel.zoned == false && cal_smallest {
+    1.0
+  } else if neg {
+    0.0 - 1.0
+  } else {
+    1.0
+  }
   let out : Array[Double] = []
   let mut i = 0
   while i < folded.length() {
-    out.push(folded[i] * (if neg { 0.0 - 1.0 } else { 1.0 }))
+    out.push(folded[i] * sign_out)
     i = i + 1
   }
   Ok(Some(tm_make_duration(rt, out)))

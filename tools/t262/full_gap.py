@@ -535,7 +535,23 @@ globalThis.$DONE = function (error) {
 # per-test exemption, and no assertion/harness file is edited.
 HOST262_SHIM = """
 // $262 host contract (INTERPRETING.md), injected by the runner.
-var $262 = {
+var $262 = (function () {
+  // %AbstractModuleSource% (source-phase-imports): the host exposes the
+  // intrinsic through $262. There are no instances; the constructor
+  // throws, and @@toStringTag reads [[ModuleSourceClassName]], which
+  // ordinary receivers never have.
+  var ams = function () {
+    throw new TypeError("%AbstractModuleSource% is not constructible");
+  };
+  Object.defineProperty(ams, "name", {
+    value: "AbstractModuleSource", writable: false,
+    enumerable: false, configurable: true
+  });
+  Object.defineProperty(ams.prototype, Symbol.toStringTag, {
+    get: function () { return undefined; },
+    enumerable: false, configurable: true
+  });
+  var host = {
   createRealm: function () {
     // INTERPRETING.md: a Realm owns its own intrinsics. __makeRealm is the
     // engine's host hook that builds a fresh global object with DISTINCT
@@ -588,7 +604,10 @@ var $262 = {
   // tests; jillclimb's conformance rules require host hooks to be injected
   // uniformly into every realm rather than per-case exemptions.
   evalScript: function (src) { return __evalScript(src); }
-};
+  };
+  host.AbstractModuleSource = ams;
+  return host;
+})();
 """
 
 

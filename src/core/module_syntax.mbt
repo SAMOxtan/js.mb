@@ -170,6 +170,27 @@ fn module_early_check(syn : ModuleSyntax) -> Result[Unit, String] {
   let lex : Array[String] = []
   let fnames : Array[String] = []
   spec_lexically_declared_names(syn.body, lex, fnames, true)
+  // 16.2.1.4: LexicallyDeclaredNames of ModuleItemList must contain no
+  // duplicates. At module top level HoistableDeclarations are lexical
+  // too, so their names join `lex` for this check (fnames is the parallel
+  // list used by step 3 below).
+  let lex_all : Array[String] = []
+  let mut li = 0
+  while li < lex.length() {
+    if ms_contains(lex_all, lex[li]) {
+      return Err("duplicate lexical declaration '" + lex[li] + "'")
+    }
+    lex_all.push(lex[li])
+    li = li + 1
+  }
+  li = 0
+  while li < fnames.length() {
+    if ms_contains(lex_all, fnames[li]) {
+      return Err("duplicate lexical declaration '" + fnames[li] + "'")
+    }
+    lex_all.push(fnames[li])
+    li = li + 1
+  }
   i = 0
   while i < imports.length() {
     if ms_contains(lex, imports[i]) || ms_contains(fnames, imports[i]) {

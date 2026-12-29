@@ -1573,6 +1573,17 @@ fn ch20_collect_iterable(rt : RT, v : Value) -> Result[Array[Value], Flow] {
           let generic = ch20_collect_iterable_generic(rt, v, meth)
           return generic
         }
+        // 7.4.2 IteratorStep calls [[NextMethod]], captured from the
+        // ITERATOR object via Get(iterator, "next"). A user override of
+        // %ArrayIteratorPrototype%.next must be observable even though
+        // @@iterator itself is still the intrinsic values method.
+        let aip = proto_of(rt, "ArrayIterator")
+        let nx = if aip >= 0 { get_prop(rt, aip, "next") } else { VUndefined }
+        if (nx is VNative(name_) && name_ == "Iterator.prototype.next") ==
+          false {
+          let generic = ch20_collect_iterable_generic(rt, v, meth)
+          return generic
+        }
         let ae = rt.objs[id].elems
         let mut i = 0
         while i < ae.length() {

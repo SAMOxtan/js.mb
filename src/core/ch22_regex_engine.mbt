@@ -118,6 +118,31 @@ fn ch22r_upper(c : Int32) -> Int32 {
 }
 
 ///|
+/// 22.2.2.8 Canonicalize: Unicode SimpleCaseFolding applies ONLY with the
+/// u/v flag. Without it the fold is ASCII-only (u-case-mapping.js:
+/// /\u212a/i must NOT match "k"), while /iu still uses full folding.
+fn ch22r_canonical(c : Int32, uni : Bool) -> Int32 {
+  if uni {
+    ch22r_lower(c)
+  } else if c >= 65 && c <= 90 {
+    c + 32
+  } else {
+    c
+  }
+}
+
+///|
+fn ch22r_canonical_up(c : Int32, uni : Bool) -> Int32 {
+  if uni {
+    ch22r_upper(c)
+  } else if c >= 97 && c <= 122 {
+    c - 32
+  } else {
+    c
+  }
+}
+
+///|
 fn ch22r_is_line_terminator(c : Int32) -> Bool {
   c == 10 || c == 13 || c == 8232 || c == 8233
 }
@@ -172,8 +197,8 @@ fn ch22r_hex_val(c : Int32) -> Int32 {
 
 ///|
 /// Case-aware equality of two code points (flag `i`, ASCII folding).
-fn ch22r_char_eq(a : Int32, b : Int32, fold : Bool) -> Bool {
-  a == b || (fold && ch22r_lower(a) == ch22r_lower(b))
+fn ch22r_char_eq(a : Int32, b : Int32, fold : Bool, uni : Bool) -> Bool {
+  a == b || (fold && ch22r_canonical(a, uni) == ch22r_canonical(b, uni))
 }
 
 ///|
@@ -197,17 +222,22 @@ fn ch22r_in_ranges(rs : Array[(Int32, Int32)], c : Int32) -> Bool {
 }
 
 ///|
-fn ch22r_range_has(rs : Array[(Int32, Int32)], c : Int32, fold : Bool) -> Bool {
+fn ch22r_range_has(
+  rs : Array[(Int32, Int32)],
+  c : Int32,
+  fold : Bool,
+  uni : Bool,
+) -> Bool {
   if ch22r_in_ranges(rs, c) {
     return true
   }
   if fold == false {
     return false
   }
-  if ch22r_in_ranges(rs, ch22r_lower(c)) {
+  if ch22r_in_ranges(rs, ch22r_canonical(c, uni)) {
     return true
   }
-  ch22r_in_ranges(rs, ch22r_upper(c))
+  ch22r_in_ranges(rs, ch22r_canonical_up(c, uni))
 }
 
 ///|
@@ -217,6 +247,7 @@ fn ch22r_class_has(
   c : Int32,
   fold : Bool,
   canonical : Bool,
+  uni : Bool,
 ) -> Bool {
   // 22.2.1.1 CompileToCharSet [+UnicodeMode][+IgnoreCase]: a Unicode
   // property escape's CharSet is { c : Canonicalize(rer, c) is in A }.
@@ -225,9 +256,9 @@ fn ch22r_class_has(
   // Ordinary classes keep ch22r_range_has' CaseClosure behaviour, which
   // is what makes \W/iu reject U+017F and U+212A.
   let hit = if canonical && fold {
-    ch22r_in_ranges(rs, ch22r_lower(c))
+    ch22r_in_ranges(rs, ch22r_canonical(c, uni))
   } else {
-    ch22r_range_has(rs, c, fold)
+    ch22r_range_has(rs, c, fold, uni)
   }
   if negated {
     hit == false
@@ -1609,7 +1640,7 @@ fn ch22r_compile_prog(
 
 ///|
 /// Zero-width assertions: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`.
-fn ch22r_is_word_cp(c : Int32, fold : Bool) -> Bool {
+fn ch22r_is_word_cp(c : Int32, fold : Bool, uni : Bool) -> Bool {
   if ch22r_is_word(c) {
     return true
   }
@@ -1620,7 +1651,8 @@ fn ch22r_is_word_cp(c : Int32, fold : Bool) -> Bool {
   // when Canonicalize(c) is in [0-9A-Z_a-z]. ch22r_lower is the engine's
   // SimpleCaseFolding projection (U+017F -> s, U+212A -> k); the upper
   // twin keeps the inverse direction of an ASCII fold observable.
-  ch22r_is_word(ch22r_lower(c)) || ch22r_is_word(ch22r_upper(c))
+  ch22r_is_word(ch22r_canonical(c, uni)) ||
+  ch22r_is_word(ch22r_canonical_up(c, uni))
 }
 
 ///|
@@ -1630,6 +1662,7 @@ fn ch22r_bound_ok(
   multiline : Bool,
   fold : Bool,
   units : ArrayView[UInt16],
+  uni : Bool,
 ) -> Bool {
   let len = units.length()
   if kind == 0 {
@@ -1639,8 +1672,8 @@ fn ch22r_bound_ok(
     return pos == len || (multiline && pos < len && units[pos].to_int() == 10)
   }
   let before = pos > 0 &&
-    ch22r_is_word_cp(units[pos - 1].to_int(), fold)
-  let after = pos < len && ch22r_is_word_cp(units[pos].to_int(), fold)
+    ch22r_is_word_cp(units[pos - 1].to_int(), fold, uni)
+  let after = pos < len && ch22r_is_word_cp(units[pos].to_int(), fold, uni)
   if kind == 2 {
     return before != after
   }
@@ -1691,7 +1724,7 @@ fn ch22r_match_node(
         false
       } else {
         let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ch22r_char_eq(cp, c, ctx.fold) {
+        if ch22r_char_eq(cp, c, ctx.fold, ctx.unicode) {
           k(pos + w, caps)
         } else {
           false
@@ -1716,14 +1749,14 @@ fn ch22r_match_node(
         false
       } else {
         let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ch22r_class_has(rs, negated, cp, ctx.fold, canonical) {
+        if ch22r_class_has(rs, negated, cp, ctx.fold, canonical, ctx.unicode) {
           k(pos + w, caps)
         } else {
           false
         }
       }
     Ch22rNBound(kind) =>
-      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.fold, ctx.units) {
+      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.fold, ctx.units, ctx.unicode) {
         k(pos, caps)
       } else {
         false
@@ -1751,6 +1784,7 @@ fn ch22r_match_node(
             s.at(st + i).to_int(),
             s.at(pos + i).to_int(),
             ctx.fold,
+            ctx.unicode,
           ) ==
           false {
           ok = false
@@ -1795,6 +1829,7 @@ fn ch22r_match_node(
             s.at(st + i).to_int(),
             s.at(pos + i).to_int(),
             ctx.fold,
+            ctx.unicode,
           ) ==
           false {
           ok = false
@@ -1884,7 +1919,7 @@ fn ch22r_match_node(
           return false
         }
         let (cp2, w2) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ch22r_class_has(cps, false, cp2, ctx.fold, false) {
+        if ch22r_class_has(cps, false, cp2, ctx.fold, false, ctx.unicode) {
           return false
         }
         return k(pos + w2, caps)
@@ -1896,7 +1931,7 @@ fn ch22r_match_node(
         return false
       }
       let (cp3, w3) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-      if ch22r_class_has(cps, false, cp3, ctx.fold, false) {
+      if ch22r_class_has(cps, false, cp3, ctx.fold, false, ctx.unicode) {
         k(pos + w3, caps)
       } else {
         false
@@ -1999,7 +2034,7 @@ fn ch22r_simple_step(
   }
   let (c, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
   match body {
-    Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold) { pos + w } else { -1 }
+    Ch22rNChar(x) => if ch22r_char_eq(c, x, ctx.fold, ctx.unicode) { pos + w } else { -1 }
     Ch22rNAny =>
       if ctx.dotall || ch22r_is_line_terminator(c) == false {
         pos + w
@@ -2007,7 +2042,7 @@ fn ch22r_simple_step(
         -1
       }
     Ch22rNClass(rs, negated, canonical) =>
-      if ch22r_class_has(rs, negated, c, ctx.fold, canonical) {
+      if ch22r_class_has(rs, negated, c, ctx.fold, canonical, ctx.unicode) {
         pos + w
       } else {
         -1

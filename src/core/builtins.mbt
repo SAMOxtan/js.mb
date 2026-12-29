@@ -428,6 +428,12 @@ fn set_global(rt : RT, key : String, v : Value) -> Unit {
       ch20_set_flags(rt, VObj(g), key, false, false, false)
     } else {
       ch20_set_flags(rt, VObj(g), key, true, false, true)
+      // 9.1.1.4.6: the declarative record mirrors the object record.
+      // Configurable intrinsics are deletable through that mirror too,
+      // otherwise `delete JSON` hit the RBEnv path and returned false.
+      if rt.envs.length() > 0 && rt.envs[0].kind == "global" {
+        rt.envs[0].deletable[key] = true
+      }
     }
   }
 }

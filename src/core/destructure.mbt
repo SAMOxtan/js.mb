@@ -312,12 +312,19 @@ fn assign_pattern_dispatch(
       while i < props.length() {
         match props[i] {
           PropKV(k, val) => {
+            // 12.15.5.4: lRef BEFORE GetV, same channel as PropComputed.
+            // A member target with an uninitialized `this` must throw its
+            // ReferenceError before the RHS getter is ever called.
+            let lr = match dstr_lref(rt, env, this_v, val) {
+              Ok(__jsmb_v) => __jsmb_v
+              Err(__jsmb_e) => return Err(__jsmb_e)
+            }
             let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
             used.push(k)
-            let _ = match assign_pattern(rt, env, this_v, val, pv) {
+            let _ = match dstr_put(rt, env, this_v, val, lr, pv) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }

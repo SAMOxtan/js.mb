@@ -5533,8 +5533,25 @@ fn call_value_inner(
       let tv = if f.is_arrow && f.bound_this.length() > 0 {
         f.bound_this[0]
       } else if f.bound_this.length() > 0 &&
-        (f.bound_this[0] is VUndefined) == false {
+        (is_nullish(f.bound_this[0]) == false ||
+          (strict_fn && (f.bound_this[0] is VUndefined) == false)) {
+        // A strict target keeps VNull; a VUndefined boundThis on a
+        // strict (native) built-in still uses the call-site receiver.
         f.bound_this[0]
+      } else if f.bound_this.length() > 0 && strict_fn == false &&
+        (f.bound_this[0] is VNull) {
+        // 10.2.1 OrdinaryCallBindThis: a SLOPPY target of bind(null)
+        // receives globalThis. Keep this narrow — bound_this also carries
+        // captured lexical this for generators / async frames, where a
+        // broad substitution recursed into the harness (batch 128
+        // regression: "Maximum call stack size exceeded" in 15 fixtures).
+        let g = if rt.active_realm_global.length() > 0 &&
+          rt.active_realm_global[0] >= 0 {
+          rt.active_realm_global[0]
+        } else {
+          rt.global[0]
+        }
+        VObj(g)
       } else if strict_fn {
         this_v
       } else if is_nullish(this_v) {

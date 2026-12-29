@@ -479,7 +479,9 @@ fn expr_has_yield_node(e : Expr) -> Bool {
 
 ///|
 fn spec_for_await_lhs_valid(t : Expr, strict : Bool) -> Bool {
-  spec_assignment_pattern(t) && spec_await_target_ok(t, strict, false)
+  spec_assignment_pattern(t) &&
+  spec_await_target_ok(t, strict, false) &&
+  spec_target_reserved(t, strict) == false
 }
 
 ///|
@@ -1052,7 +1054,17 @@ fn spec_check_expr_inner(
   // not descend into SFunc / SClass, and the two predicates truncate at
   // EFunc. Method bodies are checked by spec_check_one_form instead.
   match e {
-    EFunc(_, params, body, _, _) => {
+    EFunc(name_, params, body, _, is_gen) => {
+      match name_ {
+        Some(nm) =>
+          if (nm == "eval" || nm == "arguments") &&
+            spec_body_has_use_strict(body) {
+            return Err("SyntaxError: strict function name")
+          } else if is_gen && nm == "yield" {
+            return Err("SyntaxError: yield as generator binding identifier")
+          }
+        None => ()
+      }
       if spec_eval_script_pred(body, 1) || spec_eval_script_pred(body, 2) {
         return Err("SyntaxError: super in ordinary function body")
       }
@@ -1947,6 +1959,22 @@ fn spec_check_stmts(
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }
+        // 14.12.1: It is a Syntax Error if the CaseBlock contains more
+        // than one DefaultClause (a case with no test expression).
+        let mut seen_default = false
+        let mut di = 0
+        while di < cases.length() {
+          match cases[di].0 {
+            None =>
+              if seen_default {
+                return Err("SyntaxError: duplicate default clause")
+              } else {
+                seen_default = true
+              }
+            Some(_) => ()
+          }
+          di = di + 1
+        }
         let case_stmts : Array[Stmt] = []
         let mut ci = 0
         while ci < cases.length() {
@@ -2244,6 +2272,12 @@ pub fn spec_static_check(stmts : Array[Stmt]) -> Result[Unit, String] {
   // 18.2.1.1.1: SuperProperty is exempt only when inMethod is true.
   if spec_allow_eval_super() == false && spec_eval_script_pred(stmts, 2) {
     return Err("SyntaxError: super in global code")
+  }
+  // 13.3.7: bare `super` has no grammar production at all (SuperProperty
+  // and SuperCall are the only forms). It must be a parse SyntaxError in
+  // Script AND Module code, independent of the eval-super exemptions.
+  if spec_eval_script_pred(stmts, 3) {
+    return Err("SyntaxError: bare super")
   }
   spec_check_stmts(stmts, 0, 0, labels, iters)
 }

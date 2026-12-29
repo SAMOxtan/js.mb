@@ -698,6 +698,11 @@ fn spec_eval_script_pred(stmts : Array[Stmt], want : Int32) -> Bool {
     let hit = match want {
       0 => spec_ee_contains_arguments(e)
       1 => spec_eval_super_call(e)
+      3 =>
+        match e {
+          EIdent(n) => n == "super"
+          _ => false
+        }
       _ => spec_eval_has_super_property(e)
     }
     if hit {

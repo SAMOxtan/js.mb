@@ -1648,6 +1648,22 @@ fn call_native_new_t(
     // ArrayBuffer branch below; a non-abrupt getter is read once more by
     // ch23_apply_newtarget_proto, which is idempotent for these ctors.
     if head != "Array" {
+      // 23.2.5.1 step 6.c.ii: ToIndex on a Symbol/BigInt first
+      // argument precedes GetPrototypeFromConstructor, so the
+      // newTarget.prototype getter must not be observed yet.
+      if args.length() > 0 {
+        match args[0] {
+          VSymbol(_) | VBigInt(_) =>
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "Cannot convert a Symbol/BigInt value to a number",
+                ),
+              ),
+            )
+          _ => ()
+        }
+      }
       match new_target {
         VFunc(fid) =>
           if fid >= 0 && fid < rt.funcs.length() &&

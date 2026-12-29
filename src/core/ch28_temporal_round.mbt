@@ -1249,6 +1249,18 @@ fn tm_duration_round_total(
       FThrow(error_obj(rt, "RangeError", "rounded duration out of range")),
     )
   }
+  // 28.x IsValidDuration: the fields are float64, so the limit is on
+  // 𝔽(total_ns), the nearest Double to the EXACT total, not on the exact
+  // total itself. At ~9e24 the ULP is 2**30; ties-to-even makes
+  // 9007199254740991463129088 round to exactly 2**53 × 1e9, whose
+  // value in seconds is 2**53 and therefore out of range.
+  let f_total_s = tm_dec_int_to_double(total_ns) / 1000000000.0
+  let max_s = 9007199254740992.0
+  if f_total_s >= max_s || f_total_s <= 0.0 - max_s {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "rounded duration out of range")),
+    )
+  }
   let zero : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   let f = tm_decompose(q_smallest, lr, sr, sign)
   // 28.x BalanceTimeDuration: each balanced field must be a

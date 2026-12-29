@@ -633,6 +633,17 @@ fn spec_has_own_prop(rt : RT, v : Value, key : String) -> Bool {
       if o.ns_module.length() > 0 {
         return module_ns_has(rt, o.ns_module[0], key)
       }
+      // 10.4.5.1: [[GetOwnProperty]] for a canonical numeric index of a
+      // TypedArray is an EXOTIC descriptor, not an arena property. An
+      // explicitly installed descriptor still takes priority.
+      if ta_is_instance(rt, id) {
+        let (canon, idx) = ta_canonical_index(key)
+        if canon &&
+          (o.props.contains(key) || o.getters.contains(key) ||
+            o.setters.contains(key)) == false {
+          return ta_valid_index(rt, id, idx)
+        }
+      }
       if o.kind == "Array" {
         if key == "length" {
           // 10.4.4: the arguments exotic's "length" is configurable and
