@@ -66,6 +66,9 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
       _ => ""
     }
     if st == "suspendedAwait" {
+      // 27.6.1.3: while the body's first Await is outstanding, later
+      // next()/return()/throw() jobs stay in [[AsyncGeneratorQueue]].
+      set_prop(rt, gid, "_agen_await", VBool(true))
       set_prop(rt, gid, "_result", p)
       return p
     }

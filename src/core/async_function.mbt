@@ -80,6 +80,12 @@ fn af_resume(rt : RT, gid : Int32, initial : GC) -> Unit {
       Err(FThrow(e)) => ch27_reject(rt, pid, e)
       Err(_) => ()
     }
+    // 27.6.1.3: the first resume's Await is done — settle the queued
+    // requests so agen_run_job can resume the CEK (one at a FIFO time).
+    if get_prop(rt, gid, "_agen_await") is VBool(true) {
+      set_prop(rt, gid, "_agen_await", VBool(false))
+      agen_release_jobs(rt, gid)
+    }
   }
 }
 

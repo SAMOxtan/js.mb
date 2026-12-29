@@ -844,8 +844,16 @@ fn gen_step_expr(
       CEval(a, env, tv)
     }
     EUnary(op, x) => {
-      stack.push(KUnary(op))
-      CEval(x, env, tv)
+      // 13.5.1.2: `delete` consumes a Reference, not a Value. KUnary's
+      // gen_unary fallback returned VUndefined and lost the whole
+      // delete_ref protocol (nullish base, strict TypeError, namespace
+      // [[Delete]] -> false). Evaluate the expression as a whole.
+      if op == "delete" {
+        gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+      } else {
+        stack.push(KUnary(op))
+        CEval(x, env, tv)
+      }
     }
     ECond(c, a, b) => {
       stack.push(KCond(a, b, env, tv))
