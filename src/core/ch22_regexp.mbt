@@ -273,6 +273,108 @@ fn ch22r_validate(
 // 22.2.3.3 RegExp.prototype.exec core (also the ch22_text contract body).
 
 ///|
+/// 22.2.1.1 RegExpIdentifierName: a UnicodeEscapeSequence contributes its
+/// CODE POINT to the group name's StringValue. Mirrors lexer.mbt's
+/// read_unicode_escape + append_code_point (and parser.mbt's
+/// regex_group_name_ok grammar decoder), but builds the String value.
+/// `\uD801\uDCA4` is one code point, not two lone surrogates.
+fn ch22r_hex_digit(c : Int32) -> Int32 {
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 65 && c <= 70 {
+    c - 55
+  } else if c >= 97 && c <= 102 {
+    c - 87
+  } else {
+    -1
+  }
+}
+
+///|
+fn ch22r_cp_str(v : Int32) -> String {
+  if v <= 65535 {
+    char_of(v)
+  } else {
+    let u = v - 65536
+    char_of(55296 + u / 1024) + char_of(56320 + u % 1024)
+  }
+}
+
+///|
+fn ch22r_group_name_value(g : String) -> String {
+  let n = g.length()
+  let mut out = ""
+  let mut i = 0
+  let mut ok = true
+  while i < n && ok {
+    let c = g[i].to_int()
+    if c == 92 && i + 1 < n && g[i + 1].to_int() == 117 {
+      let mut v = 0
+      if i + 2 < n && g[i + 2].to_int() == 123 {
+        let mut j = i + 3
+        let mut digits = 0
+        while j < n && g[j].to_int() != 125 {
+          let d = ch22r_hex_digit(g[j].to_int())
+          if d < 0 {
+            ok = false
+          } else {
+            v = v * 16 + d
+          }
+          digits = digits + 1
+          j = j + 1
+        }
+        if digits == 0 || j >= n || v > 1114111 {
+          ok = false
+        }
+        i = j + 1
+      } else {
+        let mut k = 0
+        while k < 4 {
+          if i + 2 + k >= n {
+            ok = false
+          } else {
+            let d = ch22r_hex_digit(g[i + 2 + k].to_int())
+            if d < 0 {
+              ok = false
+            } else {
+              v = v * 16 + d
+            }
+          }
+          k = k + 1
+        }
+        i = i + 6
+      }
+      if ok {
+        if v >= 55296 && v <= 56319 && i + 5 < n &&
+          g[i].to_int() == 92 && g[i + 1].to_int() == 117 {
+          let mut v2 = 0
+          let mut pair_ok = true
+          let mut k = 0
+          while k < 4 {
+            let d = ch22r_hex_digit(g[i + 2 + k].to_int())
+            if d < 0 {
+              pair_ok = false
+            } else {
+              v2 = v2 * 16 + d
+            }
+            k = k + 1
+          }
+          if pair_ok && v2 >= 56320 && v2 <= 57343 {
+            v = 65536 + (v - 55296) * 1024 + (v2 - 56320)
+            i = i + 6
+          }
+        }
+        out = out + ch22r_cp_str(v)
+      }
+    } else {
+      out = out + char_of(c)
+      i = i + 1
+    }
+  }
+  if ok { out } else { g }
+}
+
+///|
 /// 22.2.3.3 / MakeIndicesArray: project `GroupSpecifier` names onto
 /// capture-group NUMBERS. Returns one entry per capturing group ("" for
 /// anonymous ones), in textual order. A pure string scan: escaped parens,
@@ -315,7 +417,7 @@ fn ch22r_group_names(pat : String, ngroup : Int32) -> Array[String] {
             j = j + 1
           }
           if j < n {
-            out.push(slice_str(pat, i + 3, j))
+            out.push(ch22r_group_name_value(slice_str(pat, i + 3, j)))
             i = j + 1
             continue
           }

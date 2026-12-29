@@ -275,7 +275,7 @@ fn ch22r_v_double_punct(c : Int32) -> Bool {
 fn ch22r_set_of_node(n : Ch22rNode) -> Result[Ch22rSetVal, String] {
   match n {
     Ch22rNChar(c) => Ok({ cps: [(c, c)], strs: [], })
-    Ch22rNClass(rs, neg) =>
+    Ch22rNClass(rs, neg, _) =>
       Ok({
         cps: if neg {
           ch22r_neg_ranges(rs)
@@ -327,7 +327,29 @@ fn ch22r_v_q_literal(p : Ch22rParser) -> Result[Ch22rSetVal, String] {
     return Err("Invalid ClassStringDisjunction")
   }
   ch22r_str_sorted_insert(strs, cur)
-  Ok({ cps: [], strs, })
+  // 22.2.1.1: a ClassStringDisjunction branch that is exactly ONE code
+  // point belongs to the CharSet's code-point channel, not its string
+  // channel. Intersection / subtraction keep the two channels separate,
+  // so leaving "0" in `strs` made `[\d&&\q{0|2|4|9...}]` empty.
+  let cps : Array[(Int32, Int32)] = []
+  let rest : Array[String] = []
+  let mut si = 0
+  while si < strs.length() {
+    let t = strs[si]
+    let tlen = t.length()
+    let a = t[0].to_int()
+    if tlen == 1 {
+      cps.push((a, a))
+    } else if tlen == 2 && a >= 55296 && a <= 56319 &&
+      t[1].to_int() >= 56320 && t[1].to_int() <= 57343 {
+      let cp = 65536 + (a - 55296) * 1024 + (t[1].to_int() - 56320)
+      cps.push((cp, cp))
+    } else {
+      rest.push(t)
+    }
+    si += 1
+  }
+  Ok({ cps: ch22r_normalize_ranges(cps), strs: rest, })
 }
 
 ///|

@@ -1632,7 +1632,10 @@ fn tm_cmp_records(rt : RT, a : Int32, b : Int32, cname : String) -> Int32 {
   let keys : Array[String] = if cname == "PlainDate" {
     ["year", "month", "day"]
   } else if cname == "PlainYearMonth" {
-    ["year", "month"]
+    // 28.x: the constructor's 4th argument (referenceISODay) is part
+    // of [[ISODate]], so compare()/equals() distinguish day 1 from 2
+    // (compare/compare-reference-day.js, equals/compare-reference-day.js).
+    ["year", "month", "day"]
   } else if cname == "PlainMonthDay" {
     // 28.x: [[ISOYear]] (reference ISO year) is part of the value, so
     // equals() distinguishes PlainMonthDays with different 4th-arg years

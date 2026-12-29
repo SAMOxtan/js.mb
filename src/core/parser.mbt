@@ -198,6 +198,13 @@ fn hex_value(s : String) -> Int32 {
 /// property escapes (`\p`/`\P`) need a property table this engine does not
 /// ship yet, so they are parse errors too.
 fn regex_u_escape_ok(c : Int32) -> Bool {
+  // 22.2.1.1 [+U] DecimalEscape: `\1..\9` backreferences are legal in
+  // u-mode as long as the value does not exceed NCapturingParens. That
+  // bound is enforced by ch22r_compile_prog (called through
+  // regex_engine_static_error below), so do not reject the digits here.
+  if c >= 49 && c <= 57 {
+    return true
+  }
   // SyntaxCharacters: ^ $ \\ . * + ? ( ) [ ] { } | / -
   if c == 94 ||
     c == 36 ||
@@ -644,6 +651,37 @@ fn regex_group_name_ok(g : String) -> Bool {
           k = k + 1
         }
         cp = v
+        // 22.2.1.1 RegExpIdentifierName: a pair of `\uXXXX` escapes
+        // denoting a surrogate pair is ONE code point, not two lone
+        // surrogates (neither is ID_Start / ID_Continue).
+        if v >= 55296 && v <= 56319 && i + 5 < n &&
+          g[i].to_int() == 92 && g[i + 1].to_int() == 117 {
+          let mut v2 = 0
+          let mut pair_ok = true
+          let mut pk = 0
+          while pk < 4 {
+            let c2 = g[i + 2 + pk].to_int()
+            let d2 = if c2 >= 48 && c2 <= 57 {
+              c2 - 48
+            } else if c2 >= 65 && c2 <= 70 {
+              c2 - 55
+            } else if c2 >= 97 && c2 <= 102 {
+              c2 - 87
+            } else {
+              -1
+            }
+            if d2 < 0 {
+              pair_ok = false
+            } else {
+              v2 = v2 * 16 + d2
+            }
+            pk = pk + 1
+          }
+          if pair_ok && v2 >= 56320 && v2 <= 57343 {
+            cp = 65536 + (v - 55296) * 1024 + (v2 - 56320)
+            i = i + 6
+          }
+        }
       }
     } else if cp >= 55296 &&
       cp <= 56319 &&

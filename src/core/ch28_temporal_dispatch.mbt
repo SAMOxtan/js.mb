@@ -390,6 +390,15 @@ fn tm_dispatch(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // hoursInDay calls GetStartOfDay twice (today and tomorrow); their
+    // range checks are abrupt completions, so run them on the Result
+    // channel before the plain Value getter projection.
+    if key == "hoursInDay" {
+      match tm_zdt_day_bounds_check(rt, id) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
     return Ok(tm_read_getter(rt, id, cname, key))
   }
   let is_proto = slice_str(tail, 0, 10) == "prototype."

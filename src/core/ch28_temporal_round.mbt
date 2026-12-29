@@ -1364,6 +1364,16 @@ fn tm_round_time_point(
       FThrow(error_obj(rt, "RangeError", "roundingIncrement out of range")),
     )
   }
+  // 28.x TemporalZonedDateTimeRoundTo: the day branch calls
+  // GetStartOfDay on dateStart/dateEnd BEFORE any rounding, so a
+  // boundary outside the representable range is a RangeError
+  // (round/day-rounding-out-of-range.js, get-start-of-day-throws.js).
+  if cname == "ZonedDateTime" && (smallest == "day" || smallest == "days") {
+    match tm_zdt_day_bounds_check(rt, id) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
   let ns = tm_point_ns(rt, id, cname)
   // 28.x TemporalZonedDateTimeRoundTo: rounding happens on the LOCAL
   // time axis (epochNs + offset(tz)), then the offset is subtracted

@@ -23,7 +23,9 @@ priv enum Ch22rNode {
   Ch22rNEps // empty alternative
   Ch22rNChar(Int32) // single code point literal
   Ch22rNAny // `.` (22.2.1.3 CharacterSetMatcher)
-  Ch22rNClass(Array[(Int32, Int32)], Bool) // inclusive code point ranges + negated
+  // inclusive code point ranges + negated + "canonical" (u+i property
+  // escape: membership is decided on Canonicalize(c), not on c itself)
+  Ch22rNClass(Array[(Int32, Int32)], Bool, Bool)
   Ch22rNBound(Int32) // zero-width: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`
   Ch22rNBack(Int32) // backreference to capture group number
   Ch22rNBackName(Array[Int32]) // \k<Name>: ALL capture indices of a duplicate name
@@ -73,6 +75,12 @@ priv struct Ch22rProg {
 fn ch22r_lower(c : Int32) -> Int32 {
   if c >= 65 && c <= 90 {
     c + 32
+  } else if c == 383 {
+    // U+017F LATIN SMALL LETTER LONG S: SimpleCaseFolding -> "s".
+    115
+  } else if c == 8490 {
+    // U+212A KELVIN SIGN: SimpleCaseFolding -> "k".
+    107
   } else {
     c
   }
@@ -82,6 +90,12 @@ fn ch22r_lower(c : Int32) -> Int32 {
 fn ch22r_upper(c : Int32) -> Int32 {
   if c >= 97 && c <= 122 {
     c - 32
+  } else if c == 383 {
+    // Canonicalize's uppercase twin; WordCharacters in /iu includes
+    // U+017F and U+212A, so \w / \b must see them as word chars.
+    83
+  } else if c == 8490 {
+    75
   } else {
     c
   }
@@ -186,8 +200,19 @@ fn ch22r_class_has(
   negated : Bool,
   c : Int32,
   fold : Bool,
+  canonical : Bool,
 ) -> Bool {
-  let hit = ch22r_range_has(rs, c, fold)
+  // 22.2.1.1 CompileToCharSet [+UnicodeMode][+IgnoreCase]: a Unicode
+  // property escape's CharSet is { c : Canonicalize(rer, c) is in A }.
+  // Fold ONLY the subject (SimpleCaseFolding via ch22r_lower); expanding
+  // the pattern's ranges with upper(c) would put "A" back into Lu.
+  // Ordinary classes keep ch22r_range_has' CaseClosure behaviour, which
+  // is what makes \W/iu reject U+017F and U+212A.
+  let hit = if canonical && fold {
+    ch22r_in_ranges(rs, ch22r_lower(c))
+  } else {
+    ch22r_range_has(rs, c, fold)
+  }
   if negated {
     hit == false
   } else {
@@ -804,22 +829,22 @@ fn ch22r_parse_escape(
     return Ok(Ch22rNBack(g))
   }
   if c == 100 {
-    return Ok(Ch22rNClass(ch22r_digit_ranges(), false))
+    return Ok(Ch22rNClass(ch22r_digit_ranges(), false, false))
   }
   if c == 68 {
-    return Ok(Ch22rNClass(ch22r_digit_ranges(), true))
+    return Ok(Ch22rNClass(ch22r_digit_ranges(), true, false))
   }
   if c == 119 {
-    return Ok(Ch22rNClass(ch22r_word_ranges(), false))
+    return Ok(Ch22rNClass(ch22r_word_ranges(), false, false))
   }
   if c == 87 {
-    return Ok(Ch22rNClass(ch22r_word_ranges(), true))
+    return Ok(Ch22rNClass(ch22r_word_ranges(), true, false))
   }
   if c == 115 {
-    return Ok(Ch22rNClass(ch22r_space_ranges(), false))
+    return Ok(Ch22rNClass(ch22r_space_ranges(), false, false))
   }
   if c == 83 {
-    return Ok(Ch22rNClass(ch22r_space_ranges(), true))
+    return Ok(Ch22rNClass(ch22r_space_ranges(), true, false))
   }
   if c == 98 {
     if in_class {
@@ -970,7 +995,7 @@ fn ch22r_parse_escape(
     // (RegExp-invalid-control-escape-character-class.js).
     if p.unicode == false && p.vmode == false {
       if in_class {
-        return Ok(Ch22rNClass([(92, 92), (99, 99)], false))
+        return Ok(Ch22rNClass([(92, 92), (99, 99)], false, false))
       }
       // Rewind past the `c`: the `\` is an Annex B IdentityEscape Atom,
       // while `c` must be parsed as a SEPARATE PatternCharacter by the
@@ -1012,7 +1037,7 @@ fn ch22r_parse_escape(
     let gs : Array[Int32] = []
     let mut nj = 0
     while nj < p.names.length() {
-      if p.names[nj].0 == nm {
+      if p.names[nj].0 == ch22r_group_name_value(nm) {
         gs.push(p.names[nj].1)
       }
       nj = nj + 1
@@ -1061,7 +1086,7 @@ fn ch22r_parse_escape(
     }
     let rs : Array[(Int32, Int32)] = []
     ch22_unicode_decode_set(id, rs)
-    return Ok(Ch22rNClass(rs, c == 80))
+    return Ok(Ch22rNClass(rs, c == 80, p.unicode && p.vmode == false))
   }
   // 22.2.1.1 IdentityEscape[+U] :: SyntaxCharacter | `/`.
   // SyntaxCharacter is one of ^ $ \ . * + ? ( ) [ ] { } |.
@@ -1122,7 +1147,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
                 }
                 ranges.push((c1, c2))
               }
-              Ch22rNClass(rs2, neg2) => {
+              Ch22rNClass(rs2, neg2, _) => {
                 // B.1.4.1.1 CharacterRangeOrUnion. jillclimb
                 // runtime/builtins/regexp/lib.rs::range:
                 //   if flags.full_unicode() { Err(Pattern) }
@@ -1145,7 +1170,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
           } else {
             ranges.push((c1, c1))
           }
-        Ch22rNClass(rs2, neg2) => {
+        Ch22rNClass(rs2, neg2, _) => {
           // 22.2.1.1 [+U]: B.1.4's ClassAtomNoDashInRange extension
           // ("\ ClassEscape ... exactly one character") is [~U] only;
           // `[\d-a]` must be a SyntaxError under u.
@@ -1167,7 +1192,7 @@ fn ch22r_parse_class(p : Ch22rParser) -> Result[Ch22rNode, String] {
       }
     }
   }
-  Ok(Ch22rNClass(ch22r_normalize_ranges(ranges), negated))
+  Ok(Ch22rNClass(ch22r_normalize_ranges(ranges), negated, false))
 }
 
 ///|
@@ -1218,7 +1243,7 @@ fn ch22r_scan_group_names(src : String) -> Array[(String, Int32)] {
         }
         if j < n {
           g = g + 1
-          out.push((slice_str(src, i + 3, j), g))
+          out.push((ch22r_group_name_value(slice_str(src, i + 3, j)), g))
           i = j + 1
           continue
         }
@@ -1283,7 +1308,7 @@ fn ch22r_check_dup_names(src : String) -> Result[Unit, String] {
           j = j + 1
         }
         if j < n {
-          let nm = slice_str(src, i + 3, j)
+          let nm = ch22r_group_name_value(slice_str(src, i + 3, j))
           let top = stack.length() - 1
           let mut dup = false
           let mut z = 0
@@ -1357,6 +1382,18 @@ fn ch22r_parse(
   let _ = match ch22r_check_dup_names(pattern) {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  // 22.2.1.1 GroupSpecifier :: (?<RegExpIdentifierName> — the same
+  // grammar the literal path applies via regex_static_error. Without this
+  // the `new RegExp(string, "u")` constructor accepted emoji / digit
+  // group names that must be SyntaxErrors
+  // (named-groups/unicode-property-names-invalid.js).
+  let mut ni = 0
+  while ni < p.names.length() {
+    if regex_group_name_ok(p.names[ni].0) == false {
+      return Err("Invalid capture group name")
+    }
+    ni = ni + 1
   }
   let node = match ch22r_parse_alt(p) {
     Ok(v) => v
@@ -1510,10 +1547,26 @@ fn ch22r_compile_prog(
 
 ///|
 /// Zero-width assertions: 0 `^`, 1 `$`, 2 `\b`, 3 `\B`.
+fn ch22r_is_word_cp(c : Int32, fold : Bool) -> Bool {
+  if ch22r_is_word(c) {
+    return true
+  }
+  if fold == false {
+    return false
+  }
+  // 22.2.2.8 WordCharacters(ignoreCase, unicode): c is a word character
+  // when Canonicalize(c) is in [0-9A-Z_a-z]. ch22r_lower is the engine's
+  // SimpleCaseFolding projection (U+017F -> s, U+212A -> k); the upper
+  // twin keeps the inverse direction of an ASCII fold observable.
+  ch22r_is_word(ch22r_lower(c)) || ch22r_is_word(ch22r_upper(c))
+}
+
+///|
 fn ch22r_bound_ok(
   kind : Int32,
   pos : Int32,
   multiline : Bool,
+  fold : Bool,
   units : ArrayView[UInt16],
 ) -> Bool {
   let len = units.length()
@@ -1523,8 +1576,9 @@ fn ch22r_bound_ok(
   if kind == 1 {
     return pos == len || (multiline && pos < len && units[pos].to_int() == 10)
   }
-  let before = pos > 0 && ch22r_is_word(units[pos - 1].to_int())
-  let after = pos < len && ch22r_is_word(units[pos].to_int())
+  let before = pos > 0 &&
+    ch22r_is_word_cp(units[pos - 1].to_int(), fold)
+  let after = pos < len && ch22r_is_word_cp(units[pos].to_int(), fold)
   if kind == 2 {
     return before != after
   }
@@ -1595,19 +1649,19 @@ fn ch22r_match_node(
           false
         }
       }
-    Ch22rNClass(rs, negated) =>
+    Ch22rNClass(rs, negated, canonical) =>
       if pos >= len {
         false
       } else {
         let (cp, w) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ch22r_class_has(rs, negated, cp, ctx.fold) {
+        if ch22r_class_has(rs, negated, cp, ctx.fold, canonical) {
           k(pos + w, caps)
         } else {
           false
         }
       }
     Ch22rNBound(kind) =>
-      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.units) {
+      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.fold, ctx.units) {
         k(pos, caps)
       } else {
         false
@@ -1768,7 +1822,7 @@ fn ch22r_match_node(
           return false
         }
         let (cp2, w2) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-        if ch22r_class_has(cps, false, cp2, ctx.fold) {
+        if ch22r_class_has(cps, false, cp2, ctx.fold, false) {
           return false
         }
         return k(pos + w2, caps)
@@ -1780,7 +1834,7 @@ fn ch22r_match_node(
         return false
       }
       let (cp3, w3) = ch22r_read_cp(pos, ctx.unicode, ctx.units)
-      if ch22r_class_has(cps, false, cp3, ctx.fold) {
+      if ch22r_class_has(cps, false, cp3, ctx.fold, false) {
         k(pos + w3, caps)
       } else {
         false
@@ -1865,7 +1919,7 @@ priv enum Ch22rRepFrame {
 /// the quantifier matcher run one iteration with ZERO heap allocation.
 fn ch22r_is_simple_consuming(body : Ch22rNode) -> Bool {
   match body {
-    Ch22rNChar(_) | Ch22rNAny | Ch22rNClass(_, _) => true
+    Ch22rNChar(_) | Ch22rNAny | Ch22rNClass(_, _, _) => true
     _ => false
   }
 }
@@ -1890,8 +1944,8 @@ fn ch22r_simple_step(
       } else {
         -1
       }
-    Ch22rNClass(rs, negated) =>
-      if ch22r_class_has(rs, negated, c, ctx.fold) {
+    Ch22rNClass(rs, negated, canonical) =>
+      if ch22r_class_has(rs, negated, c, ctx.fold, canonical) {
         pos + w
       } else {
         -1

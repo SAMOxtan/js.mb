@@ -257,6 +257,39 @@ fn tm_num_field(rt : RT, id : Int32, key : String) -> Int32 {
   }
 }
 
+
+///|
+/// 28.x GetStartOfDay: the LOCAL midnights of the day and the following
+/// day must satisfy ISODateTimeWithinLimits, and their epoch-axis maps
+/// must stay inside ±nsMaxInstant. Used by hoursInDay and day rounding.
+fn tm_zdt_day_bounds_check(rt : RT, id : Int32) -> Result[Unit, Flow] {
+  let day = tm_days_from_civil(
+    tm_num_field(rt, id, "year"),
+    tm_num_field(rt, id, "month"),
+    tm_num_field(rt, id, "day"),
+  )
+  let off = tm_int_dec(tm_fixed_offset_ns(tm_zdt_tzid(rt, id)))
+  let lim_dt = "8640000086400000000000"
+  let mut k = 0
+  while k < 2 {
+    let local = tm_dec_mul_small(
+      tm_norm_dec((day + k).to_string()),
+      86400000000000.0,
+    )
+    if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "start of day is out of range")),
+      )
+    }
+    let ep = tm_dec_sub(local, off)
+    match tm_check_instant_range(rt, ep) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    k = k + 1
+  }
+  Ok(())
+}
 ///|
 fn tm_dec_to_double(s : String) -> Double? {
   if s.length() == 0 {

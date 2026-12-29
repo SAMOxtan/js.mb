@@ -231,11 +231,15 @@ fn tm_construct(
     ci = ci + 1
   }
   if cname == "Instant" {
-    // 28.x: the Instant constructor's single argument MUST be a BigInt;
-    // undefined / null / Number / Symbol are all TypeError (argument.js).
-    let ns = match tm_arg(args, 0) {
-      VBigInt(t) => tm_norm_dec(t)
-      _ => return tm_type(rt, "Instant requires a BigInt epochNanoseconds")
+    // 28.x: epochNanoseconds = ? ToBigInt(argument). A String is parsed
+    // by StringToBigInt (basic.js "217175010123456789", bad strings are
+    // SyntaxError), Bool is 1n/0n, but Number / undefined / null /
+    // Symbol are TypeError (argument.js). ch21_to_bigint_strict is the
+    // engine's existing ToBigInt channel with exactly that split.
+    let ns = match ch21_to_bigint_strict(rt, tm_arg(args, 0)) {
+      Ok(VBigInt(t)) => tm_norm_dec(t)
+      Ok(_) => return tm_type(rt, "Instant requires a BigInt epochNanoseconds")
+      Err(e) => return Err(e)
     }
     if ns.length() == 0 {
       return tm_type(rt, "Instant requires a BigInt epochNanoseconds")
