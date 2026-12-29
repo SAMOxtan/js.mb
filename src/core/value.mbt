@@ -147,6 +147,13 @@ pub(all) struct RT {
   objs : Array[Obj]
   funcs : Array[Func]
   envs : Array[Env]
+  /// Free list of Env slots whose call frame has provably finished. A slot
+  /// is rebuilt from scratch on reuse, so no stale binding survives.
+  env_free : Array[Int32]
+  /// Ids of Env records created since the innermost call frame's mark.
+  env_temps : Array[Int32]
+  /// Per-call-frame water marks into env_temps (stack).
+  env_frame_marks : Array[Int32]
   global : Array[Int32]
   output : Array[String]
   protos : Map[String, Int32]
@@ -529,8 +536,11 @@ fn new_rt() -> RT {
     // batch timeouts came from constructor / built-in loops that never call
     // `tick` at all, so a smaller cap cannot stop them. Those loops are
     // fixed at their source instead.
-    exec_steps: [16000000],
+    exec_steps: [256000000],
     str_bytes: [0],
+    env_free: [],
+    env_temps: [],
+    env_frame_marks: [],
     // Every evaluation starts with an empty JS call stack. Checked in
     // call_value() before a FunctionBody is entered (9.4 Execution Contexts).
     call_depth: [0],
@@ -770,6 +780,31 @@ fn copy_private_brands(rt : RT) -> Array[Int32] {
 }
 
 ///|
+fn env_frame_mark(rt : RT) -> Int32 {
+  let m = rt.env_temps.length()
+  rt.env_frame_marks.push(m)
+  m
+}
+
+///|
+/// End a frame: recycle all envs created inside it when safe, otherwise
+/// just isolate them so an outer recyclable frame cannot claim them.
+fn env_frame_end(rt : RT, mark : Int32, recyclable : Bool) -> Unit {
+  if rt.env_frame_marks.length() > 0 {
+    let _ = rt.env_frame_marks.pop()
+  }
+  while rt.env_temps.length() > mark {
+    let idx = match rt.env_temps.pop() {
+      Some(x) => x
+      None => -1
+    }
+    if recyclable && idx >= 0 {
+      rt.env_free.push(idx)
+    }
+  }
+}
+
+///|
 fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
   let vars : Map[String, Value] = Map::from_array([])
   let consts : Map[String, Bool] = Map::from_array([])
@@ -790,8 +825,27 @@ fn new_env_kind(rt : RT, parent : Int32, kind : String) -> Int32 {
     this_mode_lexical: false,
     new_target: VUndefined,
   }
+  // Frame recycling (env_recycle.mbt): reuse a provably non-escaping slot
+  // instead of growing the append-only arena forever.
+  if rt.env_free.length() > 0 {
+    let idx = match rt.env_free.pop() {
+      Some(x) => x
+      None => -1
+    }
+    if idx >= 0 && idx < rt.envs.length() {
+      rt.envs[idx] = e
+      if rt.env_frame_marks.length() > 0 {
+        rt.env_temps.push(idx)
+      }
+      return idx
+    }
+  }
   rt.envs.push(e)
-  rt.envs.length() - 1
+  let id = rt.envs.length() - 1
+  if rt.env_frame_marks.length() > 0 {
+    rt.env_temps.push(id)
+  }
+  id
 }
 
 ///|

@@ -227,6 +227,11 @@ fn eval_block_comp(
   this_v : Value,
   stmts : Array[Stmt],
 ) -> Comp {
+  // Frame-scoped recycling: every env created while this block runs is
+  // registered under this mark. env_frame_end returns them together when
+  // nothing in the block can capture an env id (batch 298).
+  let block_mark = env_frame_mark(rt)
+  let block_recyclable = block_env_recyclable(env, stmts)
   let child = new_env(rt, env)
   // 9.1.1.4 Global Environment Record: its DeclarativeRecord (top-level
   // let/const/class) is modelled as the child of env 0's ObjectRecord.
@@ -285,7 +290,9 @@ fn eval_block_comp(
       base + slice_str(packed, 1, packed.length())
     },
   )
-  eval_stmt_list_comp(rt, child, child, this_v, stmts)
+  let out = eval_stmt_list_comp(rt, child, child, this_v, stmts)
+  env_frame_end(rt, block_mark, block_recyclable)
+  out
 }
 
 ///|

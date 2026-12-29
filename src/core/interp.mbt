@@ -5687,6 +5687,14 @@ fn call_value_inner(
       }
       // 9.1.1.3 Function Environment Record: `var` declarations in the
       // body resolve here, not into a block or the global object.
+      // A [[Construct]] call's function env is inspected after the body by
+      // derived_this_uninit / derived_bound_this, so it must not be recycled.
+      let recyclable = f.props.contains(er_key()) &&
+        f.is_async == false &&
+        f.props.contains("_home_obj") == false &&
+        f.props.contains("_super_ctor") == false &&
+        rt.construct_target[0] is VUndefined
+      let env_mark = env_frame_mark(rt)
       let env = new_env_kind(rt, f.env, "function")
       // 10.2.1.1 FunctionDeclarationInstantiation: a NON-SIMPLE parameter
       // list gets a separate parameterEnv (here `env`) and varEnv (`venv`).
@@ -5841,13 +5849,17 @@ fn call_value_inner(
           let r = call_native(rt, tv, "super.constructor", fargs)
           match r {
             Ok(v) => super_this = v
-            Err(e) => return Err(e)
+            Err(e) => {
+              env_frame_end(rt, env_mark, recyclable)
+              return Err(e)
+            }
           }
         }
       }
       // 10.2.1 / 9.2.7: an ArrowFunction has NO own `arguments` binding;
       // it resolves lexically to the nearest non-arrow function.
-      let arguments_obj = if f.is_arrow {
+      let needs_arguments = f.is_arrow == false && f.props.contains(na_key())
+      let arguments_obj = if needs_arguments == false {
         VUndefined
       } else {
         let ao = make_array(rt, fargs)
@@ -5872,7 +5884,7 @@ fn call_value_inner(
         ch20_set_flags(rt, ao, a_it, true, false, true)
         ao
       }
-      if f.is_arrow == false {
+      if needs_arguments {
         rt.envs[env].vars["arguments"] = arguments_obj
         // 10.4.4.2 CreateMappedArgumentsObject: only a sloppy function
         // with a SIMPLE parameter list gets a [[ParameterMap]]. Each
@@ -6004,10 +6016,10 @@ fn call_value_inner(
         // arguments object — FunctionDeclarationInstantiation creates the
         // binding AFTER var hoisting. Re-install it on every loop iteration
         // (S13_A15_T4: `return typeof arguments; var arguments = ...`).
-        if f.is_arrow == false {
+        if needs_arguments {
           rt.envs[venv].vars["arguments"] = arguments_obj
         }
-        if f.is_arrow == false {
+        if needs_arguments {
           let aid = obj_id_of(arguments_obj)
           let ae = rt.objs[aid].elems
           while ae.length() > 0 {
@@ -6108,6 +6120,7 @@ fn call_value_inner(
       rt.eval_env[0] = saved_eval_env
       rt.eval_this[0] = saved_eval_this
       rt.private_brand[0] = saved_pb
+      env_frame_end(rt, env_mark, recyclable)
       result
     }
     VObj(id) =>

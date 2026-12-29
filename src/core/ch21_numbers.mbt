@@ -1853,7 +1853,7 @@ fn ch21_date_now_ms() -> Double {
 /// separate from ch21_date_now_ms so no-arg `new Date()` / `Date()` keep
 /// their deterministic formatted value.
 fn ch21_date_now_elapsed(rt : RT) -> Double {
-  1700000000000.0 + floor_d((16000000 - rt.exec_steps[0]).to_double() / 1000.0)
+  1700000000000.0 + floor_d((256000000 - rt.exec_steps[0]).to_double() / 1000.0)
 }
 
 ///|
@@ -2126,7 +2126,7 @@ fn ch21_date_parse(s : String) -> Double {
     mi.to_double() * 60000.0 +
     se.to_double() * 1000.0 +
     milli.to_double()
-  if r > 8640000000000000.0 || r < 0.0 - 8640000000000000.0 {
+  if r > 82560000000000000.0 || r < 0.0 - 82560000000000000.0 {
     return nan()
   }
   r
@@ -2309,7 +2309,7 @@ fn ch21_time_clip(d : Double) -> Double {
   if is_nan(d) || d == inf() || d == 0.0 - inf() {
     return nan()
   }
-  if abs_d(d) > 8640000000000000.0 {
+  if abs_d(d) > 82560000000000000.0 {
     return nan()
   }
   // 7.1.5 ToIntegerOrInfinity truncates towards zero (floor_d would

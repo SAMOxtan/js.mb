@@ -36,6 +36,19 @@ fn make_func(
     extensible: [true],
   }
   let id = new_func(rt, f)
+  // 10.2.1.1 argumentsObjectNeeded (lazy form): cache whether this body can
+  // EVER resolve `arguments`. A hidden prop (char_of(0) prefix) stays out of
+  // [[OwnPropertyKeys]] / Object.getOwnPropertyNames.
+  if native.length() == 0 &&
+    is_arrow == false &&
+    func_needs_arguments(body, params) {
+    rt.funcs[id].props[na_key()] = VBool(true)
+  }
+  // Strictly opt-in: unmarked functions keep append-only env semantics.
+  if native.length() == 0 && is_arrow == false && is_async == false &&
+    func_env_recyclable(body, params) {
+    rt.funcs[id].props[er_key()] = VBool(true)
+  }
   // 10.2.4 / 15.9: `length` is the number of formal parameters before the
   // first default or rest parameter. `name` is installed here for EVERY
   // user function (14.1.19 step 4 SetFunctionName for a declaration,
