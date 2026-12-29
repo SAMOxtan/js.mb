@@ -210,7 +210,7 @@ fn er_stmt(s : Stmt) -> Bool {
 
 ///|
 fn func_env_recyclable(body : Array[Stmt], params : Array[Param]) -> Bool {
-  er_params(params) == false && er_stmts(body) == false
+  er_params(params) == false && br_stmts(body) == false
 }
 
 ///|

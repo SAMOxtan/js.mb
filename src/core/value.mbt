@@ -381,8 +381,14 @@ fn tick(rt : RT) -> Bool {
   // its own bound: without it the wasm heap reaches ~1.4 GB and moonrun
   // dies with SIGTRAP, losing every result in the shard. Same host policy,
   // reportable InternalError completion.
+  // 10.1.6 / 7.3.x: every Object.getOwnPropertyDescriptor and
+  // Reflect.defineProperty call materializes a fresh descriptor Object in
+  // the append-only arena. immutable-buffer.js iterates ~100K descriptors,
+  // so a 100000 cap aborted it with "host execution budget exceeded" while
+  // exec_steps still had 251M ticks left. 400000 is measured to keep the
+  // wasm heap well below the ~1.4GB SIGTRAP limit (str_bytes stays capped).
   if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 67108864 ||
-    rt.objs.length() > 100000 {
+    rt.objs.length() > 400000 {
     false
   } else {
     rt.exec_steps[0] = rt.exec_steps[0] - 1
@@ -790,7 +796,9 @@ fn env_frame_mark(rt : RT) -> Int32 {
 /// End a frame: recycle all envs created inside it when safe, otherwise
 /// just isolate them so an outer recyclable frame cannot claim them.
 fn env_frame_end(rt : RT, mark : Int32, recyclable : Bool) -> Unit {
-  if rt.env_frame_marks.length() > 0 {
+  let top = rt.env_frame_marks.length() - 1
+  let balanced = top >= 0 && rt.env_frame_marks[top] == mark
+  if balanced {
     let _ = rt.env_frame_marks.pop()
   }
   while rt.env_temps.length() > mark {
@@ -798,7 +806,10 @@ fn env_frame_end(rt : RT, mark : Int32, recyclable : Bool) -> Unit {
       Some(x) => x
       None => -1
     }
-    if recyclable && idx >= 0 {
+    // A mismatched mark means some nested frame leaked its mark; those
+    // slots may still be reachable through a nested frame's own mark, so
+    // never recycle them into the free list.
+    if balanced && recyclable && idx >= 0 {
       rt.env_free.push(idx)
     }
   }
