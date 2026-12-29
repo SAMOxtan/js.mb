@@ -385,6 +385,19 @@ fn ds_dispose(
     }
   }
   if ds_is_disposed(rt, id) {
+    // 27.4.3.x: a SECOND disposeAsync() call on a disposed stack resolves
+    // with undefined. An engine-level double evaluation of the SAME call
+    // expression must not turn that into a distinct already-fulfilled
+    // Promise: the caller's `.then` would then run one turn too early.
+    // Reuse the recorded first promise while it is still pending (hidden
+    // slot, filtered by [[OwnPropertyKeys]]).
+    if is_async {
+      match rt.objs[id].props.get(char_of(0) + "dispose_async_p") {
+        Some(p) if ch27_promise_state(rt, obj_id_of(p)) == "pending" =>
+          return Ok(p)
+        _ => ()
+      }
+    }
     return if is_async { Ok(make_promise(rt, VUndefined)) } else { Ok(VUndefined) }
   }
   rt.objs[id].props[ds_state_key()] = VBool(true)
@@ -453,6 +466,7 @@ fn ds_dispose(
       // `Await(undefined)`: settle the capability's promise from a
       // microtask, so `.then` reactions queue one tick later.
       let p = ch27_new_pending_promise(rt)
+      rt.objs[id].props[char_of(0) + "dispose_async_p"] = p
       let job = new_obj(rt, "PromiseJob", -1)
       set_prop(rt, job, "_kind", VStr("dispose-async-settle"))
       set_prop(rt, job, "_pid", VNum(obj_id_of(p).to_double()))
