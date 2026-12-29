@@ -519,7 +519,13 @@ fn regex_quantifier_error(pat : String, flags : String) -> Bool {
     }
     if i + 2 < n && pat.at(i).to_int() == 40 && pat.at(i + 1).to_int() == 63 {
       let k = pat.at(i + 2).to_int()
-      if k == 61 || k == 33 || k == 60 {
+      // 22.2.1.1: `(?<name>` is a GroupName, NOT a lookbehind
+      // assertion. Only `(?<=` / `(?<!` are LookbehindAssertions and
+      // therefore non-quantifiable; a named group may be followed by
+      // `{3}` / `+` like any other Atom.
+      let k3 = if i + 3 < n { pat.at(i + 3).to_int() } else { -1 }
+      let is_lookbehind = k == 60 && (k3 == 61 || k3 == 33)
+      if k == 61 || k == 33 || is_lookbehind {
         // Find the matching `)` and reject a following quantifier.
         let mut j = i + 3
         let mut depth = 1

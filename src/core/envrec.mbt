@@ -473,7 +473,14 @@ fn eval_decl_instantiation(
   // excluding) varEnv. A non-object Environment Record that already
   // binds a VarDeclaredName makes `eval("var a = 42")` inside a default
   // parameter expression a SyntaxError (eval-var-scope-syntax-err.js).
-  if is_sloppy && ve != env {
+  // 18.2.1.1 step 11: an INDIRECT eval is global code; lexEnv and
+  // varEnv are the SAME Realm global Environment Record, so step 6.c's
+  // lexEnv -> varEnv walk must not run at all. The engine splits the
+  // global record into env 0 + a `global_lex_env` child, and walking
+  // through that child made `var` collide with unrelated top-level
+  // `let` bindings (var-env-lower-lex-non-strict.js).
+  let is_direct_eval = rt.eval_direct.length() > 0 && rt.eval_direct[0]
+  if is_sloppy && is_direct_eval && ve != env {
     // 19.2.1.3 step 5.d: the walk is lexEnv -> varEnv. A non-simple
     // parameter list stores its separate varEnv in `_var_env`, and that
     // env is a DESCENDANT of parameterEnv, not an ancestor. Walking up

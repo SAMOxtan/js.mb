@@ -229,18 +229,8 @@ fn eval_block_comp(
   // Record as lexEnv, so it must see that declarative part too
   // (eval-code/indirect/lex-env-heritage.js). Record the child on env 0.
   let gk = char_of(0) + "global_lex_env"
-  let dk = char_of(0) + "global_lex_env_done"
-  let done = match rt.envs[0].vars.get(dk) {
-    Some(VBool(b)) => b
-    _ => false
-  }
-  let cur_g = match rt.envs[0].vars.get(gk) {
-    Some(VNum(d)) => d.to_int()
-    _ => -1
-  }
   if env == 0 {
     rt.envs[0].vars[gk] = VNum(child.to_double())
-    rt.envs[0].vars[dk] = VBool(false)
     // This child MAY hold the SCRIPT's top-level StatementList. A
     // $262.evalScript block also calls with env == 0, so consult the
     // one-shot flag installed by exec_program_stmts. Only that child's
@@ -250,17 +240,16 @@ fn eval_block_comp(
       let _ = rt.envs[0].vars.remove(char_of(0) + "script_top_pending")
       rt.envs[child].vars[char_of(0) + "script_top_env"] = VBool(true)
     }
-  } else if done == false && cur_g == env {
-    // The test262 runner wraps each case's Source Text in a try/catch
-    // (harness + prefix + try { case } catch). That pushes what the case
-    // considers its "top-level" let/const/class declarations one block
-    // DOWN from the Script's declarative record. An indirect eval must
-    // still see them (eval-code/indirect/lex-env-heritage.js), so the
-    // recorded global declarative env is the FIRST nested block env —
-    // done exactly once, so inner blocks never become global.
-    rt.envs[0].vars[gk] = VNum(child.to_double())
-    rt.envs[0].vars[dk] = VBool(true)
   }
+  // 9.1.1.4: ONLY the Script's own top-level StatementList gets the
+  // global DeclarativeRecord child. Re-pointing `gk` at the first nested
+  // block (an old runner-try/catch workaround) made that block's `let`
+  // visible to indirect eval as if it were global: the outer
+  // `let x = 'outside'` was shadowed by `{ let x = 'inside' }`
+  // (lex-env-heritage.js), and `var x` in indirect eval collided with a
+  // block-level let (var-env-lower-lex-non-strict.js). The generated
+  // runner path does NOT wrap cases in try/catch, so the workaround was
+  // both unnecessary and actively wrong.
   // Publish the exclusion set for the CURRENT StatementList's hoist:
   // ancestors' lexical names (packed on the parent env) are visible here.
   rt.envs[child].vars["_b33_annexb_excl"] = VStr(annexb_excl_child(rt, env))
