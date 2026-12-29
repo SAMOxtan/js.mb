@@ -522,6 +522,18 @@ fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
       }
       return Ok(VUndefined)
     }
+    // 27.4.3.x: the explicit Await(undefined) at the end of
+    // DisposeResources settles the capability promise one job later.
+    if job_kind == "dispose-async-settle" {
+      let pid = match get_prop(rt, id, "_pid") {
+        VNum(d) => d.to_int()
+        _ => -1
+      }
+      if pid >= 0 {
+        ch27_settle(rt, pid, "fulfilled", VUndefined)
+      }
+      return Ok(VUndefined)
+    }
     let reaction = get_prop(rt, id, "_reaction")
     let mode = match get_prop(rt, id, "_mode") {
       VStr(s) => s

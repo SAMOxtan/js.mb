@@ -372,10 +372,20 @@ fn ds_dispose(
 ) -> Result[Value, Flow] {
   let id = match ds_require(rt, this_v, cname) {
     Ok(x) => x
-    Err(e) => return Err(e)
+    Err(e) => {
+      // 27.4.3.x disposeAsync: IfAbruptRejectPromise — a bad receiver
+      // REJECTS the capability's promise, it never throws synchronously.
+      if is_async {
+        match e {
+          FThrow(v) => return Ok(make_rejected_promise(rt, v))
+          _ => return Err(e)
+        }
+      }
+      return Err(e)
+    }
   }
   if ds_is_disposed(rt, id) {
-    return Ok(VUndefined)
+    return if is_async { Ok(make_promise(rt, VUndefined)) } else { Ok(VUndefined) }
   }
   rt.objs[id].props[ds_state_key()] = VBool(true)
   let es = ds_entries(rt, id)
@@ -439,7 +449,15 @@ fn ds_dispose(
   }
   if is_async {
     if completion is VUndefined {
-      return Ok(make_promise(rt, VUndefined))
+      // DisposeResources( asyncDisposeCapability ) ends with
+      // `Await(undefined)`: settle the capability's promise from a
+      // microtask, so `.then` reactions queue one tick later.
+      let p = ch27_new_pending_promise(rt)
+      let job = new_obj(rt, "PromiseJob", -1)
+      set_prop(rt, job, "_kind", VStr("dispose-async-settle"))
+      set_prop(rt, job, "_pid", VNum(obj_id_of(p).to_double()))
+      rt.jobs.push(VObj(job))
+      return Ok(p)
     }
     return Ok(make_rejected_promise(rt, completion))
   }

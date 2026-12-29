@@ -793,6 +793,8 @@ fn tm_with(
   // RangeError, not TypeError (options-wrong-type.js "Partial date
   // processed before throwing TypeError"). Defer that TypeError to the
   // end of this function; object options keep their observable Get order.
+  let opt_captured : Array[String] = []
+  let mut use_offset = ""
   let bad_options = (options is VUndefined) == false &&
     (options is VObj(_) || options is VFunc(_) || options is VNative(_)) ==
     false
@@ -819,7 +821,7 @@ fn tm_with(
     // check below throws RangeError, so a late pass left `actual` empty.
     // tm_read_fields already consumed the field bag above.
     if bad_options == false {
-      match tm_options_check(rt, "withZDT", options) {
+      match tm_options_check_capture(rt, "withZDT", options, opt_captured) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
@@ -1008,7 +1010,8 @@ fn tm_with(
             FThrow(error_obj(rt, "TypeError", "offset must be a string")),
           )
       }
-      if tm_normalize_offset_id(os).length() == 0 {
+      use_offset = tm_normalize_offset_id(os)
+      if use_offset.length() == 0 {
         return Err(FThrow(error_obj(rt, "RangeError", "invalid offset string")))
       }
     }
@@ -1077,6 +1080,22 @@ fn tm_with(
     }
   }
   if cname == "ZonedDateTime" {
+    // 28.x InterpretISODateTimeOffset with offsetBehavior "use": the
+    // merged local fields are interpreted with the SUPPLIED offset, and
+    // the resulting epoch nanoseconds must still be within ±8.64e21.
+    if opt_captured.length() > 1 && opt_captured[1] == "use" &&
+      use_offset.length() > 0 {
+      let secs = tm_zdt_annotation_offset_seconds(use_offset)
+      let local_ns = tm_point_ns(rt, nid, "PlainDateTime")
+      let epoch_ns = tm_dec_sub(
+        local_ns,
+        tm_dec_mul_small(tm_int_dec(secs.to_double()), 1000000000.0),
+      )
+      match tm_check_instant_range(rt, epoch_ns) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
     match tm_zdt_recompute_epoch_ns(rt, nid) {
       Ok(_) => ()
       Err(e) => return Err(e)
