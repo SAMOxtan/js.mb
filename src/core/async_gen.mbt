@@ -411,20 +411,27 @@ fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
     agen_return_completion(rt, gid, arg, pid)
     return Ok(VUndefined)
   }
-  match
-    agen_yield_await(
-      rt,
-      gid,
-      match gen_next(rt, gid, action, arg) {
-        Ok(v) => v
-        Err(FThrow(e)) => {
-          ch27_settle(rt, pid, "rejected", e)
-          return Ok(VUndefined)
-        }
-        Err(_) => return Ok(VUndefined)
-      },
-      pid,
-    ) {
+  // 27.6.1.3: THIS request's capability is the CEK's settlement target.
+  // af_resume (driven by the Await reaction registered in gen_resume's
+  // CAwait branch) resolves gid._result with the eventual IteratorResult.
+  set_prop(rt, gid, "_result", VObj(pid))
+  let body = match gen_next(rt, gid, action, arg) {
+    Ok(v) => v
+    Err(FThrow(e)) => {
+      ch27_settle(rt, pid, "rejected", e)
+      return Ok(VUndefined)
+    }
+    Err(_) => return Ok(VUndefined)
+  }
+  // A body suspended at Await returns a placeholder, not an
+  // IteratorResult. Later requests must stay in [[AsyncGeneratorQueue]];
+  // af_resume clears this flag and releases them when it next settles.
+  let st = get_prop(rt, gid, "_state")
+  if st is VStr("suspendedAwait") {
+    set_prop(rt, gid, "_agen_await", VBool(true))
+    return Ok(VUndefined)
+  }
+  match agen_yield_await(rt, gid, body, pid) {
     Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
     Ok(None) => ()
     Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
