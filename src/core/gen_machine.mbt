@@ -62,6 +62,9 @@ pub(all) enum GK {
   /// evaluated in order and each may suspend at a YieldExpression.
   KSeqItem(Array[Expr], Int32, Int32, Value)
   KReturnVal
+  /// 13.10.1: an async generator's explicit return expression has been
+  /// Awaited; now complete with CReturn, without Awaiting a second time.
+  KReturnAwaited
   /// 6.2.3.1 / 27.7: waiting for the operand of `await`, then suspend.
   KAwait
   KThrowVal
@@ -1590,7 +1593,19 @@ fn gen_apply_frame(
     KCond(a, b, env, tv) =>
       CEval(if to_boolean(v, rt) { a } else { b }, env, tv)
     KYieldVal => CYield(v)
-    KReturnVal => CReturn(v)
+    KReturnVal =>
+      // 13.10.1 ReturnStatement: in an async generator an EXPLICIT return
+      // expression performs Await(expr) before completion; `return;` and
+      // implicit fall-through do not. Park KReturnAwaited so the resumed
+      // CValue(awaited) completes directly instead of Awaiting forever.
+      if gid >= 0 && gid < rt.objs.length() &&
+        rt.objs[gid].kind == "AsyncGenerator" {
+        stack.push(KReturnAwaited)
+        CAwait(v)
+      } else {
+        CReturn(v)
+      }
+    KReturnAwaited => CReturn(v)
     KAwait => CAwait(v)
     KThrowVal => CThrow(v)
     KCallCallee(ce, xs, opt, env, tv) => {

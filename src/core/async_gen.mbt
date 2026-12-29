@@ -71,15 +71,12 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
     }
     match agen_yield_await(rt, gid, body, pid) {
       Ok(Some(v)) => {
-        // 27.6.1.3: AsyncGeneratorEnqueue is a JOB, so even the first
-        // (synchronously started) request's AsyncGeneratorResolve must
-        // settle one tick later. Delaying only THIS branch preserves the
-        // 3-tick cadence of every later iteration.
-        let job = new_obj(rt, "PromiseJob", -1)
-        set_prop(rt, job, "_kind", VStr("async-generator-settle"))
-        set_prop(rt, job, "_pid", VNum(pid.to_double()))
-        set_prop(rt, job, "_value", v)
-        rt.jobs.push(VObj(job))
+        // 27.6.1.3: the FIRST resume runs synchronously up to its first
+        // Await, so AsyncGeneratorResolve settles the capability in this
+        // same turn. Queuing an extra "async-generator-settle" job here
+        // delayed g1/g2 (implicit return) behind one extra microtask in
+        // return-undefined-implicit-and-explicit.js.
+        ch27_settle(rt, pid, "fulfilled", v)
       }
       Ok(None) => ()
       Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
