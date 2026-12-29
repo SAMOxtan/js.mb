@@ -984,8 +984,17 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             else:
                 call = "eval_t262_async(" + main + ")"
         else:
-            call = ("eval_t262(" + hb + snapshot.mb_expr(prefix)
-                    + " + full_t262_harness() + " + body + ")")
+            # INTERPRETING.md / flags: [raw]: execute the source VERBATIM.
+            # A harness prefix buries the source's own Directive Prologue,
+            # so "use strict" stops being a Use Strict Directive and strict
+            # early errors escape (directive-prologue/*-gs.js). The
+            # HashbangComment prefix must stay absolute-first.
+            if c["mode"] == "raw":
+                call = ("eval_t262(" + hb + snapshot.mb_expr(prefix)
+                        + " + " + body + ")")
+            else:
+                call = ("eval_t262(" + hb + snapshot.mb_expr(prefix)
+                        + " + full_t262_harness() + " + body + ")")
         name = c["id"].replace('"', "")
         # Put the expectation on its own line. `moon fmt` may reflow a long
         # multi-argument assert_eq, but it never merges a standalone literal

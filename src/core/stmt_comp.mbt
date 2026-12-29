@@ -111,6 +111,7 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
         if rt.envs[env].kind == "declarative" &&
           rt.envs[env].parent.length() > 0 &&
           rt.envs[env].parent[0] == 0 &&
+          rt.envs[env].vars.contains(char_of(0) + "script_top_env") &&
           rt.envs[0].kind == "global" {
           let g = rt.global[0]
           let go = VObj(g)
@@ -240,6 +241,15 @@ fn eval_block_comp(
   if env == 0 {
     rt.envs[0].vars[gk] = VNum(child.to_double())
     rt.envs[0].vars[dk] = VBool(false)
+    // This child MAY hold the SCRIPT's top-level StatementList. A
+    // $262.evalScript block also calls with env == 0, so consult the
+    // one-shot flag installed by exec_program_stmts. Only that child's
+    // FunctionDeclarations go through CreateGlobalFunctionBinding; a
+    // nested Block/CaseBlock publishes through SetMutableBinding.
+    if rt.envs[0].vars.contains(char_of(0) + "script_top_pending") {
+      let _ = rt.envs[0].vars.remove(char_of(0) + "script_top_pending")
+      rt.envs[child].vars[char_of(0) + "script_top_env"] = VBool(true)
+    }
   } else if done == false && cur_g == env {
     // The test262 runner wraps each case's Source Text in a try/catch
     // (harness + prefix + try { case } catch). That pushes what the case
@@ -257,7 +267,10 @@ fn eval_block_comp(
   // Then extend it with THIS StatementList's lexical names for child blocks.
   let lex : Array[String] = []
   let fnames : Array[String] = []
-  spec_lexically_declared_names(stmts, lex, fnames, true)
+  // 8.2.10 / B.3.3.4: at the Script's top level (env == 0)
+  // FunctionDeclarations are VAR-scoped, so they are not an Annex B
+  // lexical blocker. Inside a Block they ARE lexically declared.
+  spec_lexically_declared_names(stmts, lex, fnames, env != 0)
   let ex : Array[String] = []
   let mut ei = 0
   while ei < lex.length() {
@@ -1527,6 +1540,11 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
           }
           match init {
             Some(x) => {
+              // 13.3.3.2 step 2: ResolveBinding happens BEFORE the
+              // Initializer is evaluated. A with-object property deleted by
+              // the initializer must still receive the PutValue through the
+              // already-created property Reference.
+              let r = resolve_binding(rt, env, ident_name)
               // 8.4.5: an anonymous class on a declaration initializer
               // gets its binding name BEFORE static field initializers run.
               let saved_cn = rt.pending_class_name[0]
@@ -1549,7 +1567,6 @@ fn eval_stmt_comp(rt : RT, env : Int32, this_v : Value, s : Stmt) -> Comp {
               } else {
                 raw
               }
-              let r = resolve_binding(rt, env, ident_name)
               let _ = match put_value(rt, r, v) {
                 Ok(__jsmb_v) => __jsmb_v
                 Err(f) => return comp_of_flow(f)

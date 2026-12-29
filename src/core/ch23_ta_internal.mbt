@@ -152,6 +152,10 @@ fn ta_exotic_define(
     return Ok(Some(false))
   }
   if d.has_value {
+    // 10.4.5.3 / RAB: a ToPropertyKey or ToNumber hook may have resized
+    // the Data Block after this view was created. ta_valid_index above reads
+    // the CURRENT bounds, so elems must be re-derived before indexing it.
+    ta_resync_view(rt, tid)
     let kind = rt.objs[tid].kind
     if ta_content_is_big(kind) {
       let bits = match dv_big_wrap(d.value, rt) {

@@ -1010,6 +1010,13 @@ fn get_prop(rt : RT, id : Int32, key : String) -> Value {
       // here, so only the data-property case needs this guard.
       if key == "length" &&
         (is_ta_kind(o.kind) && o.props.contains(key)) == false {
+        if o.props.contains(char_of(0) + "arguments") &&
+          o.props.contains(char_of(0) + "args_len_deleted") == false {
+          match o.props.get(char_of(0) + "args_len_value") {
+            Some(v) => return v
+            None => ()
+          }
+        }
         return VNum(array_length_of(rt, cur))
       }
       let idx = is_index_key(key)
@@ -1109,8 +1116,32 @@ fn set_prop(rt : RT, id : Int32, key : String, v : Value) -> Unit {
     return
   }
   let o = rt.objs[id]
+  // 25.5.1.1: a reviver's `context.source` describes a value that came
+  // from the ORIGINAL JSON text. Any ordinary [[Set]] that replaces the
+  // property invalidates that hidden source slot — a forward modification
+  // (`this[1] = x`) must make the later reviver call see source undefined.
+  // c25_set_source installs the slot AFTER the parse's initial set_prop,
+  // so only reviver-side writes reach here.
+  match ch20_hidden_get(rt, id, ch20_hidden("c25_sources")) {
+    VObj(sid) =>
+      if sid >= 0 && sid < rt.objs.length() {
+        let _ = rt.objs[sid].props.remove(key)
+      }
+    _ => ()
+  }
   if is_indexed_kind(o.kind) {
     if key == "length" {
+      // 10.4.4: the arguments exotic owns an ORDINARY "length" data
+      // property (W=true E=false C=true), not ArraySetLength. Keep the
+      // exact assigned value in a hidden slot; ToNumber/ToUint32 coercion
+      // here made `arguments.length = "something different"` a no-op.
+      if o.props.contains(char_of(0) + "arguments") {
+        if ch20_flag_at(ch20_flags_of(rt, VObj(id), key), 0) == false {
+          return
+        }
+        o.props[char_of(0) + "args_len_value"] = v
+        return
+      }
       // 23.2.4.1: TypedArray [[DefineOwnProperty]] rejects "length" writes.
       if is_ta_kind(o.kind) {
         return
@@ -1589,6 +1620,7 @@ fn delete_prop(rt : RT, id : Int32, key : String) -> Bool {
     // [[Configurable]]: true, so delete arguments.length succeeds even
     // though the arguments exotic keeps the Array arena kind.
     if o.props.contains(char_of(0) + "arguments") {
+      let _ = o.props.remove(char_of(0) + "args_len_value")
       o.props[char_of(0) + "args_len_deleted"] = VBool(true)
       return true
     }

@@ -31,7 +31,11 @@ fn ch27_callable(v : Value) -> Bool {
 fn ch27_is_promise(rt : RT, v : Value) -> Bool {
   match v {
     VObj(id) =>
-      id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Promise"
+      id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Promise" &&
+      // 25.4.1.6 IsPromise: %Promise.prototype% is an intrinsic
+      // prototype with NO [[PromiseState]] internal slot, even though its
+      // arena kind matches instances (same guard as Error.isError).
+      intrinsic_proto_name(rt, id) == ""
     _ => false
   }
 }
@@ -505,6 +509,19 @@ fn ch27_run_job(rt : RT, job : Value) -> Result[Value, Flow] {
     if job_kind == "array-from-async" {
       return ch29_run_from_async_start(rt, id)
     }
+    // 27.6.1.3: a suspendedStart request's AsyncGeneratorResolve is
+    // enqueued one job later so its first Await has the same phase as
+    // every later iteration.
+    if job_kind == "async-generator-settle" {
+      let pid = match get_prop(rt, id, "_pid") {
+        VNum(d) => d.to_int()
+        _ => -1
+      }
+      if pid >= 0 {
+        ch27_settle(rt, pid, "fulfilled", get_prop(rt, id, "_value"))
+      }
+      return Ok(VUndefined)
+    }
     let reaction = get_prop(rt, id, "_reaction")
     let mode = match get_prop(rt, id, "_mode") {
       VStr(s) => s
@@ -565,6 +582,9 @@ fn ch27_run_reaction(
   }
   if kind == "async-generator-return" {
     return agen_run_return_reaction(rt, rid, mode, argv)
+  }
+  if kind == "async-generator-yield" {
+    return agen_run_yield_reaction(rt, rid, mode, argv)
   }
   if kind == "async-from-sync" {
     // 27.1.5.2 AsyncFromSyncIteratorContinuation's onFulfilled:
@@ -1274,6 +1294,7 @@ fn call_iterator_method(
   if m == "every" ||
     m == "some" ||
     m == "find" ||
+    m == "forEach" ||
     m == "includes" ||
     m == "join" {
     return ch27_generic_consume(rt, this_v, m, args)
@@ -1710,6 +1731,16 @@ fn call_promise_static(
   args : Array[Value],
 ) -> Result[Value, Flow] {
   if m == "resolve" {
+    // 27.2.4.5 step 1-2: IsObject(C) is checked BEFORE x is inspected,
+    // so `Promise.resolve.call(undefined, promise)` must throw TypeError
+    // even when promise.constructor was poisoned to a non-object.
+    if ch27_is_object(this_v) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Promise.resolve called on non-object"),
+        ),
+      )
+    }
     // 27.2.4.5: PromiseResolve(C, x), not "return x if IsPromise(x)".
     return ch27_promise_resolve(rt, this_v, arg(args, 0))
   }
@@ -1967,7 +1998,13 @@ fn new_ch27(rt : RT, name : String, args : Array[Value]) -> Result[Value, Flow] 
     let (resolve_fn, reject_fn, _) = ch27_make_resolving_functions(rt, pid)
     match call_value(rt, VUndefined, executor, [resolve_fn, reject_fn]) {
       Ok(_) => ()
-      Err(FThrow(e)) => ch27_reject(rt, pid, e)
+      // 27.2.4.1 step 10.a: Call(resolvingFunctions.[[Reject]], ...).
+      // The resolving functions share one alreadyResolved record, so a
+      // reject AFTER resolve is a no-op and the exception is ignored —
+      // unlike a direct ch27_reject state write, which clobbered it.
+      Err(FThrow(e)) => {
+        let _ = call_value(rt, VUndefined, reject_fn, [e])
+      }
       Err(flow) => return Err(flow)
     }
     return Ok(p)
@@ -2082,6 +2119,39 @@ fn init_ch27(rt : RT) -> Unit {
 }
 
 ///|
+/// 10.5.4.1 [[OwnPropertyKeys]] with its Result channel. The ordinary
+/// `proxy_own_keys` projection swallows an ownKeys trap's exception (it is
+/// used by [[OwnPropertyKeys]] callers that cannot carry a Flow), but
+/// Promise.allKeyed step 3 is a `?` step and must reject the capability.
+fn ch27_keyed_own_keys(rt : RT, input : Value) -> Result[Array[String], Flow] {
+  let id = obj_id_of(input)
+  if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
+    let owner : Array[Int32] = []
+    let t = match proxy_chain_trap(rt, id, "ownKeys", owner) {
+      Ok(None) => return Ok(own_keys(rt, obj_id_of(proxy_chain_leaf(rt, id))))
+      Ok(Some(x)) => x
+      Err(e) => return Err(e)
+    }
+    let r = match
+      call_value(rt, proxy_handler(rt, owner[0]), t, [
+        proxy_target(rt, owner[0]),
+      ]) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let out : Array[String] = []
+    let xs = array_elems(rt, r)
+    let mut i = 0
+    while i < xs.length() {
+      out.push(to_property_key(xs[i], rt))
+      i = i + 1
+    }
+    return Ok(out)
+  }
+  Ok(ch20_own_keys(rt, input))
+}
+
+///|
 /// 27.2.4.x Promise.allKeyed / Promise.allSettledKeyed: the keyed
 /// counterpart of ch27_promise_combine. NewPromiseCapability(C) happens
 /// BEFORE the input is inspected; a non-Object input rejects the capability
@@ -2127,12 +2197,32 @@ fn ch27_keyed_combine(
     }
     Err(f) => return Err(f)
   }
-  // EnumerableOwnProperties(input): own enumerable keys only, in key order.
+  // 27.2.4.x step 3-6: allKeys = ? promises.[[OwnPropertyKeys]](); for
+  // each, desc = ? promises.[[GetOwnProperty]](key). Both are `?` steps,
+  // so a throwing trap rejects the capability; a descriptor of undefined
+  // (or a non-enumerable one) means the key is NOT appended. Symbol keys
+  // are kept — [[OwnPropertyKeys]] returns them too (symbol-keys.js).
   let ks : Array[String] = []
-  let all = ch20_own_keys(rt, input)
+  let all = match ch27_keyed_own_keys(rt, input) {
+    Ok(x) => x
+    Err(FThrow(e)) => {
+      ch27_cap_direct(rt, cap, "rejected", e)
+      return Ok(result)
+    }
+    Err(f) => return Err(f)
+  }
   let mut ai = 0
   while ai < all.length() {
-    if ch20_is_enumerable(rt, input, all[ai]) {
+    let d = match ch20_get_own_desc_trap(rt, input, all[ai]) {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        ch27_cap_direct(rt, cap, "rejected", e)
+        return Ok(result)
+      }
+      Err(f) => return Err(f)
+    }
+    if (d is VUndefined) == false &&
+      to_boolean(get_value_prop(rt, d, "enumerable"), rt) {
       ks.push(all[ai])
     }
     ai = ai + 1
@@ -2148,6 +2238,13 @@ fn ch27_keyed_combine(
   let st_id = new_obj(rt, "PromiseState", -1)
   set_prop(rt, st_id, "_cap", cap)
   set_prop(rt, st_id, "_results", VObj(res_obj))
+  let val_init : Array[Value] = []
+  let mut vi = 0
+  while vi < n {
+    val_init.push(VUndefined)
+    vi = vi + 1
+  }
+  set_prop(rt, st_id, "_values", make_array(rt, val_init))
   set_prop(rt, st_id, "_keys", make_array(rt, key_vals))
   set_prop(rt, st_id, "_remaining", VNum(n.to_double()))
   set_prop(rt, st_id, "_settled", VBool(false))
@@ -2241,7 +2338,6 @@ fn ch27_keyed_step(
     ""
   }
   let results = get_prop(rt, st_id, "_results")
-  let rid = obj_id_of(results)
   let mut written = VUndefined
   if kind == "allSettledKeyed" {
     let rec = new_obj(rt, "Object", proto_of(rt, "Object"))
@@ -2256,15 +2352,28 @@ fn ch27_keyed_step(
   } else {
     written = argv
   }
-  if rid >= 0 && rid < rt.objs.length() {
-    set_prop(rt, rid, key, written)
-    let v = VObj(rid)
-    ch20_set_flags(rt, v, key, true, true, true)
+  // Park the settled value at its ORIGINAL key index. The result object
+  // is only assembled once every key has reported
+  // (CreateKeyedPromiseCombinatorResultObject), so Object.keys(result)
+  // follows the input key order rather than promise-settlement order.
+  let vals = array_elems(rt, get_prop(rt, st_id, "_values"))
+  if idx >= 0 && idx < vals.length() {
+    vals[idx] = written
   }
   let rem = to_integer(get_prop(rt, st_id, "_remaining"), rt) - 1
   set_prop(rt, st_id, "_remaining", VNum(rem.to_double()))
   if rem == 0 {
-    ch27_cap_direct(rt, cap, "fulfilled", results)
+    let keys = array_elems(rt, get_prop(rt, st_id, "_keys"))
+    let out = new_obj(rt, "Object", -1)
+    let mut wi = 0
+    while wi < keys.length() {
+      let k = to_string(keys[wi], rt)
+      let wv = if wi < vals.length() { vals[wi] } else { VUndefined }
+      set_prop(rt, out, k, wv)
+      ch20_set_flags(rt, VObj(out), k, true, true, true)
+      wi = wi + 1
+    }
+    ch27_cap_direct(rt, cap, "fulfilled", VObj(out))
   }
   Ok(VUndefined)
 }

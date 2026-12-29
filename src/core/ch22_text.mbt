@@ -718,7 +718,9 @@ fn call_string_static(
         Err(e) => return Err(e)
       }
       out = out + seg_s
-      if i + 1 < args.length() {
+      // 22.1.2.4 step 8.d: nextIndex + 1 == literalSegments returns the
+      // accumulated string, so an EXTRA substitution is never observed.
+      if i + 1 < len && i + 1 < args.length() {
         if is_symbol_value(args[i + 1]) {
           return Err(
             FThrow(
@@ -817,6 +819,11 @@ fn new_ch22_text(
 /// 22.1 String.
 fn init_ch22_text(rt : RT) -> Unit {
   let sp = proto_of(rt, "String")
+  // 22.1.3: %String.prototype% is a String exotic object whose
+  // [[StringData]] is "", so it owns a non-writable, non-enumerable,
+  // non-configurable `length` = 0.
+  set_prop(rt, sp, "length", VNum(0.0))
+  ch20_set_flags(rt, VObj(sp), "length", false, false, false)
   let sm : Array[String] = [
     "charAt", "at", "charCodeAt", "indexOf", "lastIndexOf", "includes", "startsWith",
     "endsWith", "slice", "substring", "substr", "toUpperCase", "toLowerCase", "trim",

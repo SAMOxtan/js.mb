@@ -55,12 +55,15 @@ test "ch26(FinalizationRegistry): second unregister returns false" {
 }
 
 ///|
-test "ch26(FinalizationRegistry): duplicate token is rejected" {
+test "ch26(FinalizationRegistry): duplicate token is allowed" {
+  // 26.2.3.1 has NO "token already in use" check: the same unregister
+  // token may be registered repeatedly, and unregister removes ALL cells
+  // carrying it (Node 24 / return-undefined-register-symbol.js).
   assert_eq(
     ev26(
       "let fr = new FinalizationRegistry(() => {}); let a = {}; let b = {}; let tok = {}; fr.register(a, 'x', tok); fr.register(b, 'y', tok)",
     ),
-    "ERR:Uncaught TypeError: cannot register with the same unregister token",
+    "undefined",
   )
 }
 

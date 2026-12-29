@@ -1399,6 +1399,7 @@ fn call_arraybuffer(
   // get ArrayBuffer [ @@species ]. RequireInternalSlot([[ArrayBufferData]])
   // rejects the prototype object and Object.create(ArrayBuffer.prototype).
   if m == "byteLength" ||
+    m == "sabByteLength" ||
     m == "detached" ||
     m == "immutable" ||
     m == "Symbol.species" {
@@ -1409,7 +1410,8 @@ fn call_arraybuffer(
     let has_slot = id >= 0 &&
       id < rt.objs.length() &&
       get_prop(rt, id, "_abData") is VBool(true) &&
-      rt.objs[id].kind == "ArrayBuffer"
+      rt.objs[id].kind ==
+        (if m == "sabByteLength" { "SharedArrayBuffer" } else { "ArrayBuffer" })
     if has_slot == false {
       return Err(
         FThrow(
@@ -2585,7 +2587,16 @@ fn call_ch25(
   // through to not_impl (TypeError instead of the real algorithm).
   if slice_str(name, 0, 28) == "SharedArrayBuffer.prototype." {
     let sm = slice_str(name, 28, name.length())
-    let m = if sm == "maxByteLength" { "sabMaxByteLength" } else { sm }
+    let m = if sm == "maxByteLength" {
+      "sabMaxByteLength"
+    } else if sm == "byteLength" {
+      // Distinguish the SHARED getter from ArrayBuffer.prototype's: the
+      // same VNative name would let `sabByteLengthGetter.call(new ArrayBuffer)`
+      // pass the [[ArrayBufferData]] slot check (this-is-arraybuffer.js).
+      "sabByteLength"
+    } else {
+      sm
+    }
     return call_arraybuffer(rt, this_v, m, args)
   }
   if slice_str(name, 0, 18) == "SharedArrayBuffer." {
@@ -2804,7 +2815,7 @@ fn init_ch25(rt : RT) -> Unit {
     def_getter(
       rt, sbp, "maxByteLength", "SharedArrayBuffer.prototype.maxByteLength",
     )
-    def_getter(rt, sbp, "byteLength", "ArrayBuffer.prototype.byteLength")
+    def_getter(rt, sbp, "byteLength", "SharedArrayBuffer.prototype.byteLength")
     def_getter(rt, sbp, "detached", "ArrayBuffer.prototype.detached")
     def_getter(rt, sbp, "immutable", "ArrayBuffer.prototype.immutable")
   }

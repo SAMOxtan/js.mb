@@ -841,38 +841,91 @@ fn ch29_dispatch(
 }
 
 ///|
-/// 21.2.x (Grow-Expansion / partials): add one finite Double to an
-/// exact nonoverlapping expansion. Python math.fsum uses the same loop;
-/// summing the partials from smallest to largest at the end rounds once.
-fn ch29_fsum_add(partials : Array[Double], x0 : Double) -> Array[Double] {
-  let mut x = x0
-  let out : Array[Double] = []
-  let mut i = 0
-  while i < partials.length() {
-    let mut y = partials[i]
-    if abs_d(x) < abs_d(y) {
-      let t = x
-      x = y
-      y = t
-    }
-    let hi = x + y
-    // 21.2.x NOTE: an intermediate overflow must not poison the exact
-    // expansion. partials must stay finite, so keep y unmerged and carry
-    // x to the next partial; a later -1e308 will cancel it exactly.
-    if hi == inf() || hi == 0.0 - inf() || is_nan(hi) {
-      out.push(y)
-      i = i + 1
-      continue
-    }
-    let lo = y - (hi - x)
-    if lo != 0.0 {
-      out.push(lo)
-    }
-    x = hi
-    i = i + 1
+/// Memoized 2^k as a canonical decimal string (index k).
+let ch29_pow2_cache : Array[String] = ["1"]
+
+fn ch29_pow2_dec(k : Int32) -> String {
+  while ch29_pow2_cache.length() <= k {
+    let n = ch29_pow2_cache.length()
+    ch29_pow2_cache.push(bi_mul_small(ch29_pow2_cache[n - 1], 2))
   }
-  out.push(x)
-  out
+  ch29_pow2_cache[k]
+}
+
+///|
+/// Exact integer N such that d = N * 2^-1126, as a signed decimal string.
+/// 21.2.x Math.sumPrecise requires the EXACT mathematical value of every
+/// finite input; an fsum-style expansion loses exactness on intermediate
+/// overflow. Scaling by powers of two in the Double domain is exact
+/// (IEEE-754), so m = |d| / 2^e is an integer in [2**52, 2**53).
+fn ch29_scaled_int(d : Double) -> String {
+  if d == 0.0 {
+    return "0"
+  }
+  let neg = d < 0.0
+  let mut x = if neg { 0.0 - d } else { d }
+  let mut e = 0
+  while x >= 9007199254740992.0 {
+    x = x / 2.0
+    e = e + 1
+  }
+  while x < 4503599627370496.0 {
+    x = x * 2.0
+    e = e - 1
+  }
+  let n = bi_mul(x.to_int64().to_string(), ch29_pow2_dec(e + 1126))
+  if neg { "-" + n } else { n }
+}
+
+///|
+/// Round an exact integer N (decimal string) times 2^-1126 to the NEAREST
+/// Double, ties-to-even (21.2.x step 11 / 6.1.6.1 Number::sum).
+fn ch29_scaled_to_double(s : String) -> Double {
+  if s == "0" {
+    return 0.0
+  }
+  let neg = s[0].to_int() == 45
+  // LSB-first magnitude bits; no sign extension needed (extra = 0).
+  let bits = bi_twos_bits(tm_dec_abs(s), 0)
+  let len = bits.length()
+  // Granularity of a Double in N-space: 2**52 for subnormal results,
+  // 2**(len-53) once there are more than 53 significant bits.
+  let mut k = if len - 53 > 52 { len - 53 } else { 52 }
+  let mut q = 0L
+  let mut i = len - 1
+  while i >= k {
+    q = q * 2L + bits[i].to_int64()
+    i = i - 1
+  }
+  if k > 0 && k - 1 < len {
+    let half = bits[k - 1]
+    let mut lower = false
+    let mut j = k - 2
+    while j >= 0 {
+      if bits[j] == 1 {
+        lower = true
+      }
+      j = j - 1
+    }
+    if half == 1 && (lower || (q & 1L) == 1L) {
+      q = q + 1L
+    }
+    // Carry out of the 53-bit significand.
+    if q == 9007199254740992L {
+      q = 4503599627370496L
+      k = k + 1
+    }
+  }
+  let r = q.to_double() * ch21_pow2(k - 1126)
+  if neg {
+    if r == 0.0 {
+      0.0 * -1.0
+    } else {
+      0.0 - r
+    }
+  } else {
+    r
+  }
 }
 
 ///|
@@ -892,7 +945,7 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
   // 0 = minus-zero, 1 = finite, 2 = plus-infinity, 3 = minus-infinity,
   // 4 = not-a-number.
   let mut state = 0
-  let mut partials : Array[Double] = []
+  let mut scaled = "0"
   let mut limit : Int32 = 0
   while limit < 1000000 {
     let next = match iter_record_next(rt, it) {
@@ -925,7 +978,7 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
             state = if state == 2 { 4 } else { 3 }
           } else if spec_is_neg_zero(d) == false && (state == 0 || state == 1) {
             state = 1
-            partials = ch29_fsum_add(partials, d)
+            scaled = tm_dec_add(scaled, ch29_scaled_int(d))
           }
         }
       _ => {
@@ -952,13 +1005,7 @@ fn ch29_sum_precise(rt : RT, items : Value) -> Result[Value, Flow] {
   if state == 0 {
     return Ok(VNum(0.0 * -1.0))
   }
-  let mut s = 0.0
-  let mut j = 0
-  while j < partials.length() {
-    s = s + partials[j]
-    j = j + 1
-  }
-  Ok(VNum(s))
+  Ok(VNum(ch29_scaled_to_double(scaled)))
 }
 
 ///|
@@ -1035,6 +1082,17 @@ fn ch29_buffer_transfer(
   let mut start = 0
   let mut end = size
   if slicing {
+    // 25.2.4.x sliceToImmutable step 4: IsDetachedBuffer(O) throws
+    // BEFORE ResolveBounds reads start/end valueOf hooks. (The transfer*
+    // family is the opposite: its detach check follows ToIndex.)
+    if name == "ArrayBuffer.prototype.sliceToImmutable" &&
+      ab_is_detached(rt, bid) {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Cannot operate on a detached buffer"),
+        ),
+      )
+    }
     // 25.2.4.x ResolveBounds: ? ToIntegerOrInfinity with the 7.1.4
     // abrupt check. to_integer is a pure Int32 projection: it swallowed
     // Symbol/BigInt/thrower TypeErrors and folded ±Infinity / 2^53 to 0

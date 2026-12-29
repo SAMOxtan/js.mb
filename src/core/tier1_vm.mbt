@@ -44,8 +44,14 @@ fn tier1_run(rt : RT, env : Int32, this_v : Value, code : T1Code) -> Comp {
         if name == "undefined" {
           stack.push(VUndefined)
         } else {
-          match get_value(rt, resolve_binding(rt, env, name)) {
-            Ok(v) => stack.push(v)
+          // 9.4.2 ResolveBinding is a `?` step; @@unscopables getters and
+          // Proxy has traps on a with environment must be able to throw.
+          match resolve_binding_checked(rt, env, name) {
+            Ok(r) =>
+              match get_value(rt, r) {
+                Ok(v) => stack.push(v)
+                Err(f) => return comp_of_flow(f)
+              }
             Err(f) => return comp_of_flow(f)
           }
         }
@@ -59,7 +65,11 @@ fn tier1_run(rt : RT, env : Int32, this_v : Value, code : T1Code) -> Comp {
         }
         stack.push(comp_value(c))
       }
-      PUSHREF => refs.push(resolve_binding(rt, env, code.npool[arg]))
+      PUSHREF =>
+        match resolve_binding_checked(rt, env, code.npool[arg]) {
+          Ok(r) => refs.push(r)
+          Err(f) => return comp_of_flow(f)
+        }
       PUTREF => {
         let v = t1_pop(stack)
         match refs.pop() {

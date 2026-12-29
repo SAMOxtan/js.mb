@@ -152,15 +152,9 @@ fn gen_create(
       rt.throw_type_error[0],
       rt.throw_type_error[0],
     )
-    define_accessor(
-      rt,
-      aid,
-      "caller",
-      rt.throw_type_error[0],
-      rt.throw_type_error[0],
-    )
+    // ES2017+: ONLY `callee` is a poison pill; an own "caller" was
+    // removed (arguments-caller.js [strict]).
     ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
-    ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
   } else {
     // 10.4.4.2 step 12 (generator start path, symmetric with interp.mbt):
     // non-strict generator arguments.callee is the generator function.
@@ -277,7 +271,13 @@ fn gen_start(
   } else {
     GC::CNext(f.body, 0, env, tv)
   }
+  let saved_async_cek = rt.async_cek[0]
+  if gid >= 0 && gid < rt.objs.length() &&
+    rt.objs[gid].kind == "AsyncGenerator" {
+    rt.async_cek[0] = true
+  }
   let r = gen_resume(rt, gid, ctrl)
+  rt.async_cek[0] = saved_async_cek
   rt.call_depth[0] = rt.call_depth[0] - 1
   rt.strict[0] = saved_strict
   rt.eval_env[0] = saved_eval_env
@@ -300,10 +300,18 @@ fn gen_next(
     if action == "throw" {
       return Err(FThrow(arg))
     }
+    // 27.5.1.4 step 4: a completed generator's return(value) yields
+    // { value, done: true } with the ARGUMENT, unlike next().
+    if action == "return" {
+      return Ok(gen_iter_result(rt, arg, true))
+    }
     return Ok(gen_iter_result(rt, VUndefined, true))
   }
   if state == "suspendedStart" {
-    set_prop(rt, gid, "_state", VStr("suspendedYield"))
+    // 27.4.1.4 GeneratorResume step 4 / GeneratorStart: the state becomes
+    // ~executing~ while the body runs. gen_resume rewrites it on yield /
+    // completion, so re-entrant calls hit the TypeError branch below.
+    set_prop(rt, gid, "_state", VStr("executing"))
     return gen_start(rt, gid, action, arg)
   }
   if state != "suspendedYield" {
@@ -327,7 +335,13 @@ fn gen_next(
   } else {
     CValue(arg)
   }
+  let saved_async_cek = rt.async_cek[0]
+  if gid >= 0 && gid < rt.objs.length() &&
+    rt.objs[gid].kind == "AsyncGenerator" {
+    rt.async_cek[0] = true
+  }
   let r = gen_resume(rt, gid, ctrl)
+  rt.async_cek[0] = saved_async_cek
   rt.call_depth[0] = rt.call_depth[0] - 1
   rt.strict[0] = saved_strict
   rt.eval_env[0] = saved_eval_env
@@ -381,7 +395,9 @@ fn init_gen(rt : RT) -> Unit {
     set_prop(rt, gp, "constructor", VObj(gfp))
     ch20_set_flags(rt, VObj(gp), "constructor", true, false, true)
     set_prop(rt, gfp, "prototype", VObj(gp))
-    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, false)
+    // 27.4.3.1: W=false E=false C=true, exactly like the
+    // %AsyncGeneratorFunction.prototype% row in async_gen.mbt.
+    ch20_set_flags(rt, VObj(gfp), "prototype", false, false, true)
     // 27.4.2: %GeneratorFunction% is a real constructor whose
     // `.prototype` is %Generator.prototype% (an extensible ordinary
     // object). %GeneratorFunction.prototype%.constructor points back.

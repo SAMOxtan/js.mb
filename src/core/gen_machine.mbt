@@ -650,6 +650,158 @@ fn gen_subst_yields(
   }
 }
 
+
+///|
+fn gen_await_pending(e : Expr, out : Array[Expr]) -> Unit {
+  match e {
+    EAwait(_) => out.push(e)
+    EYieldStar(x) => gen_await_pending(x, out)
+    EArray(xs) => {
+      let mut i = 0
+      while i < xs.length() {
+        gen_await_pending(xs[i], out)
+        i = i + 1
+      }
+    }
+    ESpread(x) => gen_await_pending(x, out)
+    EObject(ps) => {
+      let mut i = 0
+      while i < ps.length() {
+        match ps[i] {
+          PropKV(_, v) | PropSpread(v) => gen_await_pending(v, out)
+          PropComputed(k, v) => {
+            gen_await_pending(k, out)
+            gen_await_pending(v, out)
+          }
+          _ => ()
+        }
+        i = i + 1
+      }
+    }
+    EAssign(_, a, b) => {
+      gen_await_pending(a, out)
+      gen_await_pending(b, out)
+    }
+    EUnary(_, x) | EMember(x, _) | EOptMember(x, _) => gen_await_pending(x, out)
+    EUpdate(_, x, _) => gen_await_pending(x, out)
+    EBinary(_, a, b) | EIndex(a, b) | EOptIndex(a, b) => {
+      gen_await_pending(a, out)
+      gen_await_pending(b, out)
+    }
+    ECond(c, a, b) => {
+      gen_await_pending(c, out)
+      gen_await_pending(a, out)
+      gen_await_pending(b, out)
+    }
+    ECall(ce, xs, _) | ENew(ce, xs) => {
+      gen_await_pending(ce, out)
+      let mut i = 0
+      while i < xs.length() {
+        gen_await_pending(xs[i], out)
+        i = i + 1
+      }
+    }
+    _ => ()
+  }
+}
+
+
+///|
+fn gen_subst_awaits(
+  e : Expr,
+  names : Array[String],
+  cur : Array[Int32],
+) -> Expr {
+  match e {
+    EAwait(_) => {
+      let i = cur[0]
+      cur[0] = i + 1
+      EIdent(names[i])
+    }
+    EYieldStar(x) => EYieldStar(gen_subst_awaits(x, names, cur))
+    EArray(xs) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_awaits(xs[i], names, cur))
+        i = i + 1
+      }
+      EArray(ys)
+    }
+    ESpread(x) => ESpread(gen_subst_awaits(x, names, cur))
+    EObject(ps) => {
+      let qs : Array[Prop] = []
+      let mut i = 0
+      while i < ps.length() {
+        match ps[i] {
+          PropKV(k, v) => qs.push(PropKV(k, gen_subst_awaits(v, names, cur)))
+          PropSpread(v) => qs.push(PropSpread(gen_subst_awaits(v, names, cur)))
+          PropComputed(k, v) =>
+            qs.push(
+              PropComputed(
+                gen_subst_awaits(k, names, cur),
+                gen_subst_awaits(v, names, cur),
+              ),
+            )
+          x => qs.push(x)
+        }
+        i = i + 1
+      }
+      EObject(qs)
+    }
+    EAssign(op, a, b) =>
+      EAssign(
+        op,
+        gen_subst_awaits(a, names, cur),
+        gen_subst_awaits(b, names, cur),
+      )
+    EUnary(op, x) => EUnary(op, gen_subst_awaits(x, names, cur))
+    EUpdate(op, x, pre) => EUpdate(op, gen_subst_awaits(x, names, cur), pre)
+    EMember(x, k) => EMember(gen_subst_awaits(x, names, cur), k)
+    EOptMember(x, k) => EOptMember(gen_subst_awaits(x, names, cur), k)
+    EBinary(op, a, b) =>
+      EBinary(
+        op,
+        gen_subst_awaits(a, names, cur),
+        gen_subst_awaits(b, names, cur),
+      )
+    EIndex(a, b) =>
+      EIndex(gen_subst_awaits(a, names, cur), gen_subst_awaits(b, names, cur))
+    EOptIndex(a, b) =>
+      EOptIndex(
+        gen_subst_awaits(a, names, cur),
+        gen_subst_awaits(b, names, cur),
+      )
+    ECond(c, a, b) =>
+      ECond(
+        gen_subst_awaits(c, names, cur),
+        gen_subst_awaits(a, names, cur),
+        gen_subst_awaits(b, names, cur),
+      )
+    ECall(ce, xs, opt) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_awaits(xs[i], names, cur))
+        i = i + 1
+      }
+      ECall(gen_subst_awaits(ce, names, cur), ys, opt)
+    }
+    ENew(ce, xs) => {
+      let ys : Array[Expr] = []
+      let mut i = 0
+      while i < xs.length() {
+        ys.push(gen_subst_awaits(xs[i], names, cur))
+        i = i + 1
+      }
+      ENew(gen_subst_awaits(ce, names, cur), ys)
+    }
+    _ => e
+  }
+}
+
+
+///|
 ///|
 /// One CEK step. `stack` is the live continuation; the function returns the
 /// next control. Suspension/termination is handled by the driver.
@@ -704,10 +856,14 @@ fn gen_step_expr(
       CEval(ce, env, tv)
     }
     EArray(xs) => {
-      stack.push(KArrayItem(xs, 0, [], env, tv))
+      // 13.2.3.4: an EMPTY array has no items to deliver, so there is no
+      // KArrayItem continuation to install (gen_apply_frame would read
+      // xs[0] of an empty list). This became reachable once the async CEK
+      // owns every variable initializer (asyncitems-*-fromAsync.js).
       if xs.length() == 0 {
         CValue(make_array(rt, []))
       } else {
+        stack.push(KArrayItem(xs, 0, [], env, tv))
         CEval(xs[0], env, tv)
       }
     }
@@ -794,7 +950,29 @@ fn gen_step_expr(
           _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
         }
       }
-    _ => gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+    _ => {
+      // 27.7.5.1: an async function's CEK must own EVERY Await, even one
+      // nested in an expression shape CEval does not decompose (EMember,
+      // EIndex, EUpdate, ETaggedTemplate, ...). Park each awaited value in
+      // a hidden binding and evaluate the substituted expression last.
+      if rt.async_cek[0] {
+        let pend : Array[Expr] = []
+        gen_await_pending(e, pend)
+        if pend.length() > 0 {
+          let names = gen_yield_names(pend.length())
+          let items : Array[Expr] = []
+          let mut ci = 0
+          while ci < pend.length() {
+            items.push(EAssign("=", EIdent(names[ci]), pend[ci]))
+            ci = ci + 1
+          }
+          let cur : Array[Int32] = [0]
+          items.push(gen_subst_awaits(e, names, cur))
+          return CEval(ESeq(items), env, tv)
+        }
+      }
+      gen_ctrl_of_comp(rt, eval_expr(rt, env, tv, e))
+    }
   }
 }
 
@@ -1976,9 +2154,34 @@ fn gen_yield_star_next(
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let awaited = match async_await_value(rt, value) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // 27.1.5.2 AsyncFromSyncIteratorContinuation: `PromiseResolve(%Promise%,
+  // value)` reads value.constructor for a Promise (a poisoned getter is
+  // observable), then Await(value). An abrupt completion from either step
+  // runs IfAbruptCloseIterator on the wrapped sync iterator BEFORE settling
+  // the next() capability with the ORIGINAL abrupt value. The KYieldStar
+  // frame was already popped by gen_apply_frame here, so gen_unwind cannot
+  // do the close for us — do it at this boundary.
+  let from_sync = get_prop(rt, obj_id_of(iter), "_agen_yield_async") is
+    VBool(false)
+  let awaited = if from_sync {
+    let ctor = get_prop(rt, rt.global[0], "Promise")
+    let ares = match ch27_promise_resolve(rt, ctor, value) {
+      Ok(p) => async_await_value(rt, p)
+      Err(e) => Err(e)
+    }
+    match ares {
+      Ok(x) => x
+      Err(FThrow(e)) => {
+        let _ = iter_close(rt, iter)
+        return Err(FThrow(e))
+      }
+      Err(e) => return Err(e)
+    }
+  } else {
+    match async_await_value(rt, value) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   if to_boolean(done_v, rt) {
     set_prop(rt, obj_id_of(iter), "_agen_yield_value", awaited)
@@ -2005,7 +2208,11 @@ fn gen_var_step(
   let (pat, init) = ds[i]
   match init {
     Some(x) =>
-      if gen_expr_has_yield(x) {
+      // 27.7.5.1 / 6.2.3.1: an ordinary async function's CEK owns Await
+      // suspension too. gen_expr_has_yield is false for `await p`, so the
+      // fallback eval_expr used its synchronous Await projection (pending
+      // promise -> undefined) and the body kept running in one turn.
+      if rt.async_cek[0] || gen_expr_has_yield(x) {
         stack.push(KVarInit(k, pat, ds, i + 1, env, tv))
         CEval(x, env, tv)
       } else {
@@ -2213,6 +2420,29 @@ fn gen_delegated_throw(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
       // 14.4.14: an incomplete IteratorResult is forwarded to
       // GeneratorYield as an OBJECT; IteratorValue is only called for the
       // done:true completion (star-rhs-iter-thrw-res-done-no-value.js).
+    } else if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is
+      VBool(false) {
+      // 27.1.5.2 AsyncFromSyncIteratorContinuation for the `throw` path.
+      // PromiseResolve's Get(value,"constructor") is observable, and an
+      // abrupt Await triggers IfAbruptCloseIterator on the wrapped sync
+      // iterator before the capability is rejected with the original value.
+      let ctor = get_prop(rt, rt.global[0], "Promise")
+      let ares = match get_prop_accessor(rt, r, "value") {
+        Ok(x) =>
+          match ch27_promise_resolve(rt, ctor, x) {
+            Ok(p) => async_await_value(rt, p)
+            Err(e) => Err(e)
+          }
+        Err(e) => Err(e)
+      }
+      match ares {
+        Ok(x) => (CYield(x), false)
+        Err(FThrow(e)) => {
+          let _ = iter_close(rt, iter)
+          (CThrow(e), true)
+        }
+        Err(_) => (CThrow(r), true)
+      }
     } else if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
       let value = match get_prop_accessor(rt, r, "value") {
         Ok(x) => x
@@ -2568,6 +2798,14 @@ fn gen_resume(rt : RT, gid : Int32, initial : GC) -> Result[Value, Flow] {
           rt.gen_frames[gid] = stack
           set_prop(rt, gid, "_state", VStr("suspendedAwait"))
           set_prop(rt, gid, "_await_value", v)
+          // 6.2.3.1: Await registers PromiseResolve + ONE reaction job.
+          // An AsyncFunctionFrame is continued by af_resume's
+          // "suspendedAwait" check; an AsyncGenerator frame has no such
+          // driver, so attach here through the shared af_await_step.
+          if gid >= 0 && gid < rt.objs.length() &&
+            rt.objs[gid].kind == "AsyncGenerator" {
+            af_await_step(rt, gid, v)
+          }
           out = Ok(VUndefined)
           running = false
         }

@@ -9,18 +9,20 @@
 /// 10.1.10 [[Delete]] / 9.3.3: `length` and `name` of a built-in function
 /// are configurable. Deleting them must remove the own derived property and
 /// let the lookup continue on Function.prototype (not silently no-op).
+/// 20.2.4.1/20.2.4.2 put length = 0 and name = "" ON Function.prototype,
+/// so the post-delete read is 0 / "" rather than undefined (Node 24).
 test "R9(delete): built-in function derived length/name are removable" {
   assert_eq(
     ev(
       "var d=Object.keys; delete d.length; String(Object.hasOwn(d,'length'))+'|'+String(d.length)",
     ),
-    "false|undefined",
+    "false|0",
   )
   assert_eq(
     ev(
       "var d=Object.keys; delete d.name; String(Object.hasOwn(d,'name'))+'|'+String(d.name)",
     ),
-    "false|undefined",
+    "false|",
   )
   assert_eq(
     ev(
@@ -39,7 +41,7 @@ test "R9(delete): user function and plain object own properties" {
     ev(
       "var f=function(a,b){}; delete f.length; String(Object.hasOwn(f,'length'))+'|'+String(f.length)",
     ),
-    "false|undefined",
+    "false|0",
   )
   assert_eq(
     ev("var f=function g(){}; delete f.name; String(Object.hasOwn(f,'name'))"),

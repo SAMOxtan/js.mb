@@ -1249,19 +1249,10 @@ fn repeat_str(s : String, n : Int32) -> String {
 
 ///|
 fn sqrt_d(d : Double) -> Double {
-  if d < 0.0 {
-    return nan()
-  }
-  if d == 0.0 {
-    return 0.0
-  }
-  let mut x = d
-  let mut i = 0
-  while i < 60 {
-    x = (x + d / x) / 2.0
-    i = i + 1
-  }
-  x
+  // IEEE-754 f64.sqrt via MoonBit's intrinsic: correctly rounded (6.1.6.1.3).
+  // The old Newton loop was 1 ulp off on ~1% of the 1000 official
+  // Math.sqrt/results.js doubles (and lost the sign of -0).
+  d.sqrt()
 }
 
 ///|

@@ -606,6 +606,29 @@ fn put_value(rt : RT, r : Ref, w : Value) -> Result[Unit, Flow] {
           v is VBigInt(_)
         ) {
         let boxed = ch20_to_object_value(rt, v)
+        if r.strict {
+          // 6.2.5.6 step 6.a: [[Set]] runs on ToObject(base) but its
+          // Receiver is GetThisValue(V), i.e. the PRIMITIVE. ta_internal_set
+          // is the existing OrdinarySet implementation with an explicit
+          // receiver; 10.1.9.2 step 3.c returns false for a non-Object
+          // Receiver, which strict PutValue turns into a TypeError.
+          let ok = match
+            ta_internal_set(rt, boxed, ref_private_key(rt, r), w, v) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if ok == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError",
+                  "Cannot assign to read only property '" + ref_private_key(rt, r) + "'",
+                ),
+              ),
+            )
+          }
+          return Ok(())
+        }
         return set_prop_accessor(rt, boxed, ref_private_key(rt, r), w)
       }
       let key = ref_private_key(rt, r)

@@ -143,6 +143,40 @@ fn proxy_reflect_trap(
         }
       }
     }
+    // 10.5.10 [[Delete]] steps 10-11: a true trap result is bound by
+    // the target's own descriptor and extensibility. Reflect.deleteProperty
+    // arrives here, NOT at proxy_delete (the `delete` statement path), so
+    // the invariants must be enforced at this boundary too
+    // (targetdesc-is-configurable-target-is-not-extensible.js).
+    if m == "deleteProperty" && b {
+      let real = proxy_target(rt, oid)
+      let td = match ch20_get_own_desc_trap(rt, real, key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ch27_is_object(td) {
+        if to_boolean(get_value_prop(rt, td, "configurable"), rt) == false {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError",
+                "proxy deleteProperty trap returned true for a non-configurable property",
+              ),
+            ),
+          )
+        }
+        if spec_is_extensible(rt, real) == false {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError",
+                "proxy deleteProperty trap returned true for a non-extensible target property",
+              ),
+            ),
+          )
+        }
+      }
+    }
     // 10.5.6 [[DefineOwnProperty]] steps 12-20: a true trap result does
     // NOT bypass the target's descriptors / extensibility. Both the
     // Reflect boundary and OrdinarySet's Receiver path (ta_receiver_define)
@@ -175,8 +209,11 @@ fn proxy_reflect_trap(
         let tw = to_boolean(get_value_prop(rt, td, "writable"), rt)
         let is_data = (get_value_prop(rt, td, "writable") is VUndefined) ==
           false || (get_value_prop(rt, td, "value") is VUndefined) == false
-        // 16.c.i
-        if scf && tcfg == false && is_data && tw && d.has_writable &&
+        // 16.c.i: this invariant does NOT depend on settingConfigFalse.
+        // A non-configurable writable data target plus a resultDesc with
+        // writable:false is a TypeError even when Desc omits configurable
+        // (targetdesc-not-configurable-writable-desc-not-writable.js).
+        if tcfg == false && is_data && tw && d.has_writable &&
           d.writable == false {
           return Err(
             FThrow(

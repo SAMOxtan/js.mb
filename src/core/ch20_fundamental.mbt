@@ -1838,7 +1838,23 @@ fn call_object_method(
   // Result-valued boundary. None => ordinary algorithm unchanged.
   match proxy_object_dispatch(rt, m, this_v, args) {
     Ok(None) => ()
-    Ok(Some(v)) => return Ok(v)
+    Ok(Some(v)) => {
+      // 20.1.2.20 step 3: Object.preventExtensions maps a false
+      // [[PreventExtensions]] (an inner Proxy's trap in
+      // trap-is-missing-target-is-proxy.js) to a TypeError. The
+      // ordinary 20.1.2.20 branch below is unreachable for a Proxy
+      // because this boundary already returned the trap result.
+      if m == "preventExtensions" && to_boolean(v, rt) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "Object.preventExtensions: proxy trap returned false",
+            ),
+          ),
+        )
+      }
+      return Ok(v)
+    }
     Err(e) => return Err(e)
   }
   match proxy_object_own_keys_dispatch(rt, m, args) {
@@ -2503,7 +2519,20 @@ fn call_object_method(
         if id >= 0 && id < rt.objs.length() && rt.objs[id].kind == "Proxy" {
           let pargs : Array[Value] = [v]
           match proxy_object_dispatch(rt, "preventExtensions", v, pargs) {
-            Ok(Some(_)) => ()
+            // 20.1.2.20 step 3: a false [[PreventExtensions]] (possibly
+            // from an INNER Proxy's trap reached through the chain) is a
+            // TypeError, not a silent no-op
+            // (trap-is-missing-target-is-proxy.js).
+            Ok(Some(status)) =>
+              if to_boolean(status, rt) == false {
+                return Err(
+                  FThrow(
+                    error_obj(
+                      rt, "TypeError", "Object.preventExtensions: proxy trap returned false",
+                    ),
+                  ),
+                )
+              }
             Ok(None) => {
               let _ = spec_prevent_extensions(rt, v)
             }
@@ -3081,20 +3110,13 @@ fn call_function_method(
             ),
           )
         }
-        // 20.2.4.3 / 15.4: Function.prototype.toString returns the
-        // MethodDefinition's sourceText. The arena keeps only the AST, so
-        // the exact spelling is recoverable ONLY for a shorthand method
-        // with no parameters and an empty body (`{ a(){} }.a` -> "a(){}"),
-        // which is what ToPropertyKey of a computed method key observes
-        // (Function/prototype/toString/method-computed-property-name.js).
-        // Every other shape keeps the NativeFunction-syntax fallback.
-        if f.props.contains("_is_method") &&
-          f.props.contains("_computed_method") == false &&
-          f.params.length() == 0 &&
-          f.body.length() == 0 &&
-          f.name.length() > 0 {
-          return Ok(VStr(f.name + "(){}"))
-        }
+        // 20.2.4.3: when [[SourceText]] is not retained, toString must
+        // return an implementation-defined NativeFunction-syntax string.
+        // The old `_is_method` pseudo-exact "f(){}" shorthand was neither
+        // the test's (comment-filled) exact sourceText nor NativeFunction
+        // syntax, so assertToStringOrNativeFunction's fallback rejected it
+        // (27 Function/prototype/toString cases). The computed-key use of
+        // `{ a(){} }.a` is preserved by spec_ops.mbt's narrow bypass.
         let mut ps = ""
         let mut i = 0
         while i < f.params.length() {

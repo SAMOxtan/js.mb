@@ -367,6 +367,26 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     VFunc(fid) =>
       if fid >= 0 && fid < rt.funcs.length() {
         let f = rt.funcs[fid]
+        // 10.2.4 / Annex B legacy function reflection: only a SLOPPY
+        // ordinary function may expose (or decline to expose) `caller`.
+        // Declining is explicitly allowed by 10.6-13-a-2/3.js ("Extension
+        // not supported - fake it"); inheriting %ThrowTypeError% is not.
+        // Keep every newer-type function on the accessor path (the
+        // forbidden-ext and staging newer-type-functions families assert
+        // TypeError), and keep own properties authoritative.
+        if key == "caller" && f.props.contains(key) == false &&
+          f.getters.contains(key) == false &&
+          f.setters.contains(key) == false &&
+          f.strict == false && body_is_strict(f.body) == false &&
+          f.is_arrow == false && f.is_async == false &&
+          f.is_generator == false && f.native.length() == 0 &&
+          f.props.contains("_class_strict") == false &&
+          f.props.contains("_is_method") == false &&
+          f.props.contains("_is_generator") == false &&
+          f.props.contains("_is_async_generator") == false &&
+          gen_stmts_has_yield(f.body) == false {
+          return Ok(VUndefined)
+        }
         if f.getters.contains(key) || f.setters.contains(key) {
           if f.getters.contains(key) {
             let g = f.getters[key]
@@ -440,6 +460,14 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
     _ => ()
   }
   let oid = obj_id_of(ov)
+  // 10.4.3.5 / 10.4.3.1: a primitive String's own "length" is derived
+  // from [[StringData]] and shadows EVERY inherited property (including
+  // %String.prototype%'s own length = 0). Without this early return the
+  // prototype-chain walk below resolves length to 0 for every string.
+  match ov {
+    VStr(s) if key == "length" => return Ok(VNum(s.length().to_double()))
+    _ => ()
+  }
   // 15.7 PrivateFieldGet: Private Names live in [[PrivateElements]], not
   // in ordinary properties. Their lookup MUST NOT go through [[Get]] —
   // a Proxy receiver's "get" trap must never observe the encoded key
@@ -454,23 +482,13 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
   // fall back to the target's ordinary [[Get]] with the ORIGINAL
   // receiver, so getters on the target still see the Proxy.
   if oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == "Proxy" {
-    let target = proxy_target(rt, oid)
-    match proxy_trap(rt, oid, "get") {
-      Ok(Some(t)) =>
-        return call_value(rt, proxy_handler(rt, oid), t, [
-          target,
-          proxy_key_value(key),
-          ov,
-        ])
-      // 10.5.8.1 step 7.a: target.[[Get]](P, Receiver) — the ORIGINAL
-      // Receiver (ov = this Proxy), not the target. get_prop_accessor
-      // would substitute target as the receiver, so a getter on the
-      // target sees `this === target` instead of the Proxy
-      // (trap-is-undefined-receiver.js). The receiver-aware variant
-      // keeps it through both the prototype walk and Proxy recursion.
-      Ok(None) => return get_prop_accessor_receiver(rt, target, key, ov)
-      Err(e) => return Err(e)
-    }
+    // 10.5.8.1: delegate to the receiver-aware variant, which owns BOTH
+    // the absent-trap forward (target.[[Get]](P, Receiver)) and the
+    // 10.5.8 step 13 invariants for a truish trap result. Returning the
+    // raw trap result here skipped the "non-configurable accessor with an
+    // undefined [[Get]]" TypeError (accessor-get-is-undefined-throws.js)
+    // that Reflect.get already enforced.
+    return get_prop_accessor_receiver(rt, ov, key, ov)
   }
   // 10.4.6.5 [[Get]] on a module namespace: resolve the export live, with
   // a real Result channel so an uninitialized cyclic binding raises
@@ -564,8 +582,10 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
         // 10.1.8.1 + 10.5.8: enter the Proxy's [[Get]] internal
         // method so an INNER Proxy's `get` trap is observed; flattening
         // to the leaf skipped it (get/trap-is-null-target-is-proxy.js
-        // "Object.create(proxy).foo").
-        return get_prop_accessor(rt, VObj(cur), key)
+        // "Object.create(proxy).foo"). The Receiver stays the ORIGINAL
+        // object (ov), otherwise an inherited getter behind a trap-less
+        // Proxy sees `this === Proxy` (trap-is-undefined-receiver.js).
+        return get_prop_accessor_receiver(rt, VObj(cur), key, ov)
       }
       if o.getters.contains(key) {
         let g = o.getters[key]
@@ -1222,7 +1242,8 @@ fn set_prop_accessor(
   if key == "length" &&
     fast_id >= 0 &&
     fast_id < rt.objs.length() &&
-    rt.objs[fast_id].kind == "Array" {
+    rt.objs[fast_id].kind == "Array" &&
+    rt.objs[fast_id].props.contains(char_of(0) + "arguments") == false {
     let n1 = match to_number_checked(v, rt) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -1571,7 +1592,15 @@ fn set_prop_accessor(
     lookup_id < rt.objs.length() &&
     (
       rt.objs[lookup_id].props.contains(key) ||
-      own_has_index_data(rt, leaf_v, key)
+      own_has_index_data(rt, leaf_v, key) ||
+      // 10.4.4: an arguments exotic owns an ordinary "length" data
+      // property (stored in a hidden slot by set_prop). Without this the
+      // chain walk reaches an inherited Object.prototype.length setter
+      // (10.6-7-1.js "data" must stay "data").
+      (key == "length" &&
+        rt.objs[lookup_id].props.contains(char_of(0) + "arguments") &&
+        rt.objs[lookup_id].props.contains(char_of(0) + "args_len_deleted") ==
+          false)
     ) &&
     rt.objs[lookup_id].getters.contains(key) == false &&
     rt.objs[lookup_id].setters.contains(key) == false
@@ -1920,6 +1949,46 @@ fn bind_params(
 }
 
 ///|
+/// 8.6.2.1 / 9.4.2: for a VAR-scoped BindingPattern every BindingIdentifier
+/// is resolved with ResolveBinding from the RUNNING execution context's
+/// LexicalEnvironment before the property Get / default Initializer. A
+/// `with` object's `has` trap is therefore observable (keyed-destructuring-
+/// property-reference-target-evaluation-order-with-bindings.js).
+fn bind_pattern_resolve_names(rt : RT, eval_env : Int32, pat : Pat) -> Unit {
+  match pat {
+    PatIdent(n) =>
+      if n != "_hole" {
+        let _ = resolve_binding(rt, eval_env, n)
+      }
+    PatDefault(p, _) => bind_pattern_resolve_names(rt, eval_env, p)
+    PatArray(items, rest) => {
+      let mut i = 0
+      while i < items.length() {
+        bind_pattern_resolve_names(rt, eval_env, items[i])
+        i = i + 1
+      }
+      match rest {
+        Some(r) => bind_pattern_resolve_names(rt, eval_env, r)
+        None => ()
+      }
+    }
+    PatObject(fields, rest) => {
+      let mut i = 0
+      while i < fields.length() {
+        let (_, p) = fields[i]
+        bind_pattern_resolve_names(rt, eval_env, p)
+        i = i + 1
+      }
+      match rest {
+        Some(r) => bind_pattern_resolve_names(rt, eval_env, r)
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+///|
 fn bind_pattern(
   rt : RT,
   env : Int32,
@@ -2043,7 +2112,9 @@ fn bind_pattern(
         let k = match fk {
           PKName(n) => n
           PKComputed(e) => {
-            let kv = match result_of_comp(eval_expr(rt, env, VUndefined, e)) {
+            let kv = match result_of_comp(
+              eval_expr(rt, eval_env, VUndefined, e),
+            ) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -2051,6 +2122,12 @@ fn bind_pattern(
           }
         }
         used.push(k)
+        // 8.6.2.1: the BindingElement's lhs is resolved BEFORE Get(value, P)
+        // for a var-scoped pattern, so a with-object has trap is observable
+        // between the computed key and the RHS get.
+        if env != eval_env {
+          bind_pattern_resolve_names(rt, eval_env, p)
+        }
         // 7.2.1 RequireObjectCoercible: `const {} = null` must throw
         // TypeError, not silently bind undefined (obj-init-null family).
         let pv = match get_value(rt, ref_prop(v, k, is_strict(rt))) {
@@ -4101,12 +4178,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           ),
         )
       }
-      comp_of_result(
-        get_value(
-          rt,
-          ref_prop_runtime(bv, to_property_key(comp_value(__ic), rt), is_strict(rt)),
-        ),
-      )
+      let key = match to_property_key_checked(comp_value(__ic), rt) {
+        Ok(k) => k
+        Err(f) => return comp_of_flow(f)
+      }
+      comp_of_result(get_value(rt, ref_prop_runtime(bv, key, is_strict(rt))))
     }
     EOptMember(o, k) => {
       let __c = eval_expr(rt, env, this_v, o)
@@ -4133,14 +4209,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       if is_abrupt(__ic) {
         return __ic
       }
+      let key = match to_property_key_checked(comp_value(__ic), rt) {
+        Ok(k) => k
+        Err(f) => return comp_of_flow(f)
+      }
       comp_of_result(
         get_value(
           rt,
-          ref_prop_runtime(
-            comp_value(__c),
-            to_property_key(comp_value(__ic), rt),
-            is_strict(rt),
-          ),
+          ref_prop_runtime(comp_value(__c), key, is_strict(rt)),
         ),
       )
     }
@@ -4283,11 +4359,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             if is_abrupt(__ic) {
               return __ic
             }
-            let r = ref_prop(
-              ov,
-              to_property_key(comp_value(__ic), rt),
-              is_strict(rt),
-            )
+            let key = match to_property_key_checked(comp_value(__ic), rt) {
+              Ok(k) => k
+              Err(f) => return comp_of_flow(f)
+            }
+            let r = ref_prop(ov, key, is_strict(rt))
             tv = get_this_value(r)
             match get_value(rt, r) {
               Ok(v) => v
@@ -4329,11 +4405,11 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           if is_abrupt(__ic) {
             return __ic
           }
-          let r = ref_prop(
-            ov,
-            to_property_key(comp_value(__ic), rt),
-            is_strict(rt),
-          )
+          let key = match to_property_key_checked(comp_value(__ic), rt) {
+            Ok(k) => k
+            Err(f) => return comp_of_flow(f)
+          }
+          let r = ref_prop(ov, key, is_strict(rt))
           tv = get_this_value(r)
           match get_value(rt, r) {
             Ok(v) => v
@@ -5621,6 +5697,13 @@ fn call_value_inner(
       // (func-*-no-skip-param family). Keep them in their own key.
       let f_params : Array[String] = []
       spec_param_names(f.params, f_params)
+      // 10.2.1.1 step 22: argumentsObjectNeeded appends "arguments" to
+      // parameterNames for every non-arrow function. B.3.3.4's skip-param
+      // check must see it too, otherwise an Annex B block function named
+      // `arguments` is published over the arguments object.
+      if f.is_arrow == false && array_has(f_params, "arguments") == false {
+        f_params.push("arguments")
+      }
       let mut f_ppacked = "\u{1}"
       let mut fpi = 0
       while fpi < f_params.length() {
@@ -5801,10 +5884,10 @@ fn call_value_inner(
       // 10.4.4.2: strict arguments objects own poison-pill accessors.
       if f.is_arrow == false && (rt.strict[0] || unmapped) && tte >= 0 {
         let aid = obj_id_of(arguments_obj)
+        // 10.4.4.1 / ES2017+: ONLY `callee` is a poison pill; an own
+        // "caller" is absent (arguments-caller.js [strict]).
         define_accessor(rt, aid, "callee", tte, tte)
-        define_accessor(rt, aid, "caller", tte, tte)
         ch20_set_flags(rt, arguments_obj, "callee", false, false, false)
-        ch20_set_flags(rt, arguments_obj, "caller", false, false, false)
       } else if f.is_arrow == false && unmapped == false {
         // 10.4.4.2 step 12: a non-strict (mapped) arguments object owns
         // a `callee` DATA property whose value is the executing function,
@@ -6797,7 +6880,11 @@ fn exec_program_stmts(rt : RT, stmts : Array[Stmt]) -> Comp {
   if sloppy && annex.length() > 0 {
     rt.envs[0].vars["_b33_annexb"] = VBool(true)
   }
+  // One-shot marker: the NEXT eval_block_comp(rt, 0, ...) is the Script's
+  // top-level StatementList, not a nested block of a $262.evalScript.
+  rt.envs[0].vars[char_of(0) + "script_top_pending"] = VBool(true)
   let c = eval_block_comp(rt, 0, gv, stmts)
+  let _ = rt.envs[0].vars.remove(char_of(0) + "script_top_pending")
   if sloppy && had == false {
     let _ = rt.envs[0].vars.remove("_b33_annexb")
     let _ = rt.envs[0].vars.remove("_b33_annexb_blockers")

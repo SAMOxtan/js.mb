@@ -407,6 +407,11 @@ fn call_native(
       }
       return Ok(VBool(hit))
     }
+    // 7.3.19 step 3: a primitive O returns false BEFORE the `? Get(C,
+    // "prototype")` (step 4) and its "not an Object" TypeError (step 5).
+    if ch27_is_object(arg(args, 0)) == false {
+      return Ok(VBool(false))
+    }
     let pv = match get_value_slot(rt, this_v, "prototype") {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -1880,6 +1885,19 @@ fn reflect_need_object(
 /// 7.3.17 CreateListFromArrayLike for Reflect.apply: reads `length` once,
 /// then each own index in ascending order so getters observe spec order.
 fn reflect_arg_list(rt : RT, v : Value) -> Result[Array[Value], Flow] {
+  // 7.3.17 step 2: Type(obj) is not Object -> TypeError. An OMITTED third
+  // argument (arg(args,2) == VUndefined), null or a primitive all land
+  // here; get_prop_accessor on a primitive silently yielded an empty list.
+  if ch27_is_object(v) == false {
+    return Err(
+      FThrow(
+        error_obj(
+          rt, "TypeError",
+          "Reflect.apply: argumentsList is not an array-like object",
+        ),
+      ),
+    )
+  }
   let n = match array_like_len_full(rt, v) {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -2034,7 +2052,9 @@ fn call_reflect(
     if pid >= 0 && pid < rt.objs.length() && rt.objs[pid].kind == "Proxy" {
       let pargs : Array[Value] = [target]
       match proxy_object_dispatch(rt, "preventExtensions", target, pargs) {
-        Ok(Some(_)) => return Ok(VBool(true))
+        // 28.1.15: Reflect returns the [[PreventExtensions]] boolean
+        // itself; only Object.preventExtensions maps false to TypeError.
+        Ok(Some(status)) => return Ok(VBool(to_boolean(status, rt)))
         Ok(None) => return Ok(VBool(spec_prevent_extensions(rt, pargs[0])))
         Err(e) => return Err(e)
       }

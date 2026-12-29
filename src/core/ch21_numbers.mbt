@@ -296,6 +296,11 @@ fn ch21_sinh(x : Double) -> Double {
   if is_nan(x) || x == inf() || x == 0.0 - inf() {
     return x
   }
+  // 21.3.2.30: sinh(-0) is -0. (exp(0)-exp(-0))/2 collapses both zeros
+  // to +0, so preserve the input sign explicitly (sinh-specialVals.js).
+  if x == 0.0 {
+    return x
+  }
   (ch21_exp(x) - ch21_exp(-x)) / 2.0
 }
 
@@ -1122,13 +1127,28 @@ fn ch21_math_round(x : Double) -> Double {
   if is_nan(x) || x == inf() || x == 0.0 - inf() {
     return x
   }
+  // 21.3.2.28 step 3: +/-0 keep their sign.
   if x == 0.0 {
     return x
   }
   if x < 0.0 && x >= -0.5 {
-    return 0.0 - 0.0
+    // step 4: the result for [-0.5, -0) is -0, NOT +0.
+    return 0.0 * -1.0
   }
-  floor_d(x + 0.5)
+  // step 5: (0, 0.5) -> +0. Without this, x = 0.5 - EPSILON/4 hits a
+  // round-to-nearest-even TIE in the FP sum x + 0.5 and rounds to 1.
+  if x > 0.0 && x < 0.5 {
+    return 0.0
+  }
+  // step 7: F(floor(R(x) + 0.5)). f is an integer, so `x - f` is exact
+  // (Sterbenz) even at 2**53; an integer x has x - f == 0 and returns
+  // itself. Never form the FP sum `x + 0.5`, whose ulp >= 2 at |x| >= 2**52
+  // would perturb large integers (S15.8.2.15_A7 CHECK#4..#10).
+  let f = floor_d(x)
+  if x - f >= 0.5 {
+    return f + 1.0
+  }
+  f
 }
 
 ///|
@@ -1284,17 +1304,28 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
       coerced.push(d)
       i = i + 1
     }
-    let mut sum = 0.0
+    // 21.3.2.18 step 3: +/-Infinity wins over NaN, so scan for it
+    // BEFORE the NaN scan (Math.hypot_InfinityNaN.js expects +Infinity
+    // for hypot(NaN, Infinity)). Both scans happen after every ToNumber.
     let mut j = 0
     while j < coerced.length() {
       let d = coerced[j]
       if d == inf() || d == 0.0 - inf() {
         return Ok(VNum(inf()))
       }
-      if is_nan(d) {
+      j = j + 1
+    }
+    j = 0
+    while j < coerced.length() {
+      if is_nan(coerced[j]) {
         return Ok(VNum(nan()))
       }
-      sum = sum + d * d
+      j = j + 1
+    }
+    let mut sum = 0.0
+    j = 0
+    while j < coerced.length() {
+      sum = sum + coerced[j] * coerced[j]
       j = j + 1
     }
     // sqrt_d's Newton loop turns inf/inf into NaN; the +/-Infinity
@@ -1367,6 +1398,10 @@ fn ch21_math(rt : RT, m : String, args : Array[Value]) -> Result[Value, Flow] {
     return Ok(VNum(ch21_ln(1.0 + a)))
   }
   if m == "expm1" {
+    // 21.3.2.14: expm1(-0) is -0 (expm1-specialVals.js uses 1/result).
+    if a == 0.0 {
+      return Ok(VNum(a))
+    }
     return Ok(VNum(ch21_exp(a) - 1.0))
   }
   if m == "sin" {

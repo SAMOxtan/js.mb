@@ -2106,7 +2106,26 @@ fn tm_to_string_with_options(
       } else {
         "+00:00"
       }
-      slice_str(base, 0, base.length() - 1) + off
+      if off == tz_id && off != "+00:00" {
+        // 28.x GetOffsetNanosecondsFor: an offset time zone's local
+        // date-time is epoch + offset (not the UTC axis with a new
+        // designator). tm_dec_add keeps the exact-ns decimal string;
+        // (mins*60).to_string() + "000000000" is the ns magnitude.
+        let hh = (tz_id[1].to_int() - 48) * 10 +
+          (tz_id[2].to_int() - 48)
+        let mm = (tz_id[4].to_int() - 48) * 10 +
+          (tz_id[5].to_int() - 48)
+        let mag = ((hh * 60 + mm) * 60).to_string() + "000000000"
+        let shift = if tz_id[0].to_int() == 45 {
+          "-" + mag
+        } else {
+          mag
+        }
+        let lns = tm_dec_add(ns, shift)
+        tm_date_from_ns(lns) + "T" + tm_time_from_ns(lns, digits) + off
+      } else {
+        slice_str(base, 0, base.length() - 1) + off
+      }
     } else {
       base
     }

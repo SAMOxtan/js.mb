@@ -168,6 +168,7 @@ fn ch22r_make_re(
 fn ch22r_arg_pattern_flags(
   rt : RT,
   args : Array[Value],
+  pir_hint : Bool?,
 ) -> Result[(String, String), Flow] {
   let p = arg(args, 0)
   let f = arg(args, 1)
@@ -187,13 +188,21 @@ fn ch22r_arg_pattern_flags(
       VObj(_) | VFunc(_) | VNative(_) => true
       _ => false
     }
-    let pir = if is_obj {
-      match sp_is_reg_exp(rt, p) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-    } else {
-      false
+    // 22.2.1.1 step 1 is the ONLY observable IsRegExp(pattern) read.
+    // The constructor passes its result as pir_hint so this second call
+    // (a bare |Compile| / regexp-compile path supplies None) does not Get
+    // @@match a second time.
+    let pir = match pir_hint {
+      Some(x) => x
+      None =>
+        if is_obj {
+          match sp_is_reg_exp(rt, p) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+        } else {
+          false
+        }
     }
     if pir {
       let sv = match get_prop_accessor(rt, p, "source") {
@@ -648,7 +657,7 @@ fn call_regexp_method(
         ),
       )
     }
-    let (pat, fl) = match ch22r_arg_pattern_flags(rt, args) {
+    let (pat, fl) = match ch22r_arg_pattern_flags(rt, args, None) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -747,7 +756,7 @@ fn ch22r_ctor(
       return Ok(p)
     }
   }
-  let (pat, fl) = match ch22r_arg_pattern_flags(rt, args) {
+  let (pat, fl) = match ch22r_arg_pattern_flags(rt, args, Some(pattern_is_re)) {
     Ok(x) => x
     Err(e) => return Err(e)
   }

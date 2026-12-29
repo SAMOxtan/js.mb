@@ -381,9 +381,8 @@ fn proxy_object_dispatch(
     false ||
     (get_value_prop(rt, target_desc, "value") is VUndefined) == false
   // 16.c.i: non-configurable writable data target cannot be made
-  // non-writable while setting [[Configurable]] to false.
-  if setting_config_false &&
-    tcfg == false &&
+  // non-writable. The check is INDEPENDENT of settingConfigFalse.
+  if tcfg == false &&
     is_data &&
     twritable &&
     desc.has_writable &&
@@ -666,121 +665,133 @@ fn proxy_object_own_keys_dispatch(
     return Ok(None)
   }
   let owner : Array[Int32] = []
-  let t = match proxy_chain_trap(rt, id, "ownKeys", owner) {
-    Ok(None) => {
-      args[0] = proxy_chain_leaf(rt, id)
-      return Ok(None)
-    }
-    Ok(Some(x)) => x
-    Err(e) => return Err(e)
-  }
-  let oid = owner[0]
-  let r = match
-    call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  // 10.5.11 step 8: ? CreateListFromArrayLike(trapResultArray,
-  // « String, Symbol »). array_elems silently returned [] for a non-object
-  // trap result and to_property_key coerced numeric elements into strings,
-  // swallowing both TypeError paths (return-type-throws-*.js).
-  let xs = match ch20_array_like_list(rt, r) {
+  // ONE trap-chain read: proxy_trap observes handler.get("ownKeys").
+  let trap_val = match proxy_chain_trap(rt, id, "ownKeys", owner) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   let ks : Array[String] = []
-  let mut i = 0
-  while i < xs.length() {
-    let k = match xs[i] {
-      VStr(_) | VSymbol(_) => to_property_key(xs[i], rt)
-      _ =>
-        return Err(
-          FThrow(
-            error_obj(
-              rt, "TypeError", "proxy ownKeys trap returned a non-property-key element",
-            ),
-          ),
-        )
-    }
-    let mut d = 0
-    while d < ks.length() {
-      if ks[d] == k {
-        return Err(
-          FThrow(
-            error_obj(
-              rt, "TypeError", "proxy ownKeys trap returned duplicate entries",
-            ),
-          ),
-        )
+  match trap_val {
+    None => {
+      // 10.5.11 step 7.a: target.[[OwnPropertyKeys]] on the leaf.
+      // Keep the ORIGINAL Proxy for the output loop: its
+      // [[GetOwnProperty]] (getOwnPropertyDescriptor trap chain) must
+      // still be observable (property-traps-order-with-proxied-array.js).
+      let ordinary = ch20_own_keys(rt, proxy_chain_leaf(rt, id))
+      let mut q = 0
+      while q < ordinary.length() {
+        ks.push(ordinary[q])
+        q = q + 1
       }
-      d = d + 1
     }
-    ks.push(k)
-    i = i + 1
-  }
-  // 10.5.11 step 12-17: a non-extensible target must have exactly the
-  // same key set, and every non-configurable own key must be present.
-  let tgt = proxy_target(rt, oid)
-  // 10.5.11 steps 15-17: ALL non-configurable own keys of the target must
-  // be present in the result, even when the target is still extensible.
-  // (The old code only ran this check for non-extensible targets.)
-  let req = ch20_own_keys(rt, tgt)
-  let mut ri = 0
-  while ri < req.length() {
-    let d = ch20_own_desc(rt, tgt, req[ri])
-    if (d is VUndefined) == false &&
-      to_boolean(get_value_prop(rt, d, "configurable"), rt) == false {
-      let mut present = false
-      let mut ki = 0
-      while ki < ks.length() {
-        if ks[ki] == req[ri] {
-          present = true
+    Some(t) => {
+      let oid = owner[0]
+      let r = match
+        call_value(rt, proxy_handler(rt, oid), t, [proxy_target(rt, oid)]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      // 10.5.11 step 8: ? CreateListFromArrayLike(trapResultArray,
+      // « String, Symbol »). array_elems silently returned [] for a
+      // non-object trap result and to_property_key coerced numeric
+      // elements into strings, swallowing both TypeError paths.
+      let xs = match ch20_array_like_list(rt, r) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let mut i = 0
+      while i < xs.length() {
+        let k = match xs[i] {
+          VStr(_) | VSymbol(_) => to_property_key(xs[i], rt)
+          _ =>
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy ownKeys trap returned a non-property-key element",
+                ),
+              ),
+            )
         }
-        ki = ki + 1
-      }
-      if present == false {
-        return Err(
-          FThrow(
-            error_obj(
-              rt, "TypeError", "proxy ownKeys trap is missing a non-configurable key",
-            ),
-          ),
-        )
-      }
-    }
-    ri = ri + 1
-  }
-  if spec_is_extensible(rt, tgt) == false {
-    let actual = ch20_own_keys(rt, tgt)
-    if actual.length() != ks.length() {
-      return Err(
-        FThrow(
-          error_obj(
-            rt, "TypeError", "proxy ownKeys trap returned a different key set for non-extensible target",
-          ),
-        ),
-      )
-    }
-    let mut a = 0
-    while a < actual.length() {
-      let mut found = false
-      let mut b = 0
-      while b < ks.length() {
-        if ks[b] == actual[a] {
-          found = true
+        let mut d = 0
+        while d < ks.length() {
+          if ks[d] == k {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy ownKeys trap returned duplicate entries",
+                ),
+              ),
+            )
+          }
+          d = d + 1
         }
-        b = b + 1
+        ks.push(k)
+        i = i + 1
       }
-      if found == false {
-        return Err(
-          FThrow(
-            error_obj(
-              rt, "TypeError", "proxy ownKeys trap is missing a required key",
+      // 10.5.11 step 12-17: a non-extensible target must have exactly the
+      // same key set, and every non-configurable own key must be present.
+      let tgt = proxy_target(rt, oid)
+      // 10.5.11 steps 15-17: ALL non-configurable own keys of the target
+      // must be present in the result, even when the target is extensible.
+      let req = ch20_own_keys(rt, tgt)
+      let mut ri = 0
+      while ri < req.length() {
+        let d = ch20_own_desc(rt, tgt, req[ri])
+        if (d is VUndefined) == false &&
+          to_boolean(get_value_prop(rt, d, "configurable"), rt) == false {
+          let mut present = false
+          let mut ki = 0
+          while ki < ks.length() {
+            if ks[ki] == req[ri] {
+              present = true
+            }
+            ki = ki + 1
+          }
+          if present == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy ownKeys trap is missing a non-configurable key",
+                ),
+              ),
+            )
+          }
+        }
+        ri = ri + 1
+      }
+      if spec_is_extensible(rt, tgt) == false {
+        let actual = ch20_own_keys(rt, tgt)
+        if actual.length() != ks.length() {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy ownKeys trap returned a different key set for non-extensible target",
+              ),
             ),
-          ),
-        )
+          )
+        }
+        let mut a = 0
+        while a < actual.length() {
+          let mut found = false
+          let mut b = 0
+          while b < ks.length() {
+            if ks[b] == actual[a] {
+              found = true
+            }
+            b = b + 1
+          }
+          if found == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy ownKeys trap is missing a required key",
+                ),
+              ),
+            )
+          }
+          a = a + 1
+        }
       }
-      a = a + 1
     }
   }
   let out : Array[Value] = []
@@ -796,7 +807,10 @@ fn proxy_object_own_keys_dispatch(
       if is_sym {
         out.push(ch20_symbol_of_key(k))
       }
-    } else {
+    } else if is_sym == false {
+      // 7.3.21 step 4.a: [[GetOwnProperty]] is called for STRING keys
+      // only. A Symbol own key is skipped without observing the
+      // getOwnPropertyDescriptor trap (proxy-keys.js log.length === 10).
       let d = match proxy_desc_of(rt, id, k) {
         Ok(x) => x
         Err(e) => return Err(e)
@@ -806,7 +820,7 @@ fn proxy_object_own_keys_dispatch(
       } else {
         to_boolean(get_value_prop(rt, d, "enumerable"), rt)
       }
-      if en && is_sym == false {
+      if en {
         if m == "keys" {
           out.push(VStr(k))
         } else {

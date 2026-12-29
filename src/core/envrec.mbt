@@ -228,6 +228,31 @@ fn env_set_mutable_binding(
     None => ()
   }
   if e.vars.contains(name) {
+    // 9.1.1.4.6 SetMutableBinding (Object Environment Record) is
+    // ? Set(bindingObject, N, V, S): a non-writable own data property
+    // rejects the write. The global object's undefined / NaN / Infinity
+    // are W=false E=false C=false (19.1.1-19.1.3), so strict `NaN = 12`
+    // must throw TypeError rather than mutate the declarative mirror.
+    if e.kind == "global" {
+      let g = match e.vars.get(char_of(0) + "realm_global") {
+        Some(VNum(d)) => d.to_int()
+        _ => rt.global[0]
+      }
+      if spec_has_own_prop(rt, VObj(g), name) &&
+        ch20_flag_at(ch20_flags_of(rt, VObj(g), name), 0) == false {
+        if strict {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError",
+                "Cannot assign to read only property '" + name + "'",
+              ),
+            ),
+          )
+        }
+        return Ok(())
+      }
+    }
     e.vars[name] = v
     // 10.4.4.2 [[ParameterMap]]: a mapped formal parameter writes through
     // to arguments[i] (mapped-arguments-* / nonconfigurable-* families).

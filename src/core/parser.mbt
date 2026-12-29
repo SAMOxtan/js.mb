@@ -2790,6 +2790,74 @@ fn parse_for(p : Parser) -> Result[Stmt, String] {
         bj = bj + 1
       }
     }
+    // B.3.6 Initializers in ForIn Statement Heads (web-legacy, sloppy
+    // only): `for ( var BindingIdentifier Initializer in Expression )`.
+    // The Initializer is PutValue'd to the var binding before the RHS
+    // Expression is read, so prefix the RHS with `<name> = <init>` in an
+    // ESeq (same desugaring style as desugar_using). No new AST node.
+    if is_await == false && p.strict == false && (vk is KVar) &&
+      (pat is PatIdent(_)) && is_p(p, "=") {
+      let nm = match pat {
+        PatIdent(n) => n
+        _ => ""
+      }
+      let save_eq = p.pos
+      let _ = next(p)
+      let save_init = p.pos
+      let mut init_e : Expr? = None
+      let saved_in = p.no_in
+      // First reading: Initializer[+In]. It may contain its own `in`.
+      p.no_in = false
+      let r1 = parse_assign(p)
+      p.no_in = saved_in
+      match r1 {
+        Ok(x) =>
+          if is_kw(p, "in") && str_contains(raw_at(p, 0), "\\") == false {
+            init_e = Some(x)
+          }
+        Err(_) => ()
+      }
+      if init_e is None {
+        // Second reading: [~In] stops at the head's `in` terminal.
+        p.pos = save_init
+        let saved_in2 = p.no_in
+        p.no_in = true
+        let r2 = parse_assign(p)
+        p.no_in = saved_in2
+        match r2 {
+          Ok(x) =>
+            if is_kw(p, "in") &&
+              str_contains(raw_at(p, 0), "\\") == false {
+              init_e = Some(x)
+            }
+          Err(_) => ()
+        }
+      }
+      match init_e {
+        Some(init) => {
+          next(p)
+          let saved_rhs_in = p.no_in
+          p.no_in = false
+          let rhs_res = parse_expr(p)
+          p.no_in = saved_rhs_in
+          let rhs = match rhs_res {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let _ = match expect_p(p, ")") {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let fin_body = match parse_stmt_body(p) {
+            Ok(__jsmb_v) => __jsmb_v
+            Err(__jsmb_e) => return Err(__jsmb_e)
+          }
+          let head : Array[Expr] = [EAssign("=", EIdent(nm), init), rhs]
+          return Ok(SForIn(KVar, pat, ESeq(head), fin_body, false))
+        }
+        None => p.pos = save_eq
+      }
+    }
     if is_kw(p, "of") || is_kw(p, "in") {
       // 5.1.5 / 12.9: `of` and `in` are terminal symbols whose code
       // points must appear literally. `o\u0066` is an IdentifierName,
@@ -4179,7 +4247,15 @@ fn parse_conditional(p : Parser) -> Result[Expr, String] {
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   if eat_p(p, "?") {
-    let a = match parse_assign(p) {
+    // 13.16: `? AssignmentExpression[+In] : AssignmentExpression[?In]`.
+    // The consequent is ALWAYS [+In] even inside a for-head's [~In] init;
+    // only the alternate inherits [?In]. Copy the saved_no_in pattern used
+    // by computed class keys / import() options.
+    let saved_no_in = p.no_in
+    p.no_in = false
+    let ar = parse_assign(p)
+    p.no_in = saved_no_in
+    let a = match ar {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -4460,6 +4536,16 @@ fn parse_postfix(p : Parser) -> Result[Expr, String] {
         next(p)
         s
       } else {
+        // 13.3.7: `. IdentifierName` — only an identifier / keyword token
+        // is legal. A string/number/punct token here is a SyntaxError, not
+        // a property key taken from token text.
+        let k = kind(p, 0)
+        // 12.1: `null` / `true` / `false` are reserved words but valid
+        // IdentifierNames; the lexer gives them their own token kinds.
+        if k != "ident" && k != "keyword" && k != "bool" &&
+          k != "null" {
+          return Err("SyntaxError: expected IdentifierName after '.'")
+        }
         let t = text(p, 0)
         next(p)
         t
@@ -4598,6 +4684,16 @@ fn parse_member_only(p : Parser) -> Result[Expr, String] {
         next(p)
         s
       } else {
+        // 13.3.7: `. IdentifierName` — only an identifier / keyword token
+        // is legal. A string/number/punct token here is a SyntaxError, not
+        // a property key taken from token text.
+        let k = kind(p, 0)
+        // 12.1: `null` / `true` / `false` are reserved words but valid
+        // IdentifierNames; the lexer gives them their own token kinds.
+        if k != "ident" && k != "keyword" && k != "bool" &&
+          k != "null" {
+          return Err("SyntaxError: expected IdentifierName after '.'")
+        }
         let t = text(p, 0)
         next(p)
         t

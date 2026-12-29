@@ -64,8 +64,10 @@ fn af_resume(rt : RT, gid : Int32, initial : GC) -> Unit {
     _ => ""
   }
   if state == "suspendedAwait" {
-    af_await_step(rt, gid, get_prop(rt, gid, "_await_value"))
-  } else {
+    if gen_is_async_frame(rt, gid) {
+      af_await_step(rt, gid, get_prop(rt, gid, "_await_value"))
+    }
+  } else if gen_is_async_frame(rt, gid) {
     let pid = obj_id_of(get_prop(rt, gid, "_result"))
     match r {
       Ok(v) => ch27_resolve(rt, pid, v)
