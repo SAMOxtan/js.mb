@@ -43,7 +43,7 @@
   "metamorphic_observations": 345,
   "metamorphic_node_major": 24,
   "p3s1_cases": 41,
-  "p3s1_digest": "bc15988a80f6bf5c",
+  "p3s1_digest": "071a53b53df2942d",
   "p3s1_note": "P3 complete: ParseModule syntax, 16.2.1.5 records, four-phase Link, ResolveExport, Module Namespace Exotic Objects, Evaluate with error caching, top-level await state machine, dynamic import and import.meta are all implemented.",
   "module_graph_cases": 56,
   "module_graph_digest": "f927e3e4e5971ca5",

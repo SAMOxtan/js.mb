@@ -72,7 +72,7 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
       set_prop(rt, gid, "_result", p)
       return p
     }
-    match agen_yield_await(rt, gid, body, pid) {
+    match agen_yield_await(rt, gid, body, pid, false, true) {
       Ok(Some(v)) => {
         // 27.6.1.3: the FIRST resume runs synchronously up to its first
         // Await, so AsyncGeneratorResolve settles the capability in this
@@ -109,7 +109,15 @@ fn agen_yield_await(
   gid : Int32,
   res : Value,
   pid : Int32,
+  already_awaited : Bool,
+  first_resume : Bool,
 ) -> Result[Value?, Flow] {
+  // 27.6.3.5 step 8: a queued return() already performed
+  // Await(resumptionValue.[[Value]]) in agen_return_completion. Doing it a
+  // second time here reads a thenable's `then` getter twice.
+  if already_awaited {
+    return Ok(Some(res))
+  }
   match res {
     VObj(id) => {
       let done = match get_prop_accessor(rt, VObj(id), "done") {
@@ -150,8 +158,18 @@ fn agen_yield_await(
       // later next() requests must not resume the body (their jobs are
       // deferred by agen_run_job). Settle through a reaction exactly like
       // agen_return_completion does for a queued return(value).
+      let delegated = match get_prop(rt, id, char_of(0) + "agen_delegated") {
+        VBool(true) => true
+        _ => false
+      }
+      // 27.6.3.8 Await(value) ALWAYS goes through a PromiseReaction job,
+      // even for an already-settled promise (27.2.1.4 / 9.5). Unwrapping a
+      // fulfilled value in place made AsyncGeneratorResolve one microtask
+      // early (for-await-of-interleaved). Delegated yield* results keep
+      // their Promise value and must stay on the synchronous channel.
       if to_boolean(done, rt) == false && ch27_is_promise(rt, v) &&
-        ch27_promise_state(rt, obj_id_of(v)) == "pending" {
+        (ch27_promise_state(rt, obj_id_of(v)) == "pending" ||
+          (first_resume && delegated == false)) {
         set_prop(rt, gid, "_agen_await", VBool(true))
         let rid = ch27_make_reaction(
           rt, "async-generator-yield", VUndefined, VUndefined, VUndefined,
@@ -303,8 +321,10 @@ fn agen_return_completion(
               Err(_) => return
             },
             pid,
+            false,
+            false,
           ) {
-          Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
+            Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
           Ok(None) => ()
           Err(FThrow(e2)) => ch27_settle(rt, pid, "rejected", e2)
           Err(_) => ()
@@ -373,6 +393,8 @@ fn agen_run_return_reaction(
         Err(f) => return Err(f)
       },
       pid,
+      true,
+      false,
     ) {
     Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
     Ok(None) => ()
@@ -431,7 +453,7 @@ fn agen_run_job(rt : RT, jid : Int32) -> Result[Value, Flow] {
     set_prop(rt, gid, "_agen_await", VBool(true))
     return Ok(VUndefined)
   }
-  match agen_yield_await(rt, gid, body, pid) {
+  match agen_yield_await(rt, gid, body, pid, false, false) {
     Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
     Ok(None) => ()
     Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)

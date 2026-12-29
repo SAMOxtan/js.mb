@@ -33,7 +33,7 @@
    "goal": "module",
    "expect": "ok",
    "oracle": "node",
-   "summary": "req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a|star=|default=0|tla=0"
+   "summary": "req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a<-a@m|star=|default=0|tla=0"
   },
   {
    "name": "m_default_plus_ns",

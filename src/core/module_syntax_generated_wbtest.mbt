@@ -2,7 +2,7 @@
 // Single source: tools/module/cases.json
 // Syntax legality independently verified by Node vm.Script /
 // vm.SourceTextModule in tools/module/oracle.mjs.
-// corpus sha256/16: bc15988a80f6bf5c
+// corpus sha256/16: 071a53b53df2942d
 // cases: 41
 
 ///|
@@ -46,7 +46,7 @@ test "module-syntax:m_named_and_string" {
     ms_report(
       "import {a, b as c, \"str\" as d} from \"m\"; export {a};", "module",
     ),
-    "OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a|star=|default=0|tla=0",
+    "OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a<-a@m|star=|default=0|tla=0",
   )
 }
 
