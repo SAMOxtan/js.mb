@@ -6428,6 +6428,15 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     next(p)
     deferred = true
   }
+  // 16.2.1.6 / Source Phase Imports: `import source X from "..."`.
+  // `source` is contextual — `import source from "x"` is an ordinary
+  // default import, so require a following BindingIdentifier then `from`.
+  let mut source_phase = false
+  if kind(p, 0) == "ident" && text(p, 0) == "source" &&
+    kind(p, 1) == "ident" && text(p, 2) == "from" {
+    next(p)
+    source_phase = true
+  }
   if kind(p, 0) == "str" {
     let spec = text(p, 0)
     next(p)
@@ -6463,7 +6472,7 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     let (bind_name, iname) = entries[i]
     syn.import_entries.push({
       module_request: spec,
-      import_name: iname,
+      import_name: if source_phase { "source" } else { iname },
       local_name: bind_name,
       deferred,
     })

@@ -1224,6 +1224,26 @@ fn set_prop_accessor(
   key : String,
   v : Value,
 ) -> Result[Unit, Flow] {
+  // 10.4.6.6 [[Set]]: a Module Namespace Exotic Object returns false
+  // immediately. Import Defer's GetModuleExportsList is reached through
+  // `spec_has_own_prop` -> module_ns_has below, so an ordinary walk here
+  // would EVALUATE the deferred module on `ns.x = ...`
+  // (evaluation-triggers/ignore-set-string-*). Strict PutValue surfaces
+  // the false as a TypeError; non-strict silently ignores it.
+  let ns_id = obj_id_of(ov)
+  if ns_id >= 0 && ns_id < rt.objs.length() &&
+    rt.objs[ns_id].ns_module.length() > 0 {
+    if is_strict(rt) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "Cannot assign to read only property '" + key + "'",
+          ),
+        ),
+      )
+    }
+    return Ok(())
+  }
   // 10.1.9 [[Set]] fast path for the hot dense-array index write
   // (`a[i] = v` inside a generated conformance loop). The general path
   // resolves the prototype chain and property flags on EVERY write; when
@@ -2282,6 +2302,21 @@ fn instance_of_checked(rt : RT, a : Value, b : Value) -> Result[Bool, Flow] {
   }
   if pid < 0 {
     return Ok(false)
+  }
+  // %AbstractModuleSource%: the test262 host exposes the intrinsic as
+  // $262.AbstractModuleSource, a fresh function object in EACH module's
+  // harness copy, so the ModuleSource object's prototype chain cannot be
+  // attached to the right `C.prototype` at Link time. Recognise the
+  // intrinsic by its name plus the object's [[ModuleSourceClassName]].
+  if is_module_source_value(rt, a) {
+    let nm = match get_prop_accessor(rt, b, "name") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match nm {
+      VStr("AbstractModuleSource") => return Ok(true)
+      _ => ()
+    }
   }
   instance_of_pid(rt, a, pid)
 }

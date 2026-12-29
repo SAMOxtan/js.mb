@@ -62,6 +62,24 @@ fn rx_pop(
 }
 
 ///|
+/// 16.2.1.5 [[ModuleSource]] accessor. VUndefined means empty.
+fn module_source_of(rt : RT, mid : Int32) -> Value {
+  if mid >= 0 && mid < rt.modules.length() {
+    rt.modules[mid].module_source
+  } else {
+    VUndefined
+  }
+}
+
+///|
+/// Is this the host's ModuleSource object ([[ModuleSourceClassName]])?
+fn is_module_source_value(rt : RT, v : Value) -> Bool {
+  let id = obj_id_of(v)
+  id >= 0 && id < rt.objs.length() &&
+    rt.objs[id].props.contains(char_of(0) + "ModuleSourceClassName")
+}
+
+///|
 /// 16.2.1.6.1 ResolveExport(exportName, resolveSet), iterative.
 ///
 /// Loop invariants (asserted by the corpus):
@@ -150,6 +168,18 @@ fn module_resolve_export(
             f.pending_kind = 0
             frames[top] = f
             if rx_pop(frames, last, RBinding(child, "namespace")) {
+              return Ok(last[0])
+            }
+            pushed = true
+            break
+          }
+          // 16.2.1.6.2 ResolveExport step 5.a.iv: an indirect export
+          // whose [[ImportName]] is ~source~ returns the target Module
+          // Record's [[ModuleSource]] binding WITHOUT recursing.
+          if e.import_name == "source" {
+            f.pending_kind = 0
+            frames[top] = f
+            if rx_pop(frames, last, RBinding(child, "source")) {
               return Ok(last[0])
             }
             pushed = true
@@ -667,6 +697,19 @@ fn module_ns_get(rt : RT, mid : Int32, key : String) -> Result[Value, Flow] {
   }
   let tm = rec.ns_bind_mod[key]
   let bn = rec.ns_bind_name[key]
+  if bn == "source" {
+    // 10.4.6.5 [[Get]] step 8: ~source~ resolves to the target
+    // module's [[ModuleSource]] object; empty -> ReferenceError.
+    let ms = module_source_of(rt, tm)
+    if ms is VObj(_) {
+      return Ok(ms)
+    }
+    return Err(
+      FThrow(
+        error_obj(rt, "ReferenceError", "module source object is empty"),
+      ),
+    )
+  }
   if bn == "namespace" {
     // An indirect `export { ns }` of a deferred namespace must keep the
     // deferred identity (reexport-deferred-ns-evaluation.js). The binding
@@ -774,7 +817,18 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
       Ok(x) => x
       Err(err) => return Err(err)
     }
-    if e.import_name == "*" {
+    if e.import_name == "source" {
+      // 16.2.1.6.2 step 7.d.v: InitializeBinding to the target
+      // module's [[ModuleSource]] object (not an indirect binding).
+      let ms = module_source_of(rt, child)
+      if ms is VObj(_) {
+        module_init_binding(rt, env, e.local_name, ms)
+      } else {
+        return Err(
+          FThrow(error_obj(rt, "SyntaxError", "module source object is empty")),
+        )
+      }
+    } else if e.import_name == "*" {
       let ns = match module_get_namespace(rt, child, e.deferred) {
         Ok(x) => x
         Err(err) => return Err(err)
@@ -787,7 +841,18 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
       }
       match r {
         RBinding(tm, bn) =>
-          if bn == "namespace" {
+          if bn == "source" {
+            let ms = module_source_of(rt, tm)
+            if ms is VObj(_) {
+              module_init_binding(rt, env, e.local_name, ms)
+            } else {
+              return Err(
+                FThrow(
+                  error_obj(rt, "SyntaxError", "module source object is empty"),
+                ),
+              )
+            }
+          } else if bn == "namespace" {
             let ns = match module_get_namespace(rt, tm, e.deferred) {
               Ok(x) => x
               Err(err) => return Err(err)

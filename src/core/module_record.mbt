@@ -48,6 +48,9 @@ pub(all) struct ModuleRecord {
   mut pending_async_deps : Int32
   /// [[AsyncParentModules]] — parents that may not execute before this one.
   async_parent_modules : Array[Int32]
+  /// 16.2.1.5 / Source Phase Imports: [[ModuleSource]] slot. Empty unless
+  /// the host provides a module source object for this record.
+  module_source : Value
   /// [[ImportMeta]] cache (created once, on first evaluation).
   mut import_meta : Value
   mut import_meta_ready : Bool
@@ -119,6 +122,56 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
   }
   if rt.module_by_spec.contains(spec) {
     return Ok(rt.module_by_spec[spec])
+  }
+  if spec == "<module source>" {
+    // Host-provided [[ModuleSource]]: a Source Text Module Record with no
+    // exports and a non-empty [[ModuleSource]] slot. Distinct from any
+    // registry entry, and idempotent through module_by_spec.
+    let ms = new_obj(rt, "ModuleSource", proto_of(rt, "Object"))
+    set_prop(rt, ms, char_of(0) + "ModuleSourceClassName", VStr("Module Source"))
+    let empty : ModuleSyntax = {
+      body: [],
+      requests: [],
+      deferred_requests: [],
+      deferred_request_flags: [],
+      import_entries: [],
+      local_export_entries: [],
+      indirect_export_entries: [],
+      star_export_entries: [],
+      default_export: None,
+      has_top_level_await: false,
+      strict: true,
+    }
+    let rec : ModuleRecord = {
+      spec,
+      syn: empty,
+      status: "unlinked",
+      env: -1,
+      ns_obj: VUndefined,
+      ns_deferred_obj: VUndefined,
+      ns_deferred: false,
+      has_eval_error: false,
+      eval_error: VUndefined,
+      dfs_index: -1,
+      dfs_ancestor_index: -1,
+      cycle_root: -1,
+      async_flag: false,
+      async_eval: false,
+      top_level_capability: VUndefined,
+      pending_async_deps: 0,
+      async_parent_modules: [],
+      module_source: VObj(ms),
+      import_meta: VUndefined,
+      import_meta_ready: false,
+      body_done: false,
+      ns_exports: [],
+      ns_bind_mod: Map::from_array([]),
+      ns_bind_name: Map::from_array([]),
+    }
+    let sid = rt.modules.length()
+    rt.modules.push(rec)
+    rt.module_by_spec[spec] = sid
+    return Ok(sid)
   }
   if rt.module_sources.contains(spec) == false {
     return Err(
@@ -212,6 +265,7 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
     top_level_capability: VUndefined,
     pending_async_deps: 0,
     async_parent_modules: [],
+    module_source: VUndefined,
     import_meta: VUndefined,
     import_meta_ready: false,
     body_done: false,

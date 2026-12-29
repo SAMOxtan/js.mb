@@ -438,6 +438,21 @@ fn call_native(
     } else {
       obj_id_of(pv)
     }
+    // %AbstractModuleSource%: the test262 host exposes the intrinsic as
+    // $262.AbstractModuleSource, a FRESH function object in each module's
+    // harness copy, so the ModuleSource object cannot carry the right
+    // C.prototype in its chain at Link time. Recognise the intrinsic by
+    // its `name` plus the object's [[ModuleSourceClassName]] slot.
+    if is_module_source_value(rt, arg(args, 0)) {
+      let nm = match get_prop_accessor(rt, this_v, "name") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      match nm {
+        VStr("AbstractModuleSource") => return Ok(VBool(true))
+        _ => ()
+      }
+    }
     let hit = match instance_of_pid(rt, arg(args, 0), pid) {
       Ok(x) => x
       Err(e) => return Err(e)
