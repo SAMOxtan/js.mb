@@ -5846,7 +5846,8 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
     kind(p, 1) == "punct" &&
     text(p, 1) == "." &&
     kind(p, 2) == "ident" &&
-    text(p, 2) == "meta" {
+    text(p, 2) == "meta" &&
+    raw_has_no_escape(raw_at(p, 2)) {
     if p.goal != "module" {
       return Err("'import.meta' is only allowed in module code")
     }
@@ -6130,12 +6131,20 @@ fn mod_with_clause(p : Parser) -> Result[String, String] {
   }
   next(p)
   let mut typ = ""
+  let seen : Array[String] = []
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
     let k = kind(p, 0)
     if k != "ident" && k != "keyword" && k != "str" {
       return Err("expected an AttributeKey in WithClause")
     }
     let key = text(p, 0)
+    // 16.2.1.x: duplicate AttributeKeys are an Early Error. A str key's
+    // StringValue is already decoded (`'typ\u0065'` -> "type"), so this
+    // catches escaped duplicates too.
+    if array_has(seen, key) {
+      return Err("duplicate import attribute key '" + key + "'")
+    }
+    seen.push(key)
     next(p)
     if is_p(p, ":") == false {
       return Err("expected ':' after AttributeKey")
@@ -6166,8 +6175,39 @@ fn mod_binding_ident(p : Parser) -> Result[String, String] {
     return Err("expected a binding identifier, found '" + text(p, 0) + "'")
   }
   let n = text(p, 0)
+  // 16.2.1.1: Module code is always strict, so an ImportedBinding named
+  // `eval` / `arguments` is a parse-time Syntax Error (12.7.2 / 13.15.1).
+  // This helper is only used by ImportClause / ImportSpecifier.
+  if p.goal == "module" && (n == "eval" || n == "arguments") {
+    return Err("SyntaxError: invalid strict-mode binding name")
+  }
   next(p)
   Ok(n)
+}
+
+///|
+/// 16.2.1.4: a StringLiteral ModuleExportName must be well-formed UTF-16.
+fn str_has_lone_surrogate(x : String) -> Bool {
+  let n = x.length()
+  let mut i = 0
+  while i < n {
+    let c = x[i].to_int()
+    if c >= 55296 && c <= 56319 {
+      if i + 1 >= n {
+        return true
+      }
+      let d = x[i + 1].to_int()
+      if d < 56320 || d > 57343 {
+        return true
+      }
+      i = i + 2
+    } else if c >= 56320 && c <= 57343 {
+      return true
+    } else {
+      i = i + 1
+    }
+  }
+  false
 }
 
 ///|
@@ -6177,6 +6217,9 @@ fn mod_export_name(p : Parser) -> Result[(String, Bool), String] {
   let k = kind(p, 0)
   if k == "ident" || k == "keyword" || k == "str" {
     let n = text(p, 0)
+    if k == "str" && str_has_lone_surrogate(n) {
+      return Err("SyntaxError: lone surrogate in ModuleExportName")
+    }
     next(p)
     Ok((n, k == "str"))
   } else {
@@ -6529,7 +6572,11 @@ fn parse_export_default(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] 
 ///|
 fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
   next(p)
-  if eat_kw(p, "default") {
+  // 5.1.5: `default` is a terminal symbol; an escaped spelling is an
+  // IdentifierName, not the keyword. Checking BEFORE next() keeps the
+  // token in place for the remaining export productions to reject.
+  if is_kw(p, "default") && raw_has_no_escape(raw_at(p, 0)) {
+    next(p)
     return parse_export_default(p, syn)
   }
   if is_p(p, "*") {

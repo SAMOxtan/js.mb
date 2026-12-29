@@ -191,6 +191,18 @@ fn module_early_check(syn : ModuleSyntax) -> Result[Unit, String] {
     lex_all.push(fnames[li])
     li = li + 1
   }
+  // 16.2.1.1: no LexicallyDeclaredName may also occur in
+  // VarDeclaredNames of ModuleItemList. Module-level HoistableDeclarations
+  // are lexical (already in lex_all), while `var` contributes only here.
+  let vnames : Array[String] = []
+  spec_var_declared_names_stmts(syn.body, vnames)
+  let mut vi = 0
+  while vi < vnames.length() {
+    if ms_contains(lex_all, vnames[vi]) {
+      return Err("var/lexical declaration conflict '" + vnames[vi] + "'")
+    }
+    vi = vi + 1
+  }
   i = 0
   while i < imports.length() {
     if ms_contains(lex, imports[i]) || ms_contains(fnames, imports[i]) {
