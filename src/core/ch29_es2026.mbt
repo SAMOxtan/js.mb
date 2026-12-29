@@ -301,9 +301,11 @@ fn sr_wrap_callable(rt : RT, v : Value, realm : Value) -> Result[Value, Flow] {
     Ok(got) => got
     Err(_) => return Err(bad)
   }
-  let nm = match to_string_checked(name_v, rt) {
-    Ok(x) => x
-    Err(_) => return Err(bad)
+  // 3.1.4: no coercion at all — a non-String `name` becomes "".
+  // to_string_checked would also run a user toString hook here.
+  let nm = match name_v {
+    VStr(x) => x
+    _ => ""
   }
   let d = match to_number_checked(len_v, rt) {
     Ok(x) => x
