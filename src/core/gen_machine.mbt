@@ -1415,15 +1415,28 @@ fn gen_for_await_cek_step(
     }
     // PromiseResolve(%Promise%, value) is the observable "constructor"
     // lookup on an already-resolved Promise yielded by a sync iterator.
+    let mut abrupt = false
     let unwrap = match ch27_promise_resolve(rt, ctor, value) {
       Ok(x) => x
+      Err(FThrow(v)) => {
+        // 27.1.5.2 step 4: IfAbruptRejectPromise(valueWrapper,
+        // promiseCapability). The Await(nextResult) boundary below then
+        // observes the rejection one microtask turn later, instead of the
+        // getter's abrupt completion short-circuiting the CEK.
+        let cp = get_prop(rt, obj_id_of(cap), "_promise")
+        ch27_settle(rt, obj_id_of(cp), "rejected", v)
+        abrupt = true
+        cp
+      }
       Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
     }
-    let rid = ch27_make_reaction(
-      rt, "async-from-sync", VUndefined, VUndefined, cap,
-    )
-    set_prop(rt, rid, "_afs_done", VBool(done))
-    ch27_attach_to(rt, obj_id_of(unwrap), VObj(rid))
+    if abrupt == false {
+      let rid = ch27_make_reaction(
+        rt, "async-from-sync", VUndefined, VUndefined, cap,
+      )
+      set_prop(rt, rid, "_afs_done", VBool(done))
+      ch27_attach_to(rt, obj_id_of(unwrap), VObj(rid))
+    }
     get_prop(rt, obj_id_of(cap), "_promise")
   }
   stack.push(KForAwaitCont(it, is_async, lhs, body, loop_env, env, tv, label, 1))

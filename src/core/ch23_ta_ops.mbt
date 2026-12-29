@@ -395,28 +395,41 @@ fn call_ta_ext_method(
       Ok(v) => v
       Err(e) => return Err(e)
     }
+    // 23.2.3.5 steps 10.c-i: MakeTypedArrayWithBufferWitnessRecord reads
+    // the CURRENT RAB length (a valueOf hook above may have resized it),
+    // then to/from/final are clamped to it and count is recomputed.
+    ta_resync_view(rt, tid)
+    let live_n = ta_view_len(rt, tid)
+    let cto = if to > live_n { live_n } else { to }
+    let cfrom = if from > live_n { live_n } else { from }
+    let cfin = if fin > live_n { live_n } else { fin }
+    let ccount = if cfin - cfrom < live_n - cto {
+      cfin - cfrom
+    } else {
+      live_n - cto
+    }
     let snapshot : Array[Value] = []
     let mut j = 0
-    while j < count {
+    while j < ccount {
       // 10.4.5.6 [[Get]]: decode the CURRENT Data Block bytes, not the
       // view's element cache. ta_resync_view fixes only the LENGTH, so a
       // same-length write through another view over the same RAB would
       // otherwise stay invisible (copyWithin/resizable-buffer.js).
-      snapshot.push(ta_elem_at(rt, tid, from + j))
+      snapshot.push(ta_elem_at(rt, tid, cfrom + j))
       j = j + 1
     }
     let mut q = 0
-    while q < count {
+    while q < ccount {
       // 10.4.5.9 / 23.2.3.5 step 11: Set() on an integer-indexed exotic
       // object IGNORES an out-of-bounds index. The RAB can shrink during
       // one of the ToIntegerOrInfinity coercions above, and ta_elem_at's
       // ta_resync_view then pops `elems` below `count`. Check the live
       // cache length AND the spec's IsValidIntegerIndex before writing,
       // otherwise Array::set traps and kills the whole shard.
-      if to + q >= 0 && to + q < elems.length() &&
-        ta_valid_index(rt, tid, to + q) {
-        elems[to + q] = ta_convert(rt, kind, snapshot[q])
-        ta_sync_elem(rt, tid, to + q)
+      if cto + q >= 0 && cto + q < elems.length() &&
+        ta_valid_index(rt, tid, cto + q) {
+        elems[cto + q] = ta_convert(rt, kind, snapshot[q])
+        ta_sync_elem(rt, tid, cto + q)
       }
       q = q + 1
     }

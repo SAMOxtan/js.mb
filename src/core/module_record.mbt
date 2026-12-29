@@ -309,6 +309,11 @@ fn module_execute_body(rt : RT, mid : Int32) -> Comp {
   let env = m.env
   let saved_active = rt.module_active[0]
   let saved_strict = rt.strict[0]
+  // 16.2.1.9: record the owning Module Record on its Environment Record
+  // (hidden slot, invisible to [[OwnPropertyKeys]] / binding lookups).
+  // Functions created in this body resolve import.meta through their
+  // lexical env chain even when called from another module.
+  rt.envs[env].vars[char_of(0) + "module_mid"] = VNum(mid.to_double())
   rt.module_active[0] = mid
   // 16.2: all Module code is strict mode code.
   rt.strict[0] = true

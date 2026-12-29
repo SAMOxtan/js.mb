@@ -4728,7 +4728,27 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       c
     }
     EImportMeta => {
-      let active = rt.module_active[0]
+      // 12.3.1 / 16.2.1.9: the [[ImportMeta]] comes from the LEXICALLY
+      // enclosing Module Record (the one that created this function), not
+      // from whichever module is currently on the execution stack.
+      let mut mid = -1
+      let mut e = env
+      let mut hops = 0
+      while e >= 0 && e < rt.envs.length() && hops < 1024 {
+        match rt.envs[e].vars.get(char_of(0) + "module_mid") {
+          Some(VNum(d)) => {
+            mid = d.to_int()
+            break
+          }
+          _ => ()
+        }
+        if rt.envs[e].parent.length() == 0 {
+          break
+        }
+        e = rt.envs[e].parent[0]
+        hops += 1
+      }
+      let active = if mid >= 0 { mid } else { rt.module_active[0] }
       if active < 0 || active >= rt.modules.length() {
         internal_c("import.meta requires an active Module Record")
       } else {
