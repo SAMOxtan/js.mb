@@ -67,8 +67,14 @@ fn af_resume(rt : RT, gid : Int32, initial : GC) -> Unit {
     if gen_is_async_frame(rt, gid) {
       af_await_step(rt, gid, get_prop(rt, gid, "_await_value"))
     }
-  } else if gen_is_async_frame(rt, gid) {
+  } else if gen_is_async_frame(rt, gid) ||
+    (gid >= 0 && gid < rt.objs.length() &&
+      rt.objs[gid].kind == "AsyncGenerator") {
     let pid = obj_id_of(get_prop(rt, gid, "_result"))
+    // 27.6.3.5: gen_resume's CReturn branch already produces the correct
+    // final value for each brand — a bare value for AsyncFunctionFrame and
+    // CreateIterResultObject(value, true) for an AsyncGenerator. af_resume
+    // must NOT wrap it a second time (that made result.value an object).
     match r {
       Ok(v) => ch27_resolve(rt, pid, v)
       Err(FThrow(e)) => ch27_reject(rt, pid, e)

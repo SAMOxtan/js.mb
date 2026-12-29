@@ -50,20 +50,26 @@ fn agen_enqueue(rt : RT, gid : Int32, action : String, arg : Value) -> Value {
       agen_return_completion(rt, gid, arg, pid)
       return p
     }
-    match
-      agen_yield_await(
-        rt,
-        gid,
-        match gen_next(rt, gid, action, arg) {
-          Ok(v) => v
-          Err(FThrow(e)) => {
-            ch27_settle(rt, pid, "rejected", e)
-            return p
-          }
-          Err(_) => return p
-        },
-        pid,
-      ) {
+    let body = match gen_next(rt, gid, action, arg) {
+      Ok(v) => v
+      Err(FThrow(e)) => {
+        ch27_settle(rt, pid, "rejected", e)
+        return p
+      }
+      Err(_) => return p
+    }
+    // 27.6.3.5: the first resume may suspend at an Await. gen_resume then
+    // returns an intermediate value, NOT the completed IteratorResult; the
+    // af_await_step reaction resumes the CEK and af_resume settles _result.
+    let st = match get_prop(rt, gid, "_state") {
+      VStr(x) => x
+      _ => ""
+    }
+    if st == "suspendedAwait" {
+      set_prop(rt, gid, "_result", p)
+      return p
+    }
+    match agen_yield_await(rt, gid, body, pid) {
       Ok(Some(v)) => {
         // 27.6.1.3: AsyncGeneratorEnqueue is a JOB, so even the first
         // (synchronously started) request's AsyncGeneratorResolve must
