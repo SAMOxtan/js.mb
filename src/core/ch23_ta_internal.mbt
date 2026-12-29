@@ -135,21 +135,49 @@ fn ta_exotic_define(
   // canonical index returns false. The Some(false) channel maps to
   // `false` for Reflect.defineProperty and TypeError for
   // Object.defineProperty, exactly like the two invariants below.
-  if d.has_configurable && d.configurable == false {
+  let bid = match get_prop(rt, tid, "_buf") {
+    VNum(x) => x.to_int()
+    _ => -1
+  }
+  // 10.4.5.1: the exotic descriptor is { writable: mutable,
+  // enumerable: true, configurable: mutable }. ValidateAndApplyProperty-
+  // Descriptor compares against THAT, so on an immutable Data Block a
+  // `configurable: false` / `writable: false` field is COMPATIBLE, while
+  // `true` is an invariant failure (the old code had this backwards and
+  // rejected every immutable define).
+  let mutable = ab_is_immutable(rt, bid) == false
+  if d.has_configurable && d.configurable != mutable {
     return Ok(Some(false))
   }
   if d.has_enumerable && d.enumerable == false {
     return Ok(Some(false))
   }
-  if d.has_writable && d.writable == false {
+  if d.has_writable && d.writable != mutable {
     return Ok(Some(false))
   }
-  let bid = match get_prop(rt, tid, "_buf") {
-    VNum(x) => x.to_int()
-    _ => -1
-  }
-  if bid >= 0 && ab_is_immutable(rt, bid) {
-    return Ok(Some(false))
+  if mutable == false {
+    // A non-writable, non-configurable data property may only be
+    // redefined with a SameValue [[Value]]. 10.4.5.3 still runs
+    // ToNumber / ToBigInt on the value BEFORE the invariant check, so
+    // user valueOf hooks are observable exactly once.
+    if d.has_value {
+      let kind = rt.objs[tid].kind
+      if ta_content_is_big(kind) {
+        let _ = match dv_big_wrap(d.value, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      } else {
+        let _ = match to_number_checked(d.value, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+      if spec_same_value(d.value, ta_elem_at(rt, tid, idx)) == false {
+        return Ok(Some(false))
+      }
+    }
+    return Ok(Some(true))
   }
   if d.has_value {
     // 10.4.5.3 / RAB: a ToPropertyKey or ToNumber hook may have resized

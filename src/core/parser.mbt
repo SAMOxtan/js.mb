@@ -6325,6 +6325,12 @@ fn mod_named_imports(
     } else if was_str {
       return Err("a string-literal ImportName requires 'as <binding>'")
     } else {
+      // Without `as`, the ImportName IS the ImportedBinding, so it must
+      // satisfy the same strict-mode BindingIdentifier rule as
+      // mod_binding_ident (early-import-eval.js / early-import-arguments.js).
+      if p.goal == "module" && (iname == "eval" || iname == "arguments") {
+        return Err("SyntaxError: invalid strict-mode binding name")
+      }
       iname
     }
     out.push((bind_name, iname))

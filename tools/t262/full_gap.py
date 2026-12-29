@@ -547,6 +547,11 @@ var $262 = (function () {
     value: "AbstractModuleSource", writable: false,
     enumerable: false, configurable: true
   });
+  // %AbstractModuleSource%.prototype is non-writable / non-configurable
+  // (a plain function's prototype is writable by default).
+  Object.defineProperty(ams, "prototype", {
+    writable: false, enumerable: false, configurable: false
+  });
   Object.defineProperty(ams.prototype, Symbol.toStringTag, {
     get: function () { return undefined; },
     enumerable: false, configurable: true
