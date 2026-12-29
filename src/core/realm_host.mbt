@@ -397,8 +397,34 @@ fn host_make_realm(rt : RT) -> Value {
     "IntlLegacyConstructedSymbol" + char_of(0) + "s" + char_of(0) +
       gid.to_string(),
   )
+  // 19.1 Value Properties of the Global Object are intrinsics of EVERY
+  // realm. They are the ONLY non-configurable globals allowed by
+  // globalthis-config-only-properties.js, so install them with the same
+  // immutable attribute record set_global uses.
+  set_prop(rt, gid, "undefined", VUndefined)
+  set_prop(rt, gid, "NaN", VNum(nan()))
+  set_prop(rt, gid, "Infinity", VNum(inf()))
+  ch20_set_flags(rt, VObj(gid), "undefined", false, false, false)
+  ch20_set_flags(rt, VObj(gid), "NaN", false, false, false)
+  ch20_set_flags(rt, VObj(gid), "Infinity", false, false, false)
+  // 9.1.1.4: the Global Environment Record has BOTH an ObjectRecord and a
+  // DeclarativeRecord. Identifier resolution reads the declarative part,
+  // so mirror every public intrinsic property of gid into realm_env.vars.
+  // Otherwise `NaN`, `Object`, `Symbol`, ... are unresolvable when source
+  // text is evaluated in this realm (WrappedFunction/name.js).
+  for k, v in rt.objs[gid].props {
+    if k.length() > 0 && k[0].to_int() != 0 {
+      rt.envs[realm_env].vars[k] = v
+      if k == "undefined" || k == "NaN" || k == "Infinity" {
+        ()
+      } else {
+        ch20_set_flags(rt, VObj(gid), k, true, false, true)
+        rt.envs[realm_env].deletable[k] = true
+      }
+    }
+  }
   // The global object of a fresh realm has ONLY configurable intrinsic
-  // properties (globalthis-config-only-properties.js), so nothing here is
-  // installed with a non-configurable attribute record.
+  // properties (globalthis-config-only-properties.js), apart from the three
+  // 19.1 value properties installed above.
   VObj(gid)
 }

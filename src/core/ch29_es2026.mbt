@@ -421,15 +421,45 @@ fn ch29_dispatch(
     // the caller's cloned %Function.prototype% while their body resolves
     // the main one (wrapped-function-proto-from-caller-realm.js).
     let saved_realm_err = rt.active_realm_err[0]
-    let inner = realm_stamped_func(rt, "TypeError", "TypeError", VUndefined, -1)
+    // 3.1: the source text is evaluated in the ShadowRealm's OWN Realm
+    // Record, never on the caller's global object / env 0. Swap the realm
+    // cells for the duration (call_eval uses the same technique for an
+    // indirect eval in another realm) and restore them afterwards.
+    let saved_global = rt.global[0]
+    let saved_ag = rt.active_realm_global[0]
+    let inner = match rt.objs[oid].props.get(char_of(0) + "sr_err_fid") {
+      Some(VNum(d)) if d.to_int() >= 0 && d.to_int() < rt.funcs.length() =>
+        VFunc(d.to_int())
+      _ => realm_stamped_func(rt, "TypeError", "TypeError", VUndefined, -1)
+    }
     let iid = func_id_of(inner)
     rt.funcs[iid].props[char_of(0) + "realm_err_ctor"] = inner
     rt.funcs[iid].props[char_of(0) + "realm_proto_Function"] = VNum(
       proto_of(rt, "Function").to_double(),
     )
+    let sr_gid = match rt.objs[oid].props.get(char_of(0) + "sr_global") {
+      Some(VNum(d)) => d.to_int()
+      _ => -1
+    }
+    let sr_env = match rt.objs[oid].props.get(char_of(0) + "sr_global_env") {
+      Some(VNum(d)) => d.to_int()
+      _ => 0
+    }
+    if sr_gid >= 0 {
+      rt.global[0] = sr_gid
+      rt.active_realm_global[0] = sr_gid
+    }
     rt.active_realm_err[0] = inner
-    let c = eval_stmt_list_comp(rt, 0, 0, VObj(rt.global[0]), stmts)
+    let c = eval_stmt_list_comp(
+      rt,
+      sr_env,
+      sr_env,
+      VObj(if sr_gid >= 0 { sr_gid } else { saved_global }),
+      stmts,
+    )
     rt.active_realm_err[0] = saved_realm_err
+    rt.global[0] = saved_global
+    rt.active_realm_global[0] = saved_ag
     if rt.strict.length() > 0 {
       rt.strict[0] = saved_strict
     }

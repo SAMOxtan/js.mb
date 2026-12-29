@@ -1508,6 +1508,23 @@ fn call_native_new_t(
       _ => ()
     }
     let id = new_obj(rt, "ShadowRealm", srp)
+    // 3.1 / 9.3: this instance owns a DISTINCT Realm Record. Reuse the
+    // same factory as $262.createRealm so intrinsics, prototypes and the
+    // global Environment Record are genuinely per-realm. Hidden keys stay
+    // out of own_keys / getOwnPropertyNames.
+    let rg = host_make_realm(rt)
+    let gid = obj_id_of(rg)
+    rt.objs[id].props[char_of(0) + "sr_global"] = VNum(gid.to_double())
+    match rt.objs[gid].props.get(char_of(0) + "realm_global_env") {
+      Some(VNum(d)) =>
+        rt.objs[id].props[char_of(0) + "sr_global_env"] = VNum(d)
+      _ => ()
+    }
+    match rt.objs[gid].props.get(char_of(0) + "realm_err_fid") {
+      Some(VNum(d)) =>
+        rt.objs[id].props[char_of(0) + "sr_err_fid"] = VNum(d)
+      _ => ()
+    }
     return Ok(VObj(id))
   }
   if slice_str(name, 0, 9) == "Temporal." {

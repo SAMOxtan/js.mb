@@ -2178,10 +2178,12 @@ fn gen_yield_star_next(
       Err(e) => return Err(e)
     }
   } else {
-    match async_await_value(rt, value) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
+    // 7.4.x IteratorStepValue / 14.5.5: a genuine @@asyncIterator has
+    // already had its next() Promise awaited above. Await(nextResult.value)
+    // belongs ONLY to AsyncFromSyncIteratorContinuation (the from_sync
+    // branch), so a yielded Promise must cross unchanged. Mirrors the
+    // identical rule in async_iter_next_value (stmt_comp.mbt).
+    value
   }
   if to_boolean(done_v, rt) {
     set_prop(rt, obj_id_of(iter), "_agen_yield_value", awaited)
