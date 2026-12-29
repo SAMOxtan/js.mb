@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52572697175 sha=e56dac78d6fa01936ed40b814b7310cbffee9fcbeb296f715beaf1b878461076) ===
-run_id=52572697175 sha=e56dac78d6fa01936ed40b814b7310cbffee9fcbeb296f715beaf1b878461076
+=== standard build diagnostics (run_id=52576298385 sha=7dc048ccee45b4c9163cffcd7078208decfcf4bb056e53ce564f79aebaa6c327) ===
+run_id=52576298385 sha=7dc048ccee45b4c9163cffcd7078208decfcf4bb056e53ce564f79aebaa6c327
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/dfc36142-18b6-4ee3-92d5-7cb59f75cc7b.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/f362a3d2-547a-470c-958d-5e09573d993e.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -697,7 +697,11 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Total tests: 2842, passed: 2842, failed: 0.
+[SAMOxtan/jsmb] test core/module_syntax_generated_wbtest.mbt:44 ("module-syntax:m_named_and_string") failed: src/core/module_syntax_generated_wbtest.mbt:45:3-50:4@SAMOxtan/jsmb FAILED: `"OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a<-a@m|star=|default=0|tla=0" != "OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a|star=|default=0|tla=0"`
+diff:
+-"OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a<-a@m|star=|default=0|tla=0"
++"OK:module:req=m|import=a<-a@m,c<-b@m,d<-str@m|export=a|star=|default=0|tla=0"
+Total tests: 2842, passed: 2841, failed: 1.
 === test262 conformance report ===
 # test262 conformance report
 
@@ -707,8 +711,8 @@ Total tests: 2842, passed: 2842, failed: 0.
 - Skipped (unsupported goals/features): **89**
 - Executed in this build: **1437**
 - Passed: **1437**  Failed: **0**  Pass rate: **100.0%**
-- `moon test` totals: 2842 tests, 2842 passed, 0 failed
-- Engine regression tests (non-t262) failed: **0**
+- `moon test` totals: 2842 tests, 2841 passed, 1 failed
+- Engine regression tests (non-t262) failed: **1**
 - Metamorphic differential divergences: **0**
 - Metamorphic corpus: 345 variants, oracle-verified (`c7f701f810de84f6`, 345 observations, 0 divergences)
 - `moon test` executed: **2842** (required >= emitted 1437): **OK**
