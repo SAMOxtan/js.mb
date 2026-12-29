@@ -4763,25 +4763,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         return __c
       }
       let v = comp_value(__c)
-      // AwaitExpression (13.7.8.1 / 6.2.3.1): a rejected awaited Promise
-      // propagates its reason as a throw completion; a pending one is
-      // drained at the microtask checkpoint before re-reading. This is
-      // what makes `await import("missing")` observable as a rejection
-      // instead of silently yielding undefined.
-      if ch27_is_promise(rt, v) {
-        let pid = obj_id_of(v)
-        if ch27_promise_state(rt, pid) == "pending" {
-          run_pending_jobs(rt)
-        }
-        let st = ch27_promise_state(rt, pid)
-        if st == "rejected" {
-          return throw_c(get_prop(rt, pid, "_reason"))
-        }
-        if st == "fulfilled" {
-          return normal_c(get_prop(rt, pid, "_value"))
-        }
+      // 13.7.8.1 / 6.2.3.1: reuse the engine's full Await algorithm
+      // (Promise + user thenable via PromiseResolve + abrupt propagation).
+      // The old promise-only shortcut ignored a thenable's `then` method,
+      // which top-level-await/await-awaits-thenables.js observes.
+      match async_await_value(rt, v) {
+        Ok(x) => normal_c(x)
+        Err(f) => comp_of_flow(f)
       }
-      normal_c(promise_value(rt, v))
     }
     ESeq(items) => {
       let saved_tp = rt.tail_pos[0]
