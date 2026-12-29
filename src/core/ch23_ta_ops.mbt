@@ -407,8 +407,17 @@ fn call_ta_ext_method(
     }
     let mut q = 0
     while q < count {
-      elems[to + q] = ta_convert(rt, kind, snapshot[q])
-      ta_sync_elem(rt, tid, to + q)
+      // 10.4.5.9 / 23.2.3.5 step 11: Set() on an integer-indexed exotic
+      // object IGNORES an out-of-bounds index. The RAB can shrink during
+      // one of the ToIntegerOrInfinity coercions above, and ta_elem_at's
+      // ta_resync_view then pops `elems` below `count`. Check the live
+      // cache length AND the spec's IsValidIntegerIndex before writing,
+      // otherwise Array::set traps and kills the whole shard.
+      if to + q >= 0 && to + q < elems.length() &&
+        ta_valid_index(rt, tid, to + q) {
+        elems[to + q] = ta_convert(rt, kind, snapshot[q])
+        ta_sync_elem(rt, tid, to + q)
+      }
       q = q + 1
     }
     return Ok(this_v)

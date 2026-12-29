@@ -6786,14 +6786,51 @@ fn parse_module_item(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
 /// pass. Module code is always strict (16.2.1), which is also what makes
 /// `await` at the top level legal here.
 fn parse_module_desugar(syn : ModuleSyntax) -> ModuleSyntax {
+  // 16.2.1.5 ParseModule: a LocalExportEntry whose [[LocalName]] is an
+  // imported binding is reclassified as an IndirectExportEntry. Two
+  // `export *` paths then resolve to the SAME ResolvedBinding Record
+  // (ambiguous-export-bindings/*). Namespace imports keep import_name "*".
+  let locals : Array[ExportEntry] = []
+  let indirects : Array[ExportEntry] = []
+  let mut j = 0
+  while j < syn.indirect_export_entries.length() {
+    indirects.push(syn.indirect_export_entries[j])
+    j = j + 1
+  }
+  let mut i = 0
+  while i < syn.local_export_entries.length() {
+    let e = syn.local_export_entries[i]
+    let mut moved = false
+    if e.local_name.length() > 0 {
+      let mut k = 0
+      while k < syn.import_entries.length() {
+        let ie = syn.import_entries[k]
+        if ie.local_name == e.local_name && ie.deferred == false {
+          indirects.push({
+            export_name: e.export_name,
+            module_request: ie.module_request,
+            import_name: if ie.import_name == "*" { "*" } else { ie.import_name },
+            local_name: "",
+          })
+          moved = true
+          break
+        }
+        k = k + 1
+      }
+    }
+    if moved == false {
+      locals.push(e)
+    }
+    i = i + 1
+  }
   {
     body: desugar_using(syn.body),
     requests: syn.requests,
     deferred_requests: syn.deferred_requests,
     deferred_request_flags: syn.deferred_request_flags,
     import_entries: syn.import_entries,
-    local_export_entries: syn.local_export_entries,
-    indirect_export_entries: syn.indirect_export_entries,
+    local_export_entries: locals,
+    indirect_export_entries: indirects,
     star_export_entries: syn.star_export_entries,
     default_export: syn.default_export,
     has_top_level_await: syn.has_top_level_await,
