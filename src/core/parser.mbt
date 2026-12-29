@@ -6027,6 +6027,24 @@ fn parse_primary(p : Parser) -> Result[Expr, String] {
       if p.strict && is_strict_reserved(t) {
         return Err("strict mode: '" + t + "' is a reserved identifier")
       }
+      // 15.2: a non-ReservedWord keyword is also a legal BindingIdentifier
+      // for the single-parameter arrow form (`yield => 1`, `let => 1`).
+      // Same check_binding_id / [no LineTerminator here] discipline as the
+      // k == "ident" branch above.
+      if kind(p, 1) == "punct" && text(p, 1) == "=>" &&
+        nl_before(p, 1) == false {
+        let _ = match check_binding_id(p, t) {
+          Ok(u) => u
+          Err(e) => return Err(e)
+        }
+        next(p)
+        next(p)
+        let body = match parse_arrow_body(p, false) {
+          Ok(__jsmb_v) => __jsmb_v
+          Err(__jsmb_e) => return Err(__jsmb_e)
+        }
+        return Ok(EArrow([PSimple(t)], body, false))
+      }
       next(p)
       return Ok(EIdent(t))
     }

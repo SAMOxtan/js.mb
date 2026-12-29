@@ -894,7 +894,16 @@ fn tm_now_method(
     return Ok(VUndefined)
   }
   let id = obj_id_of(tm_new(rt, cname))
-  tm_set(rt, id, "_ns", VStr("0"))
+  // 28.x Now.instant: SystemUTCEpochNanoSeconds comes from the SAME host
+  // clock as Date.now(). Work in the decimal-string domain (the _ns slot
+  // is a canonical decimal string, not a Double) to keep the 1e6 scale
+  // exact. Other Now.* methods keep their deterministic "0" projection.
+  let ns = if cname == "Instant" {
+    tm_dec_mul_small(tm_int_dec(ch21_date_now_ms()), 1000000.0)
+  } else {
+    "0"
+  }
+  tm_set(rt, id, "_ns", VStr(ns))
   tm_set_date(rt, id, 1970, 1, 1)
   tm_set_time(rt, id, [0, 0, 0, 0, 0, 0])
   tm_set(rt, id, "calendarId", VStr("iso8601"))

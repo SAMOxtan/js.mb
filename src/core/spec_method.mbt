@@ -532,7 +532,7 @@ fn spec_check_one_form(f : MethodForm, is_class : Bool) -> Result[Unit, String] 
     }
     fi = fi + 1
   }
-  let _ = match spec_check_bound_vs_lexical(pnames, f.body) {
+  let _ = match spec_check_bound_vs_lexical(pnames, f.body, false) {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }

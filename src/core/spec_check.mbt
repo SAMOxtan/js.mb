@@ -503,10 +503,11 @@ fn spec_for_await_lhs_valid(t : Expr, strict : Bool) -> Bool {
 fn spec_check_bound_vs_lexical(
   bound : Array[String],
   stmts : Array[Stmt],
+  funcs_are_lexical : Bool,
 ) -> Result[Unit, String] {
   let lex : Array[String] = []
   let func_names : Array[String] = []
-  spec_lexically_declared_names(stmts, lex, func_names, true)
+  spec_lexically_declared_names(stmts, lex, func_names, funcs_are_lexical)
   let mut i = 0
   while i < bound.length() {
     if array_has(lex, bound[i]) || array_has(func_names, bound[i]) {
@@ -1085,12 +1086,12 @@ fn spec_check_expr_inner(
     EFunc(_, params, body, _, _) => {
       let pn : Array[String] = []
       spec_param_names(params, pn)
-      spec_check_bound_vs_lexical(pn, body)
+      spec_check_bound_vs_lexical(pn, body, false)
     }
     EArrow(params, ABBlock(body), _) => {
       let pn : Array[String] = []
       spec_param_names(params, pn)
-      spec_check_bound_vs_lexical(pn, body)
+      spec_check_bound_vs_lexical(pn, body, false)
     }
     _ => Ok(())
   }
@@ -1918,7 +1919,7 @@ fn spec_check_stmts(
               }
               ci2 = ci2 + 1
             }
-            let _ = match spec_check_bound_vs_lexical(pn, cbody) {
+            let _ = match spec_check_bound_vs_lexical(pn, cbody, true) {
               Ok(__jsmb_v) => __jsmb_v
               Err(__jsmb_e) => return Err(__jsmb_e)
             }
@@ -2050,7 +2051,7 @@ fn spec_check_stmts(
         }
         let pn : Array[String] = []
         spec_param_names(params, pn)
-        let _ = match spec_check_bound_vs_lexical(pn, body) {
+        let _ = match spec_check_bound_vs_lexical(pn, body, false) {
           Ok(__jsmb_v) => __jsmb_v
           Err(__jsmb_e) => return Err(__jsmb_e)
         }

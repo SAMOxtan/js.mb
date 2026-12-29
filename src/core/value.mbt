@@ -365,8 +365,13 @@ fn max_call_depth() -> Int32 {
 /// One evaluation step. Returns false once the budget is exhausted.
 fn tick(rt : RT) -> Bool {
   // Both budgets are checked at the same point: a doubling string can exhaust
-  // memory in ~30 steps, far before the 8M-step budget is reached.
-  if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 67108864 {
+  // memory in ~30 steps, far before the 8M-step budget is reached. The
+  // object arena is append-only, so a long loop that creates objects needs
+  // its own bound: without it the wasm heap reaches ~1.4 GB and moonrun
+  // dies with SIGTRAP, losing every result in the shard. Same host policy,
+  // reportable InternalError completion.
+  if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 67108864 ||
+    rt.objs.length() > 100000 {
     false
   } else {
     rt.exec_steps[0] = rt.exec_steps[0] - 1
