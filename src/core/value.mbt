@@ -228,6 +228,10 @@ pub(all) struct RT {
   /// source text itself, not JSON/JavaScript. Keyed by specifier so a
   /// Module Record stays idempotent within one Realm.
   module_text_specs : Map[String, Bool]
+  /// 16.2.1.8.x CreateBytesModule: specifiers requested through
+  /// `with { type: "bytes" }` resolve to a Synthetic Module Record whose
+  /// default export is a Uint8Array over an immutable ArrayBuffer.
+  module_bytes_specs : Map[String, Bool]
   /// 10.2.4 / 10.4.4.2: the Realm's single %ThrowTypeError% intrinsic. Strict
   /// `arguments` objects install it as the getter AND setter of the poison-pill
   /// `caller` / `callee` properties. Held as a func id so every Realm has its
@@ -493,6 +497,7 @@ fn new_rt() -> RT {
     module_exec_seq: [0],
     module_parsed: Map::from_array([]),
     module_text_specs: Map::from_array([]),
+    module_bytes_specs: Map::from_array([]),
     throw_type_error: [-1],
     pending_realm: [VUndefined],
     active_realm_err: [VUndefined],

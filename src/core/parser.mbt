@@ -6481,6 +6481,8 @@ fn parse_import_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
 fn module_request_spec(spec : String, typ : String) -> String {
   if typ == "text" {
     char_of(0) + "text" + char_of(0) + spec
+  } else if typ == "bytes" {
+    char_of(0) + "bytes" + char_of(0) + spec
   } else {
     spec
   }

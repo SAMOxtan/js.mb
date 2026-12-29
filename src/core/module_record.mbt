@@ -99,14 +99,23 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
   // is what makes a self-referential text import produce a second Module
   // Record instead of aliasing the JavaScript entry module.
   let tprefix = char_of(0) + "text" + char_of(0)
-  if spec.length() > tprefix.length() &&
-    slice_str(spec, 0, tprefix.length()) == tprefix {
-    let orig = slice_str(spec, tprefix.length(), spec.length())
+  let bprefix = char_of(0) + "bytes" + char_of(0)
+  let is_bytes = spec.length() > bprefix.length() &&
+    slice_str(spec, 0, bprefix.length()) == bprefix
+  let is_text = spec.length() > tprefix.length() &&
+    slice_str(spec, 0, tprefix.length()) == tprefix
+  if is_text || is_bytes {
+    let plen = if is_bytes { bprefix.length() } else { tprefix.length() }
+    let orig = slice_str(spec, plen, spec.length())
     if rt.module_sources.contains(spec) == false &&
       rt.module_sources.contains(orig) {
       rt.module_sources[spec] = rt.module_sources[orig]
     }
-    rt.module_text_specs[spec] = true
+    if is_bytes {
+      rt.module_bytes_specs[spec] = true
+    } else {
+      rt.module_text_specs[spec] = true
+    }
   }
   if rt.module_by_spec.contains(spec) {
     return Ok(rt.module_by_spec[spec])
@@ -147,7 +156,8 @@ fn module_resolve(rt : RT, spec : String) -> Result[Int32, Flow] {
       has_top_level_await: false,
       strict: true,
     }
-  } else if c23_ends_with(spec, ".json") {
+  } else if c23_ends_with(spec, ".json") &&
+    rt.module_bytes_specs.contains(spec) == false {
     let je : ExportEntry = {
       export_name: "default",
       module_request: "",

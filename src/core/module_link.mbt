@@ -758,7 +758,8 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
   let jspec = rt.modules[mid].spec
   if rt.module_text_specs.contains(jspec) {
     rt.envs[env].vars["*text*"] = VStr(rt.module_sources[jspec])
-  } else if c23_ends_with(jspec, ".json") {
+  } else if c23_ends_with(jspec, ".json") &&
+    rt.module_bytes_specs.contains(jspec) == false {
     let jv = match c25_json_parse(rt, rt.module_sources[jspec]) {
       Ok(x) => x
       Err(e) => return Err(e)
