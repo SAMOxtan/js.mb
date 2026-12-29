@@ -327,7 +327,15 @@ fn module_evaluate_inner(
       q.status = "evaluating-async"
       mr_save(rt, f.mid, q)
       if pending == 0 {
-        module_enqueue_async(rt, f.mid)
+        // 16.2.1.6.3.1 step 9: ExecuteAsyncModule starts the body NOW
+        // (synchronously up to the first Await), in requested-module
+        // order. Only modules whose async-ness comes from pending deps
+        // keep the deferred queue form.
+        if rt.modules[f.mid].syn.has_top_level_await {
+          module_start_async_body(rt, f.mid)
+        } else {
+          module_enqueue_async(rt, f.mid)
+        }
       }
     } else {
       // Step 9 else-branch: synchronous ExecuteModule.
@@ -374,6 +382,42 @@ fn module_evaluate_inner(
 }
 
 ///|
+/// 16.2.1.6.3.2 ExecuteAsyncModule, CEK-driven form. Runs the module body
+/// SYNCHRONOUSLY up to its first Await; gen_resume's CAwait branch reifies
+/// the continuation into rt.gen_frames and af_await_step registers the
+/// PromiseReaction job that resumes it. The frame's result promise is
+/// settled by af_resume's completion branch; our "module-async-body"
+/// reaction then feeds the top-level-await state machine.
+fn module_start_async_body(rt : RT, mid : Int32) -> Unit {
+  let m = rt.modules[mid]
+  let env = m.env
+  // 16.2.1.9: import.meta falls back to the owning Module Record recorded
+  // on the module Environment Record (same hidden slot as
+  // module_execute_body installs).
+  rt.envs[env].vars[char_of(0) + "module_mid"] = VNum(mid.to_double())
+  let gid = new_obj(rt, "AsyncFunctionFrame", -1)
+  set_prop(rt, gid, "_state", VStr("suspendedStart"))
+  set_prop(rt, gid, "_active_env", VNum(env.to_double()))
+  set_prop(rt, gid, "_this", VUndefined)
+  // 16.2: all Module code is strict mode code.
+  set_prop(rt, gid, "_strict", VBool(true))
+  let p = ch27_new_pending_promise(rt)
+  set_prop(rt, gid, "_result", p)
+  rt.gen_frames[gid] = []
+  let rid = ch27_make_reaction(
+    rt, "module-async-body", VUndefined, VUndefined, VUndefined,
+  )
+  set_prop(rt, rid, "_mid", VNum(mid.to_double()))
+  ch27_attach_to(rt, obj_id_of(p), VObj(rid))
+  hoist_func_decls(rt, env, m.syn.body)
+  // module_drain / module_enqueue_async must not start this body again.
+  let done = mr_mut(rt, mid)
+  done.body_done = true
+  mr_save(rt, mid, done)
+  af_resume(rt, gid, GC::CNext(m.syn.body, 0, env, VUndefined))
+}
+
+///|
 /// Turn an abrupt Completion back into a Flow so Evaluate step 6 can cache
 /// the exact same error object across the whole graph.
 fn unit_flow_of_comp(c : Comp) -> Flow {
@@ -403,22 +447,17 @@ fn me_pop_scc(
       None => break
     }
     let m = mr_mut(rt, popped)
-    if m.status == "evaluating" || m.status == "evaluating-async" {
-      if m.status == "evaluating-async" && async_status == "evaluating-async" {
-        // 16.2.1.6.3.1 step 17.iv: only SCC members (those whose
-        // DFSAncestorIndex was pulled below their own DFSIndex by a back
-        // edge) are re-rooted to the SCC root. A plain async PARENT is a
-        // single-node SCC; its [[CycleRoot]] must keep the value inherited
-        // from its async child (step 12.c.iv.1), otherwise
-        // GatherAvailableAncestors' root comparison can never match and the
-        // parent deadlocks instead of executing after the child settles.
-        if m.dfs_ancestor_index < m.dfs_index {
-          m.cycle_root = until
-        }
-      } else if m.status == "evaluating" {
-        m.status = "evaluated"
-        m.async_eval = false
+    // 16.2.1.6.3.1 step 17: pop the whole SCC. An EVALUATED member is
+    // still an SCC member and must be re-rooted; the old status guard
+    // skipped it, leaving B's [[CycleRoot]] empty and stopping
+    // GatherAsynchronousTransitiveDependencies before the async root A.
+    if async_status == "evaluating-async" {
+      if m.dfs_ancestor_index < m.dfs_index {
+        m.cycle_root = until
       }
+    } else if m.status == "evaluating" {
+      m.status = "evaluated"
+      m.async_eval = false
     }
     mr_save(rt, popped, m)
     if popped == until {
@@ -685,6 +724,24 @@ fn module_dynamic_import(rt : RT, spec : String) -> Value {
   if rt.modules[err_mid].has_eval_error {
     ch27_reject(rt, pid, rt.modules[err_mid].eval_error)
     return cap
+  }
+  // 13.3.10 ContinueDynamicImport: the capability is settled with the
+  // namespace only AFTER Evaluate()'s [[TopLevelCapability]] fulfils, and
+  // rejected with its error otherwise. CEK-driven TLA bodies settle that
+  // capability in a later microtask, so observe it through a reaction.
+  if mr_is(rt, mid, "evaluating-async") {
+    // 16.2.1.5: Evaluate() installs [[TopLevelCapability]] on the ENTRY
+    // (the imported module itself); [[CycleRoot]] only carries the error.
+    let tcap = rt.modules[mid].top_level_capability
+    if tcap is VObj(_) {
+      let rid = ch27_make_reaction(
+        rt, "dynamic-import-continuation", VUndefined, VUndefined, VUndefined,
+      )
+      set_prop(rt, rid, "_pid", VNum(pid.to_double()))
+      set_prop(rt, rid, "_mid", VNum(mid.to_double()))
+      ch27_attach_to(rt, obj_id_of(tcap), VObj(rid))
+      return cap
+    }
   }
   let ns = match module_get_namespace(rt, mid, false) {
     Ok(v) => v

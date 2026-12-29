@@ -592,6 +592,49 @@ fn ch27_run_reaction(
   if kind == "async-function" {
     return af_run_reaction(rt, rid, mode, argv)
   }
+  if kind == "dynamic-import-continuation" {
+    // 13.3.10 ContinueDynamicImport, CEK-driven module evaluation.
+    let pid = match get_prop(rt, rid, "_pid") {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    let mid = match get_prop(rt, rid, "_mid") {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    if pid >= 0 {
+      if mode == "rejected" {
+        ch27_reject(rt, pid, argv)
+      } else {
+        match module_get_namespace(rt, mid, false) {
+          Ok(ns) => ch27_resolve(rt, pid, ns)
+          Err(f) => ch27_reject(rt, pid, me_flow_value(rt, f))
+        }
+      }
+    }
+    return Ok(VUndefined)
+  }
+  if kind == "module-async-body" {
+    // 16.2.1.6.3.3/4/5: the CEK-driven module body finished. Feed the
+    // SAME top-level-await state machine used by the queue-based form.
+    let mid = match get_prop(rt, rid, "_mid") {
+      VNum(d) => d.to_int()
+      _ => -1
+    }
+    if mid >= 0 {
+      if mode == "fulfilled" {
+        module_async_fulfilled(rt, mid)
+      } else {
+        let visited : Array[Int32] = []
+        module_async_rejected(rt, mid, argv, visited)
+      }
+      // 16.2.1.6.3.4/5 enqueue newly-available ancestors; this reaction
+      // runs as a PromiseJob, outside module_drain's own loop, so it owns
+      // the next drain turn.
+      module_drain(rt)
+    }
+    return Ok(VUndefined)
+  }
   if kind == "async-generator-return" {
     return agen_run_return_reaction(rt, rid, mode, argv)
   }

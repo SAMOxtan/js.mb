@@ -395,7 +395,17 @@ pub fn evaluate_module_graph(
     Err(f) => return module_error_outcome(rt, f, "runtime")
     Ok(_) => ()
   }
-  if checkpoint {
+  // 16.2.1.5: the host waits for the module's evaluation capability,
+  // which for a CEK-driven TLA body settles in a PromiseReaction job.
+  // checkpoint=false (module goal) must still drain that far.
+  let mut cap_pending = false
+  let early_cap = rt.modules[mid].top_level_capability
+  if early_cap is VObj(_) {
+    if ch27_promise_state(rt, obj_id_of(early_cap)) == "pending" {
+      cap_pending = true
+    }
+  }
+  if checkpoint || cap_pending {
     run_pending_jobs(rt)
   }
   // 16.2.1.6 Evaluate() step 9.d / 11: a rejected [[TopLevelCapability]]
