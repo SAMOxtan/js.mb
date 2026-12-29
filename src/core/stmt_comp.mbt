@@ -47,9 +47,14 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
   while i < stmts.length() {
     match stmts[i] {
       SFunc(n, params, body, is_async, is_gen) => {
+        // 16.2.1.4: SFunc("", ...) is an anonymous `export default`
+        // function. Its binding is "*default*" but its function name is
+        // "default" (SetFunctionName). Only modules can produce it.
+        let bind_name = if n.length() == 0 { "*default*" } else { n }
+        let func_name = if n.length() == 0 { "default" } else { n }
         let f = make_func(
           rt,
-          n,
+          func_name,
           params,
           body,
           env,
@@ -83,7 +88,7 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           let _ = rt.funcs[hfid].props.remove("prototype")
           let _ = rt.funcs[hfid].props.remove(ch20_desc_key("prototype"))
         }
-        rt.envs[env].vars[n] = f
+        rt.envs[env].vars[bind_name] = f
         // 9.1.1.4.17 CreateGlobalFunctionBinding / 19.2.1.3 step 7.b:
         // when the global object already owns a CONFIGURABLE property with
         // that name, DefinePropertyOrThrow applies the full descriptor
@@ -115,22 +120,22 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
           rt.envs[0].kind == "global" {
           let g = rt.global[0]
           let go = VObj(g)
-          let fl = ch20_flags_of(rt, go, n)
-          if spec_has_own_prop(rt, go, n) == false ||
+          let fl = ch20_flags_of(rt, go, bind_name)
+          if spec_has_own_prop(rt, go, bind_name) == false ||
             ch20_flag_at(fl, 2) {
-            set_prop(rt, g, n, f)
-            ch20_set_flags(rt, go, n, true, true, false)
+            set_prop(rt, g, bind_name, f)
+            ch20_set_flags(rt, go, bind_name, true, true, false)
           } else {
-            set_prop(rt, g, n, f)
+            set_prop(rt, g, bind_name, f)
           }
         }
         if rt.envs[env].kind == "global" &&
           rt.envs[env].vars.contains("_b33_eval") {
           let go = VObj(rt.global[0])
-          if spec_has_own_prop(rt, go, n) &&
-            ch20_flag_at(ch20_flags_of(rt, go, n), 2) {
-            set_prop(rt, rt.global[0], n, f)
-            ch20_set_flags(rt, go, n, true, true, true)
+          if spec_has_own_prop(rt, go, bind_name) &&
+            ch20_flag_at(ch20_flags_of(rt, go, bind_name), 2) {
+            set_prop(rt, rt.global[0], bind_name, f)
+            ch20_set_flags(rt, go, bind_name, true, true, true)
           }
         }
         // B.3.4: only an ordinary FunctionDeclaration is published to
@@ -141,9 +146,9 @@ fn hoist_func_decls(rt : RT, env : Int32, stmts : Array[Stmt]) -> Unit {
         // LexicallyDeclaredNames. Skip the var-scoped publication.
         if is_async == false &&
           is_gen == false &&
-          str_contains(annexb_excl_read(rt, env), "\u{1}" + n + "\u{1}") ==
+          str_contains(annexb_excl_read(rt, env), "\u{1}" + bind_name + "\u{1}") ==
           false {
-          annexb_eval_publish(rt, env, n, f)
+          annexb_eval_publish(rt, env, bind_name, f)
         }
       }
       _ => ()

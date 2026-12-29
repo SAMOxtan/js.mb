@@ -344,6 +344,25 @@ fn module_evaluate_inner(
       mr_save(rt, f.mid, q)
     }
 
+    // Step 8.c.ii (iterative DFS): after a child frame returns, its
+    // [[DFSAncestorIndex]] merges into the parent, exactly like the
+    // recursive algorithm. Checking only at first encounter loses back
+    // edges through nested frames and splits one SCC into several roots.
+    let mut anc = rt.modules[f.mid].dfs_ancestor_index
+    let mut ci = 0
+    while ci < f.children.length() {
+      let ch = f.children[ci]
+      if ch >= 0 && ch < rt.modules.length() &&
+        rt.modules[ch].dfs_ancestor_index < anc {
+        anc = rt.modules[ch].dfs_ancestor_index
+      }
+      ci = ci + 1
+    }
+    if anc < rt.modules[f.mid].dfs_ancestor_index {
+      let mm = mr_mut(rt, f.mid)
+      mm.dfs_ancestor_index = anc
+      mr_save(rt, f.mid, mm)
+    }
     // Step 12: SCC root unifies CycleRoot for the async members.
     let me2 = rt.modules[f.mid]
     if me2.dfs_ancestor_index == me2.dfs_index {
@@ -504,7 +523,12 @@ fn module_async_fulfilled(rt : RT, mid : Int32) -> Unit {
         pm.pending_async_deps = pm.pending_async_deps - 1
       }
       mr_save(rt, p, pm)
-      if me_contains(exec_list, p) == false && rt.modules[p].cycle_root == root {
+      // GatherAvailableAncestors: every evaluating-async parent whose
+      // [[PendingAsyncDependencies]] reached 0 is now Available. The
+      // [[CycleRoot]] equality check deadlocked parents whose root was
+      // assigned by a different SCC pop (import-fulfilled-member-of-
+      // errored-cycle: B root=1 waiting on C root=2).
+      if me_contains(exec_list, p) == false {
         exec_list.push(p)
       }
     }
@@ -649,8 +673,17 @@ fn module_dynamic_import(rt : RT, spec : String) -> Value {
     module_drain(rt)
     rt.module_drain_lock[0] = true
   }
-  if rt.modules[mid].has_eval_error {
-    ch27_reject(rt, pid, rt.modules[mid].eval_error)
+  // 16.2.1.5 Evaluate step 3 / 16.2.1.6.3.5: [[EvaluationError]] is
+  // recorded on the [[CycleRoot]]; a later import of any member of that
+  // cycle rethrows the SAME error object (import-fulfilled-member-of-
+  // errored-cycle.js asserts errorFromC === errorFromMain).
+  let mut err_mid = mid
+  let cr = rt.modules[mid].cycle_root
+  if cr >= 0 && cr < rt.modules.length() {
+    err_mid = cr
+  }
+  if rt.modules[err_mid].has_eval_error {
+    ch27_reject(rt, pid, rt.modules[err_mid].eval_error)
     return cap
   }
   let ns = match module_get_namespace(rt, mid, false) {

@@ -307,7 +307,9 @@ fn module_decl_instantiation(rt : RT, mid : Int32) -> Unit {
   }
   i = 0
   while i < fnames.length() {
-    let n = fnames[i]
+    // 16.2.1.4: an anonymous `export default function() {}` is
+    // SFunc("", ...), whose [[LocalName]] is the synthetic "*default*".
+    let n = if fnames[i].length() == 0 { "*default*" } else { fnames[i] }
     if e.vars.contains(n) == false {
       e.vars[n] = VUndefined
     }
