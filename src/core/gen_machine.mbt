@@ -2507,6 +2507,17 @@ fn gen_delegated_return(rt : RT, iter : Value, val : Value) -> (GC, Bool) {
     Err(f) => return (gen_ctrl_of_comp(rt, comp_of_flow(f)), true)
   }
   if m is VUndefined || m is VNull {
+    // 27.6.3.9: even with no `return` method, the resumption value goes
+    // through Await(received.[[Value]]) before the generator completes.
+    // The thenable getter + its reaction job are observable
+    // (yield-star-return-then-getter-ticks).
+    if get_prop(rt, obj_id_of(iter), "_agen_yield_async") is VBool(_) {
+      match async_await_value(rt, val) {
+        Ok(x) => return (CReturn(x), true)
+        Err(FThrow(e)) => return (CThrow(e), true)
+        Err(_) => ()
+      }
+    }
     return (CReturn(val), true)
   }
   if ch27_callable(m) == false {

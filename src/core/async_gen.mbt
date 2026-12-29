@@ -308,23 +308,25 @@ fn agen_return_completion(
       // 27.6.3.4 AsyncGeneratorReject: the abrupt completion resumes the
       // generator with a throw completion (body try/catch can observe it).
       if state == "suspendedYield" {
-        match
-          agen_yield_await(
-            rt,
-            gid,
-            match gen_next(rt, gid, "throw", e) {
-              Ok(v) => v
-              Err(FThrow(e2)) => {
-                ch27_settle(rt, pid, "rejected", e2)
-                return
-              }
-              Err(_) => return
-            },
-            pid,
-            false,
-            false,
-          ) {
-            Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
+        let res = match gen_next(rt, gid, "throw", e) {
+          Ok(v) => v
+          Err(FThrow(e2)) => {
+            ch27_settle(rt, pid, "rejected", e2)
+            return
+          }
+          Err(_) => return
+        }
+        // 27.7.5.1 / af_resume: an explicit `return expr` inside the
+        // resumed body suspends at Await (KReturnVal -> CAwait), so
+        // gen_resume handed back a placeholder, NOT the IteratorResult.
+        // The CEK continuation settles `_result` when it completes.
+        if get_prop(rt, gid, "_state") is VStr("suspendedAwait") {
+          set_prop(rt, gid, "_result", VObj(pid))
+          set_prop(rt, gid, "_agen_await", VBool(true))
+          return
+        }
+        match agen_yield_await(rt, gid, res, pid, false, false) {
+          Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
           Ok(None) => ()
           Err(FThrow(e2)) => ch27_settle(rt, pid, "rejected", e2)
           Err(_) => ()
@@ -380,22 +382,23 @@ fn agen_run_return_reaction(
     ch27_settle(rt, pid, "fulfilled", iter_result(rt, argv, true))
     return Ok(VUndefined)
   }
-  match
-    agen_yield_await(
-      rt,
-      gid,
-      match gen_next(rt, gid, "return", argv) {
-        Ok(v) => v
-        Err(FThrow(e)) => {
-          ch27_settle(rt, pid, "rejected", e)
-          return Ok(VUndefined)
-        }
-        Err(f) => return Err(f)
-      },
-      pid,
-      true,
-      false,
-    ) {
+  let resume_res = match gen_next(rt, gid, "return", argv) {
+    Ok(v) => v
+    Err(FThrow(e)) => {
+      ch27_settle(rt, pid, "rejected", e)
+      return Ok(VUndefined)
+    }
+    Err(f) => return Err(f)
+  }
+  // 27.6.3.5 step 8 Awaited the REQUEST argument. Only skip the second
+  // Await when the CEK handed back that SAME value; a yield* delegation
+  // returns a fresh IteratorResult whose value must still be Awaited
+  // (iterator-result-unwrap-promise / yield-star-return-then-getter-ticks).
+  let already = match resume_res {
+    VObj(id) => strict_eq(get_prop(rt, id, "value"), argv)
+    _ => false
+  }
+  match agen_yield_await(rt, gid, resume_res, pid, already, false) {
     Ok(Some(v)) => ch27_settle(rt, pid, "fulfilled", v)
     Ok(None) => ()
     Err(FThrow(e)) => ch27_settle(rt, pid, "rejected", e)
