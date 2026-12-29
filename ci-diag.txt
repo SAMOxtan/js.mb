@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52602493746 sha=7d698dd27f5fb9ef3c885b6a021ce1790e9f25b374832b0d44138e0c13b55cbb) ===
-run_id=52602493746 sha=7d698dd27f5fb9ef3c885b6a021ce1790e9f25b374832b0d44138e0c13b55cbb
+=== standard build diagnostics (run_id=52609033499 sha=8605f22f0a8997822ee8ed7435fd1b753199de79e02aca5a23d3c53ddcc197cb) ===
+run_id=52609033499 sha=8605f22f0a8997822ee8ed7435fd1b753199de79e02aca5a23d3c53ddcc197cb
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/c2950b47-824b-410d-bac2-53d739895fea.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/99e6d0a5-e882-4b61-b46c-c81895fbb76b.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -146,16 +146,16 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'ch26_is_object'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2345:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2388:7 ]
       │
- 2345 │   let key = if idx >= 0 && idx < keys.length() {
+ 2388 │   let key = if idx >= 0 && idx < keys.length() {
       │       ─┬─  
       │        ╰─── Warning (unused_value): Unused variable 'key'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2350:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2393:7 ]
       │
- 2350 │   let results = get_prop(rt, st_id, "_results")
+ 2393 │   let results = get_prop(rt, st_id, "_results")
       │       ───┬───  
       │          ╰───── Warning (unused_value): Unused variable 'results'
 ──────╯
@@ -272,9 +272,9 @@ Warning: [0035]
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:517:7 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:560:7 ]
      │
- 517 │   let root = m.cycle_root
+ 560 │   let root = m.cycle_root
      │       ──┬─  
      │         ╰─── Warning (unused_value): Unused variable 'root'
 ─────╯
@@ -502,16 +502,16 @@ Warning: [0001]
     │           ╰──────── Warning (unused_value): Unused function 'ch26_is_object'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2345:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2388:7 ]
       │
- 2345 │   let key = if idx >= 0 && idx < keys.length() {
+ 2388 │   let key = if idx >= 0 && idx < keys.length() {
       │       ─┬─  
       │        ╰─── Warning (unused_value): Unused variable 'key'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2350:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch27_control.mbt:2393:7 ]
       │
- 2350 │   let results = get_prop(rt, st_id, "_results")
+ 2393 │   let results = get_prop(rt, st_id, "_results")
       │       ───┬───  
       │          ╰───── Warning (unused_value): Unused variable 'results'
 ──────╯
@@ -628,9 +628,9 @@ Warning: [0035]
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:517:7 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/module_eval.mbt:560:7 ]
      │
- 517 │   let root = m.cycle_root
+ 560 │   let root = m.cycle_root
      │       ──┬─  
      │         ╰─── Warning (unused_value): Unused variable 'root'
 ─────╯
