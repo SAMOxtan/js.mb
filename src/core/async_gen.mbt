@@ -390,6 +390,16 @@ fn agen_run_return_reaction(
     }
     Err(f) => return Err(f)
   }
+  // 27.7.5.1 / af_resume: an explicit `return expr` (or a yield*
+  // delegation throwing through its IteratorValue) inside the resumed body
+  // suspends at Await, so gen_resume handed back a placeholder, NOT the
+  // IteratorResult. The CEK continuation settles `_result` when it
+  // completes — same channel as agen_return_completion's abrupt resume.
+  if get_prop(rt, gid, "_state") is VStr("suspendedAwait") {
+    set_prop(rt, gid, "_result", VObj(pid))
+    set_prop(rt, gid, "_agen_await", VBool(true))
+    return Ok(VUndefined)
+  }
   // 27.6.3.5 step 8 Awaited the REQUEST argument. Only skip the second
   // Await when the CEK handed back that SAME value; a yield* delegation
   // returns a fresh IteratorResult whose value must still be Awaited

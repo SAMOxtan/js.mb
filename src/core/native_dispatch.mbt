@@ -981,7 +981,17 @@ fn call_native(
         _ => ()
       }
     }
-    let mut cur2 = rt.eval_env[0]
+    // 13.3.7.1 BindThisValue: env slots are recycled, so rt.eval_env[0]
+    // may name an OUTER frame when a native species Construct started
+    // this derived constructor. Target the newest still-uninitialized
+    // derived frame (the current one); derived_this_uninit then sees the
+    // `_this_binding_gen` stamp set below and ignores stale slots.
+    let ntfid = func_id_of(env_new_target(rt, rt.eval_env[0]))
+    let mut target_env = derived_uninit_env_for(rt, ntfid)
+    if target_env < 0 {
+      target_env = derived_uninit_env_any(rt)
+    }
+    let mut cur2 = if target_env >= 0 { target_env } else { rt.eval_env[0] }
     let mut hops2 = 0
     while cur2 >= 0 && cur2 < rt.envs.length() && hops2 < 64 {
       let e = rt.envs[cur2]

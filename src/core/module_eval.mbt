@@ -409,7 +409,7 @@ fn module_start_async_body(rt : RT, mid : Int32) -> Unit {
   )
   set_prop(rt, rid, "_mid", VNum(mid.to_double()))
   ch27_attach_to(rt, obj_id_of(p), VObj(rid))
-  hoist_func_decls(rt, env, m.syn.body)
+  module_hoist_funcs_once(rt, mid)
   // module_drain / module_enqueue_async must not start this body again.
   let done = mr_mut(rt, mid)
   done.body_done = true

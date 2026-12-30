@@ -1853,7 +1853,7 @@ fn ch21_date_now_ms() -> Double {
 /// separate from ch21_date_now_ms so no-arg `new Date()` / `Date()` keep
 /// their deterministic formatted value.
 fn ch21_date_now_elapsed(rt : RT) -> Double {
-  1700000000000.0 + floor_d((256000000 - rt.exec_steps[0]).to_double() / 1000.0)
+  1700000000000.0 + floor_d((640000000 - rt.exec_steps[0]).to_double() / 1000.0)
 }
 
 ///|

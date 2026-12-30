@@ -370,6 +370,33 @@ fn module_decl_instantiation(rt : RT, mid : Int32) -> Unit {
 /// create_lexical_bindings: InitializeEnvironment already established the
 /// bindings at link time, and re-marking them uninitialized would resurrect
 /// the TDZ on every export. Function declarations are hoisted here.
+///|
+/// 16.2.1.6.2: function objects were already instantiated at Link time.
+/// Re-hoisting at Evaluate would replace them with NEW objects and lose
+/// state a cyclic importer stored on the original (verify-dfs.js's
+/// `evaluated.order`). Only hoist when no function declaration has a value.
+fn module_hoist_funcs_once(rt : RT, mid : Int32) -> Unit {
+  let m = rt.modules[mid]
+  let env = m.env
+  if env < 0 || env >= rt.envs.length() {
+    return
+  }
+  let mut i = 0
+  while i < m.syn.body.length() {
+    match m.syn.body[i] {
+      SFunc(n, _, _, _, _) => {
+        let bn = if n.length() == 0 { "*default*" } else { n }
+        if rt.envs[env].vars[bn] is VFunc(_) {
+          return
+        }
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+  hoist_func_decls(rt, env, m.syn.body)
+}
+
 fn module_execute_body(rt : RT, mid : Int32) -> Comp {
   let m = rt.modules[mid]
   let env = m.env
@@ -387,7 +414,7 @@ fn module_execute_body(rt : RT, mid : Int32) -> Comp {
   let done = mr_mut(rt, mid)
   done.body_done = true
   mr_save(rt, mid, done)
-  hoist_func_decls(rt, env, m.syn.body)
+  module_hoist_funcs_once(rt, mid)
   let mut sl = empty_c(CNormal, "")
   let mut i = 0
   while i < m.syn.body.length() {

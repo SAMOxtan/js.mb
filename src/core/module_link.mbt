@@ -558,6 +558,14 @@ fn module_sync_ready(rt : RT, mid : Int32) -> Bool {
     }
     // step 7 asserts LINKED; step 8 is the ONLY place [[HasTLA]] matters.
     if m.syn.has_top_level_await {
+      // An EVALUATED TLA module already finished its await; only a module
+      // still EVALUATING / EVALUATING-ASYNC must block synchronous
+      // execution of a deferred namespace. The [[CycleRoot]] may still be
+      // the entry whose body is running right now, so step 5 above cannot
+      // short-circuit it in this engine's single-SCC DFS.
+      if m.status == "evaluated" {
+        continue
+      }
       return false
     }
     let mut i = 0
@@ -794,6 +802,13 @@ fn module_initialize_environment(rt : RT, mid : Int32) -> Result[Unit, Flow] {
 
   module_decl_instantiation(rt, mid)
   let env = rt.modules[mid].env
+  // 16.2.1.6.2 step 4: InstantiateFunctionObject for every hoistable
+  // declaration happens at LINK time, before any module body runs. A
+  // cyclic import (verify-dfs.js <-> its a_FIXTURE) evaluates the
+  // dependency FIRST and must already see `check` as a function.
+  if rt.envs[env].kind == "module" {
+    hoist_func_decls(rt, env, m.syn.body)
+  }
   // ParseJSONModule step 1-2: ? Call(%JSON.parse%, undefined, « source »)
   // then CreateDefaultExportSyntheticModule(json). c25_json_parse already
   // validates the four JSON whitespace forms and rejects trailing junk.

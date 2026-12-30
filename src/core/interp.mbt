@@ -5454,8 +5454,41 @@ fn make_class_inner(
 /// instead of recursively entering call_value; call_value rebinds params and
 /// re-executes the body in a loop, so the wasm stack depth stays at one frame.
 fn make_tail_sentinel(rt : RT, argv : Array[Value]) -> Value {
-  let id = new_obj(rt, "TailCallSentinel", -1)
-  set_prop(rt, id, "_args", make_array(rt, argv))
+  // 14.x: the sentinel lives only until the enclosing FReturn/trampoline
+  // consumes it, so at most one is in flight. Reuse the object (and its
+  // _args Array) rather than appending two arena objects per PTC turn:
+  // 100000 self-tail-calls otherwise trip tick()'s 400000-object guard.
+  let key = char_of(0) + "bgen_tail_sentinel"
+  let mut id = -1
+  if rt.envs.length() > 0 {
+    match rt.envs[0].vars.get(key) {
+      Some(VObj(x)) => id = x
+      _ => ()
+    }
+  }
+  if id < 0 || id >= rt.objs.length() ||
+    rt.objs[id].kind != "TailCallSentinel" {
+    id = new_obj(rt, "TailCallSentinel", -1)
+    if rt.envs.length() > 0 {
+      rt.envs[0].vars[key] = VObj(id)
+    }
+    set_prop(rt, id, "_args", make_array(rt, argv))
+    return VObj(id)
+  }
+  let aid = obj_id_of(get_prop(rt, id, "_args"))
+  if aid >= 0 && aid < rt.objs.length() && rt.objs[aid].kind == "Array" {
+    let ae = rt.objs[aid].elems
+    while ae.length() > 0 {
+      let _ = ae.pop()
+    }
+    let mut i = 0
+    while i < argv.length() {
+      ae.push(argv[i])
+      i = i + 1
+    }
+  } else {
+    set_prop(rt, id, "_args", make_array(rt, argv))
+  }
   VObj(id)
 }
 
@@ -6196,10 +6229,84 @@ fn not_callable(rt : RT, callee : Value) -> Result[Value, Flow] {
 /// a derived constructor whose this is still uninitialized (no SuperCall).
 /// GetThisBinding then throws ReferenceError instead of leaking the
 /// provisional ordinary object as the instance.
-fn derived_this_uninit(rt : RT, fid : Int32) -> Bool {
+fn derived_uninit_env_any(rt : RT) -> Int32 {
   let mut i = rt.envs.length() - 1
   let mut hops = 0
-  while i >= 0 && hops < 128 {
+  while i >= 0 && hops < 1000000 {
+    let e = rt.envs[i]
+    match e.vars.get("_derived_ctor") {
+      Some(VFunc(_)) =>
+        match e.vars.get("_this_uninit") {
+          Some(VBool(true)) => return i
+          _ => ()
+        }
+      _ => ()
+    }
+    i = i - 1
+    hops = hops + 1
+  }
+  -1
+}
+
+///|
+/// 13.3.7.1: GetNewTarget()'s own derived frame, newest first.
+fn derived_uninit_env_for(rt : RT, fid : Int32) -> Int32 {
+  let mut i = rt.envs.length() - 1
+  let mut hops = 0
+  while i >= 0 && hops < 1000000 {
+    let e = rt.envs[i]
+    match e.vars.get("_derived_ctor") {
+      Some(VFunc(x)) =>
+        if x == fid {
+          match e.vars.get("_this_uninit") {
+            Some(VBool(true)) => return i
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+    i = i - 1
+    hops = hops + 1
+  }
+  -1
+}
+
+///|
+/// `floor` is rt.objs.length() at the START of this [[Construct]].
+/// BindThisValue stamps `_this_binding_gen` with the monotonic arena
+/// length, so a frame bound during THIS construction has gen >= floor;
+/// every recycled stale slot has gen < floor.
+fn derived_this_uninit(rt : RT, fid : Int32, floor : Int32) -> Bool {
+  let mut best = 0 - 1
+  let mut best_gen = 0.0 - 1.0
+  let mut i = rt.envs.length() - 1
+  let mut hops = 0
+  while i >= 0 && hops < 1000000 {
+    let e = rt.envs[i]
+    if e.vars.contains("_derived_ctor") && e.vars.contains("_this_uninit") {
+      if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
+        let g = match e.vars.get("_this_binding_gen") {
+          Some(VNum(d)) => d
+          _ => 0.0 - 1.0
+        }
+        if g >= floor.to_double() && g > best_gen {
+          best_gen = g
+          best = i
+        }
+      }
+    }
+    i = i - 1
+    hops = hops + 1
+  }
+  if best >= 0 {
+    return rt.envs[best].vars["_this_uninit"] is VBool(true)
+  }
+  // No BindThisValue ran during this construction: fall back to the
+  // ordinary newest-uninitialized walk (derived constructor returned
+  // without calling super()).
+  i = rt.envs.length() - 1
+  hops = 0
+  while i >= 0 && hops < 1000000 {
     let e = rt.envs[i]
     if e.vars.contains("_derived_ctor") && e.vars.contains("_this_uninit") {
       if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
@@ -6237,7 +6344,7 @@ fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
   let mut best_gen = 0.0 - 1.0
   let mut i = rt.envs.length() - 1
   let mut hops = 0
-  while i >= 0 && hops < 128 {
+  while i >= 0 && hops < 1000000 {
     let e = rt.envs[i]
     if e.vars.contains("_derived_ctor") && e.vars.contains("_this_binding") {
       if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
@@ -6270,6 +6377,7 @@ fn construct(
   callee : Value,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  let arena_floor = rt.objs.length()
   let saved_err = rt.active_realm_err[0]
   let saved_home = rt.active_realm_home[0]
   let saved_g = rt.active_realm_global[0]
@@ -6312,6 +6420,7 @@ fn construct_inner(
   callee : Value,
   args : Array[Value],
 ) -> Result[Value, Flow] {
+  let arena_floor = rt.objs.length()
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
@@ -6418,7 +6527,7 @@ fn construct_inner(
                 ),
               )
             }
-            if derived_this_uninit(rt, fid) {
+            if derived_this_uninit(rt, fid, arena_floor) {
               return Err(
                 FThrow(
                   error_obj(
@@ -6517,6 +6626,7 @@ fn construct_newtarget(
   args : Array[Value],
   new_target : Value,
 ) -> Result[Value, Flow] {
+  let nt_arena_floor = rt.objs.length()
   match callee {
     VFunc(fid) => {
       let f = rt.funcs[fid]
@@ -6652,7 +6762,7 @@ fn construct_newtarget(
                 ),
               )
             }
-            if derived_this_uninit(rt, fid) {
+            if derived_this_uninit(rt, fid, nt_arena_floor) {
               return Err(
                 FThrow(
                   error_obj(

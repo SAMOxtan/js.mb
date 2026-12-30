@@ -542,7 +542,7 @@ fn new_rt() -> RT {
     // batch timeouts came from constructor / built-in loops that never call
     // `tick` at all, so a smaller cap cannot stop them. Those loops are
     // fixed at their source instead.
-    exec_steps: [256000000],
+    exec_steps: [640000000],
     str_bytes: [0],
     env_free: [],
     env_temps: [],

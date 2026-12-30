@@ -1963,6 +1963,13 @@ fn call_object_method(
       Ok(t) => t
       Err(e) => return Err(e)
     }
+    // 20.1.3.4 step 3: ? O.[[GetOwnProperty]](key). A Module Namespace
+    // with an uninitialized binding throws ReferenceError here, exactly
+    // as hasOwnProperty above already does.
+    match ch20_ns_desc_check(rt, t, key) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     return Ok(
       VBool(spec_has_own_prop(rt, t, key) && ch20_is_enumerable(rt, t, key)),
     )

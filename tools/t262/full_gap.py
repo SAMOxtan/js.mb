@@ -1343,7 +1343,12 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
             # module. Pool by the REWRITTEN source so
             # `./x_FIXTURE` under text and bytes get distinct registries.
             fsrc, typed = typed_fixture_source(spec, raw_fsrc, csrc)
-            k = (spec, fsrc)
+            # Runner contract: the $DONE shim is injected into EVERY realm,
+            # including fixture modules. They evaluate BEFORE the entry body
+            # (DFS), so an async case's fixture cannot rely on the entry's
+            # harness_async having already installed globalThis.$DONE.
+            async_fx = c["id"] in async_ids
+            k = (spec, fsrc, async_fx)
             if k not in fx_pool:
                 name = "full_t262_fx_" + str(len(fx_pool))
                 fx_pool[k] = name
@@ -1360,7 +1365,9 @@ def emit_batch(files, cases, batch_index, out_path=GENERATED, trace=False,
                 # `pre` injects the harness only for JS fixtures. A
                 # synthesized `export default ...;` wrapper is already a
                 # complete JS module; a harness prefix would be noise.
-                pre = "" if typed or spec.endswith((".json", ".txt")) else "full_t262_harness() + "
+                pre = "" if typed or spec.endswith((".json", ".txt")) else (
+                    "full_t262_harness_async() + " if async_fx
+                    else "full_t262_harness() + ")
                 fx_lines = ["///|", "fn " + name + "() -> String {",
                             "  " + pre + mb_wrapped(fsrc),
                             "}", ""]

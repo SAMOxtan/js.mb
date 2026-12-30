@@ -434,9 +434,17 @@ fn ch29_dispatch(
     }
     let iid = func_id_of(inner)
     rt.funcs[iid].props[char_of(0) + "realm_err_ctor"] = inner
-    rt.funcs[iid].props[char_of(0) + "realm_proto_Function"] = VNum(
-      proto_of(rt, "Function").to_double(),
-    )
+    // host_make_realm already registered THIS realm's cloned
+    // %Function.prototype% on the marker (the evaluated script resolves
+    // `Function.prototype` through the per-realm global). Overwriting it
+    // with the main realm's intrinsic makes a wrapped argument carry the
+    // wrong [[Prototype]]. Only fabricate a fallback for a marker that was
+    // created on the spot (no  sr_err_fid).
+    if rt.funcs[iid].props.get(char_of(0) + "realm_proto_Function") is None {
+      rt.funcs[iid].props[char_of(0) + "realm_proto_Function"] = VNum(
+        proto_of(rt, "Function").to_double(),
+      )
+    }
     let sr_gid = match rt.objs[oid].props.get(char_of(0) + "sr_global") {
       Some(VNum(d)) => d.to_int()
       _ => -1
