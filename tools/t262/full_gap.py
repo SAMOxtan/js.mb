@@ -545,6 +545,7 @@ var __agentHost = (function () {
   var clockOverride = null; // replayed agent's pre-wait clock reading
   var sleepTicks = 0;       // bounded escape for atomicsHelper.getReport
   var waiting = [];         // {agent, buf, idx, deadline} in FIFO wake order
+  var asyncWaiters = [];    // {resolve, buf, idx, deadline} DoWait async list
   var broadcastVal = null;
   var inAgent = -1;
   var mode = "run";         // run | ok | timedout
@@ -606,16 +607,33 @@ var __agentHost = (function () {
   };
 
   Atomics.waitAsync = function (ta, idx, expected, timeout) {
+    // The engine still owns every observable coercion / validation step.
     var r = origWaitAsync.apply(Atomics, arguments);
-    // 25.5 DoWait (async branch): the eventual "timed-out" is delivered by
-    // a reaction job; advance the host's virtual clock by the requested
-    // timeout so $262.agent.monotonicNow() deltas are observable.
-    if (inAgent >= 0 && mode === "run" && r !== null &&
-        typeof r === "object" && r.async === true) {
-      var ms = waitMs(timeout);
-      if (ms !== Infinity && ms > 0) virtNow += ms;
+    if (r === null || typeof r !== "object" || r.async !== true) return r;
+    // An agent body is an `async` function: its `await ... .value`
+    // continuation is driven by the engine microtask queue, not by the host's
+    // replayable sync-wait marker. Keep 364's eager clock advance so
+    // monotonicNow() deltas stay observable (no-spurious-wakeup-*).
+    if (inAgent >= 0) {
+      if (mode === "run") {
+        var ams = waitMs(timeout);
+        if (ams !== Infinity && ams > 0) virtNow += ams;
+      }
+      return r;
     }
-    return r;
+    // DoWait (async): append a WaiterRecord to the Agent's WaiterList and
+    // return { async: true, value: P }. The engine's own immediately-resolved
+    // Promise is unobserved here; the host owns wake/timeout from now on.
+    var resolve = null;
+    var prom = new Promise(function (res) { resolve = res; });
+    asyncWaiters.push({
+      resolve: resolve,
+      buf: bufOf(ta),
+      idx: idxOf(idx),
+      deadline: virtNow + waitMs(timeout),
+      agent: inAgent
+    });
+    return { async: true, value: prom };
   };
 
   Atomics.wait = function (ta, idx, expected, timeout) {
@@ -670,8 +688,41 @@ var __agentHost = (function () {
   // Wake only waiters whose deadline has arrived. A sleep(100) from
   // atomicsHelper.tryYield must NOT time out agents that are waiting to be
   // notified (deadline Infinity) or whose long timeout has not elapsed.
+  function asyncDeadline() {
+    var d = Infinity;
+    for (var k = 0; k < asyncWaiters.length; k++) {
+      if (asyncWaiters[k].deadline < d) d = asyncWaiters[k].deadline;
+    }
+    return d;
+  }
+  function settleAsyncWaiters() {
+    var guard = 0;
+    while (guard++ < 1000) {
+      var due = -1;
+      for (var k = 0; k < asyncWaiters.length; k++) {
+        if (asyncWaiters[k].deadline <= virtNow) { due = k; break; }
+      }
+      if (due < 0) return;
+      var w = asyncWaiters[due];
+      asyncWaiters.splice(due, 1);
+      w.resolve("timed-out");
+    }
+  }
+  function notifyAsyncWaiters(b, i, c) {
+    var woken = 0;
+    for (var k = 0; k < asyncWaiters.length; ) {
+      var w = asyncWaiters[k];
+      if (w.buf === b && w.idx === i && woken < c) {
+        asyncWaiters.splice(k, 1);
+        woken += 1;
+        w.resolve("ok");
+      } else { k += 1; }
+    }
+    return woken;
+  }
   function advance(ms) {
     if (ms) virtNow += ms;
+    settleAsyncWaiters();
     var guard = 0;
     while (guard++ < 1000) {
       var due = -1;
@@ -705,6 +756,8 @@ var __agentHost = (function () {
         wake(w.agent, "ok");
       } else { k += 1; }
     }
+    // DoWait (async): Atomics.notify resolves matching waitAsync promises.
+    if (woken < c) woken += notifyAsyncWaiters(b, i, c - woken);
     return woken;
   };
 
@@ -743,7 +796,7 @@ var __agentHost = (function () {
     // broadcast, and wake()/timeoutAll() replay continuations immediately.
   }
   function takeReport() {
-    var d = nextDeadline();
+    var d = Math.min(nextDeadline(), asyncDeadline());
     if (!reports.length) {
       if (d !== Infinity && d > virtNow) virtNow = d;
       advance(0);
@@ -752,7 +805,7 @@ var __agentHost = (function () {
     // No report yet: null lets atomicsHelper.getReportAsync keep polling and
     // atomicsHelper.getReport keep sleeping. After enough sleeps with no
     // possible waiter, return the stub so the latter loop cannot spin.
-    d = nextDeadline();
+    d = Math.min(nextDeadline(), asyncDeadline());
     if (d === Infinity && sleepTicks > 64) {
       sleepTicks = 0;
       return "agent not supported";
@@ -793,6 +846,14 @@ var __agentHost = (function () {
           // An async agent script is driven by the engine's microtask queue;
           // give it a chance to produce a report before the waiter settles.
           self.tryYield();
+          if (reports.length) {
+            var wi = reportWaiters.indexOf(resolve);
+            if (wi >= 0) reportWaiters.splice(wi, 1);
+            resolve(reports.shift());
+            return;
+          }
+          var d = Math.min(nextDeadline(), asyncDeadline());
+          if (d !== Infinity && d > virtNow) advance(d - virtNow);
         });
       },
       broadcast: doBroadcast,
