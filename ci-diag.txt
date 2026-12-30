@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=52753673280 sha=d8c21228c4bf426066d065e3c7e493539ab88c5a39f5e99f6b24c1efb02408c5) ===
-run_id=52753673280 sha=d8c21228c4bf426066d065e3c7e493539ab88c5a39f5e99f6b24c1efb02408c5
+=== standard build diagnostics (run_id=52759263483 sha=868f58f01cd01f1cb685a6a99f021339ed48cf24f8897b7a0adef9fca712ae2c) ===
+run_id=52759263483 sha=868f58f01cd01f1cb685a6a99f021339ed48cf24f8897b7a0adef9fca712ae2c
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/774f4c50-7996-46b1-94ab-4043964ba8fc.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/f8275ea9-d87d-4745-82a5-e70e8b986460.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -265,23 +265,23 @@ Warning: [0001]
      │           ╰──────── Warning (unused_value): Unused function 'er_class_elems'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2271:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2272:4 ]
       │
- 2271 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 2272 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3118:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3119:19 ]
       │
- 3118 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 3119 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3123:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3124:31 ]
       │
- 3123 │                 strict_eq(ec, local) == false {
+ 3124 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -635,23 +635,23 @@ Warning: [0001]
      │           ╰──────── Warning (unused_value): Unused function 'er_class_elems'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2271:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:2272:4 ]
       │
- 2271 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
+ 2272 │ fn instance_of(rt : RT, a : Value, b : Value) -> Bool {
       │    ─────┬─────  
       │         ╰─────── Warning (unused_value): Unused function 'instance_of'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3118:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3119:19 ]
       │
- 3118 │               let local = match rt.envs[0].vars.get("TypeError") {
+ 3119 │               let local = match rt.envs[0].vars.get("TypeError") {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3123:31 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:3124:31 ]
       │
- 3123 │                 strict_eq(ec, local) == false {
+ 3124 │                 strict_eq(ec, local) == false {
       │                               ──┬──  
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
