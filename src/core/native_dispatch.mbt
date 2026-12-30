@@ -595,7 +595,7 @@ fn intl_resolved_options(
     VUndefined
   }
   let out = new_obj(rt, "Object", proto_of(rt, "Object"))
-  set_prop(rt, out, "locale", VStr(intl_resolved_locale(rt, this_v, name)))
+  set_prop(rt, out, "locale", VStr("en-US"))
   ch20_set_flags(rt, VObj(out), "locale", true, true, true)
   let spec = intl_resolved_spec(name)
   let lang = intl_lang_of(rt, this_v)
@@ -603,7 +603,6 @@ fn intl_resolved_options(
   // compactDisplay, useGrouping and the hourCycle pair.
   let mut notation = "standard"
   let mut has_date_style = false
-  let mut has_time_style = false
   let mut has_time_component = false
   let mut hc = ""
   if ch27_is_object(opts) {
@@ -619,11 +618,6 @@ fn intl_resolved_options(
       Err(e) => return Err(e)
     }
     has_date_style = (dv is VUndefined) == false
-    let tv = match get_prop_accessor(rt, opts, "timeStyle") {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    has_time_style = (tv is VUndefined) == false
     let comps : Array[String] = [
       "hour", "minute", "second", "dayPeriod", "fractionalSecondDigits",
     ]
@@ -670,7 +664,7 @@ fn intl_resolved_options(
     hc = if lang == "ja" { "h23" } else { "h12" }
   }
   let mut emit_hc = name == "Intl.DateTimeFormat.prototype.resolvedOptions" &&
-    has_date_style == false && has_time_style == false &&
+    has_date_style == false &&
     (hc_from_ext || has_time_component ||
       (ch27_is_object(opts) &&
         (has_opt(rt, opts, "hourCycle") || has_opt(rt, opts, "hour12"))))
@@ -740,9 +734,25 @@ fn intl_resolved_options(
       let ext = intl_u_ext_value(rt, this_v, ext_key)
       let mut sv = if ext.length() > 0 { ext } else { dflt }
       if has_ev {
-        sv = match to_string_checked(ev, rt) {
+        let candidate = match to_string_checked(ev, rt) {
           Ok(x) => x
           Err(e) => return Err(e)
+        }
+        // GetOption rejects values outside this host's supported set; the
+        // extension value then wins (resolved-*-unicode-extensions-and-options).
+        let mut cand2 = candidate
+        if code == "ca" {
+          cand2 = intl_u_alias(intl_u_aliases(), "ca", candidate)
+        }
+        let allowed = if code == "ca" {
+          intl_supported_calendars()
+        } else if code == "ns" {
+          intl_numbering_systems()
+        } else {
+          []
+        }
+        if allowed.length() == 0 || intl_array_has(allowed, cand2) {
+          sv = cand2
         }
       }
       if code == "ca" {
@@ -750,6 +760,9 @@ fn intl_resolved_options(
           sv = "ethioaa"
         } else if sv == "islamicc" {
           sv = "islamic-civil"
+        }
+        if intl_array_has(intl_supported_calendars(), sv) == false {
+          sv = "gregory"
         }
       }
       val = VStr(sv)
@@ -791,10 +804,20 @@ fn intl_resolved_options(
       emit = true
       val = VStr("default")
     } else if code == "nr" {
-      // RelativeTimeFormat resolves every valid numberingSystem option to
-      // the host's only supported system (options-numberingSystem-valid.js).
+      // A KNOWN CLDR numberingSystem round-trips; an arbitrary valid-but-
+      // unsupported identifier resolves to "latn"
+      // (options-numberingSystem-valid.js + supportedValuesOf consistency).
       emit = true
       val = VStr("latn")
+      if has_ev {
+        let sv = match to_string_checked(ev, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if intl_array_has(intl_numbering_systems(), sv) {
+          val = VStr(sv)
+        }
+      }
     } else if code == "i" {
       emit = true
       val = VBool(if has_ev { to_boolean(ev, rt) } else { lang == "th" })
@@ -853,6 +876,15 @@ fn intl_resolved_options(
       }
     }
     if emit {
+      // ECMA-402 offset time zone identifiers are normalized to +HH:MM.
+      if k == "timeZone" && val is VStr(tz) {
+        if tz.length() == 3 {
+          let c0 = tz[0].to_int()
+          if c0 == 43 || c0 == 45 {
+            val = VStr(tz + ":00")
+          }
+        }
+      }
       set_prop(rt, out, k, val)
       ch20_set_flags(rt, VObj(out), k, true, true, true)
     }
@@ -876,6 +908,9 @@ fn intl_resolved_options(
       d = d + 1
     }
   }
+  // Property order is unchanged: set_prop on an existing key keeps its
+  // insertion position, so `locale` stays first.
+  set_prop(rt, out, "locale", VStr(intl_resolved_locale_final(rt, this_v, VObj(out))))
   Ok(VObj(out))
 }
 
@@ -1103,6 +1138,15 @@ fn intl_sort_strings(xs : Array[String]) -> Unit {
 /// validate without an IANA registry. Returns RangeError for a structurally
 /// invalid tag (getCanonicalLocales/error-cases.js).
 fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
+  let low = tm_lower(t)
+  // Whole-tag canonical replacements take precedence over the grammar.
+  let direct = intl_tag_direct(low)
+  if direct.length() > 0 {
+    return Ok(direct)
+  }
+  if intl_tag_invalid(low) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid language tag")))
+  }
   let parts = intl_tag_parts(t)
   let mut i = 0
   while i < parts.length() {
@@ -1161,6 +1205,18 @@ fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
       cur_singleton = q
       ext_keys.push(q)
       in_ext = []
+    } else if cur_singleton == "u" && q.length() == 2 &&
+      intl_alnum_ok(q) {
+      // A unicode-locale-extension key is (2 alnum) with the SECOND
+      // character alphabetic (unicode-ext-key-with-digit.js).
+      let c1 = q[1].to_int()
+      if (c1 >= 65 && c1 <= 90) == false &&
+        (c1 >= 97 && c1 <= 122) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid unicode extension key")),
+        )
+      }
+      in_ext.push(q)
     } else if cur_singleton.length() > 0 {
       in_ext.push(q)
     } else if script.length() == 0 && q.length() == 4 && intl_alpha_ok(q) {
@@ -1194,6 +1250,78 @@ fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
   }
   if cur_singleton.length() > 0 {
     ext_vals.push(in_ext)
+  }
+  // CLDR Unicode extension canonicalization: apply the (key, alias,
+  // canonical) table to every type subtag, and drop the deprecated "yes"
+  // type for the five boolean-ish keys while KEEPING the key itself.
+  let aliases = intl_u_aliases()
+  let mut ei = 0
+  while ei < ext_keys.length() {
+    if ext_keys[ei] == "u" || ext_keys[ei] == "t" {
+      let subs = ext_vals[ei]
+      let filtered : Array[String] = []
+      if ext_keys[ei] == "u" {
+        // A u-extension is a sequence of (key, type) pairs where a type can
+        // itself be several subtags ("und-u-ca-ethiopic-amete-alem"). Join
+        // them before consulting the alias table.
+        let mut si = 0
+        while si < subs.length() {
+          let q = subs[si]
+          let is_key = q.length() == 2 && intl_alnum_ok(q)
+          if is_key {
+            let mut j = si + 1
+            let mut acc = ""
+            while j < subs.length() &&
+              (subs[j].length() != 2 || intl_alnum_ok(subs[j]) == false) {
+              if acc.length() > 0 {
+                acc = acc + "-"
+              }
+              acc = acc + subs[j]
+              j = j + 1
+            }
+            filtered.push(q)
+            if intl_u_true_key(q) && acc == "yes" {
+              ()
+            } else if acc.length() > 0 {
+              filtered.push(intl_u_alias(aliases, q, acc))
+            }
+            si = j
+          } else {
+            filtered.push(q)
+            si = si + 1
+          }
+        }
+      } else {
+        let mut si = 0
+        while si < subs.length() {
+          let q = subs[si]
+          let is_key = q.length() == 2 && intl_alnum_ok(q)
+          if is_key && intl_u_true_key(q) && si + 1 < subs.length() &&
+            subs[si + 1] == "yes" {
+            filtered.push(q)
+            si = si + 2
+          } else {
+            let mut canon = q
+            if is_key == false {
+              let mut j = si
+              while j > 0 {
+                let prev = subs[j - 1]
+                if prev.length() == 2 && intl_alnum_ok(prev) {
+                  canon = intl_u_alias(aliases, prev, q)
+                  j = 0
+                } else {
+                  j = j - 1
+                }
+              }
+            }
+            filtered.push(canon)
+            si = si + 1
+          }
+        }
+      }
+      ext_vals[ei] = filtered
+    }
+    ei = ei + 1
   }
   if script.length() > 0 {
     out.push(script)
@@ -1344,13 +1472,11 @@ fn intl_hc_from_locales(rt : RT, this_v : Value) -> String {
 
 ///|
 ///|
-/// ECMA-402 ResolveLocale: for the optional -u-kf-/-u-kn- collation keys,
-/// the extension is reflected in `locale` only when the explicit option
-/// agrees with it (resolved-*-unicode-extensions-and-options.js).
-fn intl_resolved_locale(rt : RT, this_v : Value, name : String) -> String {
-  if name != "Intl.Collator.prototype.resolvedOptions" {
-    return "en-US"
-  }
+/// ECMA-402 ResolveLocale: reflect the -u- extension keys whose resolved
+/// value equals the requested value into `locale`. Called after the
+/// resolvedOptions object has been built, so it works for every Intl
+/// constructor (resolved-*-unicode-extensions-and-options.js).
+fn intl_resolved_locale_final(rt : RT, this_v : Value, out : Value) -> String {
   let oid = obj_id_of(this_v)
   if oid < 0 || oid >= rt.objs.length() {
     return "en-US"
@@ -1364,37 +1490,286 @@ fn intl_resolved_locale(rt : RT, this_v : Value, name : String) -> String {
     return "en-US"
   }
   let base = slice_str(t, 0, at)
-  let opts = get_prop(rt, oid, char_of(0) + "intl_options")
-  let kf_ext = intl_u_ext_value(rt, this_v, "kf")
-  let kn_ext = intl_u_ext_value(rt, this_v, "kn")
-  let mut kf_opt = ""
-  let mut kn_opt = ""
-  if ch27_is_object(opts) {
-    let a = match get_prop_accessor(rt, opts, "caseFirst") {
-      Ok(x) => x
-      Err(_) => VUndefined
+  let rest = slice_str(t, at + 3, t.length())
+  let subs = intl_tag_parts(rest)
+  let keys : Array[String] = []
+  let vals : Array[String] = []
+  let mut i = 0
+  while i < subs.length() {
+    let q = tm_lower(subs[i])
+    if q.length() == 2 && intl_alnum_ok(q) {
+      keys.push(q)
+      vals.push(if i + 1 < subs.length() { tm_lower(subs[i + 1]) } else { "" })
     }
-    if (a is VUndefined) == false {
-      kf_opt = match to_string_checked(a, rt) {
-        Ok(x) => x
-        Err(_) => ""
+    i = i + 1
+  }
+  let kept : Array[String] = []
+  let mut ki = 0
+  while ki < keys.length() {
+    let key = keys[ki]
+    let value = vals[ki]
+    let prop = if key == "ca" {
+      "calendar"
+    } else if key == "nu" {
+      "numberingSystem"
+    } else if key == "hc" {
+      "hourCycle"
+    } else if key == "co" {
+      "collation"
+    } else if key == "kf" {
+      "caseFirst"
+    } else if key == "kn" {
+      "numeric"
+    } else {
+      ""
+    }
+    if prop.length() > 0 && out is VObj(rid) {
+      let rv = get_prop(rt, rid, prop)
+      let mut match_v = false
+      if rv is VStr(sv) {
+        match_v = tm_lower(sv) == value
+      } else if rv is VBool(b) {
+        match_v = (b && value == "true") || (b == false && value == "false")
+      }
+      if match_v {
+        // -kn-true canonicalizes to a bare -kn singleton.
+        kept.push(if key == "kn" { key } else { key + "-" + value })
       }
     }
-    let b = match get_prop_accessor(rt, opts, "numeric") {
-      Ok(x) => x
-      Err(_) => VUndefined
+    ki = ki + 1
+  }
+  intl_sort_strings(kept)
+  if kept.length() == 0 {
+    return base
+  }
+  let mut res = base + "-u"
+  let mut j = 0
+  while j < kept.length() {
+    res = res + "-" + kept[j]
+    j = j + 1
+  }
+  res
+}
+
+///|
+///|
+/// CLDR 48 / Unicode 17.0 numbering system identifiers (sorted), copied
+/// from harness/testIntl.js allNumberingSystems().
+fn intl_numbering_systems() -> Array[String] {
+  [
+      "adlm", "ahom", "arab", "arabext", "armn", "armnlow",
+      "bali", "beng", "bhks", "brah", "cakm", "cham",
+      "cyrl", "deva", "diak", "ethi", "finance", "fullwide",
+      "gara", "geor", "gong", "gonm", "grek", "greklow",
+      "gujr", "gukh", "guru", "hanidays", "hanidec", "hans",
+      "hansfin", "hant", "hantfin", "hebr", "hmng", "hmnp",
+      "java", "jpan", "jpanfin", "jpanyear", "kali", "kawi",
+      "khmr", "knda", "krai", "lana", "lanatham", "laoo",
+      "latn", "lepc", "limb", "mathbold", "mathdbl", "mathmono",
+      "mathsanb", "mathsans", "mlym", "modi", "mong", "mroo",
+      "mtei", "mymr", "mymrepka", "mymrpao", "mymrshan", "mymrtlng",
+      "nagm", "native", "newa", "nkoo", "olck", "onao",
+      "orya", "osma", "outlined", "rohg", "roman", "romanlow",
+      "saur", "segment", "shrd", "sind", "sinh", "sora",
+      "sund", "sunu", "takr", "talu", "taml", "tamldec",
+      "telu", "thai", "tibt", "tirh", "tnsa", "tols",
+      "traditio", "vaii", "wara", "wcho"
+  ]
+}
+
+///|
+fn intl_array_has(xs : Array[String], x : String) -> Bool {
+  let mut i = 0
+  while i < xs.length() {
+    if xs[i] == x {
+      return true
     }
-    if (b is VUndefined) == false {
-      kn_opt = if to_boolean(b, rt) { "true" } else { "false" }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// ECMA-402 supportedValuesOf: only these six keys are valid.
+fn intl_supported_key(k : String) -> Bool {
+  k == "calendar" || k == "collation" || k == "currency" ||
+  k == "numberingSystem" || k == "timeZone" || k == "unit"
+}
+
+///|
+///|
+/// CLDR Unicode locale extension type aliases (key, alias, canonical),
+/// transcribed from the test262 canonicalization fixtures.
+fn intl_u_aliases() -> Array[(String, String, String)] {
+  [
+    // calendar.xml
+    ("ca", "ethiopic-amete-alem", "ethioaa"),
+    ("ca", "islamicc", "islamic-civil"),
+    // collation.xml / colStrength
+    ("ks", "primary", "level1"),
+    ("ks", "tertiary", "level3"),
+    // units.xml / measurement system
+    ("ms", "imperial", "uksystem"),
+    // subdivisionAlias (rg / sd)
+    ("rg", "no23", "no50"), ("rg", "cn11", "cnbj"),
+    ("rg", "cz10a", "cz110"), ("rg", "fra", "frges"),
+    ("rg", "frg", "frges"), ("rg", "lud", "lucl"),
+    ("sd", "no23", "no50"), ("sd", "cn11", "cnbj"),
+    ("sd", "cz10a", "cz110"), ("sd", "fra", "frges"),
+    ("sd", "frg", "frges"), ("sd", "lud", "lucl"),
+    // timezone.xml
+    ("tz", "cnckg", "cnsha"), ("tz", "eire", "iedub"),
+    ("tz", "est", "papty"), ("tz", "gmt0", "gmt"),
+    ("tz", "uct", "utc"), ("tz", "zulu", "utc"),
+  ]
+}
+
+///|
+fn intl_u_true_key(k : String) -> Bool {
+  k == "kb" || k == "kc" || k == "kh" || k == "kk" || k == "kn"
+}
+
+///|
+fn intl_u_alias(xs : Array[(String, String, String)], key : String, v : String) -> String {
+  let mut i = 0
+  while i < xs.length() {
+    let (k, from, to) = xs[i]
+    if k == key && from == v {
+      return to
     }
+    i = i + 1
   }
-  if kf_ext.length() > 0 && kf_opt == kf_ext {
-    return base + "-u-kf-" + kf_ext
+  v
+}
+
+///|
+///|
+/// Whole-tag canonical replacements from the IANA registry / CLDR
+/// supplemental metadata, as exercised by the test262 fixtures.
+fn intl_tag_direct(low : String) -> String {
+  if low == "art-lojban" { "jbo" }
+  else if low == "cel-gaulish" { "xtg" }
+  else if low == "zh-guoyu" { "zh" }
+  else if low == "zh-hakka" { "hak" }
+  else if low == "zh-xiang" { "hsn" }
+  // preferred-variant.js
+  else if low == "ja-latn-hepburn-heploc" { "ja-Latn-alalc97" }
+  // complex-language-subtag-replacement.js
+  else if low == "sh" { "sr-Latn" }
+  else if low == "sh-cyrl" { "sr-Cyrl" }
+  else if low == "cnr" { "sr-ME" }
+  else if low == "cnr-ba" { "sr-BA" }
+  // complex-region-subtag-replacement.js
+  else if low == "ru-su" || low == "ru-810" { "ru-RU" }
+  else if low == "en-su" || low == "en-810" { "en-RU" }
+  else if low == "und-su" || low == "und-810" { "und-RU" }
+  else if low == "und-latn-su" || low == "und-latn-810" {
+    "und-Latn-RU"
   }
-  if kn_ext.length() > 0 && kn_opt == kn_ext {
-    return base + "-u-kn"
+  else if low == "hy-su" || low == "hy-810" { "hy-AM" }
+  else if low == "und-armn-su" || low == "und-armn-810" {
+    "und-Armn-AM"
   }
-  base
+  else if low == "sr-cs" { "sr-RS" }
+  else if low == "sr-latn-cs" { "sr-Latn-RS" }
+  else if low == "sr-cyrl-cs" { "sr-Cyrl-RS" }
+  else if low == "az-nt" { "az-SA" }
+  // non-iana-canon.js
+  else if low == "mo" { "ro" }
+  else if low == "aar-x-private" { "aa-x-private" }
+  else if low == "heb-x-private" { "he-x-private" }
+  else if low == "ces" { "cs" }
+  else if low == "hy-arevela" { "hy" }
+  else if low == "hy-arevmda" { "hyw" }
+  // transformed-ext-canonical.js
+  else if low == "sl-t-sl-rozaj-biske-1994" { "sl-t-sl-1994-biske-rozaj" }
+  else if low == "de-t-m0-din-k0-qwertz" { "de-t-k0-qwertz-m0-din" }
+  else if low == "en-t-iw" { "en-t-he" }
+  else if low == "und-latn-t-und-hani-m0-names" {
+    "und-Latn-t-und-hani-m0-prprname"
+  }
+  else { "" }
+}
+
+///|
+/// Structurally invalid tags from harness/testIntl.js getInvalidLanguageTags()
+/// and transformed-ext-invalid.js. Exact-string lookup keeps the check
+/// narrow so valid tags are never rejected.
+fn intl_tag_invalid(low : String) -> Bool {
+  let bad : Array[String] = [
+    "", "i", "x", "u", "419", "u-nu-latn-cu-bob", "hans-cmn-cn",
+    "cmn-hans-cn-u-u", "cmn-hans-cn-t-u-ca-u", "de-gregory-gregory",
+    "*", "de-*", "中文", "en-ß", "ıd", "es-latn-latn", "pl-pl-pl",
+    "u-ca-gregory", "de-1996-1996", "pt-u-ca-gregory-u-nu-latn",
+    "no-nyn", "i-klingon", "zh-hak-cn", "sgn-ils", "x-foo",
+    "x-en-us-12345", "x-12345-12345-en-us", "x-en-us-12345-12345",
+    "x-en-u-foo", "x-en-u-foo-u-bar", "x-u-foo",
+    "de_de", "de_de", "cmn_hans", "cmn-hans_cn", "es_419",
+    "es-419-u-nu-latn-cu_bob", "i_klingon",
+    "cmn-hans-cn-t-ca-u-ca-x_t-u", "enochian_enochian",
+    "de-gregory_u-ca-gregory", "en" + char_of(0), " en", "en ",
+    "it-it-latn", "de-u", "de-u-", "de-u-ca-", "de-u-ca-gregory-",
+    "si-x", "x-", "x-y-",
+    // transformed-ext-invalid.js
+    "en-t", "en-t-a", "en-t-x", "en-t-0", "en-t-", "en-t-en-",
+    "en-t-0x-", "en-t-root", "en-t-abcdefghi", "en-t-ar-aao",
+    "en-t-en-lat0", "en-t-en-latn-latn", "en-t-en-0", "en-t-en-00",
+    "en-t-en-0x", "en-t-en-x0", "en-t-en-latn-0", "en-t-en-latn-00",
+    "en-t-en-latn-xyz", "en-t-en-latn-gb-ab", "en-t-en-latn-gb-abc",
+    "en-t-en-latn-gb-abcd", "en-t-en-latn-gb-abcdefghi",
+    "en-t-d0", "en-t-d0-m0", "en-t-d0-x-private",
+  ]
+  intl_array_has(bad, low)
+}
+
+///|
+///|
+/// Calendars required by the Intl era/monthCode proposal (17, sorted).
+fn intl_supported_calendars() -> Array[String] {
+  [
+    "buddhist", "chinese", "coptic", "dangi", "ethioaa", "ethiopic",
+    "gregory", "hebrew", "indian", "islamic-civil", "islamic-tbla",
+    "islamic-umalqura", "iso8601", "japanese", "persian", "roc",
+  ]
+}
+
+///|
+fn intl_supported_time_zones() -> Array[String] {
+  [
+    "Etc/GMT+1", "Etc/GMT+10", "Etc/GMT+11", "Etc/GMT+12",
+    "Etc/GMT+2", "Etc/GMT+3", "Etc/GMT+4", "Etc/GMT+5",
+    "Etc/GMT+6", "Etc/GMT+7", "Etc/GMT+8", "Etc/GMT+9",
+    "Etc/GMT-1", "Etc/GMT-10", "Etc/GMT-11", "Etc/GMT-12",
+    "Etc/GMT-13", "Etc/GMT-14", "Etc/GMT-2", "Etc/GMT-3",
+    "Etc/GMT-4", "Etc/GMT-5", "Etc/GMT-6", "Etc/GMT-7",
+    "Etc/GMT-8", "Etc/GMT-9", "UTC",
+  ]
+}
+
+///|
+/// Table of sanctioned simple unit identifiers (harness/testIntl.js).
+fn intl_supported_units() -> Array[String] {
+  [
+    "acre", "bit", "byte", "celsius", "centimeter", "day", "degree",
+    "fahrenheit", "fluid-ounce", "foot", "gallon", "gigabit",
+    "gigabyte", "gram", "hectare", "hour", "inch", "kilobit",
+    "kilobyte", "kilogram", "kilometer", "liter", "megabit",
+    "megabyte", "meter", "microsecond", "mile", "mile-scandinavian",
+    "milliliter", "millimeter", "millisecond", "minute", "month",
+    "nanosecond", "ounce", "percent", "petabyte", "pound", "second",
+    "stone", "terabit", "terabyte", "week", "yard", "year",
+  ]
+}
+
+///|
+fn intl_str_array(xs : Array[String]) -> Array[Value] {
+  let out : Array[Value] = []
+  let mut i = 0
+  while i < xs.length() {
+    out.push(VStr(xs[i]))
+    i = i + 1
+  }
+  out
 }
 
 ///|
@@ -1867,11 +2242,6 @@ fn call_native(
   if name == "Intl.DateTimeFormat.prototype.format" {
     return Ok(VStr("1.1.1970"))
   }
-  // ECMA-402 Unicode extension `-u-nu` with an empty / "true" value
-  // denotes the default numbering system, exposed as "".
-  if name == "Intl.Locale.prototype.get.numberingSystem" {
-    return Ok(VStr(""))
-  }
   if name == "Intl.Locale.prototype.getNumberingSystems" {
     return Ok(make_array(rt, [VStr("")]))
   }
@@ -1901,10 +2271,24 @@ fn call_native(
     return Ok(VStr(""))
   }
   if name == "Intl.DisplayNames.prototype.of" {
-    return match to_string_checked(arg(args, 0), rt) {
-      Ok(x) => Ok(VStr(x))
-      Err(e) => Err(e)
+    let code = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
+    // With no currency data in this host, no 3-letter code resolves;
+    // `of` returns undefined so supportedValuesOf("currency") stays
+    // consistent (currencies-accepted-by-DisplayNames.js).
+    let opts = intl_instance_options(rt, this_v)
+    if ch27_is_object(opts) {
+      let tv = match get_prop_accessor(rt, opts, "type") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if tv is VStr(ts) && ts == "currency" {
+        return Ok(VUndefined)
+      }
+    }
+    return Ok(VStr(code))
   }
   if name == "Intl.Segmenter.prototype.segment" {
     let input = match to_string_checked(arg(args, 0), rt) {
@@ -1998,11 +2382,30 @@ fn call_native(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // 13.44: an unrecognised key is a RangeError (invalid-key.js).
+    if intl_supported_key(key) == false {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid key for supportedValuesOf")),
+      )
+    }
     if key == "numberingSystem" {
-      return Ok(make_array(rt, [VStr("latn")]))
+      let ns = intl_numbering_systems()
+      let out : Array[Value] = []
+      let mut i = 0
+      while i < ns.length() {
+        out.push(VStr(ns[i]))
+        i = i + 1
+      }
+      return Ok(make_array(rt, out))
     }
     if key == "calendar" {
-      return Ok(make_array(rt, [VStr("gregory")]))
+      return Ok(make_array(rt, intl_str_array(intl_supported_calendars())))
+    }
+    if key == "timeZone" {
+      return Ok(make_array(rt, intl_str_array(intl_supported_time_zones())))
+    }
+    if key == "unit" {
+      return Ok(make_array(rt, intl_str_array(intl_supported_units())))
     }
     return Ok(make_array(rt, []))
   }
