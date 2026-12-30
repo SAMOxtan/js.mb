@@ -2852,7 +2852,7 @@ fn ch21_date_static(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    return Ok(VNum(ch21_date_parse(s)))
+    return Ok(VNum(ch21_time_clip(ch21_date_parse(s))))
   }
   if m == "UTC" {
     return match ch21_date_args_to_ms(rt, args) {

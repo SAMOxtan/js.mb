@@ -5227,6 +5227,14 @@ fn make_class_inner(
   // 10.2.4: `length` was computed with the still-empty param array;
   // recompute now that ClassElement evaluation filled it.
   set_func_prop(rt, cid, "length", VNum(param_length(ctor_params).to_double()))
+  // 10.2.1.1 argumentsObjectNeeded: make_func cached this flag when
+  // `body`/`ctor_params` were STILL EMPTY (both are filled by reference
+  // above), so a class constructor referencing `arguments` never got its
+  // unmapped arguments object (call-spread-mult-empty.js,
+  // Promise/prototype/then/ctor-custom.js). Recompute after the fill.
+  if func_needs_arguments(rt.funcs[cid].body, rt.funcs[cid].params) {
+    rt.funcs[cid].props[na_key()] = VBool(true)
+  }
   if (super_ctor is VUndefined) == false {
     rt.funcs[cid].props["_super_ctor"] = super_ctor
     // 15.7.14: a derived class WITHOUT an explicit constructor gets the
@@ -6206,21 +6214,39 @@ fn derived_this_uninit(rt : RT, fid : Int32) -> Bool {
 /// directly preserves ordinary derived classes (subclass/binding.js) AND
 /// intrinsic-backed ones alike.
 fn derived_bound_this(rt : RT, fid : Int32, fallback : Value) -> Value {
+  // 9.1.1.3.5 / 10.2.2: Env records are RECYCLED (env_free), so a higher
+  // arena index does NOT mean a more recent [[Construct]]. Stale slots of
+  // the same derived constructor keep an old `_this_binding` until their
+  // slot is reused; selecting by index returned the PREVIOUS instance for
+  // consecutive `new Sub(...)` calls (the whole resizable-buffer subclass
+  // family). BindThisValue stamps a monotonic generation (rt.objs only
+  // grows); pick the matching slot with the largest generation.
+  let mut best = 0 - 1
+  let mut best_gen = 0.0 - 1.0
   let mut i = rt.envs.length() - 1
   let mut hops = 0
   while i >= 0 && hops < 128 {
     let e = rt.envs[i]
     if e.vars.contains("_derived_ctor") && e.vars.contains("_this_binding") {
       if e.vars["_derived_ctor"] is VFunc(x) && x == fid {
-        return e.vars["_this_binding"]
+        let g = match e.vars.get("_this_binding_gen") {
+          Some(VNum(d)) => d
+          _ => 0.0 - 1.0
+        }
+        if g > best_gen {
+          best_gen = g
+          best = i
+        }
       }
     }
     i = i - 1
     hops = hops + 1
   }
+  if best >= 0 {
+    return rt.envs[best].vars["_this_binding"]
+  }
   fallback
 }
-
 ///|
 /// 9.3 / 7.3.22: [[Construct]] bypasses call_value's realm publication,
 /// so ArrayCreate / CreateDynamicFunction inside a realm-specific

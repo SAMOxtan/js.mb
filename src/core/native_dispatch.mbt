@@ -1080,6 +1080,13 @@ fn call_native(
         // provisional object's [[Prototype]] is newTarget.prototype, which
         // is exactly what GetPrototypeFromConstructor used for `result`.
         rt.envs[cur2].vars["_this_binding"] = result
+        // 13.3.7.1: stamp the generation of this BindThisValue so
+        // derived_bound_this can distinguish the CURRENT frame from
+        // stale slots left by an earlier construction of the same
+        // constructor (Env slots are recycled, index order lies).
+        rt.envs[cur2].vars["_this_binding_gen"] = VNum(
+          rt.objs.length().to_double(),
+        )
         // 15.7.14: class field initializers run on the object bound by
         // BindThisValue (now `result` for EVERY derived constructor). A
         // fresh Construct(base, args, newTarget) result does NOT carry the

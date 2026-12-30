@@ -232,10 +232,18 @@ fn host_make_realm(rt : RT) -> Value {
   // realm's OWN %Object.prototype% when `C.prototype` is null. Expose it
   // through the same realm marker (splitter-proto-from-ctor-realm.js).
   match clones.get("Object") {
-    Some(op) =>
+    Some(op) => {
       rt.funcs[func_id_of(te)].props[char_of(0) + "realm_obj_proto"] = VNum(
         op.to_double(),
       )
+      // 9.3 / 3.1: the fresh realm's GLOBAL object is an ordinary object
+      // whose [[Prototype]] is that realm's %Object.prototype%. Without
+      // this link `getPrototypeOf(globalThis)` is null while the realm's
+      // own `Object.prototype` is the clone, so
+      // globalthis-ordinary-object.js compares false and every subsequent
+      // __proto__ / Reflect.setPrototypeOf assertion collapses.
+      rt.objs[gid].proto[0] = op
+    }
     None => ()
   }
   // Built-in prototypes inherit from %Object.prototype% of THEIR realm.
@@ -391,6 +399,27 @@ fn host_make_realm(rt : RT) -> Value {
   let ev = realm_stamped_func(rt, "eval", "eval", te, -1)
   set_prop(rt, gid, "eval", ev)
   set_prop(rt, gid, "globalThis", VObj(gid))
+  // 9.3 / 19.2: EVERY global intrinsic exists in each realm, not only the
+  // constructor set installed above. The fixture
+  // globalthis-available-properties.js filters `name in globalThis` in the
+  // CALLER realm and then asks hasOwnProperty on the inner global, so a
+  // missing isFinite / parseInt / Math / Reflect / Atomics / BigInt / Date /
+  // Proxy / TypedArray / Weak* name is a hard failure. Stamp callables into
+  // this realm and clone namespace objects (their VNative methods become
+  // realm-stamped VFuncs inside realm_clone_proto); already-installed names
+  // keep their cloned constructor identity.
+  for k, v in rt.envs[0].vars {
+    if k.length() > 0 && k[0].to_int() != 0 &&
+      rt.objs[gid].props.contains(k) == false {
+      let cv = match v {
+        VNative(n) => realm_stamped_func(rt, n, n, te, -1)
+        VObj(x) => VObj(realm_clone_proto(rt, x, te))
+        VFunc(_) => realm_stamped_func(rt, k, k, te, -1)
+        _ => v
+      }
+      set_prop(rt, gid, k, cv)
+    }
+  }
   // ECMA-402 / 9.3: %Intl%.[[FallbackSymbol]] is per-Realm. Hidden key
   // (NUL prefix) keeps it out of own_keys / getOwnPropertyNames.
   rt.objs[gid].props[char_of(0) + "intl_fallback_symbol"] = VSymbol(
