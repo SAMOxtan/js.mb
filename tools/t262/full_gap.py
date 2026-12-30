@@ -884,6 +884,31 @@ var __agentHost = (function () {
     return woken;
   };
 
+  // Restore the observable builtin appearance of every Atomics wrapper.
+  // Method shorthand has no [[Construct]]; name/length come from the native
+  // functions captured before any wrapping (never hard-coded).
+  function builtinLike(name, len, fn) {
+    var holder = { m() { return fn.apply(Atomics, arguments); } };
+    var out = holder.m;
+    try {
+      Object.defineProperty(out, "name",
+        { value: name, writable: false, enumerable: false, configurable: true });
+      Object.defineProperty(out, "length",
+        { value: len, writable: false, enumerable: false, configurable: true });
+    } catch (e) {}
+    return out;
+  }
+  Atomics.add = builtinLike("add", origAdd.length, Atomics.add);
+  Atomics.load = builtinLike("load", origLoad.length, Atomics.load);
+  Atomics.store = builtinLike("store", origStore.length, Atomics.store);
+  Atomics.compareExchange = builtinLike(
+    "compareExchange", origCompareExchange.length, Atomics.compareExchange);
+  Atomics.exchange = builtinLike("exchange", origExchange.length, Atomics.exchange);
+  Atomics.wait = builtinLike("wait", origWait.length, Atomics.wait);
+  Atomics.waitAsync = builtinLike(
+    "waitAsync", origWaitAsync.length, Atomics.waitAsync);
+  Atomics.notify = builtinLike("notify", origNotify.length, Atomics.notify);
+
   function runAgent(i, m) {
     var a = agents[i];
     var wasReplay = m !== "run" || a.phase === "spinning";
