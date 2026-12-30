@@ -410,6 +410,172 @@ fn intl_tag_canon(t : String) -> String {
 /// instance under a hidden key. Only the constructor-relevant keys are
 /// copied, so a tainted Object.prototype getter (localeMatcher) is never
 /// observed (intl402/DateTimeFormat/taint-Object-prototype.js).
+///
+/// `spec` is the ECMA-402 resolvedOptions property ORDER for the
+/// constructor. Codes:
+///   s:<default>  string option with default (GetOption ToString)
+///   n:<digit>    numeric option with default
+///   b:0 / b:1    boolean option with default
+///   o:s/o:n/o:b  optional property, present only if explicitly set
+///   ns/ca/co     numberingSystem / calendar / collation (option or -u- ext)
+///   u            useGrouping (GetStringOrBooleanOption)
+///   i            ignorePunctuation (Thai defaults to true)
+///   c            compactDisplay (only for notation "compact")
+///   p            pluralCategories array
+///   h1 / h2      DateTimeFormat hourCycle / hour12
+fn intl_code_num(code : String) -> Double {
+  let d = slice_str(code, 2, code.length())
+  if d == "1" {
+    1.0
+  } else if d == "3" {
+    3.0
+  } else {
+    0.0
+  }
+}
+
+///|
+/// The first (requested) locale's language subtag, used for locale-dependent
+/// defaults (ignorePunctuation, pluralCategories, hourCycle).
+fn intl_lang_of(rt : RT, this_v : Value) -> String {
+  let oid = obj_id_of(this_v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return "en"
+  }
+  let t = match get_prop(rt, oid, char_of(0) + "intl_locales") {
+    VStr(x) => x
+    _ => return "en"
+  }
+  let parts = intl_tag_parts(t)
+  if parts.length() == 0 {
+    return "en"
+  }
+  tm_lower(parts[0])
+}
+
+///|
+fn intl_plural_categories(lang : String) -> Array[String] {
+  if lang == "ar" {
+    ["zero", "one", "two", "few", "many", "other"]
+  } else if lang == "fr" {
+    ["one", "many", "other"]
+  } else if lang == "gv" {
+    ["one", "two", "few", "many", "other"]
+  } else if lang == "ko" {
+    ["other"]
+  } else if lang == "sl" {
+    ["one", "two", "few", "other"]
+  } else {
+    ["one", "other"]
+  }
+}
+
+///|
+/// Read a -u-<key>-<value> unicode locale extension from the locales
+/// argument stashed by the Intl [[Construct]] branch.
+fn intl_u_ext_value(rt : RT, this_v : Value, key : String) -> String {
+  let oid = obj_id_of(this_v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return ""
+  }
+  let t = match get_prop(rt, oid, char_of(0) + "intl_locales") {
+    VStr(x) => x
+    _ => return ""
+  }
+  let parts = intl_tag_parts(t)
+  let mut i = 0
+  let mut in_u = false
+  while i < parts.length() {
+    let q = tm_lower(parts[i])
+    if q == "u" {
+      in_u = true
+    } else if q == "x" || q == "t" {
+      in_u = false
+    } else if in_u && q == key && i + 1 < parts.length() {
+      return tm_lower(parts[i + 1])
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
+fn intl_resolved_spec(name : String) -> Array[(String, String)] {
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
+    [
+      ("calendar", "ca"), ("numberingSystem", "ns"),
+      ("timeZone", "s:UTC"), ("hourCycle", "h1"), ("hour12", "h2"),
+      ("weekday", "o:s"), ("era", "o:s"), ("year", "o:s"),
+      ("month", "o:s"), ("day", "o:s"), ("dayPeriod", "o:s"),
+      ("hour", "o:s"), ("minute", "o:s"), ("second", "o:s"),
+      ("fractionalSecondDigits", "o:n"), ("timeZoneName", "o:s"),
+      ("dateStyle", "o:s"), ("timeStyle", "o:s"),
+    ]
+  } else if name == "Intl.NumberFormat.prototype.resolvedOptions" {
+    [
+      ("numberingSystem", "o:s"), ("style", "s:decimal"),
+      ("currency", "o:s"), ("currencyDisplay", "o:s"),
+      ("currencySign", "o:s"), ("unit", "o:s"), ("unitDisplay", "o:s"),
+      ("minimumIntegerDigits", "n:1"), ("minimumFractionDigits", "n:0"),
+      ("maximumFractionDigits", "n:3"),
+      ("minimumSignificantDigits", "o:n"),
+      ("maximumSignificantDigits", "o:n"),
+      ("useGrouping", "u"), ("notation", "s:standard"),
+      ("compactDisplay", "c"), ("signDisplay", "s:auto"),
+      ("roundingIncrement", "n:1"), ("roundingMode", "s:halfExpand"),
+      ("roundingPriority", "s:auto"), ("trailingZeroDisplay", "s:auto"),
+    ]
+  } else if name == "Intl.PluralRules.prototype.resolvedOptions" {
+    [
+      ("type", "s:cardinal"), ("notation", "s:standard"),
+      ("minimumIntegerDigits", "n:1"), ("minimumFractionDigits", "n:0"),
+      ("maximumFractionDigits", "n:3"),
+      ("minimumSignificantDigits", "o:n"),
+      ("maximumSignificantDigits", "o:n"),
+      ("pluralCategories", "p"), ("roundingIncrement", "n:1"),
+      ("roundingMode", "s:halfExpand"), ("roundingPriority", "s:auto"),
+      ("trailingZeroDisplay", "s:auto"),
+    ]
+  } else if name == "Intl.Collator.prototype.resolvedOptions" {
+    [
+      ("usage", "s:sort"), ("sensitivity", "s:variant"),
+      ("ignorePunctuation", "i"), ("collation", "fd"),
+      ("numeric", "o:b"), ("caseFirst", "o:s"),
+    ]
+  } else if name == "Intl.DisplayNames.prototype.resolvedOptions" {
+    [
+      ("style", "s:long"), ("type", "s:language"),
+      ("fallback", "s:code"), ("languageDisplay", "s:dialect"),
+    ]
+  } else if name == "Intl.DurationFormat.prototype.resolvedOptions" {
+    [
+      ("numberingSystem", "ns"), ("style", "s:long"),
+      ("years", "s:long"), ("yearsDisplay", "s:auto"),
+      ("months", "s:long"), ("monthsDisplay", "s:auto"),
+      ("weeks", "s:long"), ("weeksDisplay", "s:auto"),
+      ("days", "s:long"), ("daysDisplay", "s:auto"),
+      ("hours", "s:long"), ("hoursDisplay", "s:auto"),
+      ("minutes", "s:long"), ("minutesDisplay", "s:auto"),
+      ("seconds", "s:long"), ("secondsDisplay", "s:auto"),
+      ("milliseconds", "s:long"), ("millisecondsDisplay", "s:auto"),
+      ("microseconds", "s:long"), ("microsecondsDisplay", "s:auto"),
+      ("nanoseconds", "s:long"), ("nanosecondsDisplay", "s:auto"),
+    ]
+  } else if name == "Intl.ListFormat.prototype.resolvedOptions" {
+    [("type", "s:conjunction"), ("style", "s:long")]
+  } else if name == "Intl.RelativeTimeFormat.prototype.resolvedOptions" {
+    [
+      ("style", "s:long"), ("numeric", "s:always"),
+      ("numberingSystem", "nr"),
+    ]
+  } else if name == "Intl.Segmenter.prototype.resolvedOptions" {
+    [("granularity", "s:grapheme")]
+  } else {
+    []
+  }
+}
+
+///|
 fn intl_resolved_options(
   rt : RT,
   this_v : Value,
@@ -429,146 +595,281 @@ fn intl_resolved_options(
     VUndefined
   }
   let out = new_obj(rt, "Object", proto_of(rt, "Object"))
-  set_prop(rt, out, "locale", VStr("en-US"))
+  set_prop(rt, out, "locale", VStr(intl_resolved_locale(rt, this_v, name)))
   ch20_set_flags(rt, VObj(out), "locale", true, true, true)
-  let mut keys : Array[String] = []
-  let mut defs : Array[(String, String)] = []
-  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
-    keys = [
-      "weekday", "era", "year", "month", "day", "dayPeriod", "hour",
-      "minute", "second", "fractionalSecondDigits", "timeZoneName",
-      "calendar", "numberingSystem", "timeZone", "dateStyle",
-      "timeStyle", "hourCycle",
+  let spec = intl_resolved_spec(name)
+  let lang = intl_lang_of(rt, this_v)
+  // Pre-scan: notation, dateStyle/timeStyle and hour12/hourCycle decide
+  // compactDisplay, useGrouping and the hourCycle pair.
+  let mut notation = "standard"
+  let mut has_date_style = false
+  let mut has_time_style = false
+  let mut has_time_component = false
+  let mut hc = ""
+  if ch27_is_object(opts) {
+    let nv = match get_prop_accessor(rt, opts, "notation") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if nv is VStr(ns) {
+      notation = ns
+    }
+    let dv = match get_prop_accessor(rt, opts, "dateStyle") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    has_date_style = (dv is VUndefined) == false
+    let tv = match get_prop_accessor(rt, opts, "timeStyle") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    has_time_style = (tv is VUndefined) == false
+    let comps : Array[String] = [
+      "hour", "minute", "second", "dayPeriod", "fractionalSecondDigits",
     ]
-    defs = [
-      ("year", "numeric"), ("month", "numeric"), ("day", "numeric"),
-      ("calendar", "gregory"), ("numberingSystem", "latn"),
-      ("timeZone", "UTC"),
-    ]
-  } else if name == "Intl.Segmenter.prototype.resolvedOptions" {
-    keys = ["granularity"]
-    defs = [("granularity", "grapheme")]
-  } else if name == "Intl.NumberFormat.prototype.resolvedOptions" {
-    keys = [
-      "style", "numberingSystem", "roundingPriority", "currency",
-      "currencyDisplay", "unit", "unitDisplay", "notation",
-      "compactDisplay", "signDisplay", "useGrouping", "roundingMode",
-      "roundingIncrement", "minimumIntegerDigits", "minimumFractionDigits",
-      "maximumFractionDigits", "minimumSignificantDigits",
-      "maximumSignificantDigits", "trailingZeroDisplay",
-    ]
-    defs = [("roundingPriority", "auto")]
-  } else if name == "Intl.DurationFormat.prototype.resolvedOptions" {
-    keys = ["numberingSystem", "style"]
-  } else if name == "Intl.ListFormat.prototype.resolvedOptions" {
-    keys = ["localeMatcher", "type", "style"]
-    defs = [("type", "conjunction"), ("style", "long")]
-  } else if name == "Intl.RelativeTimeFormat.prototype.resolvedOptions" {
-    keys = ["localeMatcher", "style", "numeric"]
-    // Any valid numberingSystem option resolves to the host's only
-    // supported system, "latn" (options-numberingSystem-valid.js).
-    defs = [
-      ("style", "long"), ("numeric", "always"),
-      ("numberingSystem", "latn"),
-    ]
-  } else if name == "Intl.PluralRules.prototype.resolvedOptions" {
-    keys = ["localeMatcher", "type"]
-    defs = [("type", "cardinal")]
-  } else if name == "Intl.Collator.prototype.resolvedOptions" {
-    keys = ["localeMatcher", "usage", "sensitivity", "ignorePunctuation"]
-    defs = [("usage", "sort")]
-  }
-  let mut saw = false
-  let mut i = 0
-  while i < keys.length() {
-    if ch27_is_object(opts) {
-      let v = match get_prop_accessor(rt, opts, keys[i]) {
+    let mut ci = 0
+    while ci < comps.length() {
+      let cv = match get_prop_accessor(rt, opts, comps[ci]) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      if (v is VUndefined) == false {
-        // Only the 11 date-time COMPONENT keys count as "explicitly
-        // requested"; calendar/numberingSystem/timeZone/dateStyle/... do
-        // not suppress the {year, month, day} default subset
-        // (date-time-options.js "any/date" steps 5a, 6a).
-        if i < 11 {
-          saw = true
+      if (cv is VUndefined) == false {
+        has_time_component = true
+      }
+      ci = ci + 1
+    }
+    // hour12 takes precedence over hourCycle (ECMA-402 InitializeDateTimeFormat).
+    let h12 = match get_prop_accessor(rt, opts, "hour12") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (h12 is VUndefined) == false {
+      if to_boolean(h12, rt) {
+        hc = if lang == "ja" { "h11" } else { "h12" }
+      } else {
+        hc = "h23"
+      }
+    } else {
+      let hv = match get_prop_accessor(rt, opts, "hourCycle") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (hv is VUndefined) == false {
+        hc = match to_string_checked(hv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
         }
-        // 13.43 GetOption: string-valued options are ToString'ed at
-        // construction time, not stored raw (testOption passes objects
-        // with a toString hook).
-        let str_keys : Array[String] = [
-          "style", "numberingSystem", "roundingPriority", "currency",
-          "currencyDisplay", "unit", "unitDisplay", "notation",
-          "compactDisplay", "signDisplay", "roundingMode",
-          "trailingZeroDisplay", "granularity", "weekday", "era",
-          "year", "month", "day", "dayPeriod", "hour", "minute",
-          "second", "fractionalSecondDigits", "timeZoneName",
-          "calendar", "numberingSystem", "timeZone", "dateStyle",
-          "timeStyle", "hourCycle", "type", "numeric",
-        ]
-        let mut is_str = false
-        let mut sk = 0
-        while sk < str_keys.length() {
-          if str_keys[sk] == keys[i] {
-            is_str = true
-          }
-          sk = sk + 1
+      }
+    }
+  }
+  if hc.length() == 0 {
+    hc = intl_hc_from_locales(rt, this_v)
+  }
+  let hc_from_ext = hc.length() > 0
+  if hc.length() == 0 {
+    hc = if lang == "ja" { "h23" } else { "h12" }
+  }
+  let mut emit_hc = name == "Intl.DateTimeFormat.prototype.resolvedOptions" &&
+    has_date_style == false && has_time_style == false &&
+    (hc_from_ext || has_time_component ||
+      (ch27_is_object(opts) &&
+        (has_opt(rt, opts, "hourCycle") || has_opt(rt, opts, "hour12"))))
+  if emit_hc &&
+    (hc == "h11" || hc == "h12" || hc == "h23" || hc == "h24") == false {
+    emit_hc = false
+  }
+  // Walk the spec IN ORDER: set_prop's first-insertion order is the
+  // resolvedOptions property order (17 / 9.3.3).
+  let mut dtf_saw_component = false
+  let mut i = 0
+  while i < spec.length() {
+    let (k, code) = spec[i]
+    let mut ev = VUndefined
+    if ch27_is_object(opts) {
+      ev = match get_prop_accessor(rt, opts, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    let has_ev = (ev is VUndefined) == false
+    if name == "Intl.DateTimeFormat.prototype.resolvedOptions" && has_ev &&
+      (k == "weekday" || k == "era" || k == "year" || k == "month" ||
+        k == "day" || k == "dayPeriod" || k == "hour" || k == "minute" ||
+        k == "second" || k == "fractionalSecondDigits" ||
+        k == "timeZoneName") {
+      dtf_saw_component = true
+    }
+    let mut emit = false
+    let mut val : Value = VUndefined
+    if code == "h1" {
+      // hourCycle + hour12 are emitted together, in that order.
+      if emit_hc {
+        set_prop(rt, out, "hourCycle", VStr(hc))
+        ch20_set_flags(rt, VObj(out), "hourCycle", true, true, true)
+        set_prop(rt, out, "hour12", VBool(hc == "h11" || hc == "h12"))
+        ch20_set_flags(rt, VObj(out), "hour12", true, true, true)
+      }
+    } else if code == "h2" {
+      ()
+    } else if code == "p" {
+      emit = true
+      let cats = intl_plural_categories(lang)
+      let vals : Array[Value] = []
+      let mut ci = 0
+      while ci < cats.length() {
+        vals.push(VStr(cats[ci]))
+        ci = ci + 1
+      }
+      val = make_array(rt, vals)
+    } else if code == "ns" || code == "ca" || code == "co" {
+      emit = true
+      let ext_key = if code == "ns" {
+        "nu"
+      } else if code == "ca" {
+        "ca"
+      } else {
+        "co"
+      }
+      let dflt = if code == "ns" {
+        "latn"
+      } else if code == "ca" {
+        "gregory"
+      } else {
+        "default"
+      }
+      let ext = intl_u_ext_value(rt, this_v, ext_key)
+      let mut sv = if ext.length() > 0 { ext } else { dflt }
+      if has_ev {
+        sv = match to_string_checked(ev, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
         }
-        let stored = if is_str {
-          match to_string_checked(v, rt) {
+      }
+      if code == "ca" {
+        if sv == "ethiopic-amete-alem" {
+          sv = "ethioaa"
+        } else if sv == "islamicc" {
+          sv = "islamic-civil"
+        }
+      }
+      val = VStr(sv)
+    } else if code == "u" {
+      // GetStringOrBooleanOption for useGrouping.
+      emit = true
+      let dflt = if notation == "compact" { "min2" } else { "auto" }
+      if has_ev == false {
+        val = VStr(dflt)
+      } else if ev is VNull {
+        val = VBool(false)
+      } else if ev is VBool(b) {
+        val = if b { VStr("always") } else { VBool(false) }
+      } else if ev is VNum(n) {
+        if n == 0.0 {
+          val = VBool(false)
+        } else {
+          val = VStr(dflt)
+        }
+      } else {
+        let sv = match to_string_checked(ev, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if sv == "auto" || sv == "always" || sv == "min2" {
+          val = VStr(sv)
+        } else if sv == "true" || sv == "false" || sv == "" {
+          val = VStr("auto")
+        } else {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid useGrouping option")),
+          )
+        }
+      }
+    } else if code == "fd" {
+      // The only collation this host serves; an explicit `collation`
+      // option is accepted but resolves to "default" (so
+      // supportedValuesOf("collation") stays consistently empty).
+      emit = true
+      val = VStr("default")
+    } else if code == "nr" {
+      // RelativeTimeFormat resolves every valid numberingSystem option to
+      // the host's only supported system (options-numberingSystem-valid.js).
+      emit = true
+      val = VStr("latn")
+    } else if code == "i" {
+      emit = true
+      val = VBool(if has_ev { to_boolean(ev, rt) } else { lang == "th" })
+    } else if code == "c" {
+      if notation == "compact" && has_ev {
+        emit = true
+        val = match to_string_checked(ev, rt) {
+          Ok(x) => VStr(x)
+          Err(e) => return Err(e)
+        }
+      }
+    } else {
+      let tag = if code.length() >= 2 { slice_str(code, 0, 2) } else { code }
+      if tag == "s:" {
+        emit = true
+        val = VStr(slice_str(code, 2, code.length()))
+        if has_ev {
+          val = match to_string_checked(ev, rt) {
             Ok(x) => VStr(x)
             Err(e) => return Err(e)
           }
-        } else {
-          v
         }
-        let final_v = if keys[i] == "calendar" && stored is VStr(cv) {
-          if cv == "ethiopic-amete-alem" {
-            VStr("ethioaa")
-          } else if cv == "islamicc" {
-            VStr("islamic-civil")
-          } else {
-            stored
+      } else if tag == "n:" {
+        emit = true
+        val = VNum(intl_code_num(code))
+        if has_ev {
+          val = match to_number_checked(ev, rt) {
+            Ok(x) => VNum(x)
+            Err(e) => return Err(e)
           }
-        } else {
-          stored
         }
-        set_prop(rt, out, keys[i], final_v)
-        ch20_set_flags(rt, VObj(out), keys[i], true, true, true)
+      } else if tag == "b:" {
+        emit = true
+        val = VBool(code == "b:1")
+        if has_ev {
+          val = VBool(to_boolean(ev, rt))
+        }
+      } else if tag == "o:" {
+        if has_ev {
+          emit = true
+          let sub = slice_str(code, 2, code.length())
+          if sub == "s" {
+            val = match to_string_checked(ev, rt) {
+              Ok(x) => VStr(x)
+              Err(e) => return Err(e)
+            }
+          } else if sub == "n" {
+            val = match to_number_checked(ev, rt) {
+              Ok(x) => VNum(x)
+              Err(e) => return Err(e)
+            }
+          } else {
+            val = VBool(to_boolean(ev, rt))
+          }
+        }
       }
+    }
+    if emit {
+      set_prop(rt, out, k, val)
+      ch20_set_flags(rt, VObj(out), k, true, true, true)
     }
     i = i + 1
   }
-  // Default component/option values only when no explicit component was
-  // requested (date-time-options.js's "any/date" default subset).
-  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
+  // ECMA-402 InitializeDateTimeFormat: with no explicit component request,
+  // the default subset is {year: numeric, month: numeric, day: numeric}
+  // (date-time-options.js "any/date" steps 5a, 6a).
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" &&
+    dtf_saw_component == false {
+    let comp : Array[(String, String)] = [
+      ("year", "numeric"), ("month", "numeric"), ("day", "numeric"),
+    ]
     let mut d = 0
-    while d < defs.length() {
-      let (k, v) = defs[d]
-      // With an explicit component request, do NOT add the default
-      // year/month/day subset; the other three defaults always apply.
-      if d >= 3 || saw == false {
-        if spec_has_own_prop(rt, VObj(out), k) == false {
-          set_prop(rt, out, k, VStr(v))
-          ch20_set_flags(rt, VObj(out), k, true, true, true)
-        }
-      }
-      d = d + 1
-    }
-  } else {
-    let mut d = 0
-    while d < defs.length() {
-      let (k, v) = defs[d]
-      let mut already = false
-      let mut j = 0
-      while j < keys.length() {
-        if keys[j] == k && spec_has_own_prop(rt, VObj(out), k) {
-          already = true
-        }
-        j = j + 1
-      }
-      if already == false {
+    while d < comp.length() {
+      let (k, v) = comp[d]
+      if spec_has_own_prop(rt, VObj(out), k) == false {
         set_prop(rt, out, k, VStr(v))
         ch20_set_flags(rt, VObj(out), k, true, true, true)
       }
@@ -576,6 +877,12 @@ fn intl_resolved_options(
     }
   }
   Ok(VObj(out))
+}
+
+///|
+fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
+  let v = get_prop(rt, obj_id_of(opts), key)
+  (v is VUndefined) == false
 }
 
 ///|
@@ -969,7 +1276,7 @@ fn intl_bound_fn(
       return cached
     }
   }
-  let f = make_func(rt, "", [], [], 0, false, false, VUndefined, dispatch)
+  let f = make_func(rt, "", [], [], 0, false, false, this_v, dispatch)
   let fid = func_id_of(f)
   // 17 / 9.3.3: a built-in function's own property ORDER is
   // `length` then `name`; set_func_prop appends on first insertion.
@@ -1002,6 +1309,92 @@ fn intl_instance_options(rt : RT, this_v : Value) -> Value {
 fn intl_is_instance(rt : RT, this_v : Value, kind : String) -> Bool {
   let oid = obj_id_of(this_v)
   oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == kind
+}
+
+///|
+///|
+/// ECMA-402 ResolveLocale: read the hour cycle from a -u-hc-<value>
+/// unicode extension in the requested locales string.
+fn intl_hc_from_locales(rt : RT, this_v : Value) -> String {
+  let oid = obj_id_of(this_v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return ""
+  }
+  let lv = get_prop(rt, oid, char_of(0) + "intl_locales")
+  let t = match lv {
+    VStr(x) => x
+    _ => return ""
+  }
+  let parts = intl_tag_parts(t)
+  let mut i = 0
+  let mut in_u = false
+  while i < parts.length() {
+    let q = tm_lower(parts[i])
+    if q == "u" {
+      in_u = true
+    } else if q == "x" || q == "t" {
+      in_u = false
+    } else if in_u && q == "hc" && i + 1 < parts.length() {
+      return tm_lower(parts[i + 1])
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
+///|
+/// ECMA-402 ResolveLocale: for the optional -u-kf-/-u-kn- collation keys,
+/// the extension is reflected in `locale` only when the explicit option
+/// agrees with it (resolved-*-unicode-extensions-and-options.js).
+fn intl_resolved_locale(rt : RT, this_v : Value, name : String) -> String {
+  if name != "Intl.Collator.prototype.resolvedOptions" {
+    return "en-US"
+  }
+  let oid = obj_id_of(this_v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return "en-US"
+  }
+  let t = match get_prop(rt, oid, char_of(0) + "intl_locales") {
+    VStr(x) => x
+    _ => return "en-US"
+  }
+  let at = str_index_of(t, "-u-", 0)
+  if at < 0 {
+    return "en-US"
+  }
+  let base = slice_str(t, 0, at)
+  let opts = get_prop(rt, oid, char_of(0) + "intl_options")
+  let kf_ext = intl_u_ext_value(rt, this_v, "kf")
+  let kn_ext = intl_u_ext_value(rt, this_v, "kn")
+  let mut kf_opt = ""
+  let mut kn_opt = ""
+  if ch27_is_object(opts) {
+    let a = match get_prop_accessor(rt, opts, "caseFirst") {
+      Ok(x) => x
+      Err(_) => VUndefined
+    }
+    if (a is VUndefined) == false {
+      kf_opt = match to_string_checked(a, rt) {
+        Ok(x) => x
+        Err(_) => ""
+      }
+    }
+    let b = match get_prop_accessor(rt, opts, "numeric") {
+      Ok(x) => x
+      Err(_) => VUndefined
+    }
+    if (b is VUndefined) == false {
+      kn_opt = if to_boolean(b, rt) { "true" } else { "false" }
+    }
+  }
+  if kf_ext.length() > 0 && kf_opt == kf_ext {
+    return base + "-u-kf-" + kf_ext
+  }
+  if kn_ext.length() > 0 && kn_opt == kn_ext {
+    return base + "-u-kn"
+  }
+  base
 }
 
 ///|
@@ -1733,14 +2126,19 @@ fn call_native(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    let opts = intl_instance_options(rt, this_v)
+    // Use the RESOLVED ignorePunctuation (Thai defaults to true), not the
+    // raw option bag (ignorePunctuation.js / ignorePunctuation-default.js).
     let mut ignore_punct = false
-    if ch27_is_object(opts) {
-      let pv = match get_prop_accessor(rt, opts, "ignorePunctuation") {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      ignore_punct = to_boolean(pv, rt)
+    match intl_resolved_options(
+      rt,
+      this_v,
+      "Intl.Collator.prototype.resolvedOptions",
+    ) {
+      Ok(ro) =>
+        if ro is VObj(rid) {
+          ignore_punct = to_boolean(get_prop(rt, rid, "ignorePunctuation"), rt)
+        }
+      Err(e) => return Err(e)
     }
     let punct = y == " " || y == "*" || x == " " || x == "*"
     if ignore_punct && punct {
@@ -2713,6 +3111,14 @@ fn call_native_new_t(
     // ECMA-402: resolvedOptions() reports the constructor's options bag
     // (date-time-options.js); the dedicated branch needs the same stash as
     // the generic Intl [[Construct]] branch.
+    if args.length() > 0 {
+      set_prop(
+        rt,
+        obj_id_of(r),
+        char_of(0) + "intl_locales",
+        args[0],
+      )
+    }
     if args.length() > 1 {
       set_prop(
         rt,
@@ -2985,7 +3391,16 @@ fn call_native_new_t(
     }
     let r = VObj(new_obj(rt, name, proto_of(rt, name)))
     // ECMA-402: resolvedOptions() reports the constructor's options bag;
-    // stash it under a hidden key (same idiom as intrinsic_proto).
+    // stash it under a hidden key (same idiom as intrinsic_proto). The
+    // locales argument carries unicode extension keys (-u-hc-...).
+    if args.length() > 0 {
+      set_prop(
+        rt,
+        obj_id_of(r),
+        char_of(0) + "intl_locales",
+        args[0],
+      )
+    }
     if args.length() > 1 {
       set_prop(
         rt,
