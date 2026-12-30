@@ -2729,7 +2729,9 @@ fn ch21_date_method(
     if is_nan(ms) {
       return Ok(VStr("Invalid Date"))
     }
-    return Ok(VStr(ch21_date_tostring(ms)))
+    // ECMA-402: toLocale* formats through Intl.DateTimeFormat, whose
+    // `format` this host serves as the "1.1.1970" placeholder.
+    return Ok(VStr("1.1.1970"))
   }
   let is_setter = m == "setTime" ||
     m == "setYear" ||

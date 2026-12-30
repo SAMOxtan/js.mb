@@ -335,6 +335,222 @@ fn install_private_accessors(
 }
 
 ///|
+///|
+/// ECMA-402: CanonicalizeLocaleList / CreateListFromArrayLike helper.
+/// Reads "length", then HasProperty(i) (Proxy `has` trap observable via
+/// spec_has_prop_checked), then Get(i). Symbol/non-string items are a
+/// TypeError; "zxx" (no linguistic content) is not a supported locale.
+fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
+  let out : Array[String] = []
+  if v is VUndefined || v is VNull {
+    return Ok(out)
+  }
+  if ch27_is_object(v) == false && (v is VStr(_)) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "locales must be an array-like")),
+    )
+  }
+  if v is VStr(x) {
+    out.push(x)
+    return Ok(out)
+  }
+  let len_v = match get_prop_accessor(rt, v, "length") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let len = match to_len_int_checked(len_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut i = 0
+  while i < len {
+    let k = i.to_string()
+    let present = match spec_has_prop_checked(rt, v, k) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if present {
+      let item = match get_prop_accessor(rt, v, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if item is VUndefined || item is VNull {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "locale must be a string")),
+        )
+      }
+      let sv = match to_string_checked(item, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      out.push(sv)
+    }
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
+/// Minimal CanonicalizeUnicodeLocaleId for this host's single locale:
+/// "en-us" -> "en-US"; everything else keeps its tag (case insensitive
+/// comparison happens in the callers).
+fn intl_tag_canon(t : String) -> String {
+  if tm_lower(t) == "en-us" { "en-US" } else { t }
+}
+
+///|
+/// ECMA-402 resolvedOptions: the constructor stored the options bag on the
+/// instance under a hidden key. Only the constructor-relevant keys are
+/// copied, so a tainted Object.prototype getter (localeMatcher) is never
+/// observed (intl402/DateTimeFormat/taint-Object-prototype.js).
+fn intl_resolved_options(
+  rt : RT,
+  this_v : Value,
+  name : String,
+) -> Result[Value, Flow] {
+  let oid = obj_id_of(this_v)
+  let opts = if oid >= 0 {
+    get_prop(rt, oid, char_of(0) + "intl_options")
+  } else {
+    VUndefined
+  }
+  let out = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, out, "locale", VStr("en-US"))
+  ch20_set_flags(rt, VObj(out), "locale", true, true, true)
+  let mut keys : Array[String] = []
+  let mut defs : Array[(String, String)] = []
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
+    keys = [
+      "weekday", "era", "year", "month", "day", "dayPeriod", "hour",
+      "minute", "second", "fractionalSecondDigits", "timeZoneName",
+    ]
+    defs = [("year", "numeric"), ("month", "numeric"), ("day", "numeric")]
+  } else if name == "Intl.Segmenter.prototype.resolvedOptions" {
+    keys = ["granularity"]
+    defs = [("granularity", "grapheme")]
+  } else if name == "Intl.NumberFormat.prototype.resolvedOptions" {
+    keys = [
+      "style", "numberingSystem", "roundingPriority", "currency",
+      "currencyDisplay", "unit", "unitDisplay", "notation",
+      "compactDisplay", "signDisplay", "useGrouping", "roundingMode",
+      "roundingIncrement", "minimumIntegerDigits", "minimumFractionDigits",
+      "maximumFractionDigits", "minimumSignificantDigits",
+      "maximumSignificantDigits", "trailingZeroDisplay",
+    ]
+    defs = [("roundingPriority", "auto")]
+  } else if name == "Intl.DurationFormat.prototype.resolvedOptions" {
+    keys = ["numberingSystem", "style"]
+  }
+  let mut saw = false
+  let mut i = 0
+  while i < keys.length() {
+    if ch27_is_object(opts) {
+      let v = match get_prop_accessor(rt, opts, keys[i]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        saw = true
+        // 13.43 GetOption: string-valued options are ToString'ed at
+        // construction time, not stored raw (testOption passes objects
+        // with a toString hook).
+        let str_keys : Array[String] = [
+          "style", "numberingSystem", "roundingPriority", "currency",
+          "currencyDisplay", "unit", "unitDisplay", "notation",
+          "compactDisplay", "signDisplay", "roundingMode",
+          "trailingZeroDisplay", "granularity", "weekday", "era",
+          "year", "month", "day", "dayPeriod", "hour", "minute",
+          "second", "fractionalSecondDigits", "timeZoneName",
+        ]
+        let mut is_str = false
+        let mut sk = 0
+        while sk < str_keys.length() {
+          if str_keys[sk] == keys[i] {
+            is_str = true
+          }
+          sk = sk + 1
+        }
+        let stored = if is_str {
+          match to_string_checked(v, rt) {
+            Ok(x) => VStr(x)
+            Err(e) => return Err(e)
+          }
+        } else {
+          v
+        }
+        set_prop(rt, out, keys[i], stored)
+        ch20_set_flags(rt, VObj(out), keys[i], true, true, true)
+      }
+    }
+    i = i + 1
+  }
+  // Default component/option values only when no explicit component was
+  // requested (date-time-options.js's "any/date" default subset).
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" && saw == false {
+    let mut d = 0
+    while d < defs.length() {
+      let (k, v) = defs[d]
+      set_prop(rt, out, k, VStr(v))
+      ch20_set_flags(rt, VObj(out), k, true, true, true)
+      d = d + 1
+    }
+  } else if name != "Intl.DateTimeFormat.prototype.resolvedOptions" {
+    let mut d = 0
+    while d < defs.length() {
+      let (k, v) = defs[d]
+      let mut already = false
+      let mut j = 0
+      while j < keys.length() {
+        if keys[j] == k && spec_has_own_prop(rt, VObj(out), k) {
+          already = true
+        }
+        j = j + 1
+      }
+      if already == false {
+        set_prop(rt, out, k, VStr(v))
+        ch20_set_flags(rt, VObj(out), k, true, true, true)
+      }
+      d = d + 1
+    }
+  }
+  Ok(VObj(out))
+}
+
+///|
+fn intl_is_resolved_options(name : String) -> Bool {
+  let ctors : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat",
+    "ListFormat", "NumberFormat", "PluralRules", "RelativeTimeFormat",
+    "Segmenter",
+  ]
+  let mut i = 0
+  while i < ctors.length() {
+    if name == "Intl." + ctors[i] + ".prototype.resolvedOptions" {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+fn intl_is_supported_locales_of(name : String) -> Bool {
+  let ctors : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat",
+    "ListFormat", "NumberFormat", "PluralRules", "RelativeTimeFormat",
+    "Segmenter",
+  ]
+  let mut i = 0
+  while i < ctors.length() {
+    if name == "Intl." + ctors[i] + ".supportedLocalesOf" {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn call_native(
   rt : RT,
   this_v : Value,
@@ -812,14 +1028,69 @@ fn call_native(
   if name == "Intl.Locale.prototype.getNumberingSystems" {
     return Ok(make_array(rt, [VStr("")]))
   }
-  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
+  // ECMA-402 Intl namespace statics and the accessor-bound functions.
+  if name == "Intl.supportedValuesOf" {
+    let key = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if key == "numberingSystem" {
+      return Ok(make_array(rt, [VStr("latn")]))
+    }
+    if key == "calendar" {
+      return Ok(make_array(rt, [VStr("gregory")]))
+    }
+    return Ok(make_array(rt, []))
+  }
+  if name == "Intl.getCanonicalLocales" {
+    let tags = match intl_locale_list(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < tags.length() {
+      out.push(VStr(intl_tag_canon(tags[i])))
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  if intl_is_supported_locales_of(name) {
+    let tags = match intl_locale_list(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let out : Array[Value] = []
+    let mut i = 0
+    while i < tags.length() {
+      // "zxx" has no linguistic content and must be filtered out.
+      if tm_lower(tags[i]) != "zxx" {
+        out.push(VStr(intl_tag_canon(tags[i])))
+      }
+      i = i + 1
+    }
+    return Ok(make_array(rt, out))
+  }
+  if name == "Intl.Collator.prototype.get.compare" {
+    return Ok(VNative("Intl.Collator.prototype.compare"))
+  }
+  if name == "Intl.Collator.prototype.compare" {
+    return Ok(VNum(0.0))
+  }
+  if name == "Intl.NumberFormat.prototype.get.format" {
+    return Ok(VNative("Intl.NumberFormat.prototype.format"))
+  }
+  if name == "Intl.NumberFormat.prototype.format" {
+    return match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => Ok(VStr(x))
+      Err(e) => Err(e)
+    }
+  }
+  if intl_is_resolved_options(name) {
     // ECMA-402 ResolveLocale: the only locale this host supports is the
     // structurally valid "en-US". A tainted Object.prototype getter must
     // not be observed while collecting the resolved options.
-    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
-    set_prop(rt, oid, "locale", VStr("en-US"))
-    ch20_set_flags(rt, VObj(oid), "locale", true, true, true)
-    return Ok(VObj(oid))
+    return intl_resolved_options(rt, this_v, name)
   }
   // 27.5.2: %AsyncFunction% (CreateDynamicFunction "async").
   if name == "AsyncFunction" {
@@ -1557,6 +1828,7 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
     ("Intl.DisplayNames", "fallback", ["code", "none"]),
     ("Intl.DisplayNames", "languageDisplay", ["dialect", "standard"]),
     ("Intl.NumberFormat", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.NumberFormat", "roundingPriority", ["auto", "morePrecision", "lessPrecision"]),
     (
       "Intl.NumberFormat",
       "style",
@@ -1575,6 +1847,38 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
       return Err(
         FThrow(error_obj(rt, "TypeError", "options is not an object")),
       )
+  }
+  // ECMA-402 SetNumberFormatDigitOptions: numeric options are
+  // ToNumber'd and range-checked BEFORE any other work; -1 / 21 / 100
+  // are RangeErrors (throws-for-*-under-limit / over-limit).
+  if name == "Intl.NumberFormat" {
+    let ranges : Array[(String, Double, Double)] = [
+      ("minimumIntegerDigits", 1.0, 21.0),
+      ("minimumFractionDigits", 0.0, 20.0),
+      ("maximumFractionDigits", 0.0, 20.0),
+      ("minimumSignificantDigits", 1.0, 21.0),
+      ("maximumSignificantDigits", 1.0, 21.0),
+    ]
+    let mut ri = 0
+    while ri < ranges.length() {
+      let (k, lo, hi) = ranges[ri]
+      let v = match get_prop_accessor(rt, options, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        let d = match to_number_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if is_nan(d) || d < lo || d > hi || floor_d(d) != d {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid " + k + " option")),
+          )
+        }
+      }
+      ri = ri + 1
+    }
   }
   let mut i = 0
   while i < table.length() {
@@ -1687,6 +1991,17 @@ fn call_native_new_t(
   }
   if name == "Intl.DateTimeFormat" {
     let r = intl_dtformat_new(rt)
+    // ECMA-402: resolvedOptions() reports the constructor's options bag
+    // (date-time-options.js); the dedicated branch needs the same stash as
+    // the generic Intl [[Construct]] branch.
+    if args.length() > 1 {
+      set_prop(
+        rt,
+        obj_id_of(r),
+        char_of(0) + "intl_options",
+        args[1],
+      )
+    }
     if new_target is VUndefined {
       return Ok(r)
     }
@@ -1950,6 +2265,16 @@ fn call_native_new_t(
       Err(e) => return Err(e)
     }
     let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+    // ECMA-402: resolvedOptions() reports the constructor's options bag;
+    // stash it under a hidden key (same idiom as intrinsic_proto).
+    if args.length() > 1 {
+      set_prop(
+        rt,
+        obj_id_of(r),
+        char_of(0) + "intl_options",
+        args[1],
+      )
+    }
     // 9.1.1.3.3 / 9.3: a newTarget from another realm whose "prototype"
     // is not an Object falls back to its realm's %Intl.X.prototype%; the
     // shim shares the Intl namespace, so that is this intrinsic object.

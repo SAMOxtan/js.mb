@@ -1711,6 +1711,14 @@ fn init_runtime(rt : RT) -> Unit {
       let c = make_native_func(rt, mn, "Intl." + mn, "Intl." + mn)
       ch20_store(rt, VObj(intl_id), mn, c)
       ch20_set_flags(rt, VObj(intl_id), mn, true, false, true)
+      // ECMA-402: each Intl constructor owns a supportedLocalesOf static
+      // method. Its length/name fixtures are intrinsic_attrs rows; VNative
+      // projects them through native_own_value (no fake locale data here).
+      if mn != "Locale" {
+        let sl = "Intl." + mn + ".supportedLocalesOf"
+        ch20_store(rt, c, "supportedLocalesOf", VNative(sl))
+        ch20_set_flags(rt, c, "supportedLocalesOf", true, false, true)
+      }
     } else {
       set_method(rt, VObj(intl_id), mn, "Intl." + mn)
     }
@@ -1787,6 +1795,23 @@ fn init_runtime(rt : RT) -> Unit {
     )
     lg = lg + 1
   }
+  // ECMA-402: Intl.Collator.prototype.compare and
+  // Intl.NumberFormat.prototype.format are ACCESSOR properties whose
+  // getters return bound built-in functions. def_getter installs a real
+  // built-in function with name "get <key>", length 0 and the spec
+  // enumerable/configurable flags.
+  def_getter(
+    rt,
+    proto_of(rt, "Intl.Collator"),
+    "compare",
+    "Intl.Collator.prototype.get.compare",
+  )
+  def_getter(
+    rt,
+    proto_of(rt, "Intl.NumberFormat"),
+    "format",
+    "Intl.NumberFormat.prototype.get.format",
+  )
   set_global(rt, "Intl", VObj(intl_id))
   set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
   set_global(rt, "__setCanBlock", VNative("host.setCanBlock"))
