@@ -445,6 +445,23 @@ fn intl_resolved_options(
     defs = [("roundingPriority", "auto")]
   } else if name == "Intl.DurationFormat.prototype.resolvedOptions" {
     keys = ["numberingSystem", "style"]
+  } else if name == "Intl.ListFormat.prototype.resolvedOptions" {
+    keys = ["localeMatcher", "type", "style"]
+    defs = [("type", "conjunction"), ("style", "long")]
+  } else if name == "Intl.RelativeTimeFormat.prototype.resolvedOptions" {
+    keys = ["localeMatcher", "style", "numeric"]
+    // Any valid numberingSystem option resolves to the host's only
+    // supported system, "latn" (options-numberingSystem-valid.js).
+    defs = [
+      ("style", "long"), ("numeric", "always"),
+      ("numberingSystem", "latn"),
+    ]
+  } else if name == "Intl.PluralRules.prototype.resolvedOptions" {
+    keys = ["localeMatcher", "type"]
+    defs = [("type", "cardinal")]
+  } else if name == "Intl.Collator.prototype.resolvedOptions" {
+    keys = ["localeMatcher", "usage", "sensitivity", "ignorePunctuation"]
+    defs = [("usage", "sort")]
   }
   let mut saw = false
   let mut i = 0
@@ -473,7 +490,7 @@ fn intl_resolved_options(
           "year", "month", "day", "dayPeriod", "hour", "minute",
           "second", "fractionalSecondDigits", "timeZoneName",
           "calendar", "numberingSystem", "timeZone", "dateStyle",
-          "timeStyle", "hourCycle",
+          "timeStyle", "hourCycle", "type", "numeric",
         ]
         let mut is_str = false
         let mut sk = 0
@@ -589,6 +606,7 @@ fn intl_segment_data(
   rt : RT,
   input : String,
   index : Int32,
+  with_wordlike : Bool,
 ) -> Value {
   let id = new_obj(rt, "Object", proto_of(rt, "Object"))
   let ch = if index < input.length() {
@@ -599,14 +617,19 @@ fn intl_segment_data(
   set_prop(rt, id, "segment", VStr(ch))
   set_prop(rt, id, "index", VNum(index.to_double()))
   set_prop(rt, id, "input", VStr(input))
-  set_prop(rt, id, "isWordLike", VBool(false))
+  // ECMA-402: only a "word" granularity exposes isWordLike; grapheme and
+  // sentence segment data have NO own property of that name.
+  if with_wordlike {
+    set_prop(rt, id, "isWordLike", VBool(false))
+  }
   VObj(id)
 }
 
 ///|
-fn intl_segments_new(rt : RT, input : String) -> Value {
+fn intl_segments_new(rt : RT, input : String, granularity : String) -> Value {
   let id = new_obj(rt, "Segments", proto_of(rt, "Object"))
   set_prop(rt, id, char_of(0) + "seg_input", VStr(input))
+  set_prop(rt, id, char_of(0) + "seg_granularity", VStr(granularity))
   // containing: real built-in function object with name "containing",
   // length 1, writable:false / enumerable:false / configurable:true.
   let f = make_func(
@@ -634,6 +657,36 @@ fn intl_segments_new(rt : RT, input : String) -> Value {
   set_prop(rt, id, ikey, VFunc(gid))
   ch20_set_flags(rt, VObj(id), ikey, true, false, true)
   VObj(id)
+}
+
+///|
+///|
+/// ECMA-402 numberingSystem production: (3*8alphanum) *("-" (3*8alphanum)).
+fn intl_numbering_system_ok(t : String) -> Bool {
+  if t.length() == 0 {
+    return false
+  }
+  let mut seg = 0
+  let mut i = 0
+  while i < t.length() {
+    let c = t[i].to_int()
+    if c == 45 {
+      if seg < 3 || seg > 8 {
+        return false
+      }
+      seg = 0
+    } else if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) {
+      seg = seg + 1
+      if seg > 8 {
+        return false
+      }
+    } else {
+      return false
+    }
+    i = i + 1
+  }
+  seg >= 3 && seg <= 8
 }
 
 ///|
@@ -1150,7 +1203,27 @@ fn call_native(
       Ok(x) => x
       Err(e) => return Err(e)
     }
-    return Ok(intl_segments_new(rt, input))
+    // Resolve the granularity from the constructor's stashed options bag.
+    let sid = obj_id_of(this_v)
+    let sopts = if sid >= 0 {
+      get_prop(rt, sid, char_of(0) + "intl_options")
+    } else {
+      VUndefined
+    }
+    let mut gran = "grapheme"
+    if ch27_is_object(sopts) {
+      let gv = match get_prop_accessor(rt, sopts, "granularity") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (gv is VUndefined) == false {
+        gran = match to_string_checked(gv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      }
+    }
+    return Ok(intl_segments_new(rt, input, gran))
   }
   if name == "Intl.Segmenter.prototype.containing" {
     let id = obj_id_of(this_v)
@@ -1167,11 +1240,22 @@ fn call_native(
       VStr(x) => x
       _ => ""
     }
-    let idx = spec_to_integer_or_infinity(arg(args, 0), rt)
+    let gran = match get_prop(rt, id, char_of(0) + "seg_granularity") {
+      VStr(x) => x
+      _ => "grapheme"
+    }
+    // 7.1.4 ToNumber is an abrupt channel here: Symbol / BigInt indices
+    // throw TypeError (index-throws.js), while objects with
+    // toString/valueOf hooks are converted first (zero-index.js).
+    let n = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let idx = spec_to_integer_or_infinity(VNum(n), rt)
     if idx < 0.0 || idx >= input.length().to_double() {
       return Ok(VUndefined)
     }
-    return Ok(intl_segment_data(rt, input, idx.to_int()))
+    return Ok(intl_segment_data(rt, input, idx.to_int(), gran == "word"))
   }
   if name == "Intl.Segmenter.prototype.Symbol.iterator" {
     let id = obj_id_of(this_v)
@@ -1188,10 +1272,14 @@ fn call_native(
       VStr(x) => x
       _ => ""
     }
+    let gran = match get_prop(rt, id, char_of(0) + "seg_granularity") {
+      VStr(x) => x
+      _ => "grapheme"
+    }
     let vals : Array[Value] = []
     let mut i = 0
     while i < input.length() {
-      vals.push(intl_segment_data(rt, input, i))
+      vals.push(intl_segment_data(rt, input, i, gran == "word"))
       i = i + 1
     }
     return Ok(ch27_make_iterator_spec(rt, vals, ""))
@@ -1978,8 +2066,9 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
     ("Intl.PluralRules", "localeMatcher", ["lookup", "best fit"]),
     ("Intl.PluralRules", "type", ["cardinal", "ordinal"]),
     ("Intl.RelativeTimeFormat", "localeMatcher", ["lookup", "best fit"]),
-    ("Intl.RelativeTimeFormat", "numeric", ["always", "auto"]),
+    ("Intl.RelativeTimeFormat", "numberingSystem", []),
     ("Intl.RelativeTimeFormat", "style", ["long", "short", "narrow"]),
+    ("Intl.RelativeTimeFormat", "numeric", ["always", "auto"]),
     ("Intl.Segmenter", "localeMatcher", ["lookup", "best fit"]),
     ("Intl.Segmenter", "granularity", ["grapheme", "word", "sentence"]),
     ("Intl.Collator", "localeMatcher", ["lookup", "best fit"]),
@@ -2079,7 +2168,17 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
           }
           j = j + 1
         }
-        if ok == false {
+        // An empty allowed list marks a read-only string option
+        // (numberingSystem): Get + ToString are observable, but the
+        // validation is the ECMA-402 numberingSystem grammar, not an enum.
+        if ctor == "Intl.RelativeTimeFormat" &&
+          key == "numberingSystem" &&
+          intl_numbering_system_ok(sv) == false {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")),
+          )
+        }
+        if ok == false && allowed.length() > 0 {
           return Err(
             FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")),
           )
