@@ -543,6 +543,7 @@ var __agentHost = (function () {
   var reportWaiters = [];   // resolve functions from getReportAsync
   var virtNow = Date.now();
   var clockOverride = null; // replayed agent's pre-wait clock reading
+  var sleepTicks = 0;       // bounded escape for atomicsHelper.getReport
   var waiting = [];         // {agent, buf, idx, deadline} in FIFO wake order
   var broadcastVal = null;
   var inAgent = -1;
@@ -742,12 +743,21 @@ var __agentHost = (function () {
     // broadcast, and wake()/timeoutAll() replay continuations immediately.
   }
   function takeReport() {
+    var d = nextDeadline();
     if (!reports.length) {
-      var d = nextDeadline();
       if (d !== Infinity && d > virtNow) virtNow = d;
       advance(0);
     }
-    return reports.length ? reports.shift() : "agent not supported";
+    if (reports.length) { sleepTicks = 0; return reports.shift(); }
+    // No report yet: null lets atomicsHelper.getReportAsync keep polling and
+    // atomicsHelper.getReport keep sleeping. After enough sleeps with no
+    // possible waiter, return the stub so the latter loop cannot spin.
+    d = nextDeadline();
+    if (d === Infinity && sleepTicks > 64) {
+      sleepTicks = 0;
+      return "agent not supported";
+    }
+    return null;
   }
 
   return function () {
@@ -757,6 +767,19 @@ var __agentHost = (function () {
         agents.push({ src: String(src), phase: "new", prefixAdds: 0, wait: null });
       },
       report: function (msg) {
+        var self = this;
+        // INTERPRETING.md: report() accepts the resolved value of a thenable.
+        // waitAsync cases pass `Atomics.waitAsync(...).value` without await.
+        if (msg !== null &&
+            (typeof msg === "object" || typeof msg === "function")) {
+          try {
+            if (typeof msg.then === "function") {
+              msg.then(function (v) { self.report(v); },
+                       function (e) { self.report(String(e)); });
+              return;
+            }
+          } catch (e) { /* fall through to String(msg) */ }
+        }
         var v = String(msg);
         if (reportWaiters.length) { reportWaiters.shift()(v); }
         else { reports.push(v); }
@@ -784,8 +807,8 @@ var __agentHost = (function () {
         while (Number(ta[idx]) !== Number(n) && guard++ < 64) schedule();
       },
       tryYield: function () { schedule(); },
-      trySleep: function (ms) { advance(sleepMs(ms)); },
-      sleep: function (ms) { advance(sleepMs(ms)); },
+      trySleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
+      sleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
       leaving: function () {
         if (inAgent >= 0) agents[inAgent].phase = "done";
       },
