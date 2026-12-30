@@ -2376,7 +2376,7 @@ fn instance_of_pid(rt : RT, a : Value, pid : Int32) -> Result[Bool, Flow] {
 /// reportable InternalError completion, one failing case, and a live batch.
 fn budget_concat(rt : RT, a : String, b : String) -> Result[String, Flow] {
   let n = a.length() + b.length()
-  if n > 8388608 || rt.str_bytes[0] + n > 67108864 {
+  if n > 8388608 || rt.str_bytes[0] + n > 134217728 {
     return Err(FError("host string memory budget exceeded"))
   }
   rt.str_bytes[0] = rt.str_bytes[0] + n

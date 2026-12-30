@@ -810,6 +810,32 @@ fn gen_subst_awaits(
 ///|
 /// One CEK step. `stack` is the live continuation; the function returns the
 /// next control. Suspension/termination is handled by the driver.
+///|
+/// 13.3.6.2: evaluate an EMember callee's base exactly ONCE. The hidden
+/// binding keeps GetThisValue(ref) correct while KCallCallee's
+/// make_ref_from_expr re-resolution becomes side-effect free. Bases with
+/// Yield/Await are left alone: those belong to the CEK's own step frames.
+fn gen_cache_call_base(rt : RT, env : Int32, tv : Value, ce : Expr) -> Expr {
+  match ce {
+    EMember(o, k) =>
+      if (o is EIdent(_)) || gen_expr_has_yield(o) {
+        ce
+      } else {
+        match result_of_comp(eval_expr(rt, env, tv, o)) {
+          Ok(ov) => {
+            let nm = char_of(0) + "bgen_cta" +
+              next_tmpl_site_base().to_string()
+            rt.envs[env].vars[nm] = ov
+            EMember(EIdent(nm), k)
+          }
+          Err(_) => ce
+        }
+      }
+    _ => ce
+  }
+}
+
+///|
 fn gen_step_expr(
   rt : RT,
   e : Expr,
@@ -861,8 +887,16 @@ fn gen_step_expr(
       CEval(c, env, tv)
     }
     ECall(ce, xs, opt) => {
-      stack.push(KCallCallee(ce, xs, opt, env, tv))
-      CEval(ce, env, tv)
+      // 13.3.6.2: KCallCallee re-resolves `ce` through
+      // make_ref_from_expr to get GetThisValue(ref). Re-evaluating the
+      // whole callee expression ran its side effects TWICE (a Promise
+      // chain inside an async body registered two sets of reactions ->
+      // $DONE called twice). Park a side-effectful EMember base in a
+      // hidden binding first; re-resolving an EIdent is inert and yields
+      // the same this value (with-bases keep their own EIdent path).
+      let ce2 = gen_cache_call_base(rt, env, tv, ce)
+      stack.push(KCallCallee(ce2, xs, opt, env, tv))
+      CEval(ce2, env, tv)
     }
     ENew(ce, xs) => {
       stack.push(KNewCallee(xs, env, tv))

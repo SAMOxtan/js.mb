@@ -971,6 +971,25 @@ var __agentHost = (function () {
     return null;
   }
 
+  // test262 agent contract: setTimeout drives the polling loops used by
+  // Atomics.waitAsync timeout cases. atomicsHelper.js PAVES
+  // `$262.agent.setTimeout = setTimeout` and only defines its own
+  // Date.now()-based shim when `this.setTimeout === undefined`. Publish a
+  // GLOBAL setTimeout first: the helper then keeps our virtual-clock version
+  // instead of installing a real-time one that never advances virtNow.
+  function hostSetTimeout(fn, ms) {
+    var delay = sleepMs(ms);
+    Promise.resolve().then(function () {
+      // Zero-delay polls still advance one tick so a 1ms waitAsync waiter
+      // (deadline = virtNow + waitMs(timeout)) can expire instead of
+      // spinning forever with no report.
+      advance(delay > 0 ? delay : 1);
+      try { fn(); } catch (e) { /* keep the queue alive */ }
+    });
+    return 0;
+  }
+  globalThis.setTimeout = hostSetTimeout;
+
   return function () {
     return {
       setCanBlock: function (v) { __setCanBlock(v); },
@@ -1033,6 +1052,7 @@ var __agentHost = (function () {
         while (Number(ta[idx]) !== Number(n) && guard++ < 64) schedule();
       },
       tryYield: function () { schedule(); },
+      setTimeout: hostSetTimeout,
       trySleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
       sleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
       leaving: function () {

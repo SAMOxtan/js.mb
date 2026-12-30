@@ -387,7 +387,7 @@ fn tick(rt : RT) -> Bool {
   // so a 100000 cap aborted it with "host execution budget exceeded" while
   // exec_steps still had 251M ticks left. 400000 is measured to keep the
   // wasm heap well below the ~1.4GB SIGTRAP limit (str_bytes stays capped).
-  if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 67108864 ||
+  if rt.exec_steps[0] <= 0 || rt.str_bytes[0] > 134217728 ||
     rt.objs.length() > 400000 {
     false
   } else {
@@ -1989,7 +1989,7 @@ fn to_string(v : Value, rt : RT) -> String {
           // so a million-element join could otherwise grow the wasm heap to
           // SIGTRAP. A truncated string is one failing case, not a dead host.
           if out.length() > 8388608 {
-            rt.str_bytes[0] = 67108865
+            rt.str_bytes[0] = 134217729
             return out
           }
           if i > 0 {

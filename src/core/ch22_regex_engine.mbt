@@ -1780,16 +1780,27 @@ fn ch22r_match_node(
     }
     Ch22rNBack(g) => {
       let s0 = 2 * (g - 1)
+      // 22.2.2.4: in backward matching the capture pairs are mirrored
+      // into the reversed-prefix space. Project them back to the ORIGINAL
+      // Input before reading: a group captured by a preceding lookahead
+      // lies at/after the lookbehind's start and mirrors to a NEGATIVE
+      // coordinate ([-1,0]), which must still be readable. Backward
+      // matching consumes the captured text in REVERSE order.
+      let bcaps = if ctx.backward {
+        ch22r_mirror_caps(caps, ctx.orig_pos)
+      } else {
+        caps
+      }
       let has = g >= 1 &&
-        s0 + 1 < caps.length() &&
-        caps[s0] >= 0 &&
-        caps[s0 + 1] >= 0
+        s0 + 1 < bcaps.length() &&
+        bcaps[s0] >= 0 &&
+        bcaps[s0 + 1] >= 0
       if has == false {
         // An unset group's backreference matches the empty string.
         return k(pos, caps)
       }
-      let st = caps[s0]
-      let en = caps[s0 + 1]
+      let st = bcaps[s0]
+      let en = bcaps[s0 + 1]
       let n2 = en - st
       if pos + n2 > len {
         return false
@@ -1797,12 +1808,12 @@ fn ch22r_match_node(
       let mut i = 0
       let mut ok = true
       while i < n2 {
-        if ch22r_char_eq(
-            s.at(st + i).to_int(),
-            s.at(pos + i).to_int(),
-            ctx.fold,
-            ctx.unicode,
-          ) ==
+        let cap_ch = if ctx.backward {
+          ctx.orig_units[en - 1 - i].to_int()
+        } else {
+          s.at(st + i).to_int()
+        }
+        if ch22r_char_eq(cap_ch, s.at(pos + i).to_int(), ctx.fold, ctx.unicode) ==
           false {
           ok = false
         }
@@ -2397,7 +2408,11 @@ fn ch22r_mirror_caps(caps : Array[Int32], pos : Int32) -> Array[Int32] {
   while i + 1 < out.length() {
     let a = out[i]
     let b = out[i + 1]
-    if a >= 0 && b >= 0 {
+    // Only the genuinely-unset pair (-1, -1) is left alone. A pair whose
+    // start mirrored to -1 (capture at/after the lookbehind start) is a
+    // VALID backward-space interval and MUST be mapped back, otherwise the
+    // involution breaks and the group is reported unset.
+    if a >= 0 || b >= 0 {
       out[i] = pos - b
       out[i + 1] = pos - a
     }
