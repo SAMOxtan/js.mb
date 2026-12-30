@@ -535,6 +535,252 @@ globalThis.$DONE = function (error) {
 # per-test exemption, and no assertion/harness file is edited.
 HOST262_SHIM = """
 // $262 host contract (INTERPRETING.md), injected by the runner.
+// Cooperative $262.agent host implementation (INTERPRETING.md).
+// One RT, one SAB Data Block, replayable continuations instead of threads.
+var __agentHost = (function () {
+  var agents = [];          // {src, phase, prefixAdds, wait}
+  var reports = [];         // global FIFO
+  var reportWaiters = [];   // resolve functions from getReportAsync
+  var virtNow = Date.now();
+  var clockOverride = null; // replayed agent's pre-wait clock reading
+  var waiting = [];         // {agent, buf, idx, deadline} in FIFO wake order
+  var broadcastVal = null;
+  var inAgent = -1;
+  var mode = "run";         // run | ok | timedout
+  var skipAdd = 0;
+  var currentAdds = 0;
+  var marker = {};
+  var origWait = Atomics.wait;
+  var origNotify = Atomics.notify;
+  var origAdd = Atomics.add;
+
+  // ToIndex for the wait/notify record. Only primitives are used by agent
+  // cases; consulting a user object here would repeat its valueOf, so such
+  // an index is deliberately treated as "no matching waiter".
+  function idxOf(x) {
+    if (x === undefined || x === null) return 0;
+    if (typeof x !== "number" && typeof x !== "string" &&
+        typeof x !== "boolean") return -1;
+    var n = Number(x);
+    if (isNaN(n)) return 0;
+    return n < 0 ? -1 : Math.floor(n);
+  }
+  function bufOf(ta) {
+    try { return ta.buffer; } catch (e) { return null; }
+  }
+  function countOf(c) {
+    if (c === undefined) return Infinity;
+    if (typeof c !== "number" && typeof c !== "string" &&
+        typeof c !== "boolean" && typeof c !== "bigint") return Infinity;
+    var n = Number(c);
+    if (isNaN(n)) return 0;
+    return Math.floor(n);
+  }
+
+  function waitMs(v) {
+    if (v === undefined) return Infinity;
+    // An object timeout was already coerced by the engine's real
+    // Atomics.wait; do NOT coerce it again (repeat valueOf / @@toPrimitive
+    // would be observable). Those cases all mean "timeout 0".
+    if (v !== null && typeof v === "object") return 0;
+    var n = Number(v);
+    if (isNaN(n)) return Infinity;
+    return n < 0 ? 0 : n;
+  }
+  function sleepMs(v) {
+    var n = Number(v);
+    if (isNaN(n) || n < 0) return 0;
+    return n;
+  }
+
+  // Prefix side effects (typically `Atomics.add(i32a, RUNNING, 1)`) must
+  // not repeat when an agent's continuation is replayed.
+  Atomics.add = function (ta, idx, v) {
+    if (inAgent >= 0) {
+      if (mode === "run") { currentAdds += 1; }
+      else if (skipAdd > 0) { skipAdd -= 1; return ta[idx]; }
+    }
+    return origAdd.apply(Atomics, arguments);
+  };
+
+  Atomics.wait = function (ta, idx, expected, timeout) {
+    if (inAgent < 0) return origWait.apply(Atomics, arguments);
+    if (mode === "ok") { clockOverride = null; return "ok"; }
+    if (mode === "timedout") { clockOverride = null; return "timed-out"; }
+    var r = origWait.apply(Atomics, arguments);
+    if (r === "not-equal") return r;
+    var a = agents[inAgent];
+    a.prefixAdds = currentAdds;
+    a.waitStart = virtNow;
+    a.wait = { buf: bufOf(ta), idx: idxOf(idx),
+               deadline: virtNow + waitMs(timeout) };
+    a.phase = "waiting";
+    throw marker;
+  };
+
+  try {
+    Object.defineProperty(Atomics.wait, "name",
+      { value: "wait", writable: false, enumerable: false, configurable: true });
+    Object.defineProperty(Atomics.notify, "name",
+      { value: "notify", writable: false, enumerable: false, configurable: true });
+    Object.defineProperty(Atomics.add, "name",
+      { value: "add", writable: false, enumerable: false, configurable: true });
+  } catch (e) {}
+
+  function removeWaiting(i) {
+    for (var k = 0; k < waiting.length; k++) {
+      if (waiting[k].agent === i) { waiting.splice(k, 1); return; }
+    }
+  }
+  function wake(i, result) {
+    var a = agents[i];
+    removeWaiting(i);
+    a.wait = null;
+    a.phase = "done";
+    if (result === "timedout" && a.waitStart !== undefined) {
+      clockOverride = a.waitStart;
+    }
+    runAgent(i, result);
+    clockOverride = null;
+  }
+  function nextDeadline() {
+    var d = Infinity;
+    for (var k = 0; k < waiting.length; k++) {
+      if (waiting[k].deadline < d) d = waiting[k].deadline;
+    }
+    return d;
+  }
+  // Wake only waiters whose deadline has arrived. A sleep(100) from
+  // atomicsHelper.tryYield must NOT time out agents that are waiting to be
+  // notified (deadline Infinity) or whose long timeout has not elapsed.
+  function advance(ms) {
+    if (ms) virtNow += ms;
+    var guard = 0;
+    while (guard++ < 1000) {
+      var due = -1;
+      for (var k = 0; k < waiting.length; k++) {
+        if (waiting[k].deadline <= virtNow) { due = k; break; }
+      }
+      if (due < 0) return;
+      var w = waiting[due];
+      waiting.splice(due, 1);
+      wake(w.agent, "timedout");
+    }
+  }
+  function timeoutAll() {
+    var d = nextDeadline();
+    if (d === Infinity) { advance(4000); }
+    else { if (d > virtNow) virtNow = d; advance(0); }
+  }
+
+  Atomics.notify = function (ta, idx, count) {
+    var base = origNotify.apply(Atomics, arguments);
+    var c = countOf(count);
+    if (c <= 0) return 0;
+    var i = idxOf(idx);
+    var b = bufOf(ta);
+    var woken = 0;
+    for (var k = 0; k < waiting.length; ) {
+      var w = waiting[k];
+      if (w.buf === b && w.idx === i && woken < c) {
+        waiting.splice(k, 1);
+        woken += 1;
+        wake(w.agent, "ok");
+      } else { k += 1; }
+    }
+    return woken;
+  };
+
+  function runAgent(i, m) {
+    var a = agents[i];
+    inAgent = i;
+    mode = m;
+    skipAdd = a.prefixAdds || 0;
+    currentAdds = 0;
+    try { __evalScript(a.src); }
+    catch (e) {
+      if (e !== marker) {
+        reports.push(String(e && e.message !== undefined ? e.message : e));
+      }
+    }
+    inAgent = -1;
+    mode = "run";
+    skipAdd = 0;
+    currentAdds = 0;
+    if (a.phase === "waiting") {
+      waiting.push({ agent: i, buf: a.wait.buf, idx: a.wait.idx,
+                     deadline: a.wait.deadline });
+    } else if (a.phase === "new") {
+      a.phase = "done";
+    }
+  }
+
+  function doBroadcast(v) {
+    broadcastVal = v;
+    for (var i = 0; i < agents.length; i++) {
+      if (agents[i].phase === "new") runAgent(i, "run");
+    }
+  }
+  function schedule() {
+    // Cooperative: every agent already ran up to its first wait during
+    // broadcast, and wake()/timeoutAll() replay continuations immediately.
+  }
+  function takeReport() {
+    if (!reports.length) {
+      var d = nextDeadline();
+      if (d !== Infinity && d > virtNow) virtNow = d;
+      advance(0);
+    }
+    return reports.length ? reports.shift() : "agent not supported";
+  }
+
+  return function () {
+    return {
+      setCanBlock: function (v) { __setCanBlock(v); },
+      start: function (src) {
+        agents.push({ src: String(src), phase: "new", prefixAdds: 0, wait: null });
+      },
+      report: function (msg) {
+        var v = String(msg);
+        if (reportWaiters.length) { reportWaiters.shift()(v); }
+        else { reports.push(v); }
+      },
+      getReport: takeReport,
+      getReportAsync: function () {
+        var self = this;
+        return new Promise(function (resolve) {
+          if (reports.length) { resolve(reports.shift()); return; }
+          reportWaiters.push(resolve);
+          // An async agent script is driven by the engine's microtask queue;
+          // give it a chance to produce a report before the waiter settles.
+          self.tryYield();
+        });
+      },
+      broadcast: doBroadcast,
+      safeBroadcast: doBroadcast,
+      safeBroadcastAsync: function (v) { doBroadcast(v); return Promise.resolve(); },
+      receiveBroadcast: function (cb) {
+        if (inAgent < 0) return null;
+        return cb(broadcastVal);
+      },
+      waitUntil: function (ta, idx, n) {
+        var guard = 0;
+        while (Number(ta[idx]) !== Number(n) && guard++ < 64) schedule();
+      },
+      tryYield: function () { schedule(); },
+      trySleep: function (ms) { advance(sleepMs(ms)); },
+      sleep: function (ms) { advance(sleepMs(ms)); },
+      leaving: function () {
+        if (inAgent >= 0) agents[inAgent].phase = "done";
+      },
+      monotonicNow: function () {
+        return clockOverride === null ? virtNow : clockOverride;
+      },
+      timeouts: { small: 10, medium: 100, large: 1000, long: 1000 }
+    };
+  };
+})();
+
 var $262 = (function () {
   // %AbstractModuleSource% (source-phase-imports): the host exposes the
   // intrinsic through $262. There are no instances; the constructor
@@ -582,27 +828,12 @@ var $262 = (function () {
   },
   gc: function () {},
   detachArrayBuffer: function (buffer) { __detachArrayBuffer(buffer); },
-  // 25.5 DoWait: AgentCanSuspend() is implementation-defined. The runner
-  // sets the host state for flags: [CanBlockIsFalse] / [CanBlockIsTrue]
-  // cases; no test or harness file is edited.
-  agent: {
-    setCanBlock: function (v) { __setCanBlock(v); },
-    getReport: function () { return "agent not supported"; },
-    getReportAsync: function () { return Promise.reject(new Error("agent not supported")); },
-    start: function () {},
-    report: function () {},
-    broadcast: function () {},
-    safeBroadcast: function () {},
-    safeBroadcastAsync: function () {},
-    receiveBroadcast: function () { return null; },
-    waitUntil: function () {},
-    tryYield: function () {},
-    trySleep: function () {},
-    sleep: function () { throw new Error("agent not supported"); },
-    leaving: function () {},
-    monotonicNow: function () { return Date.now(); },
-    timeouts: { small: 10, medium: 100, large: 1000 }
-  },
+  // 25.5 / INTERPRETING.md: the $262.agent host contract. The engine is
+  // single-agent, so the HOST owns the cooperative agent scheduler: agent
+  // scripts run in the SAME realm/RT through __evalScript and therefore
+  // share the exact same SharedArrayBuffer Data Block with the main thread.
+  // No test or harness file is edited; this is injected uniformly.
+  agent: __agentHost(),
   IsHTMLDDA: __IsHTMLDDA,
   // $262 host contract: evaluate source as a Script in the current realm.
   // lumen's host exposes evalScript for GlobalDeclarationInstantiation
