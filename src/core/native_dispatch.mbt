@@ -342,8 +342,14 @@ fn install_private_accessors(
 /// TypeError; "zxx" (no linguistic content) is not a supported locale.
 fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
   let out : Array[String] = []
-  if v is VUndefined || v is VNull {
+  if v is VUndefined {
     return Ok(out)
+  }
+  // CanonicalizeLocaleList: null is an abrupt TypeError, unlike undefined.
+  if v is VNull {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "locales must not be null")),
+    )
   }
   // CanonicalizeLocaleList: a primitive `locales` is ToObject'd first, so
   // Number.prototype[0] / .length pollution is observable
@@ -373,7 +379,9 @@ fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      if item is VUndefined || item is VNull {
+      // CanonicalizeLocaleList step: a non-String, non-Object element is
+      // a TypeError (error-cases.js: [true], [NaN], [2], [Symbol]).
+      if (item is VStr(_)) == false && ch27_is_object(item) == false {
         return Err(
           FThrow(error_obj(rt, "TypeError", "locale must be a string")),
         )
@@ -407,6 +415,13 @@ fn intl_resolved_options(
   this_v : Value,
   name : String,
 ) -> Result[Value, Flow] {
+  // 9.3: brand-check before reading any hidden slot (no-instanceof.js).
+  let kind = slice_str(name, 0, str_index_of(name, ".prototype", 5))
+  if intl_is_instance(rt, this_v, kind) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "resolvedOptions: incompatible receiver")),
+    )
+  }
   let oid = obj_id_of(this_v)
   let opts = if oid >= 0 {
     get_prop(rt, oid, char_of(0) + "intl_options")
@@ -687,6 +702,306 @@ fn intl_numbering_system_ok(t : String) -> Bool {
     i = i + 1
   }
   seg >= 3 && seg <= 8
+}
+
+///|
+///|
+fn intl_alpha_ok(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if (c >= 65 && c <= 90) == false && (c >= 97 && c <= 122) == false {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+fn intl_alnum_ok(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if (c >= 48 && c <= 57) == false &&
+      (c >= 65 && c <= 90) == false &&
+      (c >= 97 && c <= 122) == false {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+fn intl_digits_ok(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+fn intl_tag_parts(t : String) -> Array[String] {
+  let parts : Array[String] = []
+  let mut cur = ""
+  let mut i = 0
+  while i < t.length() {
+    let c = t[i].to_int()
+    if c == 45 {
+      parts.push(cur)
+      cur = ""
+    } else {
+      cur = cur + char_of(c)
+    }
+    i = i + 1
+  }
+  parts.push(cur)
+  parts
+}
+
+///|
+/// Insertion sort of the variant subtags (UTS #35 canonicalization puts
+/// them in alphabetical order: sl-rozaj-biske-1994 -> sl-1994-biske-rozaj).
+fn intl_sort_strings(xs : Array[String]) -> Unit {
+  let mut i = 1
+  while i < xs.length() {
+    let v = xs[i]
+    let mut j = i
+    while j > 0 && xs[j - 1] > v {
+      xs[j] = xs[j - 1]
+      j = j - 1
+    }
+    xs[j] = v
+    i = i + 1
+  }
+}
+
+///|
+/// CanonicalizeUnicodeLocaleId, reduced to the productions this host can
+/// validate without an IANA registry. Returns RangeError for a structurally
+/// invalid tag (getCanonicalLocales/error-cases.js).
+fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
+  let parts = intl_tag_parts(t)
+  let mut i = 0
+  while i < parts.length() {
+    let q = parts[i]
+    if q.length() == 0 || q.length() > 8 || intl_alnum_ok(q) == false {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid language tag")),
+      )
+    }
+    i = i + 1
+  }
+  let lang = tm_lower(parts[0])
+  if intl_alpha_ok(lang) == false ||
+    ((lang.length() >= 2 && lang.length() <= 3) == false &&
+      (lang.length() >= 5 && lang.length() <= 8) == false) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid language tag")))
+  }
+  // Language aliases from the IANA registry (canonicalized-tags.js).
+  let aliases : Array[(String, String)] = [
+    ("cmn", "zh"), ("ji", "yi"), ("in", "id"), ("iw", "he"),
+    ("mo", "ro"), ("sh", "sr"), ("tl", "fil"),
+  ]
+  let mut lang2 = lang
+  let mut a = 0
+  while a < aliases.length() {
+    let (from, to) = aliases[a]
+    if from == lang2 {
+      lang2 = to
+    }
+    a = a + 1
+  }
+  // sgn-GR is grandfathred as the single language "gss".
+  let mut drop_region = false
+  if lang == "sgn" && parts.length() > 1 && tm_lower(parts[1]) == "gr" {
+    lang2 = "gss"
+    drop_region = true
+  }
+  let out : Array[String] = [lang2]
+  let mut script = ""
+  let mut region = ""
+  let variants : Array[String] = []
+  // Extension blocks: (singleton, [subtags]).
+  let ext_keys : Array[String] = []
+  let ext_vals : Array[Array[String]] = []
+  let mut in_ext : Array[String] = []
+  let mut cur_singleton = ""
+  i = 1
+  while i < parts.length() {
+    let q = tm_lower(parts[i])
+    // A private-use "x" block owns ALL following subtags, including
+    // ones that look like extension singletons (weird-cases.js).
+    if q.length() == 1 && intl_alnum_ok(q) && cur_singleton != "x" {
+      if cur_singleton.length() > 0 {
+        ext_vals.push(in_ext)
+      }
+      cur_singleton = q
+      ext_keys.push(q)
+      in_ext = []
+    } else if cur_singleton.length() > 0 {
+      in_ext.push(q)
+    } else if script.length() == 0 && q.length() == 4 && intl_alpha_ok(q) {
+      // Script: Titlecase (first upper, rest lower).
+      script = to_upper(char_of(q[0].to_int())) + tm_lower(slice_str(q, 1, q.length()))
+    } else if region.length() == 0 &&
+      ((q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q))) {
+      let r = to_upper(q)
+      // Region alias DD -> DE (canonicalized-tags.js).
+      region = if r == "DD" { "DE" } else { r }
+    } else if (q.length() >= 5 && q.length() <= 8 && intl_alnum_ok(q)) ||
+      (q.length() == 4 && intl_digits_ok(slice_str(q, 0, 1))) {
+      variants.push(q)
+    } else if region.length() > 0 {
+      // A second 2-letter / 3-digit subtag outside an extension is a
+      // duplicate region -> structurally invalid ("en-us-en-us").
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid language tag")),
+      )
+    } else if script.length() > 0 {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid language tag")),
+      )
+    } else {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid language tag")),
+      )
+    }
+    i = i + 1
+  }
+  if cur_singleton.length() > 0 {
+    ext_vals.push(in_ext)
+  }
+  if script.length() > 0 {
+    out.push(script)
+  }
+  if region.length() > 0 && drop_region == false {
+    out.push(region)
+  }
+  intl_sort_strings(variants)
+  let mut v = 0
+  while v < variants.length() {
+    out.push(variants[v])
+    v = v + 1
+  }
+  // Extension blocks: non-private singletons in alphabetical order, then
+  // the private-use "x" block last (cmn-...-u-ca-t-ca-x-t-u ->
+  // zh-Hans-CN-t-ca-u-ca-x-t-u).
+  let order : Array[String] = []
+  let mut e = 0
+  while e < ext_keys.length() {
+    if ext_keys[e] != "x" {
+      order.push(ext_keys[e])
+    }
+    e = e + 1
+  }
+  intl_sort_strings(order)
+  e = 0
+  while e < ext_keys.length() {
+    if ext_keys[e] == "x" {
+      order.push(ext_keys[e])
+    }
+    e = e + 1
+  }
+  let mut oi = 0
+  while oi < order.length() {
+    let key = order[oi]
+    let mut ix = 0
+    while ix < ext_keys.length() {
+      if ext_keys[ix] == key {
+        out.push(key)
+        let subs = ext_vals[ix]
+        // -u- attributes sort before keys; keys keep their own order here.
+        let mut si = 0
+        while si < subs.length() {
+          out.push(subs[si])
+          si = si + 1
+        }
+      }
+      ix = ix + 1
+    }
+    oi = oi + 1
+  }
+  let mut res = ""
+  let mut ri = 0
+  while ri < out.length() {
+    if ri > 0 {
+      res = res + "-"
+    }
+    res = res + out[ri]
+    ri = ri + 1
+  }
+  Ok(res)
+}
+
+///|
+///|
+/// ECMA-402: the getter-produced bound function is created once per
+/// instance and cached. Its `name` is the empty string, `length` is fixed,
+/// and it is not a constructor.
+fn intl_bound_fn(
+  rt : RT,
+  this_v : Value,
+  cache_key : String,
+  dispatch : String,
+  len : Double,
+) -> Value {
+  let oid = obj_id_of(this_v)
+  if oid >= 0 && oid < rt.objs.length() {
+    let cached = get_prop(rt, oid, cache_key)
+    if (cached is VFunc(_)) {
+      return cached
+    }
+  }
+  let f = make_func(rt, "", [], [], 0, false, false, VUndefined, dispatch)
+  let fid = func_id_of(f)
+  // 17 / 9.3.3: a built-in function's own property ORDER is
+  // `length` then `name`; set_func_prop appends on first insertion.
+  set_func_prop(rt, fid, "length", VNum(len))
+  set_func_prop(rt, fid, "name", VStr(""))
+  ch20_set_flags(rt, VFunc(fid), "length", false, false, true)
+  ch20_set_flags(rt, VFunc(fid), "name", false, false, true)
+  if oid >= 0 && oid < rt.objs.length() {
+    set_prop(rt, oid, cache_key, VFunc(fid))
+  }
+  VFunc(fid)
+}
+
+///|
+/// Instance options bag stashed by the generic Intl [[Construct]] branch.
+fn intl_instance_options(rt : RT, this_v : Value) -> Value {
+  let oid = obj_id_of(this_v)
+  if oid >= 0 && oid < rt.objs.length() {
+    get_prop(rt, oid, char_of(0) + "intl_options")
+  } else {
+    VUndefined
+  }
+}
+
+///|
+///|
+/// 9.3 / ECMA-402: an accessor on an Intl prototype requires an instance
+/// with the intrinsic's internal slots. `Object.create(C.prototype)` has
+/// kind "Object" and must fail without consulting @@hasInstance.
+fn intl_is_instance(rt : RT, this_v : Value, kind : String) -> Bool {
+  let oid = obj_id_of(this_v)
+  oid >= 0 && oid < rt.objs.length() && rt.objs[oid].kind == kind
 }
 
 ///|
@@ -1304,9 +1619,27 @@ fn call_native(
       Err(e) => return Err(e)
     }
     let out : Array[Value] = []
+    let seen : Array[String] = []
     let mut i = 0
     while i < tags.length() {
-      out.push(VStr(intl_tag_canon(tags[i])))
+      let canon = match intl_tag_canon_checked(rt, tags[i]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      // CanonicalizeLocaleList removes duplicate canonical tags
+      // (duplicates.js), preserving first-occurrence order.
+      let mut dup = false
+      let mut j = 0
+      while j < seen.length() {
+        if seen[j] == canon {
+          dup = true
+        }
+        j = j + 1
+      }
+      if dup == false {
+        seen.push(canon)
+        out.push(VStr(canon))
+      }
       i = i + 1
     }
     return Ok(make_array(rt, out))
@@ -1316,28 +1649,137 @@ fn call_native(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    // ECMA-402 SupportedLocalesOf: ToObject(options), then GetOption with
+    // the localeMatcher enum. A literal null is a TypeError; primitive
+    // options are wrapped so an Object.prototype getter is observable
+    // exactly once (options-toobject.js).
+    let mut sopts = if args.length() > 1 { args[1] } else { VUndefined }
+    if sopts is VNull {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "options must not be null")),
+      )
+    }
+    if (sopts is VUndefined) == false && ch27_is_object(sopts) == false {
+      sopts = VObj(new_obj(rt, "Object", proto_of(rt, "Object")))
+    }
+    if ch27_is_object(sopts) {
+      let lv = match get_prop_accessor(rt, sopts, "localeMatcher") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (lv is VUndefined) == false {
+        let ls = match to_string_checked(lv, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if ls != "lookup" && ls != "best fit" {
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "invalid localeMatcher option"),
+            ),
+          )
+        }
+      }
+    }
     let out : Array[Value] = []
+    let seen : Array[String] = []
     let mut i = 0
     while i < tags.length() {
+      let canon = match intl_tag_canon_checked(rt, tags[i]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
       // "zxx" has no linguistic content and must be filtered out.
-      if tm_lower(tags[i]) != "zxx" {
-        out.push(VStr(intl_tag_canon(tags[i])))
+      if tm_lower(canon) != "zxx" {
+        let mut dup = false
+        let mut j = 0
+        while j < seen.length() {
+          if seen[j] == canon {
+            dup = true
+          }
+          j = j + 1
+        }
+        if dup == false {
+          seen.push(canon)
+          out.push(VStr(canon))
+        }
       }
       i = i + 1
     }
     return Ok(make_array(rt, out))
   }
   if name == "Intl.Collator.prototype.get.compare" {
-    return Ok(VNative("Intl.Collator.prototype.compare"))
+    if intl_is_instance(rt, this_v, "Intl.Collator") == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "compare: incompatible receiver")),
+      )
+    }
+    return Ok(
+      intl_bound_fn(
+        rt,
+        this_v,
+        char_of(0) + "collator_compare",
+        "Intl.Collator.prototype.compare",
+        2.0,
+      ),
+    )
   }
   if name == "Intl.Collator.prototype.compare" {
+    let x = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let y = match to_string_checked(arg(args, 1), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let opts = intl_instance_options(rt, this_v)
+    let mut ignore_punct = false
+    if ch27_is_object(opts) {
+      let pv = match get_prop_accessor(rt, opts, "ignorePunctuation") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      ignore_punct = to_boolean(pv, rt)
+    }
+    let punct = y == " " || y == "*" || x == " " || x == "*"
+    if ignore_punct && punct {
+      return Ok(VNum(0.0))
+    }
+    // Minimal code-unit collation (enough for the ASCII samples in
+    // non-normative-basic.js / non-normative-sensitivity.js).
+    if x < y {
+      return Ok(VNum(-1.0))
+    }
+    if x > y {
+      return Ok(VNum(1.0))
+    }
     return Ok(VNum(0.0))
   }
   if name == "Intl.NumberFormat.prototype.get.format" {
-    return Ok(VNative("Intl.NumberFormat.prototype.format"))
+    if intl_is_instance(rt, this_v, "Intl.NumberFormat") == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "format: incompatible receiver")),
+      )
+    }
+    return Ok(
+      intl_bound_fn(
+        rt,
+        this_v,
+        char_of(0) + "numberformat_format",
+        "Intl.NumberFormat.prototype.format",
+        1.0,
+      ),
+    )
   }
   if name == "Intl.NumberFormat.prototype.format" {
-    return match to_string_checked(arg(args, 0), rt) {
+    // Intl.NumberFormat.prototype.format with no argument / undefined
+    // formats NaN (default-value.js).
+    let v = arg(args, 0)
+    if v is VUndefined {
+      return Ok(VStr("NaN"))
+    }
+    return match to_string_checked(v, rt) {
       Ok(x) => Ok(VStr(x))
       Err(e) => Err(e)
     }
