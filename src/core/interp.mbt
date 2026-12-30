@@ -3966,12 +3966,14 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           // 8.4.5: NamedEvaluation is part of evaluating the RHS, so a
           // static field initializer sees the binding name on `this`.
           let saved_cn = rt.pending_class_name[0]
-          match target {
-            EIdent(n) =>
-              if ve is EClass(None, _, _) {
-                rt.pending_class_name[0] = n
-              }
-            _ => ()
+          // 15.2.3.11: the synthetic binding is "*default*", but an
+          // anonymous default export's SetFunctionName uses "default".
+          let named_key = match target {
+            EIdent(n) => if n == "*default*" { "default" } else { n }
+            _ => ""
+          }
+          if ve is EClass(None, _, _) && named_key.length() > 0 {
+            rt.pending_class_name[0] = named_key
           }
           let __c = eval_expr(rt, env, this_v, ve)
           rt.pending_class_name[0] = saved_cn
@@ -3980,9 +3982,9 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           }
           let raw = comp_value(__c)
           let v = match target {
-            EIdent(n) =>
+            EIdent(_) =>
               if spec_is_anonymous_function_definition(ve) {
-                named_evaluation(rt, raw, n)
+                named_evaluation(rt, raw, named_key)
               } else {
                 raw
               }
@@ -4513,9 +4515,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // 13.3.9: `eval?.()` goes through OptionalChain's ChainEvaluation,
       // whose EvaluateCall calls PerformEval with direct=false. Only the
       // ordinary CallExpression form is a direct eval.
+      // 9.3 / 18.2.1.1: another Realm's %eval% is a realm-stamped VFunc
+      // carrying the same native token. It is still %eval%, so a bare
+      // `eval(...)` inside a ShadowRealm is a DIRECT eval (and inherits
+      // the strictness that makes `var public` a SyntaxError).
+      let eval_vfunc = match callee {
+        VFunc(fid) => fid >= 0 && fid < rt.funcs.length() &&
+          rt.funcs[fid].native == "eval"
+        _ => false
+      }
+      let is_eval_intrinsic = callee is VNative("eval") || eval_vfunc
       rt.eval_direct[0] = optional == false &&
         callee_expr is EIdent("eval") &&
-        callee is VNative("eval")
+        is_eval_intrinsic
       rt.eval_env[0] = env
       let call_result = comp_of_result(call_value(rt, tv, callee, argv))
       rt.eval_env[0] = saved_eval_env

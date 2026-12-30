@@ -6501,14 +6501,14 @@ fn module_request_spec(spec : String, typ : String) -> String {
 /// ExportClause: `{ a, b as c, "str" as d }`. Returns (exportName, localName).
 fn mod_export_clause(
   p : Parser,
-  out : Array[(String, String)],
+  out : Array[(String, String, Bool)],
 ) -> Result[Unit, String] {
   let _ = match expect_p(p, "{") {
     Ok(__jsmb_v) => __jsmb_v
     Err(__jsmb_e) => return Err(__jsmb_e)
   }
   while is_p(p, "}") == false && kind(p, 0) != "eof" {
-    let (first, _) = match mod_export_name(p) {
+    let (first, first_is_str) = match mod_export_name(p) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
     }
@@ -6523,7 +6523,7 @@ fn mod_export_clause(
     } else {
       (first, first)
     }
-    out.push((ename, lname))
+    out.push((ename, lname, first_is_str))
     if eat_p(p, ",") == false {
       break
     }
@@ -6656,7 +6656,7 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     return Ok(())
   }
   if is_p(p, "{") {
-    let clauses : Array[(String, String)] = []
+    let clauses : Array[(String, String, Bool)] = []
     let _ = match mod_export_clause(p, clauses) {
       Ok(__jsmb_v) => __jsmb_v
       Err(__jsmb_e) => return Err(__jsmb_e)
@@ -6676,7 +6676,15 @@ fn parse_export_decl(p : Parser, syn : ModuleSyntax) -> Result[Unit, String] {
     }
     let mut i = 0
     while i < clauses.length() {
-      let (ename, lname) = clauses[i]
+      let (ename, lname, first_is_str) = clauses[i]
+      // 16.2.3 Early Errors: ReferencedBindings of NamedExports must not
+      // contain a ModuleExportName (StringLiteral). Only applies to LOCAL
+      // exports; an indirect export's left side is an ImportName.
+      if indirect == false && first_is_str {
+        return Err(
+          "SyntaxError: a StringLiteral ModuleExportName cannot be a local export binding",
+        )
+      }
       if indirect {
         syn.indirect_export_entries.push({
           export_name: ename,

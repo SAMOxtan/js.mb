@@ -979,6 +979,15 @@ fn gen_step_expr(
             items.push(EAssign("=", EIdent(names[ci]), pend[ci]))
             ci = ci + 1
           }
+          // 10.2.1.1 / 16.2.1.1: the parking slots are hidden BINDINGS,
+          // not undeclared identifiers. Strict code (module top-level
+          // await, e.g. `new (await Number)`) rejects a write to an
+          // unbound name with ReferenceError: _bgen_y0 is not defined.
+          let mut bi = 0
+          while bi < names.length() {
+            rt.envs[env].vars[names[bi]] = VUndefined
+            bi = bi + 1
+          }
           let cur : Array[Int32] = [0]
           items.push(gen_subst_awaits(e, names, cur))
           return CEval(ESeq(items), env, tv)
@@ -1633,8 +1642,14 @@ fn gen_apply_frame(
       // The CEK used to call call_value without this flag, so
       // `eval("Name = 1")` inside a strict async body became INDIRECT
       // (sloppy global) eval and the immutable-binding TypeError vanished.
+      let eval_vfunc = match v {
+        VFunc(fid) => fid >= 0 && fid < rt.funcs.length() &&
+          rt.funcs[fid].native == "eval"
+        _ => false
+      }
+      let is_eval_intrinsic = v is VNative("eval") || eval_vfunc
       let direct_eval = opt == false && ce is EIdent("eval") &&
-        v is VNative("eval")
+        is_eval_intrinsic
       gen_call_args(rt, v, ta, xs, 0, [], opt, direct_eval, env, tv, stack)
     }
     KCallArg(callee, ta, xs, idx, acc, opt, direct_eval, env, tv) => {
@@ -2803,6 +2818,35 @@ fn gen_unwind(
             }
           } else {
             // `continue`: the loop keeps iterating with the SAME iterator.
+            stack.push(frame)
+            out = Some(CValue(VUndefined))
+            searching = false
+          }
+        }
+        KForAwaitIter(it, _, _, _, _, _, _, _) |
+        KForAwaitCont(it, _, _, _, _, _, _, _, _) => {
+          // 14.7.5.6 / 7.4.8 AsyncIteratorClose on break / return / throw.
+          // These frames were already barriers but had no match arm, so a
+          // `break` never read `return` and the promise was fulfilled.
+          let closing = kind == "return" || kind == "throw" || kind == "break"
+          if closing {
+            match iter_close(rt, it) {
+              Ok(_) =>
+                if kind == "break" {
+                  out = Some(CValue(VUndefined))
+                  searching = false
+                }
+              Err(FThrow(te)) =>
+                if kind == "throw" {
+                  out = Some(CThrow(val))
+                  searching = false
+                } else {
+                  out = Some(CThrow(te))
+                  searching = false
+                }
+              Err(_) => ()
+            }
+          } else {
             stack.push(frame)
             out = Some(CValue(VUndefined))
             searching = false
