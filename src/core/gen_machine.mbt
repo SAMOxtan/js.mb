@@ -30,7 +30,7 @@ pub(all) enum GK {
   KUnary(String)
   KCond(Expr, Expr, Int32, Value)
   KCallCallee(Expr, Array[Expr], Bool, Int32, Value)
-  KCallArg(Value, Value, Array[Expr], Int32, Array[Value], Bool, Int32, Value)
+  KCallArg(Value, Value, Array[Expr], Int32, Array[Value], Bool, Bool, Int32, Value)
   KNewArg(Value, Array[Expr], Int32, Array[Value], Int32, Value)
   KNewCallee(Array[Expr], Int32, Value)
   KCallSpread(
@@ -39,6 +39,7 @@ pub(all) enum GK {
     Array[Expr],
     Int32,
     Array[Value],
+    Bool,
     Bool,
     Int32,
     Value,
@@ -1627,18 +1628,27 @@ fn gen_apply_frame(
         Ok(r) => get_this_value(r)
         Err(_) => VUndefined
       }
-      gen_call_args(rt, v, ta, xs, 0, [], opt, env, tv, stack)
+      // 18.2.1.1 / interp.mbt ECall: direct eval requires a CallExpression
+      // whose callee is an IdentifierReference resolving to %eval%.
+      // The CEK used to call call_value without this flag, so
+      // `eval("Name = 1")` inside a strict async body became INDIRECT
+      // (sloppy global) eval and the immutable-binding TypeError vanished.
+      let direct_eval = opt == false && ce is EIdent("eval") &&
+        v is VNative("eval")
+      gen_call_args(rt, v, ta, xs, 0, [], opt, direct_eval, env, tv, stack)
     }
-    KCallArg(callee, ta, xs, idx, acc, opt, env, tv) => {
+    KCallArg(callee, ta, xs, idx, acc, opt, direct_eval, env, tv) => {
       acc.push(v)
-      gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+      gen_call_args(
+        rt, callee, ta, xs, idx + 1, acc, opt, direct_eval, env, tv, stack,
+      )
     }
     KNewCallee(xs, env, tv) => gen_new_args(rt, v, xs, 0, [], env, tv, stack)
     KNewArg(callee, xs, idx, acc, env, tv) => {
       acc.push(v)
       gen_new_args(rt, callee, xs, idx + 1, acc, env, tv, stack)
     }
-    KCallSpread(callee, ta, xs, idx, acc, opt, env, tv) => {
+    KCallSpread(callee, ta, xs, idx, acc, opt, direct_eval, env, tv) => {
       let vals = match ch20_collect_iterable(rt, v) {
         Ok(x) => x
         Err(e) => return gen_ctrl_of_comp(rt, comp_of_flow(e))
@@ -1648,7 +1658,9 @@ fn gen_apply_frame(
         acc.push(vals[j])
         j = j + 1
       }
-      gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+      gen_call_args(
+        rt, callee, ta, xs, idx + 1, acc, opt, direct_eval, env, tv, stack,
+      )
     }
     KSeqItem(xs, idx, env, tv) =>
       if idx + 1 < xs.length() {
@@ -2316,6 +2328,7 @@ fn gen_call_args(
   idx : Int32,
   acc : Array[Value],
   opt : Bool,
+  direct_eval : Bool,
   env : Int32,
   tv : Value,
   stack : Array[GK],
@@ -2337,21 +2350,30 @@ fn gen_call_args(
             acc.push(vals[j])
             j = j + 1
           }
-          gen_call_args(rt, callee, ta, xs, idx + 1, acc, opt, env, tv, stack)
+          gen_call_args(
+            rt, callee, ta, xs, idx + 1, acc, opt, direct_eval, env, tv, stack,
+          )
         } else {
-          stack.push(KCallSpread(callee, ta, xs, idx, acc, opt, env, tv))
+          stack.push(
+            KCallSpread(callee, ta, xs, idx, acc, opt, direct_eval, env, tv),
+          )
           CEval(y, env, tv)
         }
       x => {
-        stack.push(KCallArg(callee, ta, xs, idx, acc, opt, env, tv))
+        stack.push(
+          KCallArg(callee, ta, xs, idx, acc, opt, direct_eval, env, tv),
+        )
         CEval(x, env, tv)
       }
     }
   } else {
     let saved_eval_env = rt.eval_env[0]
+    let saved_direct = rt.eval_direct[0]
     rt.eval_env[0] = env
+    rt.eval_direct[0] = direct_eval
     let c = comp_of_result(call_value(rt, ta, callee, acc))
     rt.eval_env[0] = saved_eval_env
+    rt.eval_direct[0] = saved_direct
     gen_ctrl_of_comp(rt, c)
   }
 }

@@ -192,8 +192,15 @@ fn ds_use(
     )
   }
   let v = arg(args, 0)
-  // null / undefined are accepted and NOT added to the resource list.
+  // 27.4.1.4 step 3.f: AddDisposableResource with hint async-dispose
+  // still records a null/undefined value (it has no dispose method, but it
+  // makes needsAwait true, so DisposeResources performs ONE
+  // Await(undefined) at the end). A plain DisposableStack uses
+  // hint=sync-dispose and needs no Await, so keep it entry-free.
   if v is VUndefined || v is VNull {
+    if cname == "AsyncDisposableStack" {
+      ds_push(rt, id, "async-null", v, VUndefined)
+    }
     return Ok(v)
   }
   let sym = if cname == "AsyncDisposableStack" {
@@ -416,6 +423,7 @@ fn ds_dispose(
         VStr(s) => s
         _ => ""
       }
+      if tag != "async-null" {
       let call_res = if tag == "use" {
         call_value(rt, parts[1], parts[2], [])
       } else if tag == "adopt" {
@@ -457,11 +465,22 @@ fn ds_dispose(
           }
         Err(e) => return Err(e)
       }
+      }
     }
     i = i - 1
   }
   if is_async {
     if completion is VUndefined {
+      // 27.4.1.4 step 4: needsAwait is false for an EMPTY resource stack,
+      // so there is no final Await(undefined) and disposeAsync() settles
+      // immediately (explicit-await-skipped-when-empty.js). A stack with
+      // resources — including a null/undefined placeholder — keeps the
+      // single settle job below.
+      if es.length() == 0 {
+        let ready = make_promise(rt, VUndefined)
+        rt.objs[id].props[char_of(0) + "dispose_async_p"] = ready
+        return Ok(ready)
+      }
       // DisposeResources( asyncDisposeCapability ) ends with
       // `Await(undefined)`: settle the capability's promise from a
       // microtask, so `.then` reactions queue one tick later.

@@ -1132,7 +1132,37 @@ fn to_property_key_checked(v : Value, rt : RT) -> Result[String, Flow] {
     VStr(s) => Ok(s)
     VNum(d) => Ok(format_num(d))
     VSymbol(s) => Ok("Symbol(" + s + ")")
-    VFunc(_) | VNative(_) =>
+    VFunc(fid) =>
+      // 20.2.4.3 narrow bypass (computed property keys ONLY): a concise
+      // MethodDefinition's [[SourceText]] is `name(){}`. When the method
+      // itself is the computed key, ToPropertyKey must yield that text so
+      // `[ { a(){} }.a ]` and `["a(){}"]` agree
+      // (method-computed-property-name.js). Function.prototype.toString
+      // still returns NativeFunction syntax — 27 toString cases rely on
+      // it — because only to_property_key_checked is special-cased.
+      if fid >= 0 && fid < rt.funcs.length() &&
+        rt.funcs[fid].props.contains("_is_method") &&
+        rt.funcs[fid].native.length() == 0 {
+        let nm = ch20_func_name(rt, v)
+        if nm.length() > 0 {
+          Ok(nm + "(){}")
+        } else {
+          Ok(
+            match to_string_checked(v, rt) {
+              Ok(t) => t
+              Err(_) => to_string(v, rt)
+            },
+          )
+        }
+      } else {
+        Ok(
+          match to_string_checked(v, rt) {
+            Ok(t) => t
+            Err(_) => to_string(v, rt)
+          },
+        )
+      }
+    VNative(_) =>
       Ok(
         match to_string_checked(v, rt) {
           Ok(t) => t

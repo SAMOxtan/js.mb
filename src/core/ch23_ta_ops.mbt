@@ -403,11 +403,18 @@ fn call_ta_ext_method(
     let cto = if to > live_n { live_n } else { to }
     let cfrom = if from > live_n { live_n } else { from }
     let cfin = if fin > live_n { live_n } else { fin }
-    let ccount = if cfin - cfrom < live_n - cto {
+    // 23.2.3.6: count comes from the length captured BEFORE the
+    // ToIntegerOrInfinity coercions, so a valueOf hook that GROWS the RAB
+    // cannot copy into the new slots (coerced-target-start-grow.js). But a
+    // hook that SHRINKS it must truncate the copy to the LIVE length,
+    // otherwise the snapshot reads out-of-bounds elements
+    // (coerced-target-start-end-shrink.js). Take the min of both.
+    let live_count = if cfin - cfrom < live_n - cto {
       cfin - cfrom
     } else {
       live_n - cto
     }
+    let ccount = if count < live_count { count } else { live_count }
     let snapshot : Array[Value] = []
     let mut j = 0
     while j < ccount {

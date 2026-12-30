@@ -54,6 +54,11 @@ priv struct Ch22rCtx {
   // the hot per-code-unit path.
   units : ArrayView[UInt16]
   len : Int32
+  // 22.2.2.4 backward matching: assertions are evaluated on the ORIGINAL
+  // input at index (orig_pos - mirrored_index), not on the mirrored prefix.
+  backward : Bool
+  orig_units : ArrayView[UInt16]
+  orig_pos : Int32
 }
 
 ///|
@@ -255,7 +260,9 @@ fn ch22r_class_has(
   // the pattern's ranges with upper(c) would put "A" back into Lu.
   // Ordinary classes keep ch22r_range_has' CaseClosure behaviour, which
   // is what makes \W/iu reject U+017F and U+212A.
-  let hit = if canonical && fold {
+  let hit = if canonical && fold && negated == false {
+    ch22r_range_has(rs, c, fold, uni)
+  } else if canonical && fold {
     ch22r_in_ranges(rs, ch22r_canonical(c, uni))
   } else {
     ch22r_range_has(rs, c, fold, uni)
@@ -1755,12 +1762,22 @@ fn ch22r_match_node(
           false
         }
       }
-    Ch22rNBound(kind) =>
-      if ch22r_bound_ok(kind, pos, ctx.multiline, ctx.fold, ctx.units, ctx.unicode) {
-        k(pos, caps)
+    Ch22rNBound(kind) => {
+      // 22.2.2.4: with direction=backward, `^` / `$` / `\b` / `\B` read
+      // the ORIGINAL Input at the mirrored-back index. The mirrored prefix
+      // has a different start-of-input, end-of-input and word context, so
+      // evaluating the assertion there breaks every lookbehind assertion
+      // case (word-boundary.js, misc.js, captures-negative.js).
+      let ok = if ctx.backward {
+        ch22r_bound_ok(
+          kind, ctx.orig_pos - pos, ctx.multiline, ctx.fold, ctx.orig_units,
+          ctx.unicode,
+        )
       } else {
-        false
+        ch22r_bound_ok(kind, pos, ctx.multiline, ctx.fold, ctx.units, ctx.unicode)
       }
+      if ok { k(pos, caps) } else { false }
+    }
     Ch22rNBack(g) => {
       let s0 = 2 * (g - 1)
       let has = g >= 1 &&
@@ -1970,6 +1987,9 @@ fn ch22r_match_node(
         fuel: ctx.fuel,
         units: ctx.units,
         len: ctx.len,
+        backward: ctx.backward,
+        orig_units: ctx.orig_units,
+        orig_pos: ctx.orig_pos,
       }
       ch22r_match_node(inner, s, pos, caps, inner_ctx, k)
     }
@@ -2320,7 +2340,20 @@ fn ch22r_reverse_node(n : Ch22rNode) -> Ch22rNode {
     Ch22rNGroup(g, inner) => Ch22rNGroup(g, ch22r_reverse_node(inner))
     Ch22rNRepeat(body, min, max, greedy) =>
       Ch22rNRepeat(ch22r_reverse_node(body), min, max, greedy)
-    Ch22rNLook(inner, kind) => Ch22rNLook(ch22r_reverse_node(inner), kind)
+    Ch22rNLook(inner, kind) =>
+      // 22.2.2.4: direction flips for nested assertions. A lookbehind
+      // inside backward matching becomes a FORWARD lookahead over the
+      // mirrored prefix (don't reverse its body); a lookahead becomes a
+      // backward lookbehind (reverse the body as usual).
+      if kind == 2 {
+        Ch22rNLook(inner, 0)
+      } else if kind == 3 {
+        Ch22rNLook(inner, 1)
+      } else if kind == 0 {
+        Ch22rNLook(ch22r_reverse_node(inner), 2)
+      } else {
+        Ch22rNLook(ch22r_reverse_node(inner), 3)
+      }
     Ch22rNModifiers(inner, a, b) => Ch22rNModifiers(ch22r_reverse_node(inner), a, b)
     _ => n
   }
@@ -2407,6 +2440,9 @@ fn ch22r_match_look(
       fuel: ctx.fuel,
       units: rev.code_units(),
       len: rev.length(),
+      backward: true,
+      orig_units: ctx.units,
+      orig_pos: pos,
     }
     let rnode = ch22r_reverse_node(inner)
     let rcaps = ch22r_mirror_caps(caps, pos)
@@ -2461,6 +2497,9 @@ fn ch22r_exec_prog(
     fuel: [if budget < 0 || budget > 2000000000 { 2000000000 } else { budget }],
     units: s.code_units(),
     len: s.length(),
+    backward: false,
+    orig_units: s.code_units(),
+    orig_pos: 0,
   }
   let n = s.length()
   let mut p = if from < 0 { 0 } else { from }

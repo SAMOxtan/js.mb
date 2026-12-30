@@ -414,7 +414,39 @@ fn host_make_realm(rt : RT) -> Value {
       let cv = match v {
         VNative(n) => realm_stamped_func(rt, n, n, te, -1)
         VObj(x) => VObj(realm_clone_proto(rt, x, te))
-        VFunc(_) => realm_stamped_func(rt, k, k, te, -1)
+        VFunc(orig) => {
+          // 9.3.3 / 19.2: per-realm constructors keep their STATIC
+          // members. Proxy.revocable, BigInt.asUintN, Date.now etc. are
+          // VNative values on the main realm's function object; a bare
+          // stamped VFunc left them undefined inside the ShadowRealm
+          // (throws-typeerror-on-revoked-proxy.js). Copy the property set
+          // and stamp the native methods, mirroring ctor_names above.
+          let c = realm_stamped_func(rt, k, k, te, -1)
+          let cid = func_id_of(c)
+          if orig >= 0 && orig < rt.funcs.length() {
+            for kk, vv in rt.funcs[orig].props {
+              match vv {
+                VNative(nm) => {
+                  let sf = realm_stamped_func(rt, nm, nm, te, -1)
+                  rt.funcs[cid].props[kk] = sf
+                }
+                _ => rt.funcs[cid].props[kk] = vv
+              }
+            }
+            for kk, g in rt.funcs[orig].getters {
+              rt.funcs[cid].getters[kk] = g
+            }
+            for kk, st in rt.funcs[orig].setters {
+              rt.funcs[cid].setters[kk] = st
+            }
+            let mut ki2 = 0
+            while ki2 < rt.funcs[orig].keys.length() {
+              rt.funcs[cid].keys.push(rt.funcs[orig].keys[ki2])
+              ki2 = ki2 + 1
+            }
+          }
+          c
+        }
         _ => v
       }
       set_prop(rt, gid, k, cv)
