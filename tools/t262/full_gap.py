@@ -551,11 +551,21 @@ var __agentHost = (function () {
   var mode = "run";         // run | ok | timedout
   var skipAdd = 0;
   var currentAdds = 0;
+  var skipReport = 0;
   var marker = {};
   var origWait = Atomics.wait;
   var origNotify = Atomics.notify;
   var origAdd = Atomics.add;
   var origWaitAsync = Atomics.waitAsync;
+  var origLoad = Atomics.load;
+  var origStore = Atomics.store;
+  var origCompareExchange = Atomics.compareExchange;
+  var origExchange = Atomics.exchange;
+  var loadRepeat = 0;
+  var loadKey = "";
+  var casKey = "";
+  var casRepeat = 0;
+  var resumeBusy = false;
 
   // ToIndex for the wait/notify record. Only primitives are used by agent
   // cases; consulting a user object here would repeat its valueOf, so such
@@ -603,7 +613,74 @@ var __agentHost = (function () {
       if (mode === "run") { currentAdds += 1; }
       else if (skipAdd > 0) { skipAdd -= 1; return ta[idx]; }
     }
-    return origAdd.apply(Atomics, arguments);
+    var r = origAdd.apply(Atomics, arguments);
+    resumeSpinning();
+    return r;
+  };
+
+  // A stalled spin inside an agent must yield to the main thread so its
+  // subsequent atomic writes can be observed. Detect a repeated
+  // (agent, buffer, index, value) load instead of parsing source text.
+  Atomics.load = function (ta, idx) {
+    var v = origLoad.apply(Atomics, arguments);
+    if (inAgent >= 0 && mode === "run") {
+      var k = inAgent + ":" + bufOf(ta) + ":" + idxOf(idx) + ":" + String(v);
+      if (k === loadKey) { loadRepeat += 1; }
+      else { loadKey = k; loadRepeat = 1; }
+      if (loadRepeat >= 3) {
+        loadRepeat = 0;
+        loadKey = "";
+        var a = agents[inAgent];
+        a.prefixAdds = currentAdds;
+        a.phase = "spinning";
+        throw marker;
+      }
+    }
+    return v;
+  };
+
+  function resumeSpinning() {
+    if (inAgent >= 0 || resumeBusy) return;
+    resumeBusy = true;
+    var guard = 0;
+    while (guard++ < 4) {
+      var s = -1;
+      for (var j = 0; j < agents.length; j++) {
+        if (agents[j].phase === "spinning") { s = j; break; }
+      }
+      if (s < 0) break;
+      runAgent(s, "run");
+    }
+    resumeBusy = false;
+  }
+
+  Atomics.store = function () {
+    var r = origStore.apply(Atomics, arguments);
+    resumeSpinning();
+    return r;
+  };
+  Atomics.compareExchange = function () {
+    var r = origCompareExchange.apply(Atomics, arguments);
+    if (inAgent >= 0 && mode === "run" &&
+        arguments.length >= 3 && r !== arguments[2]) {
+      var ck = inAgent + ":" + bufOf(arguments[0]) + ":" +
+               idxOf(arguments[1]) + ":" + String(r);
+      if (ck === casKey) casRepeat += 1; else { casKey = ck; casRepeat = 1; }
+      if (casRepeat >= 3) {
+        casRepeat = 0; casKey = "";
+        var ca = agents[inAgent];
+        ca.prefixAdds = currentAdds;
+        ca.phase = "spinning";
+        throw marker;
+      }
+    } else { casKey = ""; casRepeat = 0; }
+    resumeSpinning();
+    return r;
+  };
+  Atomics.exchange = function () {
+    var r = origExchange.apply(Atomics, arguments);
+    resumeSpinning();
+    return r;
   };
 
   Atomics.waitAsync = function (ta, idx, expected, timeout) {
@@ -615,11 +692,26 @@ var __agentHost = (function () {
     // replayable sync-wait marker. Keep 364's eager clock advance so
     // monotonicNow() deltas stay observable (no-spurious-wakeup-*).
     if (inAgent >= 0) {
-      if (mode === "run") {
-        var ams = waitMs(timeout);
-        if (ams !== Infinity && ams > 0) virtNow += ams;
+      if (mode === "ok" || mode === "timedout") {
+        // Replay: the host already decided wake/timeout, so complete the
+        // `await ... .value` continuation without suspending again.
+        return { async: false, value: mode === "ok" ? "ok" : "timed-out" };
       }
-      return r;
+      var ams = waitMs(timeout);
+      if (ams !== Infinity) {
+        // Finite/zero timeouts keep 364's eager clock advance: those cases
+        // observe an elapsed monotonicNow delta, never a wake.
+        if (ams > 0) virtNow += ams;
+        return r;
+      }
+      // Infinity timeout: the async agent body must stay suspended until
+      // Atomics.notify wakes it. Reuse waiting/wake/runAgent verbatim.
+      var ag = agents[inAgent];
+      ag.prefixAdds = currentAdds;
+      ag.waitStart = virtNow;
+      ag.wait = { buf: bufOf(ta), idx: idxOf(idx), deadline: Infinity };
+      ag.phase = "waiting";
+      return { async: true, value: new Promise(function () {}) };
     }
     // DoWait (async): append a WaiterRecord to the Agent's WaiterList and
     // return { async: true, value: P }. The engine's own immediately-resolved
@@ -660,6 +752,13 @@ var __agentHost = (function () {
       { value: "add", writable: false, enumerable: false, configurable: true });
     Object.defineProperty(Atomics.waitAsync, "name",
       { value: "waitAsync", writable: false, enumerable: false, configurable: true });
+    var names = { load: Atomics.load, store: Atomics.store,
+                  compareExchange: Atomics.compareExchange,
+                  exchange: Atomics.exchange };
+    for (var key in names) {
+      Object.defineProperty(names[key], "name",
+        { value: key, writable: false, enumerable: false, configurable: true });
+    }
   } catch (e) {}
 
   function removeWaiting(i) {
@@ -763,9 +862,11 @@ var __agentHost = (function () {
 
   function runAgent(i, m) {
     var a = agents[i];
+    var wasReplay = m !== "run" || a.phase === "spinning";
     inAgent = i;
     mode = m;
     skipAdd = a.prefixAdds || 0;
+    skipReport = wasReplay ? (a.reportsDone || 0) : 0;
     currentAdds = 0;
     try { __evalScript(a.src); }
     catch (e) {
@@ -796,6 +897,14 @@ var __agentHost = (function () {
     // broadcast, and wake()/timeoutAll() replay continuations immediately.
   }
   function takeReport() {
+    // start() begins execution immediately; broadcast() is only a
+    // synchronization point. Cases like wait/good-views.js never broadcast,
+    // so drive their "new" agents here (the same loop doBroadcast uses).
+    if (broadcastVal === null) {
+      for (var q = 0; q < agents.length; q++) {
+        if (agents[q].phase === "new") runAgent(q, "run");
+      }
+    }
     var d = Math.min(nextDeadline(), asyncDeadline());
     if (!reports.length) {
       if (d !== Infinity && d > virtNow) virtNow = d;
@@ -834,6 +943,10 @@ var __agentHost = (function () {
           } catch (e) { /* fall through to String(msg) */ }
         }
         var v = String(msg);
+        if (inAgent >= 0 && skipReport > 0) { skipReport -= 1; return; }
+        if (inAgent >= 0) {
+          agents[inAgent].reportsDone = (agents[inAgent].reportsDone || 0) + 1;
+        }
         if (reportWaiters.length) { reportWaiters.shift()(v); }
         else { reports.push(v); }
       },
