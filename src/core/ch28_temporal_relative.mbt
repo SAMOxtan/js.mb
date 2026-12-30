@@ -310,6 +310,18 @@ fn tm_rel_duration_ns(rt : RT, id : Int32, rel : TMRel) -> String {
   // MAX_SAFE_INTEGER seconds to 2147483647, which made the relative-axis
   // total small enough to dodge the epoch-range check and silently return
   // a bogus Duration (total-duration-nanoseconds-too-large-*.js).
+  // Calendar fields are added through tm_add_iso_date (Int32 days); a
+  // value beyond that domain must not wrap into a near-anchor date
+  // (duration-out-of-range-added-to-relativeto.js). Let the existing
+  // exact-decimal range gates reject it.
+  let mut ci = 0
+  while ci < 4 {
+    let cv = tm_dur_double_field(rt, id, f[ci])
+    if cv > 100000000.0 || cv < 0.0 - 100000000.0 {
+      return "99999999999999999999999999999999999"
+    }
+    ci = ci + 1
+  }
   let years = tm_dur_double_field(rt, id, f[0]).to_int()
   let months = tm_dur_double_field(rt, id, f[1]).to_int()
   let weeks = tm_dur_double_field(rt, id, f[2]).to_int()
@@ -733,14 +745,22 @@ fn tm_rel_round_or_total(
       rem_ns, 3, sr, tm_unsigned_round_mode(mode, neg), inc, f,
     )
   }
-  // 28.x: the signed `since` decomposition on a PLAIN axis (negative
-  // duration + calendar smallestUnit) already returns negative fields.
-  // Multiplying by -1 again flipped -1e9 days into +1e9
-  // (out-of-range-nudged-epochns.js). Only the UNSIGNED paths need the
-  // final sign applied here.
-  let sign_out = if neg && rel.zoned == false && cal_smallest {
-    1.0
-  } else if neg {
+  // 28.x: some decomposition exits are already signed (the "since"
+  // calendar walk, out-of-range-nudged-epochns.js), while others return
+  // absolute progress. Multiplying a signed result by -1 flipped -1e9
+  // days into +1e9; NOT multiplying an unsigned one left negative
+  // durations positive (roundingmode-* negative-case families). Decide
+  // from the FIELDS instead of guessing the path: a negative duration
+  // needs one negation unless the fields are already negative.
+  let mut folded_neg = false
+  let mut sn_i = 0
+  while sn_i < folded.length() {
+    if folded[sn_i] < 0.0 {
+      folded_neg = true
+    }
+    sn_i = sn_i + 1
+  }
+  let sign_out = if neg && folded_neg == false {
     0.0 - 1.0
   } else {
     1.0
