@@ -710,7 +710,12 @@ var __agentHost = (function () {
       ag.prefixAdds = currentAdds;
       ag.waitStart = virtNow;
       ag.wait = { buf: bufOf(ta), idx: idxOf(idx), deadline: Infinity };
-      ag.phase = "waiting";
+      // The engine resolves a Promise whose executor never calls resolve as
+      // `undefined`, so the async body runs on. Register the waiter here and
+      // make that wasted continuation inert; wake() replays with mode "ok".
+      ag.phase = "asyncwait";
+      waiting.push({ agent: inAgent, buf: ag.wait.buf, idx: ag.wait.idx,
+                     deadline: Infinity });
       return { async: true, value: new Promise(function () {}) };
     }
     // DoWait (async): append a WaiterRecord to the Agent's WaiterList and
@@ -943,6 +948,9 @@ var __agentHost = (function () {
           } catch (e) { /* fall through to String(msg) */ }
         }
         var v = String(msg);
+        // Continuation after a suspended agent waitAsync: the real report is
+        // produced by wake()'s replay, so discard this premature one.
+        if (inAgent >= 0 && agents[inAgent].phase === "asyncwait") return;
         if (inAgent >= 0 && skipReport > 0) { skipReport -= 1; return; }
         if (inAgent >= 0) {
           agents[inAgent].reportsDone = (agents[inAgent].reportsDone || 0) + 1;
@@ -984,7 +992,9 @@ var __agentHost = (function () {
       trySleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
       sleep: function (ms) { sleepTicks += 1; advance(sleepMs(ms)); },
       leaving: function () {
-        if (inAgent >= 0) agents[inAgent].phase = "done";
+        if (inAgent >= 0 && agents[inAgent].phase !== "asyncwait") {
+          agents[inAgent].phase = "done";
+        }
       },
       monotonicNow: function () {
         return clockOverride === null ? virtNow : clockOverride;
