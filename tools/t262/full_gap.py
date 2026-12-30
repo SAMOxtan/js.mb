@@ -553,6 +553,7 @@ var __agentHost = (function () {
   var origWait = Atomics.wait;
   var origNotify = Atomics.notify;
   var origAdd = Atomics.add;
+  var origWaitAsync = Atomics.waitAsync;
 
   // ToIndex for the wait/notify record. Only primitives are used by agent
   // cases; consulting a user object here would repeat its valueOf, so such
@@ -603,6 +604,19 @@ var __agentHost = (function () {
     return origAdd.apply(Atomics, arguments);
   };
 
+  Atomics.waitAsync = function (ta, idx, expected, timeout) {
+    var r = origWaitAsync.apply(Atomics, arguments);
+    // 25.5 DoWait (async branch): the eventual "timed-out" is delivered by
+    // a reaction job; advance the host's virtual clock by the requested
+    // timeout so $262.agent.monotonicNow() deltas are observable.
+    if (inAgent >= 0 && mode === "run" && r !== null &&
+        typeof r === "object" && r.async === true) {
+      var ms = waitMs(timeout);
+      if (ms !== Infinity && ms > 0) virtNow += ms;
+    }
+    return r;
+  };
+
   Atomics.wait = function (ta, idx, expected, timeout) {
     if (inAgent < 0) return origWait.apply(Atomics, arguments);
     if (mode === "ok") { clockOverride = null; return "ok"; }
@@ -625,6 +639,8 @@ var __agentHost = (function () {
       { value: "notify", writable: false, enumerable: false, configurable: true });
     Object.defineProperty(Atomics.add, "name",
       { value: "add", writable: false, enumerable: false, configurable: true });
+    Object.defineProperty(Atomics.waitAsync, "name",
+      { value: "waitAsync", writable: false, enumerable: false, configurable: true });
   } catch (e) {}
 
   function removeWaiting(i) {
