@@ -698,7 +698,13 @@ var __agentHost = (function () {
         return { async: false, value: mode === "ok" ? "ok" : "timed-out" };
       }
       var ams = waitMs(timeout);
-      if (ams !== Infinity) {
+      // atomicsHelper.js overwrites $262.agent.timeouts.huge (10000). Its
+      // contract: "the waiting must not timeout; all waiting agents must be
+      // woken by the main thread" -> a DoWait(async) waiter, not an eager
+      // clock advance. Read the CURRENT value at call time.
+      var hugeMs = Infinity;
+      try { hugeMs = Number(globalThis.$262.agent.timeouts.huge); } catch (e) {}
+      if (ams !== Infinity && ams < hugeMs) {
         // Finite/zero timeouts keep 364's eager clock advance: those cases
         // observe an elapsed monotonicNow delta, never a wake.
         if (ams > 0) virtNow += ams;
@@ -736,8 +742,20 @@ var __agentHost = (function () {
   Atomics.wait = function (ta, idx, expected, timeout) {
     if (inAgent < 0) return origWait.apply(Atomics, arguments);
     if (mode === "ok") { clockOverride = null; return "ok"; }
-    if (mode === "timedout") { clockOverride = null; return "timed-out"; }
+    var a0 = agents[inAgent];
+    if (mode === "timedout" && a0.replayWait &&
+        a0.replayWait.buf === bufOf(ta) &&
+        a0.replayWait.idx === idxOf(idx)) {
+      // Only the wait that actually timed out is settled by the replay.
+      a0.replayWait = null;
+      clockOverride = null;
+      return "timed-out";
+    }
     var r = origWait.apply(Atomics, arguments);
+    // Only the genuine first run may suspend. A replay re-enacts the engine's
+    // result (typically "not-equal" or "timed-out") without creating a new
+    // waiter; otherwise advance() would immediately wake it again forever.
+    if (mode !== "run") return r;
     if (r === "not-equal") return r;
     var a = agents[inAgent];
     a.prefixAdds = currentAdds;
@@ -774,6 +792,7 @@ var __agentHost = (function () {
   function wake(i, result) {
     var a = agents[i];
     removeWaiting(i);
+    if (a.wait) a.replayWait = { buf: a.wait.buf, idx: a.wait.idx };
     a.wait = null;
     a.phase = "done";
     if (result === "timedout" && a.waitStart !== undefined) {
@@ -999,7 +1018,8 @@ var __agentHost = (function () {
       monotonicNow: function () {
         return clockOverride === null ? virtNow : clockOverride;
       },
-      timeouts: { small: 10, medium: 100, large: 1000, long: 1000 }
+      timeouts: { small: 10, medium: 100, large: 1000, long: 1000,
+                  huge: Infinity }
     };
   };
 })();
