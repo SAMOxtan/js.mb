@@ -381,6 +381,7 @@ fn get_prop_accessor(rt : RT, ov : Value, key : String) -> Result[Value, Flow] {
           f.is_arrow == false && f.is_async == false &&
           f.is_generator == false && f.native.length() == 0 &&
           f.props.contains("_class_strict") == false &&
+          f.props.contains("_is_bound") == false &&
           f.props.contains("_is_method") == false &&
           f.props.contains("_is_generator") == false &&
           f.props.contains("_is_async_generator") == false &&

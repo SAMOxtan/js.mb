@@ -2309,7 +2309,7 @@ fn ch21_time_clip(d : Double) -> Double {
   if is_nan(d) || d == inf() || d == 0.0 - inf() {
     return nan()
   }
-  if abs_d(d) > 82560000000000000.0 {
+  if abs_d(d) > 8640000000000000.0 {
     return nan()
   }
   // 7.1.5 ToIntegerOrInfinity truncates towards zero (floor_d would

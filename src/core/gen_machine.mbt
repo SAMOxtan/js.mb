@@ -1821,8 +1821,30 @@ fn gen_apply_frame(
       gen_for_test(cond, upd, body, env, tv, stack)
     KVarNext(k, ds, i, env, tv) => gen_var_step(rt, k, ds, i, env, tv, stack)
     KVarInit(k, pat, ds, i, env, tv) => {
-      let _ = (ds, i, tv)
-      match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, v) {
+      let _ = (env, tv)
+      // 8.4.5 NamedEvaluation for the initializer value arriving from
+      // CEval. KVarInit carries the NEXT decl index, so the expression that
+      // produced `v` is ds[i-1].1; stmt_comp's SVar gate is reused verbatim.
+      let init_expr = if i >= 1 && i - 1 < ds.length() {
+        ds[i - 1].1
+      } else {
+        None
+      }
+      let nm = match pat {
+        PatIdent(n) => n
+        _ => ""
+      }
+      let out = match init_expr {
+        Some(x) =>
+          if spec_is_anonymous_function_definition(x) ||
+            using_stack_init_anon(x) {
+            named_evaluation(rt, v, nm)
+          } else {
+            v
+          }
+        None => v
+      }
+      match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, out) {
         Ok(_) => CValue(VUndefined)
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
@@ -2264,7 +2286,8 @@ fn gen_var_step(
             PatIdent(n) => n
             _ => ""
           }
-          let v = if spec_is_anonymous_function_definition(x) {
+          let v = if spec_is_anonymous_function_definition(x) ||
+            using_stack_init_anon(x) {
             named_evaluation(rt, raw, nm)
           } else {
             raw
