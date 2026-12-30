@@ -1737,6 +1737,7 @@ fn init_runtime(rt : RT) -> Unit {
     ("DateTimeFormat", "formatToParts"),
     ("DateTimeFormat", "resolvedOptions"),
     ("DisplayNames", "resolvedOptions"),
+    ("DisplayNames", "of"),
     ("DurationFormat", "format"),
     ("DurationFormat", "formatToParts"),
     ("DurationFormat", "resolvedOptions"),

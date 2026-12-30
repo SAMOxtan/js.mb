@@ -345,11 +345,10 @@ fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
   if v is VUndefined || v is VNull {
     return Ok(out)
   }
-  if ch27_is_object(v) == false && (v is VStr(_)) == false {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "locales must be an array-like")),
-    )
-  }
+  // CanonicalizeLocaleList: a primitive `locales` is ToObject'd first, so
+  // Number.prototype[0] / .length pollution is observable
+  // (locales-is-not-a-string.js). get_prop_accessor / spec_has_prop_checked
+  // already walk the primitive's wrapper prototype chain.
   if v is VStr(x) {
     out.push(x)
     return Ok(out)
@@ -423,8 +422,14 @@ fn intl_resolved_options(
     keys = [
       "weekday", "era", "year", "month", "day", "dayPeriod", "hour",
       "minute", "second", "fractionalSecondDigits", "timeZoneName",
+      "calendar", "numberingSystem", "timeZone", "dateStyle",
+      "timeStyle", "hourCycle",
     ]
-    defs = [("year", "numeric"), ("month", "numeric"), ("day", "numeric")]
+    defs = [
+      ("year", "numeric"), ("month", "numeric"), ("day", "numeric"),
+      ("calendar", "gregory"), ("numberingSystem", "latn"),
+      ("timeZone", "UTC"),
+    ]
   } else if name == "Intl.Segmenter.prototype.resolvedOptions" {
     keys = ["granularity"]
     defs = [("granularity", "grapheme")]
@@ -450,7 +455,13 @@ fn intl_resolved_options(
         Err(e) => return Err(e)
       }
       if (v is VUndefined) == false {
-        saw = true
+        // Only the 11 date-time COMPONENT keys count as "explicitly
+        // requested"; calendar/numberingSystem/timeZone/dateStyle/... do
+        // not suppress the {year, month, day} default subset
+        // (date-time-options.js "any/date" steps 5a, 6a).
+        if i < 11 {
+          saw = true
+        }
         // 13.43 GetOption: string-valued options are ToString'ed at
         // construction time, not stored raw (testOption passes objects
         // with a toString hook).
@@ -461,6 +472,8 @@ fn intl_resolved_options(
           "trailingZeroDisplay", "granularity", "weekday", "era",
           "year", "month", "day", "dayPeriod", "hour", "minute",
           "second", "fractionalSecondDigits", "timeZoneName",
+          "calendar", "numberingSystem", "timeZone", "dateStyle",
+          "timeStyle", "hourCycle",
         ]
         let mut is_str = false
         let mut sk = 0
@@ -478,7 +491,18 @@ fn intl_resolved_options(
         } else {
           v
         }
-        set_prop(rt, out, keys[i], stored)
+        let final_v = if keys[i] == "calendar" && stored is VStr(cv) {
+          if cv == "ethiopic-amete-alem" {
+            VStr("ethioaa")
+          } else if cv == "islamicc" {
+            VStr("islamic-civil")
+          } else {
+            stored
+          }
+        } else {
+          stored
+        }
+        set_prop(rt, out, keys[i], final_v)
         ch20_set_flags(rt, VObj(out), keys[i], true, true, true)
       }
     }
@@ -486,15 +510,21 @@ fn intl_resolved_options(
   }
   // Default component/option values only when no explicit component was
   // requested (date-time-options.js's "any/date" default subset).
-  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" && saw == false {
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
     let mut d = 0
     while d < defs.length() {
       let (k, v) = defs[d]
-      set_prop(rt, out, k, VStr(v))
-      ch20_set_flags(rt, VObj(out), k, true, true, true)
+      // With an explicit component request, do NOT add the default
+      // year/month/day subset; the other three defaults always apply.
+      if d >= 3 || saw == false {
+        if spec_has_own_prop(rt, VObj(out), k) == false {
+          set_prop(rt, out, k, VStr(v))
+          ch20_set_flags(rt, VObj(out), k, true, true, true)
+        }
+      }
       d = d + 1
     }
-  } else if name != "Intl.DateTimeFormat.prototype.resolvedOptions" {
+  } else {
     let mut d = 0
     while d < defs.length() {
       let (k, v) = defs[d]
@@ -548,6 +578,62 @@ fn intl_is_supported_locales_of(name : String) -> Bool {
     i = i + 1
   }
   false
+}
+
+///|
+///|
+/// ECMA-402 %Segments%: build the segment data object
+/// {segment, index, input, isWordLike}. A minimal code-unit split stands in
+/// for the full UAX #29 algorithm (this host has no ICU data).
+fn intl_segment_data(
+  rt : RT,
+  input : String,
+  index : Int32,
+) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  let ch = if index < input.length() {
+    slice_str(input, index, index + 1)
+  } else {
+    ""
+  }
+  set_prop(rt, id, "segment", VStr(ch))
+  set_prop(rt, id, "index", VNum(index.to_double()))
+  set_prop(rt, id, "input", VStr(input))
+  set_prop(rt, id, "isWordLike", VBool(false))
+  VObj(id)
+}
+
+///|
+fn intl_segments_new(rt : RT, input : String) -> Value {
+  let id = new_obj(rt, "Segments", proto_of(rt, "Object"))
+  set_prop(rt, id, char_of(0) + "seg_input", VStr(input))
+  // containing: real built-in function object with name "containing",
+  // length 1, writable:false / enumerable:false / configurable:true.
+  let f = make_func(
+    rt, "containing", [], [], 0, false, false, VUndefined,
+    "Intl.Segmenter.prototype.containing",
+  )
+  let fid = func_id_of(f)
+  set_func_prop(rt, fid, "name", VStr("containing"))
+  set_func_prop(rt, fid, "length", VNum(1.0))
+  ch20_set_flags(rt, VFunc(fid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(fid), "length", false, false, true)
+  set_prop(rt, id, "containing", VFunc(fid))
+  ch20_set_flags(rt, VObj(id), "containing", true, false, true)
+  // @@iterator: name "[Symbol.iterator]", length 0.
+  let g = make_func(
+    rt, "[Symbol.iterator]", [], [], 0, false, false, VUndefined,
+    "Intl.Segmenter.prototype.Symbol.iterator",
+  )
+  let gid = func_id_of(g)
+  set_func_prop(rt, gid, "name", VStr("[Symbol.iterator]"))
+  set_func_prop(rt, gid, "length", VNum(0.0))
+  ch20_set_flags(rt, VFunc(gid), "name", false, false, true)
+  ch20_set_flags(rt, VFunc(gid), "length", false, false, true)
+  let ikey = to_property_key(VSymbol("Symbol.iterator"), rt)
+  set_prop(rt, id, ikey, VFunc(gid))
+  ch20_set_flags(rt, VObj(id), ikey, true, false, true)
+  VObj(id)
 }
 
 ///|
@@ -1027,6 +1113,88 @@ fn call_native(
   }
   if name == "Intl.Locale.prototype.getNumberingSystems" {
     return Ok(make_array(rt, [VStr("")]))
+  }
+  // Intl.Locale.prototype getters (665 installed them via def_getter).
+  // The constructor stashed its options bag; report the ToString'ed value
+  // of the matching option, or "" (the empty extension) by default.
+  if slice_str(name, 0, 26) == "Intl.Locale.prototype.get." {
+    let k = slice_str(name, 26, name.length())
+    let oid = obj_id_of(this_v)
+    let opts = if oid >= 0 {
+      get_prop(rt, oid, char_of(0) + "intl_options")
+    } else {
+      VUndefined
+    }
+    if ch27_is_object(opts) {
+      let v = match get_prop_accessor(rt, opts, k) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        return match to_string_checked(v, rt) {
+          Ok(x) => Ok(VStr(x))
+          Err(e) => Err(e)
+        }
+      }
+    }
+    return Ok(VStr(""))
+  }
+  if name == "Intl.DisplayNames.prototype.of" {
+    return match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => Ok(VStr(x))
+      Err(e) => Err(e)
+    }
+  }
+  if name == "Intl.Segmenter.prototype.segment" {
+    let input = match to_string_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(intl_segments_new(rt, input))
+  }
+  if name == "Intl.Segmenter.prototype.containing" {
+    let id = obj_id_of(this_v)
+    let has = id >= 0 && id < rt.objs.length() &&
+      (get_prop(rt, id, char_of(0) + "seg_input") is VStr(_))
+    if has == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Segments.prototype.containing: incompatible receiver"),
+        ),
+      )
+    }
+    let input = match get_prop(rt, id, char_of(0) + "seg_input") {
+      VStr(x) => x
+      _ => ""
+    }
+    let idx = spec_to_integer_or_infinity(arg(args, 0), rt)
+    if idx < 0.0 || idx >= input.length().to_double() {
+      return Ok(VUndefined)
+    }
+    return Ok(intl_segment_data(rt, input, idx.to_int()))
+  }
+  if name == "Intl.Segmenter.prototype.Symbol.iterator" {
+    let id = obj_id_of(this_v)
+    let has = id >= 0 && id < rt.objs.length() &&
+      (get_prop(rt, id, char_of(0) + "seg_input") is VStr(_))
+    if has == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "Segments @@iterator: incompatible receiver"),
+        ),
+      )
+    }
+    let input = match get_prop(rt, id, char_of(0) + "seg_input") {
+      VStr(x) => x
+      _ => ""
+    }
+    let vals : Array[Value] = []
+    let mut i = 0
+    while i < input.length() {
+      vals.push(intl_segment_data(rt, input, i))
+      i = i + 1
+    }
+    return Ok(ch27_make_iterator_spec(rt, vals, ""))
   }
   // ECMA-402 Intl namespace statics and the accessor-bound functions.
   if name == "Intl.supportedValuesOf" {
@@ -1835,7 +2003,17 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
       ["decimal", "percent", "currency", "unit"],
     ),
   ]
-  let options = if args.length() > 1 { args[1] } else { VUndefined }
+  let mut options = if args.length() > 1 { args[1] } else { VUndefined }
+  // ECMA-402 legacy: RelativeTimeFormat applies ToObject to the options
+  // argument (options-toobject.js / options-toobject-prototype.js), while
+  // the newer constructors use 13.46 GetOptionsObject below. A wrapper
+  // object with %Object.prototype% is enough to expose the pollution.
+  if name == "Intl.RelativeTimeFormat" &&
+    ch27_is_object(options) == false &&
+    (options is VUndefined) == false &&
+    (options is VNull) == false {
+    options = VObj(new_obj(rt, "Object", proto_of(rt, "Object")))
+  }
   // 13.46 GetOptionsObject: undefined is "no options"; a null or any
   // other non-Object primitive is a TypeError before any Get occurs.
   if options is VUndefined {
