@@ -126,6 +126,14 @@ fn atm_do_wait(
     }
     return Ok(VStr("not-equal"))
   }
+  // DoWait: a zero timeout returns "timed-out" synchronously, even for the
+  // async branch (CreateWaitAsyncResultObject(false, "timed-out")).
+  if _timeout == 0.0 {
+    if m == "waitAsync" {
+      return atm_async_result(rt, false, VStr("timed-out"))
+    }
+    return Ok(VStr("timed-out"))
+  }
   // No other agent exists in this implementation, so the blocking phase
   // cannot be woken; DoWait reports "timed-out". waitAsync wraps that in a
   // Promise (its `async` flag is true in this branch).
