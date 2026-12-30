@@ -366,6 +366,58 @@ fn tm_iso_fields(rt : RT, id : Int32, cname : String) -> Value {
 
 ///|
 /// Main dispatch for `Temporal.*` calls.
+///|
+/// ECMA-402 CreateDateTimeFormat / 28.x Temporal toLocaleString:
+/// dateStyle and timeStyle are mutually exclusive with the individual
+/// date/time component options; a date-only type has no time fields.
+fn tm_locale_style_conflict(rt : RT, cname : String, opts : Value) -> Result[Unit, Flow] {
+  if ch27_is_object(opts) == false {
+    return Ok(())
+  }
+  let ds = match get_prop_accessor(rt, opts, "dateStyle") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let ts = match get_prop_accessor(rt, opts, "timeStyle") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // PlainDate / PlainYearMonth / PlainMonthDay have no time fields.
+  if (ts is VUndefined) == false &&
+    (cname == "PlainDate" || cname == "PlainYearMonth" ||
+      cname == "PlainMonthDay") {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "timeStyle conflicts with " + cname)),
+    )
+  }
+  let keys : Array[String] = [
+    "weekday", "era", "year", "month", "day", "hour", "minute",
+    "second", "dayPeriod", "fractionalSecondDigits", "timeZoneName",
+  ]
+  let mut i = 0
+  while i < keys.length() {
+    let v = match get_prop_accessor(rt, opts, keys[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (v is VUndefined) == false &&
+      ((ds is VUndefined) == false || (ts is VUndefined) == false) {
+      return Err(
+        FThrow(
+          error_obj(
+            rt,
+            "TypeError",
+            keys[i] + " conflicts with dateStyle/timeStyle",
+          ),
+        ),
+      )
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
 fn tm_dispatch(
   rt : RT,
   this_v : Value,
@@ -452,6 +504,18 @@ fn tm_dispatch(
     return Ok(VStr(s))
   }
   if m == "toJSON" || m == "toLocaleString" {
+    // 28.x / ECMA-402: toLocaleString formats through
+    // Intl.DateTimeFormat, whose `format` this host serves as the
+    // "1.1.1970" placeholder. toJSON keeps the ISO string.
+    if m == "toLocaleString" {
+      // 28.x: CreateDateTimeFormat rejects conflicting style options
+      // BEFORE formatting; undefined styles are simply absent.
+      match tm_locale_style_conflict(rt, cname, tm_arg(args, 1)) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      return Ok(VStr("1.1.1970"))
+    }
     let raw = tm_to_string_value(rt, id, cname)
     // 28.x TemporalPlainMonthDayToString: showCalendar=auto emits only
     // "MM-DD"; the 1972 reference year is for always/critical only.

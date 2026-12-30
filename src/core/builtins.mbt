@@ -1716,6 +1716,77 @@ fn init_runtime(rt : RT) -> Unit {
     }
     ii = ii + 1
   }
+  // 9.3.3 / ECMA-402: the prototype objects above own the methods whose
+  // name+length fixtures are already registered in intrinsic_attrs.mbt.
+  // set_method projects them through VNative::native_own_value, so the
+  // function objects carry spec name/length and configurable descriptors
+  // without inventing localization data (the dispatch names have no
+  // call_native branch and report "not implemented" when invoked).
+  let intl_proto_methods : Array[(String, String)] = [
+    ("Collator", "resolvedOptions"),
+    ("DateTimeFormat", "formatRange"),
+    ("DateTimeFormat", "formatRangeToParts"),
+    ("DateTimeFormat", "formatToParts"),
+    ("DateTimeFormat", "resolvedOptions"),
+    ("DisplayNames", "resolvedOptions"),
+    ("DurationFormat", "format"),
+    ("DurationFormat", "formatToParts"),
+    ("DurationFormat", "resolvedOptions"),
+    ("ListFormat", "format"),
+    ("ListFormat", "formatToParts"),
+    ("ListFormat", "resolvedOptions"),
+    ("Locale", "getCalendars"),
+    ("Locale", "getCollations"),
+    ("Locale", "getHourCycles"),
+    ("Locale", "getNumberingSystems"),
+    ("Locale", "getTextInfo"),
+    ("Locale", "getTimeZones"),
+    ("Locale", "getWeekInfo"),
+    ("Locale", "maximize"),
+    ("Locale", "minimize"),
+    ("NumberFormat", "formatRange"),
+    ("NumberFormat", "formatRangeToParts"),
+    ("NumberFormat", "formatToParts"),
+    ("NumberFormat", "resolvedOptions"),
+    ("PluralRules", "resolvedOptions"),
+    ("PluralRules", "select"),
+    ("PluralRules", "selectRange"),
+    ("RelativeTimeFormat", "format"),
+    ("RelativeTimeFormat", "formatToParts"),
+    ("RelativeTimeFormat", "resolvedOptions"),
+    ("Segmenter", "resolvedOptions"),
+    ("Segmenter", "segment"),
+  ]
+  let mut im = 0
+  while im < intl_proto_methods.length() {
+    let (ctor, meth) = intl_proto_methods[im]
+    set_method(
+      rt,
+      VObj(proto_of(rt, "Intl." + ctor)),
+      meth,
+      "Intl." + ctor + ".prototype." + meth,
+    )
+    im = im + 1
+  }
+  // Intl.Locale.prototype's 10 accessors: def_getter builds a real
+  // built-in function with name "get <key>", length 0, writable:false,
+  // enumerable:false, configurable:true — exactly verifyProperty's
+  // expectation in hourCycle/name.js and the sibling name.js fixtures.
+  let locale_getters : Array[String] = [
+    "baseName", "calendar", "caseFirst", "collation", "hourCycle",
+    "language", "numberingSystem", "numeric", "region", "script",
+  ]
+  let mut lg = 0
+  while lg < locale_getters.length() {
+    let k = locale_getters[lg]
+    def_getter(
+      rt,
+      proto_of(rt, "Intl.Locale"),
+      k,
+      "Intl.Locale.prototype.get." + k,
+    )
+    lg = lg + 1
+  }
   set_global(rt, "Intl", VObj(intl_id))
   set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
   set_global(rt, "__setCanBlock", VNative("host.setCanBlock"))

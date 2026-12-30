@@ -607,6 +607,20 @@ fn proxy_desc_of(rt : RT, id : Int32, k : String) -> Result[Value, Flow] {
         ),
       )
     }
+    // 10.5.5 step 16.b: the trap may not report a writable,
+    // non-configurable target property as non-writable. The generic
+    // ValidateAndApplyPropertyDescriptor invariant above permits
+    // writable true -> false, so this check is trap-specific.
+    if target_cfg == false && target_writable &&
+      result_desc.has_writable && result_desc.writable == false {
+      return Err(
+        FThrow(
+          error_obj(
+            rt, "TypeError", "proxy getOwnPropertyDescriptor trap reported a writable property as non-writable",
+          ),
+        ),
+      )
+    }
   } else if spec_is_extensible(rt, tgt) == false {
     return Err(
       FThrow(

@@ -1586,6 +1586,13 @@ fn call_arraybuffer(
       end = start
     }
     let newlen = end - start
+    // 25.2.3.13 step 10: ToIntegerOrInfinity called user valueOf hooks,
+    // which may have detached O. Reject BEFORE SpeciesConstructor / copy.
+    if ab_is_detached(rt, id) {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "Detached ArrayBuffer")),
+      )
+    }
     // 25.2.3.13 step 13-25: SpeciesConstructor → Construct → validate
     // the result → copy. SharedArrayBuffer.prototype.slice is the same
     // algorithm with %SharedArrayBuffer% as the default constructor.

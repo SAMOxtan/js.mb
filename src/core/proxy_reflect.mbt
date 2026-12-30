@@ -286,6 +286,75 @@ fn proxy_reflect_trap(
         }
       }
     }
+    // 10.5.5 [[GetOwnProperty]] steps 14-17 (Reflect path). The
+    // Object.getOwnPropertyDescriptor channel enforces these in
+    // proxy_desc_of; Reflect must apply the SAME invariants.
+    if m == "getOwnPropertyDescriptor" {
+      if ch27_is_object(r) == false && (r is VUndefined) == false {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "proxy getOwnPropertyDescriptor trap returned an invalid descriptor",
+            ),
+          ),
+        )
+      }
+      if ch27_is_object(r) {
+        let result_desc = match to_property_descriptor(rt, r) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let td = match ch20_get_own_desc_trap(rt, proxy_target(rt, oid), key) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if ch27_is_object(td) {
+          let tcfg = to_boolean(get_value_prop(rt, td, "configurable"), rt)
+          let tw = to_boolean(get_value_prop(rt, td, "writable"), rt)
+          let ten = to_boolean(get_value_prop(rt, td, "enumerable"), rt)
+          let tacc = (get_value_prop(rt, td, "get") is VUndefined) == false ||
+            (get_value_prop(rt, td, "set") is VUndefined) == false
+          if descriptor_invariants_hold(
+              tcfg,
+              ten,
+              tw,
+              tacc,
+              get_value_prop(rt, td, "value"),
+              get_value_prop(rt, td, "get"),
+              get_value_prop(rt, td, "set"),
+              result_desc,
+            ) == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy getOwnPropertyDescriptor trap result is incompatible with the target",
+                ),
+              ),
+            )
+          }
+          // 10.5.5 step 16.b: a writable, non-configurable target
+          // property must not be reported as non-writable.
+          if tcfg == false && tw && result_desc.has_writable &&
+            result_desc.writable == false {
+            return Err(
+              FThrow(
+                error_obj(
+                  rt, "TypeError", "proxy getOwnPropertyDescriptor trap reported a writable property as non-writable",
+                ),
+              ),
+            )
+          }
+        } else if spec_is_extensible(rt, proxy_target(rt, oid)) == false {
+          return Err(
+            FThrow(
+              error_obj(
+                rt, "TypeError", "proxy getOwnPropertyDescriptor trap reported a new property on a non-extensible target",
+              ),
+            ),
+          )
+        }
+      }
+    }
     return Ok(Some(r))
   }
   // 10.5.11 [[OwnPropertyKeys]]: CreateListFromArrayLike + duplicate check.

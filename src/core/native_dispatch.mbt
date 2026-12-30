@@ -804,6 +804,23 @@ fn call_native(
   if name == "Intl.DateTimeFormat.prototype.format" {
     return Ok(VStr("1.1.1970"))
   }
+  // ECMA-402 Unicode extension `-u-nu` with an empty / "true" value
+  // denotes the default numbering system, exposed as "".
+  if name == "Intl.Locale.prototype.get.numberingSystem" {
+    return Ok(VStr(""))
+  }
+  if name == "Intl.Locale.prototype.getNumberingSystems" {
+    return Ok(make_array(rt, [VStr("")]))
+  }
+  if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
+    // ECMA-402 ResolveLocale: the only locale this host supports is the
+    // structurally valid "en-US". A tainted Object.prototype getter must
+    // not be observed while collecting the resolved options.
+    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, oid, "locale", VStr("en-US"))
+    ch20_set_flags(rt, VObj(oid), "locale", true, true, true)
+    return Ok(VObj(oid))
+  }
   // 27.5.2: %AsyncFunction% (CreateDynamicFunction "async").
   if name == "AsyncFunction" {
     return ch20_async_function_ctor(rt, args)
@@ -1508,6 +1525,91 @@ fn ch23_apply_newtarget_proto(
 }
 
 ///|
+///|
+/// 13.43 GetOption (string-enum form), ECMA-402 flavour. Returns Unit so
+/// the ten Intl constructors' shared [[Construct]] branch can validate
+/// `options` before allocating the instance. `""` in an enum slot is used
+/// as the "not applicable" marker only via the table below.
+fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit, Flow] {
+  // (constructor dispatch name, option key, allowed String values)
+  let table : Array[(String, String, Array[String])] = [
+    ("Intl.ListFormat", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.ListFormat", "type", ["conjunction", "disjunction", "unit"]),
+    ("Intl.ListFormat", "style", ["long", "short", "narrow"]),
+    ("Intl.PluralRules", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.PluralRules", "type", ["cardinal", "ordinal"]),
+    ("Intl.RelativeTimeFormat", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.RelativeTimeFormat", "numeric", ["always", "auto"]),
+    ("Intl.RelativeTimeFormat", "style", ["long", "short", "narrow"]),
+    ("Intl.Segmenter", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.Segmenter", "granularity", ["grapheme", "word", "sentence"]),
+    ("Intl.Collator", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.Collator", "usage", ["sort", "search"]),
+    ("Intl.Collator", "sensitivity", ["base", "accent", "case", "variant"]),
+    ("Intl.Collator", "caseFirst", ["upper", "false", "lower"]),
+    ("Intl.DisplayNames", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.DisplayNames", "style", ["narrow", "short", "long"]),
+    (
+      "Intl.DisplayNames",
+      "type",
+      ["language", "region", "script", "currency", "calendar", "dateTimeField"],
+    ),
+    ("Intl.DisplayNames", "fallback", ["code", "none"]),
+    ("Intl.DisplayNames", "languageDisplay", ["dialect", "standard"]),
+    ("Intl.NumberFormat", "localeMatcher", ["lookup", "best fit"]),
+    (
+      "Intl.NumberFormat",
+      "style",
+      ["decimal", "percent", "currency", "unit"],
+    ),
+  ]
+  let options = if args.length() > 1 { args[1] } else { VUndefined }
+  // 13.46 GetOptionsObject: undefined is "no options"; a null or any
+  // other non-Object primitive is a TypeError before any Get occurs.
+  if options is VUndefined {
+    return Ok(())
+  }
+  match options {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "options is not an object")),
+      )
+  }
+  let mut i = 0
+  while i < table.length() {
+    let (ctor, key, allowed) = table[i]
+    if ctor == name {
+      let v = match get_prop_accessor(rt, options, key) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if (v is VUndefined) == false {
+        let sv = match to_string_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let mut ok = false
+        let mut j = 0
+        while j < allowed.length() {
+          if allowed[j] == sv {
+            ok = true
+          }
+          j = j + 1
+        }
+        if ok == false {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid " + key + " option")),
+          )
+        }
+      }
+    }
+    i = i + 1
+  }
+  Ok(())
+}
+
+///|
 fn call_native_new_t(
   rt : RT,
   name : String,
@@ -1841,6 +1943,12 @@ fn call_native_new_t(
     return Ok(rr)
   }
   if head == "Intl" && proto_of(rt, name) >= 0 {
+    // ECMA-402 InitializeX: GetOption(..., string enum) throws RangeError
+    // for an invalid value BEFORE OrdinaryCreateFromConstructor allocates.
+    match intl_enum_options(rt, name, args) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     let r = VObj(new_obj(rt, name, proto_of(rt, name)))
     // 9.1.1.3.3 / 9.3: a newTarget from another realm whose "prototype"
     // is not an Object falls back to its realm's %Intl.X.prototype%; the
