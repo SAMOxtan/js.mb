@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=53017683230 sha=67993aaaea39de2c080a951116d9eb3f0ace6fadf8ec7f7ec4c0ae29be55cef5) ===
-run_id=53017683230 sha=67993aaaea39de2c080a951116d9eb3f0ace6fadf8ec7f7ec4c0ae29be55cef5
+=== standard build diagnostics (run_id=53051825272 sha=0d2a6e539e54b5287231bb65f25801e1954eed77dd14d08216e6cec93ef9ede7) ===
+run_id=53051825272 sha=0d2a6e539e54b5287231bb65f25801e1954eed77dd14d08216e6cec93ef9ede7
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/c7b725ec-a408-4ab8-a70f-d5fa8be47a67.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/9b9f4bf6-2e33-4540-a659-01d818c72195.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -286,9 +286,9 @@ Warning: [0035]
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:6434:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:6509:7 ]
       │
- 6434 │   let arena_floor = rt.objs.length()
+ 6509 │   let arena_floor = rt.objs.length()
       │       ─────┬─────  
       │            ╰─────── Warning (unused_value): Unused variable 'arena_floor'
 ──────╯
@@ -335,23 +335,23 @@ Warning: [0002]
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6535:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6542:13 ]
       │
- 6535 │         let returned_external = obj_id_of(result) >= 0 &&
+ 6542 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6542:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6549:13 ]
       │
- 6542 │         let fresh = obj_id_of(result) >= arena_before
+ 6549 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6554:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6561:13 ]
       │
- 6554 │         let brand_result = match result {
+ 6561 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
@@ -684,9 +684,9 @@ Warning: [0035]
       │                                 ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:6434:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/interp.mbt:6509:7 ]
       │
- 6434 │   let arena_floor = rt.objs.length()
+ 6509 │   let arena_floor = rt.objs.length()
       │       ─────┬─────  
       │            ╰─────── Warning (unused_value): Unused variable 'arena_floor'
 ──────╯
@@ -733,23 +733,23 @@ Warning: [0002]
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6535:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6542:13 ]
       │
- 6535 │         let returned_external = obj_id_of(result) >= 0 &&
+ 6542 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6542:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6549:13 ]
       │
- 6542 │         let fresh = obj_id_of(result) >= arena_before
+ 6549 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6554:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6561:13 ]
       │
- 6554 │         let brand_result = match result {
+ 6561 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
