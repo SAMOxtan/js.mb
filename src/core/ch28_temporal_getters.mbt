@@ -118,6 +118,87 @@ fn tm_month_code(m : Int32) -> String {
 ///|
 /// Read a Temporal getter. `cname`/`key` come from the dispatch name;
 /// `tm_require` guarantees the receiver has the correct internal slots.
+///|
+/// CLDR era codes per calendar (harness/temporalHelpers.js CalendarEras).
+/// Calendars without eras (chinese, dangi) and iso8601 return undefined.
+fn tm_calendar_era(cal : String, y : Int32) -> String {
+  if cal == "gregory" || cal == "japanese" {
+    if y >= 1 { "ce" } else { "bce" }
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    if y >= 1 { "ah" } else { "bh" }
+  } else if cal == "roc" {
+    if y >= 1 { "roc" } else { "broc" }
+  } else if cal == "ethiopic" {
+    if y >= 1 { "am" } else { "aa" }
+  } else if cal == "buddhist" {
+    "be"
+  } else if cal == "ethioaa" {
+    "aa"
+  } else if cal == "coptic" || cal == "hebrew" {
+    "am"
+  } else if cal == "indian" {
+    "shaka"
+  } else if cal == "persian" {
+    "ap"
+  } else {
+    ""
+  }
+}
+
+///|
+fn tm_calendar_era_year(cal : String, y : Int32) -> Int32 {
+  if cal == "ethiopic" {
+    if y >= 1 { y } else { y + 5500 }
+  } else if cal == "buddhist" {
+    y - 543
+  } else if (cal == "gregory" || cal == "japanese" || cal == "roc" ||
+    cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura") && y <= 0 {
+    1 - y
+  } else {
+    y
+  }
+}
+
+///|
+///|
+fn tm_cal_iso_year(cal : String, y : Int32) -> Int32 {
+  if cal == "roc" {
+    y + 1911
+  } else if cal == "buddhist" {
+    y - 543
+  } else {
+    y
+  }
+}
+
+///|
+fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
+  tm_is_leap(tm_cal_iso_year(cal, y))
+}
+
+///|
+fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
+  if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    if m % 2 == 1 {
+      30
+    } else if m == 12 {
+      if (y * 11 + 14) % 30 < 11 {
+        30
+      } else {
+        29
+      }
+    } else {
+      29
+    }
+  } else {
+    tm_days_in_month(tm_cal_iso_year(cal, y), m)
+  }
+}
+
+///|
 fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
   // 28.x ZonedDateTime offset getters derive from (epoch, timeZone).
   // With no time-zone database, UTC / fixed-offset zones are exact.
@@ -157,6 +238,20 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
   }
   // ISO calendar derivations from the stored year/month/day.
   let y = tm_num_field(rt, id, "year")
+  let cal = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  if key == "era" || key == "eraYear" {
+    let e = tm_calendar_era(cal, y)
+    if e.length() == 0 {
+      return VUndefined
+    }
+    if key == "era" {
+      return VStr(e)
+    }
+    return VNum(tm_calendar_era_year(cal, y).to_double())
+  }
   let m = tm_num_field(rt, id, "month")
   let d = tm_num_field(rt, id, "day")
   if key == "monthCode" {
@@ -169,10 +264,10 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(tm_day_of_year(y, m, d).to_double())
   }
   if key == "daysInMonth" {
-    return VNum(tm_days_in_month(y, m).to_double())
+    return VNum(tm_cal_days_in_month(cal, y, m).to_double())
   }
   if key == "daysInYear" {
-    return VNum((if tm_is_leap(y) { 366 } else { 365 }).to_double())
+    return VNum((if tm_cal_is_leap(cal, y) { 366 } else { 365 }).to_double())
   }
   if key == "daysInWeek" {
     return VNum(7.0)
@@ -181,7 +276,7 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(12.0)
   }
   if key == "inLeapYear" {
-    return VBool(tm_is_leap(y))
+    return VBool(tm_cal_is_leap(cal, y))
   }
   if key == "weekOfYear" || key == "yearOfWeek" {
     // ISO week date: week 1 is the week containing the first Thursday.

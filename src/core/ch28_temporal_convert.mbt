@@ -92,6 +92,11 @@ fn tm_calendar_value_ok(t : String) -> Bool {
   if tm_lower(t) == "iso8601" {
     return true
   }
+  // CLDR calendar identifiers are valid calendar values in property bags
+  // and [u-ca=...] annotations (ToTemporalCalendarIdentifier).
+  if tm_is_cldr_calendar(t) {
+    return true
+  }
   if t.length() == 0 {
     return false
   }
@@ -838,6 +843,28 @@ fn tm_offset_head(rt : RT, os : String) -> String {
 ///|
 /// Build an ISO date/time record from a property bag (28.x
 /// ToTemporalXRecord + CalendarDateFromFields / CalendarResolveFields).
+///|
+fn tm_calendar_has_eras(cal : String) -> Bool {
+  tm_is_cldr_calendar(cal) && cal != "chinese" && cal != "dangi"
+}
+
+///|
+/// 28.x CalendarDateFromFields: era + eraYear resolve to a year on the
+/// ISO axis. The "before" eras use 1 - eraYear so that ISO year 0 is the
+/// last pre-era year (1 BCE / BROC 1 / BH 1).
+fn tm_era_to_year(era : String, era_year : Int32) -> Int32 {
+  if era == "bce" || era == "bc" || era == "broc" || era == "bh" {
+    1 - era_year
+  } else if era == "aa" {
+    era_year - 5500
+  } else if era == "be" {
+    era_year - 543
+  } else {
+    era_year
+  }
+}
+
+///|
 fn tm_plain_from_bag(
   rt : RT,
   cname : String,
@@ -869,6 +896,44 @@ fn tm_plain_from_bag(
     Err(e) => return Err(e)
   }
   let is_temporal = tm_is_temporal_obj(rt, bag)
+  // 28.x CalendarDateFromFields: calendars with eras accept
+  // (era, eraYear) in place of year. Reading these lazily (only for such
+  // calendars) keeps the ISO path's observable property-get order intact.
+  let mut era_year : Value = VUndefined
+  if (f.calendar is VStr(cal_str)) &&
+    tm_calendar_has_eras(tm_lower(cal_str)) {
+    let ev = match get_prop_accessor(rt, bag, "era") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (ev is VUndefined) == false {
+      let eyv = match get_prop_accessor(rt, bag, "eraYear") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if eyv is VUndefined {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "missing eraYear with era present"),
+          ),
+        )
+      }
+      let es = match to_string_checked(ev, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if es.length() == 0 {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "invalid era")),
+        )
+      }
+      let eyn = match to_number_checked(eyv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      era_year = VNum(tm_era_to_year(tm_lower(es), eyn.to_int()).to_double())
+    }
+  }
   // 28.x ToTemporalXRecord: at least one correctly spelled field must be
   // present, and every required field must be present AND not undefined.
   let any = (f.calendar is VUndefined) == false ||
@@ -914,7 +979,7 @@ fn tm_plain_from_bag(
       cname == "PlainMonthDay" ||
       cname == "ZonedDateTime"
     let need_month = cname != "PlainTime"
-    if need_year && f.year is VUndefined {
+    if need_year && f.year is VUndefined && era_year is VUndefined {
       return Err(
         FThrow(error_obj(rt, "TypeError", "missing required field: year")),
       )
@@ -973,6 +1038,11 @@ fn tm_plain_from_bag(
     }
     let r = yd - floor_d(yd / 400.0) * 400.0
     (2000.0 + r).to_int()
+  } else if (era_year is VUndefined) == false {
+    match tm_field_int(rt, era_year) {
+      Ok(n) => n
+      Err(e) => return Err(e)
+    }
   } else {
     match tm_field_int(rt, f.year) {
       Ok(n) => n
@@ -1078,7 +1148,16 @@ fn tm_plain_from_bag(
   // custom reference ISO year. toString(always) reads this field.
   let sy = if cname == "PlainMonthDay" { 1972 } else { y }
   tm_set_date(rt, nid, sy, mo, d)
-  tm_set(rt, nid, "calendarId", VStr("iso8601"))
+  let resolved_cal = match f.calendar {
+    VStr(cs) =>
+      if tm_is_cldr_calendar(cs) {
+        tm_lower(cs)
+      } else {
+        "iso8601"
+      }
+    _ => "iso8601"
+  }
+  tm_set(rt, nid, "calendarId", VStr(resolved_cal))
   let time_keys : Array[String] = [
     "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
   ]
@@ -1923,7 +2002,11 @@ fn tm_add_duration(
   let total = (y + ny) * 12 + (mo - 1) + nm
   y = tm_floor_div(total, 12)
   mo = total - y * 12 + 1
-  let maxd = tm_days_in_month(y, mo)
+  let add_cal = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  let maxd = tm_cal_days_in_month(add_cal, y, mo)
   if d > maxd {
     if overflow == "reject" {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
@@ -2060,7 +2143,7 @@ fn tm_add_duration(
   let nid = obj_id_of(tm_new(rt, cname))
   tm_set_date(rt, nid, cy, cm, cd)
   tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
-  tm_set(rt, nid, "calendarId", VStr("iso8601"))
+  tm_set(rt, nid, "calendarId", tm_get(rt, id, "calendarId"))
   if cname == "ZonedDateTime" {
     let tzid = tm_zdt_tzid(rt, id)
     tm_set(rt, nid, "timeZoneId", VStr(tzid))

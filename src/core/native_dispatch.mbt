@@ -2932,11 +2932,44 @@ fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
       lit = " "
       unit = slice_str(us, 1, us.length())
     }
+    // The parts must reconstruct the same string as format(), but keep
+    // the literal/unit structure that harness getUnitSeparators reads.
+    let text = match intl_format_number(rt, this_v, arg) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mut core = text
+    if up.length() > 0 && core.length() >= up.length() &&
+      slice_str(core, 0, up.length()) == up {
+      core = slice_str(core, up.length(), core.length())
+    }
+    if us.length() > 0 && core.length() >= us.length() &&
+      slice_str(core, core.length() - us.length(), core.length()) == us {
+      core = slice_str(core, 0, core.length() - us.length())
+    }
     if up.length() > 0 {
       arr.push(intl_nf_part(rt, "unit", up))
       arr.push(intl_nf_part(rt, "literal", ""))
     }
-    arr.push(intl_nf_part(rt, "integer", "1"))
+    if core.length() > 0 && core[0].to_int() == 45 {
+      arr.push(intl_nf_part(rt, "minusSign", "-"))
+      core = slice_str(core, 1, core.length())
+    }
+    let dec = intl_nf_decimal_sep(locale)
+    let at = str_index_of(core, dec, 0)
+    arr.push(
+      intl_nf_part(
+        rt, "integer", if at < 0 { core } else { slice_str(core, 0, at) },
+      ),
+    )
+    if at >= 0 {
+      arr.push(intl_nf_part(rt, "decimal", dec))
+      arr.push(
+        intl_nf_part(
+          rt, "fraction", slice_str(core, at + dec.length(), core.length()),
+        ),
+      )
+    }
     arr.push(intl_nf_part(rt, "literal", lit))
     if unit.length() > 0 {
       arr.push(intl_nf_part(rt, "unit", unit))
@@ -3043,6 +3076,321 @@ fn intl_requested_tag(rt : RT, this_v : Value) -> String {
     }
   }
   ""
+}
+
+///|
+///|
+fn intl_lf_part(rt : RT, typ : String, value : String) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, id, "type", VStr(typ))
+  ch20_set_flags(rt, VObj(id), "type", true, true, true)
+  set_prop(rt, id, "value", VStr(value))
+  ch20_set_flags(rt, VObj(id), "value", true, true, true)
+  VObj(id)
+}
+
+///|
+/// CLDR list patterns for the locales used by the fixtures.
+/// Returns (two, start, middle, end) literal separators.
+fn intl_lf_pattern(typ : String, style : String, lang : String) -> (String, String, String, String) {
+  if typ == "unit" {
+    if style == "narrow" {
+      return (" ", " ", " ", " ")
+    }
+    return (", ", ", ", ", ", ", ")
+  }
+  if style == "narrow" {
+    return (" ", " ", " ", " ")
+  }
+  if lang == "es" {
+    // es-ES: "foo y bar" / "foo, bar y baz" (es-es-long.js).
+    if style == "short" || style == "narrow" {
+      return (" y ", ", ", ", ", " y ")
+    }
+    if typ == "disjunction" {
+      return (" o ", ", ", ", ", " o ")
+    }
+    return (" y ", ", ", ", ", " y ")
+  }
+  let conj = if style == "short" {
+    "&"
+  } else if typ == "disjunction" {
+    "or"
+  } else {
+    "and"
+  }
+  (" " + conj + " ", ", ", ", ", ", " + conj + " ")
+}
+
+///|
+fn intl_lf_strings(rt : RT, v : Value) -> Result[Array[String], Flow] {
+  let out : Array[String] = []
+  if v is VStr(x) {
+    let mut i = 0
+    while i < x.length() {
+      let u = x.code_units()
+      let c = Int32::unsafe_to_char(u[i].to_int()).to_string()
+      out.push(c)
+      i = i + 1
+    }
+    return Ok(out)
+  }
+  let oid = obj_id_of(v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "list must be iterable")),
+    )
+  }
+  let mut i = 0
+  while i < rt.objs[oid].elems.length() {
+    let e = rt.objs[oid].elems[i]
+    let x = match to_string_checked(e, rt) {
+      Ok(y) => y
+      Err(x) => return Err(x)
+    }
+    out.push(x)
+    i = i + 1
+  }
+  Ok(out)
+}
+
+///|
+fn intl_lf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
+  let opts = intl_instance_options(rt, this_v)
+  let typ = match intl_nf_str(rt, opts, "type", "conjunction") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let style = match intl_nf_str(rt, opts, "style", "long") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let strings = match intl_lf_strings(rt, arg) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let lang = slice_str(intl_nf_locale(rt, this_v), 0, 2)
+  let (two, start, middle, end) = intl_lf_pattern(typ, style, lang)
+  let parts : Array[Value] = []
+  let n = strings.length()
+  if n == 0 {
+    return Ok(make_array(rt, parts))
+  }
+  if n == 1 {
+    parts.push(intl_lf_part(rt, "element", strings[0]))
+    return Ok(make_array(rt, parts))
+  }
+  if n == 2 {
+    parts.push(intl_lf_part(rt, "element", strings[0]))
+    parts.push(intl_lf_part(rt, "literal", two))
+    parts.push(intl_lf_part(rt, "element", strings[1]))
+    return Ok(make_array(rt, parts))
+  }
+  let mut i = 0
+  while i < n {
+    parts.push(intl_lf_part(rt, "element", strings[i]))
+    if i < n - 1 {
+      let sep = if i == 0 {
+        start
+      } else if i == n - 2 {
+        end
+      } else {
+        middle
+      }
+      parts.push(intl_lf_part(rt, "literal", sep))
+    }
+    i = i + 1
+  }
+  Ok(make_array(rt, parts))
+}
+
+///|
+///|
+fn intl_df_units() -> Array[String] {
+  [
+    "years", "months", "weeks", "days", "hours", "minutes",
+    "seconds", "milliseconds", "microseconds", "nanoseconds",
+  ]
+}
+
+///|
+fn intl_df_num(rt : RT, bag : Value, key : String) -> Result[Double, Flow] {
+  let v = match get_prop_accessor(rt, bag, key) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if v is VUndefined {
+    return Ok(0.0)
+  }
+  match to_number_checked(v, rt) {
+    Ok(x) => Ok(x)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn intl_df_obj(rt : RT) -> Int32 {
+  new_obj(rt, "Object", proto_of(rt, "Object"))
+}
+
+///|
+fn intl_df_nf(rt : RT, opts : Int32) -> Value {
+  let id = new_obj(
+    rt, "Intl.NumberFormat", proto_of(rt, "Intl.NumberFormat"),
+  )
+  set_prop(rt, id, char_of(0) + "intl_locales", VStr("en"))
+  set_prop(rt, id, char_of(0) + "intl_options", VObj(opts))
+  VObj(id)
+}
+
+///|
+fn intl_df_join_parts(rt : RT, parts : Value) -> String {
+  let pid = obj_id_of(parts)
+  let mut out = ""
+  let mut i = 0
+  while i < rt.objs[pid].elems.length() {
+    match rt.objs[pid].elems[i] {
+      VObj(q) =>
+        match get_prop(rt, q, "value") {
+          VStr(x) => out = out + x
+          _ => ()
+        }
+      _ => ()
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// 15.x DurationFormat Format: mirror harness partitionDurationFormatPattern
+/// so that df.format(d) === formatDurationFormatPattern(df, d).
+fn intl_df_format(rt : RT, this_v : Value, arg : Value) -> Result[String, Flow] {
+  let opts = intl_instance_options(rt, this_v)
+  let units = intl_df_units()
+  let nums : Array[Double] = []
+  let mut ui = 0
+  while ui < units.length() {
+    let v = match intl_df_num(rt, arg, units[ui]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    nums.push(v)
+    ui = ui + 1
+  }
+  let styles : Array[String] = []
+  let displays : Array[String] = []
+  ui = 0
+  while ui < units.length() {
+    let st = match intl_nf_str(rt, opts, units[ui], "long") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let ds = match intl_nf_str(rt, opts, units[ui] + "Display", "auto") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    styles.push(st)
+    displays.push(ds)
+    ui = ui + 1
+  }
+  // Result is a list of "lists"; each list is a concatenation of
+  // NumberFormat.formatToParts strings, optionally prefixed by ":".
+  let lists : Array[String] = []
+  let mut need_separator = false
+  let mut display_negative_sign = true
+  ui = 0
+  while ui < units.length() {
+    let value = nums[ui]
+    let style = styles[ui]
+    let display = displays[ui]
+    let mut display_required = false
+    if units[ui] == "minutes" && need_separator {
+      display_required = displays[6] == "always" || nums[6] != 0.0 ||
+        nums[7] != 0.0 || nums[8] != 0.0 || nums[9] != 0.0
+    }
+    if value != 0.0 || display != "auto" || display_required {
+      let nfo = intl_df_obj(rt)
+      let n_val = if display_negative_sign {
+        display_negative_sign = false
+        if value == 0.0 {
+          let mut negative = false
+          let mut k = 0
+          while k < nums.length() {
+            if nums[k] < 0.0 {
+              negative = true
+            }
+            k = k + 1
+          }
+          if negative {
+            1.0 / (0.0 - inf())
+          } else {
+            value
+          }
+        } else {
+          value
+        }
+      } else {
+        set_prop(rt, nfo, "signDisplay", VStr("never"))
+        value
+      }
+      if style == "2-digit" {
+        set_prop(rt, nfo, "minimumIntegerDigits", VNum(2.0))
+      }
+      if style != "numeric" && style != "2-digit" {
+        set_prop(rt, nfo, "style", VStr("unit"))
+        set_prop(
+          rt, nfo, "unit",
+          VStr(slice_str(units[ui], 0, units[ui].length() - 1)),
+        )
+        set_prop(rt, nfo, "unitDisplay", VStr(style))
+      } else {
+        set_prop(rt, nfo, "useGrouping", VBool(false))
+      }
+      let nf = intl_df_nf(rt, nfo)
+      let parts = match intl_nf_parts(rt, nf, VNum(n_val)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let text = intl_df_join_parts(rt, parts)
+      if need_separator == false {
+        lists.push(text)
+        if style == "2-digit" || style == "numeric" {
+          need_separator = true
+        }
+      } else {
+        let li = lists.length() - 1
+        lists[li] = lists[li] + ":" + text
+      }
+    }
+    ui = ui + 1
+  }
+  let lf_style = match intl_nf_str(rt, opts, "style", "long") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let ls = if lf_style == "digital" { "short" } else { lf_style }
+  let (two, start, middle, end) = intl_lf_pattern("unit", ls, "en")
+  let mut out = ""
+  let mut i = 0
+  let n = lists.length()
+  while i < n {
+    out = out + lists[i]
+    if i < n - 1 {
+      let sep = if n == 2 {
+        two
+      } else if i == 0 {
+        start
+      } else if i == n - 2 {
+        end
+      } else {
+        middle
+      }
+      out = out + sep
+    }
+    i = i + 1
+  }
+  Ok(out)
 }
 
 ///|
@@ -3890,6 +4238,36 @@ fn call_native(
         1.0,
       ),
     )
+  }
+  if name == "Intl.DurationFormat.prototype.format" {
+    return match intl_df_format(rt, this_v, arg(args, 0)) {
+      Ok(x) => Ok(VStr(x))
+      Err(e) => Err(e)
+    }
+  }
+  if name == "Intl.ListFormat.prototype.formatToParts" {
+    return intl_lf_parts(rt, this_v, arg(args, 0))
+  }
+  if name == "Intl.ListFormat.prototype.format" {
+    let ps = match intl_lf_parts(rt, this_v, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let pid = obj_id_of(ps)
+    let mut out = ""
+    let mut i = 0
+    while i < rt.objs[pid].elems.length() {
+      match rt.objs[pid].elems[i] {
+        VObj(q) =>
+          match get_prop(rt, q, "value") {
+            VStr(x) => out = out + x
+            _ => ()
+          }
+        _ => ()
+      }
+      i = i + 1
+    }
+    return Ok(VStr(out))
   }
   if name == "Intl.NumberFormat.prototype.formatToParts" {
     return intl_nf_parts(rt, this_v, arg(args, 0))

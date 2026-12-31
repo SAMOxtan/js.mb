@@ -1,4 +1,64 @@
 ///|
+fn ch22_soft_dotted(cp : Int32) -> Bool {
+  let pts : Array[Int32] = [105, 106, 303, 585, 616, 669, 690, 1011, 1110, 1112, 7522, 7574, 7588, 7592, 7725, 7883, 8305, 8520, 8521, 11388, 119842, 119843, 119894, 119895, 119946, 119947, 119998, 119999, 120050, 120051, 120102, 120103, 120154, 120155, 120206, 120207, 120258, 120259, 120310, 120311, 120362, 120363, 120414, 120415, 120466, 120467]
+  let mut i = 0
+  while i < pts.length() {
+    if pts[i] == cp {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// SpecialCasing.txt Lithuanian: U+0307 is dropped when the last
+/// non-combining-class-220 character before it has Soft_Dotted=Yes.
+fn ch22_lt_remove_dot(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 775 {
+      // Walk back over combining-class-220 marks (U+0323, U+101FD).
+      let mut k = out.length()
+      let mut found = false
+      while k > 0 {
+        let q = out[k - 1].to_int()
+        if q == 803 {
+          k = k - 1
+          continue
+        }
+        if q == 56829 && k >= 2 && out[k - 2].to_int() == 55296 {
+          k = k - 2
+          continue
+        }
+        let cp = if q >= 56320 && q <= 57343 && k >= 2 {
+          let h = out[k - 2].to_int()
+          if h >= 55296 && h <= 56319 {
+            (h - 55296) * 1024 + (q - 56320) + 65536
+          } else {
+            q
+          }
+        } else {
+          q
+        }
+        found = ch22_soft_dotted(cp)
+        k = 0
+      }
+      if found {
+        i = i + 1
+        continue
+      }
+    }
+    out = out + slice_str(s, i, i + 1)
+    i = i + 1
+  }
+  out
+}
+
+///|
+///|
 /// B.2.3 CreateHTML: tag / attribute table for the 13 Annex B methods.
 fn ch22_html_tag(m : String) -> String {
   match m {
@@ -480,6 +540,15 @@ fn call_string_method(
     return Ok(VStr(to_lower(s)))
   }
   if m == "toLocaleUpperCase" {
+    let lv = arg(args, 0)
+    let lang = if lv is VStr(ls) && ls.length() >= 2 {
+      to_lower(slice_str(ls, 0, 2))
+    } else {
+      ""
+    }
+    if lang == "lt" {
+      return Ok(VStr(to_upper(ch22_lt_remove_dot(s))))
+    }
     return Ok(VStr(to_upper(s)))
   }
   if m == "codePointAt" {

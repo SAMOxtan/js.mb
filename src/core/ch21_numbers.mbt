@@ -1674,6 +1674,46 @@ fn ch21_bigint_this(rt : RT, this_v : Value) -> Result[String, Flow] {
 }
 
 ///|
+///|
+/// Exact decimal integer string of a finite integral Double (no Int64
+/// ceiling). ch21_exact_dec returns (D, e10) with value = D * 10^e10;
+/// for an integral value every negative power of ten is cancelled by a
+/// trailing zero in D.
+fn ch21_double_to_bigint_str(d : Double) -> String {
+  if d == 0.0 {
+    return "0"
+  }
+  let (r0, e10) = ch21_exact_dec(abs_d(d))
+  let mut r = r0
+  if e10 >= 0 {
+    let mut i = 0
+    while i < e10 {
+      r = r + "0"
+      i = i + 1
+    }
+  } else {
+    let k = 0 - e10
+    if r.length() >= k {
+      r = slice_str(r, 0, r.length() - k)
+    }
+    if r.length() == 0 {
+      r = "0"
+    }
+  }
+  // Drop leading zeros left by the expansion (never affects the sign).
+  let mut j = 0
+  while j + 1 < r.length() && r[j].to_int() == 48 {
+    j = j + 1
+  }
+  let body = slice_str(r, j, r.length())
+  if d < 0.0 {
+    "-" + body
+  } else {
+    body
+  }
+}
+
+///|
 fn ch21_bigint_value(rt : RT, v : Value) -> Result[Value, Flow] {
   match v {
     VBigInt(s) => Ok(VBigInt(s))
@@ -1687,14 +1727,7 @@ fn ch21_bigint_value(rt : RT, v : Value) -> Result[Value, Flow] {
           ),
         )
       }
-      if abs_d(d) > 9.2e18 {
-        return Err(
-          FThrow(
-            error_obj(rt, "RangeError", "BigInt number out of 64-bit range"),
-          ),
-        )
-      }
-      Ok(VBigInt(d.to_int64().to_string()))
+      Ok(VBigInt(ch21_double_to_bigint_str(d)))
     }
     VStr(s) =>
       match ch21_parse_bigint(s) {

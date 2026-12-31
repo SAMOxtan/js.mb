@@ -946,8 +946,52 @@ fn tm_with(
         )
     }
   }
+  // 28.x CalendarResolveFields: with-era calendars expose the extra
+  // field names "era"/"eraYear". (era, eraYear) resolves to `year` on the
+  // receiver's calendar axis; either one alone is a TypeError.
+  let mut era_year_value : Value = VUndefined
+  let with_cal = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  if tm_calendar_has_eras(with_cal) {
+    let ev = match get_prop_accessor(rt, bag, "era") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let eyv = match get_prop_accessor(rt, bag, "eraYear") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (ev is VUndefined) == false || (eyv is VUndefined) == false {
+      present = true
+      if ev is VUndefined {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "TypeError", "eraYear cannot be provided without era",
+            ),
+          ),
+        )
+      }
+      if eyv is VUndefined {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "missing eraYear with era present")),
+        )
+      }
+      let es = match to_string_checked(ev, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let eyn = match tm_field_int(rt, eyv) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      era_year_value = VNum(tm_era_to_year(tm_lower(es), eyn).to_double())
+    }
+  }
   let iso : Array[(String, Value)] = [
-    ("year", f.year),
+    ("year", if f.year is VUndefined { era_year_value } else { f.year }),
     ("month", f.month),
     ("day", f.day),
     ("hour", f.hour),
@@ -985,7 +1029,9 @@ fn tm_with(
       }
       // 28.x CalendarDateFromFields / ToTemporalTimeRecord: overflow
       // "reject" throws, "constrain" clamps each time field into range.
-      let val = if n < 0 {
+      let val = if i == 0 {
+        n
+      } else if n < 0 {
         if overflow == "reject" {
           return Err(
             FThrow(error_obj(rt, "RangeError", "time field out of range")),

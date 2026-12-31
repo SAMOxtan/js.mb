@@ -1769,10 +1769,14 @@ fn tm_calendar_annotation(
   cname : String,
   cal_name : String,
 ) -> String {
+  let cid = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
   let ann = if cal_name == "critical" {
-    "[!u-ca=iso8601]"
+    "[!u-ca=" + cid + "]"
   } else if cal_name == "always" {
-    "[u-ca=iso8601]"
+    "[u-ca=" + cid + "]"
   } else {
     ""
   }

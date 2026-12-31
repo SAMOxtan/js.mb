@@ -87,6 +87,32 @@ fn tm_iso_range(rt : RT, y : Int32, m : Int32, d : Int32) -> Result[Unit, Flow] 
 }
 
 ///|
+///|
+/// CLDR calendar identifiers recognized by ECMA-402 Temporal. Any other
+/// identifier keeps the ISO-8601-only behaviour (ToTemporalCalendarIdentifier
+/// raises RangeError), so existing "unsupported calendar" cases stay intact.
+fn tm_cldr_calendars() -> Array[String] {
+  [
+    "buddhist", "chinese", "coptic", "dangi", "ethioaa", "ethiopic",
+    "gregory", "hebrew", "indian", "islamic-civil", "islamic-tbla",
+    "islamic-umalqura", "japanese", "persian", "roc",
+  ]
+}
+
+///|
+fn tm_is_cldr_calendar(t : String) -> Bool {
+  let mut i = 0
+  let names = tm_cldr_calendars()
+  while i < names.length() {
+    if names[i] == tm_lower(t) {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   if v is VUndefined {
     return Ok("iso8601")
@@ -98,6 +124,8 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   // TypeError). A String with an unknown identifier stays RangeError.
   match v {
     VStr(s) =>
+      // A CLDR calendar identifier is canonicalized to lower case and
+      // carried in the calendar slot (calendarId / toString annotation).
       // 28.x ParseTemporalCalendarString: a Temporal ISO string (optionally
       // with a [u-ca=...] annotation) carries its calendar in the
       // annotation, defaulting to iso8601. tm_calendar_value_ok is the
@@ -106,11 +134,13 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
       // the calendar-ID grammar (tm_calendar_id_ok), not just the loose
       // Temporal-ISO-string check used by property bags. Rejects
       // "11111111" / "1111-11-11" / "1997-12-04[u-ca=iso8601]" / "notacal".
-      if tm_lower(s) == "iso8601" ||
+      if tm_is_cldr_calendar(s) && tm_calendar_id_ok(s) {
+        Ok(tm_lower(s))
+      } else if tm_lower(s) == "iso8601" ||
         (tm_calendar_value_ok(s) && tm_calendar_id_ok(s)) {
-        return Ok("iso8601")
+        Ok("iso8601")
       } else {
-        return Err(
+        Err(
           FThrow(error_obj(rt, "RangeError", "unsupported calendar: " + s)),
         )
       }

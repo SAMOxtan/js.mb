@@ -257,15 +257,10 @@ fn sp_regexp_split(
       q = rs_advance(s, q, unicode)
       continue
     }
-    let idxv = match get_value_slot(rt, z, "index") {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
-    let idx = match to_integer_checked(idxv, rt) {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
-    let t = if idx > size { size } else { idx }
+    // 22.2.7.8 step 19.d.iii.1: T is the substring from p to q, where q
+    // is the lastIndex value set on the splitter before RegExpExec.
+    // Reading result.index here broke custom-exec results (split-trace.js).
+    let t = if q > size { size } else { q }
     out.push(VStr(slice_str(s, p, t)))
     if out.length().to_double() == lim {
       return Ok(make_array(rt, out))

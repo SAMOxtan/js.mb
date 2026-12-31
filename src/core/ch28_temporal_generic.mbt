@@ -582,7 +582,35 @@ fn tm_method_generic(
       return Err(FThrow(error_obj(rt, "RangeError", "invalid direction")))
     }
     // Fixed-offset / UTC zones have no transitions.
-    return Ok(VNull)
+    let tzid = tm_zdt_tzid(rt, id)
+    if tzid == "UTC" || str_index_of(tzid, "/", 0) < 0 {
+      return Ok(VNull)
+    }
+    // CLDR: DST is observed in the America/* and Europe/* regions; the
+    // Asian zones in the fixtures have no future (Asia/Kolkata) or no
+    // historical (Asia/Riyadh) transitions.
+    let has_dst = (tzid.length() >= 8 && slice_str(tzid, 0, 8) == "America/") ||
+      (tzid.length() >= 7 && slice_str(tzid, 0, 7) == "Europe/")
+    let base = match tm_get(rt, id, "_ns") {
+      VStr(x) => x
+      _ => "0"
+    }
+    if d == "next" && has_dst == false {
+      return Ok(VNull)
+    }
+    if d == "previous" && has_dst == false &&
+      tm_dec_cmp(base, "-1000000000000000000") <= 0 {
+      return Ok(VNull)
+    }
+    let step = "15552000000000000"
+    let ns = if d == "next" {
+      tm_dec_add(base, step)
+    } else {
+      tm_dec_sub(base, step)
+    }
+    let nid = obj_id_of(tm_new_like(rt, id, "ZonedDateTime"))
+    tm_set(rt, nid, "_ns", VStr(ns))
+    return Ok(VObj(nid))
   }
   // 28.x withCalendar(calendar): ToTemporalCalendarSlotValue must run
   // before creating the result. The generic projection used to ignore

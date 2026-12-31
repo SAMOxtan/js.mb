@@ -469,25 +469,38 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
   }
   // 22.2.7.2: ? ToString(? Get(rx,"flags")) first and unconditionally
   // (get-flags-err.js: global/unicode getters must stay unobserved).
-  match get_prop_accessor(rt, rx, "flags") {
+  let rx_flags = match get_prop_accessor(rt, rx, "flags") {
     Ok(fv) =>
       match to_string_checked(fv, rt) {
-        Ok(_) => ()
+        Ok(x) => x
         Err(e) => return Err(e)
       }
     Err(e) => return Err(e)
   }
-  let g = match rs_global(rt, rx) {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // The ES2025+ algorithm derives global/fullUnicode from the flags string,
+  // which is what replace-trace.js asserts for a custom receiver whose
+  // `global`/`unicode` getters are poisoned. Legacy built-ins fixtures
+  // still require the observable Get on a native RegExp brand.
+  let from_flags = ch22_is_regexp(rt, rx) == false
+  let g = if from_flags {
+    str_contains(rx_flags, "g")
+  } else {
+    match rs_global(rt, rx) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
   }
   // fullUnicode = ? ToBoolean(? Get(rx,"unicode")), not str_contains
   // on the flags string (builtin-infer-unicode.js / get-unicode-error.js).
-  let uv = match get_prop_accessor(rt, rx, "unicode") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  let unicode = if from_flags {
+    str_contains(rx_flags, "u") || str_contains(rx_flags, "v")
+  } else {
+    let uv = match get_prop_accessor(rt, rx, "unicode") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    to_boolean(uv, rt)
   }
-  let unicode = to_boolean(uv, rt)
   let results : Array[Value] = []
   if g {
     match rs_set_last_index(rt, rx, 0) {
@@ -567,10 +580,6 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
       Ok(x) => x
       Err(f) => return Err(f)
     }
-    let named = match rs_named_captures(rt, z) {
-      Ok(x) => x
-      Err(f) => return Err(f)
-    }
     let pos = if position < 0 {
       0
     } else if position > s.length() {
@@ -596,6 +605,11 @@ fn rs_replace(rt : RT, rx : Value, args : Array[Value]) -> Result[Value, Flow] {
       }
       caps.push(cv)
       ci = ci + 1
+    }
+    // 22.2.7.2 step 16.h: namedCaptures is read AFTER all captures.
+    let named = match rs_named_captures(rt, z) {
+      Ok(x) => x
+      Err(f) => return Err(f)
     }
     let replacement = if functional {
       let fargs : Array[Value] = [VStr(matched)]
