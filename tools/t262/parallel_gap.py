@@ -426,7 +426,7 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
     # the per-attempt ceiling small but widen the window and decorrelate
     # retries so every job eventually lands its slice.
     jitter = (hash(remote_path) & 0x3ff) / 511.0
-    for attempt in range(60):
+    for attempt in range(180):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=hdr)) as r:
                 cur = json.load(r)
@@ -448,8 +448,16 @@ def publish_batch(path, branch, remote_path, token, repo, run_id):
             return 0
         except Exception as e:
             print("  PUT %s attempt %d: %s" % (remote_path, attempt + 1, e))
-            time.sleep(min(6.0, 0.3 * (attempt + 1)) + jitter)
-    return 1
+            code = getattr(e, "code", 0)
+            # Secondary rate limits (403/429) need a quieter backoff than
+            # 409 branch-move collisions; 250 jobs write ~2000 checkpoints
+            # to one branch and must not stampede the Contents API.
+            time.sleep(min(6.0, 0.3 * (attempt + 1)) + jitter +
+                       (5.0 if code == 403 or code == 429 else 0.0))
+    # A missing checkpoint is reported by aggregate's shard accounting;
+    # never abort the whole chunk loop for it (other chunks still count).
+    print("  %s giving up after 180 attempts" % remote_path)
+    return 0
 
 
 # ---------------------------------------------------------------------------

@@ -1787,6 +1787,12 @@ fn init_runtime(rt : RT) -> Unit {
     "hourCycle", "language", "numberingSystem", "numeric", "region",
     "script", "variants",
   ]
+  // ECMA-402: %Intl.Locale.prototype%[@@toStringTag] = "Intl.Locale"
+  // (Intl.Locale/prototype/toStringTag/*). Object.prototype.toString
+  // reads the @@toStringTag property through ch20_to_string_tag.
+  let ltag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
+  set_prop(rt, proto_of(rt, "Intl.Locale"), ltag, VStr("Intl.Locale"))
+  ch20_set_flags(rt, VObj(proto_of(rt, "Intl.Locale")), ltag, false, false, true)
   let mut lg = 0
   while lg < locale_getters.length() {
     let k = locale_getters[lg]

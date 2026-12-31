@@ -81,7 +81,11 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(github.event.inputs.max_parallel || '20') }}
+      # 249 jobs publish ~2000 Contents-API commits to ONE branch. At
+      # 20-way concurrency the write burst hit secondary rate limits and
+      # left 199/249 batches without checkpoints (run 52917888223).
+      # 10-way still uses the full matrix but halves the write collision.
+      max-parallel: 10
       matrix:
         batch: ${{ fromJSON(needs.prepare.outputs.batches) }}
     steps:
