@@ -853,6 +853,10 @@ fn tm_calendar_has_eras(cal : String) -> Bool {
 /// ISO axis. The "before" eras use 1 - eraYear so that ISO year 0 is the
 /// last pre-era year (1 BCE / BROC 1 / BH 1).
 fn tm_era_to_year(era : String, era_year : Int32) -> Int32 {
+  let jy = tm_japanese_era_to_year(era, era_year)
+  if jy != 0 {
+    return jy
+  }
   if era == "bce" || era == "bc" || era == "broc" || era == "bh" {
     1 - era_year
   } else if era == "aa" {

@@ -4515,13 +4515,21 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
       // 13.3.9: `eval?.()` goes through OptionalChain's ChainEvaluation,
       // whose EvaluateCall calls PerformEval with direct=false. Only the
       // ordinary CallExpression form is a direct eval.
-      // 9.3 / 18.2.1.1: another Realm's %eval% is a realm-stamped VFunc
-      // carrying the same native token. It is still %eval%, so a bare
-      // `eval(...)` inside a ShadowRealm is a DIRECT eval (and inherits
-      // the strictness that makes `var public` a SyntaxError).
+      // 9.3 / 18.2.1.1: SameValue(func, %eval%) compares against the
+      // CURRENT realm's intrinsic. A realm-stamped `eval` (another Realm's
+      // %eval%) is a DIRECT eval only while executing INSIDE that realm;
+      // reached from the main realm it is an indirect eval, so its `var`
+      // declarations land on the other realm's global object.
+      let cur_realm = if rt.active_realm_global.length() > 0 {
+        rt.active_realm_global[0]
+      } else {
+        -1
+      }
       let eval_vfunc = match callee {
-        VFunc(fid) => fid >= 0 && fid < rt.funcs.length() &&
-          rt.funcs[fid].native == "eval"
+        VFunc(fid) =>
+          fid >= 0 && fid < rt.funcs.length() &&
+          rt.funcs[fid].native == "eval" &&
+          realm_global_of_func(rt, fid) == cur_realm
         _ => false
       }
       let is_eval_intrinsic = callee is VNative("eval") || eval_vfunc
@@ -4555,7 +4563,16 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
           return comp_of_flow(f)
         }
       }
-      let out = comp_of_result(construct(rt, callee, argv))
+      // 12.3.3.1.1 step 2: IsConstructor is checked BEFORE [[Construct]],
+      // so the TypeError is created in the caller's realm (not the callee's
+      // realm marker that construct() publishes around the whole call).
+      let out = comp_of_result(
+        if is_constructor_value(rt, callee) == false {
+          not_a_constructor(rt, callee)
+        } else {
+          construct(rt, callee, argv)
+        },
+      )
       rt.pending_realm[0] = saved_realm
       out
     }

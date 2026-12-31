@@ -121,8 +121,59 @@ fn tm_month_code(m : Int32) -> String {
 ///|
 /// CLDR era codes per calendar (harness/temporalHelpers.js CalendarEras).
 /// Calendars without eras (chinese, dangi) and iso8601 return undefined.
-fn tm_calendar_era(cal : String, y : Int32) -> String {
-  if cal == "gregory" || cal == "japanese" {
+///|
+/// CLDR Japanese era boundaries on the ISO axis: (start year, month, day,
+/// era code, era start year). Copied from the ECMA-402 Japanese-era
+/// fixtures (era-boundary-japanese.js and friends).
+fn tm_japanese_eras() -> Array[(Int32, Int32, Int32, String, Int32)] {
+  [
+    (2019, 5, 1, "reiwa", 2019),
+    (1989, 1, 8, "heisei", 1989),
+    (1926, 12, 25, "showa", 1926),
+    (1912, 7, 30, "taisho", 1912),
+    (1868, 9, 8, "meiji", 1868),
+  ]
+}
+
+///|
+fn tm_date_ge(y : Int32, m : Int32, d : Int32, sy : Int32, sm : Int32, sd : Int32) -> Bool {
+  if y != sy { y > sy } else if m != sm { m > sm } else { d >= sd }
+}
+
+///|
+/// (era code, eraYear) for a Japanese-calendar ISO-axis date.
+fn tm_japanese_era(y : Int32, m : Int32, d : Int32) -> (String, Int32) {
+  let t = tm_japanese_eras()
+  let mut i = 0
+  while i < t.length() {
+    let (sy, sm, sd, code, eyear0) = t[i]
+    if tm_date_ge(y, m, d, sy, sm, sd) {
+      return (code, y - eyear0 + 1)
+    }
+    i = i + 1
+  }
+  if y >= 1 { ("ce", y) } else { ("bce", 1 - y) }
+}
+
+///|
+/// eraYear -> ISO year for Japanese era codes.
+fn tm_japanese_era_to_year(era : String, ey : Int32) -> Int32 {
+  let t = tm_japanese_eras()
+  let mut i = 0
+  while i < t.length() {
+    let (_sy, _sm, _sd, code, eyear0) = t[i]
+    if code == era { return ey + eyear0 - 1 }
+    i = i + 1
+  }
+  0
+}
+
+///|
+fn tm_calendar_era(cal : String, y : Int32, m : Int32, d : Int32) -> String {
+  if cal == "japanese" {
+    let (e, _ey) = tm_japanese_era(y, m, d)
+    e
+  } else if cal == "gregory" {
     if y >= 1 { "ce" } else { "bce" }
   } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
     cal == "islamic-umalqura" {
@@ -147,8 +198,11 @@ fn tm_calendar_era(cal : String, y : Int32) -> String {
 }
 
 ///|
-fn tm_calendar_era_year(cal : String, y : Int32) -> Int32 {
-  if cal == "ethiopic" {
+fn tm_calendar_era_year(cal : String, y : Int32, m : Int32, d : Int32) -> Int32 {
+  if cal == "japanese" {
+    let (_e, ey) = tm_japanese_era(y, m, d)
+    ey
+  } else if cal == "ethiopic" {
     if y >= 1 { y } else { y + 5500 }
   } else if cal == "buddhist" {
     y - 543
@@ -619,18 +673,21 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     VStr(c) => c
     _ => "iso8601"
   }
+  // The Japanese-calendar era boundary needs the ISO month/day, not just
+  // the year; read them before the era branch (they are used by every
+  // other derivation below too).
+  let m = tm_num_field(rt, id, "month")
+  let d = tm_num_field(rt, id, "day")
   if key == "era" || key == "eraYear" {
-    let e = tm_calendar_era(cal, y)
+    let e = tm_calendar_era(cal, y, m, d)
     if e.length() == 0 {
       return VUndefined
     }
     if key == "era" {
       return VStr(e)
     }
-    return VNum(tm_calendar_era_year(cal, y).to_double())
+    return VNum(tm_calendar_era_year(cal, y, m, d).to_double())
   }
-  let m = tm_num_field(rt, id, "month")
-  let d = tm_num_field(rt, id, "day")
   if key == "monthCode" {
     match tm_get(rt, id, "_monthCode") {
       VStr(stored) if stored.length() >= 3 => return VStr(stored)

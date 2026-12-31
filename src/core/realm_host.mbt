@@ -160,7 +160,10 @@ fn host_make_realm(rt : RT) -> Value {
     "Iterator", "Generator", "AsyncGenerator", "GeneratorFunction",
     "Float16Array",
     "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper", "DataView",
-    "ArrayBuffer", "SharedArrayBuffer",
+    "ArrayBuffer", "SharedArrayBuffer", "TypedArray",
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
+    "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "BigInt64Array", "BigUint64Array",
     "EvalError", "RangeError", "ReferenceError", "SyntaxError", "URIError",
     "AggregateError",
   ]
@@ -254,8 +257,21 @@ fn host_make_realm(rt : RT) -> Value {
     "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError",
     "URIError", "AggregateError",
   ]
+  let ta_protos : Array[String] = [
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
+    "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array",
+    "BigInt64Array", "BigUint64Array",
+  ]
   for n, cid in clones {
     if n != "Object" {
+      let mut is_ta = false
+      let mut ti2 = 0
+      while ti2 < ta_protos.length() {
+        if ta_protos[ti2] == n {
+          is_ta = true
+        }
+        ti2 = ti2 + 1
+      }
       let mut is_err = false
       let mut ei = 0
       while ei < err_family.length() {
@@ -267,6 +283,11 @@ fn host_make_realm(rt : RT) -> Value {
       if is_err && n != "Error" {
         match clones.get("Error") {
           Some(ep) => rt.objs[cid].proto[0] = ep
+          None => ()
+        }
+      } else if is_ta {
+        match clones.get("TypedArray") {
+          Some(tp) => rt.objs[cid].proto[0] = tp
           None => ()
         }
       } else {
@@ -285,6 +306,10 @@ fn host_make_realm(rt : RT) -> Value {
     "Iterator", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
     "URIError", "AggregateError", "GeneratorFunction", "AsyncFunction",
     "AsyncGeneratorFunction", "DataView", "ArrayBuffer", "SharedArrayBuffer",
+    "TypedArray",
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
+    "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array",
+    "BigInt64Array", "BigUint64Array",
   ]
   i = 0
   while i < ctor_names.length() {

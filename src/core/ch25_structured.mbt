@@ -296,49 +296,94 @@ fn f32_decode_bytes(b0 : Int32, b1 : Int32, b2 : Int32, b3 : Int32) -> Double {
 }
 
 ///|
+/// IEEE-754 binary16 <-> Double. 2^k for the half exponent range
+/// (-24..15) is built by exact doublings/halvings, so every product below
+/// is a precisely representable Double (no libm dependency).
+fn f16_pow2(k : Int32) -> Double {
+  let mut r = 1.0
+  let mut i = 0
+  if k >= 0 {
+    while i < k {
+      r = r * 2.0
+      i = i + 1
+    }
+  } else {
+    while i < 0 - k {
+      r = r / 2.0
+      i = i + 1
+    }
+  }
+  r
+}
+
 ///|
-/// IEEE-754 binary16 <-> Double, via the existing binary32 codec.
-/// A half's exponent/mantissa map onto a float32's exponent/mantissa with
-/// a 13-bit left shift and a 112 exponent bias shift.
 fn f16_decode_bits(bits : Int32) -> Double {
+  let sign = if (bits & 32768) != 0 { 0.0 - 1.0 } else { 1.0 }
   let eh = (bits >> 10) & 31
   let fh = bits & 1023
-  let e32 = if eh == 0 {
-    0
-  } else if eh == 31 {
-    255
-  } else {
-    eh - 15 + 127
+  if eh == 31 {
+    if fh == 0 {
+      return sign * inf()
+    }
+    return nan()
   }
-  let m32 = fh * 8192
-  let b0 = m32 & 255
-  let b1 = (m32 >> 8) & 255
-  let b2 = ((m32 >> 16) & 127) + (e32 & 1) * 128
-  let b3 = (e32 >> 1) + (if (bits & 32768) != 0 { 128 } else { 0 })
-  f32_decode_bytes(b0, b1, b2, b3)
+  if eh == 0 {
+    // Half subnormals: fh * 2^-24 (NOT float32's 2^-149 subnormal step).
+    return sign * fh.to_double() * f16_pow2(0 - 24)
+  }
+  sign * (1.0 + fh.to_double() / 1024.0) * f16_pow2(eh - 15)
 }
 
 ///|
 fn f16_encode_bits(d : Double) -> Int32 {
-  let be = f32_encode_bytes(d)
-  let neg = if (be[3] & 128) != 0 { 32768 } else { 0 }
-  let expf = (be[3] & 127) * 2 + (be[2] >> 7)
-  let mant = be[0] + be[1] * 256 + (be[2] & 127) * 65536
-  let (eh, fh) = if expf == 255 {
-    (31, if mant != 0 { 512 } else { 0 })
-  } else if expf == 0 {
-    (0, 0)
-  } else {
-    let e = expf - 127 + 15
-    if e <= 0 {
-      (0, 0)
-    } else if e >= 31 {
-      (31, 0)
-    } else {
-      (e, mant >> 13)
-    }
+  let be = f64_encode_bytes(d)
+  let neg = if (be[7] & 128) != 0 { 32768 } else { 0 }
+  let e11 = (be[7] & 127) * 16 + (be[6] >> 4)
+  let mhi = be[6] & 15
+  let mant_nonzero = mhi != 0 || be[5] != 0 || be[4] != 0 ||
+    be[3] != 0 || be[2] != 0 || be[1] != 0 || be[0] != 0
+  if e11 == 2047 {
+    return neg + 31744 + (if mant_nonzero { 512 } else { 0 })
   }
-  neg + (eh << 10) + fh
+  if e11 == 0 {
+    // A double zero/subnormal is far below half's smallest subnormal.
+    return neg
+  }
+  // Exact 53-bit significand (implicit bit at 2^52) as a Double.
+  let sig = (16 + mhi).to_double() * 281474976710656.0 +
+    be[5].to_double() * 1099511627776.0 +
+    be[4].to_double() * 4294967296.0 +
+    be[3].to_double() * 16777216.0 +
+    be[2].to_double() * 65536.0 +
+    be[1].to_double() * 256.0 +
+    be[0].to_double()
+  let mut eh = e11 - 1008
+  // Normal halves keep 10 stored mantissa bits (shift 42 from the
+  // 53-bit significand); subnormal halves step by 2^-24.
+  let shift = if eh >= 1 { 42 } else { 43 - eh }
+  if shift > 60 {
+    return neg
+  }
+  let q = sig / f16_pow2(shift)
+  let m0 = floor_d(q)
+  let frac = q - m0
+  let mut m = m0.to_int()
+  // Round to nearest, ties to even (the half's implicit/explicit LSB).
+  if frac > 0.5 || (frac == 0.5 && (m & 1) != 0) {
+    m = m + 1
+  }
+  if eh >= 1 {
+    if m >= 2048 {
+      eh = eh + 1
+      m = 1024
+    }
+    if eh >= 31 {
+      return neg + 31744
+    }
+    return neg + (eh << 10) + (m - 1024)
+  }
+  // m == 1024 is exactly the smallest normal half (eh=1, mant=0).
+  neg + m
 }
 
 ///|

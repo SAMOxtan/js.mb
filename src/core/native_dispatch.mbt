@@ -6048,9 +6048,34 @@ fn call_native(
     // derived frame (the current one); derived_this_uninit then sees the
     // `_this_binding_gen` stamp set below and ignores stale slots.
     let ntfid = func_id_of(env_new_target(rt, rt.eval_env[0]))
-    let mut target_env = derived_uninit_env_for(rt, ntfid)
+    // 13.3.7.1 step 7: BindThisValue happens in the constructor whose
+    // SuperCall is executing, NOT in the constructor named by
+    // GetNewTarget() (the outermost newTarget of the chain). Walk the
+    // current function environment for its _derived_ctor stamp first.
+    let mut cur_fid = -1
+    let mut ec = rt.eval_env[0]
+    let mut eh = 0
+    while ec >= 0 && ec < rt.envs.length() && eh < 64 {
+      if rt.envs[ec].vars.contains("_derived_ctor") {
+        cur_fid = func_id_of(rt.envs[ec].vars["_derived_ctor"])
+        break
+      }
+      if rt.envs[ec].parent.length() == 0 {
+        break
+      }
+      ec = rt.envs[ec].parent[0]
+      eh = eh + 1
+    }
+    let mut target_env = if cur_fid >= 0 {
+      derived_uninit_env_for(rt, cur_fid)
+    } else {
+      -1
+    }
     if target_env < 0 {
       target_env = derived_uninit_env_any(rt)
+    }
+    if target_env < 0 {
+      target_env = derived_uninit_env_for(rt, ntfid)
     }
     let mut cur2 = if target_env >= 0 { target_env } else { rt.eval_env[0] }
     let mut hops2 = 0

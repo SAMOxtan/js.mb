@@ -83,7 +83,7 @@ pub(all) enum GK {
   KVarNext(VarKind, Array[(Pat, Expr?)], Int32, Int32, Value)
   KVarInit(VarKind, Pat, Array[(Pat, Expr?)], Int32, Int32, Value)
   KTry((Pat, Array[Stmt])?, Array[Stmt]?, Int32, Value)
-  KFinally(Array[Stmt], Int32, Value, String, Value, String)
+  KFinally(Array[Stmt], Int32, Value, String, Value, String, Bool)
   KCatchDone(Array[Stmt]?, Int32, Value)
   KYieldVal
   KYieldStarOperand(Int32, Value)
@@ -657,7 +657,27 @@ fn gen_subst_yields(
 
 
 ///|
+///|
+/// 13.3.9 / 27.7.5.1: is this expression a CONTINUATION of an optional
+/// chain, i.e. a node whose evaluation is gated by a preceding `?.`
+/// short-circuit? Awaits inside such a tree must stay with the chain's
+/// evaluator instead of being hoisted into hidden bindings.
+fn gen_opt_chain_tail(e : Expr) -> Bool {
+  match e {
+    EOptMember(_, _) | EOptIndex(_, _) => true
+    EMember(x, _) | EUnary(_, x) | EUpdate(_, x, _) | ESpread(x) |
+    EIndex(x, _) | EAssign(_, x, _) | EBinary(_, x, _) =>
+      gen_opt_chain_tail(x)
+    ECall(ce, _, _) | ENew(ce, _) => gen_opt_chain_tail(ce)
+    _ => false
+  }
+}
+
+///|
 fn gen_await_pending(e : Expr, out : Array[Expr]) -> Unit {
+  if gen_opt_chain_tail(e) {
+    return ()
+  }
   match e {
     EAwait(_) => out.push(e)
     EYieldStar(x) => gen_await_pending(x, out)
@@ -717,6 +737,11 @@ fn gen_subst_awaits(
   names : Array[String],
   cur : Array[Int32],
 ) -> Expr {
+  // Keep gen_await_pending's skip set in lockstep: an optional-chain
+  // continuation owns its Awaits (and their short-circuit) itself.
+  if gen_opt_chain_tail(e) {
+    return e
+  }
   match e {
     EAwait(_) => {
       let i = cur[0]
@@ -1059,7 +1084,7 @@ fn gen_step_stmt(
       stack.push(KVarNext(k, ds, 0, env, tv))
       CValue(VUndefined)
     }
-    SBlock(ss) => CNext(ss, 0, env, tv)
+    SBlock(ss) => CNext(ss, 0, gen_cek_block_env(rt, env, ss), tv)
     SWith(e, body) => {
       stack.push(KWithObj(body, env, tv))
       CEval(e, env, tv)
@@ -1085,7 +1110,7 @@ fn gen_step_stmt(
     }
     STry(body, cc, fin) => {
       stack.push(KTry(cc, fin, env, tv))
-      CNext(body, 0, env, tv)
+      CNext(body, 0, gen_cek_block_env(rt, env, body), tv)
     }
     SLabel(n, b) => {
       stack.push(KLabel(n))
@@ -1906,7 +1931,10 @@ fn gen_apply_frame(
         None => v
       }
       match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, out) {
-        Ok(_) => CValue(VUndefined)
+        Ok(_) => {
+          gen_cek_bind_const(rt, k, env, pat)
+          CValue(VUndefined)
+        }
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
     }
@@ -1914,8 +1942,14 @@ fn gen_apply_frame(
       gen_after_try(rt, fin, env, tv, "normal", v, "", stack)
     KCatchDone(fin, env, tv) =>
       gen_after_try(rt, fin, env, tv, "normal", v, "", stack)
-    KFinally(ss, env, tv, kind, val, target) => {
+    KFinally(ss, env, tv, kind, val, target, has_dispose_err) => {
       let _ = (ss, env, tv)
+      // 27.4.1.8: consumed the synthetic using-dispose finally, so the
+      // body's throw completion is no longer the current DisposeResources
+      // completion. Frame-scoped, so nested using blocks nest correctly.
+      if has_dispose_err {
+        let _ = rt.pending_dispose_err.pop()
+      }
       if kind == "throw" {
         CThrow(val)
       } else if kind == "return" {
@@ -2217,6 +2251,25 @@ fn gen_apply_frame(
 }
 
 ///|
+///|
+/// 13.2.13 / 9.1.1.1.3: a CEK Block (or Try body) gets the same fresh
+/// declarative Environment Record and lexical hoist as eval_block_comp.
+/// Without it every desugared `await using` (a KConst binding) landed in
+/// the async function's own environment and clobbered outer bindings.
+fn gen_cek_block_env(rt : RT, env : Int32, ss : Array[Stmt]) -> Int32 {
+  let child = new_env(rt, env)
+  create_lexical_bindings(rt, child, ss)
+  child
+}
+
+///|
+fn gen_cek_bind_const(rt : RT, k : VarKind, env : Int32, pat : Pat) -> Unit {
+  if k is KConst {
+    spec_mark_const(rt, gen_var_target(rt, env, k), pat)
+  }
+}
+
+///|
 fn gen_var_target(rt : RT, env : Int32, k : VarKind) -> Int32 {
   match k {
     KVar => var_target_env(rt, env)
@@ -2354,14 +2407,20 @@ fn gen_var_step(
             raw
           }
           match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, v) {
-            Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+            Ok(_) => {
+              gen_cek_bind_const(rt, k, env, pat)
+              gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+            }
             Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
           }
         }
       }
     None =>
       match bind_pattern(rt, gen_var_target(rt, env, k), env, pat, VUndefined) {
-        Ok(_) => gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+        Ok(_) => {
+          gen_cek_bind_const(rt, k, env, pat)
+          gen_var_step(rt, k, ds, i + 1, env, tv, stack)
+        }
         Err(f) => gen_ctrl_of_comp(rt, comp_of_flow(f))
       }
   }
@@ -2462,7 +2521,15 @@ fn gen_after_try(
   let _ = rt
   match fin {
     Some(ss) => {
-      stack.push(KFinally(ss, env, tv, kind, val, target))
+      // 14.3.1.2 / 27.4.1.8: a desugar_using synthetic finally receives
+      // the try body's abrupt throw as DisposeResources' initial
+      // completion. VUndefined for a normal completion keeps the AST-tier
+      // eval_try_comp behaviour (push once, pop after the frame).
+      let has_dispose_err = is_using_dispose_fin(ss)
+      if has_dispose_err {
+        rt.pending_dispose_err.push(if kind == "throw" { val } else { VUndefined })
+      }
+      stack.push(KFinally(ss, env, tv, kind, val, target, has_dispose_err))
       CNext(ss, 0, env, tv)
     }
     None =>
