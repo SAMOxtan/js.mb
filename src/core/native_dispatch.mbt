@@ -6077,6 +6077,13 @@ fn call_native(
     if target_env < 0 {
       target_env = derived_uninit_env_for(rt, ntfid)
     }
+    // 13.3.7.1 step 7: `super(super())` binds this while evaluating the
+    // OUTER call's ArgumentList, so no uninitialized frame remains. Point
+    // cur2 at the just-bound frame of this constructor; the VBool(false)
+    // check below then throws ReferenceError AFTER Construct (step 5).
+    if target_env < 0 && cur_fid >= 0 {
+      target_env = derived_bound_env_for(rt, cur_fid)
+    }
     let mut cur2 = if target_env >= 0 { target_env } else { rt.eval_env[0] }
     let mut hops2 = 0
     while cur2 >= 0 && cur2 < rt.envs.length() && hops2 < 64 {

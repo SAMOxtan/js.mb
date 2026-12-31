@@ -4277,6 +4277,28 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
         // (superCallOrder.js) without changing which constructor runs.
         let saved_sc = rt.pending_super_ctor[0]
         rt.pending_super_ctor[0] = resolve_super_ctor(rt, env)
+        // 13.3.7.1 step 7 / 9.1.1.3.1: the frame whose this binding this
+        // SuperCall will initialize. `super(super())` binds it during step 3
+        // (ArgumentListEvaluation), so BindThisValue must then reject.
+        let mut sc_fid = -1
+        let mut ec0 = env
+        let mut eh0 = 0
+        while ec0 >= 0 && ec0 < rt.envs.length() && eh0 < 64 {
+          if rt.envs[ec0].vars.contains("_derived_ctor") {
+            sc_fid = func_id_of(rt.envs[ec0].vars["_derived_ctor"])
+            break
+          }
+          if rt.envs[ec0].parent.length() == 0 {
+            break
+          }
+          ec0 = rt.envs[ec0].parent[0]
+          eh0 = eh0 + 1
+        }
+        let sc_frame = if sc_fid >= 0 {
+          derived_uninit_env_for(rt, sc_fid)
+        } else {
+          derived_uninit_env_any(rt)
+        }
         let argv = match eval_args(rt, env, this_v, arg_exprs) {
           Ok(v) => v
           Err(f) => {
@@ -4284,11 +4306,19 @@ fn eval_expr(rt : RT, env : Int32, this_v : Value, e : Expr) -> Comp {
             return comp_of_flow(f)
           }
         }
+        let rebound = sc_frame >= 0 &&
+          rt.envs[sc_frame].vars.contains("_this_uninit") &&
+          (rt.envs[sc_frame].vars["_this_uninit"] is VBool(false))
         let sr = call_native(rt, this_v, "super.constructor", argv)
         rt.pending_super_ctor[0] = saved_sc
         let out = comp_of_result(sr)
         if is_abrupt(out) {
           return out
+        }
+        if rebound {
+          return throw_c(
+            error_obj(rt, "ReferenceError", "Super constructor may only be called once"),
+          )
         }
         // 13.3.7.1 step 11 / 15.7.14: InitializeInstanceFields(result, F)
         // runs right after BindThisValue, before the SuperCall expression
@@ -6286,6 +6316,42 @@ fn derived_uninit_env_for(rt : RT, fid : Int32) -> Int32 {
     hops = hops + 1
   }
   -1
+}
+
+///|
+/// 9.1.1.3.1 BindThisValue: the newest frame of `fid` whose this binding
+/// is ALREADY initialized. `_this_binding_gen` (the monotonic arena length
+/// at BindThisValue) disambiguates recycled Env slots; the largest stamp
+/// is the current construction. Used only to reject a second SuperCall.
+fn derived_bound_env_for(rt : RT, fid : Int32) -> Int32 {
+  let mut best = 0 - 1
+  let mut best_gen = 0.0 - 1.0
+  let mut i = rt.envs.length() - 1
+  while i >= 0 {
+    let e = rt.envs[i]
+    if e.vars.contains("_derived_ctor") {
+      match e.vars["_derived_ctor"] {
+        VFunc(x) =>
+          if x == fid {
+            match e.vars.get("_this_uninit") {
+              Some(VBool(false)) =>
+                match e.vars.get("_this_binding_gen") {
+                  Some(VNum(d)) =>
+                    if d > best_gen {
+                      best_gen = d
+                      best = i
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    }
+    i = i - 1
+  }
+  best
 }
 
 ///|
