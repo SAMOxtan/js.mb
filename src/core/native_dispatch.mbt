@@ -3097,6 +3097,11 @@ fn intl_lf_pattern(typ : String, style : String, lang : String) -> (String, Stri
     if style == "narrow" {
       return (" ", " ", " ", " ")
     }
+    // es-ES short unit: "foo y bar", but 3+ items use ", " throughout
+    // (es-es-short.js). CLDR's unit patterns have no final conjunction.
+    if lang == "es" {
+      return (" y ", ", ", ", ", ", ")
+    }
     return (", ", ", ", ", ", ", ")
   }
   if style == "narrow" {
@@ -5242,6 +5247,13 @@ fn call_native_new_t(
         char_of(0) + "intl_options",
         args[1],
       )
+      // ECMA-402 InitializeDateTimeFormat: dateStyle/timeStyle are mutually
+      // exclusive with the individual date/time component options. Reuse the
+      // Temporal toLocaleString conflict check (same Table 4 key set).
+      match tm_locale_style_conflict(rt, "DateTimeFormat", args[1]) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
     if new_target is VUndefined {
       return Ok(r)

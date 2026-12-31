@@ -615,6 +615,14 @@ fn tm_cal_ymd_back(
 }
 
 ///|
+///|
+/// Calendars whose year axis contains leap MONTHS (13-month years). Their
+/// `since` differences exhibit calendar-specific constraining.
+fn tm_cal_has_leap_months(cal : String) -> Bool {
+  cal == "hebrew" || cal == "dangi" || cal == "chinese"
+}
+
+///|
 fn tm_cal_ymd_diff(
   cal : String,
   lo : (Int32, Int32, Int32),
@@ -777,6 +785,11 @@ fn tm_difference(
     }
     let (years, months, days) = if diff_cal == "iso8601" {
       tm_calendar_ymd_diff(dlo, dhi, anchor_is_hi)
+    } else if operation == "since" && swapped &&
+      tm_cal_has_leap_months(diff_cal) &&
+      tm_cal_leap_base(diff_cal, dlo.0) > 0 &&
+      dlo.1 == tm_cal_leap_base(diff_cal, dlo.0) + 1 {
+      tm_cal_ymd_back(diff_cal, dlo, dhi)
     } else if operation == "since" && swapped {
       tm_cal_ymd_fwd(diff_cal, dlo, dhi)
     } else {
@@ -914,13 +927,20 @@ fn tm_difference(
       let fold_tm = tm_cal_same_code_ordinal(
         diff_cal, lo.0, lo.1, fold_ty,
       )
-      let fold_span = tm_cal_month_index(
-        diff_cal, fold_ty, fold_tm,
-      ).to_double() - tm_cal_month_index(diff_cal, lo.0, lo.1).to_double() +
-        am
+      let fold_span = if tm_cal_has_leap_months(diff_cal) {
+        (tm_cal_month_index(diff_cal, dhi.0, dhi.1) -
+         tm_cal_month_index(diff_cal, dlo.0, dlo.1)).to_double()
+      } else {
+        tm_cal_month_index(
+          diff_cal, fold_ty, fold_tm,
+        ).to_double() - tm_cal_month_index(diff_cal, lo.0, lo.1).to_double() +
+          am
+      }
       let folded : Array[Double] = [
         0.0,
-        if basic[0] < 0.0 || basic[1] < 0.0 {
+        if tm_cal_has_leap_months(diff_cal) {
+          fold_span * sign
+        } else if basic[0] < 0.0 || basic[1] < 0.0 {
           0.0 - fold_span
         } else {
           fold_span

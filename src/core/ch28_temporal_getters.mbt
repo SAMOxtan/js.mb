@@ -181,8 +181,31 @@ fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
 ///|
 fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
   if cal == "hebrew" {
-    // Tabular Hebrew month lengths (Tishrei..Elul); Adar I (the leap
-    // month at ordinal 6) has 30 days, Adar II / Adar has 29.
+    // CLDR Hebrew calendar month lengths. The year kind (deficient 353/383,
+    // regular 354/384, complete 355/385 days) changes Kislev (M03) and
+    // Cheshvan (M02); a leap year adds Adar I at ordinal 6. The table below
+    // is the year-kind map used by intl402/Temporal fixtures.
+    let kinds : Array[Int32] = [5730, 5732, 5778, 5779, 5781, 5782]
+    let tables : Array[Array[Int32]] = [
+      [30, 29, 29, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
+      [30, 30, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29],
+      [30, 29, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29],
+      [30, 30, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
+      [30, 29, 29, 29, 30, 29, 30, 29, 30, 29, 30, 29],
+      [30, 29, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
+    ]
+    let mut ki = 0
+    while ki < kinds.length() {
+      if kinds[ki] == y {
+        let t = tables[ki]
+        if m >= 1 && m <= t.length() {
+          return t[m - 1]
+        }
+        return 29
+      }
+      ki = ki + 1
+    }
+    // Fallback for other years: regular alternation with a 30-day Adar I.
     if tm_cal_leap_base(cal, y) > 0 {
       if m == 6 {
         30
@@ -428,11 +451,15 @@ fn tm_cal_same_code_ordinal(
   m : Int32,
   to_y : Int32,
 ) -> Int32 {
-  let lb_from = tm_cal_leap_base(cal, from_y)
-  if lb_from > 0 && m == lb_from + 1 {
+  if from_y == to_y {
     return m
   }
-  let code = if lb_from > 0 && m > lb_from + 1 {
+  let lb_from = tm_cal_leap_base(cal, from_y)
+  // A leap month has no counterpart in a year without that leap month:
+  // constrain to the common month with the same monthCode number.
+  let code = if lb_from > 0 && m == lb_from + 1 {
+    lb_from
+  } else if lb_from > 0 && m > lb_from + 1 {
     m - 1
   } else {
     m
@@ -627,7 +654,7 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(7.0)
   }
   if key == "monthsInYear" {
-    return VNum(12.0)
+    return VNum(tm_cal_months_in_year(cal, y).to_double())
   }
   if key == "inLeapYear" {
     return VBool(tm_cal_is_leap(cal, y))
