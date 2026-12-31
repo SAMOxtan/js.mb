@@ -5947,7 +5947,14 @@ fn call_value_inner(
           // 15.7.14: `constructor(...args) { super(...args); }`. This is a
           // SuperCall (Construct), NOT an ordinary [[Call]] of the parent
           // constructor — subclassing builtins depends on the distinction.
+          // 13.3.7.1 step 2: GetSuperConstructor() is relative to THIS
+          // constructor, not to an outer SuperCall that is still in flight
+          // (an implicit-super class used as another class's superclass).
+          // Mirror ECall's save / publish / restore around the call.
+          let saved_sc_impl = rt.pending_super_ctor[0]
+          rt.pending_super_ctor[0] = resolve_super_ctor(rt, env)
           let r = call_native(rt, tv, "super.constructor", fargs)
+          rt.pending_super_ctor[0] = saved_sc_impl
           match r {
             Ok(v) => super_this = v
             Err(e) => {

@@ -469,6 +469,29 @@ fn eval_decl_instantiation(
   // Strict eval owns its varEnv == the new lexEnv; sloppy eval targets
   // the caller's variable environment (jillclimb EvalCaller.variables).
   let ve = if is_sloppy { var_target_env(rt, env) } else { env }
+  // 19.2.1.3 step 5.a / 9.1.1.4.12 HasLexicalDeclaration: a sloppy eval
+  // whose varEnv is the global Environment Record must NOT create a global
+  // var declaration shadowed by a top-level let / const / class binding.
+  // The global DeclarativeRecord is env 0's `global_lex_env` child, so the
+  // ordinary step 5.d walk (lexEnv -> varEnv) cannot see it.
+  // (var-env-global-lex-non-strict.js, var-env-gloabl-lex-strict-caller.js)
+  if is_sloppy && ve >= 0 && ve < rt.envs.length() &&
+    rt.envs[ve].kind == "global" {
+    let mut gi = 0
+    while gi < names.length() {
+      if spec_global_has_lexical_declaration(rt, names[gi]) {
+        return Err(
+          FThrow(
+            error_obj(
+              rt, "SyntaxError",
+              "eval var declaration conflicts with a global lexical binding",
+            ),
+          ),
+        )
+      }
+      gi = gi + 1
+    }
+  }
   // 19.2.1.3 step 6.c (sloppy only): walk from lexEnv up to (but
   // excluding) varEnv. A non-object Environment Record that already
   // binds a VarDeclaredName makes `eval("var a = 42")` inside a default
