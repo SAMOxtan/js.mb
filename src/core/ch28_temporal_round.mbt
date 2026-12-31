@@ -1958,9 +1958,14 @@ fn tm_calendar_annotation(
     VStr(c) => c
     _ => "iso8601"
   }
+  // 28.x GetTemporalShowCalendarNameOption: "auto" shows the calendar
+  // whenever it is NOT iso8601. PlainYearMonth additionally emits its
+  // referenceISODay with the annotation ("2000-05-01[u-ca=gregory]").
   let ann = if cal_name == "critical" {
     "[!u-ca=" + cid + "]"
   } else if cal_name == "always" {
+    "[u-ca=" + cid + "]"
+  } else if cal_name != "never" && cid != "iso8601" {
     "[u-ca=" + cid + "]"
   } else {
     ""

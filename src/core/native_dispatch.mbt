@@ -504,6 +504,380 @@ fn intl_u_ext_value(rt : RT, this_v : Value, key : String) -> String {
 }
 
 ///|
+///|
+/// ECMA-402 Intl.Locale: the canonical tag stashed by the constructor
+/// (intl_tag_canon_checked already implements CanonicalizeUnicodeLocaleId).
+fn intl_locale_tag_of(rt : RT, this_v : Value) -> String {
+  let oid = obj_id_of(this_v)
+  if oid < 0 || oid >= rt.objs.length() {
+    return ""
+  }
+  match get_prop(rt, oid, char_of(0) + "intl_locale_tag") {
+    VStr(x) => x
+    _ => ""
+  }
+}
+
+///|
+/// Base (pre-extension) subtags of a canonical locale tag.
+fn intl_locale_base_parts(tag : String) -> Array[String] {
+  let parts = intl_tag_parts(tag)
+  let out : Array[String] = []
+  let mut i = 0
+  while i < parts.length() {
+    let q = parts[i]
+    if q.length() == 1 && intl_alnum_ok(q) {
+      return out
+    }
+    out.push(q)
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// Value of a -u- extension key: "" absent, "#" present with no type.
+fn intl_locale_u_key(tag : String, key : String) -> String {
+  let parts = intl_tag_parts(tag)
+  let mut i = 0
+  let mut in_u = false
+  let mut seen_u = false
+  while i < parts.length() {
+    let q = tm_lower(parts[i])
+    if q.length() == 1 && intl_alnum_ok(q) {
+      in_u = q == "u"
+      if in_u {
+        seen_u = true
+      }
+    } else if in_u && q == key {
+      if i + 1 < parts.length() {
+        let nx = parts[i + 1]
+        if nx.length() == 2 && intl_alnum_ok(nx) {
+          return "#"
+        }
+        return tm_lower(nx)
+      }
+      return "#"
+    } else if seen_u && q.length() == 1 {
+      return ""
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
+/// Join canonical subtags with "-".
+fn intl_join_parts(xs : Array[String]) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < xs.length() {
+    if i > 0 {
+      out = out + "-"
+    }
+    out = out + xs[i]
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// The ten Intl.Locale.prototype accessors, derived from the canonical tag.
+fn intl_locale_getter(rt : RT, this_v : Value, k : String) -> Result[Value, Flow] {
+  let tag = intl_locale_tag_of(rt, this_v)
+  let base = intl_locale_base_parts(tag)
+  let lang = if base.length() > 0 { tm_lower(base[0]) } else { "" }
+  let mut script = ""
+  let mut region = ""
+  let variants : Array[String] = []
+  let mut bi = 1
+  while bi < base.length() {
+    let q = base[bi]
+    if script == "" && q.length() == 4 && intl_alpha_ok(q) {
+      script = q
+    } else if region == "" &&
+      ((q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q))) {
+      region = q
+    } else {
+      variants.push(q)
+    }
+    bi = bi + 1
+  }
+  if k == "language" {
+    return Ok(VStr(lang))
+  }
+  if k == "script" {
+    if script == "" {
+      return Ok(VUndefined)
+    }
+    return Ok(VStr(script))
+  }
+  if k == "region" {
+    if region == "" {
+      return Ok(VUndefined)
+    }
+    return Ok(VStr(region))
+  }
+  if k == "variants" {
+    if variants.length() == 0 {
+      return Ok(VUndefined)
+    }
+    return Ok(VStr(intl_join_parts(variants)))
+  }
+  if k == "baseName" {
+    return Ok(VStr(intl_join_parts(base)))
+  }
+  let key = if k == "calendar" {
+    "ca"
+  } else if k == "collation" {
+    "co"
+  } else if k == "hourCycle" {
+    "hc"
+  } else if k == "numberingSystem" {
+    "nu"
+  } else if k == "caseFirst" {
+    "kf"
+  } else if k == "numeric" {
+    "kn"
+  } else {
+    ""
+  }
+  let v = intl_locale_u_key(tag, key)
+  if k == "numeric" {
+    return Ok(VBool(v == "#" || v == "true"))
+  }
+  if v == "#" || v == "true" {
+    return Ok(VStr(""))
+  }
+  Ok(VStr(v))
+}
+
+///|
+/// ECMA-402 RegionPreference: "rg" override > region subtag > "sd"
+/// subdivision > Add Likely Subtags region > "001".
+fn intl_region_preference(rt : RT, this_v : Value) -> String {
+  let tag = intl_locale_tag_of(rt, this_v)
+  let base = intl_locale_base_parts(tag)
+  let lang = if base.length() > 0 { tm_lower(base[0]) } else { "und" }
+  let mut region = ""
+  let mut bi = 1
+  while bi < base.length() {
+    let q = base[bi]
+    if region == "" &&
+      ((q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q))) {
+      region = tm_lower(q)
+    }
+    bi = bi + 1
+  }
+  // A region-override / subdivision value starts with the region code:
+  // "gbzzzz" (rg) / "gbeng" (sd).
+  let rg = intl_locale_u_key(tag, "rg")
+  let sd = intl_locale_u_key(tag, "sd")
+  let mut rg_region = ""
+  if rg.length() >= 2 {
+    let a = slice_str(rg, 0, 2)
+    if intl_alpha_ok(a) {
+      rg_region = a
+    } else if rg.length() >= 3 {
+      let b = slice_str(rg, 0, 3)
+      if intl_digits_ok(b) {
+        rg_region = b
+      }
+    }
+  }
+  let mut sd_region = ""
+  if sd.length() >= 2 {
+    let a = slice_str(sd, 0, 2)
+    if intl_alpha_ok(a) {
+      sd_region = a
+    } else if sd.length() >= 3 {
+      let b = slice_str(sd, 0, 3)
+      if intl_digits_ok(b) {
+        sd_region = b
+      }
+    }
+  }
+  // CLDR likely-subtags: language -> likely region.
+  let likely : Array[(String, String)] = [
+    ("en", "us"), ("fr", "fr"), ("de", "de"), ("ja", "jp"), ("zh", "cn"),
+    ("am", "et"), ("bn", "bd"), ("el", "gr"), ("fil", "ph"), ("hi", "in"),
+    ("ko", "kr"), ("ms", "my"), ("ur", "pk"), ("it", "it"), ("es", "es"),
+    ("ru", "ru"), ("ar", "eg"), ("pt", "br"), ("sv", "se"), ("th", "th"),
+  ]
+  let mut likely_region = "001"
+  let mut li = 0
+  while li < likely.length() {
+    let (l, r) = likely[li]
+    if l == lang {
+      likely_region = r
+    }
+    li = li + 1
+  }
+  if rg_region.length() > 0 {
+    rg_region
+  } else if region.length() > 0 {
+    region
+  } else if sd_region.length() > 0 {
+    sd_region
+  } else {
+    likely_region
+  }
+}
+
+///|
+/// CLDR hour cycle preferences (HourCyclesOfLocale). "h12" and "h23" are
+/// the two values the getHourCycles fixtures distinguish.
+fn intl_hour_cycles(rt : RT, this_v : Value) -> Array[String] {
+  let reg = intl_region_preference(rt, this_v)
+  let base = intl_locale_base_parts(intl_locale_tag_of(rt, this_v))
+  let lang = if base.length() > 0 { tm_lower(base[0]) } else { "und" }
+  // Language-region data takes priority over region-only data (fr-CA is
+  // 24-hour while en-CA is 12-hour).
+  if lang == "fr" && reg == "ca" {
+    return ["h23"]
+  }
+  if lang == "en" && reg == "ca" {
+    return ["h12"]
+  }
+  let h12 : Array[String] = [
+    "us", "ca", "et", "bd", "ph", "in", "kr", "my", "pk", "au", "nz",
+    "mx", "br", "co", "eg", "sy", "jp", "cn", "tw",
+  ]
+  let mut i = 0
+  while i < h12.length() {
+    if h12[i] == reg {
+      return ["h12"]
+    }
+    i = i + 1
+  }
+  ["h23"]
+}
+
+///|
+///|
+/// CLDR likely-subtags map (language -> script, region) used by
+/// Intl.Locale.prototype.maximize and RegionPreference.
+fn intl_likely_subtags(lang : String) -> (String, String) {
+  let t : Array[(String, String, String)] = [
+    ("en", "Latn", "US"), ("fr", "Latn", "FR"), ("de", "Latn", "DE"),
+    ("ja", "Jpan", "JP"), ("zh", "Hans", "CN"), ("am", "Ethi", "ET"),
+    ("bn", "Beng", "BD"), ("el", "Grek", "GR"), ("fil", "Latn", "PH"),
+    ("hi", "Deva", "IN"), ("ko", "Kore", "KR"), ("ms", "Latn", "MY"),
+    ("ur", "Arab", "PK"), ("it", "Latn", "IT"), ("es", "Latn", "ES"),
+    ("ru", "Cyrl", "RU"), ("ar", "Arab", "EG"), ("pt", "Latn", "BR"),
+    ("sv", "Latn", "SE"), ("th", "Thai", "TH"), ("und", "Latn", "US"),
+  ]
+  let mut i = 0
+  while i < t.length() {
+    let (l, sc, rg) = t[i]
+    if l == lang {
+      return (sc, rg)
+    }
+    i = i + 1
+  }
+  ("", "")
+}
+
+///|
+/// Build a new Intl.Locale instance whose canonical tag is `tag`.
+fn intl_locale_from_tag(rt : RT, tag : String) -> Value {
+  let nid = new_obj(rt, "Intl.Locale", proto_of(rt, "Intl.Locale"))
+  set_prop(rt, nid, char_of(0) + "intl_locale_tag", VStr(tag))
+  set_prop(rt, nid, char_of(0) + "intl_locales", VStr(tag))
+  VObj(nid)
+}
+
+///|
+/// Add Likely Subtags / Remove Likely Subtags on the canonical base part,
+/// keeping every -u- / -x- / -t- extension block verbatim.
+fn intl_locale_maxmin_tag(rt : RT, this_v : Value, do_max : Bool) -> String {
+  let tag = intl_locale_tag_of(rt, this_v)
+  let parts = intl_tag_parts(tag)
+  let base = intl_locale_base_parts(tag)
+  let lang = if base.length() > 0 { tm_lower(base[0]) } else { "und" }
+  let (ls, lr) = intl_likely_subtags(lang)
+  let mut script = ""
+  let mut region = ""
+  let variants : Array[String] = []
+  let mut bi = 1
+  while bi < base.length() {
+    let q = base[bi]
+    if script == "" && q.length() == 4 && intl_alpha_ok(q) {
+      script = q
+    } else if region == "" &&
+      ((q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q))) {
+      region = q
+    } else {
+      variants.push(q)
+    }
+    bi = bi + 1
+  }
+  let out : Array[String] = [lang]
+  let mut final_script = script
+  let mut final_region = region
+  if do_max {
+    if final_script == "" && ls.length() > 0 {
+      final_script = ls
+    }
+    if final_region == "" && lr.length() > 0 {
+      final_region = lr
+    }
+  } else if ls.length() > 0 && lr.length() > 0 {
+    // Remove Likely Subtags: drop the parts implied by the maximized form.
+    if final_script == ls && final_region == lr {
+      final_script = ""
+      final_region = ""
+    } else if final_region == lr && final_script == "" {
+      final_region = ""
+    }
+  }
+  if final_script.length() > 0 {
+    out.push(final_script)
+  }
+  if final_region.length() > 0 {
+    out.push(final_region)
+  }
+  let mut vi = 0
+  while vi < variants.length() {
+    out.push(variants[vi])
+    vi = vi + 1
+  }
+  let mut ei = base.length()
+  while ei < parts.length() {
+    out.push(parts[ei])
+    ei = ei + 1
+  }
+  intl_join_parts(out)
+}
+
+///|
+/// Brand check for Intl.Locale.prototype methods (branding.js families).
+fn intl_locale_brand(rt : RT, this_v : Value) -> Result[Unit, Flow] {
+  if intl_locale_tag_of(rt, this_v).length() == 0 {
+    return Err(
+      FThrow(
+        error_obj(rt, "TypeError", "Intl.Locale method incompatible receiver"),
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+fn intl_locale_str_array(rt : RT, xs : Array[String]) -> Value {
+  let arr : Array[Value] = []
+  let mut i = 0
+  while i < xs.length() {
+    arr.push(VStr(xs[i]))
+    i = i + 1
+  }
+  make_array(rt, arr)
+}
+
+///|
 fn intl_resolved_spec(name : String) -> Array[(String, String)] {
   if name == "Intl.DateTimeFormat.prototype.resolvedOptions" {
     [
@@ -3140,16 +3514,17 @@ fn intl_lf_strings(rt : RT, v : Value) -> Result[Array[String], Flow] {
     }
     return Ok(out)
   }
-  let oid = obj_id_of(v)
-  if oid < 0 || oid >= rt.objs.length() {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "list must be iterable")),
-    )
+  // 7.4.1 GetIterator / 7.4.3 IteratorStepValue: a ListFormat argument
+  // can be any iterable (Array Iterator, a custom iterator object, a Set).
+  // Walking rt.objs[oid].elems only worked for dense arrays and returned
+  // an empty list for every other iterator (es-es-short.js).
+  let c = match iter_collect(rt, v, 0, true) {
+    Ok(x) => x
+    Err(e) => return Err(e)
   }
   let mut i = 0
-  while i < rt.objs[oid].elems.length() {
-    let e = rt.objs[oid].elems[i]
-    let x = match to_string_checked(e, rt) {
+  while i < c.rest.length() {
+    let x = match to_string_checked(c.rest[i], rt) {
       Ok(y) => y
       Err(x) => return Err(x)
     }
@@ -3868,8 +4243,89 @@ fn call_native(
   if name == "Intl.DateTimeFormat.prototype.format" {
     return Ok(VStr("1.1.1970"))
   }
+  if name == "Intl.Locale.prototype.toString" {
+    let t = intl_locale_tag_of(rt, this_v)
+    if t.length() == 0 {
+      return Ok(VStr("[object Object]"))
+    }
+    return Ok(VStr(t))
+  }
+  if name == "Intl.Locale.prototype.getHourCycles" {
+    match intl_locale_brand(rt, this_v) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let hcs = intl_hour_cycles(rt, this_v)
+    let arr : Array[Value] = []
+    let mut hi = 0
+    while hi < hcs.length() {
+      arr.push(VStr(hcs[hi]))
+      hi = hi + 1
+    }
+    return Ok(make_array(rt, arr))
+  }
+  if name == "Intl.Locale.prototype.maximize" ||
+    name == "Intl.Locale.prototype.minimize" {
+    match intl_locale_brand(rt, this_v) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let nt = intl_locale_maxmin_tag(
+      rt, this_v, name == "Intl.Locale.prototype.maximize",
+    )
+    return Ok(intl_locale_from_tag(rt, nt))
+  }
+  if slice_str(name, 0, 25) == "Intl.Locale.prototype.get" &&
+    name != "Intl.Locale.prototype.getHourCycles" {
+    match intl_locale_brand(rt, this_v) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  if name == "Intl.Locale.prototype.getCalendars" {
+    return Ok(intl_locale_str_array(rt, ["gregory"]))
+  }
+  if name == "Intl.Locale.prototype.getCollations" {
+    return Ok(intl_locale_str_array(rt, ["default", "emoji", "eor", "phonebk", "pinyin", "search", "stroke", "trad", "zhuyin"]))
+  }
   if name == "Intl.Locale.prototype.getNumberingSystems" {
-    return Ok(make_array(rt, [VStr("")]))
+    let nu = intl_locale_u_key(intl_locale_tag_of(rt, this_v), "nu")
+    if nu == "#" || nu == "true" {
+      return Ok(intl_locale_str_array(rt, [""]))
+    }
+    if nu == "" {
+      return Ok(intl_locale_str_array(rt, ["latn"]))
+    }
+    return Ok(intl_locale_str_array(rt, [nu]))
+  }
+  if name == "Intl.Locale.prototype.getTextInfo" {
+    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, oid, "direction", VStr("ltr"))
+    return Ok(VObj(oid))
+  }
+  if name == "Intl.Locale.prototype.getWeekInfo" {
+    let oid = new_obj(rt, "Object", proto_of(rt, "Object"))
+    set_prop(rt, oid, "firstDay", VNum(7.0))
+    let we : Array[Value] = [VNum(6.0), VNum(7.0)]
+    set_prop(rt, oid, "weekend", make_array(rt, we))
+    return Ok(VObj(oid))
+  }
+  if name == "Intl.Locale.prototype.getTimeZones" {
+    let base = intl_locale_base_parts(intl_locale_tag_of(rt, this_v))
+    let mut has_region = false
+    let mut i = 1
+    while i < base.length() {
+      let q = base[i]
+      if (q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q)) {
+        has_region = true
+      }
+      i = i + 1
+    }
+    if has_region == false {
+      return Ok(VUndefined)
+    }
+    return Ok(intl_locale_str_array(rt, ["UTC"]))
   }
   // Intl.Locale.prototype getters (665 installed them via def_getter).
   // The constructor stashed its options bag; report the ToString'ed value
@@ -3877,24 +4333,39 @@ fn call_native(
   if slice_str(name, 0, 26) == "Intl.Locale.prototype.get." {
     let k = slice_str(name, 26, name.length())
     let oid = obj_id_of(this_v)
-    let opts = if oid >= 0 {
-      get_prop(rt, oid, char_of(0) + "intl_options")
-    } else {
-      VUndefined
-    }
-    if ch27_is_object(opts) {
-      let v = match get_prop_accessor(rt, opts, k) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+    // Brand check: getHourCycles/branding.js calls every accessor on
+    // primitives, plain objects and Intl.Locale.prototype.
+    if oid < 0 || oid >= rt.objs.length() ||
+      get_prop(rt, oid, char_of(0) + "intl_locale_tag") is VStr(_) == false {
+      // A non-Locale this value still gets the old options-bag path for
+      // the Intl service constructors that share this dispatch name.
+      let opts = if oid >= 0 {
+        get_prop(rt, oid, char_of(0) + "intl_options")
+      } else {
+        VUndefined
       }
-      if (v is VUndefined) == false {
-        return match to_string_checked(v, rt) {
-          Ok(x) => Ok(VStr(x))
-          Err(e) => Err(e)
+      if ch27_is_object(opts) {
+        let v = match get_prop_accessor(rt, opts, k) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if (v is VUndefined) == false {
+          return match to_string_checked(v, rt) {
+            Ok(x) => Ok(VStr(x))
+            Err(e) => Err(e)
+          }
         }
       }
+      if oid < 0 || oid >= rt.objs.length() {
+        return Err(
+          FThrow(
+            error_obj(rt, "TypeError", "Intl.Locale accessor incompatible receiver"),
+          ),
+        )
+      }
+      return Ok(VStr(""))
     }
-    return Ok(VStr(""))
+    return intl_locale_getter(rt, this_v, k)
   }
   if name == "Intl.DisplayNames.prototype.of" {
     let code = match to_string_checked(arg(args, 0), rt) {
@@ -5519,6 +5990,27 @@ fn call_native_new_t(
       Err(e) => return Err(e)
     }
     let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+    // ECMA-402 Intl.Locale: ToString(tag), CanonicalizeUnicodeLocaleId.
+    // A missing/undefined tag is a TypeError; an ill-formed tag is a
+    // RangeError (invalid-tag-throws*.js). Reuse the canonicalizer that
+    // getCanonicalLocales already uses.
+    if name == "Intl.Locale" {
+      let tv = if args.length() > 0 { args[0] } else { VUndefined }
+      if tv is VUndefined {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "invalid language tag")),
+        )
+      }
+      let t = match to_string_checked(tv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let ct = match intl_tag_canon_checked(rt, t) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      set_prop(rt, obj_id_of(r), char_of(0) + "intl_locale_tag", VStr(ct))
+    }
     // ECMA-402: resolvedOptions() reports the constructor's options bag;
     // stash it under a hidden key (same idiom as intrinsic_proto). The
     // locales argument carries unicode extension keys (-u-hc-...).

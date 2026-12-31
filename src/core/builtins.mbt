@@ -1751,6 +1751,7 @@ fn init_runtime(rt : RT) -> Unit {
     ("Locale", "getTextInfo"),
     ("Locale", "getTimeZones"),
     ("Locale", "getWeekInfo"),
+    ("Locale", "toString"),
     ("Locale", "maximize"),
     ("Locale", "minimize"),
     ("NumberFormat", "formatRange"),
