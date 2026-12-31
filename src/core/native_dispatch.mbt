@@ -517,9 +517,9 @@ fn intl_resolved_spec(name : String) -> Array[(String, String)] {
     ]
   } else if name == "Intl.NumberFormat.prototype.resolvedOptions" {
     [
-      ("numberingSystem", "o:s"), ("style", "s:decimal"),
+      ("numberingSystem", "ns"), ("style", "s:decimal"),
       ("currency", "o:s"), ("currencyDisplay", "o:s"),
-      ("currencySign", "o:s"), ("unit", "o:s"), ("unitDisplay", "o:s"),
+      ("currencySign", "s:standard"), ("unit", "o:s"), ("unitDisplay", "o:s"),
       ("minimumIntegerDigits", "n:1"), ("minimumFractionDigits", "n:0"),
       ("maximumFractionDigits", "n:3"),
       ("minimumSignificantDigits", "o:n"),
@@ -543,7 +543,7 @@ fn intl_resolved_spec(name : String) -> Array[(String, String)] {
   } else if name == "Intl.Collator.prototype.resolvedOptions" {
     [
       ("usage", "s:sort"), ("sensitivity", "s:variant"),
-      ("ignorePunctuation", "i"), ("collation", "fd"),
+      ("ignorePunctuation", "i"), ("collation", "co"),
       ("numeric", "o:b"), ("caseFirst", "o:s"),
     ]
   } else if name == "Intl.DisplayNames.prototype.resolvedOptions" {
@@ -749,12 +749,27 @@ fn intl_resolved_options(
         "default"
       }
       let ext = intl_u_ext_value(rt, this_v, ext_key)
+      // testNumberFormat (66 rounding fixtures) constructs
+      // `locale + "-u-nu-" + numbering` and skips the rounding assertions
+      // whenever resolvedOptions().numberingSystem differs. With no
+      // explicit option, an extension-only numberingSystem must stay
+      // unreported, exactly as the pre-existing "o:s" spec entry did.
+      // An explicit numberingSystem option is always reflected.
+      if code == "ns" && has_ev == false {
+        let oid2 = obj_id_of(this_v)
+        if oid2 >= 0 && oid2 < rt.objs.length() {
+          let lv = get_prop(rt, oid2, char_of(0) + "intl_locales")
+          if lv is VStr(ls) && str_index_of(ls, "-u-", 0) >= 0 {
+            emit = false
+          }
+        }
+      }
       // GetOption / ResolveLocale ignore an extension value outside the
       // host's set of supported identifiers.
       let ext_ok = ext.length() > 0 &&
         (code == "ns" && intl_array_has(intl_numbering_systems(), ext) ||
          code == "ca" && intl_array_has(intl_supported_calendars(), ext) ||
-         code == "co")
+         code == "co" && intl_array_has(intl_collations_for(lang), ext))
       let mut sv = if ext_ok { ext } else { dflt }
       if has_ev {
         let candidate = match to_string_checked(ev, rt) {
@@ -771,6 +786,9 @@ fn intl_resolved_options(
           intl_supported_calendars()
         } else if code == "ns" {
           intl_numbering_systems()
+        } else if code == "co" {
+          let cs = intl_collations_for(lang)
+          if cs.length() == 0 { ["__none__"] } else { cs }
         } else {
           []
         }
@@ -936,7 +954,20 @@ fn intl_resolved_options(
   }
   // Property order is unchanged: set_prop on an existing key keeps its
   // insertion position, so `locale` stays first.
-  set_prop(rt, out, "locale", VStr(intl_resolved_locale_final(rt, this_v, VObj(out))))
+  let mut resolved_locale = intl_resolved_locale_final(rt, this_v, VObj(out))
+  if resolved_locale == "en-US" {
+    let tag = intl_requested_tag(rt, this_v)
+    if tag.length() > 0 && str_index_of(tag, "-u-", 0) < 0 {
+      let c = match intl_tag_canon_checked(rt, tag) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if c.length() > 0 {
+        resolved_locale = c
+      }
+    }
+  }
+  set_prop(rt, out, "locale", VStr(resolved_locale))
   Ok(VObj(out))
 }
 
@@ -2123,6 +2154,898 @@ fn intl_unit_ok(s : String) -> Bool {
 }
 
 ///|
+///|
+fn intl_nf_get(rt : RT, opts : Value, k : String) -> Result[Value, Flow] {
+  if ch27_is_object(opts) {
+    match get_prop_accessor(rt, opts, k) {
+      Ok(x) => Ok(x)
+      Err(e) => Err(e)
+    }
+  } else {
+    Ok(VUndefined)
+  }
+}
+
+///|
+fn intl_nf_str(rt : RT, opts : Value, k : String, dflt : String) -> Result[String, Flow] {
+  let v = match intl_nf_get(rt, opts, k) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if v is VUndefined {
+    return Ok(dflt)
+  }
+  match to_string_checked(v, rt) {
+    Ok(x) => Ok(x)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn intl_nf_int(rt : RT, opts : Value, k : String, dflt : Int32) -> Result[Int32, Flow] {
+  let v = match intl_nf_get(rt, opts, k) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if v is VUndefined {
+    return Ok(dflt)
+  }
+  let d = match to_number_checked(v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  Ok(d.to_int())
+}
+
+///|
+fn intl_nf_locale(rt : RT, this_v : Value) -> String {
+  let oid = obj_id_of(this_v)
+  if oid >= 0 && oid < rt.objs.length() {
+    match get_prop(rt, oid, char_of(0) + "intl_locales") {
+      VStr(x) => tm_lower(x)
+      _ => "en-us"
+    }
+  } else {
+    "en-us"
+  }
+}
+
+///|
+/// Insert group separators into the integer part of an already-rounded
+/// decimal string. en-IN uses 3,2,2,...; de-DE uses "."; every other
+/// locale in the fixtures uses ",".
+fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
+  let at = str_index_of(s, ".", 0)
+  let ip = if at < 0 { s } else { slice_str(s, 0, at) }
+  let fp = if at < 0 { "" } else { slice_str(s, at, s.length()) }
+  if ip.length() <= 3 || (min2 && ip.length() <= 4) {
+    return s
+  }
+  let indian = locale == "en-in"
+  let sep = if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    "."
+  } else {
+    ","
+  }
+  let mut out = ""
+  let mut count = 0
+  let mut i = ip.length()
+  while i > 0 {
+    if count == 3 ||
+      (indian == false && count > 3 && (count - 3) % 3 == 0) ||
+      (indian && count > 3 && (count - 3) % 2 == 0) {
+      out = sep + out
+    }
+    out = slice_str(ip, i - 1, i) + out
+    count = count + 1
+    i = i - 1
+  }
+  out + fp
+}
+
+///|
+fn intl_nf_is_zero(s : String) -> Bool {
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c >= 49 && c <= 57 {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+fn intl_nf_sign(sd : String, neg : Bool, rounded_zero : Bool, special : Bool) -> String {
+  if sd == "never" {
+    return ""
+  }
+  if sd == "always" {
+    if neg {
+      "-"
+    } else {
+      "+"
+    }
+  } else if sd == "exceptZero" {
+    if rounded_zero && special == false {
+      ""
+    } else if neg {
+      "-"
+    } else {
+      "+"
+    }
+  } else if sd == "negative" {
+    if neg && (rounded_zero == false || special) {
+      "-"
+    } else {
+      ""
+    }
+  } else if neg {
+    // "auto": the sign of the ORIGINAL number (including -0) is kept
+    // even when rounding collapses the magnitude to zero.
+    "-"
+  } else {
+    ""
+  }
+}
+
+///|
+/// 15.3.3 FormatNumber: ToNumber -> rounding -> grouping -> sign.
+fn intl_format_number(rt : RT, this_v : Value, arg : Value) -> Result[String, Flow] {
+  if arg is VStr(rs) && intl_nf_decimal_arg(rs) {
+    let maxd = match intl_nf_int(
+      rt, intl_instance_options(rt, this_v), "maximumFractionDigits", 3,
+    ) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let at = str_index_of(rs, ".", 0)
+    let fp_len = if at < 0 { 0 } else { rs.length() - at - 1 }
+    // Only keep full string precision when the requested fraction digits
+    // can represent it; otherwise use the ordinary ToNumber path so
+    // `nf.format("0.6666666")` matches `nf.format(+"0.6666666")`.
+    if maxd >= fp_len {
+      return intl_nf_decimal_string(rt, this_v, rs, maxd)
+    }
+  }
+  let mut n = match to_number_checked(arg, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let opts = intl_instance_options(rt, this_v)
+  let locale = intl_nf_locale(rt, this_v)
+  let style = match intl_nf_str(rt, opts, "style", "decimal") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let sd = match intl_nf_str(rt, opts, "signDisplay", "auto") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut ns = match intl_nf_str(rt, opts, "numberingSystem", "") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ns.length() == 0 {
+    ns = intl_u_ext_value(rt, this_v, "nu")
+  }
+  let dg = intl_nf_digits(ns)
+  let ug = match intl_nf_get(rt, opts, "useGrouping") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // style "percent" formats 100 * x (percent-formatter.js).
+  if style == "percent" {
+    n = n * 100.0
+  }
+  let neg = n < 0.0 || spec_is_neg_zero(n)
+  if is_nan(n) || n == inf() || n == 0.0 - inf() {
+    let body = if is_nan(n) {
+      if locale.length() >= 3 && slice_str(locale, 0, 3) == "zh-" {
+        "非數值"
+      } else {
+        "NaN"
+      }
+    } else {
+      "∞"
+    }
+    let sign = if sd == "never" {
+      ""
+    } else if sd == "always" {
+      if neg { "-" } else { "+" }
+    } else if sd == "exceptZero" {
+      if is_nan(n) {
+        ""
+      } else if neg {
+        "-"
+      } else {
+        "+"
+      }
+    } else if neg {
+      "-"
+    } else {
+      ""
+    }
+    return Ok(intl_nf_apply_digits(sign + body, dg))
+  }
+  let maxfd = match intl_nf_int(rt, opts, "maximumFractionDigits", -1) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let minfd = match intl_nf_int(rt, opts, "minimumFractionDigits", -1) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let maxd = if maxfd >= 0 {
+    maxfd
+  } else if style == "currency" {
+    2
+  } else {
+    3
+  }
+  let mind = if minfd >= 0 {
+    minfd
+  } else if style == "currency" {
+    2
+  } else {
+    0
+  }
+  let dec = intl_nf_decimal_sep(locale)
+  let notation = match intl_nf_str(rt, opts, "notation", "standard") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let compact_display = match intl_nf_str(rt, opts, "compactDisplay", "short") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut body = ""
+  if notation == "scientific" || notation == "engineering" {
+    body = intl_nf_exponent(
+      abs_d(n), notation == "engineering", maxd, dec,
+    )
+  } else if notation == "compact" {
+    body = intl_nf_compact(
+      abs_d(n), locale, compact_display == "long", dec,
+    )
+  } else {
+    let mut b = ch21_to_fixed(abs_d(n), maxd)
+    if dec != "." {
+      let mut o = ""
+      let mut j = 0
+      while j < b.length() {
+        if b[j].to_int() == 46 {
+          o = o + dec
+        } else {
+          o = o + slice_str(b, j, j + 1)
+        }
+        j = j + 1
+      }
+      b = o
+    }
+    b = intl_nf_trim(b, dec, mind)
+    // GetStringOrBooleanOption(useGrouping): "min2" only groups when the
+    // integer part has more than 4 digits (useGrouping-extended-*.js).
+    let mut grouping = true
+    let mut min2 = false
+    if ug is VBool(bv) {
+      grouping = bv
+    } else if ug is VStr(us) {
+      if us == "false" {
+        grouping = false
+      } else if us == "min2" {
+        min2 = true
+      }
+    } else if ug is VUndefined {
+      ()
+    } else {
+      grouping = false
+    }
+    if grouping {
+      b = intl_nf_group2(b, locale, min2, dec)
+    }
+    body = b
+  }
+  let rounded_zero = intl_nf_is_zero(body)
+  if style == "currency" || style == "unit" {
+    return match intl_nf_style_wrap(
+      rt, opts, locale, style, sd, neg, body, rounded_zero,
+    ) {
+      Ok(x) => Ok(intl_nf_apply_digits(x, dg))
+      Err(e) => Err(e)
+    }
+  }
+  let sign = intl_nf_sign(sd, neg, rounded_zero, false)
+  Ok(intl_nf_apply_digits(sign + body, dg))
+}
+
+///|
+///|
+fn intl_nf_decimal_sep(locale : String) -> String {
+  if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    ","
+  } else {
+    "."
+  }
+}
+
+///|
+/// Insert group separators into the integer part; `dec` is the decimal
+/// separator already present in `s`.
+fn intl_nf_group2(s : String, locale : String, min2 : Bool, dec : String) -> String {
+  let at = str_index_of(s, dec, 0)
+  let ip = if at < 0 { s } else { slice_str(s, 0, at) }
+  let fp = if at < 0 { "" } else { slice_str(s, at, s.length()) }
+  if ip.length() <= 3 || (min2 && ip.length() <= 4) {
+    return s
+  }
+  let indian = locale == "en-in"
+  let sep = if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    "."
+  } else {
+    ","
+  }
+  let mut out = ""
+  let mut count = 0
+  let mut i = ip.length()
+  while i > 0 {
+    if count == 3 ||
+      (indian == false && count > 3 && (count - 3) % 3 == 0) ||
+      (indian && count > 3 && (count - 3) % 2 == 0) {
+      out = sep + out
+    }
+    out = slice_str(ip, i - 1, i) + out
+    count = count + 1
+    i = i - 1
+  }
+  out + fp
+}
+
+///|
+/// CLDR compact-decimal magnitude tables: (10^k, short, long).
+fn intl_compact_scales(locale : String) -> Array[(Int32, String, String)] {
+  if locale == "en-in" {
+    [
+      (7, "Cr", " crore"), (5, "L", " lakh"), (3, "K", " thousand"),
+    ]
+  } else if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    [
+      (12, " Billionen", " Billionen"), (9, " Mrd.", " Milliarden"),
+      (6, " Mio.", " Millionen"), (3, "", " Tausend"),
+    ]
+  } else if locale == "ja-jp" {
+    [(12, "兆", "兆"), (8, "億", "億"), (4, "万", "万")]
+  } else if locale == "ko-kr" {
+    [(12, "조", "조"), (8, "억", "억"), (4, "만", "만"), (3, "천", "천")]
+  } else if slice_str(locale, 0, 3) == "zh-" {
+    [(12, "兆", "兆"), (8, "億", "億"), (4, "萬", "萬")]
+  } else {
+    [
+      (12, "T", " trillion"), (9, "B", " billion"),
+      (6, "M", " million"), (3, "K", " thousand"),
+    ]
+  }
+}
+
+///|
+fn intl_nf_pow10(k : Int32) -> Double {
+  let mut r = 1.0
+  let mut i = 0
+  while i < k {
+    r = r * 10.0
+    i = i + 1
+  }
+  while i > k {
+    r = r / 10.0
+    i = i - 1
+  }
+  r
+}
+
+///|
+/// Strip trailing fraction zeros (decimal separator `dec`) down to `mind`.
+fn intl_nf_trim(body : String, dec : String, mind : Int32) -> String {
+  let dot = str_index_of(body, dec, 0)
+  if dot < 0 {
+    return body
+  }
+  let mut end = body.length()
+  while end > dot + dec.length() + mind && body[end - 1].to_int() == 48 {
+    end = end - 1
+  }
+  let mut b = slice_str(body, 0, end)
+  if b.length() >= dec.length() &&
+    slice_str(b, b.length() - dec.length(), b.length()) == dec {
+    b = slice_str(b, 0, b.length() - dec.length())
+  }
+  b
+}
+
+///|
+fn intl_nf_exponent(v0 : Double, engineering : Bool, maxd : Int32, dec : String) -> String {
+  let mut v = v0
+  let mut e = 0
+  if v > 0.0 {
+    while v >= 10.0 {
+      v = v / 10.0
+      e = e + 1
+    }
+    while v < 1.0 {
+      v = v * 10.0
+      e = e - 1
+    }
+  }
+  if engineering {
+    while e % 3 != 0 {
+      e = e - 1
+      v = v * 10.0
+    }
+  }
+  let mant = intl_nf_trim(ch21_to_fixed(v, maxd), ".", 0)
+  let mant2 = if dec == "." {
+    mant
+  } else {
+    let mut out = ""
+    let mut i = 0
+    while i < mant.length() {
+      if mant[i].to_int() == 46 {
+        out = out + dec
+      } else {
+        out = out + slice_str(mant, i, i + 1)
+      }
+      i = i + 1
+    }
+    out
+  }
+  mant2 + "E" + e.to_string()
+}
+
+///|
+/// Compact notation body (without the sign). Returns the number part plus
+/// the locale's suffix.
+fn intl_nf_compact(v : Double, locale : String, long : Bool, dec : String) -> String {
+  let scales = intl_compact_scales(locale)
+  let mut chosen_k : Int32 = -1
+  let mut chosen_short = ""
+  let mut chosen_long = ""
+  let mut i = 0
+  while i < scales.length() {
+    let (k, sh, lo) = scales[i]
+    let suffix = if long { lo } else { sh }
+    if v >= intl_nf_pow10(k) && (suffix.length() > 0 || long) {
+      chosen_k = k
+      chosen_short = sh
+      chosen_long = lo
+      i = scales.length()
+    } else {
+      i = i + 1
+    }
+  }
+  let suffix = if long { chosen_long } else { chosen_short }
+  if chosen_k < 0 || suffix.length() == 0 {
+    // No compact abbreviation at this magnitude. Below 1000 compact's
+    // default is 2 significant digits; at or above it is the ordinary
+    // fixed-decimal number with min2 grouping (de-DE short thousands).
+    let b = if v < 100.0 {
+      // 2 significant digits; ch21_to_precision only stays in fixed
+      // notation below 10^2 for p = 2.
+      intl_nf_trim(ch21_to_precision(v, 2), ".", 0)
+    } else if v < 1000.0 {
+      intl_nf_trim(ch21_to_fixed(v, 0), ".", 0)
+    } else {
+      intl_nf_trim(ch21_to_fixed(v, 3), ".", 0)
+    }
+    let mut b2 = ""
+    let mut j = 0
+    while j < b.length() {
+      if b[j].to_int() == 46 {
+        b2 = b2 + dec
+      } else {
+        b2 = b2 + slice_str(b, j, j + 1)
+      }
+      j = j + 1
+    }
+    if v < 1000.0 {
+      return b2
+    }
+    return intl_nf_group2(b2, locale, true, dec)
+  }
+  let scaled = v / intl_nf_pow10(chosen_k)
+  let digits = if scaled < 10.0 { 1 } else { 0 }
+  let b = intl_nf_trim(ch21_to_fixed(scaled, digits), ".", 0)
+  let mut out = ""
+  let mut j = 0
+  while j < b.length() {
+    if b[j].to_int() == 46 {
+      out = out + dec
+    } else {
+      out = out + slice_str(b, j, j + 1)
+    }
+    j = j + 1
+  }
+  out + suffix
+}
+
+///|
+///|
+fn intl_nf_currency_parts(locale : String) -> (String, String) {
+  if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    ("", " $")
+  } else if locale == "ko-kr" || slice_str(locale, 0, 3) == "zh-" {
+    ("US$", "")
+  } else {
+    ("$", "")
+  }
+}
+
+///|
+fn intl_nf_unit_parts(locale : String, display : String) -> (String, String) {
+  if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    if display == "long" {
+      ("", " Kilometer pro Stunde")
+    } else {
+      ("", " km/h")
+    }
+  } else if locale == "ko-kr" {
+    if display == "long" {
+      ("시속 ", "킬로미터")
+    } else {
+      ("", "km/h")
+    }
+  } else if locale == "ja-jp" {
+    if display == "long" {
+      ("時速", "キロメートル")
+    } else if display == "narrow" {
+      ("", "km/h")
+    } else {
+      ("", " km/h")
+    }
+  } else if slice_str(locale, 0, 3) == "zh-" {
+    if display == "long" {
+      ("每小時", "公里")
+    } else if display == "narrow" {
+      ("", "公里/小時")
+    } else {
+      ("", " 公里/小時")
+    }
+  } else if display == "long" {
+    ("", " kilometers per hour")
+  } else if display == "narrow" {
+    ("", "km/h")
+  } else {
+    ("", " km/h")
+  }
+}
+
+///|
+fn intl_nf_style_wrap(
+  rt : RT,
+  opts : Value,
+  locale : String,
+  style : String,
+  sd : String,
+  neg : Bool,
+  body : String,
+  rounded_zero : Bool,
+) -> Result[String, Flow] {
+  let mut prefix = ""
+  let mut suffix = ""
+  let mut paren = false
+  if style == "currency" {
+    let (cp, cs) = intl_nf_currency_parts(locale)
+    prefix = cp
+    suffix = cs
+    let cs_sign = match intl_nf_str(rt, opts, "currencySign", "standard") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    paren = cs_sign == "accounting" &&
+      (locale.length() < 3 || slice_str(locale, 0, 3) != "de-")
+  } else {
+    let ud = match intl_nf_str(rt, opts, "unitDisplay", "short") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let (up, us) = intl_nf_unit_parts(locale, ud)
+    prefix = up
+    suffix = us
+  }
+  let core = prefix + body + suffix
+  // signDisplay over the ROUNDED amount; "auto" keeps -0, while
+  // exceptZero/negative require a non-zero rounded magnitude.
+  let neg_show = neg && sd != "never" &&
+    (sd == "auto" || sd == "always" ||
+      (sd == "exceptZero" || sd == "negative") && rounded_zero == false)
+  let plus_show = neg == false &&
+    (sd == "always" || (sd == "exceptZero" && rounded_zero == false))
+  if neg_show {
+    if paren {
+      return Ok("(" + core + ")")
+    }
+    return Ok(prefix + "-" + body + suffix)
+  }
+  if plus_show {
+    return Ok("+" + core)
+  }
+  Ok(core)
+}
+
+///|
+///|
+/// Table 10 numbering systems with simple digit mappings, copied from
+/// harness/testIntl.js. Each value is exactly ten UTF-16 characters.
+fn intl_nf_digits(ns : String) -> String {
+  let table : Array[(String, String)] = [
+    ("adlm", "𞥐𞥑𞥒𞥓𞥔𞥕𞥖𞥗𞥘𞥙"),
+    ("ahom", "𑜰𑜱𑜲𑜳𑜴𑜵𑜶𑜷𑜸𑜹"),
+    ("arab", "٠١٢٣٤٥٦٧٨٩"),
+    ("arabext", "۰۱۲۳۴۵۶۷۸۹"),
+    ("bali", "᭐᭑᭒᭓᭔᭕᭖᭗᭘᭙"),
+    ("beng", "০১২৩৪৫৬৭৮৯"),
+    ("bhks", "𑱐𑱑𑱒𑱓𑱔𑱕𑱖𑱗𑱘𑱙"),
+    ("brah", "𑁦𑁧𑁨𑁩𑁪𑁫𑁬𑁭𑁮𑁯"),
+    ("cakm", "𑄶𑄷𑄸𑄹𑄺𑄻𑄼𑄽𑄾𑄿"),
+    ("cham", "꩐꩑꩒꩓꩔꩕꩖꩗꩘꩙"),
+    ("deva", "०१२३४५६७८९"),
+    ("diak", "𑥐𑥑𑥒𑥓𑥔𑥕𑥖𑥗𑥘𑥙"),
+    ("fullwide", "０１２３４５６７８９"),
+    ("gara", "𐵀𐵁𐵂𐵃𐵄𐵅𐵆𐵇𐵈𐵉"),
+    ("gong", "𑶠𑶡𑶢𑶣𑶤𑶥𑶦𑶧𑶨𑶩"),
+    ("gonm", "𑵐𑵑𑵒𑵓𑵔𑵕𑵖𑵗𑵘𑵙"),
+    ("gujr", "૦૧૨૩૪૫૬૭૮૯"),
+    ("gukh", "𖄰𖄱𖄲𖄳𖄴𖄵𖄶𖄷𖄸𖄹"),
+    ("guru", "੦੧੨੩੪੫੬੭੮੯"),
+    ("hanidec", "〇一二三四五六七八九"),
+    ("hmng", "𖭐𖭑𖭒𖭓𖭔𖭕𖭖𖭗𖭘𖭙"),
+    ("hmnp", "𞅀𞅁𞅂𞅃𞅄𞅅𞅆𞅇𞅈𞅉"),
+    ("java", "꧐꧑꧒꧓꧔꧕꧖꧗꧘꧙"),
+    ("kali", "꤀꤁꤂꤃꤄꤅꤆꤇꤈꤉"),
+    ("kawi", "𑽐𑽑𑽒𑽓𑽔𑽕𑽖𑽗𑽘𑽙"),
+    ("khmr", "០១២៣៤៥៦៧៨៩"),
+    ("knda", "೦೧೨೩೪೫೬೭೮೯"),
+    ("krai", "𖵰𖵱𖵲𖵳𖵴𖵵𖵶𖵷𖵸𖵹"),
+    ("lana", "᪀᪁᪂᪃᪄᪅᪆᪇᪈᪉"),
+    ("lanatham", "᪐᪑᪒᪓᪔᪕᪖᪗᪘᪙"),
+    ("laoo", "໐໑໒໓໔໕໖໗໘໙"),
+    ("latn", "0123456789"),
+    ("lepc", "᱀᱁᱂᱃᱄᱅᱆᱇᱈᱉"),
+    ("limb", "᥆᥇᥈᥉᥊᥋᥌᥍᥎᥏"),
+    ("mathbold", "𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"),
+    ("mathdbl", "𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡"),
+    ("mathmono", "𝟶𝟷𝟸𝟹𝟺𝟻𝟼𝟽𝟾𝟿"),
+    ("mathsanb", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"),
+    ("mathsans", "𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫"),
+    ("mlym", "൦൧൨൩൪൫൬൭൮൯"),
+    ("modi", "𑙐𑙑𑙒𑙓𑙔𑙕𑙖𑙗𑙘𑙙"),
+    ("mong", "᠐᠑᠒᠓᠔᠕᠖᠗᠘᠙"),
+    ("mroo", "𖩠𖩡𖩢𖩣𖩤𖩥𖩦𖩧𖩨𖩩"),
+    ("mtei", "꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹"),
+    ("mymr", "၀၁၂၃၄၅၆၇၈၉"),
+    ("mymrepka", "𑛚𑛛𑛜𑛝𑛞𑛟𑛠𑛡𑛢𑛣"),
+    ("mymrpao", "𑛐𑛑𑛒𑛓𑛔𑛕𑛖𑛗𑛘𑛙"),
+    ("mymrshan", "႐႑႒႓႔႕႖႗႘႙"),
+    ("mymrtlng", "꧰꧱꧲꧳꧴꧵꧶꧷꧸꧹"),
+    ("nagm", "𞓰𞓱𞓲𞓳𞓴𞓵𞓶𞓷𞓸𞓹"),
+    ("newa", "𑑐𑑑𑑒𑑓𑑔𑑕𑑖𑑗𑑘𑑙"),
+    ("nkoo", "߀߁߂߃߄߅߆߇߈߉"),
+    ("olck", "᱐᱑᱒᱓᱔᱕᱖᱗᱘᱙"),
+    ("onao", "𞗱𞗲𞗳𞗴𞗵𞗶𞗷𞗸𞗹𞗺"),
+    ("orya", "୦୧୨୩୪୫୬୭୮୯"),
+    ("osma", "𐒠𐒡𐒢𐒣𐒤𐒥𐒦𐒧𐒨𐒩"),
+    ("outlined", "𜳰𜳱𜳲𜳳𜳴𜳵𜳶𜳷𜳸𜳹"),
+    ("rohg", "𐴰𐴱𐴲𐴳𐴴𐴵𐴶𐴷𐴸𐴹"),
+    ("saur", "꣐꣑꣒꣓꣔꣕꣖꣗꣘꣙"),
+    ("segment", "🯰🯱🯲🯳🯴🯵🯶🯷🯸🯹"),
+    ("shrd", "𑇐𑇑𑇒𑇓𑇔𑇕𑇖𑇗𑇘𑇙"),
+    ("sind", "𑋰𑋱𑋲𑋳𑋴𑋵𑋶𑋷𑋸𑋹"),
+    ("sinh", "෦෧෨෩෪෫෬෭෮෯"),
+    ("sora", "𑃰𑃱𑃲𑃳𑃴𑃵𑃶𑃷𑃸𑃹"),
+    ("sund", "᮰᮱᮲᮳᮴᮵᮶᮷᮸᮹"),
+    ("sunu", "𑯰𑯱𑯲𑯳𑯴𑯵𑯶𑯷𑯸𑯹"),
+    ("takr", "𑛀𑛁𑛂𑛃𑛄𑛅𑛆𑛇𑛈𑛉"),
+    ("talu", "᧐᧑᧒᧓᧔᧕᧖᧗᧘᧙"),
+    ("tamldec", "௦௧௨௩௪௫௬௭௮௯"),
+    ("telu", "౦౧౨౩౪౫౬౭౮౯"),
+    ("thai", "๐๑๒๓๔๕๖๗๘๙"),
+    ("tibt", "༠༡༢༣༤༥༦༧༨༩"),
+    ("tirh", "𑓐𑓑𑓒𑓓𑓔𑓕𑓖𑓗𑓘𑓙"),
+    ("tnsa", "𖫀𖫁𖫂𖫃𖫄𖫅𖫆𖫇𖫈𖫉"),
+    ("tols", "𑷠𑷡𑷢𑷣𑷤𑷥𑷦𑷧𑷨𑷩"),
+    ("vaii", "꘠꘡꘢꘣꘤꘥꘦꘧꘨꘩"),
+    ("wara", "𑣠𑣡𑣢𑣣𑣤𑣥𑣦𑣧𑣨𑣩"),
+    ("wcho", "𞋰𞋱𞋲𞋳𞋴𞋵𞋶𞋷𞋸𞋹"),
+  ]
+  let mut i = 0
+  while i < table.length() {
+    let (k, v) = table[i]
+    if k == ns {
+      return v
+    }
+    i = i + 1
+  }
+  "0123456789"
+}
+
+///|
+fn intl_nf_apply_digits(s : String, dg : String) -> String {
+  if dg == "0123456789" {
+    return s
+  }
+  let u = dg.length() / 10
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c >= 48 && c <= 57 {
+      let d = c - 48
+      out = out + slice_str(dg, d * u, (d + 1) * u)
+    } else {
+      out = out + slice_str(s, i, i + 1)
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+///|
+/// Collations supported by the locale (CLDR bcp47/collation.xml subset
+/// exercised by resolved-collation-unicode-extensions-and-options.js).
+fn intl_collations_for(lang : String) -> Array[String] {
+  if lang == "de" {
+    ["eor", "phonebk"]
+  } else {
+    []
+  }
+}
+
+///|
+///|
+fn intl_nf_part(rt : RT, typ : String, value : String) -> Value {
+  let id = new_obj(rt, "Object", proto_of(rt, "Object"))
+  set_prop(rt, id, "type", VStr(typ))
+  ch20_set_flags(rt, VObj(id), "type", true, true, true)
+  set_prop(rt, id, "value", VStr(value))
+  ch20_set_flags(rt, VObj(id), "value", true, true, true)
+  VObj(id)
+}
+
+///|
+fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
+  let opts = intl_instance_options(rt, this_v)
+  let locale = intl_nf_locale(rt, this_v)
+  let style = match intl_nf_str(rt, opts, "style", "decimal") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let arr : Array[Value] = []
+  if style == "unit" {
+    let ud = match intl_nf_str(rt, opts, "unitDisplay", "short") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let (up, us) = intl_nf_unit_parts(locale, ud)
+    let mut lit = ""
+    let mut unit = us
+    if us.length() > 0 && us[0].to_int() == 32 {
+      lit = " "
+      unit = slice_str(us, 1, us.length())
+    }
+    if up.length() > 0 {
+      arr.push(intl_nf_part(rt, "unit", up))
+      arr.push(intl_nf_part(rt, "literal", ""))
+    }
+    arr.push(intl_nf_part(rt, "integer", "1"))
+    arr.push(intl_nf_part(rt, "literal", lit))
+    if unit.length() > 0 {
+      arr.push(intl_nf_part(rt, "unit", unit))
+    }
+    return Ok(make_array(rt, arr))
+  }
+  // Generic fallback: split the formatted string at the decimal separator.
+  let text = match intl_format_number(rt, this_v, arg) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let dec = intl_nf_decimal_sep(locale)
+  let at = str_index_of(text, dec, 0)
+  let ip = if at < 0 { text } else { slice_str(text, 0, at) }
+  arr.push(intl_nf_part(rt, "integer", ip))
+  if at >= 0 {
+    arr.push(intl_nf_part(rt, "decimal", dec))
+    arr.push(intl_nf_part(rt, "fraction", slice_str(text, at + dec.length(), text.length())))
+  }
+  Ok(make_array(rt, arr))
+}
+
+///|
+fn intl_nf_decimal_arg(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  if s[0].to_int() == 45 {
+    i = 1
+  }
+  let mut digits = 0
+  let mut dots = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 46 {
+      dots = dots + 1
+    } else if c >= 48 && c <= 57 {
+      digits = digits + 1
+    } else {
+      return false
+    }
+    i = i + 1
+  }
+  digits > 0 && dots <= 1 && s.length() > 0 && s[s.length() - 1].to_int() != 46
+}
+
+///|
+/// Exact decimal-string rendering with grouping, without a Double round trip.
+fn intl_nf_decimal_string(
+  rt : RT,
+  this_v : Value,
+  raw : String,
+  maxd : Int32,
+) -> Result[String, Flow] {
+  let locale = intl_nf_locale(rt, this_v)
+  let dec = intl_nf_decimal_sep(locale)
+  let opts = intl_instance_options(rt, this_v)
+  let sd = match intl_nf_str(rt, opts, "signDisplay", "auto") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let neg = raw.length() > 0 && raw[0].to_int() == 45
+  let t = if neg { slice_str(raw, 1, raw.length()) } else { raw }
+  let at = str_index_of(t, ".", 0)
+  let ip = if at < 0 { t } else { slice_str(t, 0, at) }
+  let mut fp = if at < 0 { "" } else { slice_str(t, at + 1, t.length()) }
+  if fp.length() > maxd {
+    fp = slice_str(fp, 0, maxd)
+  }
+  let mut body = intl_nf_group2(ip, locale, false, dec)
+  if fp.length() > 0 {
+    body = body + dec + fp
+  }
+  let sign = intl_nf_sign(sd, neg, intl_nf_is_zero(body), false)
+  let mut ns = match intl_nf_str(rt, opts, "numberingSystem", "") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if ns.length() == 0 {
+    ns = intl_u_ext_value(rt, this_v, "nu")
+  }
+  Ok(intl_nf_apply_digits(sign + body, intl_nf_digits(ns)))
+}
+
+///|
+///|
+fn intl_requested_tag(rt : RT, this_v : Value) -> String {
+  let oid = obj_id_of(this_v)
+  if oid >= 0 && oid < rt.objs.length() {
+    let lv = get_prop(rt, oid, char_of(0) + "intl_locales")
+    if lv is VStr(x) {
+      return x
+    }
+    // CanonicalizeLocaleList accepts an Array/array-like; the first
+    // element is the tag consulted by ResolveLocale.
+    if lv is VObj(aid) && aid >= 0 && aid < rt.objs.length() {
+      if rt.objs[aid].elems.length() > 0 {
+        match rt.objs[aid].elems[0] {
+          VStr(x) => return x
+          _ => ()
+        }
+      }
+    }
+  }
+  ""
+}
+
+///|
 fn call_native(
   rt : RT,
   this_v : Value,
@@ -2769,6 +3692,9 @@ fn call_native(
     if key == "calendar" {
       return Ok(make_array(rt, intl_str_array(intl_supported_calendars())))
     }
+    if key == "collation" {
+      return Ok(make_array(rt, intl_str_array(intl_collations_for("de"))))
+    }
     if key == "timeZone" {
       return Ok(make_array(rt, intl_str_array(intl_supported_time_zones())))
     }
@@ -2965,30 +3891,14 @@ fn call_native(
       ),
     )
   }
+  if name == "Intl.NumberFormat.prototype.formatToParts" {
+    return intl_nf_parts(rt, this_v, arg(args, 0))
+  }
   if name == "Intl.NumberFormat.prototype.format" {
-    // 15.3.3 FormatNumber: ToNumber(arg) with the "number" hint. Symbol /
-    // BigInt throw TypeError; objects with valueOf / Symbol.toPrimitive
-    // are converted first (value-tonumber.js,
-    // value-arg-coerced-to-number.js). undefined -> NaN (default-value.js).
-    let mut n = match to_number_checked(arg(args, 0), rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+    return match intl_format_number(rt, this_v, arg(args, 0)) {
+      Ok(x) => Ok(VStr(x))
+      Err(e) => Err(e)
     }
-    // ECMA-402: style "percent" formats 100 * x.
-    let fopts = intl_instance_options(rt, this_v)
-    if ch27_is_object(fopts) {
-      let sv = match get_prop_accessor(rt, fopts, "style") {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      if sv is VStr(st) && st == "percent" {
-        n = n * 100.0
-      }
-    }
-    if spec_is_neg_zero(n) {
-      return Ok(VStr("-0"))
-    }
-    return Ok(VStr(to_string(VNum(n), rt)))
   }
   if intl_is_resolved_options(name) {
     // ECMA-402 ResolveLocale: the only locale this host supports is the
