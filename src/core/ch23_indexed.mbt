@@ -697,6 +697,7 @@ fn ta_ctor(name : String) -> Bool {
   name == "Uint16Array" ||
   name == "Int32Array" ||
   name == "Uint32Array" ||
+  name == "Float16Array" ||
   name == "Float32Array" ||
   name == "Float64Array" ||
   name == "BigInt64Array" ||
@@ -707,7 +708,8 @@ fn ta_ctor(name : String) -> Bool {
 fn ta_bpe(kind : String) -> Int32 {
   if kind == "Int8Array" || kind == "Uint8Array" || kind == "Uint8ClampedArray" {
     1
-  } else if kind == "Int16Array" || kind == "Uint16Array" {
+  } else if kind == "Int16Array" || kind == "Uint16Array" ||
+    kind == "Float16Array" {
     2
   } else if kind == "Int32Array" ||
     kind == "Uint32Array" ||
@@ -789,6 +791,8 @@ fn ta_convert(rt : RT, kind : String, v : Value) -> Value {
     VNum(c23_to_int32(v, rt).to_double())
   } else if kind == "Uint32Array" {
     VNum(c23_to_uint32(v, rt))
+  } else if kind == "Float16Array" {
+    VNum(f16_decode_bits(f16_encode_bits(to_number(v, rt))))
   } else if kind == "Float32Array" {
     // 23.2.5.1.1: the ContentType is binary32, so the stored value must
     // be IEEE-754 rounded to the nearest float32. Views without a real
@@ -872,7 +876,9 @@ fn ta_make(rt : RT, kind : String, vals : Array[Value]) -> Value {
 ///|
 /// Read one element (as Value) from a backing ArrayBuffer, little-endian.
 fn ta_read_elem(rt : RT, kind : String, bufid : Int32, off : Int32) -> Value {
-  if kind == "Float32Array" {
+  if kind == "Float16Array" {
+    VNum(dv_read_f16(rt, bufid, off, true))
+  } else if kind == "Float32Array" {
     VNum(dv_read_f32(rt, bufid, off, true))
   } else if kind == "Float64Array" {
     VNum(dv_read_f64(rt, bufid, off, true))
@@ -1111,7 +1117,9 @@ fn ta_write_one(
   v : Value,
 ) -> Unit {
   let bpe = ta_bpe(kind)
-  if kind == "Float32Array" {
+  if kind == "Float16Array" {
+    dv_write_f16(rt, bid, off, true, to_number(v, rt))
+  } else if kind == "Float32Array" {
     dv_write_f32(rt, bid, off, true, to_number(v, rt))
   } else if kind == "Float64Array" {
     dv_write_f64(rt, bid, off, true, to_number(v, rt))
@@ -2064,7 +2072,7 @@ fn init_ch23(rt : RT) -> Unit {
   ch20_set_flags(rt, ta_ctor, "of", true, false, true)
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
-    "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",
+    "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array",
     "BigUint64Array",
   ]
   let mut ti = 0

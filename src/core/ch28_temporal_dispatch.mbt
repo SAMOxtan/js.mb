@@ -749,7 +749,7 @@ fn tm_new_like(rt : RT, id : Int32, cname : String) -> Value {
   let nid = obj_id_of(tm_new(rt, cname))
   let keys : Array[String] = [
     "_ns", "year", "month", "day", "hour", "minute", "second", "millisecond", "microsecond",
-    "nanosecond", "calendarId", "timeZoneId", "years", "months", "weeks", "days",
+    "nanosecond", "calendarId", "timeZoneId", "_monthCode", "years", "months", "weeks", "days",
     "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds",
   ]
   let mut i = 0

@@ -23,6 +23,11 @@
 /// parameters in the corresponding ECMA-262 subclause heading. Rest params
 /// are excluded, per clause 17.
 fn builtin_length_of(dispatch : String) -> Double {
+  // 23.2.5.1: %Float16Array% has three declared parameters. The generated
+  // intrinsic table predates binary16, so keep the exact override here.
+  if dispatch == "Float16Array" {
+    return 3.0
+  }
   // Clause 17 declaration table first: a fully-qualified intrinsic name
   // (not its trailing method name) determines `length`. Everything below
   // is only a fallback for dispatch names with no official fixture.

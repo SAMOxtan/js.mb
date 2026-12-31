@@ -113,6 +113,39 @@ fn tm_is_cldr_calendar(t : String) -> Bool {
 }
 
 ///|
+/// ISO range check with CALENDAR month lengths (same bounds as
+/// tm_iso_range, but the day legality is decided by the calendar).
+fn tm_cal_range(
+  rt : RT,
+  y : Int32,
+  m : Int32,
+  d : Int32,
+  cal : String,
+) -> Result[Unit, Flow] {
+  if y > 275760 || y < -271821 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ISO date out of range")),
+    )
+  }
+  if y == 275760 && (m > 9 || (m == 9 && d > 13)) {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ISO date beyond maximum")),
+    )
+  }
+  if y == -271821 && (m < 4 || (m == 4 && d < 19)) {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "ISO date before minimum")),
+    )
+  }
+  if d < 1 || d > tm_cal_days_in_month(cal, y, m) {
+    return Err(FThrow(error_obj(rt, "RangeError", "ISO day out of range")))
+  }
+  Ok(())
+}
+
+///|
+///|
+///|
 fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
   if v is VUndefined {
     return Ok("iso8601")

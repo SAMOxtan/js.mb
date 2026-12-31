@@ -4681,7 +4681,7 @@ fn call_native(
   let needs_new : Array[String] = [
     "Map", "Set", "WeakMap", "WeakSet", "Promise", "ArrayBuffer", "SharedArrayBuffer",
     "DataView", "WeakRef", "FinalizationRegistry", "Int8Array", "Uint8Array", "Uint8ClampedArray",
-    "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array",
     "BigInt64Array", "BigUint64Array",
   ]
   let mut ni = 0
@@ -4772,6 +4772,7 @@ fn call_native(
     head == "Uint16Array" ||
     head == "Int32Array" ||
     head == "Uint32Array" ||
+    head == "Float16Array" ||
     head == "Float32Array" ||
     head == "Float64Array" ||
     head == "BigInt64Array" ||
@@ -5344,6 +5345,7 @@ fn call_native_new_t(
     head == "Uint16Array" ||
     head == "Int32Array" ||
     head == "Uint32Array" ||
+    head == "Float16Array" ||
     head == "Float32Array" ||
     head == "Float64Array" ||
     head == "BigInt64Array" ||

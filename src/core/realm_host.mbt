@@ -158,6 +158,7 @@ fn host_make_realm(rt : RT) -> Value {
     "Object", "Function", "Error", "TypeError", "RegExp", "String", "Array",
     "Number", "Boolean", "Symbol", "Promise", "Map", "Set", "ShadowRealm",
     "Iterator", "Generator", "AsyncGenerator", "GeneratorFunction",
+    "Float16Array",
     "AsyncGeneratorFunction", "AsyncFunction", "IteratorHelper", "DataView",
     "ArrayBuffer", "SharedArrayBuffer",
     "EvalError", "RangeError", "ReferenceError", "SyntaxError", "URIError",

@@ -342,7 +342,11 @@ fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
   if cname == "PlainYearMonth" && mo >= 1 && mo <= 12 {
     return (y, mo, 1)
   }
-  if mo >= 1 && mo <= 12 && d >= 1 {
+  let point_cal = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  if mo >= 1 && mo <= tm_cal_months_in_year(point_cal, y) && d >= 1 {
     return (y, mo, d)
   }
   if cname == "Instant" || cname == "ZonedDateTime" {

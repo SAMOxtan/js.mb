@@ -1485,7 +1485,7 @@ fn bootstrap_protos(rt : RT) -> Unit {
   set_proto(rt, "TypedArray", tp)
   let tas : Array[String] = [
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
-    "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "BigInt64Array",
+    "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array",
     "BigUint64Array",
   ]
   let mut ti = 0

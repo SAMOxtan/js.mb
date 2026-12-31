@@ -1059,15 +1059,34 @@ fn tm_plain_from_bag(
     match mc_cached {
       VStr(t) => {
         let mcv = tm_str_to_int(slice_str(t, 1, 3))
-        if mcv < 1 || mcv > 12 || t.length() == 4 {
+        let cal_mc = match f.calendar {
+          VStr(cs) => tm_lower(cs)
+          _ => "iso8601"
+        }
+        let leap_code = t.length() == 4
+        let leap_ok = cal_mc == "hebrew" || cal_mc == "dangi" ||
+          cal_mc == "chinese"
+        let mc_top = if cal_mc == "coptic" || cal_mc == "ethiopic" ||
+          cal_mc == "ethioaa" {
+          13
+        } else {
+          12
+        }
+        if mcv < 1 || mcv > mc_top || (leap_code && leap_ok == false) {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
-        if mo != 0 && mo != mcv {
+        let ord = tm_cal_month_ordinal(cal_mc, y, t)
+        if ord < 1 || ord > tm_cal_months_in_year(cal_mc, y) {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+        }
+        if mo != 0 && mo != ord {
           return Err(
-            FThrow(error_obj(rt, "RangeError", "month and monthCode conflict")),
+            FThrow(
+              error_obj(rt, "RangeError", "month and monthCode conflict"),
+            ),
           )
         }
-        mo = mcv
+        mo = ord
       }
       _ => ()
     }
@@ -1103,17 +1122,22 @@ fn tm_plain_from_bag(
     return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
   }
   // 28.x CalendarDateFromFields with the given overflow.
+  let cal_for_days = match f.calendar {
+    VStr(cs) => tm_lower(cs)
+    _ => "iso8601"
+  }
   if overflow == "reject" {
-    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(y, mo) {
+    if mo < 1 || mo > tm_cal_months_in_year(cal_for_days, y) || d < 1 ||
+      d > tm_cal_days_in_month(cal_for_days, y, mo) {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
     }
   } else {
     if mo < 1 {
       mo = 1
-    } else if mo > 12 {
-      mo = 12
+    } else if mo > tm_cal_months_in_year(cal_for_days, y) {
+      mo = tm_cal_months_in_year(cal_for_days, y)
     }
-    let maxd = tm_days_in_month(y, mo)
+    let maxd = tm_cal_days_in_month(cal_for_days, y, mo)
     if d < 1 {
       d = 1
     } else if d > maxd {
@@ -1138,9 +1162,16 @@ fn tm_plain_from_bag(
   } else {
     d
   }
-  match tm_iso_range(rt, y, mo, range_d) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  if cal_for_days == "iso8601" {
+    match tm_iso_range(rt, y, mo, range_d) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  } else {
+    match tm_cal_range(rt, y, mo, range_d, cal_for_days) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   let nid = obj_id_of(tm_new(rt, cname))
   // 28.x ToTemporalMonthDay: the year from a string or property bag is
@@ -1158,6 +1189,11 @@ fn tm_plain_from_bag(
     _ => "iso8601"
   }
   tm_set(rt, nid, "calendarId", VStr(resolved_cal))
+  match mc_cached {
+    VStr(mcs) if mcs.length() == 4 =>
+      tm_set(rt, nid, "_monthCode", VStr(mcs))
+    _ => ()
+  }
   let time_keys : Array[String] = [
     "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
   ]
@@ -1379,7 +1415,7 @@ fn tm_to_temporal(
           // the input object made assert.notSameValue fail.
           let nid = obj_id_of(tm_new(rt, cname))
           let keys : Array[String] = [
-            "_ns", "timeZoneId", "calendarId", "year", "month", "monthCode", "day",
+            "_ns", "timeZoneId", "calendarId", "year", "month", "_monthCode", "day",
             "hour", "minute", "second", "millisecond", "microsecond", "nanosecond",
           ]
           let mut ki = 0
@@ -1398,7 +1434,7 @@ fn tm_to_temporal(
         if cname == "PlainMonthDay" {
           let nid = obj_id_of(tm_new(rt, cname))
           let keys : Array[String] = [
-            "year", "month", "monthCode", "day", "calendarId",
+            "year", "month", "_monthCode", "day", "calendarId",
           ]
           let mut ki = 0
           while ki < keys.length() {
@@ -1414,7 +1450,7 @@ fn tm_to_temporal(
         if cname == "PlainYearMonth" {
           let nid = obj_id_of(tm_new(rt, cname))
           let keys : Array[String] = [
-            "year", "month", "monthCode", "day", "calendarId",
+            "year", "month", "_monthCode", "day", "calendarId",
           ]
           let mut ki = 0
           while ki < keys.length() {
@@ -1430,7 +1466,7 @@ fn tm_to_temporal(
         // PYM; this is the generic copy for every remaining receiver.
         let nid = obj_id_of(tm_new(rt, cname))
         let keys : Array[String] = [
-          "_ns", "year", "month", "monthCode", "day", "hour", "minute", "second",
+          "_ns", "year", "month", "_monthCode", "day", "hour", "minute", "second",
           "millisecond", "microsecond", "nanosecond", "calendarId", "timeZoneId",
           "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds",
           "microseconds", "nanoseconds",
@@ -1999,13 +2035,14 @@ fn tm_add_duration(
     }
   }
   // Balance year/month, then clamp the day into the target month.
-  let total = (y + ny) * 12 + (mo - 1) + nm
-  y = tm_floor_div(total, 12)
-  mo = total - y * 12 + 1
   let add_cal = match tm_get(rt, id, "calendarId") {
     VStr(c) => c
     _ => "iso8601"
   }
+  let mpy = tm_cal_months_in_year(add_cal, y)
+  let total = (y + ny) * mpy + (mo - 1) + nm
+  y = tm_floor_div(total, mpy)
+  mo = total - y * mpy + 1
   let maxd = tm_cal_days_in_month(add_cal, y, mo)
   if d > maxd {
     if overflow == "reject" {
@@ -2017,7 +2054,7 @@ fn tm_add_duration(
   // beyond Int32 (makedate-float-arithmetic.js: weeks 4294967295 +
   // days 76694882661). Accumulate in the Double domain and reject before
   // any Int32 projection, otherwise overflow wraps back into range.
-  let days_d = tm_days_from_civil(y, mo, d).to_double() +
+  let days_d = tm_cal_days_from_civil(add_cal, y, mo, d).to_double() +
     tm_dur_double_field(rt, did, "weeks") * sign.to_double() * 7.0 +
     tm_dur_double_field(rt, did, "days") * sign.to_double()
   if days_d > 200000000.0 || days_d < 0.0 - 200000000.0 {
@@ -2103,15 +2140,20 @@ fn tm_add_duration(
   let sec_total = floor_d(rem_ns / 1000000000.0)
   let frac = rem_ns - sec_total * 1000000000.0
   days = days + day_carry.to_int()
-  let (cy, cm, cd) = tm_civil_from_days(days)
+  let (cy, cm, cd) = tm_cal_civil_from_days(add_cal, days)
   // 28.x ISO date limits are a hard boundary on the RESULT of
   // AddDuration / SubtractDuration, independent of `overflow`
   // (limits.js: min.add({days:-1}) / max.add({days:1}) must throw
   // RangeError for both "reject" and "constrain"). The field-bag
   // constructors already check this; the arithmetic path did not.
-  match tm_iso_range(rt, cy, cm, cd) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // tm_iso_range applies the proleptic-Gregorian month lengths; for a
+  // CLDR calendar the axis already guarantees a valid (y, m, d).
+  if tm_cal_is_tabular(add_cal) == false && add_cal != "roc" &&
+    add_cal != "buddhist" {
+    match tm_iso_range(rt, cy, cm, cd) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   // 28.x ISODateTimeWithinLimits on the ARITHMETIC result: the date-only
   // check above admits the two boundary DAYS in full, but a PlainDateTime

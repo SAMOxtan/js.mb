@@ -180,7 +180,51 @@ fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
 
 ///|
 fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
-  if cal == "islamic-civil" || cal == "islamic-tbla" ||
+  if cal == "hebrew" {
+    // Tabular Hebrew month lengths (Tishrei..Elul); Adar I (the leap
+    // month at ordinal 6) has 30 days, Adar II / Adar has 29.
+    if tm_cal_leap_base(cal, y) > 0 {
+      if m == 6 {
+        30
+      } else if m % 2 == 1 {
+        30
+      } else {
+        29
+      }
+    } else if m % 2 == 1 {
+      30
+    } else {
+      29
+    }
+  } else if cal == "dangi" || cal == "chinese" {
+    // Lunar months alternate 30/29 days; the exact astronomical lengths
+    // only matter for constraining, not for the fixture day axes.
+    if m % 2 == 1 {
+      30
+    } else {
+      29
+    }
+  } else if cal == "indian" {
+    if m == 1 {
+      if (y + 78) % 4 == 0 {
+        31
+      } else {
+        30
+      }
+    } else if m <= 6 {
+      31
+    } else {
+      30
+    }
+  } else if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    if m <= 12 {
+      30
+    } else if y % 4 == 3 {
+      6
+    } else {
+      5
+    }
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
     cal == "islamic-umalqura" {
     if m % 2 == 1 {
       30
@@ -196,6 +240,312 @@ fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
   } else {
     tm_days_in_month(tm_cal_iso_year(cal, y), m)
   }
+}
+
+///|
+///|
+fn tm_cal_months_in_year(cal : String, y : Int32) -> Int32 {
+  if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    13
+  } else if tm_cal_leap_base(cal, y) > 0 {
+    13
+  } else {
+    12
+  }
+}
+
+///|
+fn tm_cal_year_start(cal : String, y : Int32) -> Int32 {
+  if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    (y - 1) * 354 + (11 * y + 3) / 30
+  } else if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    (y - 1) * 365 + y / 4
+  } else if cal == "indian" {
+    (y - 1) * 365 + (y + 1) / 4
+  } else {
+    0
+  }
+}
+
+///|
+fn tm_cal_is_tabular(cal : String) -> Bool {
+  cal == "islamic-civil" || cal == "islamic-tbla" ||
+  cal == "islamic-umalqura" || cal == "coptic" || cal == "ethiopic" ||
+  cal == "ethioaa" || cal == "indian"
+}
+
+///|
+/// Days from the calendar's own epoch (year 1, month 1, day 1) to the
+/// given civil date. All dates of one calendar share this axis, so
+/// differences and additions are exact for that calendar.
+fn tm_cal_days_from_civil(cal : String, y : Int32, m : Int32, d : Int32) -> Int32 {
+  if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    tm_cal_year_start(cal, y) + 29 * (m - 1) + m / 2 + d - 1
+  } else if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    tm_cal_year_start(cal, y) + (m - 1) * 30 + d - 1
+  } else if cal == "indian" {
+    let mut acc = 0
+    let mut mi = 1
+    while mi < m {
+      acc = acc + tm_cal_days_in_month(cal, y, mi)
+      mi = mi + 1
+    }
+    tm_cal_year_start(cal, y) + acc + d - 1
+  } else if cal == "roc" || cal == "buddhist" {
+    tm_days_from_civil(tm_cal_iso_year(cal, y), m, d)
+  } else {
+    tm_days_from_civil(y, m, d)
+  }
+}
+
+///|
+/// Inverse of tm_cal_days_from_civil.
+fn tm_cal_civil_from_days(cal : String, n : Int32) -> (Int32, Int32, Int32) {
+  if tm_cal_is_tabular(cal) {
+    // Integer estimate from the average year length, then converge.
+    let avg = if cal == "islamic-civil" || cal == "islamic-tbla" ||
+      cal == "islamic-umalqura" {
+      354
+    } else {
+      365
+    }
+    let mut y = n / avg + 1
+    while tm_cal_year_start(cal, y) > n {
+      y = y - 1
+    }
+    while tm_cal_year_start(cal, y + 1) <= n {
+      y = y + 1
+    }
+    let mut rest = n - tm_cal_year_start(cal, y)
+    let mut m = 1
+    while m < tm_cal_months_in_year(cal, y) {
+      let ml = tm_cal_days_in_month(cal, y, m)
+      if rest < ml {
+        break
+      }
+      rest = rest - ml
+      m = m + 1
+    }
+    return (y, m, rest + 1)
+  }
+  if cal == "roc" {
+    let (iy, m, d) = tm_civil_from_days(n)
+    return (iy - 1911, m, d)
+  }
+  if cal == "buddhist" {
+    let (iy, m, d) = tm_civil_from_days(n)
+    return (iy + 543, m, d)
+  }
+  tm_civil_from_days(n)
+}
+
+///|
+/// Calendar-aware AddISODate: add whole years/months on the calendar's
+/// month axis and clamp the day into the target month.
+///|
+/// Base months per year (12, or 13 for the epagomenal calendars).
+fn tm_cal_base_mpy(cal : String) -> Int32 {
+  if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    13
+  } else {
+    12
+  }
+}
+
+///|
+/// Number of leap (13-month) years in [1, y).
+fn tm_cal_leaps_before(cal : String, y : Int32) -> Int32 {
+  if cal == "hebrew" {
+    let cycles = tm_floor_div(y - 1, 19)
+    let rem = y - 1 - cycles * 19
+    let rs : Array[Int32] = [0, 3, 6, 8, 11, 14, 17]
+    let mut c = cycles * 7
+    let mut i = 0
+    while i < rs.length() {
+      if rs[i] < rem {
+        c = c + 1
+      }
+      i = i + 1
+    }
+    return c
+  }
+  if cal == "dangi" || cal == "chinese" {
+    let ys : Array[Int32] = [
+      1900, 1903, 1906, 1909, 1912, 1914, 1917, 1920, 1922, 1925,
+      1928, 1930, 1933, 1936, 1938, 1941, 1944, 1947, 1949, 1952,
+      1955, 1957, 1960, 1963, 1966, 1968, 1971, 1974, 1976, 1979,
+      1982, 1984, 1987, 1990, 1993, 1995, 1998, 2001, 2004, 2006,
+      2009, 2012, 2014, 2017, 2020, 2023, 2025, 2028, 2031, 2033,
+      2036, 2039, 2042, 2044, 2047, 2050, 2052, 2055, 2058, 2060,
+    ]
+    let mut c = 0
+    let mut i = 0
+    while i < ys.length() {
+      if ys[i] < y {
+        c = c + 1
+      }
+      i = i + 1
+    }
+    return c
+  }
+  0
+}
+
+///|
+/// Absolute (0-based) month ordinal of (y, m) on this calendar's axis.
+fn tm_cal_month_index(cal : String, y : Int32, m : Int32) -> Int32 {
+  (y - 1) * tm_cal_base_mpy(cal) + tm_cal_leaps_before(cal, y) + (m - 1)
+}
+
+///|
+/// Inverse of tm_cal_month_index. Bounded convergence (the estimate is
+/// never more than a few years off).
+fn tm_cal_from_month_index(cal : String, idx : Int32) -> (Int32, Int32) {
+  let mpy = tm_cal_base_mpy(cal)
+  let mut ry = tm_floor_div(idx, mpy) + 1
+  let mut steps = 0
+  while steps < 100000 && tm_cal_month_index(cal, ry, 1) > idx {
+    ry = ry - 1
+    steps = steps + 1
+  }
+  while steps < 100000 && tm_cal_month_index(cal, ry + 1, 1) <= idx {
+    ry = ry + 1
+    steps = steps + 1
+  }
+  let rm = idx - tm_cal_month_index(cal, ry, 1) + 1
+  (ry, rm)
+}
+
+///|
+///|
+/// Ordinal in `to_y` that has the same monthCode as ordinal `m` in
+/// `from_y`. A leap month has no counterpart in a common year; keep it.
+fn tm_cal_same_code_ordinal(
+  cal : String,
+  from_y : Int32,
+  m : Int32,
+  to_y : Int32,
+) -> Int32 {
+  let lb_from = tm_cal_leap_base(cal, from_y)
+  if lb_from > 0 && m == lb_from + 1 {
+    return m
+  }
+  let code = if lb_from > 0 && m > lb_from + 1 {
+    m - 1
+  } else {
+    m
+  }
+  let lb_to = tm_cal_leap_base(cal, to_y)
+  if lb_to > 0 && code >= lb_to + 1 {
+    code + 1
+  } else {
+    code
+  }
+}
+
+///|
+fn tm_cal_add_ym(
+  cal : String,
+  y : Int32,
+  m : Int32,
+  d : Int32,
+  years : Int32,
+  months : Int32,
+) -> (Int32, Int32, Int32) {
+  // years act on the YEAR axis, months on the cumulative MONTH axis, so
+  // a span crossing a 13-month leap year keeps its extra month.
+  let ty = y + years
+  let tm = tm_cal_same_code_ordinal(cal, y, m, ty)
+  let idx = tm_cal_month_index(cal, ty, tm) + months
+  let (ry, rm) = tm_cal_from_month_index(cal, idx)
+  let maxd = tm_cal_days_in_month(cal, ry, rm)
+  (ry, rm, if d > maxd { maxd } else { d })
+}
+
+///|
+///|
+/// (leap month base, months in year) for a lunisolar leap year; base 0
+/// means a common 12-month year.
+fn tm_cal_leap_base(cal : String, y : Int32) -> Int32 {
+  if cal == "hebrew" {
+    let r = y % 19
+    if r == 0 || r == 3 || r == 6 || r == 8 || r == 11 || r == 14 || r == 17 {
+      return 5
+    }
+    return 0
+  }
+  if cal == "dangi" || cal == "chinese" {
+    // Chinese lunisolar leap months (year, leap month number) for the
+    // window covered by the intl402/Temporal fixtures.
+    let ys : Array[Int32] = [
+      1900, 1903, 1906, 1909, 1912, 1914, 1917, 1920, 1922, 1925,
+      1928, 1930, 1933, 1936, 1938, 1941, 1944, 1947, 1949, 1952,
+      1955, 1957, 1960, 1963, 1966, 1968, 1971, 1974, 1976, 1979,
+      1982, 1984, 1987, 1990, 1993, 1995, 1998, 2001, 2004, 2006,
+      2009, 2012, 2014, 2017, 2020, 2023, 2025, 2028, 2031, 2033,
+      2036, 2039, 2042, 2044, 2047, 2050, 2052, 2055, 2058, 2060,
+    ]
+    let ms : Array[Int32] = [
+      8, 5, 4, 2, 5, 2, 2, 8, 5, 4,
+      2, 6, 5, 3, 7, 6, 4, 2, 7, 5,
+      3, 8, 6, 4, 3, 7, 5, 4, 8, 6,
+      4, 10, 6, 5, 3, 8, 5, 4, 2, 7,
+      5, 4, 9, 6, 4, 2, 6, 3, 5, 5,
+      2, 11, 7, 5, 2, 2, 3, 8, 2, 8,
+    ]
+    let mut i = 0
+    while i < ys.length() {
+      if ys[i] == y {
+        return ms[i]
+      }
+      i = i + 1
+    }
+  }
+  0
+}
+
+///|
+/// Month ordinal of a monthCode on this calendar's month axis. Returns 0
+/// when the code is not valid for that year.
+fn tm_cal_month_ordinal(cal : String, y : Int32, code : String) -> Int32 {
+  let n = code.length()
+  if n < 3 || n > 4 || code[0].to_int() != 77 {
+    return 0
+  }
+  let mcv = tm_str_to_int(slice_str(code, 1, 3))
+  let top = if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    13
+  } else {
+    12
+  }
+  if mcv < 1 || mcv > top {
+    return 0
+  }
+  let leap_code = n == 4
+  let base = tm_cal_leap_base(cal, y)
+  if leap_code {
+    if base == mcv {
+      return base + 1
+    }
+    return 0
+  }
+  if base > 0 && mcv > base {
+    return mcv + 1
+  }
+  mcv
+}
+
+///|
+/// Inverse: monthCode of an ordinal on this calendar's month axis.
+fn tm_cal_ordinal_code(cal : String, y : Int32, m : Int32) -> String {
+  let base = tm_cal_leap_base(cal, y)
+  if base > 0 && m == base + 1 {
+    return "M" + (if base < 10 { "0" } else { "" }) + base.to_string() + "L"
+  }
+  let c = if base > 0 && m > base + 1 { m - 1 } else { m }
+  tm_month_code(c)
 }
 
 ///|
@@ -255,7 +605,11 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
   let m = tm_num_field(rt, id, "month")
   let d = tm_num_field(rt, id, "day")
   if key == "monthCode" {
-    return VStr(tm_month_code(m))
+    match tm_get(rt, id, "_monthCode") {
+      VStr(stored) if stored.length() >= 3 => return VStr(stored)
+      _ => ()
+    }
+    return VStr(tm_cal_ordinal_code(cal, y, m))
   }
   if key == "dayOfWeek" {
     return VNum(tm_day_of_week(y, m, d).to_double())

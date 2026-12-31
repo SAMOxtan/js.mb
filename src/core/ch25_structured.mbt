@@ -296,6 +296,75 @@ fn f32_decode_bytes(b0 : Int32, b1 : Int32, b2 : Int32, b3 : Int32) -> Double {
 }
 
 ///|
+///|
+/// IEEE-754 binary16 <-> Double, via the existing binary32 codec.
+/// A half's exponent/mantissa map onto a float32's exponent/mantissa with
+/// a 13-bit left shift and a 112 exponent bias shift.
+fn f16_decode_bits(bits : Int32) -> Double {
+  let eh = (bits >> 10) & 31
+  let fh = bits & 1023
+  let e32 = if eh == 0 {
+    0
+  } else if eh == 31 {
+    255
+  } else {
+    eh - 15 + 127
+  }
+  let m32 = fh * 8192
+  let b0 = m32 & 255
+  let b1 = (m32 >> 8) & 255
+  let b2 = ((m32 >> 16) & 127) + (e32 & 1) * 128
+  let b3 = (e32 >> 1) + (if (bits & 32768) != 0 { 128 } else { 0 })
+  f32_decode_bytes(b0, b1, b2, b3)
+}
+
+///|
+fn f16_encode_bits(d : Double) -> Int32 {
+  let be = f32_encode_bytes(d)
+  let neg = if (be[3] & 128) != 0 { 32768 } else { 0 }
+  let expf = (be[3] & 127) * 2 + (be[2] >> 7)
+  let mant = be[0] + be[1] * 256 + (be[2] & 127) * 65536
+  let (eh, fh) = if expf == 255 {
+    (31, if mant != 0 { 512 } else { 0 })
+  } else if expf == 0 {
+    (0, 0)
+  } else {
+    let e = expf - 127 + 15
+    if e <= 0 {
+      (0, 0)
+    } else if e >= 31 {
+      (31, 0)
+    } else {
+      (e, mant >> 13)
+    }
+  }
+  neg + (eh << 10) + fh
+}
+
+///|
+fn dv_read_f16(rt : RT, bufid : Int32, off : Int32, little : Bool) -> Double {
+  let b0 = ab_get_byte(rt, bufid, off)
+  let b1 = ab_get_byte(rt, bufid, off + 1)
+  let bits = if little { b0 + b1 * 256 } else { b1 + b0 * 256 }
+  f16_decode_bits(bits)
+}
+
+///|
+fn dv_write_f16(
+  rt : RT,
+  bufid : Int32,
+  off : Int32,
+  little : Bool,
+  d : Double,
+) -> Unit {
+  let bits = f16_encode_bits(d)
+  let b0 = bits & 255
+  let b1 = (bits >> 8) & 255
+  ab_set_byte(rt, bufid, off, if little { b0 } else { b1 })
+  ab_set_byte(rt, bufid, off + 1, if little { b1 } else { b0 })
+}
+
+///|
 fn dv_read_f64(rt : RT, bufid : Int32, off : Int32, little : Bool) -> Double {
   let b : Array[Int32] = []
   let mut i = 0

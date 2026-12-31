@@ -520,6 +520,115 @@ fn tm_calendar_ymd_diff(
 ///|
 /// Build the exact nanosecond remainder (days × 86400e9 + time-of-day
 /// difference) of a difference, as a signed canonical decimal.
+///|
+/// Calendar-aware DifferenceISODate (forward direction), anchored at lo.
+fn tm_cal_ymd_fwd(
+  cal : String,
+  a : (Int32, Int32, Int32),
+  b : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let (ay, am, ad) = a
+  let (by, bm, bd) = b
+  let mut years = by - ay
+  let mut mid = tm_cal_add_ym(cal, ay, am, ad, years, 0)
+  while tm_date_cmp(mid, b) > 0 {
+    years = years - 1
+    mid = tm_cal_add_ym(cal, ay, am, ad, years, 0)
+  }
+  let mut months = tm_cal_month_index(cal, by, bm) -
+    tm_cal_month_index(cal, mid.0, mid.1)
+  let mut mid2 = tm_cal_add_ym(cal, mid.0, mid.1, mid.2, 0, months)
+  while tm_date_cmp(mid2, b) > 0 {
+    months = months - 1
+    mid2 = tm_cal_add_ym(cal, mid.0, mid.1, mid.2, 0, months)
+  }
+  // If the whole-month candidate reached the endpoint only because the
+  // start day was clamped (e.g. 1/29 + 1m -> 2/28), it is NOT a whole
+  // month: back off one month and let the axis produce the exact days.
+  if months > 0 && tm_date_cmp(mid2, b) == 0 && mid2.2 < mid.2 {
+    months = months - 1
+    mid2 = tm_cal_add_ym(cal, mid.0, mid.1, mid.2, 0, months)
+  }
+  let days = tm_cal_days_from_civil(cal, by, bm, bd) -
+    tm_cal_days_from_civil(cal, mid2.0, mid2.1, mid2.2)
+  (years, months, days)
+}
+
+///|
+/// Backward ("since") calendar decomposition, anchored at hi.
+fn tm_cal_ymd_since(
+  cal : String,
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let start = hi
+  let end = lo
+  let sign = -1
+  let mut years = end.0 - start.0
+  let mut mid = tm_cal_add_ym(cal, start.0, start.1, start.2, years, 0)
+  if tm_date_cmp(mid, end) * sign > 0 {
+    years = years - sign
+    mid = tm_cal_add_ym(cal, start.0, start.1, start.2, years, 0)
+  }
+  let mut months = tm_cal_month_index(cal, end.0, end.1) -
+    tm_cal_month_index(cal, mid.0, mid.1)
+  let mut mid2 = tm_cal_add_ym(cal, start.0, start.1, start.2, years, months)
+  if tm_date_cmp(mid2, end) * sign > 0 {
+    months = months - sign
+    mid2 = tm_cal_add_ym(cal, start.0, start.1, start.2, years, months)
+  }
+  let days = tm_cal_days_from_civil(cal, end.0, end.1, end.2) -
+    tm_cal_days_from_civil(cal, mid2.0, mid2.1, mid2.2)
+  (0 - years, 0 - months, 0 - days)
+}
+
+///|
+///|
+/// Backward DifferenceISODate on a calendar axis: start at hi, walk down to
+/// lo with "constrain" month steps, and return the POSITIVE (years, months,
+/// days) spans (the caller applies the since sign).
+fn tm_cal_ymd_back(
+  cal : String,
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  let (by, bm, bd) = lo
+  let (ay, am, ad) = hi
+  let sign = -1
+  let mut years = by - ay
+  let mut mid = tm_cal_add_ym(cal, ay, am, ad, years, 0)
+  if tm_date_cmp(mid, lo) * sign > 0 {
+    years = years - sign
+    mid = tm_cal_add_ym(cal, ay, am, ad, years, 0)
+  }
+  let mut months = tm_cal_month_index(cal, by, bm) -
+    tm_cal_month_index(cal, mid.0, mid.1)
+  let mut mid2 = tm_cal_add_ym(cal, mid.0, mid.1, mid.2, 0, months)
+  if tm_date_cmp(mid2, lo) * sign > 0 {
+    months = months - sign
+    mid2 = tm_cal_add_ym(cal, mid.0, mid.1, mid.2, 0, months)
+  }
+  let days = sign *
+    (tm_cal_days_from_civil(cal, by, bm, bd) -
+     tm_cal_days_from_civil(cal, mid2.0, mid2.1, mid2.2))
+  (0 - years, 0 - months, days)
+}
+
+///|
+fn tm_cal_ymd_diff(
+  cal : String,
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+  since_mode : Bool,
+) -> (Int32, Int32, Int32) {
+  if since_mode {
+    tm_cal_ymd_since(cal, lo, hi)
+  } else {
+    tm_cal_ymd_fwd(cal, lo, hi)
+  }
+}
+
+///|
 fn tm_remainder_ns(
   rt : RT,
   id_a : Int32,
@@ -662,7 +771,17 @@ fn tm_difference(
     } else {
       (lo, hi)
     }
-    let (years, months, days) = tm_calendar_ymd_diff(dlo, dhi, anchor_is_hi)
+    let diff_cal = match tm_get(rt, id, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    let (years, months, days) = if diff_cal == "iso8601" {
+      tm_calendar_ymd_diff(dlo, dhi, anchor_is_hi)
+    } else if operation == "since" && swapped {
+      tm_cal_ymd_fwd(diff_cal, dlo, dhi)
+    } else {
+      tm_cal_ymd_diff(diff_cal, dlo, dhi, anchor_is_hi)
+    }
     let sign = if swapped { -1.0 } else { 1.0 }
     let basic : Array[Double] = [
       years.to_double() * sign,
@@ -721,19 +840,36 @@ fn tm_difference(
     // and .until(epoch) must throw RangeError
     // (throws-if-year-outside-valid-iso-range.js), while a boundary-month
     // first day inside the limit (275760, 9, 1) stays legal.
-    match tm_iso_range(rt, lo.0, lo.1, lo.2) {
-      Ok(_) => ()
-      Err(_) =>
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "relative date out of range")),
-        )
-    }
-    match tm_iso_range(rt, hi.0, hi.1, hi.2) {
-      Ok(_) => ()
-      Err(_) =>
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "relative date out of range")),
-        )
+    if diff_cal == "iso8601" {
+      match tm_iso_range(rt, lo.0, lo.1, lo.2) {
+        Ok(_) => ()
+        Err(_) =>
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+          )
+      }
+      match tm_iso_range(rt, hi.0, hi.1, hi.2) {
+        Ok(_) => ()
+        Err(_) =>
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+          )
+      }
+    } else {
+      match tm_cal_range(rt, lo.0, lo.1, lo.2, diff_cal) {
+        Ok(_) => ()
+        Err(_) =>
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+          )
+      }
+      match tm_cal_range(rt, hi.0, hi.1, hi.2, diff_cal) {
+        Ok(_) => ()
+        Err(_) =>
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "relative date out of range")),
+          )
+      }
     }
     // Rounding to a calendar unit requires NudgeToCalendarUnit, not a
     // fixed-nanosecond division (until/roundingmode-* with smallestUnit
@@ -772,9 +908,23 @@ fn tm_difference(
     // from `day` downward: weeks are produced only when largestUnit is
     // "week", which routes through the absolute-epoch path below.
     let f = if lr == 1 {
+      let ay = if basic[0] < 0.0 { 0.0 - basic[0] } else { basic[0] }
+      let am = if basic[1] < 0.0 { 0.0 - basic[1] } else { basic[1] }
+      let fold_ty = lo.0 + ay.to_int()
+      let fold_tm = tm_cal_same_code_ordinal(
+        diff_cal, lo.0, lo.1, fold_ty,
+      )
+      let fold_span = tm_cal_month_index(
+        diff_cal, fold_ty, fold_tm,
+      ).to_double() - tm_cal_month_index(diff_cal, lo.0, lo.1).to_double() +
+        am
       let folded : Array[Double] = [
         0.0,
-        basic[0] * 12.0 + basic[1],
+        if basic[0] < 0.0 || basic[1] < 0.0 {
+          0.0 - fold_span
+        } else {
+          fold_span
+        },
         0.0,
         0.0,
         0.0,
@@ -833,7 +983,22 @@ fn tm_difference(
   }
   let a = tm_point_ns(rt, id, cname)
   let b = tm_point_ns(rt, oid, cname)
-  let diff = if operation == "since" {
+  let epoch_cal = match tm_get(rt, id, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  let diff = if epoch_cal != "iso8601" {
+    let pa = tm_point_date(rt, id, cname)
+    let pb = tm_point_date(rt, oid, cname)
+    let dd = tm_cal_days_from_civil(epoch_cal, pb.0, pb.1, pb.2) -
+      tm_cal_days_from_civil(epoch_cal, pa.0, pa.1, pa.2)
+    let span = tm_remainder_ns(rt, id, oid, cname, dd)
+    if operation == "since" {
+      tm_dec_neg(span)
+    } else {
+      span
+    }
+  } else if operation == "since" {
     tm_dec_sub(a, b)
   } else {
     tm_dec_sub(b, a)
