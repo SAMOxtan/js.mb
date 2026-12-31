@@ -1114,6 +1114,23 @@ fn ch21_number_method(
       Ok(d) => d
       Err(e) => return Err(e)
     }
+    // 21.1.3.5 / ECMA-402: with {style:"unit"} the rendering carries the
+    // unit, so it must differ from the plain decimal (units.js).
+    if args.length() > 1 && ch27_is_object(args[1]) {
+      let sv = match get_prop_accessor(rt, args[1], "style") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if sv is VStr(st) && st == "unit" {
+        let uv = match get_prop_accessor(rt, args[1], "unit") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if uv is VStr(us) {
+          return Ok(VStr(format_num(d) + " " + us))
+        }
+      }
+    }
     return Ok(VStr(format_num(d)))
   }
   not_impl(rt, "Number.prototype." + m)

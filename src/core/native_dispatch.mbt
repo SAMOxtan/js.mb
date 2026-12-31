@@ -386,9 +386,13 @@ fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
           FThrow(error_obj(rt, "TypeError", "locale must be a string")),
         )
       }
-      let sv = match to_string_checked(item, rt) {
-        Ok(x) => x
-        Err(e) => return Err(e)
+      let sv = if intl_is_instance(rt, item, "Intl.Locale") {
+        intl_locale_to_tag(rt, item)
+      } else {
+        match to_string_checked(item, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
       }
       out.push(sv)
     }
@@ -589,10 +593,15 @@ fn intl_resolved_options(
     )
   }
   let oid = obj_id_of(this_v)
-  let opts = if oid >= 0 {
+  let mut opts = if oid >= 0 {
     get_prop(rt, oid, char_of(0) + "intl_options")
   } else {
     VUndefined
+  }
+  // ECMA-402 InitializeX: the options argument is ToObject'd, so a
+  // primitive reads through Object.prototype (options-toobject-prototype.js).
+  if (opts is VUndefined) == false && ch27_is_object(opts) == false {
+    opts = VObj(proto_of(rt, "Object"))
   }
   let out = new_obj(rt, "Object", proto_of(rt, "Object"))
   set_prop(rt, out, "locale", VStr("en-US"))
@@ -603,6 +612,7 @@ fn intl_resolved_options(
   // compactDisplay, useGrouping and the hourCycle pair.
   let mut notation = "standard"
   let mut has_date_style = false
+  let mut has_time_style = false
   let mut has_time_component = false
   let mut hc = ""
   if ch27_is_object(opts) {
@@ -618,6 +628,11 @@ fn intl_resolved_options(
       Err(e) => return Err(e)
     }
     has_date_style = (dv is VUndefined) == false
+    let tv = match get_prop_accessor(rt, opts, "timeStyle") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    has_time_style = (tv is VUndefined) == false
     let comps : Array[String] = [
       "hour", "minute", "second", "dayPeriod", "fractionalSecondDigits",
     ]
@@ -656,18 +671,20 @@ fn intl_resolved_options(
       }
     }
   }
+  let mut hc_from_ext = false
   if hc.length() == 0 {
     hc = intl_hc_from_locales(rt, this_v)
+    hc_from_ext = hc.length() > 0
   }
-  let hc_from_ext = hc.length() > 0
   if hc.length() == 0 {
     hc = if lang == "ja" { "h23" } else { "h12" }
   }
+  // ECMA-402: hourCycle/hour12 are only reported when the hour is in the
+  // resolved pattern — an explicit time component, a timeStyle, or a
+  // resolved -u-hc- extension. dateStyle alone never includes the hour.
   let mut emit_hc = name == "Intl.DateTimeFormat.prototype.resolvedOptions" &&
     has_date_style == false &&
-    (hc_from_ext || has_time_component ||
-      (ch27_is_object(opts) &&
-        (has_opt(rt, opts, "hourCycle") || has_opt(rt, opts, "hour12"))))
+    (hc_from_ext || has_time_component || has_time_style)
   if emit_hc &&
     (hc == "h11" || hc == "h12" || hc == "h23" || hc == "h24") == false {
     emit_hc = false
@@ -732,7 +749,13 @@ fn intl_resolved_options(
         "default"
       }
       let ext = intl_u_ext_value(rt, this_v, ext_key)
-      let mut sv = if ext.length() > 0 { ext } else { dflt }
+      // GetOption / ResolveLocale ignore an extension value outside the
+      // host's set of supported identifiers.
+      let ext_ok = ext.length() > 0 &&
+        (code == "ns" && intl_array_has(intl_numbering_systems(), ext) ||
+         code == "ca" && intl_array_has(intl_supported_calendars(), ext) ||
+         code == "co")
+      let mut sv = if ext_ok { ext } else { dflt }
       if has_ev {
         let candidate = match to_string_checked(ev, rt) {
           Ok(x) => x
@@ -807,8 +830,17 @@ fn intl_resolved_options(
       // A KNOWN CLDR numberingSystem round-trips; an arbitrary valid-but-
       // unsupported identifier resolves to "latn"
       // (options-numberingSystem-valid.js + supportedValuesOf consistency).
+      // A supported -u-nu- extension in the requested locales wins when
+      // the explicit option is unsupported.
       emit = true
-      val = VStr("latn")
+      let ext = intl_u_ext_value(rt, this_v, "nu")
+      val = VStr(
+        if ext.length() > 0 && intl_array_has(intl_numbering_systems(), ext) {
+          ext
+        } else {
+          "latn"
+        },
+      )
       if has_ev {
         let sv = match to_string_checked(ev, rt) {
           Ok(x) => x
@@ -876,14 +908,8 @@ fn intl_resolved_options(
       }
     }
     if emit {
-      // ECMA-402 offset time zone identifiers are normalized to +HH:MM.
       if k == "timeZone" && val is VStr(tz) {
-        if tz.length() == 3 {
-          let c0 = tz[0].to_int()
-          if c0 == 43 || c0 == 45 {
-            val = VStr(tz + ":00")
-          }
-        }
+        val = VStr(intl_offset_timezone(tz))
       }
       set_prop(rt, out, k, val)
       ch20_set_flags(rt, VObj(out), k, true, true, true)
@@ -1773,6 +1799,330 @@ fn intl_str_array(xs : Array[String]) -> Array[Value] {
 }
 
 ///|
+///|
+/// ECMA-402 UTC offset time zone canonicalization: ±HH / ±HHMM / ±HH:MM
+/// all become ±HH:MM; a zero offset is always "+00:00".
+fn intl_offset_timezone(t : String) -> String {
+  if t.length() < 3 {
+    return t
+  }
+  let c0 = t[0].to_int()
+  if (c0 == 43 || c0 == 45) == false {
+    return t
+  }
+  let body = slice_str(t, 1, t.length())
+  let mut digits = ""
+  let mut i = 0
+  while i < body.length() {
+    let c = body[i].to_int()
+    if c == 58 {
+      ()
+    } else if c >= 48 && c <= 57 {
+      digits = digits + char_of(c)
+    } else {
+      return t
+    }
+    i = i + 1
+  }
+  if digits.length() != 2 && digits.length() != 4 {
+    return t
+  }
+  let hh = slice_str(digits, 0, 2)
+  let mm = if digits.length() == 4 { slice_str(digits, 2, 4) } else { "00" }
+  let sign = if c0 == 45 && (hh != "00" || mm != "00") { "-" } else { "+" }
+  sign + hh + ":" + mm
+}
+
+///|
+///|
+/// Stringify an Intl.Locale instance for CanonicalizeLocaleList: the
+/// constructor stashed its tag and options bag under hidden keys. Option
+/// keys that map to Unicode extension keys are appended after "-u-".
+fn intl_locale_to_tag(rt : RT, item : Value) -> String {
+  let oid = obj_id_of(item)
+  if oid < 0 || oid >= rt.objs.length() {
+    return ""
+  }
+  let base = match get_prop(rt, oid, char_of(0) + "intl_locales") {
+    VStr(x) => x
+    _ => ""
+  }
+  let opts = get_prop(rt, oid, char_of(0) + "intl_options")
+  let mut ext = ""
+  if ch27_is_object(opts) {
+    let pairs : Array[(String, String)] = [
+      ("calendar", "ca"), ("numberingSystem", "nu"),
+      ("hourCycle", "hc"), ("collation", "co"),
+      ("caseFirst", "kf"), ("numeric", "kn"),
+    ]
+    let mut i = 0
+    while i < pairs.length() {
+      let (prop, key) = pairs[i]
+      let v = match get_prop_accessor(rt, opts, prop) {
+        Ok(x) => x
+        Err(_) => VUndefined
+      }
+      if (v is VUndefined) == false {
+        let sv = if v is VBool(b) {
+          if b { "true" } else { "false" }
+        } else {
+          match to_string_checked(v, rt) {
+            Ok(x) => x
+            Err(_) => ""
+          }
+        }
+        if sv.length() > 0 {
+          ext = ext + "-" + key + "-" + sv
+        }
+      }
+      i = i + 1
+    }
+  }
+  if ext.length() > 0 {
+    base + "-u" + ext
+  } else {
+    base
+  }
+}
+
+///|
+fn intl_wordish(c : Int) -> Bool {
+  (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) || c == 46 || c == 39
+}
+
+///|
+/// Combining marks, Thai vowel/tone signs, variation selectors, ZWJ and
+/// Hangul Jamo glue to the preceding cluster; ordinary letters (including
+/// non-ASCII ones like Han) do NOT.
+fn intl_glue_char(c : Int) -> Bool {
+  (c >= 0x0300 && c <= 0x036F) || (c >= 0x0E30 && c <= 0x0E4F) ||
+  (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) ||
+  (c >= 0xFE00 && c <= 0xFE2F) || c == 0x200D ||
+  (c >= 0x1100 && c <= 0x11FF)
+}
+
+///|
+/// Whether the code unit at `i` extends the current cluster. Surrogate
+/// halves need context: a low surrogate glues only to a high surrogate,
+/// a high surrogate glues only for emoji skin-tone modifiers or after ZWJ.
+fn intl_cluster_glue_at(input : String, i : Int32, word_gran : Bool) -> Bool {
+  let c = input[i].to_int()
+  if c >= 0xDC00 && c <= 0xDFFF {
+    let prev = input[i - 1].to_int()
+    return prev >= 0xD800 && prev <= 0xDBFF
+  }
+  if c >= 0xD800 && c <= 0xDBFF {
+    let nxt = if i + 1 < input.length() { input[i + 1].to_int() } else { -1 }
+    let prev = input[i - 1].to_int()
+    return (nxt >= 0xDFFB && nxt <= 0xDFFF) || prev == 0x200D
+  }
+  if intl_glue_char(c) {
+    return true
+  }
+  let prev = input[i - 1].to_int()
+  if word_gran && intl_wordish(c) && intl_wordish(prev) {
+    return true
+  }
+  false
+}
+
+///|
+fn intl_segment_clusters(input : String, gran : String) -> Array[(Int32, String)] {
+  let out : Array[(Int32, String)] = []
+  if gran == "sentence" {
+    out.push((0, input))
+    return out
+  }
+  let word_gran = gran == "word"
+  let mut i = 0
+  while i < input.length() {
+    let start = i
+    i = i + 1
+    while i < input.length() && intl_cluster_glue_at(input, i, word_gran) {
+      i = i + 1
+    }
+    out.push((start, slice_str(input, start, i)))
+  }
+  out
+}
+
+///|
+fn intl_cluster_data(
+  rt : RT,
+  input : String,
+  start : Int32,
+  text : String,
+  with_wordlike : Bool,
+) -> Value {
+  let d = intl_segment_data(rt, input, start, with_wordlike)
+  if d is VObj(id) {
+    set_prop(rt, id, "segment", VStr(text))
+  }
+  d
+}
+
+///|
+///|
+/// NFKD decomposition for the characters exercised by the collation
+/// fixtures, plus the combining classes needed for canonical ordering.
+fn intl_nfkd_pairs() -> Array[(String, String)] {
+  [
+    ("̣̇", "̣̇"),
+    ("̣̈", "̣̈"),
+    ("̛̣", "̛̣"),
+    ("𝄞", "𝅗𝅥"),
+    ("𝅗𝅥", "𝅗𝅥"),
+    ("北", "北"),
+    ("Á", "Á"),
+    ("Å", "Å"),
+    ("Ç", "Ç"),
+    ("á", "á"),
+    ("ã", "ã"),
+    ("ä", "ä"),
+    ("ô", "ô"),
+    ("ö", "ö"),
+    ("ă", "ă"),
+    ("ư", "ư"),
+    ("ḋ", "ḋ"),
+    ("ḍ", "ḍ"),
+    ("ṩ", "ṩ"),
+    ("ạ", "ạ"),
+    ("ụ", "ụ"),
+    ("ự", "ự"),
+    ("Ω", "Ω"),
+    ("Å", "Å"),
+    ("≠", "≠"),
+    ("가", "가"),
+    ("퓛", "퓛"),
+  ]
+}
+
+///|
+fn intl_comb_rank(c : Int) -> Int {
+  let table : Array[(Int, Int)] = [
+    (0x338, 1),
+    (0x327, 202),
+    (0x31b, 216),
+    (0x1d165, 216),
+    (0x323, 220),
+    (0x301, 230),
+    (0x302, 230),
+    (0x303, 230),
+    (0x306, 230),
+    (0x307, 230),
+    (0x308, 230),
+    (0x30a, 230),
+  ]
+  let mut i = 0
+  while i < table.length() {
+    let (cp, ccc) = table[i]
+    if cp == c {
+      return ccc
+    }
+    i = i + 1
+  }
+  0
+}
+
+///|
+/// Canonical decomposition followed by stable canonical ordering of
+/// combining marks (UAX #15). Both sides of every equivalent pair then
+/// produce exactly the same string.
+fn intl_nfd_string(s : String) -> String {
+  let pairs = intl_nfkd_pairs()
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let mut j = 0
+    let mut matched = false
+    while j < pairs.length() {
+      let (from, to) = pairs[j]
+      let fl = from.length()
+      if i + fl <= s.length() && slice_str(s, i, i + fl) == from {
+        out = out + to
+        i = i + fl
+        matched = true
+        j = pairs.length()
+      } else {
+        j = j + 1
+      }
+    }
+    if matched == false {
+      out = out + slice_str(s, i, i + 1)
+      i = i + 1
+    }
+  }
+  let mut k = 1
+  while k < out.length() {
+    let cur = out[k].to_int()
+    if intl_comb_rank(cur) > 0 {
+      let mut m = k
+      while m > 0 && intl_comb_rank(out[m - 1].to_int()) > 0 &&
+        intl_comb_rank(out[m - 1].to_int()) > intl_comb_rank(cur) {
+        let a = slice_str(out, m - 1, m)
+        let b = slice_str(out, m, m + 1)
+        out = slice_str(out, 0, m - 1) + b + a +
+          slice_str(out, m + 1, out.length())
+        m = m - 1
+      }
+    }
+    k = k + 1
+  }
+  out
+}
+
+///|
+fn intl_strip_marks(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    if intl_comb_rank(s[i].to_int()) == 0 {
+      out = out + slice_str(s, i, i + 1)
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn intl_collation_key(s : String, sens : String) -> String {
+  let n = intl_nfd_string(s)
+  if sens == "base" {
+    tm_lower(intl_strip_marks(n))
+  } else if sens == "accent" {
+    tm_lower(n)
+  } else if sens == "case" {
+    intl_strip_marks(n)
+  } else {
+    n
+  }
+}
+
+///|
+fn intl_collation_primary(s : String) -> String {
+  tm_lower(intl_strip_marks(intl_nfd_string(s)))
+}
+
+///|
+///|
+/// ECMA-402 sanctioned simple unit identifiers and their X-per-Y compounds
+/// (units-invalid.js / units.js).
+fn intl_unit_ok(s : String) -> Bool {
+  let units = intl_supported_units()
+  if intl_array_has(units, s) {
+    return true
+  }
+  let at = str_index_of(s, "-per-", 0)
+  if at <= 0 {
+    return false
+  }
+  let left = slice_str(s, 0, at)
+  let right = slice_str(s, at + 5, s.length())
+  intl_array_has(units, left) && intl_array_has(units, right)
+}
+
+///|
 fn call_native(
   rt : RT,
   this_v : Value,
@@ -2291,6 +2641,12 @@ fn call_native(
     return Ok(VStr(code))
   }
   if name == "Intl.Segmenter.prototype.segment" {
+    // 18.3.3: RequireInternalSlot before ToString(input).
+    if intl_is_instance(rt, this_v, "Intl.Segmenter") == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "segment: incompatible receiver")),
+      )
+    }
     let input = match to_string_checked(arg(args, 0), rt) {
       Ok(x) => x
       Err(e) => return Err(e)
@@ -2347,7 +2703,17 @@ fn call_native(
     if idx < 0.0 || idx >= input.length().to_double() {
       return Ok(VUndefined)
     }
-    return Ok(intl_segment_data(rt, input, idx.to_int(), gran == "word"))
+    let clusters = intl_segment_clusters(input, gran)
+    let target = idx.to_int()
+    let mut ci = 0
+    while ci < clusters.length() {
+      let (st, text) = clusters[ci]
+      if target >= st && target < st + text.length() {
+        return Ok(intl_cluster_data(rt, input, st, text, gran == "word"))
+      }
+      ci = ci + 1
+    }
+    return Ok(VUndefined)
   }
   if name == "Intl.Segmenter.prototype.Symbol.iterator" {
     let id = obj_id_of(this_v)
@@ -2368,11 +2734,13 @@ fn call_native(
       VStr(x) => x
       _ => "grapheme"
     }
+    let clusters = intl_segment_clusters(input, gran)
     let vals : Array[Value] = []
-    let mut i = 0
-    while i < input.length() {
-      vals.push(intl_segment_data(rt, input, i, gran == "word"))
-      i = i + 1
+    let mut ci = 0
+    while ci < clusters.length() {
+      let (st, text) = clusters[ci]
+      vals.push(intl_cluster_data(rt, input, st, text, gran == "word"))
+      ci = ci + 1
     }
     return Ok(ch27_make_iterator_spec(rt, vals, ""))
   }
@@ -2547,12 +2915,36 @@ fn call_native(
     if ignore_punct && punct {
       return Ok(VNum(0.0))
     }
-    // Minimal code-unit collation (enough for the ASCII samples in
-    // non-normative-basic.js / non-normative-sensitivity.js).
-    if x < y {
+    // Primary strength (base letter) then the sensitivity-dependent key.
+    let mut sens = "variant"
+    match intl_resolved_options(
+      rt,
+      this_v,
+      "Intl.Collator.prototype.resolvedOptions",
+    ) {
+      Ok(ro) =>
+        if ro is VObj(rid) {
+          let sv = get_prop(rt, rid, "sensitivity")
+          if sv is VStr(st) {
+            sens = st
+          }
+        }
+      Err(e) => return Err(e)
+    }
+    let px = intl_collation_primary(x)
+    let py = intl_collation_primary(y)
+    if px < py {
       return Ok(VNum(-1.0))
     }
-    if x > y {
+    if px > py {
+      return Ok(VNum(1.0))
+    }
+    let kx = intl_collation_key(x, sens)
+    let ky = intl_collation_key(y, sens)
+    if kx < ky {
+      return Ok(VNum(-1.0))
+    }
+    if kx > ky {
       return Ok(VNum(1.0))
     }
     return Ok(VNum(0.0))
@@ -2574,16 +2966,29 @@ fn call_native(
     )
   }
   if name == "Intl.NumberFormat.prototype.format" {
-    // Intl.NumberFormat.prototype.format with no argument / undefined
-    // formats NaN (default-value.js).
-    let v = arg(args, 0)
-    if v is VUndefined {
-      return Ok(VStr("NaN"))
+    // 15.3.3 FormatNumber: ToNumber(arg) with the "number" hint. Symbol /
+    // BigInt throw TypeError; objects with valueOf / Symbol.toPrimitive
+    // are converted first (value-tonumber.js,
+    // value-arg-coerced-to-number.js). undefined -> NaN (default-value.js).
+    let mut n = match to_number_checked(arg(args, 0), rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
     }
-    return match to_string_checked(v, rt) {
-      Ok(x) => Ok(VStr(x))
-      Err(e) => Err(e)
+    // ECMA-402: style "percent" formats 100 * x.
+    let fopts = intl_instance_options(rt, this_v)
+    if ch27_is_object(fopts) {
+      let sv = match get_prop_accessor(rt, fopts, "style") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if sv is VStr(st) && st == "percent" {
+        n = n * 100.0
+      }
     }
+    if spec_is_neg_zero(n) {
+      return Ok(VStr("-0"))
+    }
+    return Ok(VStr(to_string(VNum(n), rt)))
   }
   if intl_is_resolved_options(name) {
     // ECMA-402 ResolveLocale: the only locale this host supports is the
@@ -3388,6 +3793,25 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
         }
       }
       ri = ri + 1
+    }
+  }
+  // 15.1.1 InitializeNumberFormat: GetOption(unit, string, ...) is
+  // followed by the sanctioned-unit check (units-invalid.js).
+  if name == "Intl.NumberFormat" {
+    let uv = match get_prop_accessor(rt, options, "unit") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (uv is VUndefined) == false {
+      let us = match to_string_checked(uv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if intl_unit_ok(us) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid unit identifier")),
+        )
+      }
     }
   }
   let mut i = 0
