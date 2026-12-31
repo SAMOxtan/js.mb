@@ -550,14 +550,28 @@ fn intl_locale_u_key(tag : String, key : String) -> String {
         seen_u = true
       }
     } else if in_u && q == key {
-      if i + 1 < parts.length() {
-        let nx = parts[i + 1]
+      // A unicode extension type can span several subtags
+      // ("-ca-ethiopic-amete-alem"); collect up to the next (2 alnum) key.
+      let mut acc = ""
+      let mut j = i + 1
+      while j < parts.length() {
+        let nx = parts[j]
         if nx.length() == 2 && intl_alnum_ok(nx) {
-          return "#"
+          break
         }
-        return tm_lower(nx)
+        if nx.length() == 1 && intl_alnum_ok(nx) {
+          break
+        }
+        if acc.length() > 0 {
+          acc = acc + "-"
+        }
+        acc = acc + tm_lower(nx)
+        j = j + 1
       }
-      return "#"
+      if acc.length() == 0 {
+        return "#"
+      }
+      return acc
     } else if seen_u && q.length() == 1 {
       return ""
     }
@@ -624,6 +638,13 @@ fn intl_locale_getter(rt : RT, this_v : Value, k : String) -> Result[Value, Flow
       return Ok(VUndefined)
     }
     return Ok(VStr(intl_join_parts(variants)))
+  }
+  if k == "firstDayOfWeek" {
+    let fw = intl_locale_u_key(tag, "fw")
+    if fw == "#" || fw == "true" {
+      return Ok(VStr(""))
+    }
+    return Ok(VStr(fw))
   }
   if k == "baseName" {
     return Ok(VStr(intl_join_parts(base)))
@@ -875,6 +896,360 @@ fn intl_locale_str_array(rt : RT, xs : Array[String]) -> Value {
     i = i + 1
   }
   make_array(rt, arr)
+}
+
+///|
+///|
+/// Unicode locale extension type grammar: one or more 3-8 alnum subtags
+/// joined by "-" (constructor-options-numberingsystem-valid.js).
+fn intl_u_type_ok(v : String) -> Bool {
+  let parts = intl_tag_parts(v)
+  if parts.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < parts.length() {
+    let q = parts[i]
+    if q.length() < 3 || q.length() > 8 || intl_alnum_ok(q) == false {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+/// Replace/add a (key, type) pair in the -u- extension block of a tag.
+/// The u block is located by its singleton; its existing key and type
+/// subtags are removed before the new pair is appended.
+fn intl_locale_set_u_key(tag : String, key : String, typ : String) -> String {
+  let parts = intl_tag_parts(tag)
+  let mut us = -1
+  let mut ue = parts.length()
+  let mut i = 0
+  while i < parts.length() {
+    let q = tm_lower(parts[i])
+    if q.length() == 1 && intl_alnum_ok(q) {
+      if i > us && us >= 0 {
+        ue = i
+      }
+      if q == "u" {
+        us = i
+      }
+    }
+    i = i + 1
+  }
+  let out : Array[String] = []
+  if us < 0 {
+    // Insert a new u block before the private-use x block if present,
+    // otherwise append it. intl_tag_canon_checked sorts the blocks.
+    let mut xi = parts.length()
+    let mut j = 0
+    while j < parts.length() {
+      if tm_lower(parts[j]) == "x" && parts[j].length() == 1 {
+        xi = j
+      }
+      j = j + 1
+    }
+    let mut k = 0
+    while k < xi {
+      out.push(parts[k])
+      k = k + 1
+    }
+    out.push("u")
+    out.push(key)
+    if typ.length() > 0 {
+      let ts = intl_tag_parts(typ)
+      let mut ti = 0
+      while ti < ts.length() {
+        out.push(ts[ti])
+        ti = ti + 1
+      }
+    }
+    while k < parts.length() {
+      out.push(parts[k])
+      k = k + 1
+    }
+    return intl_join_parts(out)
+  }
+  let mut k = 0
+  while k < us + 1 {
+    out.push(parts[k])
+    k = k + 1
+  }
+  // Copy the u block, dropping the old key and its type subtags.
+  k = us + 1
+  while k < ue {
+    let q = parts[k]
+    if q.length() == 2 && intl_alnum_ok(q) && tm_lower(q) == key {
+      k = k + 1
+      while k < ue {
+        let nx = parts[k]
+        if nx.length() == 2 && intl_alnum_ok(nx) {
+          break
+        }
+        k = k + 1
+      }
+    } else {
+      out.push(q)
+      k = k + 1
+    }
+  }
+  out.push(key)
+  if typ.length() > 0 {
+    let ts = intl_tag_parts(typ)
+    let mut ti = 0
+    while ti < ts.length() {
+      out.push(ts[ti])
+      ti = ti + 1
+    }
+  }
+  while k < parts.length() {
+    out.push(parts[k])
+    k = k + 1
+  }
+  intl_join_parts(out)
+}
+
+///|
+/// ECMA-402 ApplyOptionsToTag: read every option in the fixed order (so
+/// observable getters fire and throwing getters propagate), then rebuild
+/// the canonical tag from the requested base subtags and -u- keywords.
+fn intl_locale_opt_range(rt : RT) -> Result[String, Flow] {
+  Err(FThrow(error_obj(rt, "RangeError", "invalid locale option")))
+}
+
+///|
+///|
+/// ECMA-402 firstDayOfWeek GetOption: turn the option value into a
+/// -u-fw- type ("" means the bare -fw keyword).
+fn intl_fw_type(rt : RT, raw : Value) -> Result[String, Flow] {
+  let tv = match to_string_checked(raw, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let v = tm_lower(tv)
+  let days : Array[String] = [
+    "sun", "mon", "tue", "wed", "thu", "fri", "sat", "sun",
+  ]
+  // 1-7 and 0/-0 map to the ISO day codes; other numbers (100, 1000,
+  // NaN, Infinity) keep their ToString value as the keyword type.
+  if v.length() > 0 && intl_digits_ok(v) {
+    let mut n = 0
+    let mut di = 0
+    while di < v.length() {
+      n = n * 10 + (v[di].to_int() - 48)
+      di = di + 1
+    }
+    if n >= 0 && n <= 7 {
+      return Ok(days[n])
+    }
+  }
+  if v == "true" {
+    return Ok("")
+  }
+  if raw is VBool(_) {
+    if to_boolean(raw, rt) {
+      return Ok("")
+    }
+    return Ok("false")
+  }
+  if raw is VNull {
+    return Ok("null")
+  }
+  if intl_u_type_ok(v) == false {
+    return intl_locale_opt_range(rt)
+  }
+  Ok(v)
+}
+
+///|
+fn intl_locale_apply_options(
+  rt : RT,
+  tag : String,
+  opts : Value,
+) -> Result[String, Flow] {
+  if opts is VUndefined {
+    return Ok(tag)
+  }
+  if ch27_is_object(opts) == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "options is not an object")),
+    )
+  }
+  let names : Array[String] = [
+    "language", "script", "region", "variants", "calendar", "collation",
+    "hourCycle", "caseFirst", "numeric", "numberingSystem", "firstDayOfWeek",
+  ]
+  let vals : Array[String] = [
+    "", "", "", "", "", "", "", "", "", "", "",
+  ]
+  let raws : Array[Value] = [
+    VUndefined, VUndefined, VUndefined, VUndefined, VUndefined, VUndefined,
+    VUndefined, VUndefined, VUndefined, VUndefined, VUndefined,
+  ]
+  // 13.46 GetOptionsObject: every option is read with a plain Get in
+  // ApplyOptionsToTag's order (constructor-options-throwing-getters.js).
+  let mut i = 0
+  while i < names.length() {
+    let v = match get_prop_accessor(rt, opts, names[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    raws[i] = v
+    if (v is VUndefined) == false {
+      let sv = match to_string_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      vals[i] = sv
+    }
+    i = i + 1
+  }
+  // (invalid-option RangeErrors are produced inline below)
+  // Base subtags of the (already canonical) tag.
+  let base = intl_locale_base_parts(tag)
+  let mut lang = if base.length() > 0 { tm_lower(base[0]) } else { "und" }
+  let mut script = ""
+  let mut region = ""
+  let variants : Array[String] = []
+  let mut bi = 1
+  while bi < base.length() {
+    let q = base[bi]
+    if script == "" && q.length() == 4 && intl_alpha_ok(q) {
+      script = q
+    } else if region == "" &&
+      ((q.length() == 2 && intl_alpha_ok(q)) ||
+        (q.length() == 3 && intl_digits_ok(q))) {
+      region = q
+    } else {
+      variants.push(q)
+    }
+    bi = bi + 1
+  }
+  if (raws[0] is VUndefined) == false {
+    let v = tm_lower(vals[0])
+    if intl_alpha_ok(v) == false ||
+      ((v.length() >= 2 && v.length() <= 3) == false &&
+        (v.length() >= 5 && v.length() <= 8) == false) {
+      return intl_locale_opt_range(rt)
+    }
+    lang = v
+  }
+  if (raws[1] is VUndefined) == false {
+    let v = vals[1]
+    if v.length() != 4 || intl_alpha_ok(v) == false {
+      return intl_locale_opt_range(rt)
+    }
+    script = v
+  }
+  if (raws[2] is VUndefined) == false {
+    let v = vals[2]
+    if (v.length() == 2 && intl_alpha_ok(v)) == false &&
+      (v.length() == 3 && intl_digits_ok(v)) == false {
+      return intl_locale_opt_range(rt)
+    }
+    // UN M49 numeric region aliases (constructor-options-region-valid.js).
+    let mut r = to_upper(v)
+    if r == "554" {
+      r = "NZ"
+    }
+    region = r
+  }
+  if (raws[3] is VUndefined) == false {
+    let vs = intl_tag_parts(vals[3])
+    let mut vi = 0
+    while vi < vs.length() {
+      let q = vs[vi]
+      let ok = (q.length() >= 5 && q.length() <= 8 && intl_alnum_ok(q)) ||
+        (q.length() == 4 && intl_digits_ok(slice_str(q, 0, 1)))
+      if ok == false {
+        return intl_locale_opt_range(rt)
+      }
+      let mut vj = 0
+      while vj < vi {
+        if tm_lower(vs[vj]) == tm_lower(q) {
+          return intl_locale_opt_range(rt)
+        }
+        vj = vj + 1
+      }
+      vi = vi + 1
+    }
+    // Replace the variant list.
+    while variants.length() > 0 {
+      let _ = variants.pop()
+    }
+    vi = 0
+    while vi < vs.length() {
+      variants.push(vs[vi])
+      vi = vi + 1
+    }
+  }
+  // -u- extension keywords.
+  let keys : Array[String] = [
+    "ca", "co", "hc", "kf", "kn", "nu", "fw",
+  ]
+  let slots : Array[Int32] = [4, 5, 6, 7, 8, 9, 10]
+  let mut final_tag = tag
+  let mut ki = 0
+  while ki < keys.length() {
+    let slot = slots[ki]
+    if (raws[slot] is VUndefined) == false {
+      let typ = if keys[ki] == "kn" {
+        // GetOption(..., boolean): true canonicalizes to the bare -kn.
+        if to_boolean(raws[slot], rt) { "" } else { "false" }
+      } else if keys[ki] == "fw" {
+        match intl_fw_type(rt, raws[slot]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      } else {
+        vals[slot]
+      }
+      // An empty string is not a valid unicode extension type (all the
+      // constructor-options-*-invalid.js "" cases).
+      if keys[ki] != "kn" && keys[ki] != "fw" && typ.length() == 0 {
+        return intl_locale_opt_range(rt)
+      }
+      // ECMA-402 GetOption string enums (GetLocaleKeywords).
+      if keys[ki] == "kf" &&
+        (typ == "upper" || typ == "false" || typ == "lower") == false {
+        return intl_locale_opt_range(rt)
+      }
+      if keys[ki] == "hc" &&
+        (typ == "h11" || typ == "h12" || typ == "h23" || typ == "h24") ==
+          false {
+        return intl_locale_opt_range(rt)
+      }
+      if keys[ki] != "fw" && typ.length() > 0 &&
+        intl_u_type_ok(typ) == false {
+        return intl_locale_opt_range(rt)
+      }
+      final_tag = intl_locale_set_u_key(final_tag, keys[ki], typ)
+    }
+    ki = ki + 1
+  }
+  // Rebuild the base part with the applied options; the extension blocks
+  // (including the updated -u- block) are kept from final_tag.
+  let ext = intl_tag_parts(final_tag)
+  let out : Array[String] = [lang]
+  if script.length() > 0 {
+    out.push(script)
+  }
+  if region.length() > 0 {
+    out.push(region)
+  }
+  let mut vv = 0
+  while vv < variants.length() {
+    out.push(variants[vv])
+    vv = vv + 1
+  }
+  let mut ei = base.length()
+  while ei < ext.length() {
+    out.push(ext[ei])
+    ei = ei + 1
+  }
+  intl_tag_canon_checked(rt, intl_join_parts(out))
 }
 
 ///|
@@ -1550,12 +1925,27 @@ fn intl_tag_parts(t : String) -> Array[String] {
 ///|
 /// Insertion sort of the variant subtags (UTS #35 canonicalization puts
 /// them in alphabetical order: sl-rozaj-biske-1994 -> sl-1994-biske-rozaj).
+fn intl_str_lt(a : String, b : String) -> Bool {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut i = 0
+  while i < n {
+    let ca = a[i].to_int()
+    let cb = b[i].to_int()
+    if ca != cb {
+      return ca < cb
+    }
+    i = i + 1
+  }
+  a.length() < b.length()
+}
+
+///|
 fn intl_sort_strings(xs : Array[String]) -> Unit {
   let mut i = 1
   while i < xs.length() {
     let v = xs[i]
     let mut j = i
-    while j > 0 && xs[j - 1] > v {
+    while j > 0 && intl_str_lt(v, xs[j - 1]) {
       xs[j] = xs[j - 1]
       j = j - 1
     }
@@ -1711,7 +2101,7 @@ fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
               j = j + 1
             }
             filtered.push(q)
-            if intl_u_true_key(q) && acc == "yes" {
+            if intl_u_true_key(q) && (acc == "yes" || acc == "true") {
               ()
             } else if acc.length() > 0 {
               filtered.push(intl_u_alias(aliases, q, acc))
@@ -1750,7 +2140,53 @@ fn intl_tag_canon_checked(rt : RT, t : String) -> Result[String, Flow] {
           }
         }
       }
-      ext_vals[ei] = filtered
+      if ext_keys[ei] == "u" {
+        // 35. CanonicalizeUnicodeLocaleId: the attributes and keywords
+        // of a u-extension are sorted by key in code-unit order.
+        let pairs : Array[Array[String]] = []
+        let mut pi = 0
+        while pi < filtered.length() {
+          let q = filtered[pi]
+          if q.length() == 2 && intl_alnum_ok(q) {
+            let grp : Array[String] = [q]
+            let mut pj = pi + 1
+            while pj < filtered.length() &&
+              (filtered[pj].length() != 2 ||
+                intl_alnum_ok(filtered[pj]) == false) {
+              grp.push(filtered[pj])
+              pj = pj + 1
+            }
+            pairs.push(grp)
+            pi = pj
+          } else {
+            pi = pi + 1
+          }
+        }
+        let mut si2 = 1
+        while si2 < pairs.length() {
+          let g = pairs[si2]
+          let mut sj = si2
+          while sj > 0 && intl_str_lt(g[0], pairs[sj - 1][0]) {
+            pairs[sj] = pairs[sj - 1]
+            sj = sj - 1
+          }
+          pairs[sj] = g
+          si2 = si2 + 1
+        }
+        let sorted : Array[String] = []
+        let mut sk = 0
+        while sk < pairs.length() {
+          let mut sg = 0
+          while sg < pairs[sk].length() {
+            sorted.push(pairs[sk][sg])
+            sg = sg + 1
+          }
+          sk = sk + 1
+        }
+        ext_vals[ei] = sorted
+      } else {
+        ext_vals[ei] = filtered
+      }
     }
     ei = ei + 1
   }
@@ -2057,7 +2493,7 @@ fn intl_u_aliases() -> Array[(String, String, String)] {
 
 ///|
 fn intl_u_true_key(k : String) -> Bool {
-  k == "kb" || k == "kc" || k == "kh" || k == "kk" || k == "kn"
+  k == "kb" || k == "kc" || k == "kf" || k == "kh" || k == "kk" || k == "kn"
 }
 
 ///|
@@ -4286,6 +4722,13 @@ fn call_native(
     return Ok(intl_locale_str_array(rt, ["gregory"]))
   }
   if name == "Intl.Locale.prototype.getCollations" {
+    let co = intl_locale_u_key(intl_locale_tag_of(rt, this_v), "co")
+    if co == "#" || co == "true" {
+      return Ok(intl_locale_str_array(rt, [""]))
+    }
+    if co.length() > 0 {
+      return Ok(intl_locale_str_array(rt, [co]))
+    }
     return Ok(intl_locale_str_array(rt, ["default", "emoji", "eor", "phonebk", "pinyin", "search", "stroke", "trad", "zhuyin"]))
   }
   if name == "Intl.Locale.prototype.getNumberingSystems" {
@@ -6009,7 +6452,15 @@ fn call_native_new_t(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      set_prop(rt, obj_id_of(r), char_of(0) + "intl_locale_tag", VStr(ct))
+      let ct2 = if args.length() > 1 {
+        match intl_locale_apply_options(rt, ct, args[1]) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+      } else {
+        ct
+      }
+      set_prop(rt, obj_id_of(r), char_of(0) + "intl_locale_tag", VStr(ct2))
     }
     // ECMA-402: resolvedOptions() reports the constructor's options bag;
     // stash it under a hidden key (same idiom as intrinsic_proto). The

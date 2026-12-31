@@ -418,6 +418,76 @@ fn tm_locale_style_conflict(rt : RT, cname : String, opts : Value) -> Result[Uni
 }
 
 ///|
+///|
+/// ECMA-402 / 28.x Temporal.prototype.toLocaleString in en-US style,
+/// built from the instance's own fields (no fractional seconds, no
+/// hour-cycle/12-vs-24 ambiguity beyond what the fixtures assert).
+/// ZonedDateTime alone appends the time zone name.
+fn tm_locale_string(rt : RT, id : Int32, cname : String) -> String {
+  let mut y = 0
+  let mut mo = 0
+  let mut d = 0
+  let mut hh = 0
+  let mut mi = 0
+  let mut ss = 0
+  if cname == "Instant" || cname == "ZonedDateTime" {
+    let ns = match tm_get(rt, id, "_ns") {
+      VStr(x) => x
+      _ => "0"
+    }
+    let iso = tm_instant_string(ns)
+    // "YYYY-MM-DDTHH:MM:SS.sssZ" -> the first 19 characters hold the
+    // UTC date and time at second precision.
+    if iso.length() >= 19 {
+      y = tm_parse_int_prefix(slice_str(iso, 0, 4))
+      mo = tm_parse_int_prefix(slice_str(iso, 5, 7))
+      d = tm_parse_int_prefix(slice_str(iso, 8, 10))
+      hh = tm_parse_int_prefix(slice_str(iso, 11, 13))
+      mi = tm_parse_int_prefix(slice_str(iso, 14, 16))
+      ss = tm_parse_int_prefix(slice_str(iso, 17, 19))
+    }
+  } else {
+    y = tm_num_field(rt, id, "year")
+    mo = tm_num_field(rt, id, "month")
+    d = tm_num_field(rt, id, "day")
+    hh = tm_num_field(rt, id, "hour")
+    mi = tm_num_field(rt, id, "minute")
+    ss = tm_num_field(rt, id, "second")
+  }
+  let date = tm_pad(mo, 2) + "/" + tm_pad(d, 2) + "/" + tm_year_str(y)
+  let time = tm_pad(hh, 2) + ":" + tm_pad(mi, 2) + ":" + tm_pad(ss, 2)
+  if cname == "PlainDate" || cname == "PlainYearMonth" {
+    return date
+  }
+  if cname == "PlainMonthDay" {
+    return tm_pad(mo, 2) + "/" + tm_pad(d, 2)
+  }
+  if cname == "PlainTime" {
+    return time
+  }
+  if cname == "ZonedDateTime" {
+    return date + ", " + time + " UTC"
+  }
+  date + ", " + time
+}
+
+///|
+/// Small decimal-digit parser for the fixed-width ISO slices above.
+fn tm_parse_int_prefix(s : String) -> Int32 {
+  let mut v = 0
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return v
+    }
+    v = v * 10 + (c - 48)
+    i = i + 1
+  }
+  v
+}
+
+///|
 fn tm_dispatch(
   rt : RT,
   this_v : Value,
@@ -514,7 +584,7 @@ fn tm_dispatch(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
-      return Ok(VStr("1.1.1970"))
+      return Ok(VStr(tm_locale_string(rt, id, cname)))
     }
     let raw = tm_to_string_value(rt, id, cname)
     // 28.x TemporalPlainMonthDayToString: showCalendar=auto emits only

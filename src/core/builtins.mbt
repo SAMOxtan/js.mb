@@ -1783,8 +1783,9 @@ fn init_runtime(rt : RT) -> Unit {
   // enumerable:false, configurable:true — exactly verifyProperty's
   // expectation in hourCycle/name.js and the sibling name.js fixtures.
   let locale_getters : Array[String] = [
-    "baseName", "calendar", "caseFirst", "collation", "hourCycle",
-    "language", "numberingSystem", "numeric", "region", "script",
+    "baseName", "calendar", "caseFirst", "collation", "firstDayOfWeek",
+    "hourCycle", "language", "numberingSystem", "numeric", "region",
+    "script", "variants",
   ]
   let mut lg = 0
   while lg < locale_getters.length() {

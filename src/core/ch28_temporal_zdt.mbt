@@ -144,6 +144,44 @@ fn tm_tz_string_has_z(s : String) -> Bool {
 /// argument to a canonical identifier. With no time-zone database only UTC
 /// and fixed-offset identifiers are available; named zones and DST strings
 /// are reported as RangeError rather than silently treated as UTC.
+///|
+/// IANA time zone identifiers available in this host (CLDR/tzdb primary
+/// names used by the Temporal fixtures). Case-insensitive equality.
+fn tm_tz_known_names() -> Array[String] {
+  [
+    "America/Vancouver", "America/New_York", "America/Los_Angeles",
+    "America/Chicago", "America/Denver", "America/Toronto",
+    "America/Sao_Paulo", "America/Phoenix", "America/Anchorage",
+    "America/Adak", "America/Indiana/Indianapolis",
+    "America/Indiana/Knox", "America/Argentina/Buenos_Aires",
+    "Pacific/Apia", "Pacific/Honolulu", "Pacific/Auckland",
+    "Pacific/Niue", "Pacific/Pago_Pago", "Africa/Monrovia",
+    "Africa/Cairo", "Europe/Vienna", "Europe/London", "Europe/Berlin",
+    "Europe/Moscow", "Europe/Madrid", "Europe/Paris", "Europe/Istanbul",
+    "Asia/Kolkata", "Asia/Tokyo", "Asia/Shanghai", "Asia/Ulaanbaatar",
+    "Australia/Sydney", "Antarctica/South_Pole", "Arctic/Longyearbyen",
+    "Etc/UTC", "Etc/UCT", "Etc/Greenwich", "Etc/Universal", "Etc/Zulu",
+    "UTC",
+  ]
+}
+
+///|
+/// A named time zone is available only if it is a primary tzdb name in
+/// the host's table or a known Link alias (tm_tz_canonical).
+fn tm_tz_named_available(s : String) -> Bool {
+  let l = tm_lower(s)
+  let names = tm_tz_known_names()
+  let mut i = 0
+  while i < names.length() {
+    if tm_lower(names[i]) == l {
+      return true
+    }
+    i = i + 1
+  }
+  tm_tz_canonical(s) != l
+}
+
+///|
 fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
   let s = match v {
     VStr(x) => x
@@ -170,6 +208,12 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
     if o.length() > 0 {
       return Ok(o)
     }
+  }
+  // A pure named (IANA) time zone identifier, e.g. "America/Vancouver".
+  // Only names available in the host's tzdb are admitted; an unknown
+  // name stays a RangeError (unavailable named time zone).
+  if tm_time_zone_name_ok(s) && tm_tz_named_available(s) {
+    return Ok(s)
   }
   // An ISO date-time string used as a time-zone identifier: its bracket
   // annotation wins, otherwise its UTC designator / offset is the zone.
@@ -228,6 +272,11 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
     if z.length() > 0 {
       if tm_lower(z) == "utc" {
         return Ok("UTC")
+      }
+      // 28.x TimeZoneName: the bracket annotation of an ISO date-time
+      // string used as a time-zone identifier wins (including IANA names).
+      if tm_time_zone_name_ok(z) && tm_tz_named_available(z) {
+        return Ok(z)
       }
       let o = tm_normalize_offset_id(z)
       if o.length() > 0 {

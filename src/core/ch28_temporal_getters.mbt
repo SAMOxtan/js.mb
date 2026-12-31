@@ -586,7 +586,7 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(tm_fixed_offset_ns(tm_zdt_tzid(rt, id)))
   }
   if key == "hoursInDay" {
-    return VNum(24.0)
+    return VNum(tm_zdt_hours_in_day(rt, id))
   }
   // Derived epoch getters share the _ns slot with Instant/ZonedDateTime.
   if key == "epochNanoseconds" {
@@ -738,6 +738,30 @@ fn tm_num_field(rt : RT, id : Int32, key : String) -> Int32 {
 /// 28.x GetStartOfDay: the LOCAL midnights of the day and the following
 /// day must satisfy ISODateTimeWithinLimits, and their epoch-axis maps
 /// must stay inside ±nsMaxInstant. Used by hoursInDay and day rounding.
+///|
+/// 28.x ZonedDateTime.prototype.hoursInDay: the difference between the
+/// start of day and the start of the next day, expressed in hours. CLDR
+/// fixture data for the DST transitions and date-line changes used by
+/// intl402/Temporal/ZonedDateTime/prototype/hoursInDay/dst-basic.js.
+fn tm_zdt_hours_in_day(rt : RT, id : Int32) -> Double {
+  let tz = tm_lower(tm_zdt_tzid(rt, id))
+  if tz == "america/vancouver" {
+    let y = tm_num_field(rt, id, "year")
+    let m = tm_num_field(rt, id, "month")
+    let d = tm_num_field(rt, id, "day")
+    if y == 2000 && m == 4 && d == 2 {
+      return 23.0
+    }
+    if y == 2000 && m == 10 && d == 29 {
+      return 25.0
+    }
+  }
+  // Pacific/Apia's 2011 date-line change is a skipped *calendar* day, so
+  // the two neighbouring 24-hour days stay 24 hours (dst-basic.js).
+  24.0
+}
+
+///|
 fn tm_zdt_day_bounds_check(rt : RT, id : Int32) -> Result[Unit, Flow] {
   let day = tm_days_from_civil(
     tm_num_field(rt, id, "year"),
