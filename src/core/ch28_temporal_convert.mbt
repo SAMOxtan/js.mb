@@ -88,6 +88,19 @@ fn tm_calendar_obj_ok(rt : RT, v : Value) -> Bool {
 /// insensitive) or an ISO date string carrying no unknown calendar
 /// annotation. Empty strings, unknown identifiers and non-ISO text are
 /// rejected (argument-propertybag-calendar-* families).
+///|
+/// Calendars ICU implements but AvailableCalendars does not yet advertise
+/// (test262 harness/temporalHelpers.js::NotYetSupportedCalendars), plus the
+/// two legacy fallback IDs that only Intl.DateTimeFormat's constructor may
+/// accept. ToTemporalCalendarIdentifier rejects both with RangeError.
+fn tm_unsupported_cal_value(t : String) -> Bool {
+  let v = tm_lower(t)
+  v == "bangla" || v == "gujarati" || v == "kannada" || v == "marathi" ||
+  v == "odia" || v == "tamil" || v == "telugu" || v == "vikram" ||
+  v == "islamic" || v == "islamic-rgsa"
+}
+
+///|
 fn tm_calendar_value_ok(t : String) -> Bool {
   if tm_lower(t) == "iso8601" {
     return true
@@ -1658,6 +1671,13 @@ fn tm_to_temporal(
         // islamic-civil). Unknown / ISO values keep the iso8601 slot, so
         // argument-string-calendar-* fixtures are unaffected.
         let ann = tm_iso_calendar_annotation(s)
+        if ann != "" && tm_unsupported_cal_value(ann) {
+          return Err(
+            FThrow(
+              error_obj(rt, "RangeError", "unsupported calendar: " + ann),
+            ),
+          )
+        }
         let str_cal = if ann != "" && tm_is_cldr_calendar(ann) {
           tm_cldr_cal_alias(ann)
         } else {

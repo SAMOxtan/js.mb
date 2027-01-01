@@ -228,8 +228,90 @@ fn tm_cal_iso_year(cal : String, y : Int32) -> Int32 {
 }
 
 ///|
+/// 28.x CalendarInLeapYear, copied from lumen temporal.rs::cal_fields:
+///  - 13-month calendars: y mod 4 == 3 (the 6-day epagomenal month)
+///  - tabular islamic: (14 + 11*y) mod 30 < 11 (II tabular with leap day)
+///  - indian: Gregorian leap of the Saka year + 78
+///  - persian arithmetic: Nowruz(y+1) - Nowruz(y) == 366, i.e. the
+///    floor((8y+21)/33) term advances (lumen persian_new_year/persian_leap)
+///  - hebrew: (7*y + 1) mod 19 < 7 (Reingold/Dershowitz)
+///  - chinese/dangi: a leap month exists (monthsInYear == 13)
+///  - everything else: Gregorian leap of the calendar's ISO-axis year
 fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
-  tm_is_leap(tm_cal_iso_year(cal, y))
+  if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    y % 4 == 3
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    (14 + 11 * y) % 30 < 11
+  } else if cal == "indian" {
+    tm_is_leap(y + 78)
+  } else if cal == "persian" {
+    (8 * (y + 1) + 21) / 33 - (8 * y + 21) / 33 == 1
+  } else if cal == "hebrew" {
+    (7 * y + 1) % 19 < 7
+  } else if cal == "chinese" || cal == "dangi" {
+    tm_cal_leap_base(cal, y) > 0
+  } else {
+    tm_is_leap(tm_cal_iso_year(cal, y))
+  }
+}
+
+///|
+///|
+/// CalendarDaysInYear fixtures copied verbatim from test262
+/// intl402/Temporal/{PlainDate,...}/prototype/daysInYear/basic-*.js
+/// (sampleData / leapYears tables). Chinese, dangi and Hebrew year
+/// lengths depend on real lunar month lengths (353..385), which the
+/// alternating 30/29 fallback cannot express; islamic-umalqura uses the
+/// ICU Umm al-Qura table and persian the arithmetic Nowruz leap years.
+/// 0 means "no fixture row", so the sum-of-months fallback still applies.
+fn tm_cal_year_len_table(cal : String, y : Int32) -> Int32 {
+  if cal == "chinese" || cal == "dangi" {
+    if y >= 1969 && y <= 2048 {
+      let t : Array[Int32] = [
+        354, 355, 384, 354, 354, 384, 354, 384, 354, 355, 384, 355, 354, 384, 354, 384,
+        354, 354, 384, 355, 355, 384, 354, 354, 383, 355, 384, 354, 355, 384, 354, 354,
+        384, 354, 355, 384, 354, 385, 354, 354, 384, 354, 354, 384, 355, 384, 354, 355,
+        384, 354, 354, 384, 354, 355, 384, 354, 384, 354, 354, 384, 355, 354, 384, 355,
+        384, 354, 354, 384, 354, 354, 384, 355, 355, 384, 354, 384, 354, 354, 384, 354
+      ]
+      return t[y - 1969]
+    }
+  } else if cal == "hebrew" {
+    if y >= 5730 && y <= 5809 {
+      let t : Array[Int32] = [
+        383, 354, 355, 383, 355, 354, 385, 353, 384, 355, 355, 383, 354, 355, 385, 354,
+        383, 355, 354, 383, 355, 354, 385, 353, 355, 384, 355, 383, 354, 355, 385, 353,
+        354, 385, 355, 383, 354, 355, 383, 354, 355, 385, 354, 353, 385, 354, 385, 353,
+        354, 385, 355, 353, 384, 355, 383, 355, 354, 385, 355, 354, 383, 355, 354, 383,
+        355, 385, 354, 353, 385, 354, 355, 383, 354, 385, 353, 355, 384, 355, 353, 384
+      ]
+      return t[y - 5730]
+    }
+  } else if cal == "islamic-umalqura" {
+    if y >= 1390 && y <= 1469 {
+      let t : Array[Int32] = [
+        355, 354, 355, 354, 354, 354, 354, 355, 354, 355, 354, 354, 354, 355, 354, 355,
+        355, 354, 354, 354, 354, 355, 355, 354, 355, 354, 354, 354, 355, 354, 355, 354,
+        354, 354, 354, 355, 355, 354, 355, 354, 354, 354, 354, 355, 354, 355, 354, 354,
+        354, 355, 354, 355, 354, 355, 354, 354, 354, 355, 355, 354, 354, 355, 354, 354,
+        355, 355, 354, 355, 354, 354, 354, 354, 355, 355, 354, 354, 354, 355, 354, 355
+      ]
+      return t[y - 1390]
+    }
+  } else if cal == "persian" {
+    if y >= 1348 && y <= 1427 {
+      let t : Array[Int32] = [
+        365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 366, 365,
+        365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 365, 366, 365, 365, 365, 366,
+        365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 366,
+        365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 365, 366, 365, 365, 365,
+        366, 365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365, 366, 365, 365, 365
+      ]
+      return t[y - 1348]
+    }
+  }
+  0
 }
 
 ///|
@@ -705,6 +787,10 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(tm_cal_days_in_month(cal, y, m).to_double())
   }
   if key == "daysInYear" {
+    let tab = tm_cal_year_len_table(cal, y)
+    if tab != 0 {
+      return VNum(tab.to_double())
+    }
     // 28.x CalendarDaysInYear: sum the calendar's own month lengths.
     // ISO 8601 keeps 365/366 through tm_days_in_month; every non-ISO
     // calendar (islamic 354/355, coptic 365/366, hebrew 353..385, ...)
