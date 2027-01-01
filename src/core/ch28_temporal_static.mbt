@@ -834,6 +834,59 @@ fn tm_iso_body_offset_present(s : String) -> Bool {
 }
 
 ///|
+/// Whether the string's UTC offset carries an explicit seconds (or
+/// fractional) component. InterpretISODateTimeOffset's whole-minute
+/// rounding tolerance applies only to HH:MM offsets, not to HH:MM:SS.
+/// Same body/annotation scan as tm_iso_body_offset_present above.
+fn tm_iso_offset_has_seconds(s : String) -> Bool {
+  let mut body_end = s.length()
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 91 {
+      body_end = i
+      break
+    }
+    i = i + 1
+  }
+  let mut j = 0
+  let mut tpos = -1
+  while j < body_end {
+    let c = s[j].to_int()
+    if c == 84 || c == 116 || c == 32 {
+      tpos = j
+      break
+    }
+    j = j + 1
+  }
+  if tpos < 0 {
+    return false
+  }
+  let mut k = tpos + 1
+  while k < body_end {
+    let c = s[k].to_int()
+    if (c == 43 || c == 45) && k + 2 < body_end &&
+      s[k + 1].to_int() >= 48 && s[k + 1].to_int() <= 57 &&
+      s[k + 2].to_int() >= 48 && s[k + 2].to_int() <= 57 {
+      let mut q = k + 1
+      let mut digits = 0
+      let mut frac = false
+      while q < body_end {
+        let cc = s[q].to_int()
+        if cc >= 48 && cc <= 57 {
+          digits = digits + 1
+        } else if cc == 46 || cc == 44 {
+          frac = true
+        }
+        q = q + 1
+      }
+      return frac || digits > 4
+    }
+    k = k + 1
+  }
+  false
+}
+
+///|
 fn tm_parse_instant_string(rt : RT, s : String) -> Result[String, Flow] {
   if tm_instant_string_form_ok(s) == false {
     return Err(

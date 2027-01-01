@@ -1854,27 +1854,61 @@ fn tm_to_temporal(
           let mut mode_known = false
           // lumen interpret_offset: for a NAMED IANA zone, the supplied
           // offset must match the zone's offset at the candidate instant.
-          let cmp_off = if tm_tz_is_known(tzid) {
-            let es = match tm_dec_to_double(tm_dec_div_floor(ns, 9)) {
-              Some(x) => x
-              None => 0.0
-            }
-            tm_tz_offset_at(tzid, es)
+          // 13.38 GetPossibleEpochNanoseconds: offsetBefore / offsetAfter
+          // are the zone's offsets one day before / after the LOCAL date
+          // read as UTC. Walk the candidates in order; an explicit :SS
+          // offset must match exactly, a whole-minute one may round.
+          let local_ns = tm_iso_epoch_ns(
+            rt, { ..r0, offset_seconds: 0, offset_nanos: 0, },
+          )
+          let local_sec = match tm_dec_to_double(tm_dec_div_floor(local_ns, 9)) {
+            Some(x) => x
+            None => 0.0
+          }
+          let off_before = if tm_tz_is_known(tzid) {
+            tm_tz_offset_at(tzid, local_sec - 86400.0)
           } else {
             tzoff
           }
-          // A whole-minute-precision supplied offset also matches a zone's
-          // sub-minute offset when the latter rounds to it (half away from
-          // zero), e.g. -00:45 matches Africa/Monrovia's -00:44:30.
-          let minute_ok = if r0.offset_seconds % 60 == 0 && cmp_off % 60 != 0 {
-            let q = cmp_off.to_double() / 60.0
-            let rd = if cmp_off < 0 { ceil_d(q - 0.5) } else { floor_d(q + 0.5) }
-            (rd * 60.0).to_int() == r0.offset_seconds
+          let off_after = if tm_tz_is_known(tzid) {
+            tm_tz_offset_at(tzid, local_sec + 86400.0)
           } else {
-            false
+            tzoff
           }
-          if tm_iso_body_offset_present(s) && r0.offset_seconds != cmp_off &&
-            minute_ok == false {
+          let cands : Array[Int32] = if off_before == off_after {
+            [off_before]
+          } else {
+            [off_before, off_after]
+          }
+          let whole_minute = r0.offset_seconds % 60 == 0 &&
+            r0.offset_nanos == 0 && tm_iso_offset_has_seconds(s) == false
+          let mut found = false
+          let mut match_off = 0
+          let mut ci = 0
+          while ci < cands.length() {
+            let co = cands[ci]
+            if r0.offset_seconds == co && r0.offset_nanos == 0 {
+              found = true
+              match_off = co
+              break
+            }
+            if whole_minute && co % 60 != 0 {
+              let q = co.to_double() / 60.0
+              let rd = if co < 0 { ceil_d(q - 0.5) } else { floor_d(q + 0.5) }
+              if (rd * 60.0).to_int() == r0.offset_seconds {
+                found = true
+                match_off = co
+                break
+              }
+            }
+            ci = ci + 1
+          }
+          if found {
+            ns = tm_iso_epoch_ns(
+              rt, { ..r0, offset_seconds: match_off, offset_nanos: 0, },
+            )
+          }
+          if tm_iso_body_offset_present(s) && found == false {
             mode = match tm_opt_read(rt, options, "offset", false) {
               Ok(x) => x
               Err(e) => return Err(e)
