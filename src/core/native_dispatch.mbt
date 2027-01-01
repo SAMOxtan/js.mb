@@ -2344,7 +2344,7 @@ fn intl_resolved_options(
       if k == "timeZone" && val is VStr(tz) {
         // CanonicalizeTimeZoneName: UTC designators are case-insensitive.
         val = VStr(
-          if tm_lower(tz) == "utc" { "UTC" } else { intl_offset_timezone(tz) },
+          intl_offset_timezone(tm_normalize_tzid(tz)),
         )
       }
       set_prop(rt, out, k, val)
@@ -8280,7 +8280,7 @@ fn intl_dtf_timezone_ok(s : String) -> Bool {
     }
     k = k + 1
   }
-  slash
+  slash || tm_iana_tz_has(s)
 }
 
 ///|

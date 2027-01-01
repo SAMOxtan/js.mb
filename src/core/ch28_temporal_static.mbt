@@ -960,7 +960,7 @@ fn tm_now_method(
   tm_set_date(rt, id, 1970, 1, 1)
   tm_set_time(rt, id, [0, 0, 0, 0, 0, 0])
   tm_set(rt, id, "calendarId", VStr("iso8601"))
-  tm_set(rt, id, "timeZoneId", VStr(tzid))
+  tm_set(rt, id, "timeZoneId", VStr(tm_normalize_tzid(tzid)))
   if cname == "ZonedDateTime" {
     tm_zdt_localize(rt, id, "0", tzid)
   }
