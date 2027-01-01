@@ -299,10 +299,27 @@ fn module_evaluate_inner(
         // executed (evaluation-top-level-await/*).
         if cm.async_eval {
           pending = pending + 1
-          if me.cycle_root < 0 {
+          // 16.2.1.6.3.1 step 17: [[CycleRoot]] is owned by the SCC pop.
+          // Propagating a dependency's root here made a module outside that
+          // SCC inherit it, merging two independent wait groups.
+          if me.cycle_root < 0 && me.dfs_ancestor_index < me.dfs_index {
             me.cycle_root = cm.cycle_root
           }
-          cm.async_parent_modules.push(f.mid)
+          // 16.2.1.6.3.1 step 11.c.iv.1.b: the parent edge belongs to
+          // requiredModule.[[CycleRoot]], NOT to requiredModule itself.
+          // Every importer of a TLA cycle leaf must wait for the ROOT's
+          // completion, not for the leaf's own settle.
+          let mut root_id = cm.cycle_root
+          if root_id < 0 || root_id >= rt.modules.length() {
+            root_id = child
+          }
+          if root_id == child {
+            cm.async_parent_modules.push(f.mid)
+          } else {
+            let rm = mr_mut(rt, root_id)
+            rm.async_parent_modules.push(f.mid)
+            mr_save(rt, root_id, rm)
+          }
         }
       }
       i = i + 1
@@ -652,6 +669,17 @@ fn module_drain(rt : RT) -> Unit {
     }
     let _ = rt.module_ready.pop()
     if mr_is(rt, mid, "evaluating-async") == false {
+      continue
+    }
+    // 16.2.1.6.3.2 / Table 3: [[Async]] is fixed at parse time. A module
+    // WITH top-level await must ExecuteAsyncModule, even when pending async
+    // dependencies deferred its start to this queue drain. Running it
+    // through the synchronous body executor made EAwait a no-op and skipped
+    // the microtask tick the Await is supposed to observe.
+    if rt.modules[mid].syn.has_top_level_await {
+      module_start_async_body(rt, mid)
+      // The "module-async-body" reaction calls module_async_fulfilled /
+      // module_async_rejected and owns the next drain turn.
       continue
     }
     let c = module_execute_body(rt, mid)
