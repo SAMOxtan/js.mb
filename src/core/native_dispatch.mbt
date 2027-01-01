@@ -6213,6 +6213,10 @@ fn call_native(
   // ECMA-402: Intl.DateTimeFormat instance / format placeholder. Must
   // precede the native_head routing below (head "Intl" has no chapter).
   if name == "Intl.DateTimeFormat" {
+    match intl_enum_options(rt, name, args) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     return Ok(intl_dtformat_new(rt))
   }
   // ECMA-402: the service constructors are callable without `new`
@@ -7642,6 +7646,200 @@ fn intl_service_call(
 }
 
 ///|
+///|
+/// Unicode extension key grammar: 3*8alphanum *("-" 3*8alphanum).
+fn intl_dtf_key_seg(s : String, a : Int32, b : Int32) -> Bool {
+  let n = b - a
+  if n < 3 || n > 8 {
+    return false
+  }
+  let mut i = a
+  while i < b {
+    let c = s[i].to_int()
+    if (c >= 48 && c <= 57) == false &&
+      (c >= 65 && c <= 90) == false &&
+      (c >= 97 && c <= 122) == false {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+fn intl_dtf_key_ok(s : String) -> Bool {
+  let mut start = 0
+  let mut i = 0
+  while i <= s.length() {
+    if i == s.length() || s[i].to_int() == 45 {
+      if intl_dtf_key_seg(s, start, i) == false {
+        return false
+      }
+      start = i + 1
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+///|
+/// ECMA-402 IsValidTimeZoneName (ECMA-402 timeZone option grammar).
+fn intl_dtf_timezone_ok(s : String) -> Bool {
+  let n = s.length()
+  if n == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < n {
+    let c = s[i].to_int()
+    if c > 127 {
+      return false
+    }
+    i = i + 1
+  }
+  if s == "UTC" || s == "Z" {
+    return true
+  }
+  let c0 = s[0].to_int()
+  if c0 == 43 || c0 == 45 {
+    // UTCOffset time-zone identifiers are exactly "±HH:MM".
+    if n != 6 || s[3].to_int() != 58 {
+      return false
+    }
+    let mut j = 1
+    while j < 6 {
+      if j != 3 {
+        let c = s[j].to_int()
+        if c < 48 || c > 57 {
+          return false
+        }
+      }
+      j = j + 1
+    }
+    let hh = (s[1].to_int() - 48) * 10 + s[2].to_int() - 48
+    let mm = (s[4].to_int() - 48) * 10 + s[5].to_int() - 48
+    return hh <= 23 && mm <= 59
+  }
+  // IANA name: ASCII alnum / "-" / "_" / "+" with at least one "/".
+  let mut slash = false
+  let mut k = 0
+  while k < n {
+    let c = s[k].to_int()
+    if c == 47 {
+      slash = true
+    } else if (c >= 48 && c <= 57) == false &&
+      (c >= 65 && c <= 90) == false &&
+      (c >= 97 && c <= 122) == false && c != 45 && c != 95 && c != 43 {
+      return false
+    }
+    k = k + 1
+  }
+  slash
+}
+
+///|
+/// ECMA-402 InitializeDateTimeFormat option validation.
+fn intl_dtf_ctor_options(rt : RT, options : Value) -> Result[Unit, Flow] {
+  let tzv = match get_prop_accessor(rt, options, "timeZone") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (tzv is VUndefined) == false {
+    let ts = match to_string_checked(tzv, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if intl_dtf_timezone_ok(ts) == false {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid timeZone option")),
+      )
+    }
+  }
+  let keys : Array[String] = ["calendar", "numberingSystem"]
+  let mut i = 0
+  while i < keys.length() {
+    let v = match get_prop_accessor(rt, options, keys[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (v is VUndefined) == false {
+      let sv = match to_string_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if intl_dtf_key_ok(sv) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid " + keys[i] + " option")),
+        )
+      }
+    }
+    i = i + 1
+  }
+  let enums : Array[(String, Array[String])] = [
+    ("localeMatcher", ["lookup", "best fit"]),
+    ("hourCycle", ["h11", "h12", "h23", "h24"]),
+    ("dateStyle", ["full", "long", "medium", "short"]),
+    ("timeStyle", ["full", "long", "medium", "short"]),
+    ("weekday", ["narrow", "short", "long"]),
+    ("era", ["narrow", "short", "long"]),
+    ("year", ["numeric", "2-digit"]),
+    ("month", ["numeric", "2-digit", "narrow", "short", "long"]),
+    ("day", ["numeric", "2-digit"]),
+    ("dayPeriod", ["narrow", "short", "long"]),
+    ("hour", ["numeric", "2-digit"]),
+    ("minute", ["numeric", "2-digit"]),
+    ("second", ["numeric", "2-digit"]),
+    (
+      "timeZoneName",
+      ["short", "long", "shortOffset", "longOffset", "shortGeneric", "longGeneric"],
+    ),
+  ]
+  i = 0
+  while i < enums.length() {
+    let (k, allowed) = enums[i]
+    let v = match get_prop_accessor(rt, options, k) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (v is VUndefined) == false {
+      let sv = match to_string_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let mut ok = false
+      let mut j = 0
+      while j < allowed.length() {
+        if allowed[j] == sv {
+          ok = true
+        }
+        j = j + 1
+      }
+      if ok == false {
+        return Err(FThrow(error_obj(rt, "RangeError", "invalid " + k + " option")))
+      }
+    }
+    i = i + 1
+  }
+  let fsv = match get_prop_accessor(rt, options, "fractionalSecondDigits") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (fsv is VUndefined) == false {
+    let d = match to_number_checked(fsv, rt) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if is_nan(d) || d < 1.0 || d > 3.0 || floor_d(d) != d {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "invalid fractionalSecondDigits option")),
+      )
+    }
+  }
+  Ok(())
+}
+
+///|
 fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit, Flow] {
   // (constructor dispatch name, option key, allowed String values)
   let table : Array[(String, String, Array[String])] = [
@@ -7791,6 +7989,9 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
     }
     i = i + 1
   }
+  if name == "Intl.DateTimeFormat" {
+    return intl_dtf_ctor_options(rt, options)
+  }
   Ok(())
 }
 
@@ -7871,6 +8072,10 @@ fn call_native_new_t(
     return ch23_apply_newtarget_proto(rt, r, name, new_target)
   }
   if name == "Intl.DateTimeFormat" {
+    match intl_enum_options(rt, name, args) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     let r = intl_dtformat_new(rt)
     // ECMA-402: resolvedOptions() reports the constructor's options bag
     // (date-time-options.js); the dedicated branch needs the same stash as
