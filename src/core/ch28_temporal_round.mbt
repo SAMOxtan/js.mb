@@ -866,6 +866,17 @@ fn tm_difference(
     Ok(o) => (o.lr, o.sr, o.mode, o.increment)
     Err(e) => return Err(e)
   }
+  // 28.x DifferenceZonedDateTime / lumen diff_zdt: TimeZoneEquals is
+  // required ONLY for a calendar/date-unit largestUnit. Time-unit
+  // largestUnits subtract exact epoch instants across any zones.
+  // Same tm_tz_equal exit as equals() in ch28_temporal_dispatch.mbt
+  // (Asia/Calcutta == Asia/Kolkata, Asia/Colombo != Asia/Calcutta).
+  if cname == "ZonedDateTime" && lr <= 3 &&
+    tm_tz_equal(tm_zdt_tzid(rt, id), tm_zdt_tzid(rt, oid)) == false {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "cannot compare different time zones")),
+    )
+  }
   // Calendar-unit differences need the relative ISO dates, not just an
   // absolute epoch difference.
   if lr <= 1 {

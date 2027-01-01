@@ -339,12 +339,16 @@ fn tm_point_date(rt : RT, id : Int32, cname : String) -> (Int32, Int32, Int32) {
   // is taken between the FIRST DAYS of the two months. The "day" slot is
   // the referenceISODay (which a string like "+275760-09-30" sets to 30)
   // and must not drive the ISODateWithinLimits check of the endpoint.
-  if cname == "PlainYearMonth" && mo >= 1 && mo <= 12 {
-    return (y, mo, 1)
-  }
   let point_cal = match tm_get(rt, id, "calendarId") {
     VStr(c) => c
     _ => "iso8601"
+  }
+  // A 13-month calendar's last month is ordinal 13 (coptic M13, hebrew
+  // leap-year M12); the ISO 12-month bound dropped it to the (1970,1,1)
+  // fallback and made both endpoints of the difference equal.
+  if cname == "PlainYearMonth" && mo >= 1 &&
+    mo <= tm_cal_months_in_year(point_cal, y) {
+    return (y, mo, 1)
   }
   if mo >= 1 && mo <= tm_cal_months_in_year(point_cal, y) && d >= 1 {
     return (y, mo, d)

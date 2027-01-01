@@ -171,6 +171,29 @@ fn tm_nudge_receiver(
   let fields : Array[Double] = [
     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
   ]
+  // Calendar-month axis for the PlainYearMonth default. Must precede the
+  // sign0 fast return: tm_nudge_pdt_diff's ISO axis has already collapsed
+  // both endpoints by then (dd0 == 0, time_sign == 0).
+  if cname == "PlainYearMonth" && sr == 1 && inc == 1.0 {
+    let pym_cal = match tm_get(rt, id, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    if pym_cal != "iso8601" {
+      let sm = tm_cal_serial_month(pym_cal, dest.0, dest.1) -
+        tm_cal_serial_month(pym_cal, anchor.0, anchor.1)
+      if lr == 0 {
+        let (dy, dm, _) = tm_cal_date_until(
+          pym_cal, anchor, dest, false, true,
+        )
+        fields[0] = dy.to_double()
+        fields[1] = dm.to_double()
+      } else {
+        fields[1] = sm.to_double()
+      }
+      return Ok(fields)
+    }
+  }
   if sign0 == 0.0 {
     return Ok(fields)
   }
