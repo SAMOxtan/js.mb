@@ -1184,16 +1184,26 @@ fn tm_plain_from_bag(
         if mcv < 1 || mcv > mc_top || (leap_code && leap_ok == false) {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
-        let mut ord = tm_cal_month_ordinal(cal_mc, y, t)
+        // 28.x CalendarResolveFields: monthCode -> ordinal is resolved
+        // on the bag's REAL year, not the 2000..2399 overflow fold above.
+        let mc_y = if cname == "PlainMonthDay" {
+          match f.year {
+            VNum(v) if v > -100000.0 && v < 100000.0 => v.to_int()
+            _ => y
+          }
+        } else {
+          y
+        }
+        let mut ord = tm_cal_month_ordinal(cal_mc, mc_y, t)
         // 28.x CalendarResolveFields: a leap monthCode that does not exist
         // in this year constrains to the corresponding ordinary month.
-        if (ord < 1 || ord > tm_cal_months_in_year(cal_mc, y)) &&
+        if (ord < 1 || ord > tm_cal_months_in_year(cal_mc, mc_y)) &&
           overflow == "constrain" && leap_code {
           let plain_code = slice_str(t, 0, 3)
-          ord = tm_cal_month_ordinal(cal_mc, y, plain_code)
+          ord = tm_cal_month_ordinal(cal_mc, mc_y, plain_code)
           mc_cached = VStr(plain_code)
         }
-        if ord < 1 || ord > tm_cal_months_in_year(cal_mc, y) {
+        if ord < 1 || ord > tm_cal_months_in_year(cal_mc, mc_y) {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
         if mo != 0 && mo != ord {
@@ -1324,7 +1334,7 @@ fn tm_plain_from_bag(
   }
   tm_set(rt, nid, "calendarId", VStr(resolved_cal))
   match mc_cached {
-    VStr(mcs) if mcs.length() == 4 =>
+    VStr(mcs) if mcs.length() >= 3 =>
       tm_set(rt, nid, "_monthCode", VStr(mcs))
     _ => ()
   }

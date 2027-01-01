@@ -1264,6 +1264,11 @@ fn tm_with(
         )
     }
   }
+  // 28.x CalendarResolveFields: `month` excludes `monthCode`; drop the
+  // cache copied by tm_new_like when only the ordinal is supplied.
+  if (f.month is VUndefined) == false && (f.monthCode is VUndefined) {
+    tm_set(rt, nid, "_monthCode", VUndefined)
+  }
   let iso : Array[(String, Value)] = [
     ("year", if f.year is VUndefined { era_year_value } else { f.year }),
     ("month", f.month),
