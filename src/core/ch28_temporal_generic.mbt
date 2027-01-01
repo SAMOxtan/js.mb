@@ -544,16 +544,30 @@ fn tm_method_generic(
     } else {
       y = ni
     }
-    // CalendarDateFromFields with the default "constrain" overflow.
-    let maxd = tm_days_in_month(y, mo)
+    // CalendarDateFromFields with the default "constrain" overflow:
+    // month lengths and the range check follow the RECEIVER's calendar
+    // (a 13-month axis has a 13th ordinal month). Same idiom as the
+    // property-bag / arithmetic / with() paths.
+    let pd_cal = match tm_get(rt, id, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    let maxd = tm_cal_days_in_month(pd_cal, y, mo)
     if d < 1 {
       d = 1
     } else if d > maxd {
       d = maxd
     }
-    match tm_iso_range(rt, y, mo, d) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    if pd_cal == "iso8601" {
+      match tm_iso_range(rt, y, mo, d) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      match tm_cal_range(rt, y, mo, d, pd_cal) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
     let nid = obj_id_of(tm_new_like(rt, id, "PlainDate"))
     tm_set(rt, nid, "year", VNum(y.to_double()))
