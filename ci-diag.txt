@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=53142463240 sha=8a201b1dbea64b3882bb8e62bd9b4ceea4da7cd65c618f65a5ae7b49d865609d) ===
-run_id=53142463240 sha=8a201b1dbea64b3882bb8e62bd9b4ceea4da7cd65c618f65a5ae7b49d865609d
+=== standard build diagnostics (run_id=53146095336 sha=87ede483ac5eeda6e7c3791c195f6c01724c3cd640989737e83a557328964bee) ===
+run_id=53146095336 sha=87ede483ac5eeda6e7c3791c195f6c01724c3cd640989737e83a557328964bee
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/efa43554-b043-4596-ac38-2f883b574cf6.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/3ad3609a-ade3-48b9-9bc5-12603cd9e16b.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -195,30 +195,30 @@ Warning: [0001]
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1347:9 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1403:9 ]
       │
- 1347 │     let local = tm_dec_mul_small(
+ 1403 │     let local = tm_dec_mul_small(
       │         ──┬──  
       │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1351:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1407:19 ]
       │
- 1351 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+ 1407 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1351:53 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1407:53 ]
       │
- 1351 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+ 1407 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
       │                                                     ──┬──  
       │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1356:25 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1412:25 ]
       │
- 1356 │     let ep = tm_dec_sub(local, off)
+ 1412 │     let ep = tm_dec_sub(local, off)
       │                         ──┬──  
       │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -328,30 +328,30 @@ Warning: [0001]
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7520:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7664:13 ]
       │
- 7520 │     let mut this_env = -1
+ 7664 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7727:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7871:13 ]
       │
- 7727 │         let returned_external = obj_id_of(result) >= 0 &&
+ 7871 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7734:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7878:13 ]
       │
- 7734 │         let fresh = obj_id_of(result) >= arena_before
+ 7878 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7746:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7890:13 ]
       │
- 7746 │         let brand_result = match result {
+ 7890 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
@@ -593,30 +593,30 @@ Warning: [0001]
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1347:9 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1403:9 ]
       │
- 1347 │     let local = tm_dec_mul_small(
+ 1403 │     let local = tm_dec_mul_small(
       │         ──┬──  
       │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1351:19 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1407:19 ]
       │
- 1351 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+ 1407 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
       │                   ──┬──  
       │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1351:53 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1407:53 ]
       │
- 1351 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+ 1407 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
       │                                                     ──┬──  
       │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
 Warning: [0035]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1356:25 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1412:25 ]
       │
- 1356 │     let ep = tm_dec_sub(local, off)
+ 1412 │     let ep = tm_dec_sub(local, off)
       │                         ──┬──  
       │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
 ──────╯
@@ -726,30 +726,30 @@ Warning: [0001]
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7520:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7664:13 ]
       │
- 7520 │     let mut this_env = -1
+ 7664 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7727:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7871:13 ]
       │
- 7727 │         let returned_external = obj_id_of(result) >= 0 &&
+ 7871 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7734:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7878:13 ]
       │
- 7734 │         let fresh = obj_id_of(result) >= arena_before
+ 7878 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7746:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7890:13 ]
       │
- 7746 │         let brand_result = match result {
+ 7890 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
