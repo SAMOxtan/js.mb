@@ -1226,7 +1226,7 @@ fn tm_plain_from_bag(
   }
   // 28.x CalendarDateFromFields with the given overflow.
   let cal_for_days = match f.calendar {
-    VStr(cs) => tm_lower(cs)
+    VStr(cs) => tm_cldr_cal_alias(cs)
     _ => "iso8601"
   }
   if overflow == "reject" {
@@ -1281,7 +1281,21 @@ fn tm_plain_from_bag(
   // dropped; only the 4-arg constructor / from(PlainMonthDay) carries a
   // custom reference ISO year. toString(always) reads this field.
   let sy = if cname == "PlainMonthDay" { 1972 } else { y }
-  tm_set_date(rt, nid, sy, mo, d)
+  // 28.x cal_to_iso for CanonicalizeUValue("ca") alias property bags.
+  let alias_bag = match f.calendar {
+    VStr(cs) => tm_cldr_cal_alias(cs) != tm_lower(cs)
+    _ => false
+  }
+  let tab_islamic = cal_for_days == "islamic-civil" ||
+    cal_for_days == "islamic-tbla" || cal_for_days == "islamic-umalqura"
+  let (set_y, set_m, set_d) = if alias_bag && tab_islamic &&
+    cname != "PlainMonthDay" {
+    let dn = tm_cal_days_from_civil(cal_for_days, y, mo, d) - 492148
+    tm_civil_from_days(dn)
+  } else {
+    (sy, mo, d)
+  }
+  tm_set_date(rt, nid, set_y, set_m, set_d)
   let resolved_cal = match f.calendar {
     VStr(cs) =>
       if tm_is_cldr_calendar(cs) {

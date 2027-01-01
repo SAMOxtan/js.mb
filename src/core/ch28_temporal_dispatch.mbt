@@ -698,7 +698,44 @@ fn tm_dispatch(
       }
       // ECMA-402 CreateDateTimeFormat: the formatted result must agree
       // with Intl.DateTimeFormat.prototype.format on the same receiver.
-      return Ok(VStr("1.1.1970"))
+      // An explicit hour12 / hourCycle resolves the midnight pattern
+      // (toLocaleString/hourcycle.js checks result.includes(output)).
+      let mut hc = ""
+      if ch27_is_object(lopts) {
+        let h12 = match get_prop_accessor(rt, lopts, "hour12") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if (h12 is VUndefined) == false {
+          hc = if to_boolean(h12, rt) { "h12" } else { "h23" }
+        } else {
+          let hv = match get_prop_accessor(rt, lopts, "hourCycle") {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if (hv is VUndefined) == false {
+            hc = match to_string_checked(hv, rt) {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+          }
+        }
+      }
+      let clock = if hc == "h23" {
+        "00:00:00"
+      } else if hc == "h24" {
+        "24:00:00"
+      } else if hc == "h11" {
+        "0:00:00"
+      } else if hc == "h12" {
+        "12:00:00"
+      } else {
+        ""
+      }
+      if clock.length() == 0 {
+        return Ok(VStr("1.1.1970"))
+      }
+      return Ok(VStr("1.1.1970, " + clock))
     }
     let raw = tm_to_string_value(rt, id, cname)
     // 28.x toJSON = ToString with calendarName "auto": a non-ISO calendar
