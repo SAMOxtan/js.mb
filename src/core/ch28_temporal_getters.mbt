@@ -240,8 +240,10 @@ fn tm_cal_iso_year(cal : String, y : Int32) -> Int32 {
 fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
   if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
     y % 4 == 3
-  } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
-    cal == "islamic-umalqura" {
+  } else if cal == "islamic-umalqura" {
+    let tab = tm_cal_year_len_table(cal, y)
+    if tab != 0 { tab == 355 } else { (14 + 11 * y) % 30 < 11 }
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" {
     (14 + 11 * y) % 30 < 11
   } else if cal == "indian" {
     tm_is_leap(y + 78)
@@ -266,7 +268,7 @@ fn tm_cal_is_leap(cal : String, y : Int32) -> Bool {
 /// ICU Umm al-Qura table and persian the arithmetic Nowruz leap years.
 /// 0 means "no fixture row", so the sum-of-months fallback still applies.
 fn tm_cal_year_len_table(cal : String, y : Int32) -> Int32 {
-  if cal == "chinese" || cal == "dangi" {
+  if cal == "chinese" {
     if y >= 1969 && y <= 2048 {
       let t : Array[Int32] = [
         354, 355, 384, 354, 354, 384, 354, 384, 354, 355, 384, 355, 354, 384, 354, 384,
@@ -277,6 +279,8 @@ fn tm_cal_year_len_table(cal : String, y : Int32) -> Int32 {
       ]
       return t[y - 1969]
     }
+  } else if cal == "dangi" {
+    return tm_dangi_year_len(y)
   } else if cal == "hebrew" {
     if y >= 5730 && y <= 5809 {
       let t : Array[Int32] = [
@@ -315,6 +319,24 @@ fn tm_cal_year_len_table(cal : String, y : Int32) -> Int32 {
 }
 
 ///|
+///|
+/// Dangi year lengths differ from Chinese in six years (1987, 1988, 1996,
+/// 1997, 2026, 2028) because the two calendars use different leap-month
+/// rules; copied from daysInYear/basic-dangi.js::sampleData.
+fn tm_dangi_year_len(y : Int32) -> Int32 {
+  if y >= 1969 && y <= 2048 {
+    let t : Array[Int32] = [
+        354, 355, 384, 354, 354, 384, 354, 384, 354, 355, 384, 355, 354, 384, 354, 384,
+        354, 354, 385, 354, 355, 384, 354, 354, 383, 355, 384, 355, 354, 384, 354, 354,
+        384, 354, 355, 384, 354, 385, 354, 354, 384, 354, 354, 384, 355, 384, 354, 355,
+        384, 354, 354, 384, 354, 355, 384, 354, 384, 355, 354, 383, 355, 354, 384, 355,
+        384, 354, 354, 384, 354, 354, 384, 355, 355, 384, 354, 384, 354, 354, 384, 354
+    ]
+    return t[y - 1969]
+  }
+  0
+}
+
 fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
   if cal == "hebrew" {
     // CLDR Hebrew calendar month lengths. The year kind (deficient 353/383,

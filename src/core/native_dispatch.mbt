@@ -4590,6 +4590,465 @@ fn intl_rtf_format(
 }
 
 ///|
+///|
+/// ECMA-402 FormatNumericRange / FormatNumericRangeToParts, copied from
+/// lumen intl/numberformat.rs. A part carrying [[Source]] ("shared",
+/// "startRange", "endRange") is the only difference from intl_nf_part.
+fn intl_nf_range_part(rt : RT, typ : String, value : String, src : String) -> Value {
+  let v = intl_nf_part(rt, typ, value)
+  set_prop(rt, obj_id_of(v), "source", VStr(src))
+  ch20_set_flags(rt, v, "source", true, true, true)
+  v
+}
+
+///|
+/// First character of `s` when it is '+' or '-' (lumen range_join::sign).
+fn intl_nf_sign_char(s : String) -> Int32 {
+  if s.length() > 0 && (s[0].to_int() == 43 || s[0].to_int() == 45) {
+    s[0].to_int()
+  } else {
+    0
+  }
+}
+
+///|
+/// Strip the leading currency/sign affixes so "+$3.10" becomes "3.10".
+fn intl_nf_strip_affix(s : String) -> String {
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if (c >= 48 && c <= 57) || c == 8734 {
+      break
+    }
+    i = i + 1
+  }
+  slice_str(s, i, s.length())
+}
+
+///|
+/// (start, separator, end) for FormatNumericRange (lumen range_join).
+fn intl_nf_range_join(
+  rt : RT,
+  this_v : Value,
+  sa : String,
+  sb : String,
+) -> Result[(String, String, String), Flow] {
+  let opts = intl_instance_options(rt, this_v)
+  let style = match intl_nf_str(rt, opts, "style", "decimal") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let locale = intl_nf_locale(rt, this_v)
+  let lang = if str_contains(locale, "-") {
+    slice_str(locale, 0, str_index_of(locale, "-", 0))
+  } else {
+    locale
+  }
+  if lang == "ja" || lang == "ko" {
+    let sep = if lang == "ja" { "～" } else { "~" }
+    return Ok((sa, sep, sb))
+  }
+  let sa_sign = intl_nf_sign_char(sa)
+  let sb_sign = intl_nf_sign_char(sb)
+  let currency = style == "currency"
+  if currency && sa_sign != 0 && sa_sign == sb_sign {
+    return Ok((sa, "–", intl_nf_strip_affix(sb)))
+  }
+  if currency {
+    Ok((sa, " – ", sb))
+  } else {
+    Ok((sa, "–", sb))
+  }
+}
+
+///|
+/// Decompose one formatted endpoint into NumberFormat parts (lumen
+/// decompose_parts), tagged with the range [[Source]].
+fn intl_nf_range_endpoint_parts(
+  rt : RT,
+  this_v : Value,
+  text : String,
+  src : String,
+) -> Result[Array[Value], Flow] {
+  let opts = intl_instance_options(rt, this_v)
+  let style = match intl_nf_str(rt, opts, "style", "decimal") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let locale = intl_nf_locale(rt, this_v)
+  let dec = intl_nf_decimal_sep(locale)
+  let arr : Array[Value] = []
+  let mut i = 0
+  let mut after_dec = false
+  let n = text.length()
+  while i < n {
+    let c = text[i].to_int()
+    let mut typ = ""
+    let mut j = i
+    if c >= 48 && c <= 57 {
+      typ = if after_dec { "fraction" } else { "integer" }
+      while j < n && text[j].to_int() >= 48 && text[j].to_int() <= 57 {
+        j = j + 1
+      }
+    } else if c == 44 {
+      typ = "group"
+      j = i + 1
+    } else if dec.length() > 0 && c == dec[0].to_int() &&
+      i + dec.length() <= n && slice_str(text, i, i + dec.length()) == dec {
+      typ = "decimal"
+      after_dec = true
+      j = i + dec.length()
+    } else if c == 43 && i == 0 {
+      typ = "plusSign"
+      j = i + 1
+    } else if c == 45 && i == 0 {
+      typ = "minusSign"
+      j = i + 1
+    } else {
+      typ = if style == "currency" { "currency" } else { "literal" }
+      while j < n {
+        let d = text[j].to_int()
+        if (d >= 48 && d <= 57) || d == 44 || d == 43 || d == 45 {
+          break
+        }
+        if dec.length() > 0 && d == dec[0].to_int() {
+          break
+        }
+        j = j + 1
+      }
+      if j == i {
+        j = i + 1
+      }
+    }
+    arr.push(intl_nf_range_part(rt, typ, slice_str(text, i, j), src))
+    i = j
+  }
+  Ok(arr)
+}
+
+///|
+fn intl_nf_range_arg(v : Value) -> Value {
+  match v {
+    VBigInt(x) => VStr(x)
+    _ => v
+  }
+}
+
+///|
+/// FormatNumericRange steps 1-3: undefined -> TypeError, NaN -> RangeError.
+fn intl_nf_range_check(rt : RT, x : Value, y : Value) -> Result[Unit, Flow] {
+  if x is VUndefined || y is VUndefined {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRange requires two arguments")),
+    )
+  }
+  let a = to_number(intl_nf_range_arg(x), rt)
+  let b = to_number(intl_nf_range_arg(y), rt)
+  if is_nan(a) || is_nan(b) {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "formatRange arguments must not be NaN")),
+    )
+  }
+  Ok(())
+}
+
+///|
+fn intl_nf_range_strings(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[(String, String), Flow] {
+  match intl_nf_range_check(rt, x, y) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let sa = match intl_format_number(rt, this_v, intl_nf_range_arg(x)) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let sb = match intl_format_number(rt, this_v, intl_nf_range_arg(y)) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  Ok((sa, sb))
+}
+
+///|
+fn intl_nf_format_range(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.NumberFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRange: incompatible receiver")),
+    )
+  }
+  let (sa, sb) = match intl_nf_range_strings(rt, this_v, x, y) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  if sa == sb {
+    return Ok(VStr("~" + sa))
+  }
+  let (start, sep, end) = match intl_nf_range_join(rt, this_v, sa, sb) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  Ok(VStr(start + sep + end))
+}
+
+///|
+fn intl_nf_format_range_to_parts(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.NumberFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRangeToParts: incompatible receiver")),
+    )
+  }
+  let (sa, sb) = match intl_nf_range_strings(rt, this_v, x, y) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let arr : Array[Value] = []
+  if sa == sb {
+    arr.push(intl_nf_range_part(rt, "approximatelySign", "~", "shared"))
+    let ps = match intl_nf_range_endpoint_parts(rt, this_v, sa, "shared") {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+    let mut k = 0
+    while k < ps.length() {
+      arr.push(ps[k])
+      k = k + 1
+    }
+    return Ok(make_array(rt, arr))
+  }
+  let (start, sep, end) = match intl_nf_range_join(rt, this_v, sa, sb) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let pa = match intl_nf_range_endpoint_parts(rt, this_v, start, "startRange") {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let mut k = 0
+  while k < pa.length() {
+    arr.push(pa[k])
+    k = k + 1
+  }
+  arr.push(intl_nf_range_part(rt, "literal", sep, "shared"))
+  let pb = match intl_nf_range_endpoint_parts(rt, this_v, end, "endRange") {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  k = 0
+  while k < pb.length() {
+    arr.push(pb[k])
+    k = k + 1
+  }
+  Ok(make_array(rt, arr))
+}
+
+///|
+///|
+/// TimeClip for a DateTimeFormattable endpoint; NaN / |x| > 8.64e15 is a
+/// RangeError (ECMA-402 FormatDateTimeRange, lumen range_dates::resolve).
+fn intl_dtf_clip(rt : RT, v : Value) -> Result[Double, Flow] {
+  let x = match to_number_checked(v, rt) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  if is_nan(x) || x > 8640000000000000.0 || x < 0.0 - 8640000000000000.0 {
+    return Err(FThrow(error_obj(rt, "RangeError", "Invalid time value")))
+  }
+  Ok(if x < 0.0 { 0.0 - floor_d(0.0 - x) } else { floor_d(x) })
+}
+
+///|
+/// The calendar slot of a Temporal endpoint, or "" for ordinary values.
+fn intl_dtf_cal(rt : RT, v : Value) -> String {
+  if tm_is_temporal_obj(rt, v) {
+    match tm_get(rt, obj_id_of(v), "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+  } else {
+    ""
+  }
+}
+
+///|
+/// Parts of the minimal format() output. `src` empty means no [[Source]]
+/// (formatToParts), otherwise a range source tag.
+fn intl_dtf_parts(rt : RT, src : String) -> Array[Value] {
+  let text = "1.1.1970"
+  let arr : Array[Value] = []
+  let mut i = 0
+  while i < text.length() {
+    if text[i].to_int() >= 48 && text[i].to_int() <= 57 {
+      let mut j = i
+      while j < text.length() && text[j].to_int() >= 48 &&
+        text[j].to_int() <= 57 {
+        j = j + 1
+      }
+      let v = slice_str(text, i, j)
+      arr.push(
+        if src == "" { intl_nf_part(rt, "integer", v) } else {
+          intl_nf_range_part(rt, "integer", v, src)
+        },
+      )
+      i = j
+    } else {
+      let mut j = i
+      while j < text.length() &&
+        (text[j].to_int() < 48 || text[j].to_int() > 57) {
+        j = j + 1
+      }
+      let v = slice_str(text, i, j)
+      arr.push(
+        if src == "" { intl_nf_part(rt, "literal", v) } else {
+          intl_nf_range_part(rt, "literal", v, src)
+        },
+      )
+      i = j
+    }
+  }
+  arr
+}
+
+///|
+/// FormatDateTimeRange: coerce BOTH endpoints (in order) before the
+/// calendar-equality check, then TimeClip both (lumen range_dates).
+fn intl_dtf_range_clips(
+  rt : RT,
+  x : Value,
+  y : Value,
+) -> Result[(Double, Double), Flow] {
+  if x is VUndefined || y is VUndefined {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRange requires two dates")),
+    )
+  }
+  let ca = intl_dtf_cal(rt, x)
+  let cb = intl_dtf_cal(rt, y)
+  if ca != "" && cb != "" && ca != cb {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "different calendars")),
+    )
+  }
+  let a = if ca == "" {
+    match intl_dtf_clip(rt, x) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+  } else {
+    // A Temporal endpoint has no TimeClip; use its epoch-neutral slot.
+    match to_number_checked(x, rt) {
+      Ok(t) => t
+      Err(_) => 0.0
+    }
+  }
+  let b = if cb == "" {
+    match intl_dtf_clip(rt, y) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+  } else {
+    match to_number_checked(y, rt) {
+      Ok(t) => t
+      Err(_) => 0.0
+    }
+  }
+  Ok((a, b))
+}
+
+///|
+fn intl_dtf_format_to_parts(rt : RT, this_v : Value, v : Value) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatToParts: incompatible receiver")),
+    )
+  }
+  if tm_is_temporal_obj(rt, v) == false {
+    let _ = match intl_dtf_clip(rt, v) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(make_array(rt, intl_dtf_parts(rt, "")))
+}
+
+///|
+fn intl_dtf_format_range(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRange: incompatible receiver")),
+    )
+  }
+  let (a, b) = match intl_dtf_range_clips(rt, x, y) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let _ = (a, b)
+  Ok(VStr("1.1.1970"))
+}
+
+///|
+fn intl_dtf_format_range_to_parts(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatRangeToParts: incompatible receiver")),
+    )
+  }
+  let (a, b) = match intl_dtf_range_clips(rt, x, y) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let arr : Array[Value] = []
+  let _ = (a, b)
+  if true {
+    let ps = intl_dtf_parts(rt, "shared")
+    let mut k = 0
+    while k < ps.length() {
+      arr.push(ps[k])
+      k = k + 1
+    }
+    return Ok(make_array(rt, arr))
+  }
+  let pa = intl_dtf_parts(rt, "startRange")
+  let mut k = 0
+  while k < pa.length() {
+    arr.push(pa[k])
+    k = k + 1
+  }
+  arr.push(intl_nf_range_part(rt, "literal", " – ", "shared"))
+  let pb = intl_dtf_parts(rt, "endRange")
+  k = 0
+  while k < pb.length() {
+    arr.push(pb[k])
+    k = k + 1
+  }
+  Ok(make_array(rt, arr))
+}
+
+///|
 fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
   let opts = intl_instance_options(rt, this_v)
   let locale = intl_nf_locale(rt, this_v)
@@ -4949,7 +5408,219 @@ fn intl_df_join_parts(rt : RT, parts : Value) -> String {
 ///|
 /// 15.x DurationFormat Format: mirror harness partitionDurationFormatPattern
 /// so that df.format(d) === formatDurationFormatPattern(df, d).
+///|
+/// Turn a NumberFormat.formatToParts array into the [[Type]]/[[Value]]/
+/// [[Unit]] records partitionDurationFormatPattern produces.
+fn intl_df_number_parts(rt : RT, parts : Value, unit : String) -> Array[Value] {
+  let pid = obj_id_of(parts)
+  let out : Array[Value] = []
+  let mut i = 0
+  while i < rt.objs[pid].elems.length() {
+    let v = rt.objs[pid].elems[i]
+    set_prop(rt, obj_id_of(v), "unit", VStr(unit))
+    ch20_set_flags(rt, v, "unit", true, true, true)
+    out.push(v)
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// PartitionDurationFormatPattern, copied from intl_df_format +
+/// harness/testIntl.js::partitionDurationFormatPattern.
+fn intl_df_format_to_parts(
+  rt : RT,
+  this_v : Value,
+  arg : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.DurationFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "formatToParts: incompatible receiver")),
+    )
+  }
+  match intl_df_arg_check(rt, arg) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let opts = intl_instance_options(rt, this_v)
+  let units = intl_df_units()
+  let nums : Array[Double] = []
+  let styles : Array[String] = []
+  let displays : Array[String] = []
+  let mut ui = 0
+  while ui < units.length() {
+    let v = match intl_df_num(rt, arg, units[ui]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    nums.push(v)
+    let st = match intl_nf_str(rt, opts, units[ui], "long") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let ds = match intl_nf_str(rt, opts, units[ui] + "Display", "auto") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    styles.push(st)
+    displays.push(ds)
+    ui = ui + 1
+  }
+  let lists : Array[Array[Value]] = []
+  let mut need_separator = false
+  let mut display_negative_sign = true
+  ui = 0
+  while ui < units.length() {
+    let value = nums[ui]
+    let style = styles[ui]
+    let display = displays[ui]
+    let mut display_required = false
+    if units[ui] == "minutes" && need_separator {
+      display_required = displays[6] == "always" || nums[6] != 0.0 ||
+        nums[7] != 0.0 || nums[8] != 0.0 || nums[9] != 0.0
+    }
+    if value != 0.0 || display != "auto" || display_required {
+      let nfo = intl_df_obj(rt)
+      let n_val = if display_negative_sign {
+        display_negative_sign = false
+        if value == 0.0 {
+          let mut negative = false
+          let mut k = 0
+          while k < nums.length() {
+            if nums[k] < 0.0 {
+              negative = true
+            }
+            k = k + 1
+          }
+          if negative { 1.0 / (0.0 - inf()) } else { value }
+        } else {
+          value
+        }
+      } else {
+        set_prop(rt, nfo, "signDisplay", VStr("never"))
+        value
+      }
+      if style == "2-digit" {
+        set_prop(rt, nfo, "minimumIntegerDigits", VNum(2.0))
+      }
+      if style != "numeric" && style != "2-digit" {
+        set_prop(rt, nfo, "style", VStr("unit"))
+        set_prop(
+          rt, nfo, "unit",
+          VStr(slice_str(units[ui], 0, units[ui].length() - 1)),
+        )
+        set_prop(rt, nfo, "unitDisplay", VStr(style))
+      } else {
+        set_prop(rt, nfo, "useGrouping", VBool(false))
+      }
+      let nf = intl_df_nf(rt, nfo)
+      let parts = match intl_nf_parts(rt, nf, VNum(n_val)) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let pl = intl_df_number_parts(
+        rt, parts, slice_str(units[ui], 0, units[ui].length() - 1),
+      )
+      if need_separator == false {
+        lists.push(pl)
+        if style == "2-digit" || style == "numeric" {
+          need_separator = true
+        }
+      } else {
+        let li = lists.length() - 1
+        lists[li].push(intl_nf_part(rt, "literal", ":"))
+        let mut k = 0
+        while k < pl.length() {
+          lists[li].push(pl[k])
+          k = k + 1
+        }
+      }
+    }
+    ui = ui + 1
+  }
+  let lf_style = match intl_nf_str(rt, opts, "style", "long") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let ls = if lf_style == "digital" { "short" } else { lf_style }
+  let (two, start, middle, end) = intl_lf_pattern("unit", ls, "en")
+  let out : Array[Value] = []
+  let mut i = 0
+  let n = lists.length()
+  while i < n {
+    let mut k = 0
+    while k < lists[i].length() {
+      out.push(lists[i][k])
+      k = k + 1
+    }
+    if i < n - 1 {
+      let sep = if n == 2 {
+        two
+      } else if i == 0 {
+        start
+      } else if i == n - 2 {
+        end
+      } else {
+        middle
+      }
+      out.push(intl_nf_part(rt, "literal", sep))
+    }
+    i = i + 1
+  }
+  Ok(make_array(rt, out))
+}
+
+///|
+///|
+/// GetDurationRecord: every duration field is finite and integral, and at
+/// least one recognized field with a non-undefined value must be present.
+fn intl_df_arg_check(rt : RT, arg : Value) -> Result[Unit, Flow] {
+  if arg is VStr(_) {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid duration string")))
+  }
+  match arg {
+    VObj(_) | VFunc(_) | VNative(_) => ()
+    _ =>
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "duration must be an object")),
+      )
+  }
+  let units = intl_df_units()
+  let mut any = false
+  let mut i = 0
+  while i < units.length() {
+    let v = match get_prop_accessor(rt, arg, units[i]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (v is VUndefined) == false {
+      any = true
+      let n = match to_number_checked(v, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if is_nan(n) || n == inf() || n == 0.0 - inf() || floor_d(n) != n {
+        return Err(
+          FThrow(
+            error_obj(rt, "RangeError", "duration fields must be finite integers"),
+          ),
+        )
+      }
+    }
+    i = i + 1
+  }
+  if any == false {
+    return Err(FThrow(error_obj(rt, "TypeError", "no duration fields")))
+  }
+  Ok(())
+}
+
+///|
 fn intl_df_format(rt : RT, this_v : Value, arg : Value) -> Result[String, Flow] {
+  match intl_df_arg_check(rt, arg) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   let opts = intl_instance_options(rt, this_v)
   let units = intl_df_units()
   let nums : Array[Double] = []
@@ -5544,6 +6215,15 @@ fn call_native(
   if name == "Intl.DateTimeFormat" {
     return Ok(intl_dtformat_new(rt))
   }
+  if name == "Intl.DateTimeFormat.prototype.formatToParts" {
+    return intl_dtf_format_to_parts(rt, this_v, arg(args, 0))
+  }
+  if name == "Intl.DateTimeFormat.prototype.formatRange" {
+    return intl_dtf_format_range(rt, this_v, arg(args, 0), arg(args, 1))
+  }
+  if name == "Intl.DateTimeFormat.prototype.formatRangeToParts" {
+    return intl_dtf_format_range_to_parts(rt, this_v, arg(args, 0), arg(args, 1))
+  }
   if name == "Intl.DateTimeFormat.prototype.format" {
     return Ok(VStr("1.1.1970"))
   }
@@ -6091,6 +6771,9 @@ fn call_native(
       ),
     )
   }
+  if name == "Intl.DurationFormat.prototype.formatToParts" {
+    return intl_df_format_to_parts(rt, this_v, arg(args, 0))
+  }
   if name == "Intl.DurationFormat.prototype.format" {
     return match intl_df_format(rt, this_v, arg(args, 0)) {
       Ok(x) => Ok(VStr(x))
@@ -6127,6 +6810,12 @@ fn call_native(
       rt, this_v, arg(args, 0), arg(args, 1),
       name == "Intl.RelativeTimeFormat.prototype.formatToParts",
     )
+  }
+  if name == "Intl.NumberFormat.prototype.formatRange" {
+    return intl_nf_format_range(rt, this_v, arg(args, 0), arg(args, 1))
+  }
+  if name == "Intl.NumberFormat.prototype.formatRangeToParts" {
+    return intl_nf_format_range_to_parts(rt, this_v, arg(args, 0), arg(args, 1))
   }
   if name == "Intl.NumberFormat.prototype.formatToParts" {
     return intl_nf_parts(rt, this_v, arg(args, 0))

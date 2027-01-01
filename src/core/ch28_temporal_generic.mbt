@@ -616,6 +616,7 @@ fn tm_method_generic(
   // before creating the result. The generic projection used to ignore
   // the argument entirely (calendar-wrong-type.js "no exception was
   // thrown at all").
+  let mut new_cal = ""
   if m == "withCalendar" {
     // 28.x withCalendar(calendar): the argument is REQUIRED; an absent
     // or explicit undefined must not fall back to iso8601.
@@ -636,7 +637,7 @@ fn tm_method_generic(
       VStr(s) if tm_calendar_value_ok(s) => VStr("iso8601")
       _ => cv
     }
-    let _ = match tm_calendar(rt, cal_arg) {
+    new_cal = match tm_calendar(rt, cal_arg) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
@@ -662,6 +663,9 @@ fn tm_method_generic(
     // Do NOT change tm_new_like: from() copying a PlainYearMonth
     // instance must keep its non-1 referenceISODay.
     tm_set(rt, obj_id_of(nv), "day", VNum(1.0))
+  }
+  if new_cal != "" {
+    tm_set(rt, obj_id_of(nv), "calendarId", VStr(new_cal))
   }
   Ok(nv)
 }
