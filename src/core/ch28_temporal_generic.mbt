@@ -724,6 +724,9 @@ fn tm_method_generic(
     }
     tm_set(rt, oid2, "year", VNum(ny.to_double()))
     tm_set(rt, oid2, "calendarId", VStr(new_cal))
+    if new_cal == "iso8601" && old_cal != "iso8601" {
+      tm_set(rt, oid2, "_axisCal", VStr(old_cal))
+    }
   }
   Ok(nv)
 }

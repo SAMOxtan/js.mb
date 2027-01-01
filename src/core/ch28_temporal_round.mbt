@@ -1175,9 +1175,13 @@ fn tm_difference(
   }
   let a = tm_point_ns(rt, id, cname)
   let b = tm_point_ns(rt, oid, cname)
-  let epoch_cal = match tm_get(rt, id, "calendarId") {
+  let epoch_cal = match tm_get(rt, id, "_axisCal") {
     VStr(c) => c
-    _ => "iso8601"
+    _ =>
+      match tm_get(rt, id, "calendarId") {
+        VStr(c2) => c2
+        _ => "iso8601"
+      }
   }
   let diff = if epoch_cal != "iso8601" {
     let pa = tm_point_date(rt, id, cname)
