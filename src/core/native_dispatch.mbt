@@ -4420,7 +4420,7 @@ fn intl_rtf_auto_phrase(unit : String, key : String) -> String {
     } else if unit == "day" {
       "yesterday"
     } else {
-      "1 " + unit + " ago"
+      ""
     }
   } else if key == "1" {
     if unit == "year" || unit == "quarter" || unit == "month" ||
@@ -4429,7 +4429,7 @@ fn intl_rtf_auto_phrase(unit : String, key : String) -> String {
     } else if unit == "day" {
       "tomorrow"
     } else {
-      "in 1 " + unit
+      ""
     }
   } else {
     ""
@@ -4482,7 +4482,8 @@ fn intl_rtf_num_parts(
 ) -> Unit {
   let at = str_index_of(num, ".", 0)
   let ip = if at < 0 { num } else { slice_str(num, 0, at) }
-  let g = intl_rtf_group(ip)
+  // `num` is already intl_rtf_num_str's GROUPED string; only split it.
+  let g = ip
   let mut start = 0
   let mut j = 0
   while j < g.length() {
@@ -4567,8 +4568,8 @@ fn intl_rtf_format(
     }
     return Ok(VStr(phrase))
   }
-  let neg = format_num(n)
-  let past = n < 0.0 || (n == 0.0 && neg.length() > 0 && neg[0].to_int() == 45)
+  // 1.0 / -0.0 is -infinity: the printed sign is not a reliable -0 probe.
+  let past = n < 0.0 || (n == 0.0 && 1.0 / n == 0.0 - inf())
   let av = if n < 0.0 { 0.0 - n } else { n }
   let num = intl_rtf_num_str(format_num(av))
   let word = intl_rtf_unit_word(unit, style, av != 1.0)
