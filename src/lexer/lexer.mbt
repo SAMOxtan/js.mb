@@ -539,6 +539,19 @@ fn dec_str_to_double(digits : String, exp10 : Int32) -> Double {
     out.push(Int32::unsafe_to_char(units[ui].to_int()))
     ui = ui + 1
   }
+  // 12.9.3.3 MV of a StrDecimalLiteral with a huge exponent: no binary64
+  // can hold 10^(L-1+exp10) outside +/-400 decades. The exact algorithm
+  // below builds a big-decimal string one factor of 5 at a time, so
+  // `10e10000` (S9.3.1_A6_T1) would spin for 10000 growing iterations.
+  // Short-circuit only outside the generous margin; every in-range value
+  // keeps the bit-exact path.
+  let mag = out.length() - 1 + exp10
+  if mag > 400 {
+    return 1.0 / 0.0
+  }
+  if mag < 0 - 400 {
+    return 0.0
+  }
   let mut p = String::from_array(out)
   let mut q = "1"
   let k = exp10

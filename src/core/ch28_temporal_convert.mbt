@@ -1600,16 +1600,13 @@ fn tm_to_temporal(
           // "-271821-04-19T23:00-01:00[-01:00]" has date -100000001
           // days and must throw (ZonedDateTime/prototype/{since,until}/
           // argument-string-limits.js).
+          // Deferred: the wall-clock check belongs to
+          // GetPossibleEpochNanoseconds (offset "prefer"/"reject"), not to
+          // ParseTemporalZonedDateTimeString. "use"/"ignore" take the exact
+          // time from the offset and must accept these same strings
+          // (ZonedDateTime/from/argument-string-limits.js).
           let day_n = tm_days_from_civil(y, mo, d)
-          if day_n > 100000000 || day_n < 0 - 100000000 {
-            return Err(
-              FThrow(
-                error_obj(
-                  rt, "RangeError", "date-time is outside the representable range",
-                ),
-              ),
-            )
-          }
+          let wall_out = day_n > 100000000 || day_n < 0 - 100000000
           // InterpretISODateTimeOffset: the bracketed time-zone annotation
           // wins, and the epoch is localNs minus the string's UTC offset.
           let tzid = tm_resolve_zdt_tzid(s)
@@ -1632,11 +1629,14 @@ fn tm_to_temporal(
           // the annotation's time zone unless GetTemporalOffsetOption says
           // otherwise. Reading the option only here keeps the observable
           // "parse string before reading options" order intact.
+          let mut mode = ""
+          let mut mode_known = false
           if tm_iso_body_offset_present(s) && r0.offset_seconds != tzoff {
-            let mode = match tm_opt_read(rt, options, "offset", false) {
+            mode = match tm_opt_read(rt, options, "offset", false) {
               Ok(x) => x
               Err(e) => return Err(e)
             }
+            mode_known = true
             if mode == "ignore" {
               ns = tm_iso_epoch_ns(rt, { ..r0, offset_seconds: tzoff, })
             } else if mode == "use" || mode == "prefer" {
@@ -1645,6 +1645,26 @@ fn tm_to_temporal(
               return Err(
                 FThrow(
                   error_obj(rt, "RangeError", "offset does not match time zone"),
+                ),
+              )
+            }
+          }
+          if wall_out {
+            let m = if mode_known {
+              mode
+            } else {
+              match tm_opt_read(rt, options, "offset", false) {
+                Ok(x) => x
+                Err(e) => return Err(e)
+              }
+            }
+            // "" is the GetTemporalOffsetOption default "reject".
+            if for_relative || !(m == "use" || m == "ignore") {
+              return Err(
+                FThrow(
+                  error_obj(
+                    rt, "RangeError", "date-time is outside the representable range",
+                  ),
                 ),
               )
             }
