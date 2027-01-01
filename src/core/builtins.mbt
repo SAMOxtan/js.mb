@@ -1793,6 +1793,27 @@ fn init_runtime(rt : RT) -> Unit {
   let ltag = to_property_key(VSymbol("Symbol.toStringTag"), rt)
   set_prop(rt, proto_of(rt, "Intl.Locale"), ltag, VStr("Intl.Locale"))
   ch20_set_flags(rt, VObj(proto_of(rt, "Intl.Locale")), ltag, false, false, true)
+  // ECMA-402 8.1: %Intl%[@@toStringTag] = "Intl"; 9.3.3: each service
+  // constructor's prototype owns @@toStringTag = "Intl.<Name>" with the
+  // same W/E/C flags (test262 intl402/*/prototype/toStringTag/*). Reuse
+  // the otags loop's set_prop + ch20_set_flags pattern verbatim.
+  set_prop(rt, intl_id, ltag, VStr("Intl"))
+  ch20_set_flags(rt, VObj(intl_id), ltag, false, false, true)
+  let intl_tags : Array[String] = [
+    "Collator", "DateTimeFormat", "DisplayNames", "DurationFormat",
+    "ListFormat", "NumberFormat", "PluralRules", "RelativeTimeFormat",
+    "Segmenter",
+  ]
+  let mut ti = 0
+  while ti < intl_tags.length() {
+    let tn = "Intl." + intl_tags[ti]
+    let tpid = proto_of(rt, tn)
+    if tpid >= 0 {
+      set_prop(rt, tpid, ltag, VStr(tn))
+      ch20_set_flags(rt, VObj(tpid), ltag, false, false, true)
+    }
+    ti = ti + 1
+  }
   let mut lg = 0
   while lg < locale_getters.length() {
     let k = locale_getters[lg]

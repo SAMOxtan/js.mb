@@ -2045,6 +2045,14 @@ fn intl_resolved_options(
         "default"
       }
       let ext = intl_u_ext_value(rt, this_v, ext_key)
+      // CanonicalizeUValue("ca", ...) on the EXTENSION value too: CLDR
+      // aliases such as "islamicc" -> "islamic-civil" must resolve before
+      // checking the host's supported-identifier set.
+      let ext_can = if code == "ca" && ext.length() > 0 {
+        intl_u_alias(intl_u_aliases(), "ca", ext)
+      } else {
+        ext
+      }
       // testNumberFormat (66 rounding fixtures) constructs
       // `locale + "-u-nu-" + numbering` and skips the rounding assertions
       // whenever resolvedOptions().numberingSystem differs. With no
@@ -2062,11 +2070,11 @@ fn intl_resolved_options(
       }
       // GetOption / ResolveLocale ignore an extension value outside the
       // host's set of supported identifiers.
-      let ext_ok = ext.length() > 0 &&
-        (code == "ns" && intl_array_has(intl_numbering_systems(), ext) ||
-         code == "ca" && intl_array_has(intl_supported_calendars(), ext) ||
-         code == "co" && intl_array_has(intl_collations_for(lang), ext))
-      let mut sv = if ext_ok { ext } else { dflt }
+      let ext_ok = ext_can.length() > 0 &&
+        (code == "ns" && intl_array_has(intl_numbering_systems(), ext_can) ||
+         code == "ca" && intl_array_has(intl_supported_calendars(), ext_can) ||
+         code == "co" && intl_array_has(intl_collations_for(lang), ext_can))
+      let mut sv = if ext_ok { ext_can } else { dflt }
       if has_ev {
         let candidate = match to_string_checked(ev, rt) {
           Ok(x) => x
@@ -4327,6 +4335,260 @@ fn intl_nf_part(rt : RT, typ : String, value : String) -> Value {
 }
 
 ///|
+///|
+/// ECMA-402 RelativeTimeFormat: canonical singular unit, copied from
+/// test262's unit list (format/unit-invalid.js rejects everything else).
+fn intl_rtf_singular(u : String) -> String {
+  if u == "seconds" {
+    "second"
+  } else if u == "minutes" {
+    "minute"
+  } else if u == "hours" {
+    "hour"
+  } else if u == "days" {
+    "day"
+  } else if u == "weeks" {
+    "week"
+  } else if u == "months" {
+    "month"
+  } else if u == "quarters" {
+    "quarter"
+  } else if u == "years" {
+    "year"
+  } else {
+    u
+  }
+}
+
+///|
+fn intl_rtf_unit_ok(u : String) -> Bool {
+  let t = intl_rtf_singular(u)
+  t == "second" || t == "minute" || t == "hour" || t == "day" ||
+  t == "week" || t == "month" || t == "quarter" || t == "year"
+}
+
+///|
+/// CLDR en relative-time unit strings (formatToParts/en-us-style-short.js).
+fn intl_rtf_unit_word(unit : String, style : String, plural : Bool) -> String {
+  if style == "short" {
+    if unit == "second" {
+      "sec."
+    } else if unit == "minute" {
+      "min."
+    } else if unit == "hour" {
+      "hr."
+    } else if unit == "day" {
+      if plural { "days" } else { "day" }
+    } else if unit == "week" {
+      "wk."
+    } else if unit == "month" {
+      "mo."
+    } else if unit == "quarter" {
+      if plural { "qtrs." } else { "qtr." }
+    } else {
+      "yr."
+    }
+  } else if plural {
+    unit + "s"
+  } else {
+    unit
+  }
+}
+
+///|
+/// numeric:"auto" exceptions for en (unicode.org/cldr/charts/33/summary/en.html#1530),
+/// transcribed from format/en-us-numeric-auto.js and
+/// formatToParts/en-us-numeric-auto.js. "" means "no phrase, use the number".
+fn intl_rtf_auto_phrase(unit : String, key : String) -> String {
+  if key == "0" {
+    if unit == "year" || unit == "quarter" || unit == "month" ||
+      unit == "week" {
+      "this " + unit
+    } else if unit == "day" {
+      "today"
+    } else if unit == "hour" {
+      "this hour"
+    } else if unit == "minute" {
+      "this minute"
+    } else {
+      "now"
+    }
+  } else if key == "-1" {
+    if unit == "year" || unit == "quarter" || unit == "month" ||
+      unit == "week" {
+      "last " + unit
+    } else if unit == "day" {
+      "yesterday"
+    } else {
+      "1 " + unit + " ago"
+    }
+  } else if key == "1" {
+    if unit == "year" || unit == "quarter" || unit == "month" ||
+      unit == "week" {
+      "next " + unit
+    } else if unit == "day" {
+      "tomorrow"
+    } else {
+      "in 1 " + unit
+    }
+  } else {
+    ""
+  }
+}
+
+///|
+/// Group an integer digit string with "," every three digits (en-US).
+fn intl_rtf_group(d : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < d.length() {
+    if i > 0 && (d.length() - i) % 3 == 0 {
+      out = out + ","
+    }
+    out = out + char_of(d[i].to_int())
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn intl_rtf_num_str(s : String) -> String {
+  let at = str_index_of(s, ".", 0)
+  if at < 0 {
+    intl_rtf_group(s)
+  } else {
+    intl_rtf_group(slice_str(s, 0, at)) + "." +
+    slice_str(s, at + 1, s.length())
+  }
+}
+
+///|
+/// A NumberFormat-style part carrying the relative-time [[Unit]] field.
+fn intl_rtf_part(rt : RT, typ : String, value : String, unit : String) -> Value {
+  let v = intl_nf_part(rt, typ, value)
+  set_prop(rt, obj_id_of(v), "unit", VStr(unit))
+  ch20_set_flags(rt, v, "unit", true, true, true)
+  v
+}
+
+///|
+/// Expand the formatted number into integer / group / decimal / fraction
+/// parts, each tagged with `unit` (ECMA-402 FormatRelativeTimeToParts).
+fn intl_rtf_num_parts(
+  rt : RT,
+  arr : Array[Value],
+  num : String,
+  unit : String,
+) -> Unit {
+  let at = str_index_of(num, ".", 0)
+  let ip = if at < 0 { num } else { slice_str(num, 0, at) }
+  let g = intl_rtf_group(ip)
+  let mut start = 0
+  let mut j = 0
+  while j < g.length() {
+    if g[j].to_int() == 44 {
+      arr.push(intl_rtf_part(rt, "integer", slice_str(g, start, j), unit))
+      arr.push(intl_rtf_part(rt, "group", ",", unit))
+      start = j + 1
+    }
+    j = j + 1
+  }
+  arr.push(intl_rtf_part(rt, "integer", slice_str(g, start, g.length()), unit))
+  if at >= 0 {
+    arr.push(intl_rtf_part(rt, "decimal", ".", unit))
+    arr.push(
+      intl_rtf_part(rt, "fraction", slice_str(num, at + 1, num.length()), unit),
+    )
+  }
+}
+
+///|
+/// ECMA-402 FormatRelativeTime / FormatRelativeTimeToParts, en patterns.
+fn intl_rtf_format(
+  rt : RT,
+  this_v : Value,
+  value : Value,
+  unit_v : Value,
+  to_parts : Bool,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.RelativeTimeFormat") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "format: incompatible receiver")),
+    )
+  }
+  let opts = intl_instance_options(rt, this_v)
+  let numeric = match intl_nf_str(rt, opts, "numeric", "always") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let style = match intl_nf_str(rt, opts, "style", "long") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  // ToNumber(value) happens before the unit's ToString (value-tonumber.js).
+  let n = match to_number_checked(value, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if is_nan(n) || n == inf() || n == 0.0 - inf() {
+    return Err(FThrow(error_obj(rt, "RangeError", "value must be finite")))
+  }
+  let us = match to_string_checked(unit_v, rt) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if intl_rtf_unit_ok(us) == false {
+    return Err(FThrow(error_obj(rt, "RangeError", "invalid unit: " + us)))
+  }
+  let unit = intl_rtf_singular(us)
+  // A Symbol unit must fail with TypeError before RangeError; to_string_checked
+  // already projects the symbol through ToString, so reject VSymbol explicitly.
+  if unit_v is VSymbol(_) {
+    return Err(FThrow(error_obj(rt, "TypeError", "invalid unit")))
+  }
+  let key = if n == -1.0 {
+    "-1"
+  } else if n == 0.0 {
+    "0"
+  } else if n == 1.0 {
+    "1"
+  } else {
+    ""
+  }
+  let phrase = if numeric == "auto" && key != "" {
+    intl_rtf_auto_phrase(unit, key)
+  } else {
+    ""
+  }
+  if phrase != "" {
+    if to_parts {
+      let arr : Array[Value] = [intl_nf_part(rt, "literal", phrase)]
+      return Ok(make_array(rt, arr))
+    }
+    return Ok(VStr(phrase))
+  }
+  let neg = format_num(n)
+  let past = n < 0.0 || (n == 0.0 && neg.length() > 0 && neg[0].to_int() == 45)
+  let av = if n < 0.0 { 0.0 - n } else { n }
+  let num = intl_rtf_num_str(format_num(av))
+  let word = intl_rtf_unit_word(unit, style, av != 1.0)
+  let before = if past { "" } else { "in " }
+  let after = if past { " " + word + " ago" } else { " " + word }
+  if to_parts {
+    let arr : Array[Value] = []
+    if before != "" {
+      arr.push(intl_nf_part(rt, "literal", before))
+    }
+    intl_rtf_num_parts(rt, arr, num, unit)
+    if after != "" {
+      arr.push(intl_nf_part(rt, "literal", after))
+    }
+    return Ok(make_array(rt, arr))
+  }
+  Ok(VStr(before + num + after))
+}
+
+///|
 fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
   let opts = intl_instance_options(rt, this_v)
   let locale = intl_nf_locale(rt, this_v)
@@ -5857,6 +6119,13 @@ fn call_native(
       i = i + 1
     }
     return Ok(VStr(out))
+  }
+  if name == "Intl.RelativeTimeFormat.prototype.format" ||
+    name == "Intl.RelativeTimeFormat.prototype.formatToParts" {
+    return intl_rtf_format(
+      rt, this_v, arg(args, 0), arg(args, 1),
+      name == "Intl.RelativeTimeFormat.prototype.formatToParts",
+    )
   }
   if name == "Intl.NumberFormat.prototype.formatToParts" {
     return intl_nf_parts(rt, this_v, arg(args, 0))

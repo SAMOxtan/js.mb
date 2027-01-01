@@ -710,6 +710,24 @@ fn tm_difference(
     Ok(x) => x
     Err(e) => return Err(e)
   }
+  // 28.x DifferenceTemporalX: CalendarEquals(this.[[Calendar]],
+  // other.[[Calendar]]) — a mismatch is a RangeError, not a silent ISO
+  // subtraction. The calendar slot is canonicalized by
+  // ToTemporalCalendarSlotValue (aliases included), so string equality is
+  // exactly CalendarEquals here.
+  let cal_this = match tm_get(rt, id, "calendarId") {
+    VStr(x) => x
+    _ => "iso8601"
+  }
+  let cal_other = match tm_get(rt, oid, "calendarId") {
+    VStr(x) => x
+    _ => "iso8601"
+  }
+  if cal_this != cal_other {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "cannot compare different calendars")),
+    )
+  }
   let (lr, sr, mode, inc) = match
     tm_read_diff_settings(rt, cname, options, true, false) {
     Ok(o) => (o.lr, o.sr, o.mode, o.increment)

@@ -705,7 +705,19 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VNum(tm_cal_days_in_month(cal, y, m).to_double())
   }
   if key == "daysInYear" {
-    return VNum((if tm_cal_is_leap(cal, y) { 366 } else { 365 }).to_double())
+    // 28.x CalendarDaysInYear: sum the calendar's own month lengths.
+    // ISO 8601 keeps 365/366 through tm_days_in_month; every non-ISO
+    // calendar (islamic 354/355, coptic 365/366, hebrew 353..385, ...)
+    // now reports its real year length from the CLDR tables already used
+    // by daysInMonth.
+    let mut total = 0
+    let mut mi = 1
+    let months = tm_cal_months_in_year(cal, y)
+    while mi <= months {
+      total = total + tm_cal_days_in_month(cal, y, mi)
+      mi = mi + 1
+    }
+    return VNum(total.to_double())
   }
   if key == "daysInWeek" {
     return VNum(7.0)

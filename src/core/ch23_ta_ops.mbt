@@ -384,6 +384,15 @@ fn call_ta_ext_method(
     } else {
       cw_n
     }
+    // 23.2.3.5 step 11.c: a valueOf hook may detach the buffer during
+    // ANY of the three ToIntegerOrInfinity coercions above. Validate the
+    // receiver BEFORE the count computation so the early `count <= 0`
+    // return cannot bypass the detached check
+    // (copyWithin/coerced-values-*-detached.js).
+    let _ = match ta_validate(rt, tid, kind) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
     let count = if fin - from < cw_n - to { fin - from } else { cw_n - to }
     if count <= 0 {
       return Ok(this_v)

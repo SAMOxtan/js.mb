@@ -201,6 +201,36 @@ fn tm_time_zone_name_ok(v : String) -> Bool {
 }
 
 ///|
+/// 28.x ParseTemporalCalendarString: the FIRST [u-ca=value] annotation of
+/// a TemporalISOString carries the calendar identifier; later ones are
+/// ignored (argument-string-calendar-annotation.js). Returns "" when absent.
+/// Grammar validation stays with tm_iso_annotations / tm_calendar_id_ok.
+fn tm_iso_calendar_annotation(s : String) -> String {
+  let mut i = 0
+  while i < s.length() {
+    if s[i].to_int() == 91 {
+      let mut j = i + 1
+      while j < s.length() && s[j].to_int() != 93 {
+        j = j + 1
+      }
+      let inner = slice_str(s, i + 1, j)
+      let stripped = if inner.length() > 0 && inner[0].to_int() == 33 {
+        slice_str(inner, 1, inner.length())
+      } else {
+        inner
+      }
+      if stripped.length() > 5 && slice_str(stripped, 0, 5) == "u-ca=" {
+        return slice_str(stripped, 5, stripped.length())
+      }
+      i = j + 1
+    } else {
+      i = i + 1
+    }
+  }
+  ""
+}
+
+///|
 fn tm_iso_annotations(rt : RT, s : String, at : Int32) -> Result[Int32, Flow] {
   let mut i = at
   let mut zones = 0

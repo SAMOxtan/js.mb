@@ -127,8 +127,26 @@ fn tm_calendar_value_ok(t : String) -> Bool {
     }
     i = i + 1
   }
-  if str_contains(t, "u-ca=") && str_contains(t, "u-ca=iso8601") == false {
-    return false
+  // A TemporalISOString may carry a [u-ca=...] annotation whose VALUE is a
+  // CLDR calendar identifier (or a `ca` alias); those are legal calendar
+  // values, not just "iso8601". tm_iso_annotations does the full grammar
+  // check on the string path; here we only keep the slot-value leg honest.
+  if str_contains(t, "u-ca=") {
+    let mut q = 0
+    while q + 5 < t.length() {
+      if slice_str(t, q, q + 5) == "u-ca=" {
+        let mut z = q + 5
+        while z < t.length() && t[z].to_int() != 93 {
+          z = z + 1
+        }
+        let v = slice_str(t, q + 5, z)
+        if v != "iso8601" && tm_is_cldr_calendar(v) == false {
+          return false
+        }
+        break
+      }
+      q = q + 1
+    }
   }
   true
 }
@@ -848,6 +866,39 @@ fn tm_calendar_has_eras(cal : String) -> Bool {
   tm_is_cldr_calendar(cal) && cal != "chinese" && cal != "dangi"
 }
 
+/// 28.x CalendarResolveFields: canonical era codes per calendar, copied
+/// from test262 harness/temporalHelpers.js::CalendarEras (aliases included).
+/// "xyz" is not an era in any supported calendar. Chinese/dangi have no
+/// eras and never reach this check (tm_calendar_has_eras excludes them).
+fn tm_calendar_era_ok(cal : String, era : String) -> Bool {
+  let e = tm_lower(era)
+  if cal == "buddhist" {
+    e == "be"
+  } else if cal == "coptic" || cal == "hebrew" {
+    e == "am"
+  } else if cal == "ethiopic" {
+    e == "aa" || e == "am"
+  } else if cal == "ethioaa" {
+    e == "aa"
+  } else if cal == "gregory" {
+    e == "bce" || e == "bc" || e == "ce" || e == "ad"
+  } else if cal == "indian" {
+    e == "shaka"
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
+    cal == "islamic-umalqura" {
+    e == "bh" || e == "ah"
+  } else if cal == "japanese" {
+    e == "bce" || e == "bc" || e == "ce" || e == "ad" || e == "heisei" ||
+    e == "meiji" || e == "reiwa" || e == "showa" || e == "taisho"
+  } else if cal == "persian" {
+    e == "ap"
+  } else if cal == "roc" {
+    e == "roc" || e == "broc"
+  } else {
+    false
+  }
+}
+
 ///|
 /// 28.x CalendarDateFromFields: era + eraYear resolve to a year on the
 /// ISO axis. The "before" eras use 1 - eraYear so that ISO year 0 is the
@@ -929,6 +980,15 @@ fn tm_plain_from_bag(
       if es.length() == 0 {
         return Err(
           FThrow(error_obj(rt, "TypeError", "invalid era")),
+        )
+      }
+      let cal_for_era = match f.calendar {
+        VStr(cs) => tm_lower(cs)
+        _ => ""
+      }
+      if tm_calendar_era_ok(cal_for_era, es) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid era for calendar")),
         )
       }
       let eyn = match to_number_checked(eyv, rt) {
@@ -1186,7 +1246,10 @@ fn tm_plain_from_bag(
   let resolved_cal = match f.calendar {
     VStr(cs) =>
       if tm_is_cldr_calendar(cs) {
-        tm_lower(cs)
+        // CanonicalizeUValue("ca", ...) -> islamicc => islamic-civil,
+        // ethiopic-amete-alem => ethioaa (intl402/Temporal/*/canonicalize-
+        // calendar.js). tm_cldr_cal_alias lives in ch28_temporal_methods.mbt.
+        tm_cldr_cal_alias(cs)
       } else {
         "iso8601"
       }
@@ -1590,7 +1653,17 @@ fn tm_to_temporal(
         // string cluster.
         let sd = if cname == "PlainYearMonth" { 1 } else { d }
         tm_set_date(rt, nid, sy, mo, sd)
-        tm_set(rt, nid, "calendarId", VStr("iso8601"))
+        // ParseTemporalCalendarString: the string's first [u-ca=...] wins,
+        // canonicalized by CanonicalizeUValue("ca", ...) (islamicc ->
+        // islamic-civil). Unknown / ISO values keep the iso8601 slot, so
+        // argument-string-calendar-* fixtures are unaffected.
+        let ann = tm_iso_calendar_annotation(s)
+        let str_cal = if ann != "" && tm_is_cldr_calendar(ann) {
+          tm_cldr_cal_alias(ann)
+        } else {
+          "iso8601"
+        }
+        tm_set(rt, nid, "calendarId", VStr(str_cal))
         tm_set_time(rt, nid, [h, mi, se, ms, us, ns])
         if cname == "ZonedDateTime" {
           // lumen temporal.rs::days_range / CheckISODaysRange: the

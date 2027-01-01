@@ -100,11 +100,28 @@ fn tm_cldr_calendars() -> Array[String] {
 }
 
 ///|
+/// CLDR Unicode locale extension type aliases for the `ca` key, copied
+/// from native_dispatch.mbt::intl_u_aliases (calendar.xml). CanonicalizeUValue
+/// runs in ToTemporalCalendarIdentifier before the identifier grammar, so a
+/// property bag {calendar:"islamicc"} or a [u-ca=islamicc] annotation must
+/// land in the "islamic-civil" calendar slot.
+fn tm_cldr_cal_alias(t : String) -> String {
+  let l = tm_lower(t)
+  if l == "islamicc" {
+    "islamic-civil"
+  } else if l == "ethiopic-amete-alem" {
+    "ethioaa"
+  } else {
+    l
+  }
+}
+
+///|
 fn tm_is_cldr_calendar(t : String) -> Bool {
   let mut i = 0
   let names = tm_cldr_calendars()
   while i < names.length() {
-    if names[i] == tm_lower(t) {
+    if names[i] == tm_cldr_cal_alias(t) {
       return true
     }
     i = i + 1
@@ -168,7 +185,7 @@ fn tm_calendar(rt : RT, v : Value) -> Result[String, Flow] {
       // Temporal-ISO-string check used by property bags. Rejects
       // "11111111" / "1111-11-11" / "1997-12-04[u-ca=iso8601]" / "notacal".
       if tm_is_cldr_calendar(s) && tm_calendar_id_ok(s) {
-        Ok(tm_lower(s))
+        Ok(tm_cldr_cal_alias(s))
       } else if tm_lower(s) == "iso8601" ||
         (tm_calendar_value_ok(s) && tm_calendar_id_ok(s)) {
         Ok("iso8601")
