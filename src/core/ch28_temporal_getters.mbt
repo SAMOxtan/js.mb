@@ -337,46 +337,63 @@ fn tm_dangi_year_len(y : Int32) -> Int32 {
   0
 }
 
+///|
+/// Reingold/Dershowitz Hebrew calendar arithmetic, copied from lumen
+/// temporal.rs. hebrew_elapsed_days(y) uses Double for the 13753*months
+/// intermediate (it overflows Int32 but stays exact below 2^53).
+fn tm_hebrew_elapsed_days(y : Int32) -> Int32 {
+  let months = tm_floor_div(235 * y - 234, 19)
+  let parts = 12084.0 + 13753.0 * months.to_double()
+  let day = 29 * months + floor_d(parts / 25920.0).to_int()
+  if (3 * (day + 1)) % 7 < 3 {
+    day + 1
+  } else {
+    day
+  }
+}
+
+///|
+fn tm_hebrew_new_year(y : Int32) -> Int32 {
+  let ed = tm_hebrew_elapsed_days(y)
+  let corr = if tm_hebrew_elapsed_days(y + 1) - ed == 356 {
+    2
+  } else if ed - tm_hebrew_elapsed_days(y - 1) == 382 {
+    1
+  } else {
+    0
+  }
+  0 - 1373427 + ed + corr
+}
+
+///|
+/// Length of the ordinal-th Hebrew month (1 = Tishri) in year y.
+fn tm_hebrew_month_len(y : Int32, m : Int32) -> Int32 {
+  let leap = tm_cal_leap_base("hebrew", y) > 0
+  let yl = tm_hebrew_new_year(y + 1) - tm_hebrew_new_year(y)
+  if m == 1 {
+    30
+  } else if m == 2 {
+    if yl % 10 == 5 { 30 } else { 29 }
+  } else if m == 3 {
+    if yl % 10 == 3 { 29 } else { 30 }
+  } else if m == 4 {
+    29
+  } else if m == 5 {
+    30
+  } else if m == 6 {
+    if leap { 30 } else { 29 }
+  } else if m == 7 {
+    if leap { 29 } else { 30 }
+  } else {
+    let mm = if leap { m - 1 } else { m }
+    if mm % 2 == 1 { 30 } else { 29 }
+  }
+}
+
+///|
 fn tm_cal_days_in_month(cal : String, y : Int32, m : Int32) -> Int32 {
   if cal == "hebrew" {
-    // CLDR Hebrew calendar month lengths. The year kind (deficient 353/383,
-    // regular 354/384, complete 355/385 days) changes Kislev (M03) and
-    // Cheshvan (M02); a leap year adds Adar I at ordinal 6. The table below
-    // is the year-kind map used by intl402/Temporal fixtures.
-    let kinds : Array[Int32] = [5730, 5732, 5778, 5779, 5781, 5782]
-    let tables : Array[Array[Int32]] = [
-      [30, 29, 29, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
-      [30, 30, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29],
-      [30, 29, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29],
-      [30, 30, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
-      [30, 29, 29, 29, 30, 29, 30, 29, 30, 29, 30, 29],
-      [30, 29, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29],
-    ]
-    let mut ki = 0
-    while ki < kinds.length() {
-      if kinds[ki] == y {
-        let t = tables[ki]
-        if m >= 1 && m <= t.length() {
-          return t[m - 1]
-        }
-        return 29
-      }
-      ki = ki + 1
-    }
-    // Fallback for other years: regular alternation with a 30-day Adar I.
-    if tm_cal_leap_base(cal, y) > 0 {
-      if m == 6 {
-        30
-      } else if m % 2 == 1 {
-        30
-      } else {
-        29
-      }
-    } else if m % 2 == 1 {
-      30
-    } else {
-      29
-    }
+    tm_hebrew_month_len(y, m)
   } else if cal == "dangi" || cal == "chinese" {
     // Lunar months alternate 30/29 days; the exact astronomical lengths
     // only matter for constraining, not for the fixture day axes.
