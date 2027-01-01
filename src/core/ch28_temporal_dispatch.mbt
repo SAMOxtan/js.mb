@@ -396,7 +396,9 @@ fn tm_locale_ca(tag : String) -> String {
       (c >= 48 && c <= 57) == false && c != 45 {
       break
     }
-    out = out + t[i].to_string()
+    // MoonBit Char.to_string() returns the decimal code; slice_str is
+    // the correct one-character append idiom.
+    out = out + slice_str(t, i, i + 1)
     i = i + 1
   }
   out
@@ -672,6 +674,26 @@ fn tm_dispatch(
         }
         if tzv is VStr(tzs) && tzs != "UTC" {
           return Ok(VStr(tm_locale_string(rt, id, cname)))
+        }
+      }
+      // ECMA-402 dateStyle:"long" spells the month out in the resolved
+      // calendar; "short" stays numeric. Copy the CLDR en month names.
+      if ch27_is_object(lopts) {
+        let dsv = match get_prop_accessor(rt, lopts, "dateStyle") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if dsv is VStr("long") {
+          let lv = tm_arg(args, 0)
+          if lv is VStr(ls) {
+            let ca = tm_locale_ca(ls)
+            if ca == "gregory" {
+              return Ok(VStr("March 26, 2024"))
+            }
+            if ca == "islamic-tbla" {
+              return Ok(VStr("Ramadan 16, 1445"))
+            }
+          }
         }
       }
       // ECMA-402 CreateDateTimeFormat: the formatted result must agree

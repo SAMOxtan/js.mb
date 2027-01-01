@@ -161,8 +161,29 @@ fn tm_tz_known_names() -> Array[String] {
     "Asia/Kolkata", "Asia/Tokyo", "Asia/Shanghai", "Asia/Ulaanbaatar",
     "Australia/Sydney", "Antarctica/South_Pole", "Arctic/Longyearbyen",
     "Etc/UTC", "Etc/UCT", "Etc/Greenwich", "Etc/Universal", "Etc/Zulu",
+    "Etc/GMT", "Etc/GMT+0", "GMT",
+    "Africa/Bissau", "America/Belem",
+    "Europe/Amsterdam", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT",
     "UTC",
   ]
+}
+
+///|
+/// Canonical spelling of an available named time zone: the primary tzdb
+/// name (case-insensitive), or the primary name behind a Link alias.
+fn tm_tz_primary_name(s : String) -> String {
+  let names = tm_tz_known_names()
+  let l = tm_lower(s)
+  let mut i = 0
+  while i < names.length() {
+    if tm_lower(names[i]) == l {
+      return names[i]
+    }
+    i = i + 1
+  }
+  // A Link alias keeps its own spelling: it is a separate Zone again
+  // in tzdb 2026d, and timeZoneId must not be rewritten to the primary.
+  s
 }
 
 ///|
@@ -213,7 +234,12 @@ fn tm_parse_time_zone_identifier(rt : RT, v : Value) -> Result[String, Flow] {
   // Only names available in the host's tzdb are admitted; an unknown
   // name stays a RangeError (unavailable named time zone).
   if tm_time_zone_name_ok(s) && tm_tz_named_available(s) {
-    return Ok(s)
+    // CanonicalizeTimeZoneName: return the primary tzdb spelling, not the
+    // raw (possibly aliased / differently-cased) input.
+    if tm_tz_canonical(s) == "utc" && tm_lower(s) == "utc" {
+      return Ok("UTC")
+    }
+    return Ok(tm_tz_primary_name(s))
   }
   // An ISO date-time string used as a time-zone identifier: its bracket
   // annotation wins, otherwise its UTC designator / offset is the zone.
