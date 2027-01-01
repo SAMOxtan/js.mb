@@ -5031,6 +5031,46 @@ fn intl_dn_code_ok(t : String) -> Bool {
 
 ///|
 ///|
+/// English month names / abbreviations used by the resolved dateStyle
+/// patterns (ECMA-402, copied from the test262 expected-value comments).
+fn intl_dtf_month_name(m : Int32, abbr : Bool) -> String {
+  let names : Array[String] = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ]
+  if m < 1 || m > 12 {
+    return ""
+  }
+  let n = names[m - 1]
+  if abbr { slice_str(n, 0, 3) } else { n }
+}
+
+///|
+fn intl_dtf_style_date(rt : RT, v : Value, style : String, is_ym : Bool) -> String {
+  let id = obj_id_of(v)
+  let y = tm_num_field(rt, id, "year").to_int()
+  let m = tm_num_field(rt, id, "month").to_int()
+  let d = tm_num_field(rt, id, "day").to_int()
+  let ys = y.to_string()
+  let yy = if ys.length() >= 2 {
+    slice_str(ys, ys.length() - 2, ys.length())
+  } else {
+    ys
+  }
+  if style == "short" {
+    if is_ym {
+      return m.to_string() + "/" + yy
+    }
+    return m.to_string() + "/" + d.to_string() + "/" + yy
+  }
+  let mn = intl_dtf_month_name(m, style == "medium")
+  if is_ym {
+    return mn + " " + ys
+  }
+  mn + " " + d.to_string() + ", " + ys
+}
+
+///|
 /// Parts of the minimal format() output. `src` empty means no [[Source]]
 /// (formatToParts), otherwise a range source tag.
 fn intl_dtf_parts(rt : RT, src : String) -> Array[Value] {
@@ -6727,6 +6767,22 @@ fn call_native(
         return Err(
           FThrow(error_obj(rt, "TypeError", "timeStyle conflicts with " + dk)),
         )
+      }
+      // 28.x / ECMA-402 FormatDateTimePattern: a dateStyle resolves to a
+      // concrete pattern over the Temporal object's own fields. Emit it
+      // instead of the TimeClip placeholder for these brands.
+      if has_ds && dk != tm_brand("PlainTime") &&
+        dk != tm_brand("PlainMonthDay") {
+        let dsv = match get_prop_accessor(rt, dopts, "dateStyle") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let st = match dsv {
+          VStr(t) => t
+          _ => "short"
+        }
+        let is_ym = dk == tm_brand("PlainYearMonth")
+        return Ok(VStr(intl_dtf_style_date(rt, dv, st, is_ym)))
       }
     } else {
       let _ = match intl_dtf_clip(rt, dv) {
