@@ -2097,7 +2097,13 @@ fn intl_resolved_options(
         // extension value then wins (resolved-*-unicode-extensions-and-options).
         let mut cand2 = candidate
         if code == "ca" {
-          cand2 = intl_u_alias(intl_u_aliases(), "ca", candidate)
+          // CanonicalizeUValue: case-fold before the CLDR alias table.
+          // tm_lower is ASCII-only, so "İSO8601" keeps its RangeError.
+          cand2 = intl_u_alias(
+            intl_u_aliases(),
+            "ca",
+            tm_lower(candidate),
+          )
         }
         let allowed = if code == "ca" {
           intl_supported_calendars()
@@ -5339,18 +5345,127 @@ fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
     }
     return Ok(make_array(rt, arr))
   }
+  // ECMA-402 FormatNumericToParts for style "currency": dissect the exact
+  // string intl_nf_style_wrap produced (prefix/suffix/parens/sign), copying
+  // the unit branch's strip idiom.
+  if style == "currency" {
+    let cur_text = match intl_format_number(rt, this_v, arg) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let (cp, cs) = intl_nf_currency_parts(locale)
+    let mut core = cur_text
+    let mut open_paren = false
+    let mut close_paren = false
+    if core.length() > 1 && core[0].to_int() == 40 &&
+      core[core.length() - 1].to_int() == 41 {
+      open_paren = true
+      close_paren = true
+      core = slice_str(core, 1, core.length() - 1)
+    }
+    if open_paren {
+      arr.push(intl_nf_part(rt, "literal", "("))
+    }
+    if core.length() > 0 && core[0].to_int() == 45 {
+      arr.push(intl_nf_part(rt, "minusSign", "-"))
+      core = slice_str(core, 1, core.length())
+    } else if core.length() > 0 && core[0].to_int() == 43 {
+      arr.push(intl_nf_part(rt, "plusSign", "+"))
+      core = slice_str(core, 1, core.length())
+    }
+    if cp.length() > 0 && core.length() >= cp.length() &&
+      slice_str(core, 0, cp.length()) == cp {
+      arr.push(intl_nf_part(rt, "currency", cp))
+      core = slice_str(core, cp.length(), core.length())
+    }
+    let mut lit = ""
+    let mut unit = cs
+    // CLDR currency suffix uses a no-break space (U+00A0) in de-DE.
+    if unit.length() > 0 &&
+      (unit[0].to_int() == 32 || unit[0].to_int() == 160) {
+      lit = slice_str(unit, 0, 1)
+      unit = slice_str(unit, 1, unit.length())
+    }
+    if cs.length() > 0 && core.length() >= cs.length() &&
+      slice_str(core, core.length() - cs.length(), core.length()) == cs {
+      core = slice_str(core, 0, core.length() - cs.length())
+    }
+    let cdec = intl_nf_decimal_sep(locale)
+    let cat = str_index_of(core, cdec, 0)
+    let cip = if cat < 0 { core } else { slice_str(core, 0, cat) }
+    arr.push(intl_nf_part(rt, "integer", cip))
+    if cat >= 0 {
+      arr.push(intl_nf_part(rt, "decimal", cdec))
+      arr.push(
+        intl_nf_part(
+          rt, "fraction", slice_str(core, cat + cdec.length(), core.length()),
+        ),
+      )
+    }
+    if lit.length() > 0 {
+      arr.push(intl_nf_part(rt, "literal", lit))
+    }
+    if unit.length() > 0 {
+      arr.push(intl_nf_part(rt, "currency", unit))
+    }
+    if close_paren {
+      arr.push(intl_nf_part(rt, "literal", ")"))
+    }
+    return Ok(make_array(rt, arr))
+  }
   // Generic fallback: split the formatted string at the decimal separator.
   let text = match intl_format_number(rt, this_v, arg) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
   let dec = intl_nf_decimal_sep(locale)
-  let at = str_index_of(text, dec, 0)
-  let ip = if at < 0 { text } else { slice_str(text, 0, at) }
+  // ECMA-402 FormatNumericToParts: scientific / engineering notation has
+  // its own exponent parts (intl_nf_exponent emits "E" + signed integer).
+  let notation = match intl_nf_str(rt, opts, "notation", "standard") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let e_at = if notation == "scientific" || notation == "engineering" {
+    str_index_of(text, "E", 0)
+  } else {
+    -1
+  }
+  let core = if e_at < 0 { text } else { slice_str(text, 0, e_at) }
+  let mut expo = if e_at < 0 { "" } else { slice_str(text, e_at + 1, text.length()) }
+  let mut body = core
+  if body.length() > 0 && body[0].to_int() == 45 {
+    arr.push(intl_nf_part(rt, "minusSign", "-"))
+    body = slice_str(body, 1, body.length())
+  } else if body.length() > 0 && body[0].to_int() == 43 {
+    arr.push(intl_nf_part(rt, "plusSign", "+"))
+    body = slice_str(body, 1, body.length())
+  }
+  // ECMA-402: NaN / Infinity have their own parts, not integer/fraction.
+  if body == "∞" {
+    arr.push(intl_nf_part(rt, "infinity", body))
+    return Ok(make_array(rt, arr))
+  }
+  if body == "NaN" || body == "非數值" {
+    arr.push(intl_nf_part(rt, "nan", body))
+    return Ok(make_array(rt, arr))
+  }
+  let at = str_index_of(body, dec, 0)
+  let ip = if at < 0 { body } else { slice_str(body, 0, at) }
   arr.push(intl_nf_part(rt, "integer", ip))
   if at >= 0 {
     arr.push(intl_nf_part(rt, "decimal", dec))
-    arr.push(intl_nf_part(rt, "fraction", slice_str(text, at + dec.length(), text.length())))
+    arr.push(intl_nf_part(rt, "fraction", slice_str(body, at + dec.length(), body.length())))
+  }
+  if e_at >= 0 {
+    arr.push(intl_nf_part(rt, "exponentSeparator", "E"))
+    if expo.length() > 0 && expo[0].to_int() == 45 {
+      arr.push(intl_nf_part(rt, "exponentMinusSign", "-"))
+      expo = slice_str(expo, 1, expo.length())
+    } else if expo.length() > 0 && expo[0].to_int() == 43 {
+      arr.push(intl_nf_part(rt, "exponentPlusSign", "+"))
+      expo = slice_str(expo, 1, expo.length())
+    }
+    arr.push(intl_nf_part(rt, "exponentInteger", expo))
   }
   Ok(make_array(rt, arr))
 }
