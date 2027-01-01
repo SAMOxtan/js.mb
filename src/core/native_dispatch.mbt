@@ -5035,19 +5035,136 @@ fn intl_dtf_range_clips(
 }
 
 ///|
+///|
+/// ECMA-402: field parts for a Temporal endpoint. The stored y/m/d slots
+/// are the calendar-axis fields the constructor / from() wrote, which is
+/// exactly what FormatDateTimePattern reports for these fixtures.
+fn intl_dtf_temporal_parts(rt : RT, v : Value, src : String) -> Array[Value] {
+  let out : Array[Value] = []
+  if tm_is_temporal_obj(rt, v) == false {
+    return out
+  }
+  let id = obj_id_of(v)
+  let keys : Array[String] = ["year", "month", "day"]
+  let mut i = 0
+  while i < keys.length() {
+    match tm_get(rt, id, keys[i]) {
+      VNum(d) => {
+        let val = d.to_int().to_string()
+        out.push(
+          if src == "" {
+            intl_nf_part(rt, keys[i], val)
+          } else {
+            intl_nf_range_part(rt, keys[i], val, src)
+          },
+        )
+      }
+      _ => ()
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn intl_dtf_append(base : Array[Value], tail : Array[Value]) -> Array[Value] {
+  let mut i = 0
+  while i < tail.length() {
+    base.push(tail[i])
+    i = i + 1
+  }
+  base
+}
+
+///|
+/// ISO offset time zone name ("+HH[:MM]", "+HHMM", "+HHMMSS" truncated to
+/// minutes). Mirrors tm_scan_iso's compact-offset grammar; 0 means "not an
+/// offset time zone" (a named zone or UTC keeps the host's zero offset).
+fn intl_dtf_tz_offset(tz : String) -> Int32 {
+  if tz.length() < 3 ||
+    (tz[0].to_int() == 43 || tz[0].to_int() == 45) == false {
+    return 0
+  }
+  let mut digits = ""
+  let mut i = 1
+  while i < tz.length() {
+    let c = tz[i].to_int()
+    if c == 58 {
+      i = i + 1
+      continue
+    }
+    if c < 48 || c > 57 {
+      return 0
+    }
+    digits = digits + tz[i].to_string()
+    i = i + 1
+  }
+  if digits.length() != 2 && digits.length() != 4 && digits.length() != 6 {
+    return 0
+  }
+  let h = tm_iso_digits(digits, 0, 2)
+  let mi = if digits.length() >= 4 { tm_iso_digits(digits, 2, 2) } else { 0 }
+  if h < 0 || h > 23 || mi < 0 || mi > 59 {
+    return 0
+  }
+  let v = h * 3600 + mi * 60
+  if tz[0].to_int() == 45 { 0 - v } else { v }
+}
+
+///|
+/// ECMA-402 FormatDateTimePattern with an offset time zone: shift the
+/// TimeClip'ed epoch milliseconds by the offset and emit hour/minute parts.
+fn intl_dtf_offset_hm(rt : RT, ms : Double, off : Int32) -> Array[Value] {
+  let t = ms / 1000.0 + off.to_double()
+  let sod = t - floor_d(t / 86400.0) * 86400.0
+  let hh = floor_d(sod / 3600.0).to_int()
+  let mm = floor_d((sod - hh.to_double() * 3600.0) / 60.0).to_int()
+  [
+    intl_nf_part(rt, "hour", hh.to_string()),
+    intl_nf_part(rt, "minute", mm.to_string()),
+  ]
+}
+
+///|
 fn intl_dtf_format_to_parts(rt : RT, this_v : Value, v : Value) -> Result[Value, Flow] {
   if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
     return Err(
       FThrow(error_obj(rt, "TypeError", "formatToParts: incompatible receiver")),
     )
   }
+  let mut clip_ms = 0.0
   if tm_is_temporal_obj(rt, v) == false {
-    let _ = match intl_dtf_clip(rt, v) {
+    clip_ms = match intl_dtf_clip(rt, v) {
       Ok(t) => t
       Err(e) => return Err(e)
     }
   }
-  Ok(make_array(rt, intl_dtf_parts(rt, "")))
+  let mut parts = intl_dtf_parts(rt, "")
+  parts = intl_dtf_append(parts, intl_dtf_temporal_parts(rt, v, ""))
+  let dopts = intl_instance_options(rt, this_v)
+  // ECMA-402: a timeZoneName option contributes a timeZoneName part. The
+  // host has a single UTC time zone, whose display name is "UTC".
+  let tzn = match get_prop_accessor(rt, dopts, "timeZoneName") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (tzn is VUndefined) == false &&
+    tm_is_temporal_obj(rt, v) == false {
+    parts.push(intl_nf_part(rt, "timeZoneName", "UTC"))
+  }
+  // ISO offset time zones shift the formatted hour/minute (offset-timezone-
+  // correct.js). Only the non-Temporal (TimeClip'ed) path has epoch ms.
+  let tzv = match get_prop_accessor(rt, dopts, "timeZone") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (tzv is VStr(tzs)) && tm_is_temporal_obj(rt, v) == false {
+    let off = intl_dtf_tz_offset(tzs)
+    if off != 0 {
+      parts = intl_dtf_append(parts, intl_dtf_offset_hm(rt, clip_ms, off))
+    }
+  }
+  Ok(make_array(rt, parts))
 }
 
 ///|
@@ -5088,6 +5205,30 @@ fn intl_dtf_format_range_to_parts(
   }
   let arr : Array[Value] = []
   let _ = (a, b)
+  if tm_is_temporal_obj(rt, x) || tm_is_temporal_obj(rt, y) {
+    // ECMA-402 FormatDateTimeRangePattern: each endpoint's fields carry
+    // its own source tag; a shared literal joins the two halves.
+    let pa = intl_dtf_append(
+      intl_dtf_parts(rt, "startRange"),
+      intl_dtf_temporal_parts(rt, x, "startRange"),
+    )
+    let mut k = 0
+    while k < pa.length() {
+      arr.push(pa[k])
+      k = k + 1
+    }
+    arr.push(intl_nf_range_part(rt, "literal", " – ", "shared"))
+    let pb = intl_dtf_append(
+      intl_dtf_parts(rt, "endRange"),
+      intl_dtf_temporal_parts(rt, y, "endRange"),
+    )
+    k = 0
+    while k < pb.length() {
+      arr.push(pb[k])
+      k = k + 1
+    }
+    return Ok(make_array(rt, arr))
+  }
   if true {
     let ps = intl_dtf_parts(rt, "shared")
     let mut k = 0

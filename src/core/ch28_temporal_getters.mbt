@@ -630,6 +630,46 @@ fn tm_persian_month_len(y : Int32, m : Int32) -> Int32 {
 }
 
 ///|
+///|
+/// Chinese/Dangi year origin, anchored at 1900 (the exact-table window).
+/// Build the row array ONCE and sum its month-length characters directly;
+/// outside 1900..2100 the 30/29 alternation (354-day year) keeps the axis
+/// monotonic and invertible.
+fn tm_china_year_start(cal : String, y : Int32) -> Int32 {
+  let rows = tm_china_month_rows(cal)
+  let mut n = 0
+  if y >= 1900 {
+    let mut k = 1900
+    while k < y {
+      if k <= 2100 {
+        let row = rows[k - 1900]
+        let mut j = 0
+        while j < row.length() {
+          let ml = if row[j].to_int() == 49 { 30 } else { 29 }
+          n = n + ml
+          j = j + 1
+        }
+      } else {
+        n = n + 354
+      }
+      k = k + 1
+    }
+  } else {
+    let mut k = y
+    while k < 1900 {
+      n = n - 354
+      k = k + 1
+    }
+  }
+  n
+}
+
+///|
+fn tm_cal_leap_axis(cal : String) -> Bool {
+  cal == "chinese" || cal == "dangi" || cal == "hebrew"
+}
+
+///|
 fn tm_cal_year_start(cal : String, y : Int32) -> Int32 {
   if cal == "persian" {
     tm_persian_year_start(y)
@@ -642,6 +682,11 @@ fn tm_cal_year_start(cal : String, y : Int32) -> Int32 {
     (y - 1) * 365 + y / 4
   } else if cal == "indian" {
     (y - 1) * 365 + (y + 1) / 4
+  } else if cal == "hebrew" {
+    // R/D new-year day number is a closed form, so no accumulation needed.
+    tm_hebrew_new_year(y)
+  } else if cal == "dangi" || cal == "chinese" {
+    tm_china_year_start(cal, y)
   } else {
     0
   }
@@ -691,6 +736,16 @@ fn tm_cal_days_from_civil(cal : String, y : Int32, m : Int32, d : Int32) -> Int3
     tm_cal_year_start(cal, y) + acc + d - 1
   } else if cal == "roc" || cal == "buddhist" {
     tm_days_from_civil(tm_cal_iso_year(cal, y), m, d)
+  } else if tm_cal_leap_axis(cal) {
+    // Same month-accumulation idiom as the indian / persian branches, but
+    // on the calendar's own year origin.
+    let mut acc = 0
+    let mut mi = 1
+    while mi < m {
+      acc = acc + tm_cal_days_in_month(cal, y, mi)
+      mi = mi + 1
+    }
+    tm_cal_year_start(cal, y) + acc + d - 1
   } else {
     tm_days_from_civil(y, m, d)
   }
@@ -719,7 +774,7 @@ fn tm_cal_civil_from_days(cal : String, n : Int32) -> (Int32, Int32, Int32) {
     }
     return (py, pm, rest + 1)
   }
-  if tm_cal_is_tabular(cal) {
+  if tm_cal_is_tabular(cal) || tm_cal_leap_axis(cal) {
     // Integer estimate from the average year length, then converge.
     let avg = if cal == "islamic-civil" || cal == "islamic-tbla" ||
       cal == "islamic-umalqura" {

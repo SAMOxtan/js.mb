@@ -390,6 +390,14 @@ fn tm_locale_style_conflict(rt : RT, cname : String, opts : Value) -> Result[Uni
       FThrow(error_obj(rt, "TypeError", "timeStyle conflicts with " + cname)),
     )
   }
+  // ECMA-402 CreateDateTimeFormat: the symmetric case — a PlainTime has
+  // no date fields, so dateStyle conflicts with it (datestyle-and-
+  // timestyle.js). 1451 already applies the same rule inside DTF.format.
+  if (ds is VUndefined) == false && cname == "PlainTime" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "dateStyle conflicts with PlainTime")),
+    )
+  }
   let keys : Array[String] = [
     "weekday", "era", "year", "month", "day", "hour", "minute",
     "second", "dayPeriod", "fractionalSecondDigits", "timeZoneName",
@@ -1253,17 +1261,23 @@ fn tm_with(
   } else {
     y
   }
+  let with_cal = match tm_get(rt, nid, "calendarId") {
+    VStr(c) => c
+    _ => "iso8601"
+  }
+  let max_m = tm_cal_months_in_year(with_cal, ov_year)
   if overflow == "reject" {
-    if mo < 1 || mo > 12 || d < 1 || d > tm_days_in_month(ov_year, mo) {
+    if mo < 1 || mo > max_m || d < 1 ||
+      d > tm_cal_days_in_month(with_cal, ov_year, mo) {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
     }
   } else {
     if cmo < 1 {
       cmo = 1
-    } else if cmo > 12 {
-      cmo = 12
+    } else if cmo > max_m {
+      cmo = max_m
     }
-    let maxd = tm_days_in_month(ov_year, cmo)
+    let maxd = tm_cal_days_in_month(with_cal, ov_year, cmo)
     if cd < 1 {
       cd = 1
     } else if cd > maxd {
@@ -1272,9 +1286,17 @@ fn tm_with(
   }
   tm_set(rt, nid, "month", VNum(cmo.to_double()))
   tm_set(rt, nid, "day", VNum(cd.to_double()))
-  match tm_iso_range(rt, y, cmo, cd) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // CheckISODaysRange on the calendar axis (1437's add-path idiom).
+  if with_cal == "iso8601" {
+    match tm_iso_range(rt, y, cmo, cd) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  } else {
+    match tm_cal_range(rt, y, cmo, cd, with_cal) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   // 28.x CreateTemporalDateTime / ISODateTimeWithinLimits on the merged
   // with() record (throws-if-combined-date-time-outside-valid-iso-range.js).
