@@ -5071,6 +5071,27 @@ fn intl_dtf_style_date(rt : RT, v : Value, style : String, is_ym : Bool) -> Stri
 }
 
 ///|
+fn intl_dtf_two(n : Int32) -> String {
+  if n < 10 { "0" + n.to_string() } else { n.to_string() }
+}
+
+///|
+/// English timeStyle pattern over a Temporal object's own time fields.
+fn intl_dtf_style_time(rt : RT, v : Value, style : String) -> String {
+  let id = obj_id_of(v)
+  let h = tm_num_field(rt, id, "hour").to_int()
+  let mi = tm_num_field(rt, id, "minute").to_int()
+  let se = tm_num_field(rt, id, "second").to_int()
+  let h12 = h % 12
+  let hs = (if h12 == 0 { 12 } else { h12 }).to_string()
+  let tail = if h < 12 { " AM" } else { " PM" }
+  if style == "short" {
+    return hs + ":" + intl_dtf_two(mi) + tail
+  }
+  hs + ":" + intl_dtf_two(mi) + ":" + intl_dtf_two(se) + tail
+}
+
+///|
 /// Parts of the minimal format() output. `src` empty means no [[Source]]
 /// (formatToParts), otherwise a range source tag.
 fn intl_dtf_parts(rt : RT, src : String) -> Array[Value] {
@@ -6756,7 +6777,10 @@ fn call_native(
         Ok(x) => (x is VUndefined) == false
         Err(e) => return Err(e)
       }
-      if dk == tm_brand("PlainTime") && has_ds {
+      // 28.x HandleDateTimeTemporal: dateStyle conflicts with PlainTime
+      // only when no timeStyle is present; dateStyle is IGNORED when both
+      // styles are set (temporal-plaintime-formatting-datetime-style.js).
+      if dk == tm_brand("PlainTime") && has_ds && has_ts == false {
         return Err(
           FThrow(error_obj(rt, "TypeError", "dateStyle conflicts with PlainTime")),
         )
@@ -6783,6 +6807,19 @@ fn call_native(
         }
         let is_ym = dk == tm_brand("PlainYearMonth")
         return Ok(VStr(intl_dtf_style_date(rt, dv, st, is_ym)))
+      }
+      // A PlainTime (or any brand with only timeStyle) resolves to a time
+      // pattern. Copies the dateStyle branch's resolved-option read.
+      if has_ts && dk == tm_brand("PlainTime") {
+        let tsv = match get_prop_accessor(rt, dopts, "timeStyle") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        let st = match tsv {
+          VStr(t) => t
+          _ => "short"
+        }
+        return Ok(VStr(intl_dtf_style_time(rt, dv, st)))
       }
     } else {
       let _ = match intl_dtf_clip(rt, dv) {
