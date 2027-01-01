@@ -1149,6 +1149,20 @@ fn tm_plain_from_bag(
     Err(e) => return Err(e)
   }
   if (f.monthCode is VUndefined) == false {
+    // 28.x CalendarResolveFields: a non-ISO PlainMonthDay needs `year`
+    // to resolve monthCode -> month when BOTH are supplied; that
+    // TypeError precedes the month/monthCode conflict RangeError.
+    let cal0 = match f.calendar {
+      VStr(cs) => tm_lower(cs)
+      _ => "iso8601"
+    }
+    if cname == "PlainMonthDay" && cal0 != "iso8601" &&
+      (f.year is VUndefined) && era_year is VUndefined &&
+      (f.month is VUndefined) == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "missing required field: year")),
+      )
+    }
     // Suitability (ISO calendar: 1..12, no leap months) is checked
     // AFTER year/month type validation.
     match mc_cached {

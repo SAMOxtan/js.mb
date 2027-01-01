@@ -1988,7 +1988,7 @@ fn tm_calendar_annotation(
   } else {
     ""
   }
-  if ann == "" {
+  if ann == "" && (cname != "PlainYearMonth" || cid == "iso8601") {
     return base
   }
   if cname == "PlainYearMonth" {
@@ -2317,7 +2317,11 @@ fn tm_to_string_with_options(
       tm_time_from_ns(ns, digits)
     } else if cname == "PlainYearMonth" || cname == "PlainMonthDay" {
       let raw = tm_to_string_value(rt, id, cname)
-      if cname == "PlainMonthDay" &&
+      let md_cid = match tm_get(rt, id, "calendarId") {
+        VStr(c) => c
+        _ => "iso8601"
+      }
+      if cname == "PlainMonthDay" && md_cid == "iso8601" &&
         cal_name != "always" &&
         cal_name != "critical" {
         slice_str(raw, 5, raw.length())
