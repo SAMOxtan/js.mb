@@ -1885,9 +1885,21 @@ fn intl_resolved_options(
   // 9.3: brand-check before reading any hidden slot (no-instanceof.js).
   let kind = slice_str(name, 0, str_index_of(name, ".prototype", 5))
   if intl_is_instance(rt, this_v, kind) == false {
-    return Err(
-      FThrow(error_obj(rt, "TypeError", "resolvedOptions: incompatible receiver")),
-    )
+    // ECMA-402 UnwrapX: Get(this, %Intl%.[[FallbackSymbol]]). This Get is
+    // observable through a Proxy get trap, exactly what the
+    // intl-legacy-constructed-symbol-on-unwrap fixtures assert.
+    let fk = to_property_key(intl_fallback_symbol(rt), rt)
+    let unwrapped = match get_prop_accessor(rt, this_v, fk) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if unwrapped is VUndefined {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "resolvedOptions: incompatible receiver"),
+        ),
+      )
+    }
   }
   let oid = obj_id_of(this_v)
   let mut opts = if oid >= 0 {
@@ -2264,7 +2276,10 @@ fn intl_resolved_options(
     }
     if emit {
       if k == "timeZone" && val is VStr(tz) {
-        val = VStr(intl_offset_timezone(tz))
+        // CanonicalizeTimeZoneName: UTC designators are case-insensitive.
+        val = VStr(
+          if tm_lower(tz) == "utc" { "UTC" } else { intl_offset_timezone(tz) },
+        )
       }
       set_prop(rt, out, k, val)
       ch20_set_flags(rt, VObj(out), k, true, true, true)
@@ -5096,7 +5111,9 @@ fn intl_dtf_tz_offset(tz : String) -> Int32 {
     if c < 48 || c > 57 {
       return 0
     }
-    digits = digits + tz[i].to_string()
+    // MoonBit Char.to_string() returns the decimal code; slice_str is
+    // the correct one-character append idiom (same fix as 1483).
+    digits = digits + slice_str(tz, i, i + 1)
     i = i + 1
   }
   if digits.length() != 2 && digits.length() != 4 && digits.length() != 6 {
@@ -5119,8 +5136,11 @@ fn intl_dtf_offset_hm(rt : RT, ms : Double, off : Int32) -> Array[Value] {
   let sod = t - floor_d(t / 86400.0) * 86400.0
   let hh = floor_d(sod / 3600.0).to_int()
   let mm = floor_d((sod - hh.to_double() * 3600.0) / 60.0).to_int()
+  // "en" + timeStyle:"short" resolves to hourCycle "h12": 17 -> 5,
+  // 0/12 -> 12 (offset-timezone-correct.js).
+  let h12 = hh % 12
   [
-    intl_nf_part(rt, "hour", hh.to_string()),
+    intl_nf_part(rt, "hour", (if h12 == 0 { 12 } else { h12 }).to_string()),
     intl_nf_part(rt, "minute", mm.to_string()),
   ]
 }
@@ -7908,6 +7928,14 @@ fn intl_service_call(
     Err(e) => return Err(e)
   }
   let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+  // ECMA-402 9.3 / legacy constructor: same %Intl%.[[FallbackSymbol]]
+  // stamp as intl_dtformat_new and the generic [[Construct]] branch.
+  set_prop(
+    rt,
+    obj_id_of(r),
+    to_property_key(intl_fallback_symbol(rt), rt),
+    VBool(true),
+  )
   if args.length() > 0 {
     set_prop(rt, obj_id_of(r), char_of(0) + "intl_locales", args[0])
   }
@@ -7970,27 +7998,43 @@ fn intl_dtf_timezone_ok(s : String) -> Bool {
     }
     i = i + 1
   }
-  if s == "UTC" || s == "Z" {
+  // CanonicalizeTimeZoneName: UTC designators are case-insensitive.
+  if tm_lower(s) == "utc" || tm_lower(s) == "z" {
     return true
   }
   let c0 = s[0].to_int()
   if c0 == 43 || c0 == 45 {
-    // UTCOffset time-zone identifiers are exactly "±HH:MM".
-    if n != 6 || s[3].to_int() != 58 {
+    // UTCOffset identifiers: ±HH, ±HHMM or ±HH:MM (the same grammar as
+    // tm_normalize_offset_id / intl_offset_timezone). Collect digits,
+    // tolerating one colon between hour and minute.
+    if n != 3 && n != 5 && n != 6 {
       return false
     }
+    if n == 6 && s[3].to_int() != 58 {
+      return false
+    }
+    let mut digits = ""
     let mut j = 1
-    while j < 6 {
-      if j != 3 {
-        let c = s[j].to_int()
-        if c < 48 || c > 57 {
-          return false
-        }
+    while j < n {
+      let c = s[j].to_int()
+      if c == 58 {
+        ()
+      } else if c >= 48 && c <= 57 {
+        digits = digits + char_of(c)
+      } else {
+        return false
       }
       j = j + 1
     }
-    let hh = (s[1].to_int() - 48) * 10 + s[2].to_int() - 48
-    let mm = (s[4].to_int() - 48) * 10 + s[5].to_int() - 48
+    if digits.length() != 2 && digits.length() != 4 {
+      return false
+    }
+    let hh = (digits[0].to_int() - 48) * 10 + digits[1].to_int() - 48
+    let mm = if digits.length() == 4 {
+      (digits[2].to_int() - 48) * 10 + digits[3].to_int() - 48
+    } else {
+      0
+    }
     return hh <= 23 && mm <= 59
   }
   // IANA name: ASCII alnum / "-" / "_" / "+" with at least one "/".
@@ -8702,6 +8746,15 @@ fn call_native_new_t(
       Err(e) => return Err(e)
     }
     let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+    // ECMA-402 9.3 / legacy constructor: stamp %Intl%.[[FallbackSymbol]]
+    // of the running realm, same as intl_dtformat_new. UnwrapX in
+    // resolvedOptions reads it through an observable Get.
+    set_prop(
+      rt,
+      obj_id_of(r),
+      to_property_key(intl_fallback_symbol(rt), rt),
+      VBool(true),
+    )
     // ECMA-402 Intl.Locale: ToString(tag), CanonicalizeUnicodeLocaleId.
     // A missing/undefined tag is a TypeError; an ill-formed tag is a
     // RangeError (invalid-tag-throws*.js). Reuse the canonicalizer that
