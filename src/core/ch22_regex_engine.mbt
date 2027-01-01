@@ -2424,6 +2424,17 @@ fn ch22r_mirror_caps(caps : Array[Int32], pos : Int32) -> Array[Int32] {
 ///|
 /// Lookaround assertion: 0 `(?=`, 1 `(?!`, 2 `(?<=`, 3 `(?<!`. Zero-width;
 /// group writes inside the assertion stay visible after a positive match.
+fn ch22r_units_string(u : ArrayView[UInt16]) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < u.length() {
+    out = out + char_of(u[i].to_int())
+    i = i + 1
+  }
+  out
+}
+
+///|
 fn ch22r_match_look(
   inner : Ch22rNode,
   kind : Int32,
@@ -2438,6 +2449,36 @@ fn ch22r_match_look(
   let mut ok = false
   if kind == 0 || kind == 1 {
     ok = ch22r_match_node(inner, s, pos, caps, ctx, fn(_e, c2) {
+      holder.push(c2)
+      true
+    })
+  } else if ctx.backward {
+    // 22.2.2.4: a lookbehind assertion reached WITHIN backward matching
+    // comes from a nested `(?=...)` / `(?!...)` mirrored by reverse_node.
+    // A lookahead has a fixed direction — it inspects what follows the
+    // current position in the ORIGINAL Input — so re-mirroring the mirrored
+    // prefix at pos=0 (an empty string at the body's start) can never see
+    // the right-hand side (nested-lookaround.js segment #4). Project the
+    // mirrored index back to orig_pos - pos, map the body back to forward
+    // space with the SAME involution, and evaluate in FORWARD direction.
+    let fs = ch22r_units_string(ctx.orig_units)
+    let fpos = ctx.orig_pos - pos
+    let fctx : Ch22rCtx = {
+      fold: ctx.fold,
+      dotall: ctx.dotall,
+      multiline: ctx.multiline,
+      unicode: ctx.unicode,
+      fuel: ctx.fuel,
+      units: ctx.orig_units,
+      len: ctx.orig_units.length(),
+      backward: false,
+      orig_units: ctx.orig_units,
+      orig_pos: 0,
+    }
+    ok = ch22r_match_node(ch22r_reverse_node(inner), fs, fpos, caps, fctx, fn(
+      _e,
+      c2,
+    ) {
       holder.push(c2)
       true
     })
