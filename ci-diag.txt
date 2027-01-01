@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=53078008793 sha=2e58ba809bcd92ea3c7f0f270ba7e2182f94db32ca1d6a13f3cc8f0a0968eb04) ===
-run_id=53078008793 sha=2e58ba809bcd92ea3c7f0f270ba7e2182f94db32ca1d6a13f3cc8f0a0968eb04
+=== standard build diagnostics (run_id=53113772171 sha=f9c78860b860aec80db18a3677689e29821d70c39923f3f58c7953686749eced) ===
+run_id=53113772171 sha=f9c78860b860aec80db18a3677689e29821d70c39923f3f58c7953686749eced
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/6d3197be-fa89-49b0-9491-1b0eb3e0e418.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/2d6f278e-4961-438f-a477-1d180580d22e.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -160,68 +160,68 @@ Warning: [0002]
       │          ╰───── Warning (unused_value): Unused variable 'results'
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:808:19 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:847:19 ]
      │
- 808 │ fn tm_offset_head(rt : RT, os : String) -> String {
+ 847 │ fn tm_offset_head(rt : RT, os : String) -> String {
      │                   ─┬  
      │                    ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1795:10 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1928:10 ]
       │
- 1795 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1928 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │          ─┬  
       │           ╰── Warning (unused_value): Unused variable 'ds'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1795:14 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1928:14 ]
       │
- 1795 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1928 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │              ─┬  
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2267:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2400:4 ]
       │
- 2267 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 2400 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2280:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2413:4 ]
       │
- 2280 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 2413 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:893:9 ]
-     │
- 893 │     let local = tm_dec_mul_small(
-     │         ──┬──  
-     │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1025:9 ]
+      │
+ 1025 │     let local = tm_dec_mul_small(
+      │         ──┬──  
+      │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:897:19 ]
-     │
- 897 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
-     │                   ──┬──  
-     │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1029:19 ]
+      │
+ 1029 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+      │                   ──┬──  
+      │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:897:53 ]
-     │
- 897 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
-     │                                                     ──┬──  
-     │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1029:53 ]
+      │
+ 1029 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+      │                                                     ──┬──  
+      │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:902:25 ]
-     │
- 902 │     let ep = tm_dec_sub(local, off)
-     │                         ──┬──  
-     │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1034:25 ]
+      │
+ 1034 │     let ep = tm_dec_sub(local, off)
+      │                         ──┬──  
+      │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0002]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_nudge_receiver.mbt:132:7 ]
      │
@@ -244,9 +244,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1590:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1608:7 ]
       │
- 1590 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1608 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -314,44 +314,44 @@ Warning: [0001]
      │           ╰──────── Warning (unused_value): Unused function 'intl_tag_canon'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:2468:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:2476:4 ]
       │
- 2468 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
+ 2476 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
       │    ───┬───  
       │       ╰───── Warning (unused_value): Unused function 'has_opt'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:3982:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:3990:4 ]
       │
- 3982 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
+ 3990 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
       │    ──────┬──────  
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6343:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7358:13 ]
       │
- 6343 │     let mut this_env = -1
+ 7358 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6550:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7565:13 ]
       │
- 6550 │         let returned_external = obj_id_of(result) >= 0 &&
+ 7565 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6557:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7572:13 ]
       │
- 6557 │         let fresh = obj_id_of(result) >= arena_before
+ 7572 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6569:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7584:13 ]
       │
- 6569 │         let brand_result = match result {
+ 7584 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
@@ -558,68 +558,68 @@ Warning: [0002]
       │          ╰───── Warning (unused_value): Unused variable 'results'
 ──────╯
 Warning: [0002]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:808:19 ]
+     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:847:19 ]
      │
- 808 │ fn tm_offset_head(rt : RT, os : String) -> String {
+ 847 │ fn tm_offset_head(rt : RT, os : String) -> String {
      │                   ─┬  
      │                    ╰── Warning (unused_value): Unused variable 'rt'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1795:10 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1928:10 ]
       │
- 1795 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1928 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │          ─┬  
       │           ╰── Warning (unused_value): Unused variable 'ds'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1795:14 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:1928:14 ]
       │
- 1795 │     let (ds, df) = tm_duration_time_pair(rt, did)
+ 1928 │     let (ds, df) = tm_duration_time_pair(rt, did)
       │              ─┬  
       │               ╰── Warning (unused_value): Unused variable 'df'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2267:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2400:4 ]
       │
- 2267 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
+ 2400 │ fn tm_duration_time_pair_d(rt : RT, did : Int32) -> (Double, Double) {
       │    ───────────┬───────────  
       │               ╰───────────── Warning (unused_value): Unused function 'tm_duration_time_pair_d'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2280:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_convert.mbt:2413:4 ]
       │
- 2280 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
+ 2413 │ fn tm_dec_sub_signed(a : String, b : String) -> String {
       │    ────────┬────────  
       │            ╰────────── Warning (unused_value): Unused function 'tm_dec_sub_signed'
 ──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:893:9 ]
-     │
- 893 │     let local = tm_dec_mul_small(
-     │         ──┬──  
-     │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1025:9 ]
+      │
+ 1025 │     let local = tm_dec_mul_small(
+      │         ──┬──  
+      │           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:897:19 ]
-     │
- 897 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
-     │                   ──┬──  
-     │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1029:19 ]
+      │
+ 1029 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+      │                   ──┬──  
+      │                     ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:897:53 ]
-     │
- 897 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
-     │                                                     ──┬──  
-     │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1029:53 ]
+      │
+ 1029 │     if tm_dec_cmp(local, lim_dt) >= 0 || tm_dec_cmp(local, "-" + lim_dt) <= 0 {
+      │                                                     ──┬──  
+      │                                                       ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0035]
-     ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:902:25 ]
-     │
- 902 │     let ep = tm_dec_sub(local, off)
-     │                         ──┬──  
-     │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
-─────╯
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_getters.mbt:1034:25 ]
+      │
+ 1034 │     let ep = tm_dec_sub(local, off)
+      │                         ──┬──  
+      │                           ╰──── Warning (reserved_keyword): The word `local` is reserved for possible future use. Please consider using another name.
+──────╯
 Warning: [0002]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_nudge_receiver.mbt:132:7 ]
      │
@@ -642,9 +642,9 @@ Warning: [0001]
     │              ╰──────────── Warning (unused_value): Unused function 'tm_rounding_increment'
 ────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1590:7 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch28_temporal_round.mbt:1608:7 ]
       │
- 1590 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
+ 1608 │   let sign = if axis.length() > 0 && axis[0].to_int() == 45 {
       │       ──┬─  
       │         ╰─── Warning (unused_value): Unused variable 'sign'
 ──────╯
@@ -712,44 +712,44 @@ Warning: [0001]
      │           ╰──────── Warning (unused_value): Unused function 'intl_tag_canon'
 ─────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:2468:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:2476:4 ]
       │
- 2468 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
+ 2476 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
       │    ───┬───  
       │       ╰───── Warning (unused_value): Unused function 'has_opt'
 ──────╯
 Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:3982:4 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:3990:4 ]
       │
- 3982 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
+ 3990 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
       │    ──────┬──────  
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6343:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7358:13 ]
       │
- 6343 │     let mut this_env = -1
+ 7358 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6550:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7565:13 ]
       │
- 6550 │         let returned_external = obj_id_of(result) >= 0 &&
+ 7565 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6557:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7572:13 ]
       │
- 6557 │         let fresh = obj_id_of(result) >= arena_before
+ 7572 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:6569:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:7584:13 ]
       │
- 6569 │         let brand_result = match result {
+ 7584 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
