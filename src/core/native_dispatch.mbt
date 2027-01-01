@@ -325,6 +325,14 @@ fn install_private_accessors(
     }
     if rt.objs[pid].props.contains(k) {
       o.props[k] = rt.objs[pid].props[k]
+      // 15.7 PrivateMethodOrAccessorAdd: the copied element is a METHOD,
+      // not a field. Stamp it non-writable so PrivateFieldSet's
+      // [[Kind]] == "method" branch rejects `this.#m = v` instead of
+      // silently overwriting the function
+      // (set-access-of-shadowed-private-method.js, derived-class case).
+      // A real field installed by define_field_prop carries an explicit
+      // "111" descriptor and stays writable.
+      ch20_set_flags(rt, receiver, k, false, false, true)
     }
     if o.keys.contains(k) == false {
       o.keys.push(k)

@@ -974,6 +974,16 @@ fn private_element_assign(
             )
           }
           if is_first && o.props.contains(key) {
+            // 15.7 PrivateSet: a ~method~ private element is
+            // non-writable; writing it is a TypeError even in sloppy
+            // code. Mirror the VFunc (static private method) branch.
+            if ch20_flag_at(ch20_flags_of(rt, VObj(id), key), 0) == false {
+              return Err(
+                FThrow(
+                  error_obj(rt, "TypeError", "private method is not writable"),
+                ),
+              )
+            }
             o.props[key] = v
             return Ok(())
           }
