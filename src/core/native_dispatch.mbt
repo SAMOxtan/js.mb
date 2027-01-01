@@ -442,6 +442,19 @@ fn intl_tag_canon(t : String) -> String {
 ///   c            compactDisplay (only for notation "compact")
 ///   p            pluralCategories array
 ///   h1 / h2      DateTimeFormat hourCycle / hour12
+///|
+/// ISO 4217 minor-unit digits for the currencies whose value is not 2.
+/// ECMA-402 CurrencyDigits(currency) falls back to 2 for everything else.
+fn intl_currency_digits(c : String) -> Int32 {
+  match c {
+    "BIF" | "CLP" | "DJF" | "GNF" | "JPY" | "KMF" | "KRW" | "MGA" |
+    "PYG" | "RWF" | "UGX" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0
+    "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3
+    _ => 2
+  }
+}
+
+///|
 fn intl_code_num(code : String) -> Double {
   let d = slice_str(code, 2, code.length())
   if d == "1" {
@@ -2243,6 +2256,28 @@ fn intl_resolved_options(
       } else if tag == "n:" {
         emit = true
         val = VNum(intl_code_num(code))
+        // 15.x SetNumberFormatDigitOptions: currency's minor-unit digits
+        // are the default fraction-digit pair for style "currency".
+        if name == "Intl.NumberFormat.prototype.resolvedOptions" &&
+          has_ev == false &&
+          (k == "minimumFractionDigits" || k == "maximumFractionDigits") {
+          let stv = match get_prop_accessor(rt, opts, "style") {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if stv is VStr(st) && st == "currency" {
+            let cv = match get_prop_accessor(rt, opts, "currency") {
+              Ok(x) => x
+              Err(e) => return Err(e)
+            }
+            let cd = if cv is VStr(cc) && cc.length() == 3 {
+              intl_currency_digits(to_upper(cc))
+            } else {
+              2
+            }
+            val = VNum(cd.to_double())
+          }
+        }
         if has_ev {
           val = match to_number_checked(ev, rt) {
             Ok(x) => VNum(x)
@@ -2256,6 +2291,26 @@ fn intl_resolved_options(
           val = VBool(to_boolean(ev, rt))
         }
       } else if tag == "o:" {
+        // 15.x SetNumberFormatDigitOptions: a supplied significant-digits
+        // option implies the other's default (min 1, max 21).
+        if has_ev == false &&
+          name == "Intl.NumberFormat.prototype.resolvedOptions" &&
+          (k == "minimumSignificantDigits" ||
+            k == "maximumSignificantDigits") {
+          let other = if k == "minimumSignificantDigits" {
+            "maximumSignificantDigits"
+          } else {
+            "minimumSignificantDigits"
+          }
+          let ov = match get_prop_accessor(rt, opts, other) {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if (ov is VUndefined) == false {
+            emit = true
+            val = VNum((if k == "minimumSignificantDigits" { 1 } else { 21 }).to_double())
+          }
+        }
         if has_ev {
           emit = true
           let sub = slice_str(code, 2, code.length())
@@ -2281,6 +2336,11 @@ fn intl_resolved_options(
       }
     }
     if emit {
+      // 15.x InitializeNumberFormat: currency code is canonicalized to
+      // upper case ("usd" -> "USD") on the way into resolvedOptions.
+      if k == "currency" && val is VStr(cc2) {
+        val = VStr(to_upper(cc2))
+      }
       if k == "timeZone" && val is VStr(tz) {
         // CanonicalizeTimeZoneName: UTC designators are case-insensitive.
         val = VStr(
@@ -8348,6 +8408,11 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
     ("Intl.ListFormat", "style", ["long", "short", "narrow"]),
     ("Intl.PluralRules", "localeMatcher", ["lookup", "best fit"]),
     ("Intl.PluralRules", "type", ["cardinal", "ordinal"]),
+    (
+      "Intl.PluralRules",
+      "notation",
+      ["standard", "compact", "scientific", "engineering"],
+    ),
     ("Intl.RelativeTimeFormat", "localeMatcher", ["lookup", "best fit"]),
     ("Intl.RelativeTimeFormat", "numberingSystem", []),
     ("Intl.RelativeTimeFormat", "style", ["long", "short", "narrow"]),
