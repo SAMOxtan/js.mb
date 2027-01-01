@@ -634,7 +634,10 @@ fn tm_method_generic(
     // it the normalized slot instead of the raw ISO text.
     let cv = tm_arg(args, 0)
     let cal_arg = match cv {
-      VStr(s) if tm_calendar_value_ok(s) => VStr("iso8601")
+      // A bare CLDR identifier / ca alias is NOT a TemporalISOString: let
+      // tm_calendar canonicalize it (islamicc -> islamic-civil).
+      VStr(s) if tm_calendar_value_ok(s) && tm_is_cldr_calendar(s) == false =>
+        VStr("iso8601")
       _ => cv
     }
     new_cal = match tm_calendar(rt, cal_arg) {

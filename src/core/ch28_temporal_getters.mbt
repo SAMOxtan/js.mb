@@ -131,7 +131,9 @@ fn tm_japanese_eras() -> Array[(Int32, Int32, Int32, String, Int32)] {
     (1989, 1, 8, "heisei", 1989),
     (1926, 12, 25, "showa", 1926),
     (1912, 7, 30, "taisho", 1912),
-    (1868, 9, 8, "meiji", 1868),
+    // lumen japanese_era: proleptic ce/bce before Meiji 6 (1873-01-01,
+    // Japan's Gregorian adoption); era year 1 is still ISO 1868.
+    (1873, 1, 1, "meiji", 1868),
   ]
 }
 

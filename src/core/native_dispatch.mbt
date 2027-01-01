@@ -4885,6 +4885,40 @@ fn intl_dtf_cal(rt : RT, v : Value) -> String {
 }
 
 ///|
+/// ECMA-402 CanonicalCodeForDisplayNames: a `calendar`/`dateTimeField`
+/// code is 3*8alphanum *("-" 3*8alphanum). ASCII letters/digits only.
+fn intl_dn_code_ok(t : String) -> Bool {
+  let n = t.length()
+  if n == 0 {
+    return false
+  }
+  let mut start = 0
+  let mut i = 0
+  while i <= n {
+    if i == n || t[i].to_int() == 45 {
+      let len = i - start
+      if len < 3 || len > 8 {
+        return false
+      }
+      let mut j = start
+      while j < i {
+        let c = t[j].to_int()
+        if (c >= 48 && c <= 57) == false &&
+          (c >= 65 && c <= 90) == false &&
+          (c >= 97 && c <= 122) == false {
+          return false
+        }
+        j = j + 1
+      }
+      start = i + 1
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+///|
 /// Parts of the minimal format() output. `src` empty means no [[Source]]
 /// (formatToParts), otherwise a range source tag.
 fn intl_dtf_parts(rt : RT, src : String) -> Array[Value] {
@@ -6451,6 +6485,13 @@ fn call_native(
       if tv is VStr(ts) && ts == "currency" {
         return Ok(VUndefined)
       }
+      if tv is VStr(ts2) &&
+        (ts2 == "calendar" || ts2 == "dateTimeField") &&
+        intl_dn_code_ok(code) == false {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid code for " + ts2)),
+        )
+      }
     }
     return Ok(VStr(code))
   }
@@ -7867,6 +7908,8 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
     ),
     ("Intl.DisplayNames", "fallback", ["code", "none"]),
     ("Intl.DisplayNames", "languageDisplay", ["dialect", "standard"]),
+    ("Intl.DurationFormat", "localeMatcher", ["lookup", "best fit"]),
+    ("Intl.DurationFormat", "style", ["long", "short", "narrow", "digital"]),
     ("Intl.NumberFormat", "localeMatcher", ["lookup", "best fit"]),
     ("Intl.NumberFormat", "roundingPriority", ["auto", "morePrecision", "lessPrecision"]),
     (
@@ -7928,6 +7971,25 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
         }
       }
       ri = ri + 1
+    }
+  }
+  // Intl.DurationFormat fractionalDigits: GetNumberOption range 0..9
+  // (constructor-options-fractionalDigits-invalid.js).
+  if name == "Intl.DurationFormat" {
+    let fv = match get_prop_accessor(rt, options, "fractionalDigits") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (fv is VUndefined) == false {
+      let d = match to_number_checked(fv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if is_nan(d) || d < 0.0 || d > 9.0 || floor_d(d) != d {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "invalid fractionalDigits option")),
+        )
+      }
     }
   }
   // 15.1.1 InitializeNumberFormat: GetOption(unit, string, ...) is
