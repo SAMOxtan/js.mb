@@ -1413,6 +1413,32 @@ fn tm_with(
     _ => "iso8601"
   }
   let max_m = tm_cal_months_in_year(with_cal, ov_year)
+  // 28.x CalendarResolveFields: the cached leap monthCode inherited from
+  // tm_new_like is invalid in a year without that leap month. Constrain to
+  // the ordinary month on the target year's month axis (or reject).
+  match tm_get(rt, nid, "_monthCode") {
+    VStr(mc) if mc.length() == 4 => {
+      if tm_cal_month_ordinal(with_cal, ov_year, mc) == 0 {
+        if overflow == "reject" {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid monthCode")),
+          )
+        }
+        // Hebrew's M05L is Adar I; in a common year the same ordinal
+        // month is Adar, coded M06 (leap-months-hebrew.js). Lunisolar
+        // calendars instead constrain to the ordinary month with the
+        // same number (M05L -> M05, leap-months-dangi.js).
+        let plain = if with_cal == "hebrew" {
+          tm_cal_ordinal_code(with_cal, ov_year, cmo)
+        } else {
+          slice_str(mc, 0, 3)
+        }
+        cmo = tm_cal_month_ordinal(with_cal, ov_year, plain)
+        tm_set(rt, nid, "_monthCode", VStr(plain))
+      }
+    }
+    _ => ()
+  }
   if overflow == "reject" {
     if mo < 1 || mo > max_m || d < 1 ||
       d > tm_cal_days_in_month(with_cal, ov_year, mo) {
