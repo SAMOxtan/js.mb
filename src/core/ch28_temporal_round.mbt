@@ -616,6 +616,98 @@ fn tm_cal_ymd_back(
 
 ///|
 ///|
+/// 28.x CalendarDateUntil for non-ISO calendars, copied from jillclimb
+/// runtime/builtins/calendar_math/lib.rs::DateDuration::until. The
+/// receiver is `start`, the operand is `end`; `backward` flips them.
+/// `largest_year` corresponds to largestUnit "year" (else "month").
+fn tm_cal_date_until(
+  cal : String,
+  lo : (Int32, Int32, Int32),
+  hi : (Int32, Int32, Int32),
+  backward : Bool,
+  largest_year : Bool,
+) -> (Int32, Int32, Int32) {
+  let start = if backward { hi } else { lo }
+  let end = if backward { lo } else { hi }
+  let direction = tm_date_cmp(end, start)
+  let sign = direction
+  let days_total = tm_cal_days_from_civil(cal, end.0, end.1, end.2) -
+    tm_cal_days_from_civil(cal, start.0, start.1, start.2)
+  if days_total == 0 {
+    return (0, 0, 0)
+  }
+  // NonISODateSurpasses first compares the ORIGINAL month code, then the
+  // ordinal after substituting for a missing leap month.
+  let a_code = tm_cal_ordinal_code(cal, start.0, start.1)
+  let b_code = tm_cal_ordinal_code(cal, end.0, end.1)
+  let day_sign = fn(x : Int32, y : Int32) {
+    if x > y { 1 } else if x < y { -1 } else { 0 }
+  }
+  let cmp_code = c23_str_compare(a_code, b_code)
+  let tuple_code = if cmp_code != 0 {
+    cmp_code
+  } else {
+    day_sign(start.2, end.2)
+  }
+  let mut year = start.0
+  let mut replaced_ord = 0
+  if largest_year && start.0 != end.0 {
+    let o = tm_cal_month_ordinal(cal, end.0, a_code)
+    replaced_ord = if o > 0 {
+      o
+    } else if a_code.length() == 4 {
+      let plain = if cal == "hebrew" {
+        "M06"
+      } else {
+        slice_str(a_code, 0, 3)
+      }
+      tm_cal_month_ordinal(cal, end.0, plain)
+    } else {
+      0
+    }
+    year = end.0
+    let cmp_ord = day_sign(replaced_ord, end.1)
+    let tuple_ord = if cmp_ord != 0 {
+      cmp_ord
+    } else {
+      day_sign(start.2, end.2)
+    }
+    if tuple_code == direction || tuple_ord == direction {
+      year = year - sign
+    }
+  }
+  let from_ord = tm_cal_month_ordinal(cal, year, a_code)
+  let from_ord2 = if from_ord > 0 {
+    from_ord
+  } else if a_code.length() == 4 {
+    let plain2 = if cal == "hebrew" {
+      "M06"
+    } else {
+      slice_str(a_code, 0, 3)
+    }
+    tm_cal_month_ordinal(cal, year, plain2)
+  } else {
+    0
+  }
+  let mut ty = end.0
+  let mut tm = end.1
+  if day_sign(start.2, end.2) == direction {
+    // Month::shift(-sign): serial is the 1-based cumulative month.
+    let serial = tm_cal_month_index(cal, ty, 1) + tm - sign
+    let (ny2, nm2) = tm_cal_from_month_index(cal, serial - 1)
+    ty = ny2
+    tm = nm2
+  }
+  let last = tm_cal_days_in_month(cal, ty, tm)
+  let base_day = if start.2 > last { last } else { start.2 }
+  let base_epoch = tm_cal_days_from_civil(cal, ty, tm, base_day)
+  let end_epoch = tm_cal_days_from_civil(cal, end.0, end.1, end.2)
+  let months = (tm_cal_month_index(cal, ty, 1) + tm) -
+    (tm_cal_month_index(cal, year, 1) + from_ord2)
+  (year - start.0, months, end_epoch - base_epoch)
+}
+
+///|
 /// Calendars whose year axis contains leap MONTHS (13-month years). Their
 /// `since` differences exhibit calendar-specific constraining.
 fn tm_cal_has_leap_months(cal : String) -> Bool {
@@ -803,15 +895,22 @@ fn tm_difference(
     }
     let (years, months, days) = if diff_cal == "iso8601" {
       tm_calendar_ymd_diff(dlo, dhi, anchor_is_hi)
-    } else if operation == "since" && swapped &&
-      tm_cal_has_leap_months(diff_cal) &&
-      tm_cal_leap_base(diff_cal, dlo.0) > 0 &&
-      dlo.1 == tm_cal_leap_base(diff_cal, dlo.0) + 1 {
-      tm_cal_ymd_back(diff_cal, dlo, dhi)
-    } else if operation == "since" && swapped {
-      tm_cal_ymd_fwd(diff_cal, dlo, dhi)
     } else {
-      tm_cal_ymd_diff(diff_cal, dlo, dhi, anchor_is_hi)
+      // lumen pd_until_since / jillclimb calendar_math::DateDuration::until:
+      // the calendar decomposition ALWAYS runs on the (this -> other) axis;
+      // `since` only negates the resulting duration. Normalise the signed
+      // span to the unsigned (lo,hi) contract the caller's `sign`
+      // multiplication expects (the three fields share one sign).
+      let (t_date, o_date) = if operation == "until" {
+        (a_date, b_date)
+      } else {
+        (b_date, a_date)
+      }
+      let (uy, um, ud) = tm_cal_date_until(
+        diff_cal, t_date, o_date, false, lr == 0,
+      )
+      let dir = tm_date_cmp(o_date, t_date)
+      if dir < 0 { (0 - uy, 0 - um, 0 - ud) } else { (uy, um, ud) }
     }
     let sign = if swapped { -1.0 } else { 1.0 }
     let basic : Array[Double] = [

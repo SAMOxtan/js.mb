@@ -8442,6 +8442,25 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
       ["decimal", "percent", "currency", "unit"],
     ),
     ("Intl.NumberFormat", "unitDisplay", ["short", "narrow", "long"]),
+    ("Intl.Collator", "collation", []),
+    ("Intl.Collator", "numeric", []),
+    ("Intl.Collator", "ignorePunctuation", []),
+    ("Intl.NumberFormat", "numberingSystem", []),
+    ("Intl.NumberFormat", "currency", []),
+    ("Intl.NumberFormat", "currencyDisplay", []),
+    ("Intl.NumberFormat", "currencySign", []),
+    ("Intl.NumberFormat", "notation", []),
+    ("Intl.NumberFormat", "roundingIncrement", []),
+    ("Intl.NumberFormat", "roundingMode", []),
+    ("Intl.NumberFormat", "trailingZeroDisplay", []),
+    ("Intl.NumberFormat", "useGrouping", []),
+    ("Intl.NumberFormat", "compactDisplay", []),
+    ("Intl.NumberFormat", "signDisplay", []),
+    ("Intl.PluralRules", "compactDisplay", []),
+    ("Intl.PluralRules", "roundingIncrement", []),
+    ("Intl.PluralRules", "roundingMode", []),
+    ("Intl.PluralRules", "roundingPriority", []),
+    ("Intl.PluralRules", "trailingZeroDisplay", []),
   ]
   let mut options = if args.length() > 1 { args[1] } else { VUndefined }
   // ECMA-402 legacy: RelativeTimeFormat applies ToObject to the options
@@ -8470,7 +8489,7 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
   // ECMA-402 SetNumberFormatDigitOptions: numeric options are
   // ToNumber'd and range-checked BEFORE any other work; -1 / 21 / 100
   // are RangeErrors (throws-for-*-under-limit / over-limit).
-  if name == "Intl.NumberFormat" {
+  if name == "Intl.NumberFormat" || name == "Intl.PluralRules" {
     let ranges : Array[(String, Double, Double)] = [
       ("minimumIntegerDigits", 1.0, 21.0),
       ("minimumFractionDigits", 0.0, 20.0),

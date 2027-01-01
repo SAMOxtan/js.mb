@@ -2424,15 +2424,79 @@ fn tm_add_duration(
     }
   }
   let mpy = tm_cal_months_in_year(add_cal, y)
-  let total = (y + ny) * mpy + (mo - 1) + nm
-  y = tm_floor_div(total, mpy)
-  mo = total - y * mpy + 1
-  let maxd = tm_cal_days_in_month(add_cal, y, mo)
-  if d > maxd {
-    if overflow == "reject" {
-      return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
+  if add_cal == "chinese" || add_cal == "dangi" || add_cal == "hebrew" {
+    // 28.x CalendarDateAdd for leap-month calendars, copied from lumen
+    // temporal.rs::leap_cal_add: resolve the source monthCode in the
+    // TARGET year (absent leap month constrains to the plain month),
+    // advance its ordinal month by `months` across varying-length years,
+    // regulate the day, then convert back to the ISO day axis.
+    let code = tm_cal_ordinal_code(add_cal, y, mo)
+    let mut fy = y + ny
+    let mut fm = tm_cal_month_ordinal(add_cal, fy, code)
+    if code.length() == 4 && fm == 0 {
+      if overflow == "reject" {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "RangeError",
+              "leap month does not exist in the target year",
+            ),
+          ),
+        )
+      }
+      // lumen temporal.rs::resolve_code_ord: hebrew's only absent leap
+      // code (M05L, Adar I) collapses to Adar "M06", not "M05" (Shevat).
+      let plain = if add_cal == "hebrew" {
+        "M06"
+      } else {
+        slice_str(code, 0, 3)
+      }
+      fm = tm_cal_month_ordinal(add_cal, fy, plain)
     }
-    d = maxd
+    // advance_ord: a calendar year is 12 or 13 months long.
+    let mut k = 0
+    while k < nm {
+      fm = fm + 1
+      if fm > tm_cal_months_in_year(add_cal, fy) {
+        fm = 1
+        fy = fy + 1
+      }
+      k = k + 1
+    }
+    k = 0
+    while k < 0 - nm {
+      fm = fm - 1
+      if fm < 1 {
+        fy = fy - 1
+        fm = tm_cal_months_in_year(add_cal, fy)
+      }
+      k = k + 1
+    }
+    let mlen = tm_cal_days_in_month(add_cal, fy, fm)
+    if d > mlen {
+      if overflow == "reject" {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "date field out of range")),
+        )
+      }
+      d = mlen
+    }
+    y = fy
+    mo = fm
+  } else {
+    let total = (y + ny) * mpy + (mo - 1) + nm
+    y = tm_floor_div(total, mpy)
+    mo = total - y * mpy + 1
+    let maxd = tm_cal_days_in_month(add_cal, y, mo)
+    if d > maxd {
+      if overflow == "reject" {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "date field out of range")),
+        )
+      }
+      d = maxd
+    }
   }
   // 28.x CheckISODaysRange: weeks/days can be mathematical values far
   // beyond Int32 (makedate-float-arithmetic.js: weeks 4294967295 +
