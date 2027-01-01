@@ -6215,6 +6215,13 @@ fn call_native(
   if name == "Intl.DateTimeFormat" {
     return Ok(intl_dtformat_new(rt))
   }
+  // ECMA-402: the service constructors are callable without `new`
+  // (Intl.Locale is the sole new-only exception; Intl.DateTimeFormat's
+  // minimal instance shim is handled above).
+  if name != "Intl.Locale" && slice_str(name, 0, 5) == "Intl." &&
+    proto_of(rt, name) >= 0 {
+    return intl_service_call(rt, name, args)
+  }
   if name == "Intl.DateTimeFormat.prototype.formatToParts" {
     return intl_dtf_format_to_parts(rt, this_v, arg(args, 0))
   }
@@ -6810,6 +6817,9 @@ fn call_native(
       rt, this_v, arg(args, 0), arg(args, 1),
       name == "Intl.RelativeTimeFormat.prototype.formatToParts",
     )
+  }
+  if name == "Intl.PluralRules.prototype.selectRange" {
+    return intl_pr_select_range(rt, this_v, arg(args, 0), arg(args, 1))
   }
   if name == "Intl.NumberFormat.prototype.formatRange" {
     return intl_nf_format_range(rt, this_v, arg(args, 0), arg(args, 1))
@@ -7574,6 +7584,64 @@ fn ch23_apply_newtarget_proto(
 /// the ten Intl constructors' shared [[Construct]] branch can validate
 /// `options` before allocating the instance. `""` in an enum slot is used
 /// as the "not applicable" marker only via the table below.
+///|
+/// PluralRules.prototype.selectRange (lumen pluralrules.rs::select_range).
+fn intl_pr_select_range(
+  rt : RT,
+  this_v : Value,
+  x : Value,
+  y : Value,
+) -> Result[Value, Flow] {
+  if intl_is_instance(rt, this_v, "Intl.PluralRules") == false {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "selectRange: incompatible receiver")),
+    )
+  }
+  if x is VUndefined || y is VUndefined {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", "selectRange requires two numbers")),
+    )
+  }
+  let a = match to_number_checked(x, rt) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let b = match to_number_checked(y, rt) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  if is_nan(a) || is_nan(b) {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "selectRange arguments must not be NaN")),
+    )
+  }
+  Ok(VStr("other"))
+}
+
+///|
+/// ECMA-402 service constructors called as functions. Mirrors the shared
+/// [[Construct]] branch of call_native_new_t without the newTarget proto
+/// rewrite (there is no NewTarget for an ordinary call).
+fn intl_service_call(
+  rt : RT,
+  name : String,
+  args : Array[Value],
+) -> Result[Value, Flow] {
+  match intl_enum_options(rt, name, args) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let r = VObj(new_obj(rt, name, proto_of(rt, name)))
+  if args.length() > 0 {
+    set_prop(rt, obj_id_of(r), char_of(0) + "intl_locales", args[0])
+  }
+  if args.length() > 1 {
+    set_prop(rt, obj_id_of(r), char_of(0) + "intl_options", args[1])
+  }
+  Ok(r)
+}
+
+///|
 fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit, Flow] {
   // (constructor dispatch name, option key, allowed String values)
   let table : Array[(String, String, Array[String])] = [
