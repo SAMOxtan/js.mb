@@ -5449,12 +5449,66 @@ fn intl_nf_parts(rt : RT, this_v : Value, arg : Value) -> Result[Value, Flow] {
     arr.push(intl_nf_part(rt, "nan", body))
     return Ok(make_array(rt, arr))
   }
+  let mut csuf = ""
+  if notation == "compact" {
+    let cd = match intl_nf_str(rt, opts, "compactDisplay", "short") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let scales = intl_compact_scales(locale)
+    let mut ci = 0
+    while ci < scales.length() {
+      let sf = if cd == "long" { scales[ci].2 } else { scales[ci].1 }
+      if sf.length() > 0 && body.length() >= sf.length() &&
+        slice_str(body, body.length() - sf.length(), body.length()) == sf {
+        csuf = sf
+        ci = scales.length()
+      } else {
+        ci = ci + 1
+      }
+    }
+    if csuf.length() > 0 {
+      body = slice_str(body, 0, body.length() - csuf.length())
+    }
+  }
   let at = str_index_of(body, dec, 0)
   let ip = if at < 0 { body } else { slice_str(body, 0, at) }
-  arr.push(intl_nf_part(rt, "integer", ip))
+  let gsep = if locale.length() >= 3 && slice_str(locale, 0, 3) == "de-" {
+    "."
+  } else {
+    ","
+  }
+  if notation == "compact" && csuf.length() == 0 &&
+    str_index_of(ip, gsep, 0) >= 0 {
+    let mut gi = 0
+    while gi < ip.length() {
+      if slice_str(ip, gi, gi + 1) == gsep {
+        arr.push(intl_nf_part(rt, "group", gsep))
+        gi = gi + 1
+      } else {
+        let mut gj = gi
+        while gj < ip.length() && slice_str(ip, gj, gj + 1) != gsep {
+          gj = gj + 1
+        }
+        arr.push(intl_nf_part(rt, "integer", slice_str(ip, gi, gj)))
+        gi = gj
+      }
+    }
+  } else {
+    arr.push(intl_nf_part(rt, "integer", ip))
+  }
   if at >= 0 {
     arr.push(intl_nf_part(rt, "decimal", dec))
     arr.push(intl_nf_part(rt, "fraction", slice_str(body, at + dec.length(), body.length())))
+  }
+  if csuf.length() > 0 {
+    let c0 = csuf[0].to_int()
+    if c0 == 160 || c0 == 32 {
+      arr.push(intl_nf_part(rt, "literal", slice_str(csuf, 0, 1)))
+      arr.push(intl_nf_part(rt, "compact", slice_str(csuf, 1, csuf.length())))
+    } else {
+      arr.push(intl_nf_part(rt, "compact", csuf))
+    }
   }
   if e_at >= 0 {
     arr.push(intl_nf_part(rt, "exponentSeparator", "E"))
