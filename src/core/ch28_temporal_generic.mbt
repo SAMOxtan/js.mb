@@ -690,7 +690,40 @@ fn tm_method_generic(
     tm_set(rt, obj_id_of(nv), "day", VNum(1.0))
   }
   if new_cal != "" {
-    tm_set(rt, obj_id_of(nv), "calendarId", VStr(new_cal))
+    let oid2 = obj_id_of(nv)
+    let old_cal = match tm_get(rt, oid2, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    // 28.x CalendarYear: the ISO date slot is unchanged by withCalendar,
+    // but the field axis is per-calendar. Convert the year through the
+    // ISO axis using tm_cal_iso_year's inverse (buddhist +543, roc -1911).
+    let oy = tm_num_field(rt, oid2, "year")
+    let back = tm_cal_iso_year(old_cal, oy)
+    let ny = if new_cal == "buddhist" {
+      back + 543
+    } else if new_cal == "roc" {
+      back - 1911
+    } else if new_cal == "coptic" {
+      back - 283
+    } else if new_cal == "ethioaa" {
+      back + 5493
+    } else if new_cal == "ethiopic" {
+      back - 7
+    } else if new_cal == "hebrew" {
+      back + 3761
+    } else if new_cal == "indian" {
+      back - 78
+    } else if new_cal == "islamic-civil" ||
+      new_cal == "islamic-tbla" ||
+      new_cal == "islamic-umalqura" ||
+      new_cal == "persian" {
+      back - 621
+    } else {
+      back
+    }
+    tm_set(rt, oid2, "year", VNum(ny.to_double()))
+    tm_set(rt, oid2, "calendarId", VStr(new_cal))
   }
   Ok(nv)
 }
