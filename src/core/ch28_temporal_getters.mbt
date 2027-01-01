@@ -674,7 +674,10 @@ fn tm_cal_year_start(cal : String, y : Int32) -> Int32 {
   if cal == "persian" {
     tm_persian_year_start(y)
   } else if cal == "islamic-umalqura" && y >= 1300 && y <= 1600 {
-    tm_umalqura_starts()[y - 1300]
+    // tm_umalqura_starts() is in ISO epoch-days; the rest of this
+    // function (and its inverse tm_cal_civil_from_days) counts days from
+    // 1 Muharram 1 AH. 492148 = 2440588 - 1948439.
+    tm_umalqura_starts()[y - 1300] + 492148
   } else if cal == "islamic-civil" || cal == "islamic-tbla" ||
     cal == "islamic-umalqura" {
     (y - 1) * 354 + (11 * y + 3) / 30

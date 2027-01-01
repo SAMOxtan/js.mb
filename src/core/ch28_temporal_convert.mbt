@@ -1015,7 +1015,18 @@ fn tm_plain_from_bag(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      era_year = VNum(tm_era_to_year(tm_lower(es), eyn.to_int()).to_double())
+      let en = eyn.to_int()
+      let low_era = tm_lower(es)
+      // Calendar-qualified symmetry with tm_calendar_era_year: buddhist
+      // "be" and ethioaa "aa" store the eraYear as the calendar year.
+      let yr = if cal_for_era == "buddhist" && low_era == "be" {
+        en
+      } else if cal_for_era == "ethioaa" && low_era == "aa" {
+        en
+      } else {
+        tm_era_to_year(low_era, en)
+      }
+      era_year = VNum(yr.to_double())
     }
   }
   // 28.x ToTemporalXRecord: at least one correctly spelled field must be

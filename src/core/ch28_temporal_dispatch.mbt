@@ -1151,7 +1151,15 @@ fn tm_with(
         Ok(x) => x
         Err(e) => return Err(e)
       }
-      era_year_value = VNum(tm_era_to_year(tm_lower(es), eyn).to_double())
+      let low_era = tm_lower(es)
+      let yr = if with_cal == "buddhist" && low_era == "be" {
+        eyn
+      } else if with_cal == "ethioaa" && low_era == "aa" {
+        eyn
+      } else {
+        tm_era_to_year(low_era, eyn)
+      }
+      era_year_value = VNum(yr.to_double())
     }
   }
   // 28.x CalendarResolveFields (with() non-ZDT path): tm_read_fields
