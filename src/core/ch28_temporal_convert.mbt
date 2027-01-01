@@ -1159,7 +1159,15 @@ fn tm_plain_from_bag(
         if mcv < 1 || mcv > mc_top || (leap_code && leap_ok == false) {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
-        let ord = tm_cal_month_ordinal(cal_mc, y, t)
+        let mut ord = tm_cal_month_ordinal(cal_mc, y, t)
+        // 28.x CalendarResolveFields: a leap monthCode that does not exist
+        // in this year constrains to the corresponding ordinary month.
+        if (ord < 1 || ord > tm_cal_months_in_year(cal_mc, y)) &&
+          overflow == "constrain" && leap_code {
+          let plain_code = slice_str(t, 0, 3)
+          ord = tm_cal_month_ordinal(cal_mc, y, plain_code)
+          mc_cached = VStr(plain_code)
+        }
         if ord < 1 || ord > tm_cal_months_in_year(cal_mc, y) {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }

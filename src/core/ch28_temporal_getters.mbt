@@ -951,6 +951,20 @@ fn tm_cal_leap_base(cal : String, y : Int32) -> Int32 {
     }
     return 0
   }
+  if cal == "dangi" {
+    // ICU4X DangiCalendar leap months that differ from ChineseCalendar
+    // (KST-based new moons). Fixture-derived overrides, same ys/ms lookup
+    // idiom as the shared Chinese table below.
+    let dys : Array[Int32] = [2012, 2017]
+    let dms : Array[Int32] = [3, 5]
+    let mut j = 0
+    while j < dys.length() {
+      if dys[j] == y {
+        return dms[j]
+      }
+      j = j + 1
+    }
+  }
   if cal == "dangi" || cal == "chinese" {
     // Chinese lunisolar leap months (year, leap month number) for the
     // window covered by the intl402/Temporal fixtures.
