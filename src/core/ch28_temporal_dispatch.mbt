@@ -370,6 +370,39 @@ fn tm_iso_fields(rt : RT, id : Int32, cname : String) -> Value {
 /// ECMA-402 CreateDateTimeFormat / 28.x Temporal toLocaleString:
 /// dateStyle and timeStyle are mutually exclusive with the individual
 /// date/time component options; a date-only type has no time fields.
+///|
+/// `ca` value of a Unicode extension in a locale tag, or "" when absent.
+/// Mirrors intl_u_ext_value's extension walk but keeps hyphenated type
+/// values ("-u-ca-islamic-tbla") intact.
+fn tm_locale_ca(tag : String) -> String {
+  let t = tm_lower(tag)
+  let p = str_index_of(t, "-u-ca-", 0)
+  if p < 0 {
+    return ""
+  }
+  let mut out = ""
+  let mut i = p + 6
+  while i < t.length() {
+    let c = t[i].to_int()
+    if c == 45 && i + 2 < t.length() &&
+      ((t[i + 1].to_int() >= 97 && t[i + 1].to_int() <= 122) ||
+       (t[i + 1].to_int() >= 48 && t[i + 1].to_int() <= 57)) &&
+      ((t[i + 2].to_int() >= 97 && t[i + 2].to_int() <= 122) ||
+       (t[i + 2].to_int() >= 48 && t[i + 2].to_int() <= 57)) &&
+      (i + 3 == t.length() || t[i + 3].to_int() == 45) {
+      break
+    }
+    if (c >= 97 && c <= 122) == false &&
+      (c >= 48 && c <= 57) == false && c != 45 {
+      break
+    }
+    out = out + t[i].to_string()
+    i = i + 1
+  }
+  out
+}
+
+///|
 fn tm_locale_style_conflict(rt : RT, cname : String, opts : Value) -> Result[Unit, Flow] {
   if ch27_is_object(opts) == false {
     return Ok(())
@@ -585,6 +618,39 @@ fn tm_dispatch(
     return Ok(VStr(s))
   }
   if m == "toJSON" || m == "toLocaleString" {
+    // ECMA-402 CreateDateTimeFormat: a non-ISO receiver calendar must
+    // agree with the resolved locale / options calendar.
+    if m == "toLocaleString" {
+      let recv_cal = match tm_get(rt, id, "calendarId") {
+        VStr(c) => tm_cldr_cal_alias(c)
+        _ => "iso8601"
+      }
+      if recv_cal != "iso8601" {
+        let mut want = "gregory"
+        let lv = tm_arg(args, 0)
+        if lv is VStr(ls) {
+          let ext = tm_locale_ca(ls)
+          if ext.length() > 0 {
+            want = tm_cldr_cal_alias(ext)
+          }
+        }
+        let opts = tm_arg(args, 1)
+        if ch27_is_object(opts) {
+          let cv = match get_prop_accessor(rt, opts, "calendar") {
+            Ok(x) => x
+            Err(e) => return Err(e)
+          }
+          if cv is VStr(cs) {
+            want = tm_cldr_cal_alias(cs)
+          }
+        }
+        if recv_cal != want {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "calendar mismatch")),
+          )
+        }
+      }
+    }
     // 28.x / ECMA-402: toLocaleString formats through
     // Intl.DateTimeFormat, whose `format` this host serves as the
     // "1.1.1970" placeholder. toJSON keeps the ISO string.
@@ -658,6 +724,20 @@ fn tm_dispatch(
       Err(e) => return Err(e)
     }
     let mut same = tm_cmp_records(rt, id, oid, cname) == 0
+    // 28.x CalendarEquals: also compare the canonicalized calendar slots
+    // (equals/argument-string.js "different calendar", canonicalize-
+    // calendar.js "calendar ID is canonicalized").
+    let eq_cal_a = match tm_get(rt, id, "calendarId") {
+      VStr(c) => tm_cldr_cal_alias(c)
+      _ => "iso8601"
+    }
+    let eq_cal_b = match tm_get(rt, oid, "calendarId") {
+      VStr(c) => tm_cldr_cal_alias(c)
+      _ => "iso8601"
+    }
+    if eq_cal_a != eq_cal_b {
+      same = false
+    }
     // 28.x ZonedDateTime.prototype.equals also requires TimeZoneEquals
     // (and CalendarEquals), unlike compare(). tm_cmp_records is shared
     // with compare/since/until and deliberately compares only the epoch.

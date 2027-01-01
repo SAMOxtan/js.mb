@@ -716,11 +716,11 @@ fn tm_difference(
   // ToTemporalCalendarSlotValue (aliases included), so string equality is
   // exactly CalendarEquals here.
   let cal_this = match tm_get(rt, id, "calendarId") {
-    VStr(x) => x
+    VStr(x) => tm_cldr_cal_alias(x)
     _ => "iso8601"
   }
   let cal_other = match tm_get(rt, oid, "calendarId") {
-    VStr(x) => x
+    VStr(x) => tm_cldr_cal_alias(x)
     _ => "iso8601"
   }
   if cal_this != cal_other {
