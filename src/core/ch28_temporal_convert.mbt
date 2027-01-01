@@ -1119,6 +1119,24 @@ fn tm_plain_from_bag(
     }
     mc_cached = mc
   }
+  // 28.x CalendarResolveFields / lumen temporal.rs: "A year given
+  // alongside era/eraYear must agree with them." Both are calendar-year
+  // slot values; compare BEFORE PlainMonthDay folds `year` for overflow.
+  if (era_year is VUndefined) == false && (f.year is VUndefined) == false {
+    let fy = match tm_field_int(rt, f.year) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let ey = match tm_field_int(rt, era_year) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if fy != ey {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "year and era/eraYear disagree")),
+      )
+    }
+  }
   let y = if cname == "PlainMonthDay" && (f.year is VUndefined) == false {
     // 28.x ToTemporalMonthDay: the bag's ISO year is used ONLY to apply
     // overflow (leap-year status of M02/29), never for a range check.

@@ -616,6 +616,47 @@ fn tm_cal_ymd_back(
 
 ///|
 ///|
+/// 1-based cumulative month serial on the calendar's OWN axis. Same
+/// 19-year residue set as tm_cal_leap_base(hebrew), but the partial
+/// cycle counts j = 1..rem only (residue 0 never occurs there).
+fn tm_cal_serial_month(cal : String, y : Int32, m : Int32) -> Int32 {
+  let lb = if cal == "hebrew" {
+    let cycles = tm_floor_div(y - 1, 19)
+    let rem = y - 1 - cycles * 19
+    let rs : Array[Int32] = [3, 6, 8, 11, 14, 17]
+    let mut c = cycles * 7
+    let mut i = 0
+    while i < rs.length() {
+      if rs[i] <= rem {
+        c = c + 1
+      }
+      i = i + 1
+    }
+    c
+  } else {
+    tm_cal_leaps_before(cal, y)
+  }
+  (y - 1) * tm_cal_base_mpy(cal) + lb + m
+}
+
+///|
+/// Inverse of tm_cal_serial_month (bounded convergence, like
+/// tm_cal_from_month_index but on the corrected axis).
+fn tm_cal_serial_from(cal : String, serial : Int32) -> (Int32, Int32) {
+  let mut ry = tm_floor_div(serial, 12) + 1
+  let mut steps = 0
+  while steps < 100000 && tm_cal_serial_month(cal, ry, 1) > serial {
+    ry = ry - 1
+    steps = steps + 1
+  }
+  while steps < 100000 && tm_cal_serial_month(cal, ry + 1, 1) <= serial {
+    ry = ry + 1
+    steps = steps + 1
+  }
+  (ry, serial - tm_cal_serial_month(cal, ry, 1) + 1)
+}
+
+///|
 /// 28.x CalendarDateUntil for non-ISO calendars, copied from jillclimb
 /// runtime/builtins/calendar_math/lib.rs::DateDuration::until. The
 /// receiver is `start`, the operand is `end`; `backward` flips them.
@@ -693,8 +734,8 @@ fn tm_cal_date_until(
   let mut tm = end.1
   if day_sign(start.2, end.2) == direction {
     // Month::shift(-sign): serial is the 1-based cumulative month.
-    let serial = tm_cal_month_index(cal, ty, 1) + tm - sign
-    let (ny2, nm2) = tm_cal_from_month_index(cal, serial - 1)
+    let serial = tm_cal_serial_month(cal, ty, tm) - sign
+    let (ny2, nm2) = tm_cal_serial_from(cal, serial)
     ty = ny2
     tm = nm2
   }
@@ -702,8 +743,8 @@ fn tm_cal_date_until(
   let base_day = if start.2 > last { last } else { start.2 }
   let base_epoch = tm_cal_days_from_civil(cal, ty, tm, base_day)
   let end_epoch = tm_cal_days_from_civil(cal, end.0, end.1, end.2)
-  let months = (tm_cal_month_index(cal, ty, 1) + tm) -
-    (tm_cal_month_index(cal, year, 1) + from_ord2)
+  let months = tm_cal_serial_month(cal, ty, tm) -
+    tm_cal_serial_month(cal, year, from_ord2)
   (year - start.0, months, end_epoch - base_epoch)
 }
 
@@ -1044,9 +1085,12 @@ fn tm_difference(
       let fold_tm = tm_cal_same_code_ordinal(
         diff_cal, lo.0, lo.1, fold_ty,
       )
-      let fold_span = if tm_cal_has_leap_months(diff_cal) {
-        (tm_cal_month_index(diff_cal, dhi.0, dhi.1) -
-         tm_cal_month_index(diff_cal, dlo.0, dlo.1)).to_double()
+      let fold_span = if diff_cal != "iso8601" {
+        // lumen diff_pdt_rounded / jillclimb DateDuration::until with
+        // largest=Month already produced the absolute month span in
+        // basic[1] (years == 0 there). Recomputing it from the linear
+        // month axis double-counts a leap month.
+        am
       } else {
         tm_cal_month_index(
           diff_cal, fold_ty, fold_tm,

@@ -1269,6 +1269,23 @@ fn tm_with(
   if (f.month is VUndefined) == false && (f.monthCode is VUndefined) {
     tm_set(rt, nid, "_monthCode", VUndefined)
   }
+  // 28.x CalendarResolveFields: with({year}) / (era, eraYear) changes
+  // the year, but tm_new_like copied the receiver's ORDINAL month. The
+  // monthCode is preserved by resolving the copied ordinal on the NEW
+  // year's month axis (lumen temporal.rs::resolve_code_ord).
+  if (if f.year is VUndefined { era_year_value } else { f.year }) is VNum(ny_d) &&
+    (f.month is VUndefined) &&
+    (f.monthCode is VUndefined) &&
+    (with_cal == "hebrew" || with_cal == "chinese" ||
+      with_cal == "dangi") {
+    let oy = tm_num_field(rt, nid, "year")
+    let om = tm_num_field(rt, nid, "month")
+    let code = tm_cal_ordinal_code(with_cal, oy, om)
+    let no = tm_cal_month_ordinal(with_cal, ny_d.to_int(), code)
+    if no > 0 {
+      tm_set(rt, nid, "month", VNum(no.to_double()))
+    }
+  }
   let iso : Array[(String, Value)] = [
     ("year", if f.year is VUndefined { era_year_value } else { f.year }),
     ("month", f.month),

@@ -8323,6 +8323,7 @@ fn intl_dtf_ctor_options(rt : RT, options : Value) -> Result[Unit, Flow] {
   }
   let enums : Array[(String, Array[String])] = [
     ("localeMatcher", ["lookup", "best fit"]),
+    ("formatMatcher", ["basic", "best fit"]),
     ("hourCycle", ["h11", "h12", "h23", "h24"]),
     ("dateStyle", ["full", "long", "medium", "short"]),
     ("timeStyle", ["full", "long", "medium", "short"]),
@@ -8365,6 +8366,17 @@ fn intl_dtf_ctor_options(rt : RT, options : Value) -> Result[Unit, Flow] {
       }
     }
     i = i + 1
+  }
+  // jillclimb intl_option::Options::read: every ECMA-402 option is read
+  // once, in specification order, with its observable primitive
+  // conversion -- including boolean options whose default is applied by
+  // the caller. hour12 is a Get + ToBoolean even when hourCycle wins.
+  let h12v = match get_prop_accessor(rt, options, "hour12") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if (h12v is VUndefined) == false {
+    let _ = to_boolean(h12v, rt)
   }
   let fsv = match get_prop_accessor(rt, options, "fractionalSecondDigits") {
     Ok(x) => x
