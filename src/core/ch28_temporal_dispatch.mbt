@@ -1164,17 +1164,35 @@ fn tm_with(
     present = true
     match f.monthCode {
       VStr(t) => {
-        let mcv = if t.length() == 3 &&
-          t[0].to_int() == 77 &&
-          t[1].to_int() >= 48 &&
-          t[1].to_int() <= 57 &&
-          t[2].to_int() >= 48 &&
-          t[2].to_int() <= 57 {
-          tm_str_to_int(slice_str(t, 1, 3))
-        } else {
-          0
+        // 28.x calendar_date_from_fields: "M" + 2 digits + optional "L".
+        let n = t.length()
+        let syntax_ok = (n == 3 || (n == 4 && t[3].to_int() == 76)) &&
+          t[0].to_int() == 77 && t[1].to_int() >= 48 &&
+          t[1].to_int() <= 57 && t[2].to_int() >= 48 &&
+          t[2].to_int() <= 57
+        if syntax_ok == false {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
-        if mcv < 1 || mcv > 12 {
+        let mc_num = tm_str_to_int(slice_str(t, 1, 3))
+        let wcal = match tm_get(rt, nid, "calendarId") {
+          VStr(c) => c
+          _ => "iso8601"
+        }
+        let wy = tm_num_field(rt, nid, "year")
+        let is13 = tm_cal_months_in_year(wcal, wy) == 13
+        let max_m = if is13 &&
+          (wcal == "coptic" || wcal == "ethiopic" || wcal == "ethioaa") {
+          13
+        } else {
+          12
+        }
+        if mc_num < 1 || mc_num > max_m {
+          return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+        }
+        // resolve_code_ord: leap codes only exist in leap-month calendars,
+        // and only for that year's actual leap month.
+        let ord = tm_cal_month_ordinal(wcal, wy, t)
+        if ord == 0 {
           return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
         }
         if (f.month is VUndefined) == false {
@@ -1182,7 +1200,7 @@ fn tm_with(
             VNum(d) => d.to_int()
             _ => 0
           }
-          if mon != mcv {
+          if mon != ord {
             return Err(
               FThrow(
                 error_obj(rt, "RangeError", "month and monthCode conflict"),
@@ -1190,7 +1208,10 @@ fn tm_with(
             )
           }
         }
-        tm_set(rt, nid, "month", VNum(mcv.to_double()))
+        tm_set(rt, nid, "month", VNum(ord.to_double()))
+        // tm_new_like copied the receiver's _monthCode; derive it from the
+        // new ordinal instead (handles MxxL / M13 correctly).
+        tm_set(rt, nid, "_monthCode", VUndefined)
       }
       _ =>
         return Err(
@@ -1288,9 +1309,24 @@ fn tm_with(
     if (f.monthCode is VUndefined) == false {
       present = true
       match f.monthCode {
-        VStr(t) if t.length() >= 3 && t[0].to_int() == 77 => {
-          let mcv = tm_str_to_int(slice_str(t, 1, 3))
-          if mcv < 1 || mcv > 12 || t.length() > 3 {
+        VStr(t) => {
+          // CalendarResolveFields on the receiver's calendar month axis,
+          // symmetric with the non-ZonedDateTime branch (1431).
+          let n = t.length()
+          let syntax_ok = (n == 3 || (n == 4 && t[3].to_int() == 76)) &&
+            t[0].to_int() == 77 && t[1].to_int() >= 48 &&
+            t[1].to_int() <= 57 && t[2].to_int() >= 48 &&
+            t[2].to_int() <= 57
+          if syntax_ok == false {
+            return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
+          }
+          let zcal = match tm_get(rt, nid, "calendarId") {
+            VStr(c) => c
+            _ => "iso8601"
+          }
+          let zy = tm_num_field(rt, nid, "year")
+          let ord = tm_cal_month_ordinal(zcal, zy, t)
+          if ord == 0 {
             return Err(FThrow(error_obj(rt, "RangeError", "invalid monthCode")))
           }
           if (f.month is VUndefined) == false {
@@ -1298,7 +1334,7 @@ fn tm_with(
               VNum(d) => d.to_int()
               _ => 0
             }
-            if mon != mcv {
+            if mon != ord {
               return Err(
                 FThrow(
                   error_obj(rt, "RangeError", "month and monthCode conflict"),
@@ -1306,7 +1342,8 @@ fn tm_with(
               )
             }
           }
-          tm_set(rt, nid, "month", VNum(mcv.to_double()))
+          tm_set(rt, nid, "month", VNum(ord.to_double()))
+          tm_set(rt, nid, "_monthCode", VUndefined)
         }
         _ =>
           return Err(
