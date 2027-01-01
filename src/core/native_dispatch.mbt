@@ -1815,7 +1815,7 @@ fn intl_resolved_spec(name : String) -> Array[(String, String)] {
     [
       ("numberingSystem", "ns"), ("style", "s:decimal"),
       ("currency", "o:s"), ("currencyDisplay", "o:s"),
-      ("currencySign", "s:standard"), ("unit", "o:s"), ("unitDisplay", "o:s"),
+      ("currencySign", "s:standard"), ("unit", "o:s"), ("unitDisplay", "ud"),
       ("minimumIntegerDigits", "n:1"), ("minimumFractionDigits", "n:0"),
       ("maximumFractionDigits", "n:3"),
       ("minimumSignificantDigits", "o:n"),
@@ -1860,6 +1860,7 @@ fn intl_resolved_spec(name : String) -> Array[(String, String)] {
       ("milliseconds", "s:long"), ("millisecondsDisplay", "s:auto"),
       ("microseconds", "s:long"), ("microsecondsDisplay", "s:auto"),
       ("nanoseconds", "s:long"), ("nanosecondsDisplay", "s:auto"),
+      ("fractionalDigits", "o:n"),
     ]
   } else if name == "Intl.ListFormat.prototype.resolvedOptions" {
     [("type", "s:conjunction"), ("style", "s:long")]
@@ -2178,11 +2179,36 @@ fn intl_resolved_options(
       emit = true
       val = VBool(if has_ev { to_boolean(ev, rt) } else { lang == "th" })
     } else if code == "c" {
-      if notation == "compact" && has_ev {
+      // ECMA-402: compactDisplay is resolved (default "short") whenever
+      // notation is "compact", even with an explicitly undefined option.
+      if notation == "compact" {
         emit = true
-        val = match to_string_checked(ev, rt) {
-          Ok(x) => VStr(x)
-          Err(e) => return Err(e)
+        val = if has_ev {
+          match to_string_checked(ev, rt) {
+            Ok(x) => VStr(x)
+            Err(e) => return Err(e)
+          }
+        } else {
+          VStr("short")
+        }
+      }
+    } else if code == "ud" {
+      // ECMA-402: unitDisplay is only resolved for style "unit"; GetOption
+      // gives "short" when absent, and every other style omits the key.
+      let stv = match get_prop_accessor(rt, opts, "style") {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      let st = if stv is VStr(sv) { sv } else { "decimal" }
+      if st == "unit" {
+        emit = true
+        val = if has_ev {
+          match to_string_checked(ev, rt) {
+            Ok(x) => VStr(x)
+            Err(e) => return Err(e)
+          }
+        } else {
+          VStr("short")
         }
       }
     } else {
@@ -2221,10 +2247,15 @@ fn intl_resolved_options(
               Err(e) => return Err(e)
             }
           } else if sub == "n" {
-            val = match to_number_checked(ev, rt) {
-              Ok(x) => VNum(x)
+            let nv = match to_number_checked(ev, rt) {
+              Ok(x) => x
               Err(e) => return Err(e)
             }
+            // ECMA-402 GetNumberOption applies ToIntegerOrInfinity;
+            // fractionalSecondDigits 2.9 resolves to 2.
+            val = VNum(
+              if k == "fractionalSecondDigits" { floor_d(nv) } else { nv },
+            )
           } else {
             val = VBool(to_boolean(ev, rt))
           }
@@ -6270,6 +6301,49 @@ fn call_native(
     return intl_dtf_format_range_to_parts(rt, this_v, arg(args, 0), arg(args, 1))
   }
   if name == "Intl.DateTimeFormat.prototype.format" {
+    if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "format: incompatible receiver")),
+      )
+    }
+    // ECMA-402 11.3.5 HandleDateTimeTemporal: a ZonedDateTime has no
+    // format() support (use toLocaleString), and a style option that needs
+    // fields the Temporal brand does not carry is a TypeError.
+    let dv = arg(args, 0)
+    if tm_is_temporal_obj(rt, dv) {
+      let dk = rt.objs[obj_id_of(dv)].kind
+      if dk == tm_brand("ZonedDateTime") {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "format() does not support ZonedDateTime")),
+        )
+      }
+      let dopts = intl_instance_options(rt, this_v)
+      let has_ds = match get_prop_accessor(rt, dopts, "dateStyle") {
+        Ok(x) => (x is VUndefined) == false
+        Err(e) => return Err(e)
+      }
+      let has_ts = match get_prop_accessor(rt, dopts, "timeStyle") {
+        Ok(x) => (x is VUndefined) == false
+        Err(e) => return Err(e)
+      }
+      if dk == tm_brand("PlainTime") && has_ds {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "dateStyle conflicts with PlainTime")),
+        )
+      }
+      if (dk == tm_brand("PlainDate") || dk == tm_brand("PlainDateTime") ||
+        dk == tm_brand("PlainYearMonth") || dk == tm_brand("PlainMonthDay")) &&
+        has_ts && has_ds == false {
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "timeStyle conflicts with " + dk)),
+        )
+      }
+    } else {
+      let _ = match intl_dtf_clip(rt, dv) {
+        Ok(t) => t
+        Err(e) => return Err(e)
+      }
+    }
     return Ok(VStr("1.1.1970"))
   }
   if name == "Intl.Locale.prototype.toString" {
@@ -6819,6 +6893,22 @@ fn call_native(
         this_v,
         char_of(0) + "numberformat_format",
         "Intl.NumberFormat.prototype.format",
+        1.0,
+      ),
+    )
+  }
+  if name == "Intl.DateTimeFormat.prototype.get.format" {
+    if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+      return Err(
+        FThrow(error_obj(rt, "TypeError", "format: incompatible receiver")),
+      )
+    }
+    return Ok(
+      intl_bound_fn(
+        rt,
+        this_v,
+        char_of(0) + "datetimeformat_format",
+        "Intl.DateTimeFormat.prototype.format",
         1.0,
       ),
     )
@@ -7932,13 +8022,15 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
       "style",
       ["decimal", "percent", "currency", "unit"],
     ),
+    ("Intl.NumberFormat", "unitDisplay", ["short", "narrow", "long"]),
   ]
   let mut options = if args.length() > 1 { args[1] } else { VUndefined }
   // ECMA-402 legacy: RelativeTimeFormat applies ToObject to the options
   // argument (options-toobject.js / options-toobject-prototype.js), while
   // the newer constructors use 13.46 GetOptionsObject below. A wrapper
   // object with %Object.prototype% is enough to expose the pollution.
-  if name == "Intl.RelativeTimeFormat" &&
+  if (name == "Intl.RelativeTimeFormat" ||
+    name == "Intl.DateTimeFormat" || name == "Intl.NumberFormat") &&
     ch27_is_object(options) == false &&
     (options is VUndefined) == false &&
     (options is VNull) == false {
@@ -8023,6 +8115,31 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
         return Err(
           FThrow(error_obj(rt, "RangeError", "invalid unit identifier")),
         )
+      }
+    }
+  }
+  // 15.1.1 InitializeNumberFormat: style:"currency" needs an explicit
+  // well-formed currency option; the -u-cu- locale extension is ignored.
+  if name == "Intl.NumberFormat" {
+    let stv = match get_prop_accessor(rt, options, "style") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (stv is VUndefined) == false {
+      let sts = match to_string_checked(stv, rt) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if sts == "currency" {
+        let cv = match get_prop_accessor(rt, options, "currency") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if cv is VUndefined {
+          return Err(
+            FThrow(error_obj(rt, "TypeError", "currency code is required")),
+          )
+        }
       }
     }
   }

@@ -974,11 +974,18 @@ fn tm_plain_from_bag(
       Ok(x) => x
       Err(e) => return Err(e)
     }
+    let eyv = match get_prop_accessor(rt, bag, "eraYear") {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    if (ev is VUndefined) && (eyv is VUndefined) == false {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "eraYear cannot be provided without era"),
+        ),
+      )
+    }
     if (ev is VUndefined) == false {
-      let eyv = match get_prop_accessor(rt, bag, "eraYear") {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
       if eyv is VUndefined {
         return Err(
           FThrow(

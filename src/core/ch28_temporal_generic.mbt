@@ -637,7 +637,15 @@ fn tm_method_generic(
       // A bare CLDR identifier / ca alias is NOT a TemporalISOString: let
       // tm_calendar canonicalize it (islamicc -> islamic-civil).
       VStr(s) if tm_calendar_value_ok(s) && tm_is_cldr_calendar(s) == false =>
-        VStr("iso8601")
+        // 28.x ParseTemporalCalendarString: the FIRST [u-ca=value]
+        // annotation carries the calendar slot value.
+        VStr(
+          if tm_iso_calendar_annotation(s).length() > 0 {
+            tm_iso_calendar_annotation(s)
+          } else {
+            "iso8601"
+          },
+        )
       _ => cv
     }
     new_cal = match tm_calendar(rt, cal_arg) {

@@ -533,6 +533,23 @@ fn call_string_method(
     }
     return Ok(VStr(out))
   }
+  if m == "toLocaleLowerCase" || m == "toLocaleUpperCase" {
+    // ECMA-402: CanonicalizeLocaleList validates EVERY requested locale
+    // (IsStructurallyValidLanguageTag), even when the host has no
+    // locale-dependent case mappings beyond the default.
+    let ltags = match intl_locale_list(rt, arg(args, 0)) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    let mut li = 0
+    while li < ltags.length() {
+      let _ = match intl_tag_canon_checked(rt, ltags[li]) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      li = li + 1
+    }
+  }
   if m == "toLocaleLowerCase" {
     // 22.1.3.21 / 22.1.3.22: without an ECMA-402 implementation the
     // default locale's case mapping is the Unicode default mapping,

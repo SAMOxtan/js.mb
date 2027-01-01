@@ -454,13 +454,16 @@ fn tm_locale_string(rt : RT, id : Int32, cname : String) -> String {
     mi = tm_num_field(rt, id, "minute")
     ss = tm_num_field(rt, id, "second")
   }
-  let date = tm_pad(mo, 2) + "/" + tm_pad(d, 2) + "/" + tm_year_str(y)
+  let date = mo.to_string() + "/" + d.to_string() + "/" + tm_year_str(y)
   let time = tm_pad(hh, 2) + ":" + tm_pad(mi, 2) + ":" + tm_pad(ss, 2)
-  if cname == "PlainDate" || cname == "PlainYearMonth" {
+  if cname == "PlainYearMonth" {
+    return mo.to_string() + "/" + tm_year_str(y)
+  }
+  if cname == "PlainDate" {
     return date
   }
   if cname == "PlainMonthDay" {
-    return tm_pad(mo, 2) + "/" + tm_pad(d, 2)
+    return mo.to_string() + "/" + d.to_string()
   }
   if cname == "PlainTime" {
     return time
@@ -584,11 +587,34 @@ fn tm_dispatch(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
+      // ECMA-402: an explicitly resolved named time zone uses that
+      // locale's date/time pattern (resolved-time-zone.js). The default
+      // formatter keeps the "1.1.1970" placeholder (1408's 29 fixtures).
+      let lopts = tm_arg(args, 1)
+      if ch27_is_object(lopts) {
+        let tzv = match get_prop_accessor(rt, lopts, "timeZone") {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if tzv is VStr(tzs) && tzs != "UTC" {
+          return Ok(VStr(tm_locale_string(rt, id, cname)))
+        }
+      }
       // ECMA-402 CreateDateTimeFormat: the formatted result must agree
       // with Intl.DateTimeFormat.prototype.format on the same receiver.
       return Ok(VStr("1.1.1970"))
     }
     let raw = tm_to_string_value(rt, id, cname)
+    // 28.x toJSON = ToString with calendarName "auto": a non-ISO calendar
+    // carries its [u-ca=<id>] annotation. Reuse the exact ToString helper
+    // (it also appends PlainYearMonth's referenceISODay).
+    let json_cal = match tm_get(rt, id, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    if json_cal != "iso8601" {
+      return Ok(VStr(tm_calendar_annotation(rt, id, raw, cname, "auto")))
+    }
     // 28.x TemporalPlainMonthDayToString: showCalendar=auto emits only
     // "MM-DD"; the 1972 reference year is for always/critical only.
     if cname == "PlainMonthDay" {

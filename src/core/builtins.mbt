@@ -1842,6 +1842,15 @@ fn init_runtime(rt : RT) -> Unit {
     "format",
     "Intl.NumberFormat.prototype.get.format",
   )
+  // ECMA-402 11.3.3: Intl.DateTimeFormat.prototype.format is the same
+  // accessor shape as NumberFormat's; GetFormatFunction returns a bound
+  // built-in function with length 0.
+  def_getter(
+    rt,
+    proto_of(rt, "Intl.DateTimeFormat"),
+    "format",
+    "Intl.DateTimeFormat.prototype.get.format",
+  )
   set_global(rt, "Intl", VObj(intl_id))
   set_global(rt, "__detachArrayBuffer", VNative("host.detachArrayBuffer"))
   set_global(rt, "__setCanBlock", VNative("host.setCanBlock"))

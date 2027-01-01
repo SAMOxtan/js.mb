@@ -1072,6 +1072,12 @@ fn tm_read_getter(rt : RT, id : Int32, _cname : String, key : String) -> Value {
     return VBool(tm_cal_is_leap(cal, y))
   }
   if key == "weekOfYear" || key == "yearOfWeek" {
+    // 28.x CalendarWeekOfYear / CalendarYearOfWeek: only the ISO 8601
+    // calendar provides week numbers; every other calendar (gregory,
+    // buddhist, hebrew, ...) reports undefined.
+    if cal != "iso8601" {
+      return VUndefined
+    }
     // ISO week date: week 1 is the week containing the first Thursday.
     let doy = tm_day_of_year(y, m, d)
     let dow = tm_day_of_week(y, m, d)
