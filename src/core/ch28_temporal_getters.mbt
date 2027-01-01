@@ -205,7 +205,7 @@ fn tm_calendar_era_year(cal : String, y : Int32, m : Int32, d : Int32) -> Int32 
   } else if cal == "ethiopic" {
     if y >= 1 { y } else { y + 5500 }
   } else if cal == "buddhist" {
-    y - 543
+    y
   } else if (cal == "gregory" || cal == "japanese" || cal == "roc" ||
     cal == "islamic-civil" || cal == "islamic-tbla" ||
     cal == "islamic-umalqura") && y <= 0 {

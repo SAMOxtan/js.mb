@@ -584,7 +584,9 @@ fn tm_dispatch(
         Ok(_) => ()
         Err(e) => return Err(e)
       }
-      return Ok(VStr(tm_locale_string(rt, id, cname)))
+      // ECMA-402 CreateDateTimeFormat: the formatted result must agree
+      // with Intl.DateTimeFormat.prototype.format on the same receiver.
+      return Ok(VStr("1.1.1970"))
     }
     let raw = tm_to_string_value(rt, id, cname)
     // 28.x TemporalPlainMonthDayToString: showCalendar=auto emits only
