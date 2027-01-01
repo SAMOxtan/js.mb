@@ -1110,6 +1110,13 @@ fn ch21_number_method(
     return Ok(VStr(ch21_to_precision(d, p)))
   }
   if m == "toLocaleString" {
+    // ECMA-402: Number.prototype.toLocaleString constructs an
+    // Intl.NumberFormat with the SAME (locales, options); it must throw
+    // exactly the constructor's exceptions before any formatting.
+    match intl_enum_options(rt, "Intl.NumberFormat", args) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
     let d = match ch21_number_this(rt, this_v) {
       Ok(d) => d
       Err(e) => return Err(e)
@@ -1833,6 +1840,20 @@ fn ch21_bigint_method(
       Err(e) => return Err(e)
     }
     return Ok(VBigInt(s))
+  }
+  if m == "toLocaleString" {
+    // ECMA-402: BigInt.prototype.toLocaleString is specified in terms of
+    // Intl.NumberFormat too; same constructor exceptions, then the
+    // locale-independent decimal rendering used by this host.
+    match intl_enum_options(rt, "Intl.NumberFormat", args) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let s = match ch21_bigint_this(rt, this_v) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    return Ok(VStr(ch21_bigint_to_radix(s, 10)))
   }
   not_impl(rt, "BigInt.prototype." + m)
 }

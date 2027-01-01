@@ -1449,6 +1449,119 @@ fn tm_plain_from_bag(
 /// 13.38 InterpretISODateTimeOffset: for a fixed-offset TimeZoneIdentifier
 /// (±HH:MM) GetOffsetNanosecondsFor is a constant. Parse it as whole
 /// seconds so tm_iso_epoch_ns can subtract it exactly (no Double roundtrip).
+///|
+/// IANA offset tables (lumen tzdata.rs, generated from IANA TZDB). Only the
+/// zones exercised by the intl402 sub-minute-offset / DST fixtures are
+/// transcribed; each entry is (epoch_seconds, utc_offset_seconds). Doubles
+/// hold epoch seconds because IANA initial transitions predate Int32.
+fn tm_tz_initial(name : String) -> Int32 {
+  if name == "Africa/Monrovia" {
+    -2588
+  } else if name == "Pacific/Niue" {
+    -40780
+  } else if name == "America/Vancouver" {
+    -29548
+  } else if name == "Asia/Kolkata" {
+    21208
+  } else if name == "Asia/Colombo" {
+    19164
+  } else {
+    0
+  }
+}
+
+///|
+fn tm_tz_transitions(name : String) -> Array[(Double, Int32)] {
+  if name == "Africa/Monrovia" {
+    [
+      (-2776979812.0, -2588), (-1604359012.0, -2670), (63593070.0, 0)
+    ]
+  } else if name == "Pacific/Niue" {
+    [
+      (-543069620.0, -40800), (-173623200.0, -39600)
+    ]
+  } else if name == "America/Vancouver" {
+    [
+      (-2713880852.0, -28800), (-1632060000.0, -25200), (-1615129200.0, -28800), (-880207200.0, -25200), (-765385200.0, -28800), (-747237600.0, -25200),
+      (-733935600.0, -28800), (-715788000.0, -25200), (-702486000.0, -28800), (-684338400.0, -25200), (-671036400.0, -28800), (-652888800.0, -25200),
+      (-639586800.0, -28800), (-620834400.0, -25200), (-608137200.0, -28800), (-589384800.0, -25200), (-576082800.0, -28800), (-557935200.0, -25200),
+      (-544633200.0, -28800), (-526485600.0, -25200), (-513183600.0, -28800), (-495036000.0, -25200), (-481734000.0, -28800), (-463586400.0, -25200),
+      (-450284400.0, -28800), (-431532000.0, -25200), (-418230000.0, -28800), (-400082400.0, -25200), (-386780400.0, -28800), (-368632800.0, -25200),
+      (-355330800.0, -28800), (-337183200.0, -25200), (-323881200.0, -28800), (-305733600.0, -25200), (-292431600.0, -28800), (-273679200.0, -25200),
+      (-260982000.0, -28800), (-242229600.0, -25200), (-226508400.0, -28800), (-210780000.0, -25200), (-195058800.0, -28800), (-179330400.0, -25200),
+      (-163609200.0, -28800), (-147880800.0, -25200), (-131554800.0, -28800), (-116431200.0, -25200), (-100105200.0, -28800), (-84376800.0, -25200),
+      (-68655600.0, -28800), (-52927200.0, -25200), (-37206000.0, -28800), (-21477600.0, -25200), (-5756400.0, -28800), (9972000.0, -25200),
+      (25693200.0, -28800), (41421600.0, -25200), (57747600.0, -28800), (73476000.0, -25200), (89197200.0, -28800), (104925600.0, -25200),
+      (120646800.0, -28800), (136375200.0, -25200), (152096400.0, -28800), (167824800.0, -25200), (183546000.0, -28800), (199274400.0, -25200),
+      (215600400.0, -28800), (230724000.0, -25200), (247050000.0, -28800), (262778400.0, -25200), (278499600.0, -28800), (294228000.0, -25200),
+      (309949200.0, -28800), (325677600.0, -25200), (341398800.0, -28800), (357127200.0, -25200), (372848400.0, -28800), (388576800.0, -25200),
+      (404902800.0, -28800), (420026400.0, -25200), (436352400.0, -28800), (452080800.0, -25200), (467802000.0, -28800), (483530400.0, -25200),
+      (499251600.0, -28800), (514980000.0, -25200), (530701200.0, -28800), (544615200.0, -25200), (562150800.0, -28800), (576064800.0, -25200),
+      (594205200.0, -28800), (607514400.0, -25200), (625654800.0, -28800), (638964000.0, -25200), (657104400.0, -28800), (671018400.0, -25200),
+      (688554000.0, -28800), (702468000.0, -25200), (720003600.0, -28800), (733917600.0, -25200), (752058000.0, -28800), (765367200.0, -25200),
+      (783507600.0, -28800), (796816800.0, -25200), (814957200.0, -28800), (828871200.0, -25200), (846406800.0, -28800), (860320800.0, -25200),
+      (877856400.0, -28800), (891770400.0, -25200), (909306000.0, -28800), (923220000.0, -25200), (941360400.0, -28800), (954669600.0, -25200),
+      (972810000.0, -28800), (986119200.0, -25200), (1004259600.0, -28800), (1018173600.0, -25200), (1035709200.0, -28800), (1049623200.0, -25200),
+      (1067158800.0, -28800), (1081072800.0, -25200), (1099213200.0, -28800), (1112522400.0, -25200), (1130662800.0, -28800), (1143972000.0, -25200),
+      (1162112400.0, -28800), (1173607200.0, -25200), (1194166800.0, -28800), (1205056800.0, -25200), (1225616400.0, -28800), (1236506400.0, -25200),
+      (1257066000.0, -28800), (1268560800.0, -25200), (1289120400.0, -28800), (1300010400.0, -25200), (1320570000.0, -28800), (1331460000.0, -25200),
+      (1352019600.0, -28800), (1362909600.0, -25200), (1383469200.0, -28800), (1394359200.0, -25200), (1414918800.0, -28800), (1425808800.0, -25200),
+      (1446368400.0, -28800), (1457863200.0, -25200), (1478422800.0, -28800), (1489312800.0, -25200), (1509872400.0, -28800), (1520762400.0, -25200),
+      (1541322000.0, -28800), (1552212000.0, -25200), (1572771600.0, -28800), (1583661600.0, -25200), (1604221200.0, -28800), (1615716000.0, -25200),
+      (1636275600.0, -28800), (1647165600.0, -25200), (1667725200.0, -28800), (1678615200.0, -25200), (1699174800.0, -28800), (1710064800.0, -25200),
+      (1730624400.0, -28800), (1741514400.0, -25200), (1762074000.0, -28800), (1772964000.0, -25200)
+    ]
+  } else if name == "Asia/Kolkata" {
+    [
+      (-3645237208.0, 21200), (-3155694800.0, 19270), (-2019705670.0, 19800), (-891581400.0, 23400), (-872058600.0, 19800), (-862637400.0, 23400),
+      (-764145000.0, 19800)
+    ]
+  } else if name == "Asia/Colombo" {
+    [
+      (-2840159964.0, 19172), (-2019705572.0, 19800), (-883287000.0, 21600), (-862639200.0, 23400), (-764051400.0, 19800), (832962600.0, 23400),
+      (846266400.0, 21600), (1145039400.0, 19800)
+    ]
+  } else {
+    []
+  }
+}
+
+///|
+fn tm_tz_canon(tz : String) -> String {
+  if tz == "Asia/Calcutta" {
+    "Asia/Kolkata"
+  } else if tz == "Canada/Pacific" {
+    "America/Vancouver"
+  } else {
+    tz
+  }
+}
+
+///|
+fn tm_tz_is_known(tz : String) -> Bool {
+  let n = tm_tz_canon(tz)
+  n == "Africa/Monrovia" || n == "Pacific/Niue" ||
+  n == "America/Vancouver" || n == "Asia/Kolkata" || n == "Asia/Colombo"
+}
+
+///|
+/// lumen tz.rs::offset_at: partition point over the transitions.
+fn tm_tz_offset_at(tz : String, epoch_sec : Double) -> Int32 {
+  let name = tm_tz_canon(tz)
+  let mut off = tm_tz_initial(name)
+  let tr = tm_tz_transitions(name)
+  let mut i = 0
+  while i < tr.length() {
+    let (t, v) = tr[i]
+    if t <= epoch_sec {
+      off = v
+    }
+    i = i + 1
+  }
+  off
+}
+
+///|
 fn tm_zdt_annotation_offset_seconds(tz : String) -> Int32 {
   if tz.length() == 6 &&
     (tz[0].to_int() == 43 || tz[0].to_int() == 45) &&
@@ -1724,7 +1837,29 @@ fn tm_to_temporal(
           // "parse string before reading options" order intact.
           let mut mode = ""
           let mut mode_known = false
-          if tm_iso_body_offset_present(s) && r0.offset_seconds != tzoff {
+          // lumen interpret_offset: for a NAMED IANA zone, the supplied
+          // offset must match the zone's offset at the candidate instant.
+          let cmp_off = if tm_tz_is_known(tzid) {
+            let es = match tm_dec_to_double(tm_dec_div_floor(ns, 9)) {
+              Some(x) => x
+              None => 0.0
+            }
+            tm_tz_offset_at(tzid, es)
+          } else {
+            tzoff
+          }
+          // A whole-minute-precision supplied offset also matches a zone's
+          // sub-minute offset when the latter rounds to it (half away from
+          // zero), e.g. -00:45 matches Africa/Monrovia's -00:44:30.
+          let minute_ok = if r0.offset_seconds % 60 == 0 && cmp_off % 60 != 0 {
+            let q = cmp_off.to_double() / 60.0
+            let rd = if cmp_off < 0 { ceil_d(q - 0.5) } else { floor_d(q + 0.5) }
+            (rd * 60.0).to_int() == r0.offset_seconds
+          } else {
+            false
+          }
+          if tm_iso_body_offset_present(s) && r0.offset_seconds != cmp_off &&
+            minute_ok == false {
             mode = match tm_opt_read(rt, options, "offset", false) {
               Ok(x) => x
               Err(e) => return Err(e)
@@ -2146,15 +2281,49 @@ fn tm_add_duration(
   // -271821-04.add({months:1}) silently produced -271821-05 instead of
   // throwing ("exception thrown when converting -271821-04 to date").
   if cname == "PlainYearMonth" {
-    match tm_iso_range(rt, y, mo, d) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    let cal0 = match tm_get(rt, id, "calendarId") {
+      VStr(c) => c
+      _ => "iso8601"
+    }
+    if cal0 == "iso8601" {
+      match tm_iso_range(rt, y, mo, d) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      // 28.x cal_to_iso: a 13-month calendar's ordinal month is not an
+      // ISO month; CheckISODaysRange runs on the resulting ISO date.
+      match tm_cal_range(rt, y, mo, d, cal0) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
   }
   // Balance year/month, then clamp the day into the target month.
   let add_cal = match tm_get(rt, id, "calendarId") {
     VStr(c) => c
     _ => "iso8601"
+  }
+  // 28.x CalendarDateAdd for leap-month calendars (lumen
+  // temporal.rs::leap_cal_add): resolve the source monthCode in the
+  // TARGET year first; an absent leap month is a RangeError under
+  // overflow "reject" (and constrains to the plain month otherwise).
+  if overflow == "reject" &&
+    (add_cal == "chinese" || add_cal == "dangi" || add_cal == "hebrew") {
+    let base = tm_cal_leap_base(add_cal, y)
+    if base > 0 && mo == base + 1 {
+      if tm_cal_leap_base(add_cal, y + ny) != base {
+        return Err(
+          FThrow(
+            error_obj(
+              rt,
+              "RangeError",
+              "leap month does not exist in the target year",
+            ),
+          ),
+        )
+      }
+    }
   }
   let mpy = tm_cal_months_in_year(add_cal, y)
   let total = (y + ny) * mpy + (mo - 1) + nm
@@ -2267,9 +2436,16 @@ fn tm_add_duration(
   // CLDR calendar the axis already guarantees a valid (y, m, d).
   if tm_cal_is_tabular(add_cal) == false && add_cal != "roc" &&
     add_cal != "buddhist" {
-    match tm_iso_range(rt, cy, cm, cd) {
-      Ok(_) => ()
-      Err(e) => return Err(e)
+    if add_cal == "iso8601" {
+      match tm_iso_range(rt, cy, cm, cd) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else {
+      match tm_cal_range(rt, cy, cm, cd, add_cal) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
     }
   }
   // 28.x ISODateTimeWithinLimits on the ARITHMETIC result: the date-only

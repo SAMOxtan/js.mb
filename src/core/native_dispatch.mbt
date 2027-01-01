@@ -7882,6 +7882,21 @@ fn intl_dtf_ctor_options(rt : RT, options : Value) -> Result[Unit, Flow] {
 
 ///|
 fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit, Flow] {
+  // ECMA-402 InitializeX: CanonicalizeLocaleList runs BEFORE
+  // GetOptionsObject / any GetOption (order-of-operations fixtures).
+  let lv = if args.length() > 0 { args[0] } else { VUndefined }
+  let tags = match intl_locale_list(rt, lv) {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let mut li = 0
+  while li < tags.length() {
+    let _ = match intl_tag_canon_checked(rt, tags[li]) {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    li = li + 1
+  }
   // (constructor dispatch name, option key, allowed String values)
   let table : Array[(String, String, Array[String])] = [
     ("Intl.ListFormat", "localeMatcher", ["lookup", "best fit"]),
