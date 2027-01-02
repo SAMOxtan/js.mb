@@ -9446,118 +9446,122 @@ fn intl_dtf_timezone_ok(s : String) -> Bool {
 
 ///|
 /// ECMA-402 InitializeDateTimeFormat option validation.
+fn intl_dtf_ctor_allowed(k : String) -> Array[String] {
+  if k == "localeMatcher" { ["lookup", "best fit"] }
+  else if k == "formatMatcher" { ["basic", "best fit"] }
+  else if k == "hourCycle" { ["h11", "h12", "h23", "h24"] }
+  else if k == "dateStyle" || k == "timeStyle" { ["full", "long", "medium", "short"] }
+  else if k == "weekday" || k == "era" || k == "dayPeriod" { ["narrow", "short", "long"] }
+  else if k == "year" || k == "day" || k == "hour" || k == "minute" || k == "second" { ["numeric", "2-digit"] }
+  else if k == "month" { ["numeric", "2-digit", "narrow", "short", "long"] }
+  else if k == "timeZoneName" {
+    ["short", "long", "shortOffset", "longOffset", "shortGeneric", "longGeneric"]
+  } else { [] }
+}
+
+///|
+/// ECMA-402 CreateDateTimeFormat: option reads in specification order,
+/// each with its own observable primitive conversion (GetOption).
 fn intl_dtf_ctor_options(rt : RT, options : Value) -> Result[Unit, Flow] {
-  let tzv = match get_prop_accessor(rt, options, "timeZone") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if (tzv is VUndefined) == false {
-    let ts = match to_string_checked(tzv, rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if intl_dtf_timezone_ok(ts) == false {
-      return Err(
-        FThrow(error_obj(rt, "RangeError", "invalid timeZone option")),
-      )
-    }
-  }
-  let keys : Array[String] = ["calendar", "numberingSystem"]
+  let keys : Array[String] = [
+    "localeMatcher", "calendar", "numberingSystem", "hour12", "hourCycle",
+    "timeZone", "weekday", "era", "year", "month", "day", "dayPeriod",
+    "hour", "minute", "second", "fractionalSecondDigits", "timeZoneName",
+    "formatMatcher", "dateStyle", "timeStyle",
+  ]
+  let present : Array[String] = []
   let mut i = 0
   while i < keys.length() {
-    let v = match get_prop_accessor(rt, options, keys[i]) {
-      Ok(x) => x
-      Err(e) => return Err(e)
-    }
-    if (v is VUndefined) == false {
-      let sv = match to_string_checked(v, rt) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      if intl_dtf_key_ok(sv) == false {
-        return Err(
-          FThrow(error_obj(rt, "RangeError", "invalid " + keys[i] + " option")),
-        )
-      }
-    }
-    i = i + 1
-  }
-  let enums : Array[(String, Array[String])] = [
-    ("localeMatcher", ["lookup", "best fit"]),
-    ("formatMatcher", ["basic", "best fit"]),
-    ("hourCycle", ["h11", "h12", "h23", "h24"]),
-    ("dateStyle", ["full", "long", "medium", "short"]),
-    ("timeStyle", ["full", "long", "medium", "short"]),
-    ("weekday", ["narrow", "short", "long"]),
-    ("era", ["narrow", "short", "long"]),
-    ("year", ["numeric", "2-digit"]),
-    ("month", ["numeric", "2-digit", "narrow", "short", "long"]),
-    ("day", ["numeric", "2-digit"]),
-    ("dayPeriod", ["narrow", "short", "long"]),
-    ("hour", ["numeric", "2-digit"]),
-    ("minute", ["numeric", "2-digit"]),
-    ("second", ["numeric", "2-digit"]),
-    (
-      "timeZoneName",
-      ["short", "long", "shortOffset", "longOffset", "shortGeneric", "longGeneric"],
-    ),
-  ]
-  i = 0
-  while i < enums.length() {
-    let (k, allowed) = enums[i]
+    let k = keys[i]
     let v = match get_prop_accessor(rt, options, k) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if (v is VUndefined) == false {
-      let sv = match to_string_checked(v, rt) {
-        Ok(x) => x
-        Err(e) => return Err(e)
-      }
-      let mut ok = false
-      let mut j = 0
-      while j < allowed.length() {
-        if allowed[j] == sv {
-          ok = true
+      present.push(k)
+      if k == "hour12" {
+        let _ = to_boolean(v, rt)
+      } else if k == "fractionalSecondDigits" {
+        let d = match to_number_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
         }
-        j = j + 1
-      }
-      if ok == false {
-        return Err(FThrow(error_obj(rt, "RangeError", "invalid " + k + " option")))
+        // GetNumberOption applies ToIntegerOrInfinity (floor), so 2.9 is 2.
+        if is_nan(d) || d < 1.0 || d > 3.0 {
+          return Err(
+            FThrow(error_obj(rt, "RangeError", "invalid fractionalSecondDigits option")),
+          )
+        }
+      } else {
+        let sv = match to_string_checked(v, rt) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if k == "calendar" || k == "numberingSystem" {
+          if intl_dtf_key_ok(sv) == false {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "invalid " + k + " option")),
+            )
+          }
+        } else if k == "timeZone" {
+          if intl_dtf_timezone_ok(sv) == false {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "invalid timeZone option")),
+            )
+          }
+        } else {
+          let allowed = intl_dtf_ctor_allowed(k)
+          if allowed.length() > 0 {
+            let mut ok = false
+            let mut j = 0
+            while j < allowed.length() {
+              if allowed[j] == sv { ok = true }
+              j = j + 1
+            }
+            if ok == false {
+              return Err(FThrow(error_obj(rt, "RangeError", "invalid " + k + " option")))
+            }
+          }
+        }
       }
     }
     i = i + 1
   }
-  // jillclimb intl_option::Options::read: every ECMA-402 option is read
-  // once, in specification order, with its observable primitive
-  // conversion -- including boolean options whose default is applied by
-  // the caller. hour12 is a Get + ToBoolean even when hourCycle wins.
-  let h12v = match get_prop_accessor(rt, options, "hour12") {
-    Ok(x) => x
-    Err(e) => return Err(e)
+  // ECMA-402 InitializeDateTimeFormat: dateStyle/timeStyle are mutually
+  // exclusive with the individual date/time component options. lumen
+  // construct checks the ALREADY-READ values, so no second Get pass.
+  let ckeys : Array[String] = [
+    "weekday", "era", "year", "month", "day", "hour", "minute",
+    "second", "dayPeriod", "fractionalSecondDigits", "timeZoneName",
+  ]
+  let mut ds_set = false
+  let mut ts_set = false
+  let mut ci = 0
+  while ci < present.length() {
+    if present[ci] == "dateStyle" { ds_set = true }
+    if present[ci] == "timeStyle" { ts_set = true }
+    ci = ci + 1
   }
-  if (h12v is VUndefined) == false {
-    let _ = to_boolean(h12v, rt)
-  }
-  let fsv = match get_prop_accessor(rt, options, "fractionalSecondDigits") {
-    Ok(x) => x
-    Err(e) => return Err(e)
-  }
-  if (fsv is VUndefined) == false {
-    let d = match to_number_checked(fsv, rt) {
-      Ok(x) => x
-      Err(e) => return Err(e)
+  let mut conflict = ""
+  ci = 0
+  while ci < ckeys.length() && conflict == "" {
+    let mut pi = 0
+    while pi < present.length() {
+      if present[pi] == ckeys[ci] { conflict = ckeys[ci] }
+      pi = pi + 1
     }
-    if is_nan(d) || d < 1.0 || d > 3.0 || floor_d(d) != d {
-      return Err(
-        FThrow(error_obj(rt, "RangeError", "invalid fractionalSecondDigits option")),
-      )
-    }
+    ci = ci + 1
+  }
+  if (ds_set || ts_set) && conflict != "" {
+    return Err(
+      FThrow(error_obj(rt, "TypeError", conflict + " conflicts with dateStyle/timeStyle")),
+    )
   }
   Ok(())
 }
 
 ///|
+
 fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit, Flow] {
   // ECMA-402 InitializeX: CanonicalizeLocaleList runs BEFORE
   // GetOptionsObject / any GetOption (order-of-operations fixtures).
@@ -9900,13 +9904,6 @@ fn call_native_new_t(
         char_of(0) + "intl_options",
         args[1],
       )
-      // ECMA-402 InitializeDateTimeFormat: dateStyle/timeStyle are mutually
-      // exclusive with the individual date/time component options. Reuse the
-      // Temporal toLocaleString conflict check (same Table 4 key set).
-      match tm_locale_style_conflict(rt, "DateTimeFormat", args[1]) {
-        Ok(_) => ()
-        Err(e) => return Err(e)
-      }
     }
     if new_target is VUndefined {
       return Ok(r)
