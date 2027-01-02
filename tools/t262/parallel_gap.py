@@ -364,7 +364,11 @@ def cmd_collect(log_path, batch, out, elapsed, generated=GENERATED,
         "sha": fg.SHA,
         "batch": batch,
         "cases": case_count,
-        "passed": case_count - len(failures),
+        # A broken observation earns no credit: collect() fabricates
+        # passed = case_count when moon test never printed "Total tests".
+        # aggregate already drops such chunks, but publishing a 100% pass
+        # into a durable checkpoint is misleading to any other reader.
+        "passed": 0 if problems else case_count - len(failures),
         "failures": len(failures),
         "elapsed_seconds": float(elapsed),
         "harness_smoke_passed": smoke,

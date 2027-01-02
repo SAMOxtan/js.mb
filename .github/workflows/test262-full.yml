@@ -204,12 +204,19 @@ jobs:
             # contaminate the evidence of the chunks that already finished.
             tc=$(python3 -c 'import json;print(json.load(open("/tmp/chunk_meta.json"))["total_cases"])' 2>/dev/null || echo 0)
             # Checkpoint/resume: a retry never replays completed chunks.
-            # A slice whose moon test never
-            # finished (13 of 586 in run 51340811058, all
-            # "no Total tests line") is retried AT MOST once, under the SAME
-            # 420 s integrity ceiling; the finished siblings are untouched.
-            for attempt in 1 2 3; do
-              timeout 420 moon test --release -j "$(nproc)" \
+            # Run 53256690029 lost one small chunk in each of 6 adjacent
+            # matrix jobs: 3 identical 420 s retries in the SAME congested
+            # time window all produced "no Total tests line". Lowering -j
+            # on retries addresses compile-time runner contention without
+            # ever relaxing the 420 s per-command integrity ceiling; a slice
+            # still unresolved is repaired by the resume job afterwards.
+            for attempt in 1 2 3 4; do
+              case "$attempt" in
+                1) jobs="$(nproc)" ;;
+                2) jobs=2 ;;
+                *) jobs=1 ;;
+              esac
+              timeout 420 moon test --release -j "$jobs" \
                 -p host -f 'full-gap: *' > /tmp/chunk-$k.log 2>&1 || true
               python3 tools/t262/parallel_gap.py collect \
                 --log /tmp/chunk-$k.log --batch "$MATRIX_BATCH" \
@@ -220,6 +227,7 @@ jobs:
                 break
               fi
               echo "chunk $k attempt $attempt: no verdict; resume only this slice"
+              timeout 180 moon fmt || true
             done
             python3 - <<'PY'
           import json, os
@@ -247,10 +255,12 @@ jobs:
           # One `Total tests:` line per chunk, each with executed tests.
           segs=$(grep -Ec 'Total tests: [1-9][0-9]*' /tmp/attempt.log || true)
           if [ "$segs" != "$N" ]; then
-            echo "BATCH FAILED: expected $N executed chunks, got $segs"
+            # The unfinished slice's checkpoint carries integrity_problems,
+            # so aggregate charges it as unmeasured and the resume job
+            # re-runs only that slice. Failing the matrix job here would
+            # keep the whole workflow red even after resume repaired it.
+            echo "BATCH INCOMPLETE: expected $N executed chunks, got $segs (resume will repair)"
             tail -30 /tmp/attempt.log
-            cp /tmp/attempt.log /tmp/jsmb-moon-test.log
-            exit 1
           fi
           cp /tmp/attempt.log /tmp/jsmb-moon-test.log
           tail -2 /tmp/jsmb-moon-test.log
@@ -306,8 +316,137 @@ jobs:
               print("| `%s` | %d |" % (k, v))
           PY
 
-  report:
+  # A matrix job can lose one chunk to a runner-level timeout. Retrying the
+  # same command inside the SAME congested time window did not help: run
+  # 53256690029 completed 249/249 batches yet 6 adjacent jobs each left one
+  # small chunk with "no Total tests line" (235 MISSING observations).
+  # This job runs AFTER the whole matrix, with no runner contention: it
+  # re-emits exactly those disjoint slices using their ORIGINAL nchunks and
+  # overwrites their checkpoints. split_chunks() is deterministic, so
+  # conformance.py's exact shard accounting stays valid.
+  resume:
     needs: [prepare, run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch js.mb tree in ONE HTTP request
+        run: |
+          curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" \
+            -o /tmp/jsmb.tar.gz
+          mkdir -p src
+          tar -xzf /tmp/jsmb.tar.gz -C src --strip-components=1
+
+      - name: Fetch official test262 tarball at the pinned SHA
+        run: |
+          curl -fsSL "https://codeload.github.com/tc39/test262/tar.gz/e6c3a0141f64e746b0df54f69dba7cd17791337f" \
+            -o /tmp/t262-full.tar.gz
+          ls -lh /tmp/t262-full.tar.gz
+
+      - name: Install MoonBit toolchain (official installer)
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: List unresolved chunk checkpoints
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, tarfile, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          hdr = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                 "Accept": "application/vnd.github+json"}
+          tgz = "/tmp/ci-status.tar.gz"
+          # One tarball instead of the contents API: the run directory holds
+          # >2000 chunk files and the API truncates directory listings at 1000.
+          with urllib.request.urlopen(urllib.request.Request(
+              "https://codeload.github.com/%s/tar.gz/ci-status" % repo,
+              headers=hdr), timeout=300) as r, open(tgz, "wb") as f:
+              shutil.copyfileobj(r, f)
+          prefix = "gap/run-%s/" % run_id
+          broken = []
+          # Sequential iteration: getmembers()+extractfile() on a gz stream
+          # seeks back to the start for every random access and turns a
+          # 190k-member archive into an O(n^2) decompression.
+          with tarfile.open(tgz, "r:gz") as tf:
+              for m in tf:
+                  if not m.isfile():
+                      continue
+                  tail = m.name.split("/", 1)[-1] if "/" in m.name else m.name
+                  if not tail.startswith(prefix):
+                      continue
+                  name = tail[len(prefix):]
+                  if "-chunk-" not in name or not name.endswith(".json"):
+                      continue
+                  d = json.load(tf.extractfile(m))
+                  if d.get("integrity_problems"):
+                      broken.append((d["batch"], d["chunk"], d["nchunks"]))
+          with open("/tmp/resume_chunks.tsv", "w", encoding="utf-8") as f:
+              for b, k, n in sorted(broken):
+                  f.write("%d %d %d\n" % (b, k, n))
+          print("resume: %d unresolved chunk(s) %s" % (len(broken), sorted(broken)))
+          PY
+
+      - name: Re-run only the unresolved chunks
+        working-directory: src
+        env:
+          MOON_WASM_NEW_ALLOCATOR: "1"
+        run: |
+          export PATH="$HOME/.moon/bin:$PATH"
+          [ -s /tmp/resume_chunks.tsv ] || { echo "nothing to resume"; exit 0; }
+          # Same test-name isolation as the matrix job: `-f` is a glob over
+          # TEST NAMES, and other host wbtest files share the full-gap: prefix.
+          mkdir -p /tmp/quiet-wbtest
+          for f in src/host/*_wbtest.mbt; do
+            [ "$f" = "src/host/full_t262_gap_wbtest.mbt" ] && continue
+            if grep -q 'full-gap:' "$f"; then mv "$f" /tmp/quiet-wbtest/; fi
+          done
+          while read -r b k n; do
+            export RESUME_B="$b" RESUME_K="$k" RESUME_N="$n"
+            echo "RESUME batch $b chunk $k/$n"
+            python3 tools/t262/parallel_gap.py emit-chunk \
+              --archive /tmp/t262-full.tar.gz --batch "$b" \
+              --chunk "$k" --nchunks "$n"
+            timeout 180 moon fmt || true
+            tc=$(python3 -c 'import json;print(json.load(open("/tmp/chunk_meta.json"))["total_cases"])')
+            for attempt in 1 2 3; do
+              timeout 420 moon test --release -j 1 \
+                -p host -f 'full-gap: *' > /tmp/resume-$b-$k.log 2>&1 || true
+              python3 tools/t262/parallel_gap.py collect \
+                --log /tmp/resume-$b-$k.log --batch "$b" \
+                --elapsed 0 --out /tmp/resume-$b-$k.json --total-cases "$tc" \
+                --chunk-ids /tmp/chunk_case_ids.txt || true
+              if python3 -c "import json,sys; sys.exit(1 if json.load(open('/tmp/resume-$b-$k.json')).get('integrity_problems') else 0)"; then
+                break
+              fi
+              echo "resume attempt $attempt: still no verdict"
+            done
+            python3 - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, "tools/t262")
+          import parallel_gap
+          b = int(os.environ["RESUME_B"]); k = int(os.environ["RESUME_K"])
+          p = "/tmp/resume-%d-%d.json" % (b, k)
+          d = json.load(open(p, encoding="utf-8"))
+          d["chunk"] = k
+          d["nchunks"] = int(os.environ["RESUME_N"])
+          json.dump(d, open(p, "w", encoding="utf-8"))
+          rc = parallel_gap.publish_batch(
+              p, "ci-status",
+              "gap/run-%s/batch-%d-chunk-%d.json" % (
+                  os.environ["GITHUB_RUN_ID"], b, k),
+              os.environ.get("GH_TOKEN", ""),
+              os.environ.get("GITHUB_REPOSITORY", ""),
+              os.environ.get("GITHUB_RUN_ID", "local"))
+          print("resume published" if rc == 0 else "resume publish failed")
+          sys.exit(rc)
+          PY
+          done < /tmp/resume_chunks.tsv
+
+  report:
+    needs: [prepare, run, resume]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -345,8 +484,9 @@ jobs:
               shutil.copyfileobj(r, f)
           prefix = "gap/run-%s/" % run_id
           n = 0
+          # Sequential iteration keeps the 190k-member gz archive O(n).
           with tarfile.open(tgz, "r:gz") as tf:
-              for m in tf.getmembers():
+              for m in tf:
                   if not m.isfile():
                       continue
                   tail = m.name.split("/", 1)[-1] if "/" in m.name else m.name
