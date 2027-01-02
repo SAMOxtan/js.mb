@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=53241536237 sha=42c6825fa8a77c5f7a58dba34d45ee10a25f0aae3b3ac799b3e3fbb8136b1a6c) ===
-run_id=53241536237 sha=42c6825fa8a77c5f7a58dba34d45ee10a25f0aae3b3ac799b3e3fbb8136b1a6c
+=== standard build diagnostics (run_id=53242730851 sha=81249c01aac1d4f01c050bf2dc36e6127557d5c38ef27ed3c9ce0d7c440d83e8) ===
+run_id=53242730851 sha=81249c01aac1d4f01c050bf2dc36e6127557d5c38ef27ed3c9ce0d7c440d83e8
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/24807933-e3d4-4036-b6cb-d7d30450764f.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/fae3abe5-3fd1-4bbe-93a3-c4894a3a574b.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -47,9 +47,9 @@ Warning: [0002]
      │          ╰───── Warning (unused_value): Unused variable 'cur_len'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2939:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2951:13 ]
       │
- 2939 │     let mut target_len = 0
+ 2951 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -333,13 +333,6 @@ Warning: [0001]
  2600 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
       │    ───┬───  
       │       ╰───── Warning (unused_value): Unused function 'has_opt'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:4144:4 ]
-      │
- 4144 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
-      │    ──────┬──────  
-      │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:9214:13 ]
@@ -411,7 +404,7 @@ Warning: [0001]
       │    ────┬───  
       │        ╰───── Warning (unused_value): Unused function 'loose_eq'
 ──────╯
-Finished. moon: ran 2 tasks, now up to date (57 warnings, 0 errors)
+Finished. moon: ran 2 tasks, now up to date (56 warnings, 0 errors)
 === moon build ===
 Finished. moon: no work to do
 Artifacts:
@@ -459,9 +452,9 @@ Warning: [0002]
      │          ╰───── Warning (unused_value): Unused variable 'cur_len'
 ─────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2939:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/ch20_fundamental.mbt:2951:13 ]
       │
- 2939 │     let mut target_len = 0
+ 2951 │     let mut target_len = 0
       │             ─────┬────  
       │                  ╰────── Warning (unused_value): Unused variable 'target_len'
 ──────╯
@@ -745,13 +738,6 @@ Warning: [0001]
  2600 │ fn has_opt(rt : RT, opts : Value, key : String) -> Bool {
       │    ───┬───  
       │       ╰───── Warning (unused_value): Unused function 'has_opt'
-──────╯
-Warning: [0001]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:4144:4 ]
-      │
- 4144 │ fn intl_nf_group(s : String, locale : String, min2 : Bool) -> String {
-      │    ──────┬──────  
-      │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
       ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:9214:13 ]
