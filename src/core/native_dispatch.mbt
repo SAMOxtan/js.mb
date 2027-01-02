@@ -4453,6 +4453,13 @@ fn intl_nf_apply_digits(s : String, dg : String) -> String {
 ///|
 /// Collations supported by the locale (CLDR bcp47/collation.xml subset
 /// exercised by resolved-collation-unicode-extensions-and-options.js).
+/// Union of intl_locale_collations, in CLDR/sorted order; the set of
+/// collation types this host's Collator can resolve (SupportedValues).
+fn intl_supported_collations() -> Array[String] {
+  ["emoji", "eor", "phonebk", "pinyin", "stroke", "unihan"]
+}
+
+///|
 fn intl_collations_for(lang : String) -> Array[String] {
   if lang == "de" {
     ["eor", "phonebk"]
@@ -8345,7 +8352,7 @@ fn call_native(
       return Ok(make_array(rt, intl_str_array(intl_supported_calendars())))
     }
     if key == "collation" {
-      return Ok(make_array(rt, intl_str_array(intl_collations_for("de"))))
+      return Ok(make_array(rt, intl_str_array(intl_supported_collations())))
     }
     if key == "timeZone" {
       return Ok(make_array(rt, intl_str_array(intl_supported_time_zones())))
