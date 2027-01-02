@@ -5789,6 +5789,195 @@ fn intl_dtf_offset_hm(rt : RT, ms : Double, off : Int32) -> Array[Value] {
 }
 
 ///|
+/// ECMA-402 FormatDateTimePattern's typed parts, copied from lumen
+/// datetimeformat.rs::build_parts. Empty array means "no component
+/// options", i.e. keep the placeholder path.
+fn intl_dtf_component_parts(
+  rt : RT,
+  this_v : Value,
+  dv : Value,
+  opts : Value,
+) -> Array[(String, String)] {
+  let parts : Array[(String, String)] = []
+  let keys : Array[String] = [
+    "weekday", "era", "year", "month", "day", "dayPeriod", "hour",
+    "minute", "second", "fractionalSecondDigits", "timeZoneName",
+  ]
+  let mut any = false
+  let mut ki = 0
+  while ki < keys.length() {
+    if intl_dtf_opt(rt, opts, keys[ki]) != "" {
+      any = true
+    }
+    ki = ki + 1
+  }
+  if any == false || tm_is_temporal_obj(rt, dv) {
+    return parts
+  }
+  let lang = intl_lang_of(rt, this_v)
+  let ms = match intl_dtf_clip(rt, dv) {
+    Ok(t) => t
+    Err(_) => 0.0
+  }
+  let days = floor_d(ms / 86400000.0)
+  let rem = ms - days * 86400000.0
+  let h = (rem / 3600000.0).to_int()
+  let mi = (rem % 3600000.0 / 60000.0).to_int()
+  let se = (rem % 60000.0 / 1000.0).to_int()
+  let frac = (rem % 1000.0).to_int()
+  let (cy, cm, cd) = tm_civil_from_days(days.to_int())
+  let y = cy
+  let mo = cm
+  let d = cd
+  let wd = tm_day_of_week(y, mo, d) % 7
+  let wk = intl_dtf_get(rt, opts, 0, "weekday")
+  if wk != "" {
+    parts.push(("weekday", intl_dtf_weekday_name(wd, wk == "long", lang)))
+    parts.push(("literal", if lang == "de" { "., " } else { ", " }))
+  }
+  let era = intl_dtf_get(rt, opts, 0, "era")
+  let yv = intl_dtf_get(rt, opts, 0, "year")
+  let mv = intl_dtf_get(rt, opts, 0, "month")
+  let ddv = intl_dtf_get(rt, opts, 0, "day")
+  let mut ys = ""
+  if yv != "" {
+    let dy = if era != "" && y <= 0 { 1 - y } else { y }
+    ys = if yv == "2-digit" {
+      intl_dtf_two_d((dy % 100 + 100) % 100)
+    } else {
+      dy.to_string()
+    }
+  }
+  let mut ms_str = ""
+  let mut month_is_named = false
+  if mv == "long" || mv == "short" || mv == "narrow" {
+    month_is_named = true
+    ms_str = intl_dtf_month_name(mo, mv != "long")
+  } else if mv == "2-digit" {
+    ms_str = intl_dtf_two_d(mo)
+  } else if mv != "" {
+    ms_str = mo.to_string()
+  }
+  let mut ds = ""
+  if ddv == "2-digit" {
+    ds = intl_dtf_two_d(d)
+  } else if ddv != "" {
+    ds = d.to_string()
+  }
+  let have_date = ys != "" || ms_str != "" || ds != ""
+  if month_is_named {
+    if ms_str != "" {
+      parts.push(("month", ms_str))
+    }
+    if ds != "" {
+      parts.push(("literal", " "))
+      parts.push(("day", ds))
+    }
+    if ys != "" {
+      parts.push(("literal", ", "))
+      parts.push(("year", ys))
+    }
+  } else if have_date {
+    let (order, sep) = intl_dtf_date_layout(lang)
+    let mut first = true
+    let mut i = 0
+    while i < order.length() {
+      let f = order[i]
+      let typ = if f == 'm' { "month" } else if f == 'd' { "day" } else { "year" }
+      let v = if f == 'm' { ms_str } else if f == 'd' { ds } else { ys }
+      if v != "" {
+        if first == false {
+          parts.push(("literal", sep))
+        }
+        parts.push((typ, v))
+        first = false
+      }
+      i = i + 1
+    }
+  }
+  if have_date && era != "" {
+    parts.push(("literal", " "))
+    parts.push(("era", if y <= 0 { "BC" } else { "AD" }))
+  }
+  let dp = intl_dtf_get(rt, opts, 0, "dayPeriod")
+  let hc = intl_dtf_opt(rt, opts, "hourCycle")
+  let hv = intl_dtf_get(rt, opts, 0, "hour")
+  let miv = intl_dtf_get(rt, opts, 0, "minute")
+  let sev = intl_dtf_get(rt, opts, 0, "second")
+  let fd = intl_dtf_opt(rt, opts, "fractionalSecondDigits")
+  let tzn = intl_dtf_get(rt, opts, 0, "timeZoneName")
+  let use12 = dp != "" || hc == "h11" || hc == "h12" ||
+    (hc == "" && lang == "en")
+  let disp_h = if hc == "h24" && h == 0 {
+    24
+  } else if use12 {
+    let r = h % 12
+    if r == 0 { 12 } else { r }
+  } else {
+    h
+  }
+  let have_time = dp != "" || fd != "" || hv != "" || miv != "" || sev != ""
+  if have_time {
+    if have_date {
+      parts.push(("literal", ", "))
+    }
+    let mut first = true
+    if hv != "" {
+      let pad = hv == "2-digit" || use12 == false
+      parts.push(("hour", if pad { intl_dtf_two_d(disp_h) } else { disp_h.to_string() }))
+      first = false
+    }
+    if miv != "" {
+      if first == false {
+        parts.push(("literal", ":"))
+      }
+      parts.push(("minute", intl_dtf_two_d(mi)))
+      first = false
+    }
+    let fdigits = if fd == "" { 0 } else { tm_str_to_int(fd) }
+    if sev != "" {
+      if first == false {
+        parts.push(("literal", ":"))
+      }
+      parts.push(("second", intl_dtf_two_d(se)))
+      if fdigits > 0 {
+        let dg = intl_dtf_pad_d(frac, 3)
+        let n = if fdigits > 3 { 3 } else { fdigits }
+        parts.push(("literal", "."))
+        parts.push(("fractionalSecond", slice_str(dg, 0, n)))
+      }
+      first = false
+    } else if fdigits > 0 {
+      let dg = intl_dtf_pad_d(frac, 3)
+      let n = if fdigits > 3 { 3 } else { fdigits }
+      parts.push(("fractionalSecond", slice_str(dg, 0, n)))
+    }
+    if use12 {
+      let ap = if dp != "" {
+        intl_dtf_day_period_word(h, dp)
+      } else if hv != "" {
+        if h < 12 { "AM" } else { "PM" }
+      } else {
+        ""
+      }
+      if ap != "" {
+        if hv != "" || miv != "" || sev != "" {
+          parts.push(("literal", " "))
+        }
+        parts.push(("dayPeriod", ap))
+      }
+    }
+  }
+  if tzn != "" {
+    if parts.length() > 0 {
+      parts.push(("literal", " "))
+    }
+    parts.push(("timeZoneName", "UTC"))
+  }
+  parts
+}
+
+///|
 fn intl_dtf_format_to_parts(rt : RT, this_v : Value, v : Value) -> Result[Value, Flow] {
   if intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
     return Err(
@@ -5805,6 +5994,19 @@ fn intl_dtf_format_to_parts(rt : RT, this_v : Value, v : Value) -> Result[Value,
   let mut parts = intl_dtf_parts(rt, "")
   parts = intl_dtf_append(parts, intl_dtf_temporal_parts(rt, v, ""))
   let dopts = intl_instance_options(rt, this_v)
+  // ECMA-402 FormatDateTimePattern: component-option formatters emit the
+  // typed parts from the resolved pattern (lumen build_parts).
+  let spec = intl_dtf_component_parts(rt, this_v, v, dopts)
+  if spec.length() > 0 {
+    let out : Array[Value] = []
+    let mut si = 0
+    while si < spec.length() {
+      let (typ, val) = spec[si]
+      out.push(intl_nf_part(rt, typ, val))
+      si = si + 1
+    }
+    return Ok(make_array(rt, out))
+  }
   // ECMA-402: a timeZoneName option contributes a timeZoneName part. The
   // host has a single UTC time zone, whose display name is "UTC".
   let tzn = match get_prop_accessor(rt, dopts, "timeZoneName") {
@@ -5881,6 +6083,20 @@ fn intl_dtf_format_range_to_parts(
   }
   let arr : Array[Value] = []
   let _ = (a, b)
+  // ECMA-402: equal endpoints render FormatDateTimePattern's parts once.
+  let rspec = intl_dtf_component_parts(
+    rt, this_v, x, intl_instance_options(rt, this_v),
+  )
+  if rspec.length() > 0 && a + 1000.0 >= b && b + 1000.0 >= a {
+    let rout : Array[Value] = []
+    let mut ri = 0
+    while ri < rspec.length() {
+      let (rty, rv) = rspec[ri]
+      rout.push(intl_nf_part(rt, rty, rv))
+      ri = ri + 1
+    }
+    return Ok(make_array(rt, rout))
+  }
   if tm_is_temporal_obj(rt, x) || tm_is_temporal_obj(rt, y) {
     // ECMA-402 FormatDateTimeRangePattern: each endpoint's fields carry
     // its own source tag; a shared literal joins the two halves.
