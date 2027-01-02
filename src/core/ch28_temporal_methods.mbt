@@ -139,6 +139,14 @@ fn tm_cal_range(
   d : Int32,
   cal : String,
 ) -> Result[Unit, Flow] {
+  // The ISO year/month/day boundary applies to ISO-axis DATE fields, not
+  // to a non-ISO calendar's own field year (lumen iso_date_within_limits).
+  if cal != "iso8601" {
+    if d < 1 || d > tm_cal_days_in_month(cal, y, m) {
+      return Err(FThrow(error_obj(rt, "RangeError", "ISO day out of range")))
+    }
+    return Ok(())
+  }
   if y > 275760 || y < -271821 {
     return Err(
       FThrow(error_obj(rt, "RangeError", "ISO date out of range")),
