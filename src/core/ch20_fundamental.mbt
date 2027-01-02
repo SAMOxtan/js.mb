@@ -1883,6 +1883,18 @@ fn call_object_method(
     return Ok(VStr("[object " + tag + "]"))
   }
   if m == "toLocaleString" {
+    if this_v is VBigInt(bs) {
+      match intl_enum_options(rt, "Intl.NumberFormat", args) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let raw = ch21_bigint_to_radix(bs, 10)
+      let loc = match arg(args, 0) {
+        VStr(ls) => tm_lower(ls)
+        _ => "en-us"
+      }
+      return Ok(VStr(intl_nf_group(raw, loc, false)))
+    }
     // 20.1.3.5: call the receiver's own toString method.
     let ts = match get_value_slot(rt, this_v, "toString") {
       Ok(x) => x
