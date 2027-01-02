@@ -6281,8 +6281,13 @@ fn intl_lf_pattern(typ : String, style : String, lang : String) -> (String, Stri
     }
     // es-ES short unit: "foo y bar", but 3+ items use ", " throughout
     // (es-es-short.js). CLDR's unit patterns have no final conjunction.
+    // long unit still ends with " y " (es-es-long.js).
     if lang == "es" {
-      return (" y ", ", ", ", ", ", ")
+      return if style == "short" || style == "narrow" {
+        (" y ", ", ", ", ", ", ")
+      } else {
+        (" y ", ", ", ", ", " y ")
+      }
     }
     return (", ", ", ", ", ", ", ")
   }
@@ -6332,11 +6337,15 @@ fn intl_lf_strings(rt : RT, v : Value) -> Result[Array[String], Flow] {
   }
   let mut i = 0
   while i < c.rest.length() {
-    let x = match to_string_checked(c.rest[i], rt) {
-      Ok(y) => y
-      Err(x) => return Err(x)
+    // ECMA-402 StringListFromIterable: a non-String yielded value is a
+    // TypeError BEFORE any ToString conversion.
+    match c.rest[i] {
+      VStr(x) => out.push(x)
+      _ =>
+        return Err(
+          FThrow(error_obj(rt, "TypeError", "iterable element is not a string")),
+        )
     }
-    out.push(x)
     i = i + 1
   }
   Ok(out)
