@@ -6802,6 +6802,18 @@ fn intl_requested_tag(rt : RT, this_v : Value) -> String {
           VStr(x) => return x
           _ => ()
         }
+      } else {
+        // CanonicalizeLocaleList: array-like {length, 0, ...}.
+        let n = match get_prop(rt, aid, "length") {
+          VNum(d) => d.to_int()
+          _ => 0
+        }
+        if n > 0 {
+          match get_prop(rt, aid, "0") {
+            VStr(x) => return x
+            _ => ()
+          }
+        }
       }
     }
   }
