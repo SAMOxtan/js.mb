@@ -13,6 +13,208 @@
 /// can accidentally brand-check an argument that the spec says to coerce.
 
 ///|
+/// lumen chinese_md_ref: (ISO reference year for day <= 29, for day 30),
+/// -1 when the combination never occurs in the supported range.
+fn tm_md_chinese_ref(cal : String, code : String) -> (Int32, Int32) {
+  if code == "M01" {
+    return (1972, 1970)
+  } else if code == "M02" {
+    return (1972, 1972)
+  } else if code == "M02L" {
+    return (1947, -1)
+  } else if code == "M03" {
+    return (1972, if cal == "dangi" { 1968 } else { 1966 })
+  } else if code == "M03L" {
+    return (1966, 1955)
+  } else if code == "M04" {
+    return (1972, 1970)
+  } else if code == "M04L" {
+    return (1963, 1944)
+  } else if code == "M05" {
+    return (1972, 1972)
+  } else if code == "M05L" {
+    return (1971, 1952)
+  } else if code == "M06" {
+    return (1972, 1971)
+  } else if code == "M06L" {
+    return (1960, 1941)
+  } else if code == "M07" {
+    return (1972, 1972)
+  } else if code == "M07L" {
+    return (1968, 1938)
+  } else if code == "M08" {
+    return (1972, 1971)
+  } else if code == "M08L" {
+    return (1957, -1)
+  } else if code == "M09" {
+    return (1972, 1972)
+  } else if code == "M09L" {
+    return (2014, -1)
+  } else if code == "M10" {
+    return (1972, 1972)
+  } else if code == "M10L" {
+    return (1984, -1)
+  } else if code == "M11" {
+    return (1972, 1970)
+  } else if code == "M11L" {
+    return (2034, -1)
+  } else if code == "M12" {
+    return (1972, 1972)
+  }
+  (-1, -1)
+}
+
+///|
+/// lumen md_ref_iso_year: the ISO year whose Dec 31 anchors the
+/// reference-date search for (calendar, monthCode, day).
+fn tm_md_ref_iso_year(cal : String, code : String, day : Int32) -> Int32 {
+  if cal == "hebrew" {
+    if code == "M05L" {
+      1970
+    } else if (code == "M02" || code == "M03") && day == 30 {
+      1971
+    } else {
+      1972
+    }
+  } else if cal == "chinese" || cal == "dangi" {
+    let (r29, r30) = tm_md_chinese_ref(cal, code)
+    if day >= 30 {
+      if r30 < 0 { 1972 } else { r30 }
+    } else if r29 < 0 {
+      1972
+    } else {
+      r29
+    }
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" {
+    if code == "M12" && day == 30 { 1971 } else { 1972 }
+  } else if cal == "islamic-umalqura" {
+    if day == 30 {
+      if code == "M01" {
+        1972
+      } else if code == "M02" {
+        1970
+      } else if code == "M03" {
+        1971
+      } else if code == "M04" {
+        1972
+      } else if code == "M05" {
+        1971
+      } else if code == "M06" {
+        1972
+      } else if code == "M07" {
+        1969
+      } else if code == "M08" {
+        1972
+      } else if code == "M09" {
+        1972
+      } else if code == "M10" {
+        1970
+      } else if code == "M11" {
+        1972
+      } else {
+        1971
+      }
+    } else {
+      1972
+    }
+  } else if (cal == "coptic" || cal == "ethiopic" || cal == "ethioaa") &&
+    code == "M13" && day == 6 {
+    1971
+  } else {
+    1972
+  }
+}
+
+///|
+/// lumen md_max_day: largest day a monthCode reaches in any calendar year;
+/// -1 when (code, day) is not known to occur. Copied from the reference
+/// engine's CLDR-derived tables.
+fn tm_md_max_day(cal : String, code : String, day : Int32) -> Int32 {
+  let mn = tm_str_to_int(slice_str(code, 1, 3))
+  let leap = code.length() == 4
+  if cal == "hebrew" {
+    if leap {
+      return if code == "M05L" { 30 } else { -1 }
+    }
+    let t : Array[Int32] = [30, 30, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29]
+    if mn >= 1 && mn <= 12 { t[mn - 1] } else { -1 }
+  } else if cal == "chinese" || cal == "dangi" {
+    let (r29, r30) = tm_md_chinese_ref(cal, code)
+    if r29 < 0 || (day >= 30 && r30 < 0) {
+      -1
+    } else {
+      30
+    }
+  } else if cal == "islamic-civil" || cal == "islamic-tbla" {
+    if leap {
+      -1
+    } else {
+      let t : Array[Int32] = [30, 29, 30, 29, 30, 29, 30, 29, 30, 29, 30, 30]
+      if mn >= 1 && mn <= 12 { t[mn - 1] } else { -1 }
+    }
+  } else if cal == "islamic-umalqura" {
+    if leap || mn < 1 || mn > 12 { -1 } else { 30 }
+  } else if cal == "persian" {
+    if leap || mn < 1 || mn > 12 {
+      -1
+    } else if mn <= 6 {
+      31
+    } else {
+      30
+    }
+  } else if cal == "indian" {
+    if leap || mn < 1 || mn > 12 {
+      -1
+    } else {
+      let t : Array[Int32] = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 30]
+      t[mn - 1]
+    }
+  } else if cal == "coptic" || cal == "ethiopic" || cal == "ethioaa" {
+    if leap || mn < 1 || mn > 13 {
+      -1
+    } else if mn == 13 {
+      6
+    } else {
+      30
+    }
+  } else {
+    if leap || mn < 1 || mn > 12 {
+      -1
+    } else {
+      let t : Array[Int32] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      t[mn - 1]
+    }
+  }
+}
+
+///|
+/// PlainMonthDay day ceiling: the calendar's monthCode table when available,
+/// falling back to daysInMonth of the field-axis year.
+fn tm_md_ceiling(
+  cname : String,
+  cal : String,
+  code_v : Value,
+  day : Int32,
+  y : Int32,
+  mo : Int32,
+) -> Int32 {
+  let fallback = tm_cal_days_in_month(cal, y, mo)
+  if cname != "PlainMonthDay" || cal == "iso8601" {
+    return fallback
+  }
+  match code_v {
+    VStr(code) =>
+      if code.length() >= 3 {
+        let m = tm_md_max_day(cal, code, day)
+        if m < 0 { fallback } else { m }
+      } else {
+        fallback
+      }
+    _ => fallback
+  }
+}
+
+///|
 /// Ten Duration components in canonical order.
 fn tm_dur_keys() -> Array[String] {
   [
@@ -1271,9 +1473,12 @@ fn tm_plain_from_bag(
     VStr(cs) => tm_cldr_cal_alias(cs)
     _ => "iso8601"
   }
+  let md_ceiling = tm_md_ceiling(
+    cname, cal_for_days, mc_cached, d, y, mo,
+  )
   if overflow == "reject" {
     if mo < 1 || mo > tm_cal_months_in_year(cal_for_days, y) || d < 1 ||
-      d > tm_cal_days_in_month(cal_for_days, y, mo) {
+      d > md_ceiling {
       return Err(FThrow(error_obj(rt, "RangeError", "date field out of range")))
     }
   } else {
@@ -1282,7 +1487,9 @@ fn tm_plain_from_bag(
     } else if mo > tm_cal_months_in_year(cal_for_days, y) {
       mo = tm_cal_months_in_year(cal_for_days, y)
     }
-    let maxd = tm_cal_days_in_month(cal_for_days, y, mo)
+    let maxd = tm_md_ceiling(
+      cname, cal_for_days, mc_cached, d, y, mo,
+    )
     if d < 1 {
       d = 1
     } else if d > maxd {
@@ -1313,7 +1520,18 @@ fn tm_plain_from_bag(
       Err(e) => return Err(e)
     }
   } else {
-    match tm_cal_range(rt, y, mo, range_d, cal_for_days) {
+    // tm_cal_range's day legality uses daysInMonth of the field-axis
+    // year; a PlainMonthDay ceiling from the monthCode table may exceed
+    // that (hebrew M02-30, coptic M13-06). Clamp ONLY the probe day so
+    // the ISO year/month boundary checks still run.
+    let probe_d = if cname == "PlainMonthDay" &&
+      range_d > tm_cal_days_in_month(cal_for_days, y, mo) &&
+      range_d <= md_ceiling {
+      tm_cal_days_in_month(cal_for_days, y, mo)
+    } else {
+      range_d
+    }
+    match tm_cal_range(rt, y, mo, probe_d, cal_for_days) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
@@ -1322,7 +1540,15 @@ fn tm_plain_from_bag(
   // 28.x ToTemporalMonthDay: the year from a string or property bag is
   // dropped; only the 4-arg constructor / from(PlainMonthDay) carries a
   // custom reference ISO year. toString(always) reads this field.
-  let sy = if cname == "PlainMonthDay" { 1972 } else { y }
+  let sy = if cname == "PlainMonthDay" {
+    match mc_cached {
+      VStr(mcs) if mcs.length() >= 3 && cal_for_days != "iso8601" =>
+        tm_md_ref_iso_year(cal_for_days, mcs, d)
+      _ => 1972
+    }
+  } else {
+    y
+  }
   // 28.x cal_to_iso for CanonicalizeUValue("ca") alias property bags.
   let alias_bag = match f.calendar {
     VStr(cs) => tm_cldr_cal_alias(cs) != tm_lower(cs)
