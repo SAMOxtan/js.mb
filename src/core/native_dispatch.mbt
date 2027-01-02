@@ -6872,22 +6872,26 @@ fn intl_lf_strings(rt : RT, v : Value) -> Result[Array[String], Flow] {
   // can be any iterable (Array Iterator, a custom iterator object, a Set).
   // Walking rt.objs[oid].elems only worked for dense arrays and returned
   // an empty list for every other iterator (es-es-short.js).
-  let c = match iter_collect(rt, v, 0, true) {
+  let it = match iter_get(rt, v) {
     Ok(x) => x
     Err(e) => return Err(e)
   }
-  let mut i = 0
-  while i < c.rest.length() {
-    // ECMA-402 StringListFromIterable: a non-String yielded value is a
-    // TypeError BEFORE any ToString conversion.
-    match c.rest[i] {
-      VStr(x) => out.push(x)
-      _ =>
-        return Err(
-          FThrow(error_obj(rt, "TypeError", "iterable element is not a string")),
-        )
+  let mut stepping = true
+  while stepping {
+    match iter_step_value(rt, it) {
+      Ok(None) => stepping = false
+      Ok(Some(x)) =>
+        // ECMA-402 StringListFromIterable: a non-String yielded value is a
+        // TypeError BEFORE any ToString conversion or further next() call.
+        match x {
+          VStr(t) => out.push(t)
+          _ =>
+            return Err(
+              FThrow(error_obj(rt, "TypeError", "iterable element is not a string")),
+            )
+        }
+      Err(e) => return Err(e)
     }
-    i = i + 1
   }
   Ok(out)
 }
