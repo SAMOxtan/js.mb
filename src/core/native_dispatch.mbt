@@ -9793,8 +9793,8 @@ fn intl_enum_options(rt : RT, name : String, args : Array[Value]) -> Result[Unit
   if name == "Intl.NumberFormat" || name == "Intl.PluralRules" {
     let ranges : Array[(String, Double, Double)] = [
       ("minimumIntegerDigits", 1.0, 21.0),
-      ("minimumFractionDigits", 0.0, 20.0),
-      ("maximumFractionDigits", 0.0, 20.0),
+      ("minimumFractionDigits", 0.0, 100.0),
+      ("maximumFractionDigits", 0.0, 100.0),
       ("minimumSignificantDigits", 1.0, 21.0),
       ("maximumSignificantDigits", 1.0, 21.0),
     ]
