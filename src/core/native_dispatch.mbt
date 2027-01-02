@@ -6420,7 +6420,8 @@ fn intl_df_num(rt : RT, bag : Value, key : String) -> Result[Double, Flow] {
     return Ok(0.0)
   }
   match to_number_checked(v, rt) {
-    Ok(x) => Ok(x)
+    // ToIntegerIfIntegral: -0 becomes +0.
+    Ok(x) => Ok(if x == 0.0 { 0.0 } else { x })
     Err(e) => Err(e)
   }
 }
@@ -6665,6 +6666,54 @@ fn intl_df_arg_check(rt : RT, arg : Value) -> Result[Unit, Flow] {
   }
   if any == false {
     return Err(FThrow(error_obj(rt, "TypeError", "no duration fields")))
+  }
+  // lumen read_duration: one overall sign, 2^32 calendar-unit bound, and
+  // IsValidDurationRecord's exact 2^53-second nanosecond limit.
+  let vals : Array[Double] = []
+  let mut j = 0
+  while j < units.length() {
+    let x = match intl_df_num(rt, arg, units[j]) {
+      Ok(y) => y
+      Err(e) => return Err(e)
+    }
+    vals.push(x)
+    j = j + 1
+  }
+  let mut sign = 0.0
+  let mut k = 0
+  while k < vals.length() {
+    if vals[k] != 0.0 {
+      let sg = if vals[k] < 0.0 { 0.0 - 1.0 } else { 1.0 }
+      if sign == 0.0 {
+        sign = sg
+      } else if sg != sign {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "duration fields have mixed signs")),
+        )
+      }
+    }
+    if k < 3 && (vals[k] >= 4294967296.0 || vals[k] <= 0.0 - 4294967296.0) {
+      return Err(
+        FThrow(error_obj(rt, "RangeError", "calendar unit out of range")),
+      )
+    }
+    k = k + 1
+  }
+  let scales : Array[Double] = [
+    0.0, 0.0, 0.0, 86400000000000.0, 3600000000000.0,
+    60000000000.0, 1000000000.0, 1000000.0, 1000.0, 1.0,
+  ]
+  let mut total = 0.0
+  k = 3
+  while k < 10 {
+    total = total + vals[k] * scales[k]
+    k = k + 1
+  }
+  if total >= 9007199254740992.0 * 1000000000.0 ||
+    total <= 0.0 - 9007199254740992.0 * 1000000000.0 {
+    return Err(
+      FThrow(error_obj(rt, "RangeError", "duration time total out of range")),
+    )
   }
   Ok(())
 }
