@@ -5229,6 +5229,91 @@ fn intl_dtf_date_layout(lang : String) -> (String, String) {
 }
 
 ///|
+/// lumen datetimeformat.rs::era_cldr_index.
+fn intl_dtf_era_index(cal : String, code : String) -> String {
+  if code == "ce" || code == "ad" {
+    "1"
+  } else if code == "bce" || code == "bc" {
+    "0"
+  } else if code == "ah" {
+    "0"
+  } else if code == "bh" {
+    "1"
+  } else if code == "roc" || code == "minguo" {
+    "1"
+  } else if code == "broc" {
+    "0"
+  } else if code == "am" && (cal == "coptic" || cal == "ethiopic") {
+    "1"
+  } else {
+    "0"
+  }
+}
+
+///|
+/// lumen build_parts era branch: CLDR en era names by calendar/width/index.
+fn intl_dtf_era_name(
+  cal : String,
+  width : String,
+  y : Int32,
+  mo : Int32,
+  d : Int32,
+) -> String {
+  let c = if cal == "" { "gregory" } else { cal }
+  let cd = if c == "japanese" {
+    tm_calendar_era(c, y, mo, d)
+  } else if c == "islamic-civil" || c == "islamic-tbla" ||
+    c == "islamic-umalqura" || c == "islamic" {
+    // Hijri epoch 622-07-16 (Julian) -> AH 1, earlier dates are BH.
+    if y > 622 || (y == 622 && mo >= 7) { "ah" } else { "bh" }
+  } else if c == "roc" || c == "minguo" {
+    if y >= 1912 { "roc" } else { "broc" }
+  } else if c == "ethiopic" {
+    if y >= 9 { "am" } else { "aa" }
+  } else {
+    tm_calendar_era(c, y, mo, d)
+  }
+  if c == "japanese" {
+    if cd == "reiwa" {
+      return "Reiwa"
+    } else if cd == "heisei" {
+      return "Heisei"
+    } else if cd == "showa" {
+      return "Shōwa"
+    } else if cd == "taisho" {
+      return "Taishō"
+    } else if cd == "meiji" {
+      return "Meiji"
+    }
+  }
+  let key = if c == "japanese" { "gregory" } else { c }
+  let idx = intl_dtf_era_index(c, cd)
+  let w = if width == "short" || width == "narrow" { width } else { "long" }
+  if key == "gregory" {
+    if idx == "1" {
+      return if w == "short" { "AD" } else if w == "narrow" { "A" } else { "Anno Domini" }
+    }
+    return if w == "short" { "BC" } else if w == "narrow" { "B" } else { "Before Christ" }
+  }
+  if key == "buddhist" { return "BE" }
+  if key == "roc" { return if idx == "1" { "Minguo" } else { "B.R.O.C." } }
+  if key == "islamic-civil" || key == "islamic-tbla" ||
+    key == "islamic-umalqura" || key == "islamic" {
+    if idx == "1" {
+      return if w == "long" { "Before Hijrah" } else { "BH" }
+    }
+    return if w == "long" { "Anno Hegirae" } else { "AH" }
+  }
+  if key == "ethiopic" { return if idx == "1" { "AM" } else { "AA" } }
+  if key == "ethioaa" { return "AA" }
+  if key == "coptic" { return if w == "long" { "Anno Martyrum" } else { "AM" } }
+  if key == "hebrew" { return "AM" }
+  if key == "indian" { return "Śaka" }
+  if key == "persian" { return "AP" }
+  to_upper(cd)
+}
+
+///|
 /// lumen allow(): a Temporal receiver restricts the displayable fields.
 fn intl_dtf_allow(kind : Int32, slot : String) -> Bool {
   if slot == "timeZoneName" && kind >= 1 && kind <= 5 {
@@ -5411,7 +5496,8 @@ fn intl_dtf_component_string(
     }
   }
   if have_date && era != "" {
-    let en = if y <= 0 { "BC" } else { "AD" }
+    let ecal = intl_dtf_opt(rt, opts, "calendar")
+    let en = intl_dtf_era_name(ecal, era, y, mo, d)
     out = out + " " + en
   }
   let dp = intl_dtf_get(rt, opts, kind, "dayPeriod")
@@ -5944,7 +6030,8 @@ fn intl_dtf_component_parts(
   }
   if have_date && era != "" {
     parts.push(("literal", " "))
-    parts.push(("era", if y <= 0 { "BC" } else { "AD" }))
+    let pecal = intl_dtf_opt(rt, opts, "calendar")
+    parts.push(("era", intl_dtf_era_name(pecal, era, y, mo, d)))
   }
   let dp = intl_dtf_get(rt, opts, 0, "dayPeriod")
   let hc = intl_dtf_opt(rt, opts, "hourCycle")
@@ -7773,6 +7860,32 @@ fn call_native(
     match intl_enum_options(rt, name, args) {
       Ok(_) => ()
       Err(e) => return Err(e)
+    }
+    // ECMA-402 legacy constructor: InitializeDateTimeFormat called as a
+    // function on an object inheriting %Intl.DateTimeFormat.prototype%
+    // returns `this` and stamps the fallback symbol with a real instance.
+    let pid = proto_of(rt, "Intl.DateTimeFormat")
+    let legacy = if pid < 0 || ch27_is_object(this_v) == false {
+      false
+    } else {
+      match instance_of_pid(rt, this_v, pid) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+    }
+    if legacy &&
+      intl_is_instance(rt, this_v, "Intl.DateTimeFormat") == false {
+      let oid = obj_id_of(this_v)
+      if args.length() > 0 {
+        set_prop(rt, oid, char_of(0) + "intl_locales", args[0])
+      }
+      if args.length() > 1 {
+        set_prop(rt, oid, char_of(0) + "intl_options", args[1])
+      }
+      let key = to_property_key(intl_fallback_symbol(rt), rt)
+      set_prop(rt, oid, key, intl_dtformat_new(rt))
+      ch20_set_flags(rt, this_v, key, false, false, false)
+      return Ok(this_v)
     }
     return Ok(intl_dtformat_new(rt))
   }
