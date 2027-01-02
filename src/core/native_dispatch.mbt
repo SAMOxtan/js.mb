@@ -5697,12 +5697,33 @@ fn intl_dtf_range_clips(
 /// ECMA-402: field parts for a Temporal endpoint. The stored y/m/d slots
 /// are the calendar-axis fields the constructor / from() wrote, which is
 /// exactly what FormatDateTimePattern reports for these fixtures.
-fn intl_dtf_temporal_parts(rt : RT, v : Value, src : String) -> Array[Value] {
+fn intl_dtf_temporal_parts(
+  rt : RT,
+  v : Value,
+  src : String,
+  opts : Value,
+) -> Array[Value] {
   let out : Array[Value] = []
   if tm_is_temporal_obj(rt, v) == false {
     return out
   }
   let id = obj_id_of(v)
+  let wk = intl_dtf_opt(rt, opts, "weekday")
+  if wk != "" {
+    let wy = tm_num_field(rt, id, "year").to_int()
+    let wm = tm_num_field(rt, id, "month").to_int()
+    let wdd = tm_num_field(rt, id, "day").to_int()
+    let wd = tm_day_of_week(wy, wm, wdd) % 7
+    out.push(
+      if src == "" {
+        intl_nf_part(rt, "weekday", intl_dtf_weekday_name(wd, wk == "long", "en"))
+      } else {
+        intl_nf_range_part(
+          rt, "weekday", intl_dtf_weekday_name(wd, wk == "long", "en"), src,
+        )
+      },
+    )
+  }
   let keys : Array[String] = ["year", "month", "day"]
   let mut i = 0
   while i < keys.length() {
@@ -5992,7 +6013,7 @@ fn intl_dtf_format_to_parts(rt : RT, this_v : Value, v : Value) -> Result[Value,
     }
   }
   let mut parts = intl_dtf_parts(rt, "")
-  parts = intl_dtf_append(parts, intl_dtf_temporal_parts(rt, v, ""))
+  parts = intl_dtf_append(parts, intl_dtf_temporal_parts(rt, v, "", intl_instance_options(rt, this_v)))
   let dopts = intl_instance_options(rt, this_v)
   // ECMA-402 FormatDateTimePattern: component-option formatters emit the
   // typed parts from the resolved pattern (lumen build_parts).
@@ -6102,7 +6123,7 @@ fn intl_dtf_format_range_to_parts(
     // its own source tag; a shared literal joins the two halves.
     let pa = intl_dtf_append(
       intl_dtf_parts(rt, "startRange"),
-      intl_dtf_temporal_parts(rt, x, "startRange"),
+      intl_dtf_temporal_parts(rt, x, "startRange", intl_instance_options(rt, this_v)),
     )
     let mut k = 0
     while k < pa.length() {
@@ -6112,7 +6133,7 @@ fn intl_dtf_format_range_to_parts(
     arr.push(intl_nf_range_part(rt, "literal", " – ", "shared"))
     let pb = intl_dtf_append(
       intl_dtf_parts(rt, "endRange"),
-      intl_dtf_temporal_parts(rt, y, "endRange"),
+      intl_dtf_temporal_parts(rt, y, "endRange", intl_instance_options(rt, this_v)),
     )
     k = 0
     while k < pb.length() {
