@@ -1847,7 +1847,7 @@ fn intl_resolved_spec(name : String) -> Array[(String, String)] {
       ("maximumSignificantDigits", "o:n"),
       ("pluralCategories", "p"), ("roundingIncrement", "n:1"),
       ("roundingMode", "s:halfExpand"), ("roundingPriority", "s:auto"),
-      ("trailingZeroDisplay", "s:auto"),
+      ("trailingZeroDisplay", "s:auto"), ("compactDisplay", "c"),
     ]
   } else if name == "Intl.Collator.prototype.resolvedOptions" {
     [
