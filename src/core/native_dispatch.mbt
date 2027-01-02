@@ -4584,6 +4584,30 @@ fn intl_rtf_part(rt : RT, typ : String, value : String, unit : String) -> Value 
 }
 
 ///|
+/// Polish min2 grouping: NBSP group separator, comma decimal separator.
+fn intl_rtf_pl_num(n : Double) -> String {
+  let s = format_num(n)
+  let at = str_index_of(s, ".", 0)
+  let ip = if at < 0 { s } else { slice_str(s, 0, at) }
+  let frac = if at < 0 { "" } else { slice_str(s, at + 1, s.length()) }
+  let nbsp = char_of(160)
+  let mut out = ""
+  if ip.length() >= 5 {
+    let mut i = 0
+    while i < ip.length() {
+      if i > 0 && (ip.length() - i) % 3 == 0 {
+        out = out + nbsp
+      }
+      out = out + char_of(ip[i].to_int())
+      i = i + 1
+    }
+  } else {
+    out = ip
+  }
+  if at >= 0 { out + "," + frac } else { out }
+}
+
+///|
 /// Expand the formatted number into integer / group / decimal / fraction
 /// parts, each tagged with `unit` (ECMA-402 FormatRelativeTimeToParts).
 fn intl_rtf_num_parts(
@@ -4591,26 +4615,30 @@ fn intl_rtf_num_parts(
   arr : Array[Value],
   num : String,
   unit : String,
+  gsep : String,
+  dec : String,
 ) -> Unit {
-  let at = str_index_of(num, ".", 0)
+  let at = str_index_of(num, dec, 0)
   let ip = if at < 0 { num } else { slice_str(num, 0, at) }
   // `num` is already intl_rtf_num_str's GROUPED string; only split it.
   let g = ip
   let mut start = 0
   let mut j = 0
   while j < g.length() {
-    if g[j].to_int() == 44 {
+    if g[j].to_int() == gsep[0].to_int() {
       arr.push(intl_rtf_part(rt, "integer", slice_str(g, start, j), unit))
-      arr.push(intl_rtf_part(rt, "group", ",", unit))
+      arr.push(intl_rtf_part(rt, "group", gsep, unit))
       start = j + 1
     }
     j = j + 1
   }
   arr.push(intl_rtf_part(rt, "integer", slice_str(g, start, g.length()), unit))
   if at >= 0 {
-    arr.push(intl_rtf_part(rt, "decimal", ".", unit))
+    arr.push(intl_rtf_part(rt, "decimal", dec, unit))
     arr.push(
-      intl_rtf_part(rt, "fraction", slice_str(num, at + 1, num.length()), unit),
+      intl_rtf_part(
+        rt, "fraction", slice_str(num, at + dec.length(), num.length()), unit,
+      ),
     )
   }
 }
@@ -4778,7 +4806,7 @@ fn intl_rtf_format(
   // lumen relativetimeformat: Polish uses "za "/" temu" phrasing,
   // CLDR plural-category unit words and min2 grouping (1000 -> "1000").
   let num = if lang == "pl" {
-    format_num(av)
+    intl_rtf_pl_num(av)
   } else {
     intl_rtf_num_str(format_num(av))
   }
@@ -4804,7 +4832,9 @@ fn intl_rtf_format(
     if before != "" {
       arr.push(intl_nf_part(rt, "literal", before))
     }
-    intl_rtf_num_parts(rt, arr, num, unit)
+    let gsep = if lang == "pl" { char_of(160) } else { "," }
+    let dec = if lang == "pl" { "," } else { "." }
+    intl_rtf_num_parts(rt, arr, num, unit, gsep, dec)
     if after != "" {
       arr.push(intl_nf_part(rt, "literal", after))
     }
