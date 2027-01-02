@@ -3666,6 +3666,32 @@ fn intl_collation_key(s : String, sens : String) -> String {
 }
 
 ///|
+/// lumen collator::elements expand_umlaut: primary-level German umlaut
+/// expansion for de + usage:"search" (ä→ae, ö→oe, ü→ue).
+fn intl_collation_search_primary(s : String) -> String {
+  let n = intl_nfd_string(s)
+  let mut out = ""
+  let mut i = 0
+  while i < n.length() {
+    let c = n[i].to_int()
+    if c == 776 && out.length() > 0 {
+      let last = out[out.length() - 1].to_int()
+      let lc = if last >= 65 && last <= 90 { last + 32 } else { last }
+      if lc == 97 || lc == 111 || lc == 117 {
+        out = out + "e"
+      }
+    } else if c == 196 || c == 214 || c == 220 ||
+      c == 228 || c == 246 || c == 252 {
+      out = out + slice_str(n, i, i + 1) + "e"
+    } else if intl_comb_rank(c) == 0 {
+      out = out + slice_str(n, i, i + 1)
+    }
+    i = i + 1
+  }
+  tm_lower(out)
+}
+
+///|
 fn intl_collation_primary(s : String) -> String {
   tm_lower(intl_strip_marks(intl_nfd_string(s)))
 }
@@ -8366,8 +8392,30 @@ fn call_native(
         }
       Err(e) => return Err(e)
     }
-    let px = intl_collation_primary(x)
-    let py = intl_collation_primary(y)
+    let mut usage = "sort"
+    match intl_resolved_options(
+      rt, this_v, "Intl.Collator.prototype.resolvedOptions",
+    ) {
+      Ok(ro) =>
+        if ro is VObj(rid) {
+          let uv = get_prop(rt, rid, "usage")
+          if uv is VStr(us) {
+            usage = us
+          }
+        }
+      Err(e) => return Err(e)
+    }
+    let search_de = usage == "search" && tm_lower(intl_lang_of(rt, this_v)) == "de"
+    let px = if search_de {
+      intl_collation_search_primary(x)
+    } else {
+      intl_collation_primary(x)
+    }
+    let py = if search_de {
+      intl_collation_search_primary(y)
+    } else {
+      intl_collation_primary(y)
+    }
     if px < py {
       return Ok(VNum(-1.0))
     }
