@@ -4616,6 +4616,97 @@ fn intl_rtf_num_parts(
 }
 
 ///|
+/// CLDR Polish cardinal plural category (lumen plural_cardinal "pl").
+fn intl_rtf_pl_cat(n : Double) -> String {
+  let i = n.to_int()
+  let frac = n != floor_d(n)
+  if frac {
+    "other"
+  } else if i == 1 {
+    "one"
+  } else if i % 10 >= 2 && i % 10 <= 4 && (i % 100 < 12 || i % 100 > 14) {
+    "few"
+  } else {
+    "many"
+  }
+}
+
+///|
+/// CLDR Polish relative-time unit words (one, few, many, other) per style.
+fn intl_rtf_unit_word_pl(unit : String, style : String, cat : String) -> String {
+  let t = if style == "long" {
+    if unit == "second" {
+      ("sekundę", "sekundy", "sekund", "sekundy")
+    } else if unit == "minute" {
+      ("minutę", "minuty", "minut", "minuty")
+    } else if unit == "hour" {
+      ("godzinę", "godziny", "godzin", "godziny")
+    } else if unit == "day" {
+      ("dzień", "dni", "dni", "dnia")
+    } else if unit == "week" {
+      ("tydzień", "tygodnie", "tygodni", "tygodnia")
+    } else if unit == "month" {
+      ("miesiąc", "miesiące", "miesięcy", "miesiąca")
+    } else if unit == "quarter" {
+      ("kwartał", "kwartały", "kwartałów", "kwartału")
+    } else if unit == "year" {
+      ("rok", "lata", "lat", "roku")
+    } else {
+      ("", "", "", "")
+    }
+  } else if style == "short" {
+    if unit == "second" {
+      ("sek.", "sek.", "sek.", "sek.")
+    } else if unit == "minute" {
+      ("min", "min", "min", "min")
+    } else if unit == "hour" {
+      ("godz.", "godz.", "godz.", "godz.")
+    } else if unit == "day" {
+      ("dzień", "dni", "dni", "dnia")
+    } else if unit == "week" {
+      ("tydz.", "tyg.", "tyg.", "tyg.")
+    } else if unit == "month" {
+      ("mies.", "mies.", "mies.", "mies.")
+    } else if unit == "quarter" {
+      ("kw.", "kw.", "kw.", "kw.")
+    } else if unit == "year" {
+      ("rok", "lata", "lat", "roku")
+    } else {
+      ("", "", "", "")
+    }
+  } else {
+    if unit == "second" {
+      ("s", "s", "s", "s")
+    } else if unit == "minute" {
+      ("min", "min", "min", "min")
+    } else if unit == "hour" {
+      ("g.", "g.", "g.", "g.")
+    } else if unit == "day" {
+      ("dzień", "dni", "dni", "dnia")
+    } else if unit == "week" {
+      ("tydz.", "tyg.", "tyg.", "tyg.")
+    } else if unit == "month" {
+      ("mies.", "mies.", "mies.", "mies.")
+    } else if unit == "quarter" {
+      ("kw.", "kw.", "kw.", "kw.")
+    } else if unit == "year" {
+      ("rok", "lata", "lat", "roku")
+    } else {
+      ("", "", "", "")
+    }
+  }
+  if cat == "one" {
+    t.0
+  } else if cat == "few" {
+    t.1
+  } else if cat == "many" {
+    t.2
+  } else {
+    t.3
+  }
+}
+
+///|
 /// ECMA-402 FormatRelativeTime / FormatRelativeTimeToParts, en patterns.
 fn intl_rtf_format(
   rt : RT,
@@ -4630,6 +4721,7 @@ fn intl_rtf_format(
     )
   }
   let opts = intl_instance_options(rt, this_v)
+  let lang = intl_lang_of(rt, this_v)
   let numeric = match intl_nf_str(rt, opts, "numeric", "always") {
     Ok(x) => x
     Err(e) => return Err(e)
@@ -4683,10 +4775,30 @@ fn intl_rtf_format(
   // 1.0 / -0.0 is -infinity: the printed sign is not a reliable -0 probe.
   let past = n < 0.0 || (n == 0.0 && 1.0 / n == 0.0 - inf())
   let av = if n < 0.0 { 0.0 - n } else { n }
-  let num = intl_rtf_num_str(format_num(av))
-  let word = intl_rtf_unit_word(unit, style, av != 1.0)
-  let before = if past { "" } else { "in " }
-  let after = if past { " " + word + " ago" } else { " " + word }
+  // lumen relativetimeformat: Polish uses "za "/" temu" phrasing,
+  // CLDR plural-category unit words and min2 grouping (1000 -> "1000").
+  let num = if lang == "pl" {
+    format_num(av)
+  } else {
+    intl_rtf_num_str(format_num(av))
+  }
+  let word = if lang == "pl" {
+    intl_rtf_unit_word_pl(unit, style, intl_rtf_pl_cat(av))
+  } else {
+    intl_rtf_unit_word(unit, style, av != 1.0)
+  }
+  let before = if past {
+    ""
+  } else if lang == "pl" {
+    "za "
+  } else {
+    "in "
+  }
+  let after = if past {
+    " " + word + (if lang == "pl" { " temu" } else { " ago" })
+  } else {
+    " " + word
+  }
   if to_parts {
     let arr : Array[Value] = []
     if before != "" {
