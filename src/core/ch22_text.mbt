@@ -1,4 +1,84 @@
 ///|
+/// SpecialCasing.txt Turkish (tr/az), After_I / BeforeDot conditions.
+/// A U+0307 is dropped when the preceding character, after skipping
+/// combining-class-220 marks (U+0323, U+101FD), is an ASCII "I"; that I
+/// then lowercases to plain "i" instead of dotless i.
+fn ch22_tr_lower(s : String) -> String {
+  let n = s.length()
+  let dotted : Array[Bool] = []
+  let drop : Array[Bool] = []
+  let mut di = 0
+  while di < n {
+    dotted.push(false)
+    drop.push(false)
+    di = di + 1
+  }
+  let mut i = 0
+  while i < n {
+    if s[i].to_int() == 775 {
+      let mut k = i - 1
+      let mut found = -1
+      while k >= 0 {
+        let q = s[k].to_int()
+        if q == 803 {
+          k = k - 1
+          continue
+        }
+        if q == 56829 && k >= 1 && s[k - 1].to_int() == 55296 {
+          k = k - 2
+          continue
+        }
+        if q == 73 {
+          found = k
+        }
+        k = -1
+      }
+      if found >= 0 {
+        dotted[found] = true
+        drop[i] = true
+      }
+    }
+    i = i + 1
+  }
+  let mut out = ""
+  let mut j = 0
+  while j < n {
+    let c = s[j].to_int()
+    if drop[j] {
+      ()
+    } else if c == 73 {
+      out = out + char_of(if dotted[j] { 105 } else { 305 })
+    } else if c == 304 {
+      out = out + char_of(105)
+    } else {
+      out = out + to_lower(slice_str(s, j, j + 1))
+    }
+    j = j + 1
+  }
+  out
+}
+
+///|
+/// SpecialCasing.txt Turkish (tr/az) uppercase mapping.
+fn ch22_tr_upper(s : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c == 105 {
+      out = out + char_of(304)
+    } else if c == 305 {
+      out = out + char_of(73)
+    } else {
+      out = out + to_upper(slice_str(s, i, i + 1))
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+///|
 fn ch22_soft_dotted(cp : Int32) -> Bool {
   let pts : Array[Int32] = [105, 106, 303, 585, 616, 669, 690, 1011, 1110, 1112, 7522, 7574, 7588, 7592, 7725, 7883, 8305, 8520, 8521, 11388, 119842, 119843, 119894, 119895, 119946, 119947, 119998, 119999, 120050, 120051, 120102, 120103, 120154, 120155, 120206, 120207, 120258, 120259, 120310, 120311, 120362, 120363, 120414, 120415, 120466, 120467]
   let mut i = 0
@@ -533,6 +613,7 @@ fn call_string_method(
     }
     return Ok(VStr(out))
   }
+  let mut loc_lang = ""
   if m == "toLocaleLowerCase" || m == "toLocaleUpperCase" {
     // ECMA-402: CanonicalizeLocaleList validates EVERY requested locale
     // (IsStructurallyValidLanguageTag), even when the host has no
@@ -549,21 +630,24 @@ fn call_string_method(
       }
       li = li + 1
     }
+    if ltags.length() > 0 && ltags[0].length() >= 2 {
+      loc_lang = to_lower(slice_str(ltags[0], 0, 2))
+    }
   }
   if m == "toLocaleLowerCase" {
     // 22.1.3.21 / 22.1.3.22: without an ECMA-402 implementation the
     // default locale's case mapping is the Unicode default mapping,
     // identical to toLowerCase / toUpperCase (including Final_Sigma).
+    if loc_lang == "tr" || loc_lang == "az" {
+      return Ok(VStr(ch22_tr_lower(s)))
+    }
     return Ok(VStr(to_lower(s)))
   }
   if m == "toLocaleUpperCase" {
-    let lv = arg(args, 0)
-    let lang = if lv is VStr(ls) && ls.length() >= 2 {
-      to_lower(slice_str(ls, 0, 2))
-    } else {
-      ""
+    if loc_lang == "tr" || loc_lang == "az" {
+      return Ok(VStr(ch22_tr_upper(s)))
     }
-    if lang == "lt" {
+    if loc_lang == "lt" {
       return Ok(VStr(to_upper(ch22_lt_remove_dot(s))))
     }
     return Ok(VStr(to_upper(s)))
