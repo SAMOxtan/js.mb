@@ -8219,6 +8219,24 @@ fn call_native(
           FThrow(error_obj(rt, "RangeError", "invalid code for " + ts2)),
         )
       }
+      if tv is VStr(ts3) && ts3 == "language" {
+        let _ = match intl_tag_canon_checked(rt, code) {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        // unicode_language_id excludes extension singletons (-u-, -t-, -x-).
+        let parts = intl_tag_parts(code)
+        let mut pi = 0
+        while pi < parts.length() {
+          let q = parts[pi]
+          if q.length() == 1 && intl_alnum_ok(q) {
+            return Err(
+              FThrow(error_obj(rt, "RangeError", "invalid language subtag")),
+            )
+          }
+          pi = pi + 1
+        }
+      }
     }
     return Ok(VStr(code))
   }
