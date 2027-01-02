@@ -3073,9 +3073,9 @@ fn intl_resolved_locale_final(rt : RT, this_v : Value, out : Value) -> String {
   if oid < 0 || oid >= rt.objs.length() {
     return "en-US"
   }
-  let t = match get_prop(rt, oid, char_of(0) + "intl_locales") {
-    VStr(x) => x
-    _ => return "en-US"
+  let t = intl_requested_tag(rt, this_v)
+  if t.length() == 0 {
+    return "en-US"
   }
   let at = str_index_of(t, "-u-", 0)
   if at < 0 {
