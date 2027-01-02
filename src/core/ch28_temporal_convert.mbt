@@ -1339,6 +1339,45 @@ fn tm_plain_from_bag(
       )
     }
   }
+  // lumen cal_month_day_reference: bail out on wildly out-of-range years
+  // before calendar computation; a bare ordinal month in a non-ISO
+  // calendar additionally requires a year.
+  let pm_cal = match f.calendar {
+    VStr(cs) => tm_cldr_cal_alias(cs)
+    _ => "iso8601"
+  }
+  if cname == "PlainMonthDay" && pm_cal != "iso8601" {
+    if (f.year is VUndefined) == false {
+      let yd = match tm_to_int_d(rt, f.year) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if yd < -300000.0 || yd > 300000.0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "date is outside the supported range")),
+        )
+      }
+    }
+    if (era_year is VUndefined) == false {
+      let ey = match tm_to_int_d(rt, era_year) {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if ey < -600000.0 || ey > 600000.0 {
+        return Err(
+          FThrow(error_obj(rt, "RangeError", "date is outside the supported range")),
+        )
+      }
+    }
+    if (f.month is VUndefined) == false && (f.year is VUndefined) &&
+      era_year is VUndefined {
+      return Err(
+        FThrow(
+          error_obj(rt, "TypeError", "year is required to interpret an ordinal month"),
+        ),
+      )
+    }
+  }
   let y = if cname == "PlainMonthDay" && (f.year is VUndefined) == false {
     // 28.x ToTemporalMonthDay: the bag's ISO year is used ONLY to apply
     // overflow (leap-year status of M02/29), never for a range check.
