@@ -1,6 +1,6 @@
 
-=== standard build diagnostics (run_id=53222618607 sha=f2e01f71ded2b0aab1023d984b74e5ca70e8615906b8151426b227125d39a630) ===
-run_id=53222618607 sha=f2e01f71ded2b0aab1023d984b74e5ca70e8615906b8151426b227125d39a630
+=== standard build diagnostics (run_id=53227109846 sha=5dc636130a3565ea21cd965e358a7837d5bff8b46919a125c15aac1d65051ad3) ===
+run_id=53227109846 sha=5dc636130a3565ea21cd965e358a7837d5bff8b46919a125c15aac1d65051ad3
 === full-suite batch status ===
 === pwd ===
 /home/runner/work/js.mb/js.mb
@@ -9,7 +9,7 @@ moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
 moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 === probe syntax check (independent module) ===
-/home/runner/work/_temp/fb134e53-f226-4da5-a34b-75a8eb86f069.sh: line 11: cd: probe: No such file or directory
+/home/runner/work/_temp/1086a9f6-fa38-438b-9d62-d2a86439f35e.sh: line 11: cd: probe: No such file or directory
 === moon check ===
 Warning: [0001]
      ╭─[ /home/runner/work/js.mb/js.mb/src/core/array_like_generic.mbt:867:4 ]
@@ -342,30 +342,30 @@ Warning: [0001]
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8179:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8626:13 ]
       │
- 8179 │     let mut this_env = -1
+ 8626 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8386:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8833:13 ]
       │
- 8386 │         let returned_external = obj_id_of(result) >= 0 &&
+ 8833 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8393:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8840:13 ]
       │
- 8393 │         let fresh = obj_id_of(result) >= arena_before
+ 8840 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8405:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8852:13 ]
       │
- 8405 │         let brand_result = match result {
+ 8852 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
@@ -754,30 +754,30 @@ Warning: [0001]
       │          ╰──────── Warning (unused_value): Unused function 'intl_nf_group'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8179:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8626:13 ]
       │
- 8179 │     let mut this_env = -1
+ 8626 │     let mut this_env = -1
       │             ────┬───  
       │                 ╰───── Warning (unused_value): Unused variable 'this_env'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8386:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8833:13 ]
       │
- 8386 │         let returned_external = obj_id_of(result) >= 0 &&
+ 8833 │         let returned_external = obj_id_of(result) >= 0 &&
       │             ────────┬────────  
       │                     ╰────────── Warning (unused_value): Unused variable 'returned_external'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8393:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8840:13 ]
       │
- 8393 │         let fresh = obj_id_of(result) >= arena_before
+ 8840 │         let fresh = obj_id_of(result) >= arena_before
       │             ──┬──  
       │               ╰──── Warning (unused_value): Unused variable 'fresh'
 ──────╯
 Warning: [0002]
-      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8405:13 ]
+      ╭─[ /home/runner/work/js.mb/js.mb/src/core/native_dispatch.mbt:8852:13 ]
       │
- 8405 │         let brand_result = match result {
+ 8852 │         let brand_result = match result {
       │             ──────┬─────  
       │                   ╰─────── Warning (unused_value): Unused variable 'brand_result'
 ──────╯
