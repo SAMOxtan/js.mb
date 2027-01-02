@@ -374,7 +374,10 @@ fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
     out.push(intl_locale_to_tag(rt, v))
     return Ok(out)
   }
-  let len_v = match get_prop_accessor(rt, v, "length") {
+  // 9.3.1 ToObject: primitive `locales` becomes a wrapper object, so the
+  // wrapper's prototype getters receive the boxed object as `this`.
+  let obj = ch20_to_object_value(rt, v)
+  let len_v = match get_prop_accessor(rt, obj, "length") {
     Ok(x) => x
     Err(e) => return Err(e)
   }
@@ -385,12 +388,12 @@ fn intl_locale_list(rt : RT, v : Value) -> Result[Array[String], Flow] {
   let mut i = 0
   while i < len {
     let k = i.to_string()
-    let present = match spec_has_prop_checked(rt, v, k) {
+    let present = match spec_has_prop_checked(rt, obj, k) {
       Ok(x) => x
       Err(e) => return Err(e)
     }
     if present {
-      let item = match get_prop_accessor(rt, v, k) {
+      let item = match get_prop_accessor(rt, obj, k) {
         Ok(x) => x
         Err(e) => return Err(e)
       }
